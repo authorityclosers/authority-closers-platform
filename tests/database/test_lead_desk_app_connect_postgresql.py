@@ -1,7 +1,7 @@
-"""Connect from the Sales Xray app on PostgreSQL, with Meta and Google faked.
+"""Connect from the Sales XRay app on PostgreSQL, with Meta and Google faked.
 
 Facebook and Google refuse sign-in inside the app's web view, so in the app a Connect
-opens in the phone's browser, which has no Sales Xray session. The page asks for the
+opens in the phone's browser, which has no Sales XRay session. The page asks for the
 sign-in address with a challenge; the provider comes back to the callback in that
 browser, which connects nothing and hands a sealed result to the app; the app's page
 finishes the Connect on its own session with the verifier. A wrong verifier, another

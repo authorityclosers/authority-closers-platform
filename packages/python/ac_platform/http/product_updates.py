@@ -1,4 +1,4 @@
-"""Private Sales Xray product updates and account notification acknowledgements."""
+"""Private Sales XRay product updates and account notification acknowledgements."""
 
 from __future__ import annotations
 

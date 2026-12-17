@@ -44,7 +44,7 @@ def main() -> None:
             assert response.status == 200
             workspace = page.locator("[data-report-modes]")
             expect(workspace).to_have_attribute("data-view", "document")
-            preview = page.get_by_role("region", name="Sales Xray document preview")
+            preview = page.get_by_role("region", name="Sales XRay document preview")
             expect(preview).to_be_visible()
             expect(preview).to_contain_text(SUMMARY)
             expect(page.get_by_text("Preparing your document…", exact=True)).to_have_count(0)
@@ -77,7 +77,7 @@ def main() -> None:
             downloaded = info.value
             assert (
                 downloaded.suggested_filename
-                == "Fictional seller — sample call report – Sales X-Ray report.docx"
+                == "Fictional seller — sample call report – Sales XRay report.docx"
             )
             path = OUT / f"fictional-report-{width}.docx"
             downloaded.save_as(path)
@@ -105,7 +105,7 @@ def main() -> None:
             expect(workspace).to_have_attribute("data-view", "reading")
             expect(preview).not_to_be_visible()
             page.get_by_title("Document view", exact=True).click()
-            expect(page.get_by_role("region", name="Sales Xray document preview")).to_be_visible()
+            expect(page.get_by_role("region", name="Sales XRay document preview")).to_be_visible()
             proof.append(
                 {
                     "width": width,

@@ -8,12 +8,12 @@
     "mr": "Lead la call kara, result log kara"
   },
   "description": {
-    "en": "Call leads from Sales X-Ray in one tap and log every call in seconds: To call, one-tap Call on the Board, How did it go after the call, what happens next, a quick note, and Start calling to go lead after lead.",
-    "hi": "Sales X-Ray se ek tap mein leads ko call kijiye aur har call seconds mein log kijiye: To call, Board pe one-tap Call, call ke baad How did it go, aage kya hoga, chhota note, aur Start calling se ek ke baad ek lead.",
-    "mr": "Sales X-Ray madhun eka tap madhye leads na call kara aani pratyek call kahi seconds madhye log kara: To call, Board var one-tap Call, call nantar How did it go, pudhe kay honar, chhoti note, aani Start calling ne ek nantar ek lead."
+    "en": "Call leads from Sales XRay in one tap and log every call in seconds: To call, one-tap Call on the Board, How did it go after the call, what happens next, a quick note, and Start calling to go lead after lead.",
+    "hi": "Sales XRay se ek tap mein leads ko call kijiye aur har call seconds mein log kijiye: To call, Board pe one-tap Call, call ke baad How did it go, aage kya hoga, chhota note, aur Start calling se ek ke baad ek lead.",
+    "mr": "Sales XRay madhun eka tap madhye leads na call kara aani pratyek call kahi seconds madhye log kara: To call, Board var one-tap Call, call nantar How did it go, pudhe kay honar, chhoti note, aani Start calling ne ek nantar ek lead."
   },
   "tags": [
-    "Sales X-Ray",
+    "Sales XRay",
     "lead management",
     "sales CRM India",
     "Hindi",
@@ -24,7 +24,7 @@
     "cold calling"
   ],
   "names": {
-    "Sales Xray": "Sales X-Ray",
+    "Sales XRay": "Sales XRay",
     "[the owner's one-line reason]": "a quick partnership idea",
     "Can I show you in 10 minutes how": "Can I quickly show you how"
   },
@@ -413,13 +413,13 @@
             }
           ],
           "say": {
-            "en": "Back from the call, Sales X-Ray asks how it went.",
-            "hi": "Call से वापस आते ही Sales X-Ray पूछता है, call कैसा रहा.",
-            "mr": "Call वरून परत आल्यावर Sales X-Ray विचारतो, call कसा झाला."
+            "en": "Back from the call, Sales XRay asks how it went.",
+            "hi": "Call से वापस आते ही Sales XRay पूछता है, call कैसा रहा.",
+            "mr": "Call वरून परत आल्यावर Sales XRay विचारतो, call कसा झाला."
           },
           "latn": {
-            "hi": "Call se wapas aate hi Sales X-Ray poochta hai, call kaisa raha.",
-            "mr": "Call varun parat aalyavar Sales X-Ray vichaarto, call kasa jhala."
+            "hi": "Call se wapas aate hi Sales XRay poochta hai, call kaisa raha.",
+            "mr": "Call varun parat aalyavar Sales XRay vichaarto, call kasa jhala."
           },
           "short": {
             "say": {

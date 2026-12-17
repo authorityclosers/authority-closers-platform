@@ -46,7 +46,7 @@ it("says why to call from here, inside the phone app", () => {
   phone.inApp = true;
   act(() => root.render(<CallButton />));
   expect(container.querySelector("button")?.textContent).toBe(
-    "Call from Sales X-Ray",
+    "Call from Sales XRay",
   );
   const hint = container.querySelector("[data-call-hint]");
   expect(hint?.textContent).toBe(IN_APP_CALL_HINT);

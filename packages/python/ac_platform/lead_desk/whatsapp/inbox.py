@@ -1,4 +1,4 @@
-"""The Sales Xray CRM's WhatsApp inbox: numbers, conversations, sending, templates.
+"""The Sales XRay CRM's WhatsApp inbox: numbers, conversations, sending, templates.
 
 - A message from someone new becomes a lead through ``LeadDesk.ingest`` (so the
   organisation's own allocation rules pick the seller); a message from a lead goes on
@@ -142,7 +142,7 @@ async def connect(
 async def connect_shared(
     desk: LeadDesk, cfg: cloud.WhatsAppConfig, api: cloud.Cloud, business_token: str
 ) -> list[LeadWhatsAppNumber]:
-    """Embedded Signup came back to Sales Xray (the redirect flow): connect every number
+    """Embedded Signup came back to Sales XRay (the redirect flow): connect every number
     of every WhatsApp account the customer shared."""
     desk._require_manager()
     rows: list[LeadWhatsAppNumber] = []

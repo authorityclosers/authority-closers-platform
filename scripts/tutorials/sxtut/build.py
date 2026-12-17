@@ -133,7 +133,7 @@ def build(
                 font_css,
                 board["number"],
                 board["title"],
-                board.get("kicker", "Sales X-Ray tutorial"),
+                board.get("kicker", "Sales XRay tutorial"),
             ),
         },
         {

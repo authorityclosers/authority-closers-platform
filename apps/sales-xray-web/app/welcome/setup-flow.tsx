@@ -836,7 +836,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               <ArrowLeft size={20} aria-hidden="true" />
             </button>
           ) : (
-            <span className={styles.brand} aria-label="Sales X-Ray">
+            <span className={styles.brand} aria-label="Sales XRay">
               <BrandMark />
             </span>
           )}
@@ -889,10 +889,10 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
       ) : step === "start" ? (
         <section className={styles.body} key="start">
           <p className={styles.eyebrow}>
-            {greeting ? `Welcome, ${greeting}` : "Welcome to Sales X-Ray"}
+            {greeting ? `Welcome, ${greeting}` : "Welcome to Sales XRay"}
           </p>
           <h1 id={titleId} ref={headingRef} tabIndex={-1}>
-            How will you use Sales X-Ray?
+            How will you use Sales XRay?
           </h1>
           <p className={styles.lead}>Pick one. You can change this later.</p>
           <div

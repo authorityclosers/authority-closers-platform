@@ -1,4 +1,4 @@
-"""Email API on the active Sales X-Ray organisation session. No provider secrets in DTOs."""
+"""Email API on the active Sales XRay organisation session. No provider secrets in DTOs."""
 
 from __future__ import annotations
 
@@ -147,7 +147,7 @@ def install(application: FastAPI, ctx: RouteContext) -> None:
             raise HTTPException(422, str(error), headers=PRIVATE) from None
         except DomainError:
             raise HTTPException(
-                403 if write else 401, "Sign in and use this Sales X-Ray page.", headers=PRIVATE
+                403 if write else 401, "Sign in and use this Sales XRay page.", headers=PRIVATE
             ) from None
 
     @router.get("/settings")

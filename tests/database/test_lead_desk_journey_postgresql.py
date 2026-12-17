@@ -1,4 +1,4 @@
-"""A business's own lead stages through the Sales Xray CRM's HTTP API on PostgreSQL.
+"""A business's own lead stages through the Sales XRay CRM's HTTP API on PostgreSQL.
 
 A real-estate business picks its profile; a seller records a call as "Site visit
 booked" (one of the business's stages); an old client without a step still records

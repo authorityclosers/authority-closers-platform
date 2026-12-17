@@ -85,7 +85,7 @@ describe("Sales authentication continuation", () => {
     ];
     const markup = pages.map((page) => renderToStaticMarkup(page)).join("\n");
 
-    expect(markup).toContain("Sales Xray");
+    expect(markup).toContain("Sales XRay");
     expect(markup).toContain(salesQuery);
     expect(markup).not.toContain("course=");
 
@@ -299,7 +299,7 @@ describe("Sales authentication continuation", () => {
         onEdit={() => {}}
       />,
     );
-    expect(completion).toContain("Open Sales Xray");
+    expect(completion).toContain("Open Sales XRay");
     expect(completion).not.toContain("Open learner home");
   });
 

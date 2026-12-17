@@ -331,7 +331,7 @@ def test_filesystem_avatar_uploads_are_bound_to_one_configured_app_origin(
     assert claims["key"] == upload.object_key
     assert claims["bytes"] == len(body)
     assert claims["checksum"] == hashlib.sha256(body).hexdigest()
-    assert storage.origin == learner_origin  # A Sales Xray request never mutates shared storage.
+    assert storage.origin == learner_origin  # A Sales XRay request never mutates shared storage.
 
     other_origin = sales_xray_origin if origin == learner_origin else learner_origin
     with pytest.raises(MediaForbidden):

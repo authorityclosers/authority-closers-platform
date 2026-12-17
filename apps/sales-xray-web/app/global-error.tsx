@@ -28,7 +28,7 @@ export default function GlobalError({
   return (
     <html lang="en" data-lx-root="" data-theme="light">
       <body className={styles.globalBody}>
-        <title>Sales X-Ray · Authority Closers</title>
+        <title>Sales XRay · Authority Closers</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <main className={styles.global}>
           <span className={styles.glow} aria-hidden="true" />
@@ -53,7 +53,7 @@ export default function GlobalError({
             <p className={styles.eyebrow}>This screen didn’t load</p>
             <h1>Oops, the line dropped</h1>
             <p>
-              Sales X-Ray hit a snag on our side. Your calls, leads and reports
+              Sales XRay hit a snag on our side. Your calls, leads and reports
               are safe. Give it another ring.
             </p>
             <div className={styles.actions}>

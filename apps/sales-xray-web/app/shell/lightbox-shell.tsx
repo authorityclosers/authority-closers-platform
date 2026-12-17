@@ -1777,7 +1777,7 @@ function LightboxShellFrame({
       <aside
         id="sales-xray-sidebar"
         className={styles.sidebar}
-        aria-label="Sales Xray navigation"
+        aria-label="Sales XRay navigation"
       >
         {calm ? (
           <CalmSidebar
@@ -2344,7 +2344,7 @@ function LightboxShellFrame({
                     {pageTitle && workspaceLabel ? workspaceMark : null}
                     <small className={styles.mobileContext} style={nameFit}>
                       {pageTitle
-                        ? (workspaceLabel ?? "Sales X-Ray")
+                        ? (workspaceLabel ?? "Sales XRay")
                         : "Workspace"}
                     </small>
                   </span>
@@ -2446,7 +2446,7 @@ function LightboxShellFrame({
                               : undefined
                           }
                         >
-                          {workspaceLabel ?? "Sales X-Ray"}
+                          {workspaceLabel ?? "Sales XRay"}
                         </span>
                       </span>
                       {heading ? (
@@ -2582,7 +2582,7 @@ function LightboxShellFrame({
       <nav
         ref={tabBarRef}
         className={styles.bottomNav}
-        aria-label="Mobile Sales Xray navigation"
+        aria-label="Mobile Sales XRay navigation"
       >
         <ScreenLink
           data-sx-feature="shell_lightbox_home"

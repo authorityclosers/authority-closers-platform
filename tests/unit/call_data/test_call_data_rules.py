@@ -24,7 +24,7 @@ from ac_platform.call_data.settings import SettingsError, cost_inr, validate
 from ac_platform.call_data.values import CallValueError, display, from_model, validate_value
 
 SEGMENTS = [
-    Segment("s1", "Namaste, main Rohan, Sales Xray se baat kar raha hoon.", 100, 4000, "speaker_0"),
+    Segment("s1", "Namaste, main Rohan, Sales XRay se baat kar raha hoon.", 100, 4000, "speaker_0"),
     Segment("s2", "Haan ji, main Amit Sharma, XYZ Digital ka founder.", 4100, 9000, "speaker_1"),
     Segment(
         "s3",

@@ -20,7 +20,7 @@ export function ConnectionNotice({
   message,
   failures,
   onRetry,
-  title = "Can't reach Sales X-Ray",
+  title = "Can't reach Sales XRay",
 }: {
   title?: string;
   message: string;

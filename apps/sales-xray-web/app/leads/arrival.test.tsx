@@ -190,7 +190,7 @@ it("shows a seller only Received, and a manager the whole Timeline", async () =>
     root.render(<LeadTimeline lead={row} full now={NOW} />),
   );
   expect(keys()).toEqual(["received", "added", "updated", "assigned"]);
-  expect(host.textContent).toContain("Added to Sales X-Ray");
+  expect(host.textContent).toContain("Added to Sales XRay");
   expect(host.textContent).toContain("Not assigned yet");
   // An owner with no recorded hand-over time is not "not assigned".
   await act(async () =>

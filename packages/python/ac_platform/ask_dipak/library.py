@@ -10,7 +10,7 @@ works with no data step.
 The question ids and categories stay in code (catalogue.py): an import replaces the lessons
 of Dipak's 150 questions and their titles on the lesson screen, and refuses anything else.
 Each lesson's report and coaching consistency lock stays on the server (``seller_view`` drops
-it) for Sales X-Ray's reports.
+it) for Sales XRay's reports.
 """
 
 from __future__ import annotations

@@ -113,7 +113,7 @@ export default async function ReportSettingsPage() {
                 </tbody>
               </Table>
             ) : (
-              <Empty icon={Layers} title="No Sales X-Ray organisations yet" />
+              <Empty icon={Layers} title="No Sales XRay organisations yet" />
             )}
           </Panel>
           <Panel

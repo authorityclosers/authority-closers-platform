@@ -554,9 +554,9 @@ export function confirmLogOutWithUnsent(): boolean {
       ? "1 change isn't"
       : `${waiting.length} changes aren't`;
   const sure = window.confirm(
-    `${count} on Sales X-Ray yet (${what.join(", ")}). Stay signed in and ${
+    `${count} on Sales XRay yet (${what.join(", ")}). Stay signed in and ${
       waiting.length === 1 ? "it goes" : "they go"
-    } as soon as Sales X-Ray answers. If you log out, ${
+    } as soon as Sales XRay answers. If you log out, ${
       waiting.length === 1 ? "it stays" : "they stay"
     } on this phone and ${
       waiting.length === 1 ? "goes" : "go"

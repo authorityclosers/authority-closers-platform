@@ -322,7 +322,7 @@ export function AccountSettings({
             </span>
             <div className={styles.navWho}>
               {variant === "dialog" ? <h2>Settings</h2> : <h1>Account</h1>}
-              <p>{who?.email ?? "Sales X-Ray settings"}</p>
+              <p>{who?.email ?? "Sales XRay settings"}</p>
             </div>
             {onClose ? (
               <button
@@ -397,7 +397,7 @@ export function AccountSettings({
           <LayoutChoice variant="settings" />
           <Row
             label="App language"
-            hint="Sales X-Ray is available in English. Choose the report language when you start an analysis."
+            hint="Sales XRay is available in English. Choose the report language when you start an analysis."
           >
             <span>English</span>
           </Row>
@@ -557,7 +557,7 @@ export function AccountSettings({
           <SignInMethods active={shows("security")} />
           <Row
             label="Sign out of this device"
-            hint="End your Sales X-Ray session on this device."
+            hint="End your Sales XRay session on this device."
           >
             <button
               data-sx-feature="account_settings_sign_out"

@@ -1,6 +1,6 @@
 """The organisation's hand-over to its own customer app, managed from Settings -> Integrations.
 
-When a lead is won, Sales X-Ray calls the organisation's app (``POST
+When a lead is won, Sales XRay calls the organisation's app (``POST
 <app>/api/v1/service/customers/handover``) with the app's service key as the bearer
 (0102, ``partner_events.lead_events``). Here the organisation's owner or admin sets
 the app's address, pastes the service key (sealed as ``partner_key``, never shown

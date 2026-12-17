@@ -1,6 +1,6 @@
 """Bug reports over HTTP (owner, 23 Oct 2026: "bug catcher for everyone").
 
-- POST /v1/bug-reports                     any signed-in person on Sales X-Ray: their words,
+- POST /v1/bug-reports                     any signed-in person on Sales XRay: their words,
                                            the screen, app and device, recent client errors,
                                            an optional picture of the screen and voice note
 - GET  /v1/bug-reports/mine                that person's own recent reports and where each
@@ -27,7 +27,7 @@ holding bugs:read and bugs:write reaches them (v0.93): ac-bugs and agents work w
 browser. A list for a key masks the words; the change is audited naming the key.
 
 Everything the device sends is scrubbed again here (scrub.py). Admin routes follow the
-other Admin areas: Admin host, the AC operations workspace, a Sales X-Ray control account;
+other Admin areas: Admin host, the AC operations workspace, a Sales XRay control account;
 each change is audited in the operations chain.
 """
 

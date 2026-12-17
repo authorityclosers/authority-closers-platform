@@ -115,7 +115,7 @@ def test_read_only_roles_change_only_their_own(
 
 
 def test_the_web_copy_matches_the_map() -> None:
-    """Sales X-Ray's screens read role-capabilities.json; it must say what this map says."""
+    """Sales XRay's screens read role-capabilities.json; it must say what this map says."""
     root = Path(__file__).resolve().parents[3]
     web = json.loads(
         (root / "apps/sales-xray-web/app/organisation/role-capabilities.json").read_text()

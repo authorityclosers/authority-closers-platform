@@ -191,7 +191,7 @@ export function PublicShell({
           </p>
           <nav className="site-footer__links" aria-label="Legal and access">
             <Link href={ROUTES.salesXray} prefetch={false}>
-              Sales Xray
+              Sales XRay
             </Link>
             <Link href={ROUTES.privacy}>Privacy</Link>
             <Link href={ROUTES.terms}>Terms</Link>
@@ -705,11 +705,11 @@ function LearnerShellContent({
           : []),
         {
           id: "sales-xray",
-          label: "Sales Xray",
+          label: "Sales XRay",
           href: ROUTES.salesXray,
           current: isSalesXray,
           icon: <AudioLines size={20} strokeWidth={1.85} aria-hidden="true" />,
-          title: "Sales Xray",
+          title: "Sales XRay",
         },
         {
           id: "progress",

@@ -36,7 +36,7 @@ SEGMENTS = [
         "speaker": "A",
         "start": "00:00",
         "end": "00:04",
-        "text": "Namaste, main Rohan, Sales Xray se.",
+        "text": "Namaste, main Rohan, Sales XRay se.",
     },
     {
         "speaker": "B",

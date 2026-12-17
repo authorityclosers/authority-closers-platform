@@ -1,4 +1,4 @@
-"""Where each Sales X-Ray Play tester stands (owner, 13 Nov 2026).
+"""Where each Sales XRay Play tester stands (owner, 13 Nov 2026).
 
 Testers could not install: Play says "Item not found" unless the Google account that opens
 the opt-in link is in the closed test's Google Group and taps "Become a tester". Our own
@@ -12,7 +12,7 @@ list is the one source of truth (never a guess at Google Group membership at sig
 - approved / declined: the team, in Admin -> Testers.
 - in_group: the team added the account to salesxray-testers@ (and pressed "Added").
 - emailed: the branded welcome email was sent (the app's mail, through the outbox).
-- installed: the account's first Sales X-Ray app session (user agent SalesXrayApp/<version>).
+- installed: the account's first Sales XRay app session (user agent SalesXrayApp/<version>).
 - active: an app session in the last 7 days. Play needs 12 testers opted in for 14 days.
 
 Installs, activity, versions and bug reports are read from sessions and bug reports when the

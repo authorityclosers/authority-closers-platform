@@ -244,14 +244,14 @@ function install() {
               .toISOString()
               .slice(0, 10),
             worksNow:
-              "Until Meta approves Sales Xray, only people added to our Meta app as testers can connect a Page, and only test leads come through.",
+              "Until Meta approves Sales XRay, only people added to our Meta app as testers can connect a Page, and only test leads come through.",
             after:
               "Once Meta approves it, any business can connect its own Pages here.",
           },
           blockers: [
             {
               short: "Ad leads: use a Website form until Meta approves",
-              reason: "Meta is still reviewing Sales Xray.",
+              reason: "Meta is still reviewing Sales XRay.",
               fix: "Add a Website form in Leads.",
               page: "/leads?setup=sources",
               action: "Add a Website form",

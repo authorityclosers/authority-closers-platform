@@ -34,7 +34,7 @@ class ReportFcm(Fcm):
                         "token": token,
                         "notification": {
                             "title": "Your call is analysed",
-                            "body": "Open the report and coaching in Sales X-Ray.",
+                            "body": "Open the report and coaching in Sales XRay.",
                         },
                         "data": {
                             "type": "company_call_report",

@@ -852,7 +852,7 @@ it("says when its content is drawn, so the sandbox card can follow it", async ()
 it("starts a new seller with three steps, no empty figures", async () => {
   answer({ "/v1/lead-desk": empty() });
   await mount(false);
-  expect(host.textContent).toContain("Welcome to Sales X-Ray. Start here.");
+  expect(host.textContent).toContain("Welcome to Sales XRay. Start here.");
   expect(host.textContent).toContain("Analyse a call");
   expect(host.textContent).not.toContain("All caught up");
 });
@@ -871,7 +871,7 @@ it("keeps the team's Home for an owner whose sellers have leads", async () => {
   });
   await mount(true);
   await act(async () => Promise.resolve());
-  expect(host.textContent).not.toContain("Welcome to Sales X-Ray");
+  expect(host.textContent).not.toContain("Welcome to Sales XRay");
 });
 
 // Roles B (27 Oct 2026): a Viewer reads the team's Home and changes nothing.
@@ -896,7 +896,7 @@ it("gives a Viewer the team's Home with nothing to change", async () => {
   await mount(true);
   await act(async () => Promise.resolve());
   // No first steps in an empty workspace, and no My day: a Viewer works no leads.
-  expect(host.textContent).not.toContain("Welcome to Sales X-Ray");
+  expect(host.textContent).not.toContain("Welcome to Sales XRay");
   expect(host.textContent).not.toContain("Let's get you calling");
   expect(
     Array.from(host.querySelectorAll("button")).some(

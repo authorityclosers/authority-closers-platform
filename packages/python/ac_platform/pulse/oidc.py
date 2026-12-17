@@ -3,7 +3,7 @@
 Pulse publishes ``{issuer}/.well-known/openid-configuration``; every endpoint is read
 from there, so Pulse may move them. ID tokens are signed RS256 or ES256 with a ``kid``
 from the published JWKS (read again once when a token names an unknown key, because
-Pulse rotates with overlap). Sales X-Ray checks the issuer, the audience (its own client
+Pulse rotates with overlap). Sales XRay checks the issuer, the audience (its own client
 id), the expiry, the nonce of the sign-in it started, and that the email is verified.
 The client authenticates with HTTP Basic (``client_secret_basic``) unless Pulse only
 offers ``client_secret_post``. No Pulse token ever reaches a browser.
@@ -174,7 +174,7 @@ class PulseClaims:
 
 
 class PulseClient:
-    """One Pulse issuer and Sales X-Ray's client there."""
+    """One Pulse issuer and Sales XRay's client there."""
 
     def __init__(
         self,

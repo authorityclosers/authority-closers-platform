@@ -1,6 +1,6 @@
 """Ask Dipak progress over HTTP (Dipak's spec, 13 Nov 2026; migration 0153).
 
-The signed-in person, on a Sales X-Ray address:
+The signed-in person, on a Sales XRay address:
 
 GET /v1/sales-xray/ask-dipak/progress
     Their saved lessons and the missions they have marked done: {saved, missions,

@@ -1,1 +1,1 @@
-"""Messenger and Instagram conversations in the Sales Xray CRM (Phase C of the Meta work)."""
+"""Messenger and Instagram conversations in the Sales XRay CRM (Phase C of the Meta work)."""

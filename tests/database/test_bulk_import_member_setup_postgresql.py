@@ -1,7 +1,7 @@
 """A slow or member-blocked recording import never lets a call expire unprocessed.
 
 On 18 Oct 2026, 46 imported calls expired with conversation_run_budget_expired. Each
-upload had its own one-hour budget; their member had no complete Sales X-Ray profile,
+upload had its own one-hour budget; their member had no complete Sales XRay profile,
 so the worker held every call at its first claim and nothing resumed it. Fictional
 data only.
 """

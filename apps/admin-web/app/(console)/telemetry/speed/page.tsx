@@ -39,7 +39,7 @@ export default async function TelemetrySpeedPage({
       <PageHeader
         title="Speed and journeys"
         context={[
-          "How fast Sales X-Ray is on people's own phones and computers, and how far they get from Leads. Counts and timings only, never a name.",
+          "How fast Sales XRay is on people's own phones and computers, and how far they get from Leads. Counts and timings only, never a name.",
         ]}
       />
       <LoopTabs current="speed" hrefs={LOOP_HREFS} />

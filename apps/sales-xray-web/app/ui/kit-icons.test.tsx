@@ -18,7 +18,7 @@ const names = [
 ] as const;
 
 it.each(names)(
-  "keeps %s SVG markup identical to Sales X-Ray's Lucide icon",
+  "keeps %s SVG markup identical to Sales XRay's Lucide icon",
   (name) => {
     for (const props of [
       { size: 18 },

@@ -4,7 +4,7 @@ An admin connects the organisation; Pulse's approval comes back to the callback,
 swaps the code with PKCE, seals the link's tokens, registers the webhook and reads the
 directory. Members are matched by verified email (never an unverified one), the match
 copies the Pulse title and team to the person's profile, the missing one is invited as
-a Seller, a signed webhook makes Sales X-Ray read that member again (a bad signature
+a Seller, a signed webhook makes Sales XRay read that member again (a bad signature
 changes nothing), photos can be turned off, and unlinking ends it at Pulse too. Nobody
 but an owner or admin sees any of it. Fictional people only.
 """

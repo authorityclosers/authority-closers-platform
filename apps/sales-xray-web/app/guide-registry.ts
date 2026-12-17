@@ -46,14 +46,14 @@ export const FIRST_CALL_GUIDE: GuideDefinition = {
   steps: [
     {
       id: "welcome",
-      title: "Welcome to Sales X-Ray",
+      title: "Welcome to Sales XRay",
       body: "Each call with a lead can become a report: what they said, what holds them back and your next step.",
       visual: "welcome",
     },
     {
       id: "listen",
       title: "Calls from Leads come in by themselves",
-      body: "In the Sales X-Ray phone app, tap Call on a lead. Once call recording is set up, the recording comes in after the call. Any other call, you add here.",
+      body: "In the Sales XRay phone app, tap Call on a lead. Once call recording is set up, the recording comes in after the call. Any other call, you add here.",
       visual: "listen",
     },
     {

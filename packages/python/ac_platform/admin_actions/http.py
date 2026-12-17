@@ -3,7 +3,7 @@
 - ``/v1/platform/actions`` on the Admin host: a signed-in platform operator or a staff key
   (``ac_live_``) with operator:read (reads) / operator:write (changes). The superadmin tier is
   the owner's accounts only (superadmins.py).
-- ``/v1/api/admin/actions`` on the Sales X-Ray API host: an organisation's own API key
+- ``/v1/api/admin/actions`` on the Sales XRay API host: an organisation's own API key
   (``sxk_``) held by an owner or admin, for that organisation only, with each action's scope.
 
 Both: ``GET`` lists the actions you may run with their input schemas; ``POST /{name}`` runs
@@ -232,7 +232,7 @@ def install_admin_actions_api(application: FastAPI, ctx: Any) -> None:
 
 
 async def run_for_reader(reader: Any, name: str, args: dict[str, Any], state: Any = None) -> Any:
-    """The Sales X-Ray MCP's ``admin_*`` tools: the same run, for the reader's key."""
+    """The Sales XRay MCP's ``admin_*`` tools: the same run, for the reader's key."""
     from ac_platform.integrations.api_http import ApiError
 
     if not await reader._manager_key():

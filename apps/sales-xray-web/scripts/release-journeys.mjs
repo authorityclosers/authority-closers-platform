@@ -432,7 +432,7 @@ export const JOURNEYS = {
 async function openAccountCard(page) {
   if (phoneOf(page))
     await page
-      .getByRole("navigation", { name: "Mobile Sales Xray navigation" })
+      .getByRole("navigation", { name: "Mobile Sales XRay navigation" })
       .getByRole("button", { name: /More/ })
       .click();
   else
@@ -465,7 +465,7 @@ export const OVERLAYS = {
     trigger: (page) =>
       phoneOf(page)
         ? page
-            .getByRole("navigation", { name: "Mobile Sales Xray navigation" })
+            .getByRole("navigation", { name: "Mobile Sales XRay navigation" })
             .getByRole("button", { name: /More/ })
         : page.locator('aside [aria-label="Account"][aria-haspopup="dialog"]'),
     opened: (page) => page.getByRole("dialog", { name: "Account menu" }),
@@ -474,7 +474,7 @@ export const OVERLAYS = {
     trigger: (page) =>
       phoneOf(page)
         ? page
-            .getByRole("navigation", { name: "Mobile Sales Xray navigation" })
+            .getByRole("navigation", { name: "Mobile Sales XRay navigation" })
             .getByRole("button", { name: /More/ })
         : page.locator('aside [aria-label="Account"][aria-haspopup="dialog"]'),
     then: async (page) =>
@@ -701,7 +701,7 @@ async function main() {
     ),
   );
   const summary = [
-    `### Sales Xray release journeys: ${failures.length ? `${failures.length} of ${results.length} failed` : `all ${results.length} passed`} (${Math.round((Date.now() - started) / 1000)} s)`,
+    `### Sales XRay release journeys: ${failures.length ? `${failures.length} of ${results.length} failed` : `all ${results.length} passed`} (${Math.round((Date.now() - started) / 1000)} s)`,
     "",
     ...failures.map(
       (result) => `- ${result.name} at ${result.variant}: ${result.problem}`,

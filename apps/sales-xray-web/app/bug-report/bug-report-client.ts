@@ -194,7 +194,7 @@ export async function postBugReport(
   };
 }
 
-const UPDATING = "Sales X-Ray is updating. Your report goes when it's back.";
+const UPDATING = "Sales XRay is updating. Your report goes when it's back.";
 
 /**
  * postBugReport that never waits out a release behind "Sending…": while Sales
@@ -230,10 +230,10 @@ export function savedWords(error: unknown): string {
     holdState().holding ||
     (error instanceof BugReportError && error.status === 503)
   )
-    return "Sales X-Ray is updating. It goes by itself as soon as it's back.";
+    return "Sales XRay is updating. It goes by itself as soon as it's back.";
   if (typeof navigator !== "undefined" && navigator.onLine === false)
     return "It goes by itself as soon as you're back online.";
-  return "Sales X-Ray didn't answer. It goes by itself as soon as it does.";
+  return "Sales XRay didn't answer. It goes by itself as soon as it does.";
 }
 
 export async function sendBugReport(

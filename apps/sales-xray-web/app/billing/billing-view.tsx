@@ -170,8 +170,7 @@ export function BillingView({
             ) : null}
           </div>
           <p className={styles.subtitle}>
-            Manage your Sales X-Ray subscription, analysis minutes, and
-            invoices.
+            Manage your Sales XRay subscription, analysis minutes, and invoices.
           </p>
         </header>
 

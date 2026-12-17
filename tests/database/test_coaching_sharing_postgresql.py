@@ -142,7 +142,7 @@ def test_share_reaches_admins_only_and_revocation_is_immediate(
                         json={"shared": True, "expected_revision": 0},
                         headers={"Content-Type": "application/json"},
                     )
-                ).status_code == 403  # writes need this Sales Xray page's Origin
+                ).status_code == 403  # writes need this Sales XRay page's Origin
                 shared = await client.put(
                     SHARING, json={"shared": True, "expected_revision": 0}, headers=WRITE
                 )
@@ -268,7 +268,7 @@ def test_share_reaches_admins_only_and_revocation_is_immediate(
                     await client.post(
                         CONTEXT, json={**note, "command_id": str(uuid4())}, headers=JSON_ONLY
                     )
-                ).status_code == 403  # writes need this Sales Xray page's Origin
+                ).status_code == 403  # writes need this Sales XRay page's Origin
                 mine = (await client.get("/v1/me/coaching")).json()
                 assert mine["root_cause"]["learner_context"] == (
                     "ग्राहक was in a hurry; I skipped the impact question."

@@ -1,4 +1,4 @@
-"""The organisation-level admin actions as Sales X-Ray MCP tools (``admin_<area>_<verb>``), for
+"""The organisation-level admin actions as Sales XRay MCP tools (``admin_<area>_<verb>``), for
 an organisation's own key held by an owner or admin. Generated from the one definition, so a
 new action is a new tool with no code here. Superadmin tools are never listed here: they live
 in ``ac-admin mcp`` (a staff key), which builds its tools from /v1/platform/actions."""

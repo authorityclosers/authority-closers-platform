@@ -67,7 +67,7 @@ def _normalize_app_challenge(value: object, surface: str) -> str | None:
     if value is None:
         return None
     if surface != "sales_xray":
-        raise InvalidAuthTransaction("Only the Sales Xray app can take a sign-in back.")
+        raise InvalidAuthTransaction("Only the Sales XRay app can take a sign-in back.")
     if not isinstance(value, str) or SALES_XRAY_APP_CHALLENGE_PATTERN.fullmatch(value) is None:
         raise InvalidAuthTransaction("The app sign-in challenge is invalid.")
     return value
@@ -79,7 +79,7 @@ def _normalize_provider(value: object, surface: str) -> str:
     if not isinstance(value, str) or value not in AUTH_PROVIDERS:
         raise InvalidAuthTransaction("The sign-in provider is not allowed.")
     if value != "google" and surface != "sales_xray":
-        raise InvalidAuthTransaction("This sign-in provider is only offered by Sales Xray.")
+        raise InvalidAuthTransaction("This sign-in provider is only offered by Sales XRay.")
     return value
 
 
@@ -114,7 +114,7 @@ def normalize_return_path(candidate: str) -> str:
 
 
 def sales_xray_completion_flow_id(return_path: str) -> UUID | None:
-    """Extract only the UUID from the exact signed Sales Xray completion path."""
+    """Extract only the UUID from the exact signed Sales XRay completion path."""
 
     try:
         normalized = normalize_return_path(return_path)
@@ -428,7 +428,7 @@ class SalesXrayAppHandoff:
 
 
 class SalesXrayAppHandoffCodec:
-    """Sealed (encrypted and authenticated) one-time sign-in handoff to the Sales Xray app.
+    """Sealed (encrypted and authenticated) one-time sign-in handoff to the Sales XRay app.
 
     The code carries a session that no browser holds. Only this server can read
     it, it lives 60 seconds, and it is redeemed once: the exchange revokes that
@@ -527,7 +527,7 @@ class SalesXrayAppHandoffCodec:
 
 
 CROSS_APP_HANDOFF_TTL_SECONDS = 60
-CROSS_APP_HANDOFF_ERROR = "This sign-in link has expired. Try again from Sales X-Ray."
+CROSS_APP_HANDOFF_ERROR = "This sign-in link has expired. Try again from Sales XRay."
 _CROSS_APP_HANDOFF_AAD = b"ac-platform:cross-app-handoff:v1"
 # The sealed return path may contain 512 Unicode characters, in addition to
 # the origin and session binding. Bound the wire size before base64 decoding.

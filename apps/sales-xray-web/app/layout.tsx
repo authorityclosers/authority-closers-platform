@@ -56,7 +56,7 @@ import { ShellWorker } from "./shell/shell-worker";
 import { SlowNetwork } from "./shell/slow-network";
 import { slowNetworkScript } from "./shell/slow-network-script";
 export const metadata: Metadata = {
-  title: "Sales X-Ray · Authority Closers",
+  title: "Sales XRay · Authority Closers",
   description:
     "Review the conversation. Understand the evidence. Practice with purpose.",
   robots: { index: false, follow: false },

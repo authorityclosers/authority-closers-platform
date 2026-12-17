@@ -47,7 +47,7 @@ def test_a_connected_sheet_brings_its_new_rows_in_by_itself(
             async def fetch(url: str) -> bytes:
                 asked.append(url)
                 if broken[0]:
-                    raise DeskError(422, "Sales Xray can't open this sheet.")
+                    raise DeskError(422, "Sales XRay can't open this sheet.")
                 return "\n".join(rows).encode()
 
             now = datetime.now(UTC)

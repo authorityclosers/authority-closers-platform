@@ -1,4 +1,4 @@
-"""The company view's Sales Xray routes (AUT-1798): owners and admins only, on its host."""
+"""The company view's Sales XRay routes (AUT-1798): owners and admins only, on its host."""
 
 from dataclasses import replace
 from types import SimpleNamespace

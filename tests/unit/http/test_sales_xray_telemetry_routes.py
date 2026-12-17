@@ -1,4 +1,4 @@
-"""The telemetry intake composed for Sales X-Ray: its events, call references, daily cap,
+"""The telemetry intake composed for Sales XRay: its events, call references, daily cap,
 consent (option B: on unless a person or workspace turns it off) and Settings, Privacy."""
 
 from __future__ import annotations
@@ -77,7 +77,7 @@ class _Harness:
         self.person_id = uuid4()
         self.session.add_all(
             [
-                Tenant(id=self.tenant_id, slug=f"sx-{self.tenant_id.hex}", name="Sales X-Ray"),
+                Tenant(id=self.tenant_id, slug=f"sx-{self.tenant_id.hex}", name="Sales XRay"),
                 Person(id=self.person_id, email=f"seller-{self.person_id.hex}@example.test"),
             ]
         )

@@ -1,4 +1,4 @@
-"""Create three fictional Sales Xray password accounts on a development DB.
+"""Create three fictional Sales XRay password accounts on a development DB.
 
 Development only: it refuses every environment and database except the two dev
 DB endpoints below. The three addresses are fixed; passwords come only from the

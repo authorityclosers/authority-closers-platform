@@ -308,7 +308,7 @@ export function TestersPage({ initial = "checking" }: { initial?: Read }) {
       <header className={styles.top}>
         <span className={styles.brand}>
           <BrandMark markOnly />
-          Sales X-Ray
+          Sales XRay
         </span>
       </header>
       <div className={styles.middle}>

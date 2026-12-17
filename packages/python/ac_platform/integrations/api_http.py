@@ -1,4 +1,4 @@
-"""The Sales X-Ray API for other apps: ``Authorization: Bearer sxk_...`` or ``sxa_...``.
+"""The Sales XRay API for other apps: ``Authorization: Bearer sxk_...`` or ``sxa_...``.
 
 Base address: ``https://<sales x-ray host>/v1/api``.
 
@@ -13,7 +13,7 @@ Base address: ``https://<sales x-ray host>/v1/api``.
                             (leads:read; an organisation's owners and admins)
 - GET  /duplicates/{id}     one pair side by side: why, the lead a merge would keep and who
                             would have it (leads:read; owners and admins). Merging stays in
-                            Sales X-Ray, with a person.
+                            Sales XRay, with a person.
 - POST /leads               add a lead; the same ``external_id`` again changes nothing
                             (leads:write). An app's lead shows the app's name as its source.
 - POST /leads/imports       up to 10,000 leads at once, filed in the background through the
@@ -74,7 +74,7 @@ Who sees what:
   organisation owner sees: every call the library shows (retention, deletion and test
   calls apply), every lead.
 - A token from a platform app a person connected for themself (for example Pulse)
-  acts as that person and sees what they see in Sales X-Ray: their own calls and
+  acts as that person and sees what they see in Sales XRay: their own calls and
   leads, or their team's when they are an owner or admin. The membership is checked
   on every request, so a person who leaves an organisation stops seeing it at once.
   A Personal workspace has calls but no leads.
@@ -899,9 +899,7 @@ class Reader:
         settings = self.settings
         tenant_id = self.key.tenant_id
         if settings is None or tenant_id == settings.operations_tenant_id:
-            raise ApiError(
-                404, "not_available", "Analysis time is kept for Sales X-Ray workspaces."
-            )
+            raise ApiError(404, "not_available", "Analysis time is kept for Sales XRay workspaces.")
         if team:
             if self.caller.personal_workspace:
                 raise ApiError(403, "organisation_only", "A team's time is kept in organisations.")
@@ -1107,7 +1105,7 @@ _HOOK_WORDS = {
 
 
 def _hook_words(code: str) -> str:
-    return _HOOK_WORDS.get(code, f"Sales X-Ray couldn't do that with the webhook ({code}).")
+    return _HOOK_WORDS.get(code, f"Sales XRay couldn't do that with the webhook ({code}).")
 
 
 def make_opener(ctx: RouteContext) -> Any:
@@ -1157,7 +1155,7 @@ def make_opener(ctx: RouteContext) -> Any:
     @asynccontextmanager
     async def open_reader(request: Request) -> AsyncIterator[Reader]:
         if not settings.is_sales_xray_host(request.url.hostname):
-            raise ApiError(404, "not_here", "The Sales X-Ray API is not served here.")
+            raise ApiError(404, "not_here", "The Sales XRay API is not served here.")
         header = request.headers.get("authorization", "")
         scheme, _, presented = header.partition(" ")
         if scheme.lower() != "bearer" or not presented:

@@ -51,7 +51,7 @@ try:  # the server is Linux; the lock guards against two hooks writing state at 
 except ImportError:  # pragma: no cover - non-POSIX test hosts
     fcntl = None  # type: ignore[assignment]
 
-PRODUCT = "Sales X-Ray"
+PRODUCT = "Sales XRay"
 LINK = "https://app.salesxray.in"
 PHONES_LINE = "📱 The phone app picks this up by itself; no Play Store update needed."
 MAX_BULLETS = 5

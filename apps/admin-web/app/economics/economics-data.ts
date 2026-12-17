@@ -290,13 +290,13 @@ export const CATEGORY_WORDS: Record<string, string> = {
   other: "Other",
 };
 export const CENTRE_WORDS: Record<string, string> = {
-  sales_xray: "Sales X-Ray",
+  sales_xray: "Sales XRay",
   company: "AC company-wide",
   agents: "Agents and AI tooling",
   people: "People",
 };
 export const PRODUCT_WORDS: Record<string, string> = {
-  sales_xray: "Sales X-Ray",
+  sales_xray: "Sales XRay",
   learner: "Learner app",
   other_companies: "Other companies",
   company: "AC company",

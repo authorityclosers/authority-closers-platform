@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ prefetch: vi.fn() }),
 }));
 
-it("keeps the embedded Sales X-Ray area out of Reflex navigation", () => {
+it("keeps the embedded Sales XRay area out of Reflex navigation", () => {
   const markup = renderToStaticMarkup(
     <ReflexShell>
       <p>Content</p>

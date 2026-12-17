@@ -1,4 +1,4 @@
-"""Team management fixes (Sales X-Ray bugs B05, B06, B15; team audit 8 Dec 2026).
+"""Team management fixes (Sales XRay bugs B05, B06, B15; team audit 8 Dec 2026).
 
 - An Admin changes roles and removes people among the roles below their own (Sales
   manager, Seller, Viewer); Admin and Finance stay the owner's to give or take.

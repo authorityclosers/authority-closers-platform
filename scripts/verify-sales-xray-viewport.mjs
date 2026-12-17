@@ -710,7 +710,7 @@ try {
         assert.equal(await profile.getAttribute("aria-expanded"), "false");
         if (viewport.width > 620) {
           await page
-            .getByRole("button", { name: "Collapse Sales Xray navigation" })
+            .getByRole("button", { name: "Collapse Sales XRay navigation" })
             .click();
           await page
             .getByRole("button", { name: "Expand Sales Xray navigation" })

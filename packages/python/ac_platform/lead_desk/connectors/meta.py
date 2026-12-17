@@ -1,4 +1,4 @@
-"""Meta Lead Ads for the Sales Xray CRM: Continue with Meta, pick Pages and forms, leads arrive.
+"""Meta Lead Ads for the Sales XRay CRM: Continue with Meta, pick Pages and forms, leads arrive.
 
 How it works:
 1. A manager presses Continue with Meta. Meta's Facebook Login for Business asks which
@@ -92,7 +92,7 @@ class MetaError(ValueError):
     """Something about Meta failed; the message is safe to show a manager.
 
     ``kind`` says what the manager can do about it: connect again (``token``), allow
-    the permission (``permission``), let Sales Xray read the Page's leads in Meta's
+    the permission (``permission``), let Sales XRay read the Page's leads in Meta's
     Leads Access Manager (``lead_access``), or try again later (``other``).
     """
 
@@ -213,7 +213,7 @@ def make_state(
     hub_sources: bool = False,
 ) -> str:
     """Signed state for a provider sign-in. ``app_challenge`` marks a Connect started
-    in the Sales Xray app, which finishes there (see ``app_return``); ``card`` one
+    in the Sales XRay app, which finishes there (see ``app_return``); ``card`` one
     started from Settings → Connected apps, which comes back there."""
     body = {
         "t": str(tenant_id),
@@ -383,7 +383,7 @@ def is_test_lead(lead: Mapping[str, Any]) -> bool:
 LEAD_ACCESS_WORDS: Final[tuple[str, ...]] = ("lead access", "leads access", "leads_access")
 LEAD_ACCESS_TEXT: Final[str] = (
     "Your business limits which apps can read this Page's leads (Meta's Leads Access "
-    "Manager). Allow Sales Xray there, then press Check now."
+    "Manager). Allow Sales XRay there, then press Check now."
 )
 
 
@@ -552,7 +552,7 @@ class Graph:
         )
 
     async def ad_accounts(self, user_token: str) -> list[dict[str, str]]:
-        """The ad accounts the person shared with Sales Xray (id ``act_…``, name)."""
+        """The ad accounts the person shared with Sales XRay (id ``act_…``, name)."""
         out: list[dict[str, str]] = []
         async for rows in self._pages(
             "me/adaccounts", limit=MAX_AD_ACCOUNTS, fields="id,name", access_token=user_token
@@ -729,7 +729,7 @@ class Graph:
         await self._call("DELETE", f"{page_id}/subscribed_apps", access_token=page_token)
 
     async def revoke(self, user_token: str) -> None:
-        """Take back everything the person allowed Sales Xray at Meta (owner bug report
+        """Take back everything the person allowed Sales XRay at Meta (owner bug report
         111, 20 Nov 2026): their sign-in and every Page token made from it stop working."""
         await self._call("DELETE", "me/permissions", access_token=user_token)
 

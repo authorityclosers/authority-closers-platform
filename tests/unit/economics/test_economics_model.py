@@ -1,4 +1,4 @@
-"""Sales X-Ray unit economics (23 Oct 2026): revenue after GST and fees, margins, break-even."""
+"""Sales XRay unit economics (23 Oct 2026): revenue after GST and fees, margins, break-even."""
 
 from __future__ import annotations
 

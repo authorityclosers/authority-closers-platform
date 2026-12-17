@@ -1,4 +1,4 @@
-"""Read-only Sales Xray directory; listing never selects a session context."""
+"""Read-only Sales XRay directory; listing never selects a session context."""
 
 from __future__ import annotations
 
@@ -219,7 +219,7 @@ def install_sales_xray_workspaces_http(
         response: Response,
         auth: AuthenticatedTransaction = read_actor_dependency,
     ) -> SalesXrayCallWorkspaceResponse:
-        """Which of the person's Sales Xray workspaces holds a saved call (16 Oct).
+        """Which of the person's Sales XRay workspaces holds a saved call (16 Oct).
 
         A link opened while another workspace is selected can then switch to the
         call's own workspace. Only a workspace the person belongs to and may read

@@ -2,7 +2,7 @@
   "id": "04-call-a-lead",
   "number": "04",
   "title": "Call a lead and log what happened",
-  "kicker": "Sales X-Ray tutorial",
+  "kicker": "Sales XRay tutorial",
   "end_headline": "Call, log, next.",
   "next": "Read your call Report",
   "segments": [
@@ -10,15 +10,15 @@
       "id": "card",
       "device": "card",
       "en": {
-        "say": ["Let's make your first call from Sales X-Ray."]
+        "say": ["Let's make your first call from Sales XRay."]
       },
       "hi": {
-        "say": ["चलिए, Sales X-Ray से आपका पहला call करते हैं."],
-        "caption": ["Chaliye, Sales X-Ray se aapka pehla call karte hain."]
+        "say": ["चलिए, Sales XRay से आपका पहला call करते हैं."],
+        "caption": ["Chaliye, Sales XRay se aapka pehla call karte hain."]
       },
       "mr": {
-        "say": ["चला, Sales X-Ray मधून तुमचा पहिला call करूया."],
-        "caption": ["Chala, Sales X-Ray madhun tumcha pahila call karuya."]
+        "say": ["चला, Sales XRay मधून तुमचा पहिला call करूया."],
+        "caption": ["Chala, Sales XRay madhun tumcha pahila call karuya."]
       }
     },
     {
@@ -462,27 +462,27 @@
       ],
       "en": {
         "say": [
-          "Sales X-Ray brings up the next lead in line, with your opener and replies ready.",
+          "Sales XRay brings up the next lead in line, with your opener and replies ready.",
           "Call, log, next. That's it."
         ]
       },
       "hi": {
         "say": [
-          "Sales X-Ray अगला lead सामने ला देता है, opener और जवाब ready के साथ.",
+          "Sales XRay अगला lead सामने ला देता है, opener और जवाब ready के साथ.",
           "Call, log, next. बस इतना ही."
         ],
         "caption": [
-          "Sales X-Ray agla lead saamne la deta hai, opener aur jawaab ready ke saath.",
+          "Sales XRay agla lead saamne la deta hai, opener aur jawaab ready ke saath.",
           "Call, log, next. Bas itna hi."
         ]
       },
       "mr": {
         "say": [
-          "Sales X-Ray पुढचा lead समोर आणतो, opener आणि उत्तरं ready सकट.",
+          "Sales XRay पुढचा lead समोर आणतो, opener आणि उत्तरं ready सकट.",
           "Call, log, next. बस एवढंच."
         ],
         "caption": [
-          "Sales X-Ray pudhcha lead samor aanto, opener aani uttara ready sakat.",
+          "Sales XRay pudhcha lead samor aanto, opener aani uttara ready sakat.",
           "Call, log, next. Bas evdhach."
         ]
       }

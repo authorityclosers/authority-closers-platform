@@ -45,7 +45,7 @@ function Step({
 export function FirstRun({ team }: { team: FirstRunTeam }) {
   return (
     <section className={styles.firstRun} aria-labelledby="first-run-title">
-      <h2 id="first-run-title">Welcome to Sales X-Ray. Start here.</h2>
+      <h2 id="first-run-title">Welcome to Sales XRay. Start here.</h2>
       <ol className={styles.steps}>
         <li>
           <Link

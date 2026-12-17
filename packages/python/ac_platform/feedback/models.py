@@ -1,4 +1,4 @@
-"""Feedback from people using Sales X-Ray (owner, 23 Oct 2026: "each single interaction we
+"""Feedback from people using Sales XRay (owner, 23 Oct 2026: "each single interaction we
 take review from the user").
 
 ``feedback_responses`` is append-only: one row per answer to a small prompt after a key

@@ -876,7 +876,7 @@ describe("PermissionsGate", () => {
     await act(async () => tap("Allow alerts").click());
     await settle();
     expect(heading()).toBe("You're ready");
-    expect(host.textContent).toContain("Sales X-Ray is ready on this phone.");
+    expect(host.textContent).toContain("Sales XRay is ready on this phone.");
     await act(async () => tap("Go to Home").click());
     await settle();
     await act(async () => root.unmount());

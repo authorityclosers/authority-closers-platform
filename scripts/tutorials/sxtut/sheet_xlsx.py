@@ -1,4 +1,4 @@
-"""Writes the "start here" sheet of the Sales X-Ray Videos folder as .xlsx (run through uv with
+"""Writes the "start here" sheet of the Sales XRay Videos folder as .xlsx (run through uv with
 openpyxl); Drive turns it into a Google Sheet on upload (owner, 25 Oct 2026: one simple sheet, one
 row per video, frozen header, brand colour, big readable type, a hidden notes tab):
 

@@ -30,7 +30,7 @@ _ACTION = "organisation.setup_changed"
 _UNDO = "organisation.setup_undone"
 _COMPANY = "/settings/organisation"
 _PERSONAL = (
-    "Leads need an organisation workspace. In Sales X-Ray, use the workspace menu to "
+    "Leads need an organisation workspace. In Sales XRay, use the workspace menu to "
     "open your organisation or choose Create an organisation. Then reconnect this app "
     "while that workspace is open."
 )
@@ -141,7 +141,7 @@ def _questions(
     reader: Reader, profile: dict[str, object], answers: dict[str, Any]
 ) -> list[dict[str, str]]:
     questions = [
-        ("name", profile["name"], "What name should Sales X-Ray show for your company?"),
+        ("name", profile["name"], "What name should Sales XRay show for your company?"),
         ("logo", profile["logo_url"], "Would you like to upload your company logo?"),
         ("address", profile["address"], "What's your company address?"),
         ("industry", profile["industry"], "What does your company sell?"),

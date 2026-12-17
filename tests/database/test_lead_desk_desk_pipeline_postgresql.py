@@ -1,5 +1,5 @@
 """Start calling one pipeline at a time (orchestrator, 23 Oct 2026: cold partner outreach
-apart from enquiries), through the Sales Xray CRM's HTTP API on PostgreSQL.
+apart from enquiries), through the Sales XRay CRM's HTTP API on PostgreSQL.
 
 ``GET /v1/lead-desk?pipeline=`` gives that pipeline's day (queue, counts, upcoming) and
 ``GET /v1/lead-desk/next?pipeline=`` its next lead to call; without it, every pipeline as

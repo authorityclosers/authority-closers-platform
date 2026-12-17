@@ -48,13 +48,13 @@ CATEGORIES: dict[str, str] = {
     "other": "Other",
 }
 CENTRES: dict[str, str] = {
-    "sales_xray": "Sales X-Ray",
+    "sales_xray": "Sales XRay",
     "company": "AC company-wide",
     "agents": "Agents and AI tooling",
     "people": "People",
 }
 PRODUCTS: dict[str, str] = {
-    "sales_xray": "Sales X-Ray",
+    "sales_xray": "Sales XRay",
     "learner": "Learner app",
     "other_companies": "Other companies",
     "company": "AC company, not allocated",

@@ -1,4 +1,4 @@
-"""Sales Xray serves the selected tenant on PostgreSQL (AUT-436).
+"""Sales XRay serves the selected tenant on PostgreSQL (AUT-436).
 
 Personal and every active registered organisation are served; the
 operations tenant gets 403 on every route. Personal and organisation calls

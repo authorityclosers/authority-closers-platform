@@ -1,4 +1,4 @@
-"""Messenger and Instagram in the Sales Xray CRM: Pages, conversations, sending, comments.
+"""Messenger and Instagram in the Sales XRay CRM: Pages, conversations, sending, comments.
 
 - A message from someone new becomes a lead through ``LeadDesk.ingest`` (so the
   organisation's allocation rules pick the seller); later messages go on that lead's
@@ -132,7 +132,7 @@ class Connected:
 async def connect_pages(
     desk: LeadDesk, cfg: graph.SocialConfig, api: graph.Graph, pages: Sequence[graph.Page]
 ) -> Connected:
-    """Keep each shared Page with its sealed token; its messages come to Sales Xray."""
+    """Keep each shared Page with its sealed token; its messages come to Sales XRay."""
     desk._require_manager()
     out = Connected()
     for page in list(pages)[:MAX_PAGES]:
@@ -255,7 +255,7 @@ def chat_key(channel: str, account_id: str, user_id: str) -> tuple[str, str, str
 
 
 async def known_people(db: AsyncSession, delivery: graph.Delivery) -> set[tuple[str, str, str]]:
-    """People in this delivery Sales Xray already has a conversation with (so the webhook
+    """People in this delivery Sales XRay already has a conversation with (so the webhook
     asks Meta for the names of new ones only)."""
     wanted = {chat_key(m.channel, m.account_id, m.user_id) for m in delivery.inbound}
     if not wanted:

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { ConnectView } from "./connect-view";
 
 export const metadata: Metadata = {
-  title: "Connect an app · Sales X-Ray",
+  title: "Connect an app · Sales XRay",
   robots: { index: false, follow: false },
 };
 

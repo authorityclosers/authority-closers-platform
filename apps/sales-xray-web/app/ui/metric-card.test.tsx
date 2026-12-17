@@ -114,7 +114,7 @@ it("renders MetricDelta with accessible arrow, percentage, and screen reader tex
 it("renders MetricBand as an accessible labelled container", async () => {
   await act(async () => {
     root.render(
-      <MetricBand label="Sales Xray key numbers" columns={4}>
+      <MetricBand label="Sales XRay key numbers" columns={4}>
         <MetricCard label="Card 1" value={1} />
         <MetricCard label="Card 2" value={2} />
       </MetricBand>,
@@ -122,7 +122,7 @@ it("renders MetricBand as an accessible labelled container", async () => {
   });
 
   const band = host.querySelector(
-    'section[aria-label="Sales Xray key numbers"]',
+    'section[aria-label="Sales XRay key numbers"]',
   );
   expect(band).not.toBeNull();
   expect(band?.getAttribute("data-columns")).toBe("4");

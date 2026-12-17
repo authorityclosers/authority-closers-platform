@@ -379,7 +379,7 @@ export function MissedAlert({
                   Alerts are still off
                 </h2>
                 <p className={styles.doneWhy}>
-                  Turn on notifications for Sales X-Ray in Android&rsquo;s
+                  Turn on notifications for Sales XRay in Android&rsquo;s
                   settings so new leads ring this phone.
                 </p>
               </>

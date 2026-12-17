@@ -83,7 +83,7 @@ def test_every_scenario_is_renderable_and_its_expectation_is_valid() -> None:
 def test_the_library_stays_fictional() -> None:
     text = repr(scenarios.library())
     assert not re.search(r"\d{10}", text), "no phone numbers in the scripts"
-    for real in ("Authority Closers", "Sales X-Ray", "Dipak", "Kulkarni", "Swamini"):
+    for real in ("Authority Closers", "Sales XRay", "Dipak", "Kulkarni", "Swamini"):
         assert real not in text
 
 

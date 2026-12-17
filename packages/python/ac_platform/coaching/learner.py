@@ -100,7 +100,7 @@ def build_learner(
         unique.setdefault(call.source_sha256, call)
     calls = list(unique.values())
     limitations = [
-        f"This is Sales Xray's reading of {your} calls. It can change when {you} add context.",
+        f"This is Sales XRay's reading of {your} calls. It can change when {you} add context.",
         f"{your.capitalize()} reports show where a skill came up. They don't prove why, "
         f"or that {you} have mastered it.",
         f"{your.capitalize()} focus is worked out from {your} saved calls "

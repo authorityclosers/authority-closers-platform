@@ -75,7 +75,7 @@ def test_invoice_html_labels_parties_service_rates_and_inclusive_total() -> None
     for value in ("27AAAAA0000A1Z0", "27BBBBB0000B1Z0"):
         assert f"GSTIN: {value}" in html
     assert html.count("State code: 27") == 2
-    assert "Service: Sales Xray — Personal" in html and "Seats: 1" in html
+    assert "Service: Sales XRay — Personal" in html and "Seats: 1" in html
     assert "Period: 2026-10-04 – 2026-11-04" in html and "Reverse charge: No" in html
     assert "<p>Total includes GST</p>" in html and "Price includes GST" not in html
     assert "CGST @ 9%" in html and "SGST @ 9%" in html and "IGST @" not in html
@@ -156,7 +156,7 @@ def test_invoice_total_wording_preserves_saved_amounts_and_tax_breakdown(
     )
     html = render_invoice(invoice)
     assert html.count("<p>Total includes GST</p>") == 1 and "Price includes GST" not in html
-    assert f"Service: Sales Xray — {plan_name}" in html and f"Seats: {seats}" in html
+    assert f"Service: Sales XRay — {plan_name}" in html and f"Seats: {seats}" in html
     assert f'<table aria-label="Invoice amounts"><tbody>{expected_rows}</tbody></table>' in html
 
 

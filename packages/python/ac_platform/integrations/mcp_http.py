@@ -1,4 +1,4 @@
-"""Sales X-Ray's remote MCP server: Streamable HTTP (MCP 2025-06-18), one JSON answer.
+"""Sales XRay's remote MCP server: Streamable HTTP (MCP 2025-06-18), one JSON answer.
 
 - POST /v1/mcp   one JSON-RPC 2.0 message per request; the answer is application/json
                  (a notification gets 202 and no body).
@@ -10,7 +10,7 @@ API key (``sxk_``). Without a valid one the answer is 401 with
 (RFC 9728), so an MCP host (Claude, ChatGPT, Pulse's assistant) finds Connect, registers
 itself (RFC 7591) and signs the person in with PKCE. The tools read through the same
 ``Reader`` as ``/v1/api``, so a person's connection sees exactly what they see in
-Sales X-Ray, and each tool needs the same scope as its API route.
+Sales XRay, and each tool needs the same scope as its API route.
 
 ``search`` and ``fetch`` are the two tools ChatGPT asks for outside its developer mode,
 and the only ones its deep research uses: ``search`` answers ``{"results": [{id, title,
@@ -66,10 +66,10 @@ PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 VERSION = "1.0.0"
 MAX_BODY = 65536
 INSTRUCTIONS = (
-    "Sales X-Ray holds this person's sales calls (with reports and the facts found in "
+    "Sales XRay holds this person's sales calls (with reports and the facts found in "
     "them) and their leads. List calls or leads first, then read one by its id; a "
     "call's report and transcript come from get_report and get_transcript. Quote "
-    "facts as Sales X-Ray gives them; withheld parts of a call are never shown. With "
+    "facts as Sales XRay gives them; withheld parts of a call are never shown. With "
     "permission, notes and tasks can be added to a lead; each shows which app sent it "
     "and can be undone for 7 days. Ask Dipak's sales lessons are here too, with the "
     "person's Next-call missions and their after-call answers.\n\n"
@@ -78,7 +78,7 @@ INSTRUCTIONS = (
     "handled, and the first-call goal. Use the logo upload link. Preview each answer with "
     "setup_workspace, then save it with the same request_id after confirmation. If get_setup "
     "is unavailable, use whoami. In Personal, direct them to Create an organisation or switch "
-    "workspaces in Sales X-Ray, then reconnect as an owner or admin with setup permission. "
+    "workspaces in Sales XRay, then reconnect as an owner or admin with setup permission. "
     "Offer import_leads for up to 250 pasted rows "
     "or create_lead_import_upload for a CSV. Check get_lead_import and list_leads to confirm."
 )
@@ -117,7 +117,7 @@ SEARCH_LIMIT = 20
 TOOLS: tuple[dict[str, Any], ...] = (
     {
         "name": "whoami",
-        "title": "Who am I in Sales X-Ray",
+        "title": "Who am I in Sales XRay",
         "description": (
             "The person, workspace or organisation this connection reads, and its scopes."
         ),
@@ -183,7 +183,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "call_facts",
         "title": "Facts found in a call",
         "description": (
-            "The facts Sales X-Ray found in one call (budget, timeline, needs and more)."
+            "The facts Sales XRay found in one call (budget, timeline, needs and more)."
         ),
         "inputSchema": {"type": "object", "properties": {"call_id": _ID}, "required": ["call_id"]},
         "annotations": _READS,
@@ -253,7 +253,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "description": (
             "Leads that may be one person, the likeliest first: each pair with how sure "
             "(certain, probable, possible) and why. For an organisation's owners and admins. "
-            "Merging is done in Sales X-Ray by a person."
+            "Merging is done in Sales XRay by a person."
         ),
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": _READS,
@@ -760,7 +760,7 @@ def _challenge(reader: Reader, tool: dict[str, Any]) -> dict[str, Any] | None:
         "content": [
             {
                 "type": "text",
-                "text": f"Sales X-Ray needs your OK to {words}. Connect again to allow it.",
+                "text": f"Sales XRay needs your OK to {words}. Connect again to allow it.",
             }
         ],
         "isError": True,
@@ -1088,7 +1088,7 @@ async def handle(reader: Reader, message: dict[str, Any]) -> dict[str, Any] | No
             {
                 "protocolVersion": asked if asked in PROTOCOLS else PROTOCOLS[0],
                 "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": "sales-xray", "title": "Sales X-Ray", "version": VERSION},
+                "serverInfo": {"name": "sales-xray", "title": "Sales XRay", "version": VERSION},
                 "instructions": INSTRUCTIONS,
             },
         )
@@ -1114,7 +1114,7 @@ async def handle(reader: Reader, message: dict[str, Any]) -> dict[str, Any] | No
         try:
             data = await run_tool(reader, name, args)
         except ApiError as error:
-            text = f"Sales X-Ray refused ({error.status} {error.code}): {error.message}"
+            text = f"Sales XRay refused ({error.status} {error.code}): {error.message}"
             return _reply(ident, {"content": [{"type": "text", "text": text}], "isError": True})
         text = json.dumps(data, ensure_ascii=False, default=str)
         result: dict[str, Any] = {"content": [{"type": "text", "text": text}], "isError": False}

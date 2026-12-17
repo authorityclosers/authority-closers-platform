@@ -1,4 +1,4 @@
-"""Team management fixes on PostgreSQL (Sales X-Ray bugs B05, B06, B15; team audit 8 Dec).
+"""Team management fixes on PostgreSQL (Sales XRay bugs B05, B06, B15; team audit 8 Dec).
 
 - A removed member's leads stay exactly as they are (owner, 11 Dec 2026); before: the lead desk's
   own owner change, with a history line each; closed, binned and others' leads stay.

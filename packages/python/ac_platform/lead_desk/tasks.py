@@ -381,7 +381,7 @@ class TaskBook:
         """A task on a lead, or of your own with no lead (``lead_id`` None).
 
         ``marks``: more words for its history line (where it came from). ``by_system``:
-        Sales X-Ray made it by itself (a call's commitment nobody answered in time): nobody
+        Sales XRay made it by itself (a call's commitment nobody answered in time): nobody
         is named as its maker."""
         same = await self.db.scalar(
             select(LeadTask).where(

@@ -10,7 +10,7 @@
   const BRANDS = {
     ac: {
       name: "Authority Closers",
-      product: "Sales X-Ray",
+      product: "Sales XRay",
       color: "#152638",
       accent: "#19665C",
       status: "proposal",
@@ -183,7 +183,7 @@
         : ready
           ? "Your workspace is ready."
           : {
-              ac: "Getting Sales X-Ray ready.",
+              ac: "Getting Sales XRay ready.",
               ca: "Your next chapter starts here.",
               cohorva: "Opening your learning space.",
             }[brand];

@@ -17,7 +17,7 @@ export default async function IntegrationsPage() {
       <PageHeader
         title="Integrations"
         context={[
-          "API keys, webhooks and connected apps across every organisation. Organisations set these up themselves in Sales Xray (Settings → Integrations); here you can see them and stop one at once.",
+          "API keys, webhooks and connected apps across every organisation. Organisations set these up themselves in Sales XRay (Settings → Integrations); here you can see them and stop one at once.",
         ]}
       />
       {keys.ok ? (

@@ -175,7 +175,7 @@ it("returns to the staged call with the same selected file and no navigation", a
     item.textContent?.includes("Back to your call"),
   );
   expect(back).toBeTruthy();
-  expect(host.querySelector('a[aria-label="Sales Xray home"]')).toBeNull();
+  expect(host.querySelector('a[aria-label="Sales XRay home"]')).toBeNull();
   await act(async () => back!.click());
   expect(onCancel).toHaveBeenCalledExactlyOnceWith(file);
   expect(host.textContent).toContain(file.name);
@@ -1192,7 +1192,7 @@ describe("Apple and Facebook next to Google", () => {
     expect(open).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
     expect(host.querySelector('p[role="alert"]')?.textContent).toContain(
-      "Update the Sales X-Ray app to sign in with Apple",
+      "Update the Sales XRay app to sign in with Apple",
     );
   });
 
@@ -1255,7 +1255,7 @@ it("keeps a full-page sign-in result through React's double effect run in develo
   expect(window.sessionStorage.getItem("sx.signIn.result")).toBeNull();
 });
 
-describe("inside the Sales X-Ray phone app", () => {
+describe("inside the Sales XRay phone app", () => {
   afterEach(() => document.documentElement.removeAttribute(IN_APP_ATTRIBUTE));
 
   type PhoneMessage = {

@@ -87,6 +87,6 @@ export const ALERTS_PHONE_ON = "sx-alerts-phone-on";
  */
 export function noPhoneWords(inApp: boolean): string {
   return inApp
-    ? "This phone isn't getting alerts yet. Allow notifications for Sales X-Ray on it, then try again."
-    : "Alerts reach the Sales X-Ray app. Sign in to it on your phone to get them.";
+    ? "This phone isn't getting alerts yet. Allow notifications for Sales XRay on it, then try again."
+    : "Alerts reach the Sales XRay app. Sign in to it on your phone to get them.";
 }

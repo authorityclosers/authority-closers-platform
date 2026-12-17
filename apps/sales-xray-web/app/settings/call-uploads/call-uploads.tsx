@@ -207,9 +207,9 @@ export function CallUploads() {
           <ol className={styles.steps}>
             <li>Open your Phone app and tap Recents.</li>
             <li>Tap the call with your lead, then its recording.</li>
-            <li>Tap Share and choose Sales X-Ray.</li>
+            <li>Tap Share and choose Sales XRay.</li>
             <li>
-              Sales X-Ray puts it on that lead&apos;s call and analyses it.
+              Sales XRay puts it on that lead&apos;s call and analyses it.
             </li>
           </ol>
         ) : null}

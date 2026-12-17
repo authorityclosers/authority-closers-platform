@@ -79,7 +79,7 @@ it("shows the app, the organisation and what it may do", async () => {
   });
   await act(async () => root.render(<ConnectView />));
   await flush();
-  expect(host.textContent).toContain("Connect Partner CRM to Sales X-Ray?");
+  expect(host.textContent).toContain("Connect Partner CRM to Sales XRay?");
   expect(host.textContent).toContain("Fictional Solar Co");
   expect(host.textContent).toContain("Read leads");
   expect(host.textContent).toContain("partner.example.test");
@@ -97,7 +97,7 @@ it("shows the app, the organisation and what it may do", async () => {
 it("never redirects for an unknown app", async () => {
   stub({
     status: 400,
-    body: { detail: "This app is not registered with Sales X-Ray." },
+    body: { detail: "This app is not registered with Sales XRay." },
   });
   await act(async () => root.render(<ConnectView />));
   await flush();
@@ -132,7 +132,7 @@ it("asks a person to connect a checked app to their own account", async () => {
   await act(async () => root.render(<ConnectView />));
   await flush();
   expect(host.textContent).toContain(
-    "Connect Pulse to your Sales X-Ray account?",
+    "Connect Pulse to your Sales XRay account?",
   );
   expect(host.textContent).toContain("Made by Fictional Maker");
   expect(host.textContent).toContain("Fictional Solar Co· member");
@@ -167,7 +167,7 @@ it("warns before connecting an app nobody checked", async () => {
   });
   await act(async () => root.render(<ConnectView />));
   await flush();
-  expect(host.textContent).toContain("Sales X-Ray hasn't checked this app");
+  expect(host.textContent).toContain("Sales XRay hasn't checked this app");
   expect(host.textContent).toContain("host.example.test");
   expect(host.textContent).toContain("Personal");
 });
@@ -187,7 +187,7 @@ it("sends a person without a workspace to open one", async () => {
   await flush();
   expect(host.textContent).toContain("Choose a workspace");
   expect(host.querySelector('a[href="/"]')?.textContent).toBe(
-    "Open Sales X-Ray",
+    "Open Sales XRay",
   );
 });
 

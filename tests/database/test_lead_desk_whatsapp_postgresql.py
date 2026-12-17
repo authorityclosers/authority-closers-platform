@@ -1,4 +1,4 @@
-"""WhatsApp in the Sales Xray CRM and the first-response SLA, on PostgreSQL with Meta faked.
+"""WhatsApp in the Sales XRay CRM and the first-response SLA, on PostgreSQL with Meta faked.
 
 An organisation connects its own number; a message from someone new becomes a lead for
 the seller the rules pick; the seller replies inside the 24-hour window and only with

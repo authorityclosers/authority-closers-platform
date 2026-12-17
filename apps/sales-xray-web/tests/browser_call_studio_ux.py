@@ -1,4 +1,4 @@
-"""Mounted-route and complete-report browser proof for the Sales Xray UX slice.
+"""Mounted-route and complete-report browser proof for the Sales XRay UX slice.
 
 The API responses are bounded synthetic fixtures. No provider is called and no
 private audio is used; the WAV is generated as four seconds of silence.

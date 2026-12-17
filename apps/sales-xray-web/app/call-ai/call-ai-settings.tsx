@@ -44,7 +44,7 @@ const LEVEL_ICON: Record<CallAiLevel, LucideIcon> = {
 export const LEVEL_LINE: Record<CallAiLevel, string> = {
   off: "No AI reads calls",
   data_only: "Transcript and lead facts",
-  auto: "Sales X-Ray picks per call",
+  auto: "Sales XRay picks per call",
   full: "Report and coaching",
 };
 

@@ -43,9 +43,9 @@ function AccessState({
     return (
       <div className={styles.page} role="status">
         <span className={kitStyles.srOnly}>
-          Checking Sales Xray control access
+          Checking Sales XRay control access
         </span>
-        <Tiles label="Sales Xray control status">
+        <Tiles label="Sales XRay control status">
           {[0, 1, 2, 3].map((tile) => (
             <Skeleton key={tile} height={96} />
           ))}
@@ -71,7 +71,7 @@ function AccessState({
   if (state.status === "error") {
     return (
       <section className={styles.state} role="alert">
-        <h2>Sales Xray controls unavailable</h2>
+        <h2>Sales XRay controls unavailable</h2>
         <p>{state.message}</p>
         <Button onClick={onRetry}>
           <RefreshCw size={14} aria-hidden="true" /> Try again
@@ -97,13 +97,13 @@ export function ControlCenterPanel() {
           setState({
             status: "unauthenticated",
             message:
-              "Sign in to your AC admin account to view Sales Xray controls.",
+              "Sign in to your AC admin account to view Sales XRay controls.",
           });
         } else if (reason === "forbidden") {
           setState({
             status: "forbidden",
             message:
-              "Verify your AC admin account to view Sales Xray controls.",
+              "Verify your AC admin account to view Sales XRay controls.",
           });
         } else {
           setState({
@@ -167,7 +167,7 @@ export function ControlCenterPanel() {
         </Badge>
       </section>
 
-      <Tiles label="Sales Xray control status">
+      <Tiles label="Sales XRay control status">
         <Kpi
           label="Latest saved revision"
           value={current ? `#${current.revision}` : "None"}
@@ -201,7 +201,7 @@ export function ControlCenterPanel() {
 
       <div className={styles.columns}>
         <Panel title="Where to go">
-          <List label="Sales Xray setup">
+          <List label="Sales XRay setup">
             <Row
               icon={<SlidersHorizontal size={16} aria-hidden="true" />}
               href="/sales-xray/providers?tab=providers"

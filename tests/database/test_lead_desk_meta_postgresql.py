@@ -1,4 +1,4 @@
-"""Meta Lead Ads in the Sales Xray CRM on PostgreSQL, with Meta's Graph API faked.
+"""Meta Lead Ads in the Sales XRay CRM on PostgreSQL, with Meta's Graph API faked.
 
 Turning a Page on brings in only the leads sent after it (owner, 2 Nov 2026); the
 older ones Meta keeps (90 days) come in only when a manager asks, and the puller
@@ -1141,7 +1141,7 @@ def test_a_page_on_in_another_workspace_keeps_its_webhook_and_a_lost_one_comes_b
 ) -> None:
     """Wise Life, 18 Nov 2026: iSolar's Page was connected in two workspaces. Wise Life
     switched its copy off on 2 Nov, which told Meta to stop sending the Page's leads to
-    Sales Xray at all, so iSolar's leads came only with the ten-minute pull for two weeks.
+    Sales XRay at all, so iSolar's leads came only with the ten-minute pull for two weeks.
     Switching a Page off now leaves Meta alone while another workspace still takes it, and
     the pull asks Meta every six hours and subscribes a Page again that lost its webhook."""
     for name, value in ENV.items():

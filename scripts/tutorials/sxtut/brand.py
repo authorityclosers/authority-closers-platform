@@ -67,7 +67,7 @@ class Kit:
     def svg(self, name: str) -> str:
         """An inline logo, e.g. 'horizontal-mono-white', 'symbol-on-dark', 'stacked-dark'."""
         path = self.logos / f"sales-xray-{name}.svg"
-        return path.read_text(encoding="utf-8") if path.exists() else "<b>Sales X-Ray</b>"
+        return path.read_text(encoding="utf-8") if path.exists() else "<b>Sales XRay</b>"
 
     def page(self, body: str, css: str, w: int, h: int, transparent: bool = False) -> str:
         _SYMBOL_IDS[0] = 0

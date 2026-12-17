@@ -263,7 +263,7 @@ export const TEMPLATES: readonly Readonly<{
   { id: "blank", name: "Blank", line: "Start from nothing", features: [] },
   {
     id: "team-calls",
-    name: "Sales X-Ray for teams",
+    name: "Sales XRay for teams",
     line: "Calls, Reports, coaching and insight for a sales team",
     features: [
       "dialler-recordings",

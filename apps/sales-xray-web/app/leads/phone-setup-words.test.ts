@@ -24,7 +24,7 @@ it("names no maker when Google's Phone app is the only one, so a OnePlus Nord or
   expect(guide.lead).toContain("keeps call recordings inside itself");
   expect(guide.steps.join(" ")).not.toMatch(/OnePlus|Vivo|Samsung|Xiaomi/);
   expect(guide.steps).toContain(
-    "Phone calls reach Sales X-Ray only from a Phone app that saves its recordings as files, not Google's.",
+    "Phone calls reach Sales XRay only from a Phone app that saves its recordings as files, not Google's.",
   );
 });
 

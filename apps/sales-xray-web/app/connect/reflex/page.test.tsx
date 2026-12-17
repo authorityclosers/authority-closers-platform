@@ -86,7 +86,7 @@ it("shows the kit empty state and retries", async () => {
   await act(async () => root.render(<Page />));
   expect(container.textContent).toContain("Couldn't open Reflex");
   expect(container.querySelector('a[href="/dashboard"]')?.textContent).toBe(
-    "Back to Sales X-Ray",
+    "Back to Sales XRay",
   );
   await act(async () =>
     container.querySelector<HTMLButtonElement>("button")!.click(),

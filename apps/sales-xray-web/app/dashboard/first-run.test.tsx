@@ -50,7 +50,7 @@ const steps = () =>
 it("gives a manager three steps: leads, the team, the first call", async () => {
   await act(async () => root.render(<FirstRun team="invite" />));
   expect(host.querySelector("h2")?.textContent).toBe(
-    "Welcome to Sales X-Ray. Start here.",
+    "Welcome to Sales XRay. Start here.",
   );
   expect(steps()).toEqual([
     { title: "Add your leads", href: "/leads?import=file" },

@@ -366,7 +366,7 @@ describe("PhoneSetupFlow", () => {
     await settle();
     expect(closed).toHaveBeenCalledWith(null);
     expect(notify).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Update the Sales X-Ray app" }),
+      expect.objectContaining({ title: "Update the Sales XRay app" }),
     );
   });
 });

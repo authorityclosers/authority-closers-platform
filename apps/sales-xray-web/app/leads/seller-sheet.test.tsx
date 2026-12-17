@@ -45,7 +45,7 @@ const callAi: CallAiSettings = {
   levels: [
     { id: "off", name: "Off", hint: "No AI reads them." },
     { id: "data_only", name: "Data only", hint: "Transcript and facts." },
-    { id: "auto", name: "Auto", hint: "Sales X-Ray picks per call." },
+    { id: "auto", name: "Auto", hint: "Sales XRay picks per call." },
     { id: "full", name: "Full", hint: "The full report on every call." },
   ],
   can_edit: true,

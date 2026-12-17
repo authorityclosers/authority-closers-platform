@@ -1,4 +1,4 @@
-"""The Sales X-Ray tester welcome email (owner, 13 Nov 2026): routed by the worker, resolved
+"""The Sales XRay tester welcome email (owner, 13 Nov 2026): routed by the worker, resolved
 from the tester's "emailed" row, rendered in the owner's style with fixed Play links, the
 tester's own address in step 1 and replies going to the owner."""
 
@@ -56,7 +56,7 @@ def test_the_worker_routes_and_dispatches_the_welcome() -> None:
 
 def test_the_welcome_reads_like_the_owners_email() -> None:
     rendered = render_email(_message())
-    assert rendered.subject == "Asha, your Sales X-Ray access is ready"
+    assert rendered.subject == "Asha, your Sales XRay access is ready"
     assert rendered.reply_to == "Suyash Kulkarni <admin@authorityclosers.com>"
     for page in (rendered.html, rendered.text):
         assert OPT_IN in page and PLAY in page
@@ -75,7 +75,7 @@ def test_a_tester_without_a_first_name_is_greeted_plainly_and_escaped() -> None:
     plain = render_email(
         _message(variables={"first_name": "there", "email": "a@b.test"}, to="a@b.test")
     )
-    assert plain.subject == "Your Sales X-Ray access is ready"
+    assert plain.subject == "Your Sales XRay access is ready"
     assert "Your access is ready</h1>" in plain.html
     odd = render_email(
         _message(variables={"first_name": "<b>Ra", "email": "a@b.test"}, to="a@b.test")

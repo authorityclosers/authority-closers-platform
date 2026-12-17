@@ -22,7 +22,7 @@ const hrefs = (access: ConsoleAccess) =>
   );
 
 describe("console navigation", () => {
-  it("shows Sales Xray sections only to verified control accounts with admin rights", () => {
+  it("shows Sales XRay sections only to verified control accounts with admin rights", () => {
     expect(isSalesXrayControl(base)).toBe(true);
     expect(
       isSalesXrayControl({ ...base, email: "DIPAK@authorityclosers.com " }),

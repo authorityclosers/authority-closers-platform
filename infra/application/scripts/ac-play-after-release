@@ -48,7 +48,7 @@ SHA=$(gh api "repos/$PLATFORM/commits/$SHORT" --jq .sha 2>/dev/null)
 [ ${#SHA} -eq 40 ] || { say "$VER: main commit $SHORT unreadable on GitHub; will retry"; exit 1; }
 # What's new for testers: the release title, inside Play's 500-character limit.
 NOTES=$(gh api "repos/$PLATFORM/commits/$SHA" --jq '.commit.message' 2>/dev/null | head -1 | sed -E 's/^Release [^ ]+ \((.*)\)$/\1/' | cut -c1-480)
-[ -n "$NOTES" ] || NOTES="Sales X-Ray $VER"
+[ -n "$NOTES" ] || NOTES="Sales XRay $VER"
 # Owner, 30 Oct 2026: testers read real "What's new" copy, written for each version in $NOTES_DIR/<version>.txt.
 [ -s "$NOTES_DIR/$VER.txt" ] && NOTES=$(head -c 500 "$NOTES_DIR/$VER.txt")
 PRIORITY=$PLAY_UPDATE_PRIORITY

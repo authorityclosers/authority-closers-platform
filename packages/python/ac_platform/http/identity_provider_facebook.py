@@ -10,7 +10,7 @@ the page passes its user access token here once (``verify_native_token``). It co
 only if ``debug_token`` says Facebook issued it to this app, for that person.
 
 Meta returns ``email`` only when the person has a confirmed primary address, but it
-gives no verification flag, so Sales Xray never links a Facebook email to an existing
+gives no verification flag, so Sales XRay never links a Facebook email to an existing
 account (see ``link_existing_email`` in the identity application).
 """
 

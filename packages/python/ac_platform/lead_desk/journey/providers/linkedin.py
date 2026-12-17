@@ -1,11 +1,11 @@
-"""LinkedIn: the Conversions API (conversion rules fed by Sales Xray).
+"""LinkedIn: the Conversions API (conversion rules fed by Sales XRay).
 
 LinkedIn learns from a few moments: a qualified lead, a booked meeting, a quote, an
-application and a customer. When sending is switched on, Sales Xray makes those
+application and a customer. When sending is switched on, Sales XRay makes those
 conversion rules in the business's ad account ("Sales Xray · Qualified lead",
 conversion method Conversions API) and matches the business's stages to them by
 meaning. A lead goes with its email as SHA-256 and, from a website form, LinkedIn's
-click id (``li_fat_id``). Nothing else leaves Sales Xray.
+click id (``li_fat_id``). Nothing else leaves Sales XRay.
 
 Connect needs LinkedIn's Advertising API product for AC's app; scopes ``rw_conversions``
 and ``r_ads`` (``r_ads_reporting`` for spend, later).
@@ -268,7 +268,7 @@ async def send(
 async def prepare(
     db: Any, tenant_id: UUID, destination: str, client: httpx.AsyncClient
 ) -> dict[str, Any]:
-    """Find or make this business's Sales Xray conversion rules in the ad account."""
+    """Find or make this business's Sales XRay conversion rules in the ad account."""
     from ac_platform.lead_desk.models import LeadDeskSettings
 
     row = await db.get(LeadDeskSettings, tenant_id)
@@ -311,7 +311,7 @@ async def prepare(
         )
         if made.status_code >= 400:
             raise oauth.ConnectError(
-                "LinkedIn didn't let Sales Xray make its conversion rules. Check that you "
+                "LinkedIn didn't let Sales XRay make its conversion rules. Check that you "
                 "manage this ad account."
             )
         rule = made.headers.get("x-restli-id") or (made.json() or {}).get("id")

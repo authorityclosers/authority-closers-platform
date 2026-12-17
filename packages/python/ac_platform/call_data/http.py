@@ -1,4 +1,4 @@
-"""Call data API on the Sales X-Ray account session (/v1/sales-xray/call-data).
+"""Call data API on the Sales XRay account session (/v1/sales-xray/call-data).
 
 - GET  /leads/{lead_id}            a lead's facts from its calls, its open questions
 - POST /objects/{object_id}/decision  a person's accept, edit or reject (writes the
@@ -103,7 +103,7 @@ def install_call_data_http(application: FastAPI, ctx: RouteContext) -> None:
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Use this Sales Xray page to continue.", headers=PRIVATE
+                    403, "Use this Sales XRay page to continue.", headers=PRIVATE
                 ) from None
         try:
             async with asynccontextmanager(ctx.require_actor if write else read_actor)(

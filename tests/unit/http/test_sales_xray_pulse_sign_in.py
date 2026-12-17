@@ -1,4 +1,4 @@
-"""Sign in (and sign up) with Pulse on Sales Xray: offered only once configured, the
+"""Sign in (and sign up) with Pulse on Sales XRay: offered only once configured, the
 transaction bound to Pulse and its own callback, discovery read before the address is
 made, a verified Pulse email links an existing account like Google, and the person's
 Pulse name, title, team and photo address are kept for their profile."""

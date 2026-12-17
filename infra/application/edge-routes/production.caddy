@@ -166,7 +166,7 @@
 		import base_security_headers
 		header Cache-Control "no-store"
 		header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-		respond "Sales X-Ray is at https://app.salesxray.in
+		respond "Sales XRay is at https://app.salesxray.in
 " 404
 	}
 

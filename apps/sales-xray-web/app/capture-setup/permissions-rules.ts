@@ -205,7 +205,7 @@ export function permissionItems(
       label: "Battery",
       why:
         status.family === "xiaomi"
-          ? "Lets calls upload when the app is closed. Choose No restrictions, then allow Autostart for Sales X-Ray."
+          ? "Lets calls upload when the app is closed. Choose No restrictions, then allow Autostart for Sales XRay."
           : "Lets calls upload when the app is closed. Choose Unrestricted.",
       state: has(status, "battery")
         ? status.checks.battery === true

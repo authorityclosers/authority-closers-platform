@@ -40,7 +40,7 @@ def migrated_database(
             "invalid disposable PostgreSQL URL; value intentionally not displayed", pytrace=False
         )
     if url.get_backend_name() != "postgresql" or url.host not in {"127.0.0.1", "localhost", "::1"}:
-        pytest.fail("Sales Xray database proof refuses non-loopback PostgreSQL", pytrace=False)
+        pytest.fail("Sales XRay database proof refuses non-loopback PostgreSQL", pytrace=False)
     if any(key.lower() in {"host", "hostaddr", "service", "servicefile"} for key in url.query):
         pytest.fail(
             "alternate PostgreSQL host/service routing is forbidden in this harness", pytrace=False
@@ -81,7 +81,7 @@ def migrated_database(
                 )
             except (OSError, subprocess.TimeoutExpired) as error:
                 pytest.fail(
-                    f"Sales Xray migration process failed: {type(error).__name__}", pytrace=False
+                    f"Sales XRay migration process failed: {type(error).__name__}", pytrace=False
                 )
             if result.returncode:
                 # Never echo URL/environment or unbounded driver tracebacks containing credentials.

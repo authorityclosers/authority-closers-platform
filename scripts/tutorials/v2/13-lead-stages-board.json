@@ -8,12 +8,12 @@
     "mr": "Lead stages aani Board"
   },
   "description": {
-    "en": "The Board in Sales X-Ray shows every lead in one of nine stages, from New Lead to Closed. See who's late, call in one tap, move a lead to its next stage, and read Pipeline numbers.",
-    "hi": "Sales X-Ray ka Board har lead ko nau stages mein dikhata hai, New Lead se Closed tak. Kaun late hai dekhiye, ek tap mein call kijiye, lead ko agle stage pe le jaaiye, aur Pipeline numbers padhiye.",
-    "mr": "Sales X-Ray cha Board pratyek lead nau stages madhye dakhavto, New Lead pasun Closed paryant. Kon late aahe bagha, eka tap madhye call kara, lead la pudhchya stage var nya, aani Pipeline numbers vacha."
+    "en": "The Board in Sales XRay shows every lead in one of nine stages, from New Lead to Closed. See who's late, call in one tap, move a lead to its next stage, and read Pipeline numbers.",
+    "hi": "Sales XRay ka Board har lead ko nau stages mein dikhata hai, New Lead se Closed tak. Kaun late hai dekhiye, ek tap mein call kijiye, lead ko agle stage pe le jaaiye, aur Pipeline numbers padhiye.",
+    "mr": "Sales XRay cha Board pratyek lead nau stages madhye dakhavto, New Lead pasun Closed paryant. Kon late aahe bagha, eka tap madhye call kara, lead la pudhchya stage var nya, aani Pipeline numbers vacha."
   },
   "tags": [
-    "Sales X-Ray",
+    "Sales XRay",
     "lead management",
     "sales CRM India",
     "Hindi",
@@ -23,7 +23,7 @@
     "Lead OS"
   ],
   "names": {
-    "Sales Xray": "Sales X-Ray",
+    "Sales XRay": "Sales XRay",
     "[the owner's one-line reason]": "a quick partnership idea",
     "Can I show you in 10 minutes how": "Can I quickly show you how"
   },

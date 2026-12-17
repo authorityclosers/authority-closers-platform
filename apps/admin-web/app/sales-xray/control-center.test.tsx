@@ -114,7 +114,7 @@ async function render() {
   });
 }
 
-describe("Sales Xray control center", () => {
+describe("Sales XRay control center", () => {
   it("shows setup status and supported entrypoints", async () => {
     vi.mocked(loadProviderControls).mockResolvedValue(payload);
 

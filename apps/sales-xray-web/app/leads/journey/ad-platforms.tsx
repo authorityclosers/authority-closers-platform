@@ -118,7 +118,7 @@ export function AdPlatforms({ version }: { version: number }) {
           <h2>Where your stages go</h2>
           <p>
             Your ads learn which leads became customers and find more like them.
-            Sales X-Ray matches your stages for you.
+            Sales XRay matches your stages for you.
           </p>
         </div>
       </header>
@@ -164,7 +164,7 @@ const SENDS: { id: string; name: string; sends: string }[] = [
     id: "meta",
     name: "Meta",
     sends:
-      "Meta's own lead id, plus the email, phone, country and the lead's Sales X-Ray id, scrambled.",
+      "Meta's own lead id, plus the email, phone, country and the lead's Sales XRay id, scrambled.",
   },
   {
     id: "google_ads",
@@ -198,7 +198,7 @@ export function HowItWorks() {
       <div className={styles.helpBody}>
         <p>
           On their own, your ads only see who filled a form, not who became a
-          customer. When a lead reaches a stage, Sales X-Ray tells the ad
+          customer. When a lead reaches a stage, Sales XRay tells the ad
           platform. It then shows your ads to more people like the leads that
           went far, and fewer like the ones that went nowhere.
         </p>
@@ -213,7 +213,7 @@ export function HowItWorks() {
         <p>
           <strong>Scrambled</strong> means one-way: the platform can match it to
           its own users, but can&apos;t read it. Names, notes, calls and what
-          was said never leave Sales X-Ray.
+          was said never leave Sales XRay.
         </p>
         <p>
           Only stages you confirmed are sent. Each move waits 5 minutes first,
@@ -491,7 +491,7 @@ function Matches({
             {fresh.length === 1
               ? `“${fresh[0].stageLabel}” is new.`
               : `${fresh.length} stages are new.`}{" "}
-            Sales X-Ray matched {fresh.length === 1 ? "it" : "them"} for you.
+            Sales XRay matched {fresh.length === 1 ? "it" : "them"} for you.
           </span>
           <Button
             variant="primary"
@@ -629,7 +629,7 @@ function DestinationChooser({
   const [making, setMaking] = useState(false);
   const [typed, setTyped] = useState("");
   const [account, setAccount] = useState("");
-  const [name, setName] = useState("Sales Xray lead stages");
+  const [name, setName] = useState("Sales XRay lead stages");
   const meta = provider.id === "meta";
   useEffect(() => {
     const read = meta

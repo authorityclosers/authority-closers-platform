@@ -142,7 +142,7 @@ export function PublicCatalogHome({ api = defaultApi }: { api?: LearnerApi }) {
               href={ROUTES.salesXray}
               prefetch={false}
             >
-              Explore Sales Xray
+              Explore Sales XRay
             </Link>
           </div>
           <div className="ac-public-proof" aria-label="Product principles">

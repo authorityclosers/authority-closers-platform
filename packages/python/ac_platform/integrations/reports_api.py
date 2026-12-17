@@ -52,7 +52,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "title": "List call reports",
         "description": (
             "Calls whose report is ready, newest first, 50 a page: id, title, date, length and "
-            "whether the person saved it in Sales X-Ray. saved true lists only Saved reports. "
+            "whether the person saved it in Sales XRay. saved true lists only Saved reports. "
             "Pass next_before for the next page; read one with get_report."
         ),
         "inputSchema": {
@@ -69,7 +69,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "get_report",
         "title": "Read a call's report",
         "description": (
-            "The report Sales X-Ray wrote for one call, as the app shows it: summary, verdict, "
+            "The report Sales XRay wrote for one call, as the app shows it: summary, verdict, "
             "strengths, what to improve and the next action, missed opportunities, objections, "
             "closing and each skill's state. Sensitive parts are withheld. Not an official "
             "score."

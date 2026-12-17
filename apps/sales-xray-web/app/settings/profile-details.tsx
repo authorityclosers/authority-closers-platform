@@ -498,8 +498,8 @@ export function ProfileDetailsPanel() {
         {profile.phone_number_e164 && !profile.phone_verified ? (
           <p className={styles.phoneNote}>
             Your phone number isn&apos;t verified yet. Verifying it by text
-            message is coming: it lets Sales X-Ray match your calls to you.
-            Until then your team sees the number as you entered it.
+            message is coming: it lets Sales XRay match your calls to you. Until
+            then your team sees the number as you entered it.
           </p>
         ) : null}
         <form

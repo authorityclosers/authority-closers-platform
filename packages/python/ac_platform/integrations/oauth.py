@@ -1,6 +1,6 @@
 """Connect: OAuth 2.0 authorisation code with PKCE (RFC 6749, 7636; OAuth 2.1 rules).
 
-An app (a "client") sends a person to Sales X-Ray's consent screen. On approval Sales
+An app (a "client") sends a person to Sales XRay's consent screen. On approval Sales
 X-Ray returns a one-time code to the app's registered address; the app swaps it, with
 its PKCE verifier, for an access token (1 hour) and a refresh token (30 days, replaced
 on every use).
@@ -11,7 +11,7 @@ Two kinds of app, two reaches:
 - A platform app (``tenant_id`` NULL): one that registered itself (RFC 7591) or a
   first-party app such as Pulse. Any signed-in person connects their own account in
   the workspace they have open (Personal or an organisation). Tokens act as that
-  person and see what they see in Sales X-Ray, checked live on every request.
+  person and see what they see in Sales XRay, checked live on every request.
 
 Rules:
 - PKCE S256 for every client; the plain method is refused.

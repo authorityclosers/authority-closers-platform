@@ -992,7 +992,7 @@ function StageSheet({
                 }}
               />
               <small>
-                Sales X-Ray uses this to tell your ad platforms what happened.
+                Sales XRay uses this to tell your ad platforms what happened.
               </small>
             </label>
           )}

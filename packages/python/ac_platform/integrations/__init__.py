@@ -1,4 +1,4 @@
-"""Sales X-Ray developer platform: API keys, sealed integration secrets, webhooks from the UI.
+"""Sales XRay developer platform: API keys, sealed integration secrets, webhooks from the UI.
 
 Owner order (19 Oct 2026): connecting any app must be as simple as with top SaaS apps,
 with no Infisical, password manager or ops step per customer. An organisation's owners

@@ -124,7 +124,7 @@ async def org_create(ctx: Ctx, data: CreateOrgInput) -> Outcome:
         raise ActionError(
             422,
             "owner_not_ready",
-            "The owner needs a Sales X-Ray account with a verified e-mail first.",
+            "The owner needs a Sales XRay account with a verified e-mail first.",
         )
     made = await domain(
         service(ctx).create(

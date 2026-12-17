@@ -75,7 +75,7 @@ it("says where this browser turns the microphone on", () => {
       false,
     ),
   ).toContain("microphone icon in the address bar");
-  expect(micRoute(chrome, true)).toContain("Apps → Sales X-Ray → Permissions");
+  expect(micRoute(chrome, true)).toContain("Apps → Sales XRay → Permissions");
 });
 
 it("compares app versions", () => {

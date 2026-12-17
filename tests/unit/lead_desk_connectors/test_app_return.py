@@ -1,4 +1,4 @@
-"""Connect from the Sales Xray app: the sealed hand-off back to the app and its checks."""
+"""Connect from the Sales XRay app: the sealed hand-off back to the app and its checks."""
 
 import base64
 import html

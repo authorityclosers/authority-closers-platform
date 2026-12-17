@@ -298,7 +298,7 @@ it("explains how to delete data, including leads from Meta lead forms", () => {
   );
   expect(page).toContain("If you own an organisation");
   expect(page).toContain("If you signed in with Facebook");
-  expect(page).toContain("remove Sales Xray Sign-in");
+  expect(page).toContain("remove Sales XRay Sign-in");
   expect(privacy).toMatch(
     /see <a [^>]*href="\/data-deletion"[^>]*>\/data-deletion<\/a>/,
   );

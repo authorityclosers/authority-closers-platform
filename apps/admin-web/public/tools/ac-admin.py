@@ -607,7 +607,7 @@ OPERATOR_TOOLS: list[dict[str, Any]] = [
     {
         "name": "operator_create_organisation",
         "description": _OPERATOR + "Makes a new client organisation owned by owner_email, who "
-        "must already have a Sales X-Ray account with a verified e-mail.",
+        "must already have a Sales XRay account with a verified e-mail.",
         "inputSchema": {
             "type": "object",
             "properties": {

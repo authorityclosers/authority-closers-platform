@@ -1148,7 +1148,7 @@ class Intake:
         if (source.config or {}).get("connector") is not None:
             # Sales Xray wrote this key into the account's lead forms itself.
             raise DeskError(
-                422, "This account's key is managed by Sales Xray. Reconnect it instead."
+                422, "This account's key is managed by Sales XRay. Reconnect it instead."
             )
         if (source.config or {}).get("website"):
             raise DeskError(422, "The website line's key changes under Websites.")
@@ -1236,7 +1236,7 @@ class Intake:
                 ):
                     raise DeskError(
                         422,
-                        "Sales Xray can't open this sheet. In Google Sheets, choose Share → "
+                        "Sales XRay can't open this sheet. In Google Sheets, choose Share → "
                         "General access → Anyone with the link (Viewer), then sync again.",
                     )
                 if response.status_code != 200:
@@ -1249,7 +1249,7 @@ class Intake:
                 if body.lstrip()[:15].lower().startswith(b"<!doctype html"):
                     raise DeskError(
                         422,
-                        "Sales Xray can't open this sheet. Share it as 'Anyone with the "
+                        "Sales XRay can't open this sheet. Share it as 'Anyone with the "
                         "link (Viewer)', then sync again.",
                     )
                 return bytes(body)

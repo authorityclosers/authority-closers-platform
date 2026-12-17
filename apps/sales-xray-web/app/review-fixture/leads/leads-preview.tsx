@@ -935,7 +935,7 @@ function answers(now: number, path: string): unknown {
           "Data only",
           "Transcript and lead facts, no report or coaching.",
         ],
-        ["auto", "Auto", "Sales X-Ray picks per call."],
+        ["auto", "Auto", "Sales XRay picks per call."],
         ["full", "Full", "The full report and coaching on every call."],
       ].map(([id, name, hint]) => ({ id, name, hint })),
       can_edit: true,

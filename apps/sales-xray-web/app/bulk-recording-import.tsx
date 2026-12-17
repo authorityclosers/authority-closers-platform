@@ -350,7 +350,7 @@ export function BulkRecordingImport({
           {batch?.items.some((item) => item.memberSetupRequired) ? (
             <p className={styles.hint}>
               Some recordings wait for their member to add a name and phone
-              number in Sales X-Ray. Ask them to finish setup, then resume. An
+              number in Sales XRay. Ask them to finish setup, then resume. An
               import keeps its recordings for 7 days from when it started.
             </p>
           ) : null}

@@ -152,7 +152,7 @@ it("opens the shared Account sheet with identity, workspace, account rows and to
     "Notifications",
     "Settings",
     "Help",
-    "Open Sales X-Ray",
+    "Open Sales XRay",
   ]);
   expect(sheet.textContent).toContain("Sign out");
   expect(sheet.textContent).not.toContain("Certificates");
@@ -182,7 +182,7 @@ it.each([
       ).click(),
     );
     const studio = [...host.querySelectorAll("dialog a")].find(
-      (a) => a.textContent === "Open Sales X-Ray",
+      (a) => a.textContent === "Open Sales XRay",
     );
     expect(studio?.getAttribute("href") ?? null).toBe(expected);
     expect(salesXrayForHost(hostname)).toBe(expected);

@@ -17,14 +17,14 @@ export default function AccountClosedPage() {
           className={styles.brand}
           href="/"
         >
-          Sales X-Ray
+          Sales XRay
         </Link>
       </header>
       <article className={styles.content}>
         <p className={styles.eyebrow}>Delete account</p>
         <h1>Your account is closed</h1>
         <p className={styles.updated}>
-          You asked for your Sales X-Ray account to be deleted.
+          You asked for your Sales XRay account to be deleted.
         </p>
         <div className={styles.sections}>
           <section className={styles.section}>
@@ -53,7 +53,7 @@ export default function AccountClosedPage() {
                   data-sx-feature="account_closed_main_back_to_sales_x"
                   href="/"
                 >
-                  Back to Sales X-Ray
+                  Back to Sales XRay
                 </Link>
               </li>
             </ul>

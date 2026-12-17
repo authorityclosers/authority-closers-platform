@@ -134,7 +134,7 @@ export function AccountNavigation({ compact = false }: { compact?: boolean }) {
 
   if (access?.authenticated === true)
     return (
-      <nav className={className} aria-label="Sales X-Ray account navigation">
+      <nav className={className} aria-label="Sales XRay account navigation">
         <Link
           data-sx-feature="account_navigation_saved_calls"
           href="/analysis/calls"
@@ -162,7 +162,7 @@ export function AccountNavigation({ compact = false }: { compact?: boolean }) {
 
   if (access?.authenticated === false)
     return (
-      <nav className={className} aria-label="Sales X-Ray account navigation">
+      <nav className={className} aria-label="Sales XRay account navigation">
         <Link
           data-sx-feature="account_navigation_my_ac_account"
           href="/login"

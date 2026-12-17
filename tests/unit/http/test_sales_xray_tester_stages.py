@@ -1,4 +1,4 @@
-"""Where a Sales X-Ray Play tester stands (owner, 13 Nov 2026): rows fold into one standing,
+"""Where a Sales XRay Play tester stands (owner, 13 Nov 2026): rows fold into one standing,
 the stage is the furthest step reached (installed and active from app sessions), a listed
 tester's production facts stand in where this environment has none, and the export is safe
 to open in a spreadsheet."""

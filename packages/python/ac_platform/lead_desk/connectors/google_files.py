@@ -3,14 +3,14 @@ Sheets integration is important"; design docs/product/lead-desk/google-sheets-dr
 
 One Google connection per organisation (``lead_desk_google_connections``), made by an owner
 or admin with Continue with Google on the same OAuth client and callback as Google Ads.
-Scopes ``openid email profile drive.file`` only: Sales X-Ray sees the files a person picks
+Scopes ``openid email profile drive.file`` only: Sales XRay sees the files a person picks
 in Google's Picker and the files it makes, never the rest of their Drive. The refresh
 token is sealed (AES-GCM, bound to the organisation).
 
 - **Import from a Google Sheet:** a Sheet picked in the Picker is read (Sheets API) into the
   same import preview as a file; the import then commits as a file's does.
 - **Keep a copy in Google Sheets:** Sales X-Ray makes a "Sales X-Ray · <organisation>"
-  folder with a "Sales X-Ray leads" Sheet in it, and every new lead from then on is added
+  folder with a "Sales XRay leads" Sheet in it, and every new lead from then on is added
   as a row, once (``lead_desk_sheet_rows``), from the API's minute loop. Turning it off
   stops new rows; the Sheet is the organisation's and stays.
 
@@ -270,7 +270,7 @@ class Files:
         if not refresh or not access:
             raise GoogleFilesError("Google didn't give lasting access. Connect Google again.")
         if DRIVE_FILE not in scopes:
-            raise GoogleFilesError("Allow Sales X-Ray to use the files you choose, then try again.")
+            raise GoogleFilesError("Allow Sales XRay to use the files you choose, then try again.")
         email: str | None = None
         try:
             who = await self._json("GET", USERINFO, access, missing="")
@@ -298,7 +298,7 @@ class Files:
     ) -> tuple[str, str, list[list[str]]]:
         """A picked Sheet's title, the tab read (the one asked for, else the first) and its
         rows."""
-        missing = "Sales X-Ray can't open that Sheet. Pick it again in Google's file picker."
+        missing = "Sales XRay can't open that Sheet. Pick it again in Google's file picker."
         info = await self._json(
             "GET",
             f"{SHEETS}/{quote(spreadsheet_id, safe='')}",
@@ -332,7 +332,7 @@ class Files:
             "POST",
             DRIVE,
             access,
-            missing="Google Drive didn't let Sales X-Ray make its folder.",
+            missing="Google Drive didn't let Sales XRay make its folder.",
             params={"fields": "id"},
             json={"name": name, "mimeType": FOLDER},
         )
@@ -346,7 +346,7 @@ class Files:
             "POST",
             DRIVE,
             access,
-            missing="Google Drive didn't let Sales X-Ray make the Sheet.",
+            missing="Google Drive didn't let Sales XRay make the Sheet.",
             params={"fields": "id,webViewLink"},
             json={"name": name, "mimeType": SPREADSHEET, "parents": [folder_id]},
         )
@@ -357,7 +357,7 @@ class Files:
             "PUT",
             f"{SHEETS}/{sheet_id}/values/A1:J1",
             access,
-            missing="Sales X-Ray can't write to the Sheet it made.",
+            missing="Sales XRay can't write to the Sheet it made.",
             params={"valueInputOption": "RAW"},
             json={"values": [list(COPY_COLUMNS)]},
         )
@@ -369,7 +369,7 @@ class Files:
             "POST",
             f"{SHEETS}/{sheet_id}/values/A1:append",
             access,
-            missing="The copy Sheet is gone or not shared with Sales X-Ray. Make a new copy.",
+            missing="The copy Sheet is gone or not shared with Sales XRay. Make a new copy.",
             params={"valueInputOption": "RAW", "insertDataOption": "INSERT_ROWS"},
             json={"values": [list(row) for row in rows]},
         )

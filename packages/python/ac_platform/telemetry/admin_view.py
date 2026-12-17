@@ -1,8 +1,8 @@
-"""Admin's view of Sales X-Ray product telemetry (owner, 24 Oct 2026: "Build full performance
+"""Admin's view of Sales XRay product telemetry (owner, 24 Oct 2026: "Build full performance
 and usage telemetry with the Admin dashboard"; "40% of devices are slow when clicking a
 lead").
 
-Counts and timings only, read from this environment's ``analytics_events`` (the Sales X-Ray
+Counts and timings only, read from this environment's ``analytics_events`` (the Sales XRay
 retention policy, never an expired row):
 
 - Speed: each key action's tap-to-response time, its slow share (taps over the action's
@@ -125,7 +125,7 @@ def _utc(moment: datetime) -> datetime:
 def read_rows(
     connection: Any, *, since: datetime, until: datetime, now: datetime, limit: int = MAX_ROWS
 ) -> Read:
-    """This environment's Sales X-Ray events in [since, until), newest first, never expired."""
+    """This environment's Sales XRay events in [since, until), newest first, never expired."""
     result = connection.execute(
         select(
             AnalyticsEvent.event_name,

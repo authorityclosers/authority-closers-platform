@@ -1,4 +1,4 @@
-"""Where people get stuck in Sales X-Ray: the weekly friction report (owner, 25 Oct 2026:
+"""Where people get stuck in Sales XRay: the weekly friction report (owner, 25 Oct 2026:
 "automatically find where users stop, which screen they get stuck on, where they try to tap,
 and why ... a weekly report feeding the redesign loop").
 
@@ -920,7 +920,7 @@ def report(
                 "evidence": dict(finding.evidence),
                 "people_before": was.people if was else None,
                 "new": was is None,
-                "owner": finding.owner or OWNERS.get(finding.screen, "Sales X-Ray web"),
+                "owner": finding.owner or OWNERS.get(finding.screen, "Sales XRay web"),
                 "question": QUESTIONS.get(finding.kind, ""),
             }
         )
@@ -998,7 +998,7 @@ def to_markdown(data: Mapping[str, Any]) -> str:
     until = datetime.fromisoformat(data["until"]).astimezone(INDIA)
     coverage = data["coverage"]
     lines = [
-        f"# Sales X-Ray friction report: week of {start:%d %b %Y}",
+        f"# Sales XRay friction report: week of {start:%d %b %Y}",
         "",
         f"{data['environment']} · {start:%a %d %b} to {until:%a %d %b %Y, %H:%M} IST"
         + ("" if data["complete"] else " (week still running)")

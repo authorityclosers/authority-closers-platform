@@ -15,7 +15,7 @@ export default function LearningOperationsPage() {
       title="Learning operations"
       description="Held academy jobs and restore reconciliation."
     >
-      <Panel title="Sales Xray analyses">
+      <Panel title="Sales XRay analyses">
         <List label="Where to go">
           <Row
             href="/health"

@@ -62,7 +62,7 @@ def google_key(payload: Mapping[str, Any]) -> str:
     """The key Google sends with every lead: the CRM source's own key."""
     value = payload.get("google_key")
     if not isinstance(value, str) or not value.strip() or len(value) > 128:
-        raise GoogleAdsError("Paste the key from Sales Xray into the lead form's Key box.")
+        raise GoogleAdsError("Paste the key from Sales XRay into the lead form's Key box.")
     return value.strip()
 
 

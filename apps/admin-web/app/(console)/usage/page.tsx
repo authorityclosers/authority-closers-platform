@@ -112,7 +112,7 @@ export default async function UsagePage({
       <PageHeader
         title="Usage & cost"
         context={[
-          "What Sales X-Ray costs and earns in every environment",
+          "What Sales XRay costs and earns in every environment",
           "list prices, not invoices",
         ]}
       />

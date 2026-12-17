@@ -7,12 +7,12 @@
     "mr": "Leads add kara: ek ek karun kinva poorna list"
   },
   "description": {
-    "en": "Get your leads into Sales X-Ray: add one from any screen with plus, fill details from a pasted message, pick the owner, use the Leads table on a computer, and import a whole list from Excel, a CSV or rows pasted from a sheet.",
-    "hi": "Sales X-Ray mein leads daaliye: kisi bhi screen se plus dabake ek lead, paste kiye message se details, owner chunna, computer pe Leads table, aur Excel, CSV ya sheet se poori list import.",
-    "mr": "Sales X-Ray madhye leads taka: kuthlyahi screen varun plus dabun ek lead, paste kelelya message madhun details, owner nivadna, computer var Leads table, aani Excel, CSV kinva sheet madhun poorna list import."
+    "en": "Get your leads into Sales XRay: add one from any screen with plus, fill details from a pasted message, pick the owner, use the Leads table on a computer, and import a whole list from Excel, a CSV or rows pasted from a sheet.",
+    "hi": "Sales XRay mein leads daaliye: kisi bhi screen se plus dabake ek lead, paste kiye message se details, owner chunna, computer pe Leads table, aur Excel, CSV ya sheet se poori list import.",
+    "mr": "Sales XRay madhye leads taka: kuthlyahi screen varun plus dabun ek lead, paste kelelya message madhun details, owner nivadna, computer var Leads table, aani Excel, CSV kinva sheet madhun poorna list import."
   },
   "tags": [
-    "Sales X-Ray",
+    "Sales XRay",
     "add leads",
     "import leads",
     "lead management",
@@ -22,7 +22,7 @@
     "Marathi"
   ],
   "names": {
-    "Sales Xray": "Sales X-Ray"
+    "Sales XRay": "Sales XRay"
   },
   "thumb": {
     "beat": "form",
@@ -47,13 +47,13 @@
   },
   "intro": {
     "say": {
-      "en": "In this video: getting your leads into Sales X-Ray, one at a time, or a whole list at once.",
-      "hi": "इस video में: Sales X-Ray में leads कैसे डालें, एक एक करके, या पूरी list एक साथ.",
-      "mr": "या video मध्ये: Sales X-Ray मध्ये leads कसे टाकायचे, एक एक करून, किंवा पूर्ण list एकदम."
+      "en": "In this video: getting your leads into Sales XRay, one at a time, or a whole list at once.",
+      "hi": "इस video में: Sales XRay में leads कैसे डालें, एक एक करके, या पूरी list एक साथ.",
+      "mr": "या video मध्ये: Sales XRay मध्ये leads कसे टाकायचे, एक एक करून, किंवा पूर्ण list एकदम."
     },
     "latn": {
-      "hi": "Is video mein: Sales X-Ray mein leads kaise daalein, ek ek karke, ya poori list ek saath.",
-      "mr": "Ya video madhye: Sales X-Ray madhye leads kase takayche, ek ek karun, kinva poorna list ekdam."
+      "hi": "Is video mein: Sales XRay mein leads kaise daalein, ek ek karke, ya poori list ek saath.",
+      "mr": "Ya video madhye: Sales XRay madhye leads kase takayche, ek ek karun, kinva poorna list ekdam."
     }
   },
   "outro": {
@@ -713,13 +713,13 @@
             }
           ],
           "say": {
-            "en": "Tap Read rows. Sales X-Ray matches the columns for you, up to two thousand leads at a time.",
-            "hi": "Read rows दबाइए. Sales X-Ray columns खुद match करता है, एक बार में दो हज़ार leads तक.",
-            "mr": "Read rows दाबा. Sales X-Ray columns स्वतः match करतो, एका वेळी दोन हजार leads पर्यंत."
+            "en": "Tap Read rows. Sales XRay matches the columns for you, up to two thousand leads at a time.",
+            "hi": "Read rows दबाइए. Sales XRay columns खुद match करता है, एक बार में दो हज़ार leads तक.",
+            "mr": "Read rows दाबा. Sales XRay columns स्वतः match करतो, एका वेळी दोन हजार leads पर्यंत."
           },
           "latn": {
-            "hi": "Read rows dabaiye. Sales X-Ray columns khud match karta hai, ek baar mein do hazaar leads tak.",
-            "mr": "Read rows daba. Sales X-Ray columns swatah match karto, eka veli don hajar leads paryant."
+            "hi": "Read rows dabaiye. Sales XRay columns khud match karta hai, ek baar mein do hazaar leads tak.",
+            "mr": "Read rows daba. Sales XRay columns swatah match karto, eka veli don hajar leads paryant."
           }
         },
         {

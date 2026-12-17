@@ -134,7 +134,7 @@ export default async function TestersPage({
       <PageHeader
         title="Testers"
         context={[
-          "Sales X-Ray Play testers",
+          "Sales XRay Play testers",
           data
             ? `${data.active} active in the last ${data.activeDays} days`
             : null,
@@ -147,7 +147,7 @@ export default async function TestersPage({
                 Export CSV
               </a>
             ) : null}
-            <Why detail="People join at app.salesxray.in/testers with the Google account their Play Store uses. Approve them here, add that account to the salesxray-testers Google Group, then send the welcome email: Play's opt-in link works only for group members. Installed is their first Sales X-Ray app session; active is an app session in the last 7 days. Play's own requirement is different: 12 testers opted in for 14 days in a row, which only Play Console counts, so activity here never says it is met. Every step adds to the tester's history; nothing is overwritten." />
+            <Why detail="People join at app.salesxray.in/testers with the Google account their Play Store uses. Approve them here, add that account to the salesxray-testers Google Group, then send the welcome email: Play's opt-in link works only for group members. Installed is their first Sales XRay app session; active is an app session in the last 7 days. Play's own requirement is different: 12 testers opted in for 14 days in a row, which only Play Console counts, so activity here never says it is met. Every step adds to the tester's history; nothing is overwritten." />
           </span>
         }
       />

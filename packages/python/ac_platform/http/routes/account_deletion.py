@@ -1,4 +1,4 @@
-"""Settings -> Security -> Delete account on the Sales Xray account session (Google Play).
+"""Settings -> Security -> Delete account on the Sales XRay account session (Google Play).
 
 - GET  /v1/me/account-deletion   what deleting this account would do, and what stops it
 - POST /v1/me/account-deletion   ask for deletion: the account closes and is signed out
@@ -82,7 +82,7 @@ def install(app: FastAPI, ctx: RouteContext) -> None:
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Use this Sales Xray page to continue.", headers=PRIVATE
+                    403, "Use this Sales XRay page to continue.", headers=PRIVATE
                 ) from None
         try:
             async with asynccontextmanager(ctx.require_actor if write else read_actor)(

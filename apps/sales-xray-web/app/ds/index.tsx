@@ -2,7 +2,7 @@
 /* AC design system, tiers 1-2: the components every AC app builds pages from (owner, 21 Oct 2026: "see how we
    cleaned up Pulse ... I need that done for us"). Copied from Pulse's @pulse/design-system (EA repo,
    packages/design-system/src/ui at pulse dev/live 9b3d539e); change it in Pulse first and copy it back, so both apps
-   stay one design. Colour comes from Pulse's roles (--theme-*), which ui/pulse-tokens.css maps to Sales X-Ray's
+   stay one design. Colour comes from Pulse's roles (--theme-*), which ui/pulse-tokens.css maps to Sales XRay's
    teal and neutrals inside a [data-pulse-scope]; wrap a page in <DsScope> (./scope.tsx).
    No framework inside: an app hands its own link component once (<DsProvider link={Link}>) and every href uses it. */
 import {

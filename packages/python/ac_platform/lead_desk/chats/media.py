@@ -1,6 +1,6 @@
-"""Photos, voice notes, videos and files in Chats, shown through Sales Xray.
+"""Photos, voice notes, videos and files in Chats, shown through Sales XRay.
 
-Meta keeps the file; Sales Xray keeps only what a message already had (WhatsApp's media
+Meta keeps the file; Sales XRay keeps only what a message already had (WhatsApp's media
 id, Messenger's or Instagram's message id). When someone with the lead on their desk
 opens a chat, the file is fetched from Meta with the organisation's token and streamed
 straight to their browser: nothing is written to disk or to the database, no link to

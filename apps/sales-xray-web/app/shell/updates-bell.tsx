@@ -458,7 +458,7 @@ export function UpdatesBell({
               </span>
               <strong>You&apos;re up to date</strong>
               <span>
-                Ready reports, invites and what&apos;s new in Sales X-Ray land
+                Ready reports, invites and what&apos;s new in Sales XRay land
                 here.
               </span>
             </div>

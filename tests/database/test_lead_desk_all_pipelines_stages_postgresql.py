@@ -1,4 +1,4 @@
-"""The Leads stage pick over every pipeline, through the Sales Xray CRM's HTTP API on
+"""The Leads stage pick over every pipeline, through the Sales XRay CRM's HTTP API on
 PostgreSQL (Dipak, 3 Nov 2026: in an organisation with several pipelines, "All stages" was
 the only row). With no pipeline picked, the list counts and filters by the main pipeline's
 stages, so the page lists those: every count is one of its stages, the counts add up to the

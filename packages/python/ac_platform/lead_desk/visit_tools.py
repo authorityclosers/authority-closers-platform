@@ -50,7 +50,7 @@ def calendar(row: LeadMeeting, name: str, now: datetime) -> dict[str, str]:
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//Sales X-Ray//Visits//EN",
+        "PRODID:-//Sales XRay//Visits//EN",
         "CALSCALE:GREGORIAN",
         "BEGIN:VEVENT",
         f"UID:{row.id}@salesxray.in",

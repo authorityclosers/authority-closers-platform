@@ -1,4 +1,4 @@
-"""Sales Xray sign-in with Facebook and Apple next to Google: routes, binding and outcomes."""
+"""Sales XRay sign-in with Facebook and Apple next to Google: routes, binding and outcomes."""
 
 from __future__ import annotations
 

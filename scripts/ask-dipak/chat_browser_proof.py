@@ -306,7 +306,7 @@ async def main(engine):
                               const bar=document.querySelector('[data-compact]')
                                 .getBoundingClientRect();
                               const nav=document.querySelector(
-                                'nav[aria-label="Mobile Sales Xray navigation"]'
+                                'nav[aria-label="Mobile Sales XRay navigation"]'
                               ).getBoundingClientRect();
                               return bar.bottom<=nav.top&&bar.bottom<=innerHeight;
                             }""")
@@ -480,11 +480,11 @@ async def main(engine):
                             # substitute a topics view for a global tab switch.
                             if size[0] < 500:
                                 nav = page.get_by_role(
-                                    "navigation", name="Mobile Sales Xray navigation", exact=True
+                                    "navigation", name="Mobile Sales XRay navigation", exact=True
                                 )
                             else:
                                 nav = page.get_by_role(
-                                    "complementary", name="Sales Xray navigation", exact=True
+                                    "complementary", name="Sales XRay navigation", exact=True
                                 )
                             await nav.locator('a[href="/leads"]').first.click()
                             await expect(page).to_have_url(UI + "/leads")
@@ -516,7 +516,7 @@ async def main(engine):
                             ).to_have_count(3)
                             composer = await page.locator("[data-compact]").bounding_box()
                             navigation = await page.locator(
-                                'nav[aria-label="Mobile Sales Xray navigation"]'
+                                'nav[aria-label="Mobile Sales XRay navigation"]'
                             ).bounding_box()
                             if navigation:
                                 assert composer["y"] + composer["height"] <= navigation["y"]
@@ -675,7 +675,7 @@ async def main(engine):
                             await page.wait_for_timeout(100)
                             composer = await page.locator("[data-compact]").bounding_box()
                             navigation = await page.locator(
-                                'nav[aria-label="Mobile Sales Xray navigation"]'
+                                'nav[aria-label="Mobile Sales XRay navigation"]'
                             ).bounding_box()
                             assert composer["y"] + composer["height"] <= navigation["y"]
                             await page.screenshot(

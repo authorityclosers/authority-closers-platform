@@ -1,7 +1,7 @@
-"""The Sales X-Ray API's lead-journey route, for apps an organisation connected.
+"""The Sales XRay API's lead-journey route, for apps an organisation connected.
 
 - ``PUT /v1/api/lead-journey/catalogue``: an app (Pulse first) sends its workflows'
-  steps. Sales X-Ray keeps them as stages to choose from on Leads → Lead stages;
+  steps. Sales XRay keeps them as stages to choose from on Leads → Lead stages;
   nothing changes on the stage list until a manager adds one. Needs ``leads:write``
   and a connection that acts for the whole team (an organisation key, or a platform
   app connected by an owner or admin).

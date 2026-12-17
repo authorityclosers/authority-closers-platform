@@ -62,7 +62,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     | null;
   if (!response.ok || body === null) {
     const detail =
-      humanDetail(body?.detail) ?? "Couldn’t reach Sales X-Ray just now.";
+      humanDetail(body?.detail) ?? "Couldn’t reach Sales XRay just now.";
     throw new CoachingError(response.status, detail);
   }
   return body;

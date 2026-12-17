@@ -1,6 +1,6 @@
 """Read-only Admin list of product notes (AUT-1798): the newest version of each.
 
-What Sales Xray users are shown as "What's new", with its status (draft,
+What Sales XRay users are shown as "What's new", with its status (draft,
 approved, published), audience and release. Nothing is approved, published
 or edited from here.
 """

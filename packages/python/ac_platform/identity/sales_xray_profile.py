@@ -1,4 +1,4 @@
-"""Self-service Sales Xray contact profile on the canonical AC Person."""
+"""Self-service Sales XRay contact profile on the canonical AC Person."""
 
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ class SalesXrayProfileError(ValueError):
 
 
 class SalesXrayProfileUnavailable(SalesXrayProfileError):
-    """The canonical person cannot use authenticated Sales Xray features."""
+    """The canonical person cannot use authenticated Sales XRay features."""
 
 
 class SalesXrayProfileIncomplete(SalesXrayProfileError):
@@ -281,7 +281,7 @@ async def require_sales_xray_profile_complete(
 ) -> SalesXrayProfileSnapshot:
     snapshot = await get_sales_xray_profile(session, person_id=person_id, extras=False)
     if not snapshot.profile_complete:
-        raise SalesXrayProfileIncomplete("Complete your Sales Xray contact profile to continue.")
+        raise SalesXrayProfileIncomplete("Complete your Sales XRay contact profile to continue.")
     return snapshot
 
 
@@ -437,7 +437,7 @@ async def update_sales_xray_profile(
                 "changed_fields": sorted(set(changed_fields)),
                 "admin_collision_review_required": collision_flag,
             },
-            reason="Self-service Sales Xray contact profile update.",
+            reason="Self-service Sales XRay contact profile update.",
             now=datetime.now(UTC),
         )
     google_profile = await read_google_profile(session, person_id)

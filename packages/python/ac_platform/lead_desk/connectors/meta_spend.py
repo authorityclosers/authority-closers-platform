@@ -1,10 +1,10 @@
-"""Ad spend per Meta campaign for the Sales Xray CRM, and what each lead cost.
+"""Ad spend per Meta campaign for the Sales XRay CRM, and what each lead cost.
 
-With its Continue with Meta connection (``ads_read``) Sales Xray reads, for each ad
+With its Continue with Meta connection (``ads_read``) Sales XRay reads, for each ad
 account the organisation shared, what every campaign spent per day (Marketing API
 insights, campaign level). The last 3 days are read again every hour (Meta keeps
 adjusting recent days) and the last 30 days once a day. The numbers are the
-organisation's own ad data, shown only to its owners and admins; Sales Xray never
+organisation's own ad data, shown only to its owners and admins; Sales XRay never
 pays for ads and shows no price of its own.
 
 Cost per lead = a campaign's spend / the Meta leads that arrived here from it (their

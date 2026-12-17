@@ -16,7 +16,7 @@ export function OffersHeader() {
         it, then export a one-pager.
       </p>
       <p className={styles.saved}>
-        Prices here are internal. Sales X-Ray never shows a price.
+        Prices here are internal. Sales XRay never shows a price.
       </p>
     </header>
   );

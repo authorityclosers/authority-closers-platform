@@ -1,4 +1,4 @@
-"""One member's Sales Xray activity over recent weeks, for the people pages."""
+"""One member's Sales XRay activity over recent weeks, for the people pages."""
 
 from datetime import UTC, datetime, timedelta
 from typing import Any

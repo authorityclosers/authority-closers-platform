@@ -922,7 +922,7 @@ function PricingTab({ offer, update }: { offer: Offer; update: Update }) {
   return (
     <div className={styles.stackCards}>
       <p className={styles.internal}>
-        Internal only. Prices never appear in Sales X-Ray; they reach a buyer
+        Internal only. Prices never appear in Sales XRay; they reach a buyer
         only on a one-pager you choose to export with prices.
       </p>
       <div className={styles.tiers}>

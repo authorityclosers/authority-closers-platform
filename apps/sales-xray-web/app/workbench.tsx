@@ -176,7 +176,7 @@ export function Workbench({ hasRunLink = false }: { hasRunLink?: boolean }) {
       if (attempt !== importAttempt.current) return;
       setImportError(
         e instanceof SyntaxError
-          ? "This file is not valid JSON. Choose an exported Sales Xray checkpoint."
+          ? "This file is not valid JSON. Choose an exported Sales XRay checkpoint."
           : e instanceof Error
             ? e.message
             : "The checkpoint could not be opened.",
@@ -197,19 +197,19 @@ export function Workbench({ hasRunLink = false }: { hasRunLink?: boolean }) {
       >
         Skip to conversation
       </a>
-      <aside className="sidebar" aria-label="Sales Xray navigation">
+      <aside className="sidebar" aria-label="Sales XRay navigation">
         <Link
           data-sx-feature="workbench_main_sales_xray_home"
           className="brand"
           href="/"
           prefetch={false}
-          aria-label="Sales Xray home"
+          aria-label="Sales XRay home"
         >
           <span className="brand-symbol">
             <BrandMark />
           </span>
           <span>
-            Sales X-Ray<small>BY AUTHORITY CLOSERS</small>
+            Sales XRay<small>BY AUTHORITY CLOSERS</small>
           </span>
         </Link>
         <div className="workspace-label">YOUR CONVERSATION STUDIO</div>
@@ -255,7 +255,7 @@ export function Workbench({ hasRunLink = false }: { hasRunLink?: boolean }) {
       <div className="main-shell">
         <header className="topbar">
           <div className="breadcrumb">
-            Sales X-Ray <ChevronRight size={14} />
+            Sales XRay <ChevronRight size={14} />
             <span>{nav.find((v) => v.id === tab)?.label}</span>
           </div>
           <div className="header-actions">

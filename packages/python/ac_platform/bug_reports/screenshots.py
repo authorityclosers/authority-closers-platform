@@ -4,7 +4,7 @@ A picture is decoded fully, checked (one still PNG, JPEG or WebP, bounded size, 
 decompression bomb), turned upright, stripped of every piece of metadata, shrunk to at most
 1600 px on its long edge and saved as new WebP pixels. The original bytes are never kept.
 
-Pictures live in the environment's private Sales X-Ray store (``sales_xray_storage_root``),
+Pictures live in the environment's private Sales XRay store (``sales_xray_storage_root``),
 in its own ``bug-reports`` folder: one file per report, named by the report's id, written
 once (temporary file, fsync, link) and read back only when its SHA-256 matches the report.
 A voice note sent with a report sits beside it (``<id>.voice.webm|ogg|m4a``), kept as sent
@@ -183,7 +183,7 @@ def check_voice(body: bytes, content_type: str, seconds: int) -> CleanVoice:
 
 class ScreenshotStore:
     """One private folder of report files (pictures, voice notes) under the environment's
-    Sales X-Ray store. Names are built here from the report's id, never taken from a request."""
+    Sales XRay store. Names are built here from the report's id, never taken from a request."""
 
     def __init__(self, storage_root: str | os.PathLike[str] | None) -> None:
         root = Path(storage_root) if storage_root else None

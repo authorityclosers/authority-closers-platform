@@ -274,13 +274,13 @@ describe("CaptureSetupFlow", () => {
       phone_number_e164: "+919876543210",
       expected_revision: 3,
     });
-    expect(title()).toBe("What Sales X-Ray captures");
+    expect(title()).toBe("What Sales XRay captures");
   });
 
   it("shows what is captured and the owner's words, with nothing ticked", async () => {
     const calls = fakeServer(setup());
     await flow(setup(), { inApp: false });
-    expect(title()).toBe("What Sales X-Ray captures");
+    expect(title()).toBe("What Sales XRay captures");
     expect(host.textContent).toContain(WORDS);
     expect(host.textContent).toContain(
       "Other calls and files stay on your phone",
@@ -316,7 +316,7 @@ describe("CaptureSetupFlow", () => {
     const sent = fakePhone();
     const calls = fakeServer(setup({ consent: "on" }), "on");
     const { finished } = await flow(setup({ consent: "on" }));
-    expect(title()).toBe("What Sales X-Ray captures");
+    expect(title()).toBe("What Sales XRay captures");
     expect(host.textContent).toContain("You agreed");
     // The words they agreed to are one tap away, not a second wall (phone personas, v1.21).
     expect(host.querySelector("details summary")?.textContent).toBe(
@@ -491,7 +491,7 @@ describe("CaptureSetupFlow", () => {
     await flow(setup({ consent: "on" }));
     await act(async () => button("Continue").click());
     await settle();
-    expect(title()).toBe("Let Sales X-Ray run in the background");
+    expect(title()).toBe("Let Sales XRay run in the background");
     expect(host.textContent).toContain(
       "On the next screen, choose No restrictions.",
     );
@@ -516,7 +516,7 @@ describe("CaptureSetupFlow", () => {
     await flow(setup({ consent: "on" }));
     await act(async () => button("Continue").click());
     await settle();
-    expect(title()).toBe("Let Sales X-Ray run in the background");
+    expect(title()).toBe("Let Sales XRay run in the background");
     await act(async () => button("Allow").click());
     await settle();
     expect(host.textContent).toContain(
@@ -534,7 +534,7 @@ describe("CaptureSetupFlow", () => {
     expect(title()).toBe("Almost set");
     expect(host.textContent).toContain("Runs in the background not done");
     expect(host.textContent).toContain(
-      "Calls upload when you open Sales X-Ray.",
+      "Calls upload when you open Sales XRay.",
     );
   });
 
@@ -597,7 +597,7 @@ describe("CaptureSetupFlow", () => {
     await settle();
     expect(title()).toBe("Recording isn't working yet");
     expect(host.textContent).toContain(
-      "Your Phone app keeps call recordings to itself, so none reach Sales X-Ray yet.",
+      "Your Phone app keeps call recordings to itself, so none reach Sales XRay yet.",
     );
     // The folder chosen is ticked; the private Phone app is its own line (v1.21).
     expect(host.textContent).toContain("Recordings folder chosen done");
@@ -680,7 +680,7 @@ describe("CaptureSetupGate", () => {
   it("opens over Leads for a seller who hasn't agreed, and holds Set up this phone", async () => {
     fakePhone();
     await gate(setup());
-    expect(title()).toBe("What Sales X-Ray captures");
+    expect(title()).toBe("What Sales XRay captures");
     expect(document.documentElement.hasAttribute(CAPTURE_SETUP_ATTRIBUTE)).toBe(
       true,
     );
@@ -704,7 +704,7 @@ describe("CaptureSetupGate", () => {
       document.documentElement.removeAttribute("data-sx-consent"),
     );
     await settle();
-    expect(title()).toBe("What Sales X-Ray captures");
+    expect(title()).toBe("What Sales XRay captures");
   });
 
   it("still opens when the screens before it took longer than the read's time limit", async () => {
@@ -721,7 +721,7 @@ describe("CaptureSetupGate", () => {
       document.documentElement.removeAttribute("data-sx-consent"),
     );
     await settle();
-    expect(title()).toBe("What Sales X-Ray captures");
+    expect(title()).toBe("What Sales XRay captures");
     vi.useRealTimers();
   });
 
@@ -823,7 +823,7 @@ describe("CaptureSetupGate", () => {
       HOMES,
       { ...HOMES, tenant_id: "t-old", name: "Fictional Realty" },
     ]);
-    expect(title()).toBe("What Sales X-Ray captures");
+    expect(title()).toBe("What Sales XRay captures");
     await act(async () => button("Switch back to Fictional Realty").click());
     window.removeEventListener(SELECT_WORKSPACE_EVENT, listen);
     expect(asked).toEqual(["t-old"]);

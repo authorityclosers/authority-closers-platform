@@ -79,7 +79,7 @@ def main():
                 page.get_by_title("Reading view", exact=True).click()
                 expect(page.locator('[data-report-mode-section="overview"]')).to_be_visible()
                 page.get_by_title("Document view", exact=True).click()
-                document = page.get_by_role("region", name="Sales Xray document preview")
+                document = page.get_by_role("region", name="Sales XRay document preview")
                 expect(document).to_be_visible()
                 expect(document).to_contain_text("The Big Picture")
                 proof.append(

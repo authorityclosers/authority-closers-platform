@@ -3,7 +3,7 @@
 - ``webhook_signing``: made here (``whsec_`` and 40 letters and digits), shown once to
   the organisation's owner or admin, then only ever unsealed by the webhook runner to
   sign a delivery.
-- ``partner_key``: a key the organisation pastes for an app Sales X-Ray calls (for
+- ``partner_key``: a key the organisation pastes for an app Sales XRay calls (for
   example a hand-over service key). Never shown again.
 - ``provider_key``: an AI provider's API key a control account adds in Admin's Providers
   hub, held under the operations workspace, one active per provider (``provider_hub.keys``).

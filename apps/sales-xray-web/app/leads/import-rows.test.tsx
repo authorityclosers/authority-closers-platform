@@ -190,7 +190,7 @@ it("gives the phone the same answers: ready line, bar, outcome rows and a Fix ca
       (row) => row.querySelector("button")?.textContent,
     ),
   ).toEqual([
-    "1already in Sales X-Rayempty details filled",
+    "1already in Sales XRayempty details filled",
     "1repeated in your fileadded once",
     "2can't be addedno name, phone or email",
   ]);

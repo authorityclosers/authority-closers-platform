@@ -205,7 +205,7 @@ export const NAVIGATION: readonly NavGroup[] = [
     ],
   },
   {
-    label: "Sales Xray setup",
+    label: "Sales XRay setup",
     items: [
       {
         href: "/settings",

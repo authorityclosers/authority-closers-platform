@@ -16,7 +16,7 @@ const at = (host: string, path = "/") =>
   });
 
 describe("OAuth discovery", () => {
-  it("answers only for Sales X-Ray's own hosts", () => {
+  it("answers only for Sales XRay's own hosts", () => {
     const of = (host: string) => publicOrigin(new Headers({ host }));
     expect(of("salesxray.authorityclosers.com")).toBe(
       "https://salesxray.authorityclosers.com",

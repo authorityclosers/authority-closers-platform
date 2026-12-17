@@ -16,7 +16,7 @@ export function PolicyFooter() {
   return (
     // Website chrome: the phone app hides it (in-app.ts).
     <footer className={`${styles.footer} sx-web-only`}>
-      <nav aria-label="Sales Xray policy pages">
+      <nav aria-label="Sales XRay policy pages">
         <ul className={styles.footerLinks}>
           {POLICY_LINKS.map(([label, href]) => (
             <li key={href}>

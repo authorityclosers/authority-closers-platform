@@ -2,7 +2,7 @@
 
 The API sends Firebase Cloud Messaging (FCM) data messages to the seller's Sales
 Xray Android app. A message carries no lead details, only the lead's id and how
-many calls are waiting. The app then asks Sales Xray for the words to show, on
+many calls are waiting. The app then asks Sales XRay for the words to show, on
 the seller's own session (``GET /v1/lead-desk/leads/{id}/alert``), so names and
 numbers never pass through Google.
 

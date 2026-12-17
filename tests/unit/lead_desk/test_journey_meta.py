@@ -1,4 +1,4 @@
-"""Lead stages to Meta: every hashed key Sales Xray legitimately holds goes, so Meta's event
+"""Lead stages to Meta: every hashed key Sales XRay legitimately holds goes, so Meta's event
 match quality can rise; nothing else (no names, notes or call content)."""
 
 from __future__ import annotations

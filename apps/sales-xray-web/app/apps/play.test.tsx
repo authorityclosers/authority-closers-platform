@@ -72,7 +72,7 @@ it("speaks to Play's testers until the store page is set, then to everyone", () 
   const store = playWords("https://play.google.com/store/apps/details?id=x");
   expect(store.url).toBe("https://play.google.com/store/apps/details?id=x");
   expect(store.get).toBe("Get it on Google Play");
-  expect(store.cardTitle).toBe("Sales X-Ray is now on Google Play");
+  expect(store.cardTitle).toBe("Sales XRay is now on Google Play");
 });
 
 it("leads the apps page with Google Play, the file under it", async () => {
@@ -110,7 +110,7 @@ it("tells everyone on the download-link app, and Later hides it for a week", asy
     dismissLabel: string;
     onDismiss: () => Promise<void>;
   };
-  expect(card.title).toBe("Sales X-Ray is moving to Google Play");
+  expect(card.title).toBe("Sales XRay is moving to Google Play");
   expect(card.message).toContain("Got a Play testing invite? Switch now");
   expect(card.message).toContain(
     "Before you uninstall, open Reports and make sure every recording shows as sent.",
@@ -173,7 +173,7 @@ it("holds back Switch to Play while this phone has changes not sent yet", async 
     action: { label: string; run: () => void };
   };
   expect(waiting.message).toContain(
-    "1 change not sent yet — open Sales X-Ray online first.",
+    "1 change not sent yet — open Sales XRay online first.",
   );
   expect(waiting.action.label).toBe("Send now");
   // Sent: the card offers the switch again.
@@ -197,7 +197,7 @@ it("says beside the uninstall step how many changes would be lost", async () => 
   );
   await act(async () => root.render(<AppsView android={UNKNOWN_RELEASE} />));
   expect(host.textContent).toContain(
-    "2 changes not sent yet — open Sales X-Ray online first.",
+    "2 changes not sent yet — open Sales XRay online first.",
   );
   resetWrites();
 });

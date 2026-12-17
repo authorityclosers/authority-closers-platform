@@ -1,5 +1,5 @@
 """The sales team's 15 acceptance tests for the lead pipeline (Lead OS, 24 Oct 2026), on
-PostgreSQL through the Sales X-Ray CRM's HTTP API.
+PostgreSQL through the Sales XRay CRM's HTTP API.
 
 The organisation picks the generic nine-stage template ("Inside sales with demos"); a
 seller works fictional leads through it. Every test checks the spec's principle: one

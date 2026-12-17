@@ -502,5 +502,5 @@ it("shows when the lead was generated, and sorts Came in by it", async () => {
   expect(host.textContent).toContain("8 Dec");
   expect(host.textContent).not.toContain("9 Dec");
   const title = host.querySelector<HTMLElement>("[title^='Came in']");
-  expect(title?.title).toContain("Added to Sales X-Ray");
+  expect(title?.title).toContain("Added to Sales XRay");
 });

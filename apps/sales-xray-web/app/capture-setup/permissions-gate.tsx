@@ -895,7 +895,7 @@ export function PermissionsGate() {
           const opened = await setupOpen(what);
           if (!opened) {
             setNote(
-              "That page didn't open. Find it in Sales X-Ray's app settings, then come back.",
+              "That page didn't open. Find it in Sales XRay's app settings, then come back.",
             );
             leave(await setupOpen("appSettings"));
             return;

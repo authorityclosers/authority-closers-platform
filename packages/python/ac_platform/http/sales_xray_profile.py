@@ -1,4 +1,4 @@
-"""Self-service Sales Xray profile and pre-body write eligibility boundary."""
+"""Self-service Sales XRay profile and pre-body write eligibility boundary."""
 
 from __future__ import annotations
 
@@ -355,7 +355,7 @@ def install_sales_xray_profile_http(
                     "A user id is 3 to 30 letters, digits, dots, dashes or underscores, "
                     "starting with a letter or digit."
                 ),
-                "handle_reserved": "That user id is kept for Sales X-Ray. Try another.",
+                "handle_reserved": "That user id is kept for Sales XRay. Try another.",
             }
             raise HTTPException(
                 422, words.get(str(error), "A title or team is one line, up to 80 characters.")

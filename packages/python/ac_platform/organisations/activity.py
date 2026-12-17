@@ -1,4 +1,4 @@
-"""Organisation-wide Sales Xray activity: member totals and the calls behind them."""
+"""Organisation-wide Sales XRay activity: member totals and the calls behind them."""
 
 from datetime import UTC, datetime, timedelta
 from typing import Any

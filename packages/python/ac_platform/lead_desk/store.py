@@ -6058,7 +6058,7 @@ class LeadDesk:
         count = max(badge.to_call, len(names))
         return AlertText(
             title=f"{count} lead{'' if count == 1 else 's'} to call now",
-            body=body or "Open Sales Xray to see who.",
+            body=body or "Open Sales XRay to see who.",
             lead_id=None,
             url="/leads",
         )
@@ -7211,7 +7211,7 @@ class LeadDesk:
         await self.db.flush()
 
     async def _phone_seen(self, device_id: UUID) -> None:
-        """The phone's call history reached Sales Xray just now (its 15-minute look)."""
+        """The phone's call history reached Sales XRay just now (its 15-minute look)."""
         row, phones = await self._phones()
         entry = dict(phones.get(str(self.viewer.person_id)) or {})
         entry.update(device_id=str(device_id), synced_at=self.now.isoformat())

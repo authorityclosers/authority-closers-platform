@@ -155,7 +155,7 @@ const ASKS = [
 ] as const;
 
 const STEPS = [
-  "Add Sales X-Ray to your assistant",
+  "Add Sales XRay to your assistant",
   "Sign in",
   "Ask it something",
 ] as const;
@@ -199,7 +199,7 @@ export function AssistantSetup() {
       </InfoFold>
     </>,
     <span key="sign-in">
-      Your assistant opens Sales X-Ray: approve it for your account. You can
+      Your assistant opens Sales XRay: approve it for your account. You can
       remove it any time.
     </span>,
     // Three things to ask, as the chat bubbles they become.
@@ -218,7 +218,7 @@ export function AssistantSetup() {
         <>
           <p>
             Ask ChatGPT, Claude, Cursor or VS Code about your calls and leads in
-            plain words. They connect to Sales X-Ray over MCP.
+            plain words. They connect to Sales XRay over MCP.
           </p>
           <p>
             Add the address once and sign in: nothing to download, no key to
@@ -297,7 +297,7 @@ export function AssistantSetup() {
               </span>
             </li>
             <li>
-              <strong>Download the Sales X-Ray MCP server</strong>
+              <strong>Download the Sales XRay MCP server</strong>
               <span>
                 One file; it needs Python 3.10 or newer and nothing else.
               </span>

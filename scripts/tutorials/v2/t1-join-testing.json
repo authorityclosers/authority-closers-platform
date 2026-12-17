@@ -3,17 +3,17 @@
   "number": "01",
   "kind": "tester",
   "title": {
-    "en": "Join the Sales X-Ray testers",
-    "hi": "Sales X-Ray tester kaise banein",
-    "mr": "Sales X-Ray tester kase vhayche"
+    "en": "Join the Sales XRay testers",
+    "hi": "Sales XRay tester kaise banein",
+    "mr": "Sales XRay tester kase vhayche"
   },
   "description": {
-    "en": "Got a tester invite? Open the invite link, tap Become a tester with the Google account we invited, then install Sales X-Ray: AI Sales Coach from Google Play.",
-    "hi": "Tester invite mila? Invite link kholiye, jis Google account ko invite kiya hai usse Become a tester dabaiye, phir Google Play se Sales X-Ray: AI Sales Coach install kijiye.",
-    "mr": "Tester invite aala? Invite link ughda, jya Google account la invite kelay tyane Become a tester daba, mag Google Play madhun Sales X-Ray: AI Sales Coach install kara."
+    "en": "Got a tester invite? Open the invite link, tap Become a tester with the Google account we invited, then install Sales XRay: AI Sales Coach from Google Play.",
+    "hi": "Tester invite mila? Invite link kholiye, jis Google account ko invite kiya hai usse Become a tester dabaiye, phir Google Play se Sales XRay: AI Sales Coach install kijiye.",
+    "mr": "Tester invite aala? Invite link ughda, jya Google account la invite kelay tyane Become a tester daba, mag Google Play madhun Sales XRay: AI Sales Coach install kara."
   },
   "tags": [
-    "Sales X-Ray",
+    "Sales XRay",
     "tester",
     "Google Play",
     "how to",
@@ -25,7 +25,7 @@
   "names": {
     "Asha Example": "Asha Kulkarni",
     "fictional-homes.example": "skyline.example",
-    "Sales Xray": "Sales X-Ray"
+    "Sales XRay": "Sales XRay"
   },
   "next": {
     "id": "t2-install-from-play",
@@ -37,13 +37,13 @@
   },
   "intro": {
     "say": {
-      "en": "Got an invite to test Sales X-Ray? Here's how to join, step by step.",
-      "hi": "Sales X-Ray test करने का invite मिला? देखिए join कैसे करें, step by step.",
-      "mr": "Sales X-Ray test करायचं invite आलं? बघा join कसं करायचं, step by step."
+      "en": "Got an invite to test Sales XRay? Here's how to join, step by step.",
+      "hi": "Sales XRay test करने का invite मिला? देखिए join कैसे करें, step by step.",
+      "mr": "Sales XRay test करायचं invite आलं? बघा join कसं करायचं, step by step."
     },
     "latn": {
-      "hi": "Sales X-Ray test karne ka invite mila? Dekhiye join kaise karein, step by step.",
-      "mr": "Sales X-Ray test karaycha invite aala? Bagha join kasa karaycha, step by step."
+      "hi": "Sales XRay test karne ka invite mila? Dekhiye join kaise karein, step by step.",
+      "mr": "Sales XRay test karaycha invite aala? Bagha join kasa karaycha, step by step."
     }
   },
   "outro": {
@@ -84,9 +84,9 @@
     "all": true,
     "hook": {
       "text": {
-        "en": "Become a Sales X-Ray tester",
-        "hi": "Sales X-Ray tester baniye",
-        "mr": "Sales X-Ray tester vha"
+        "en": "Become a Sales XRay tester",
+        "hi": "Sales XRay tester baniye",
+        "mr": "Sales XRay tester vha"
       },
       "say": {
         "en": "Got a tester invite? Here's how to join.",
@@ -164,16 +164,16 @@
               "mr": "Google Play var app shodha"
             },
             "icon": "store",
-            "chips": ["Sales X-Ray: AI Sales Coach"]
+            "chips": ["Sales XRay: AI Sales Coach"]
           },
           "say": {
-            "en": "Now open the Google Play link on that page, or search Google Play for Sales X-Ray: AI Sales Coach.",
-            "hi": "अब उसी page पे Google Play link खोलिए, या Google Play में Sales X-Ray: AI Sales Coach search कीजिए.",
-            "mr": "आता त्याच page वरची Google Play link उघडा, किंवा Google Play मध्ये Sales X-Ray: AI Sales Coach search करा."
+            "en": "Now open the Google Play link on that page, or search Google Play for Sales XRay: AI Sales Coach.",
+            "hi": "अब उसी page पे Google Play link खोलिए, या Google Play में Sales XRay: AI Sales Coach search कीजिए.",
+            "mr": "आता त्याच page वरची Google Play link उघडा, किंवा Google Play मध्ये Sales XRay: AI Sales Coach search करा."
           },
           "latn": {
-            "hi": "Ab usi page pe Google Play link kholiye, ya Google Play mein Sales X-Ray: AI Sales Coach search kijiye.",
-            "mr": "Aata tyach page varchi Google Play link ughda, kinva Google Play madhye Sales X-Ray: AI Sales Coach search kara."
+            "hi": "Ab usi page pe Google Play link kholiye, ya Google Play mein Sales XRay: AI Sales Coach search kijiye.",
+            "mr": "Aata tyach page varchi Google Play link ughda, kinva Google Play madhye Sales XRay: AI Sales Coach search kara."
           }
         },
         {
@@ -230,7 +230,7 @@
             {
               "do": "scrollto",
               "target": {
-                "text": "Sales X-Ray on your phone"
+                "text": "Sales XRay on your phone"
               },
               "offset": 120,
               "ms": 700
@@ -248,13 +248,13 @@
             }
           ],
           "say": {
-            "en": "Already using Sales X-Ray on the web? Settings, Phone and alerts, has the same Google Play link.",
-            "hi": "Web पे पहले से Sales X-Ray use कर रहे हैं? Settings में, Phone and alerts के अंदर, यही Google Play link है.",
-            "mr": "Web वर आधीच Sales X-Ray वापरताय? Settings मध्ये, Phone and alerts मध्ये, हीच Google Play link आहे."
+            "en": "Already using Sales XRay on the web? Settings, Phone and alerts, has the same Google Play link.",
+            "hi": "Web पे पहले से Sales XRay use कर रहे हैं? Settings में, Phone and alerts के अंदर, यही Google Play link है.",
+            "mr": "Web वर आधीच Sales XRay वापरताय? Settings मध्ये, Phone and alerts मध्ये, हीच Google Play link आहे."
           },
           "latn": {
-            "hi": "Web pe pehle se Sales X-Ray use kar rahe hain? Settings mein, Phone and alerts ke andar, yahi Google Play link hai.",
-            "mr": "Web var aadhich Sales X-Ray vapartay? Settings madhye, Phone and alerts madhye, hich Google Play link aahe."
+            "hi": "Web pe pehle se Sales XRay use kar rahe hain? Settings mein, Phone and alerts ke andar, yahi Google Play link hai.",
+            "mr": "Web var aadhich Sales XRay vapartay? Settings madhye, Phone and alerts madhye, hich Google Play link aahe."
           }
         }
       ]

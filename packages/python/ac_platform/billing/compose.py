@@ -32,7 +32,7 @@ def compose_billing(
         settings.operations_tenant_id,
     )
     if public_tenant is None or operations_tenant is None or settings.sales_xray_app_url is None:
-        raise ValueError("billing composition needs the tenants and the Sales Xray origin")
+        raise ValueError("billing composition needs the tenants and the Sales XRay origin")
     providers: list[PaymentProvider] = []
     if settings.billing_fake_provider_signing_key is not None:
         providers.append(

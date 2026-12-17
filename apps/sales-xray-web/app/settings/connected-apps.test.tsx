@@ -113,7 +113,7 @@ const HEALTH = {
     },
     {
       app: "phone_calls",
-      name: "Phone call logging (Sales Xray app)",
+      name: "Phone call logging (Sales XRay app)",
       state: "ready",
       words: "2 phones log calls.",
       configured: true,
@@ -484,13 +484,13 @@ const PENDING = {
   state: "pending",
   since: "2026-10-19",
   worksNow:
-    "Until Meta approves Sales Xray, only people added to our Meta app as testers can connect a Page, and only test leads come through.",
+    "Until Meta approves Sales XRay, only people added to our Meta app as testers can connect a Page, and only test leads come through.",
   after: "Once Meta approves it, any business can connect its own Pages here.",
 };
 const AD_LEADS_WAIT = {
   short: "Meta approval pending: test leads only for now",
   reason:
-    "Meta is still reviewing Sales Xray (sent 19 Oct). Until it approves, only test leads come through, not leads from your ads.",
+    "Meta is still reviewing Sales XRay (sent 19 Oct). Until it approves, only test leads come through, not leads from your ads.",
   fix: "Bring your ad leads in now: add a Website form in Leads.",
   page: "/leads?tab=sources",
   action: "Add a Website form",
@@ -818,7 +818,7 @@ it("opens an app from anywhere on its card, and marks a passed test", async () =
   const open = [
     ...card("phone_calls").querySelectorAll<HTMLButtonElement>("button"),
   ].at(-1)!;
-  expect(open.textContent).toBe("Manage Phone call logging (Sales Xray app)");
+  expect(open.textContent).toBe("Manage Phone call logging (Sales XRay app)");
   await act(async () =>
     button(card("phone_calls"), "Check the phones")!.click(),
   );
@@ -940,7 +940,7 @@ it("says why an app isn't switched on here, and offers Ask us", async () => {
               configured: false,
               connect: null,
               words:
-                "Google Ads lead forms aren't switched on in Sales X-Ray yet. Ask us, and we'll turn them on for you.",
+                "Google Ads lead forms aren't switched on in Sales XRay yet. Ask us, and we'll turn them on for you.",
             }
           : app,
       ),
@@ -950,7 +950,7 @@ it("says why an app isn't switched on here, and offers Ask us", async () => {
   const google = card("google_ads");
   expect(google.textContent).toContain("Not switched on");
   expect(google.textContent).toContain(
-    "Google Ads lead forms aren't switched on in Sales X-Ray yet.",
+    "Google Ads lead forms aren't switched on in Sales XRay yet.",
   );
   const ask = [...google.querySelectorAll("a")].find(
     (link) => link.textContent === "Ask us",

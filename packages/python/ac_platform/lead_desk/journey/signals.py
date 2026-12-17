@@ -10,7 +10,7 @@
   words that suggest it. A person confirms it; nothing moves by itself.
 
 Only facts the call analysis already keeps for this organisation are read; nothing
-leaves Sales Xray and nothing here is stored.
+leaves Sales XRay and nothing here is stored.
 """
 
 from __future__ import annotations

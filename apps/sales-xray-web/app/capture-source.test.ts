@@ -14,7 +14,7 @@ it("maps the phone's three ways to capture sources", () => {
 
 it("sends the header only for the file the phone noted", () => {
   const file = {
-    name: "Sales Xray call recording 2026-10-19 10.00.00.m4a",
+    name: "Sales XRay call recording 2026-10-19 10.00.00.m4a",
     size: 373087,
   };
   expect(captureHeader(file)).toEqual({});

@@ -53,7 +53,7 @@ class _Ads(Protocol):
 @dataclass(slots=True)
 class Webhooks:
     forms: int = 0
-    sending: int = 0  # forms that post each new lead to Sales Xray now
+    sending: int = 0  # forms that post each new lead to Sales XRay now
     other: int = 0  # forms that keep someone else's webhook (the pull still reads them)
     failed: int = 0  # forms Google wouldn't change (the pull still reads them)
 
@@ -92,7 +92,7 @@ def _secrets(source: LeadSource, cfg: api.GoogleAdsConfig) -> tuple[api.Account,
 async def ensure_webhooks(
     source: LeadSource, ads: _Ads, cfg: api.GoogleAdsConfig, *, app_url: str
 ) -> Webhooks:
-    """Point every lead form of the account that has no other webhook at Sales Xray."""
+    """Point every lead form of the account that has no other webhook at Sales XRay."""
     account, refresh, key = _secrets(source, cfg)
     access = await ads.access_token(refresh)
     url = webhook_url(app_url, source)

@@ -60,7 +60,7 @@ export default async function OnboardingPage({
           : activityIntent
             ? "Back to activity"
             : salesOnly
-              ? "Back to Sales Xray"
+              ? "Back to Sales XRay"
               : "Back to learner home"
       }
       liveProgress

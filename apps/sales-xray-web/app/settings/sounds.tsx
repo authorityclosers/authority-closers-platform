@@ -525,7 +525,7 @@ export function MySounds() {
         <strong>Sound not what you picked?</strong>
         <span>
           On some phones (Redmi, Oppo, Samsung) the phone’s own notification
-          settings can change these sounds. Check Sales X-Ray’s notifications in
+          settings can change these sounds. Check Sales XRay’s notifications in
           the phone’s settings.
         </span>
       </aside>

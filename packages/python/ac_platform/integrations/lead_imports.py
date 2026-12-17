@@ -1,5 +1,5 @@
 """Many leads at once through the API, MCP and CLI (owner, 14 Nov 2026: "pushing thousands
-of leads using Claude, uploading leads from Claude to Sales X-Ray").
+of leads using Claude, uploading leads from Claude to Sales XRay").
 
 ``POST /v1/api/leads/imports`` takes up to ``MAX_ROWS`` leads as JSON and answers at once
 with a job; the API files the rows in the background, ``CHUNK_ROWS`` at a time, through the

@@ -47,7 +47,7 @@ export const QUESTION: Record<Moment, string> = {
   plan_purchase: "How was buying your plan?",
   chats_used: "How are Chats working for you?",
   app_update: "How is this update?",
-  general: "How is Sales X-Ray for you?",
+  general: "How is Sales XRay for you?",
 };
 
 const FACES = [

@@ -2,7 +2,7 @@
 "everyone should be prompted to keep profile pic ... business owner can identify who did
 what work"; design: docs/product/roles-owner-profile-pulse.md, section 4).
 
-Order: the photo the person uploaded in Sales X-Ray (``person_photos``), then Pulse's
+Order: the photo the person uploaded in Sales XRay (``person_photos``), then Pulse's
 (Sign in with Pulse or the organisation's Pulse link; ``person_pulse_profiles``), then
 Google's. A photo is served at
 ``/v1/people/{person_id}/photo?v={first 8 of its SHA-256}``: the version changes with the
@@ -43,7 +43,7 @@ FOLDER = "person-photos"
 
 
 class PhotoRejected(ValueError):
-    """Not a photo Sales X-Ray takes; the message is shown as is."""
+    """Not a photo Sales XRay takes; the message is shown as is."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,7 +65,7 @@ def _kind(data: bytes) -> str | None:
 
 
 class PhotoFiles:
-    """The private folder of profile photos under the environment's Sales X-Ray store (where
+    """The private folder of profile photos under the environment's Sales XRay store (where
     bug-report pictures live). Names are built here, never taken from a request."""
 
     def __init__(self, storage_root: str | os.PathLike[str] | None) -> None:

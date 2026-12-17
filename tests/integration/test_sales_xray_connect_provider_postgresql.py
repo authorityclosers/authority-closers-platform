@@ -1,5 +1,5 @@
 """PostgreSQL proof: Settings -> Connect adds Google, Apple or Facebook to the signed-in
-Sales Xray account (owner, 20 Oct 2026), by page redirect, right after a sign-in."""
+Sales XRay account (owner, 20 Oct 2026), by page redirect, right after a sign-in."""
 
 from __future__ import annotations
 

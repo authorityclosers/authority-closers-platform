@@ -177,7 +177,7 @@ export function stepWords(
       return settings
         ? {
             title: "Get new-lead alerts",
-            line: "Android stopped asking. Tap Fix and switch on notifications for Sales X-Ray. Come back and we carry on.",
+            line: "Android stopped asking. Tap Fix and switch on notifications for Sales XRay. Come back and we carry on.",
             action: "Fix in Settings",
             later: "Not now",
           }

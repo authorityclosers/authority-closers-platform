@@ -60,7 +60,7 @@ it("keeps navigation, one main landmark and help, without placeholder chrome", a
   );
   const shell = host;
   const navigation = shell.querySelector(
-    'aside[aria-label="Sales Xray navigation"]',
+    'aside[aria-label="Sales XRay navigation"]',
   )!;
   expect(navigation).not.toBeNull();
   expect(
@@ -74,7 +74,7 @@ it("keeps navigation, one main landmark and help, without placeholder chrome", a
   // to add; the tab bar's middle is Ask Dipak, so no tab is lit here.
   expect(
     shell.querySelector(
-      'nav[aria-label="Mobile Sales Xray navigation"] [aria-current="page"]',
+      'nav[aria-label="Mobile Sales XRay navigation"] [aria-current="page"]',
     ),
   ).toBeNull();
   expect(
@@ -97,9 +97,7 @@ it("keeps navigation, one main landmark and help, without placeholder chrome", a
   expect(shell.querySelector('a[href="#main-content"]')?.textContent).toBe(
     "Skip to workspace",
   );
-  expect(
-    shell.querySelector('a[aria-label="Sales X-Ray home"]'),
-  ).not.toBeNull();
+  expect(shell.querySelector('a[aria-label="Sales XRay home"]')).not.toBeNull();
 
   // Studio request 2 moves legal/support actions into the header profile menu.
   const trigger = shell.querySelector<HTMLButtonElement>(
@@ -131,7 +129,7 @@ it("keeps navigation, one main landmark and help, without placeholder chrome", a
   for (const removed of [
     "Need help?",
     "Welcome back",
-    "Welcome to Sales X-Ray",
+    "Welcome to Sales XRay",
     "TURN CALLS INTO CLARITY",
     "Better",
     "Win more deals",
@@ -247,7 +245,7 @@ it("draws no policy footer on app pages, signed in or out", async () => {
       ),
     );
     expect(
-      host.querySelector('nav[aria-label="Sales Xray policy pages"]'),
+      host.querySelector('nav[aria-label="Sales XRay policy pages"]'),
     ).toBeNull();
   }
 });
@@ -261,7 +259,7 @@ it("still draws the policy footer where a page asks for it", async () => {
     ),
   );
   const footer = host.querySelector(
-    'footer nav[aria-label="Sales Xray policy pages"]',
+    'footer nav[aria-label="Sales XRay policy pages"]',
   );
   expect(footer).not.toBeNull();
   expect(footer?.querySelectorAll("a")).toHaveLength(6);

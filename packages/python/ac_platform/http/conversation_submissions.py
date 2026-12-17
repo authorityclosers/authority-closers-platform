@@ -281,7 +281,7 @@ def install_submission_http(
     preflight: NativeUploadPreflight,
 ) -> None:
     if settings.sales_xray_app_url is None or settings.public_learner_tenant_id is None:
-        raise ValueError("An exact Sales Xray host and public Academy are required.")
+        raise ValueError("An exact Sales XRay host and public Academy are required.")
     if settings.public_learner_tenant_id not in runtime.policy.tenant_ids:
         raise ValueError("The private upload policy must include the public Academy.")
     if (
@@ -349,18 +349,18 @@ def install_submission_http(
                     allow_missing_sales_xray_origin=True,
                 )
             except DomainError:
-                raise fail(403, "Use this Sales Xray page to continue.") from None
+                raise fail(403, "Use this Sales XRay page to continue.") from None
         return host
 
     def ownership(database: AsyncSession, tenant_id: UUID = public) -> GuestOwnership:
         """Guest paths stay on Personal; account paths use the selected workspace."""
         service = factory(database, tenant_id)
         if service.tenant_id != tenant_id:
-            raise RuntimeError("Acquisition must use the selected Sales Xray workspace.")
+            raise RuntimeError("Acquisition must use the selected Sales XRay workspace.")
         return GuestOwnership(service)
 
     async def workspace(database: AsyncSession, actor: ActorContext) -> UUID:
-        """The selected tenant, when Sales Xray serves it; operations never qualifies."""
+        """The selected tenant, when Sales XRay serves it; operations never qualifies."""
         if not await sales_xray_workspace_served(database, settings, actor.tenant_id):
             raise fail(403, WORKSPACE_UNAVAILABLE_MESSAGE)
         assert actor.tenant_id is not None

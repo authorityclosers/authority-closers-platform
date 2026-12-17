@@ -17,7 +17,7 @@ notes docs/product/lead-desk/admin-cli.md).
 - POST /team/{person_id}/remove   the membership ends; never the owner (team:manage)
 - POST /leads/shelf               archive, restore from Archived, move to the Bin or restore from
                                   it, up to 2,000 leads by id or by the Leads list's filter
-                                  (leads:archive); the Bin's purge stays in Sales X-Ray
+                                  (leads:archive); the Bin's purge stays in Sales XRay
 - POST /leads/reassign            every lead one person owns (or the ones waiting for an owner)
                                   to another person, or by the lead rules (leads:assign)
 
@@ -28,7 +28,7 @@ app or a seller's key is refused. Each goes through the app's own service
 audit history names the key's person. Each takes a ``request_id``: the same one again returns
 the first answer and changes nothing. A lead change over 5 leads is previewed first
 (``preview: true`` gives the counts and a ``preview_sha``; send it back to apply), the
-owner's pause in Organisation -> AI apps stops them, and each can be undone in Sales X-Ray
+owner's pause in Organisation -> AI apps stops them, and each can be undone in Sales XRay
 for 30 minutes.
 
 Not here, by design (the CLI's, for an operator with the owner's approval): moving
@@ -515,7 +515,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "invite_member",
         "title": "Invite a person",
         "description": (
-            "Invites a person by e-mail with a role; they get Sales X-Ray's invitation e-mail "
+            "Invites a person by e-mail with a role; they get Sales XRay's invitation e-mail "
             "and accept it. An owner's or admin's organisation key only."
         ),
         "inputSchema": {
@@ -586,7 +586,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "description": (
             "archive, restore_archive, bin (Delete, kept 30 days) or restore_bin, for leads by "
             "id or by the Leads list's filter, up to 2,000. Over 5 leads, preview first and "
-            "send its preview_sha. It can be undone in Sales X-Ray for 30 minutes."
+            "send its preview_sha. It can be undone in Sales XRay for 30 minutes."
         ),
         "inputSchema": {
             "type": "object",
@@ -612,7 +612,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "description": (
             "Every lead from_person_id owns (none: the leads waiting for an owner) goes to "
             "to_person_id (none: whom the lead rules pick). Over 5 leads, preview first and "
-            "send its preview_sha. It can be undone in Sales X-Ray for 30 minutes."
+            "send its preview_sha. It can be undone in Sales XRay for 30 minutes."
         ),
         "inputSchema": {
             "type": "object",

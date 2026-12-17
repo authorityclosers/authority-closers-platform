@@ -1,5 +1,5 @@
 """Sounds, one pick per moment (owner's round-2 board 4, option B, 20 Nov 2026): the sound
-library's six Sales X-Ray moments, each with the team's sound and each person's own.
+library's six Sales XRay moments, each with the team's sound and each person's own.
 
 - The owner or an admin (``leads.manage``) sets the team's sound for each moment and
   whether sellers may pick their own (on by default).

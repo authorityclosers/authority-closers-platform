@@ -76,7 +76,7 @@ class AiWriteError(DeskError):
 @dataclass(frozen=True, slots=True)
 class Door:
     """How a change came in: a Connect connection (ChatGPT, Claude), an API key (scripts,
-    the CLI), or the app itself (an undo made in Sales X-Ray)."""
+    the CLI), or the app itself (an undo made in Sales XRay)."""
 
     via: Via
     door_id: UUID | None  # the connection (grant) or the key
@@ -91,7 +91,7 @@ class Door:
         return self.via == "app"
 
 
-IN_APP = Door(via="app", door_id=None, label="Sales X-Ray")
+IN_APP = Door(via="app", door_id=None, label="Sales XRay")
 
 # A change to a task on a lead is a ``task`` write in the ledger (ai-writes.md: leads:tasks
 # adds a task and marks one done); what it changed tells them apart, since adding one
@@ -654,7 +654,7 @@ class AiWrites:
             raise AiWriteError(
                 409,
                 "changed_since",
-                "Someone gave this lead to someone else since. Change it in Sales X-Ray instead.",
+                "Someone gave this lead to someone else since. Change it in Sales XRay instead.",
             )
         if not isinstance(before, str):
             raise AiWriteError(
@@ -855,7 +855,7 @@ class AiWrites:
         return {"request_id": request, "changes": len(mine), "undone": undone, "kept": kept[:200]}
 
     async def _lead_task(self, task_id: UUID) -> LeadTask:
-        """A task on a lead this workspace holds; a task of your own stays in Sales X-Ray."""
+        """A task on a lead this workspace holds; a task of your own stays in Sales XRay."""
         task: LeadTask | None = await self.db.get(LeadTask, task_id)
         if task is None or task.tenant_id != self.tenant_id:
             raise AiWriteError(404, "task_missing", "No such task.")
@@ -983,7 +983,7 @@ class AiWrites:
                 raise AiWriteError(
                     409,
                     "changed_since",
-                    "Someone changed this task since. Change it in Sales X-Ray instead.",
+                    "Someone changed this task since. Change it in Sales XRay instead.",
                 )
             await TaskBook(self.desk).undo(
                 task.id,
@@ -995,7 +995,7 @@ class AiWrites:
             raise AiWriteError(
                 409,
                 "changed_since",
-                "Someone changed this task since. Change it in Sales X-Ray instead.",
+                "Someone changed this task since. Change it in Sales XRay instead.",
             )
         try:
             await TaskBook(self.desk).change(
@@ -1023,7 +1023,7 @@ class AiWrites:
             raise AiWriteError(
                 409,
                 "changed_since",
-                "Someone changed this lead since. Change it in Sales X-Ray instead.",
+                "Someone changed this lead since. Change it in Sales XRay instead.",
             )
         restore = {name: value if value is not None else "" for name, value in before.items()}
         if not restore.get("name", "x"):
@@ -1153,7 +1153,7 @@ class AiWrites:
                 raise AiWriteError(
                     409,
                     "changed_since",
-                    "Someone changed this task since. Change it in Sales X-Ray instead.",
+                    "Someone changed this task since. Change it in Sales XRay instead.",
                 )
             await TaskBook(self.desk).cancel(
                 task.id,

@@ -1,4 +1,4 @@
-"""What an AI app, an API key or the CLI may change in Sales X-Ray, decided in one place
+"""What an AI app, an API key or the CLI may change in Sales XRay, decided in one place
 (owner order, 25 Oct 2026; design: docs/product/ai-writes.md, "Guardrails").
 
 ``decide`` is pure: the action, the caller's scopes, the workspace's switch and how many
@@ -127,7 +127,7 @@ def decide(
     ``counts`` None: one lead of such a key's bulk change, which previews instead of
     counting against the caps; the switches still decide."""
     if action not in ACTIONS:
-        return Decision(False, 422, "action", "Sales X-Ray doesn't take that change from apps.")
+        return Decision(False, 422, "action", "Sales XRay doesn't take that change from apps.")
     scope = SCOPES[action]
     if scope not in scopes:
         return Decision(

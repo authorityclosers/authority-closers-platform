@@ -16,7 +16,7 @@ export function SalesXrayShell({
     <ReflexShell>
       <main id="main-content" className="learner-main" tabIndex={-1}>
         <nav
-          aria-label="Sales Xray sections"
+          aria-label="Sales XRay sections"
           style={{
             display: "flex",
             flexWrap: "wrap",

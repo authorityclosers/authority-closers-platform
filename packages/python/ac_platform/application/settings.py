@@ -1001,7 +1001,7 @@ class Settings(BaseSettings):
 
     @property
     def sales_xray_families(self) -> tuple[dict[str, str], ...]:
-        """Sales Xray's address families here (role to origin), the canonical one first."""
+        """Sales XRay's address families here (role to origin), the canonical one first."""
 
         if self.sales_xray_app_url is None or self.sales_xray_app_url.host is None:
             return ()
@@ -1015,13 +1015,13 @@ class Settings(BaseSettings):
 
     @property
     def sales_xray_app_origins(self) -> dict[str, str]:
-        """Host to origin for every address the Sales Xray app answers on, the canonical first."""
+        """Host to origin for every address the Sales XRay app answers on, the canonical first."""
 
         return {_origin_host(family["app"]): family["app"] for family in self.sales_xray_families}
 
     @property
     def sales_xray_hosts(self) -> frozenset[str]:
-        """Every host where the API serves Sales Xray's routes: each family's app, API and MCP."""
+        """Every host where the API serves Sales XRay's routes: each family's app, API and MCP."""
 
         return frozenset(
             _origin_host(origin)
@@ -1030,7 +1030,7 @@ class Settings(BaseSettings):
         )
 
     def is_sales_xray_host(self, hostname: str | None) -> bool:
-        """True when a request reached one of Sales Xray's hosts (app, API or MCP)."""
+        """True when a request reached one of Sales XRay's hosts (app, API or MCP)."""
 
         return hostname is not None and hostname in self.sales_xray_hosts
 
@@ -1059,7 +1059,7 @@ class Settings(BaseSettings):
         return family.get(role, family["app"])
 
     def sales_xray_host_origin(self, hostname: str | None) -> str | None:
-        """The origin of ``hostname`` itself when it is a Sales Xray host (an app, API or MCP
+        """The origin of ``hostname`` itself when it is a Sales XRay host (an app, API or MCP
         address), else the canonical app's: what a resource names as its own identifier."""
 
         for family in self.sales_xray_families:
@@ -1070,7 +1070,7 @@ class Settings(BaseSettings):
 
     @property
     def sales_xray_studio_origin(self) -> str | None:
-        """The UI studio origin trusted on this environment's Sales Xray host, if any."""
+        """The UI studio origin trusted on this environment's Sales XRay host, if any."""
 
         if self.sales_xray_app_url is None:
             return None

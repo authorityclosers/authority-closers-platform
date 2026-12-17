@@ -19,7 +19,7 @@ export function CatalogueBody({ query = "" }: { query?: string }) {
         <p className={styles.kicker}>Feature catalogue · internal</p>
         <h1>Everything AC does</h1>
         <p className={styles.lede}>
-          Every feature across Sales X-Ray, the Android app, Admin, the Academy
+          Every feature across Sales XRay, the Android app, Admin, the Academy
           and the platform, read from the code and the releases on main.
         </p>
         <Link className={styles.heroLink} href="/offers">

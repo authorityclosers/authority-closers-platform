@@ -152,7 +152,7 @@ def test_ledger_constraints_hold_and_history_requires_forward_recovery(
         "id": uuid4(),
         "via": "app",
         "grant_id": None,
-        "app_label": "Sales X-Ray",
+        "app_label": "Sales XRay",
         "action": "undo",
         "request_sha256": None,
         "command_id": uuid4(),

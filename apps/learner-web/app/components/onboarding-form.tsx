@@ -506,7 +506,7 @@ export function OnboardingCompletionState({
           : returningToActivity
             ? "Resume activity"
             : returningToSales
-              ? "Open Sales Xray"
+              ? "Open Sales XRay"
               : "Open learner home"}{" "}
         <ArrowRight size={17} aria-hidden="true" />
       </Link>

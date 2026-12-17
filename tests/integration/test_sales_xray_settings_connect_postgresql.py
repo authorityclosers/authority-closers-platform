@@ -59,7 +59,7 @@ async def _sales_xray(
     provider: _Provider,
     age: timedelta = timedelta(minutes=1),
 ) -> AsyncIterator[httpx.AsyncClient]:
-    """A Sales Xray browser, signed in ``age`` ago when ``person_id`` is given."""
+    """A Sales XRay browser, signed in ``age`` ago when ``person_id`` is given."""
 
     engine = create_async_engine(harness.schema_url, pool_pre_ping=True)
     sessions = async_sessionmaker(engine, expire_on_commit=False)

@@ -79,7 +79,7 @@ console.log(me.organisation.name, me.key.scopes);`,
     path: "/calls",
     scope: "calls:read",
     summary:
-      "Calls, newest first, 50 a page, each with its title and a link to it in Sales X-Ray.",
+      "Calls, newest first, 50 a page, each with its title and a link to it in Sales XRay.",
     params: [
       {
         name: "before",
@@ -514,7 +514,7 @@ const { id, outcome } = await response.json(); // 201 created, or 200`,
     path: "/leads/imports",
     scope: "leads:write",
     summary:
-      "Import up to 10,000 leads at once. Answers at once with an import; the leads are filed in the background exactly like a file uploaded in Sales X-Ray: duplicates are not new leads, and an owner can undo the import in the app for 48 hours.",
+      "Import up to 10,000 leads at once. Answers at once with an import; the leads are filed in the background exactly like a file uploaded in Sales XRay: duplicates are not new leads, and an owner can undo the import in the app for 48 hours.",
     params: [
       {
         name: "Idempotency-Key",
@@ -747,7 +747,7 @@ const { change_id, undo_until } = await response.json(); // 201, or 200 for a re
 });`,
     answer: `{ "change_id": "9b1e…", "status": "undone", "undo_change_id": "77c0…" }`,
     notes:
-      "409 changed_since: someone changed the task in Sales X-Ray since, and their change stands.",
+      "409 changed_since: someone changed the task in Sales XRay since, and their change stands.",
   },
 ];
 
@@ -865,7 +865,7 @@ export const REMOTE_SETUPS: {
     key: "claude-desktop",
     label: "Claude Desktop",
     where:
-      "Settings → Connectors → Add custom connector. Paste the address, then sign in to Sales X-Ray.",
+      "Settings → Connectors → Add custom connector. Paste the address, then sign in to Sales XRay.",
     code: MCP_URL,
   },
   {
@@ -995,7 +995,7 @@ export const ERRORS: [number, string, string][] = [
   ],
   [404, "call_missing", "That call isn't there, or isn't yours to read."],
   [404, "cursor_missing", "The before id is not in this list."],
-  [404, "not_here", "The API is served on the Sales X-Ray address only."],
+  [404, "not_here", "The API is served on the Sales XRay address only."],
   [422, "lead_empty", "A new lead needs at least a name, phone or email."],
   [
     422,

@@ -49,7 +49,7 @@ export function realCostsFixture() {
         { key: "store_fees", label: "Store and platform fees", rupees: 92 },
       ],
       by_centre: [
-        { key: "sales_xray", label: "Sales X-Ray", rupees: 6820 },
+        { key: "sales_xray", label: "Sales XRay", rupees: 6820 },
         { key: "company", label: "AC company-wide", rupees: 1100 },
         { key: "agents", label: "Agents and AI tooling", rupees: 23_500 },
         { key: "people", label: "People", rupees: 0 },
@@ -169,7 +169,7 @@ export function realCostsFixture() {
       products: [
         {
           key: "sales_xray",
-          label: "Sales X-Ray",
+          label: "Sales XRay",
           money_in: 4118.04,
           costs: 28_769.67,
           profit: -24_651.63,

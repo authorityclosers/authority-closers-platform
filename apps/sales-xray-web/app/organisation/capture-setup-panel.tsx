@@ -180,7 +180,7 @@ function RecordingFixButton({
           title={`${label}: ${row.name}`}
         >
           <ol className={own.fixSteps}>
-            <li>{`On ${phone}, open Sales X-Ray.`}</li>
+            <li>{`On ${phone}, open Sales XRay.`}</li>
             <li>Settings, Selling, Phone setup, then Set up.</li>
             {recording.fix ? <li>{FIX_STEP[recording.fix]}</li> : null}
           </ol>
@@ -371,7 +371,7 @@ export function SetupStepsSheet({
         <ol className={family.steps}>
           <li>
             On {rows.length === 1 ? `${firstName(rows[0].name)}'s` : "their"}{" "}
-            phone, open Sales X-Ray.
+            phone, open Sales XRay.
           </li>
           <li>Settings, Selling, Phone setup, then Set up.</li>
           <li>Allow call recording and place the 10-second test call.</li>
@@ -737,7 +737,7 @@ export function CaptureSetupPanel() {
       >
         <div className={family.sheetForm}>
           <ol className={family.steps}>
-            <li>{`On ${shownLog?.call_log_off ?? "their phone"}, open Sales X-Ray.`}</li>
+            <li>{`On ${shownLog?.call_log_off ?? "their phone"}, open Sales XRay.`}</li>
             <li>Settings, Selling, then turn on Log work calls.</li>
           </ol>
           <p className={family.hint}>

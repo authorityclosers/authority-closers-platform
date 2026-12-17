@@ -1,5 +1,5 @@
 """The Pulse org link's pure rules: webhook signatures, the member record, what is shared,
-and which photo addresses Sales X-Ray will fetch. Fictional values only."""
+and which photo addresses Sales XRay will fetch. Fictional values only."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Once a lead was reached it never falls back to Not Connected, through the Sales Xray CRM's
+"""Once a lead was reached it never falls back to Not Connected, through the Sales XRay CRM's
 HTTP API on PostgreSQL (Dipak's model, orchestrator, 3 Nov 2026, bug 134: Open Leads means
 some discussion happened, Not Connected means never reached). A New lead the phone shows was
 answered, with no outcome logged, goes to Open Leads at its next unanswered call, never to

@@ -297,7 +297,7 @@ def test_nothing_names_a_person_or_workspace_and_the_markdown_reads_whole() -> N
         assert secret not in _all_strings(data), secret
         assert secret not in text, secret
     for heading in (
-        "# Sales X-Ray friction report: week of 19 Oct 2026",
+        "# Sales XRay friction report: week of 19 Oct 2026",
         "## What to fix first",
         "## Flows: where people stop",
         "## Permission prompts (phone setup)",

@@ -16,11 +16,11 @@ export function WorkspaceNoAccess({ workspace }: { workspace: string | null }) {
         <ShieldOff size={24} />
       </span>
       <h2 id="no-access-title">
-        Sales X-Ray isn&apos;t on for this workspace yet
+        Sales XRay isn&apos;t on for this workspace yet
       </h2>
       <p>
         {workspace ? `${workspace}. ` : ""}
-        Your calls are in your personal account. An owner can switch Sales X-Ray
+        Your calls are in your personal account. An owner can switch Sales XRay
         on for this organisation, and then its calls and numbers show here.
       </p>
       <button

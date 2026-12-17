@@ -8,12 +8,12 @@
     "mr": "Google Play madhun install, kinva junya app varun shift"
   },
   "description": {
-    "en": "Install Sales X-Ray from Google Play. Had the old download-link app? Wait for All changes saved, uninstall it, then install from Play. Your leads and calls stay safe.",
-    "hi": "Google Play se Sales X-Ray install kijiye. Purana download-link wala app tha? All changes saved ka wait kijiye, use uninstall kijiye, phir Play se install. Aapke leads aur calls safe rehte hain.",
-    "mr": "Google Play madhun Sales X-Ray install kara. Juna download-link wala app hota? All changes saved chi vaat bagha, to uninstall kara, mag Play madhun install. Tumche leads aani calls safe rahtat."
+    "en": "Install Sales XRay from Google Play. Had the old download-link app? Wait for All changes saved, uninstall it, then install from Play. Your leads and calls stay safe.",
+    "hi": "Google Play se Sales XRay install kijiye. Purana download-link wala app tha? All changes saved ka wait kijiye, use uninstall kijiye, phir Play se install. Aapke leads aur calls safe rehte hain.",
+    "mr": "Google Play madhun Sales XRay install kara. Juna download-link wala app hota? All changes saved chi vaat bagha, to uninstall kara, mag Play madhun install. Tumche leads aani calls safe rahtat."
   },
   "tags": [
-    "Sales X-Ray",
+    "Sales XRay",
     "tester",
     "Google Play",
     "how to",
@@ -26,7 +26,7 @@
   "names": {
     "Asha Example": "Asha Kulkarni",
     "fictional-homes.example": "skyline.example",
-    "Sales Xray": "Sales X-Ray"
+    "Sales XRay": "Sales XRay"
   },
   "next": {
     "id": "t3-sign-in",
@@ -38,13 +38,13 @@
   },
   "intro": {
     "say": {
-      "en": "Installing Sales X-Ray from Google Play, or moving over from the old download-link app, safely.",
-      "hi": "Google Play से Sales X-Ray install करना, या पुराने download-link वाले app से safely shift करना.",
-      "mr": "Google Play मधून Sales X-Ray install करणं, किंवा जुन्या download-link वाल्या app वरून safely shift होणं."
+      "en": "Installing Sales XRay from Google Play, or moving over from the old download-link app, safely.",
+      "hi": "Google Play से Sales XRay install करना, या पुराने download-link वाले app से safely shift करना.",
+      "mr": "Google Play मधून Sales XRay install करणं, किंवा जुन्या download-link वाल्या app वरून safely shift होणं."
     },
     "latn": {
-      "hi": "Google Play se Sales X-Ray install karna, ya purane download-link wale app se safely shift karna.",
-      "mr": "Google Play madhun Sales X-Ray install karna, kinva junya download-link valya app varun safely shift hona."
+      "hi": "Google Play se Sales XRay install karna, ya purane download-link wale app se safely shift karna.",
+      "mr": "Google Play madhun Sales XRay install karna, kinva junya download-link valya app varun safely shift hona."
     }
   },
   "outro": {
@@ -120,13 +120,13 @@
             "chips": ["Install"]
           },
           "say": {
-            "en": "New to Sales X-Ray? Just open Google Play and tap Install. Updates then come through Play, like any other app.",
-            "hi": "Sales X-Ray नया है? बस Google Play खोलिए और Install दबाइए. फिर updates Play से ही आएँगे, बाकी apps की तरह.",
-            "mr": "Sales X-Ray नवीन आहे? फक्त Google Play उघडा आणि Install दाबा. मग updates Play मधूनच येतील, बाकीच्या apps सारखे."
+            "en": "New to Sales XRay? Just open Google Play and tap Install. Updates then come through Play, like any other app.",
+            "hi": "Sales XRay नया है? बस Google Play खोलिए और Install दबाइए. फिर updates Play से ही आएँगे, बाकी apps की तरह.",
+            "mr": "Sales XRay नवीन आहे? फक्त Google Play उघडा आणि Install दाबा. मग updates Play मधूनच येतील, बाकीच्या apps सारखे."
           },
           "latn": {
-            "hi": "Sales X-Ray naya hai? Bas Google Play kholiye aur Install dabaiye. Phir updates Play se hi aayenge, baaki apps ki tarah.",
-            "mr": "Sales X-Ray navin aahe? Fakta Google Play ughda aani Install daba. Mag updates Play madhunach yetil, baakichya apps sarkhe."
+            "hi": "Sales XRay naya hai? Bas Google Play kholiye aur Install dabaiye. Phir updates Play se hi aayenge, baaki apps ki tarah.",
+            "mr": "Sales XRay navin aahe? Fakta Google Play ughda aani Install daba. Mag updates Play madhunach yetil, baakichya apps sarkhe."
           }
         }
       ]
@@ -164,13 +164,13 @@
             ]
           },
           "say": {
-            "en": "When there's an update, Sales X-Ray's page on Google Play shows Update. Tap it.",
-            "hi": "Update आया हो, तो Google Play पे Sales X-Ray के page पे Update दिखेगा. उसे दबाइए.",
-            "mr": "Update आला असेल, तर Google Play वर Sales X-Ray च्या page वर Update दिसेल. ते दाबा."
+            "en": "When there's an update, Sales XRay's page on Google Play shows Update. Tap it.",
+            "hi": "Update आया हो, तो Google Play पे Sales XRay के page पे Update दिखेगा. उसे दबाइए.",
+            "mr": "Update आला असेल, तर Google Play वर Sales XRay च्या page वर Update दिसेल. ते दाबा."
           },
           "latn": {
-            "hi": "Update aaya ho, toh Google Play pe Sales X-Ray ke page pe Update dikhega. Use dabaiye.",
-            "mr": "Update aala asel, tar Google Play var Sales X-Ray chya page var Update disel. Te daba."
+            "hi": "Update aaya ho, toh Google Play pe Sales XRay ke page pe Update dikhega. Use dabaiye.",
+            "mr": "Update aala asel, tar Google Play var Sales XRay chya page var Update disel. Te daba."
           },
           "sync": {
             "en": "Tap it",
@@ -296,13 +296,13 @@
             "chips": ["App info", "Uninstall"]
           },
           "say": {
-            "en": "Then long-press the Sales X-Ray icon, tap App info, and Uninstall.",
-            "hi": "फिर Sales X-Ray के icon को दबाकर रखिए, App info खोलिए, और Uninstall कीजिए.",
-            "mr": "मग Sales X-Ray च्या icon वर दाबून ठेवा, App info उघडा, आणि Uninstall करा."
+            "en": "Then long-press the Sales XRay icon, tap App info, and Uninstall.",
+            "hi": "फिर Sales XRay के icon को दबाकर रखिए, App info खोलिए, और Uninstall कीजिए.",
+            "mr": "मग Sales XRay च्या icon वर दाबून ठेवा, App info उघडा, आणि Uninstall करा."
           },
           "latn": {
-            "hi": "Phir Sales X-Ray ke icon ko dabakar rakhiye, App info kholiye, aur Uninstall kijiye.",
-            "mr": "Mag Sales X-Ray chya icon var dabun theva, App info ughda, aani Uninstall kara."
+            "hi": "Phir Sales XRay ke icon ko dabakar rakhiye, App info kholiye, aur Uninstall kijiye.",
+            "mr": "Mag Sales XRay chya icon var dabun theva, App info ughda, aani Uninstall kara."
           }
         },
         {
@@ -320,13 +320,13 @@
             "chips": ["Install"]
           },
           "say": {
-            "en": "Now install Sales X-Ray: AI Sales Coach from Google Play, and sign in. Your leads and calls are all still there.",
-            "hi": "अब Google Play से Sales X-Ray: AI Sales Coach install कीजिए, और sign in कीजिए. आपके leads और calls सब वहीं हैं.",
-            "mr": "आता Google Play मधून Sales X-Ray: AI Sales Coach install करा, आणि sign in करा. तुमचे leads आणि calls सगळे तिथेच आहेत."
+            "en": "Now install Sales XRay: AI Sales Coach from Google Play, and sign in. Your leads and calls are all still there.",
+            "hi": "अब Google Play से Sales XRay: AI Sales Coach install कीजिए, और sign in कीजिए. आपके leads और calls सब वहीं हैं.",
+            "mr": "आता Google Play मधून Sales XRay: AI Sales Coach install करा, आणि sign in करा. तुमचे leads आणि calls सगळे तिथेच आहेत."
           },
           "latn": {
-            "hi": "Ab Google Play se Sales X-Ray: AI Sales Coach install kijiye, aur sign in kijiye. Aapke leads aur calls sab wahin hain.",
-            "mr": "Aata Google Play madhun Sales X-Ray: AI Sales Coach install kara, aani sign in kara. Tumche leads aani calls sagle tithech aahet."
+            "hi": "Ab Google Play se Sales XRay: AI Sales Coach install kijiye, aur sign in kijiye. Aapke leads aur calls sab wahin hain.",
+            "mr": "Aata Google Play madhun Sales XRay: AI Sales Coach install kara, aani sign in kara. Tumche leads aani calls sagle tithech aahet."
           }
         }
       ]
@@ -359,7 +359,7 @@
             {
               "do": "scrollto",
               "target": {
-                "text": "Sales X-Ray on your phone"
+                "text": "Sales XRay on your phone"
               },
               "offset": 120,
               "ms": 700

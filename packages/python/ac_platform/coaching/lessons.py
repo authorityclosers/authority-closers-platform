@@ -8,7 +8,7 @@ they do not acquire an invented subject-specific framework.
 
 from ac_platform.coaching.contracts import Mission, Moment, TextLesson
 
-SOURCE = "Owner's Sales Xray specification, 9 Oct 2026 · Coaching §3 and §5.6"
+SOURCE = "Owner's Sales XRay specification, 9 Oct 2026 · Coaching §3 and §5.6"
 
 
 def lesson_for(skill_id: str, moment: Moment | None, mission: Mission) -> TextLesson:
@@ -63,7 +63,7 @@ def lesson_for(skill_id: str, moment: Moment | None, mission: Mission) -> TextLe
         quick_idea=(
             "Start with what actually happened on the call. Then pick the one change that "
             "would have helped most. Keep your own words and style; this is a guide, not a "
-            "script. It comes from Sales Xray's reading of your call, so you can disagree."
+            "script. It comes from Sales XRay's reading of your call, so you can disagree."
         ),
         framework=(
             "Replay the moment",

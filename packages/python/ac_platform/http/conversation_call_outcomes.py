@@ -69,7 +69,7 @@ def install_call_outcome_http(
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Save the outcome from this Sales Xray page.", headers=_PRIVATE
+                    403, "Save the outcome from this Sales XRay page.", headers=_PRIVATE
                 ) from None
             command = await _command(request)
         try:

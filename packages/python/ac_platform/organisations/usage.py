@@ -1,4 +1,4 @@
-"""Organisation-scoped Sales Xray usage and member directory reads."""
+"""Organisation-scoped Sales XRay usage and member directory reads."""
 
 from datetime import UTC, datetime, timedelta
 from typing import Any

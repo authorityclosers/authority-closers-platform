@@ -4,7 +4,7 @@
  * come back once a native speaker has checked the new lines.
  */
 export const COPY = {
-  title: "Test Sales X-Ray before everyone else",
+  title: "Test Sales XRay before everyone else",
   // A no-break space keeps "3" with "hours" at the end of a line.
   lead: "Use our Android app early, with 3\u00a0hours of call analysis to try.",
   cta: "Become a tester",
@@ -36,7 +36,7 @@ export const COPY = {
   stepOneText: "Open Play's test page and tap Become a tester.",
   stepOneButton: "Become a tester",
   stepTwoTitle: "Install the app",
-  stepTwoText: "Install Sales X-Ray from Google Play with the same account.",
+  stepTwoText: "Install Sales XRay from Google Play with the same account.",
   stepTwoButton: "Open Google Play",
   notFoundTitle: "Play says “Item not found”?",
   notFoundText:
@@ -47,7 +47,7 @@ export const COPY = {
 
   problem: "Something went wrong. Try again.",
   privacy: "Privacy",
-  footer: "Sales X-Ray by Authority Closers",
+  footer: "Sales XRay by Authority Closers",
 } as const;
 
 export function withEmail(text: string, email: string): string {

@@ -236,7 +236,7 @@ it("runs the actual learner upload and report journey under one Academy main and
   expect(host.querySelector("[data-reflex-shell]")).not.toBeNull();
   expect(host.querySelector(".studio-header")).toBeNull();
   expect(
-    host.querySelector('[aria-label="Sales Xray account navigation"]'),
+    host.querySelector('[aria-label="Sales XRay account navigation"]'),
   ).toBeNull();
   // The shared allowance stays out of sight: no minutes on a user's screen
   // (simplify pass, owner approved 2 Nov 2026).

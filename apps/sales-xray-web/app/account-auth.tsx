@@ -1006,7 +1006,7 @@ export function AccountAuth({
           inFlight.current = false;
           setPending(false);
           setError(
-            `Update the Sales X-Ray app to sign in with ${label}, or use Google or an email code.`,
+            `Update the Sales XRay app to sign in with ${label}, or use Google or an email code.`,
           );
           return;
         }
@@ -1202,7 +1202,7 @@ export function AccountAuth({
               {brandContent}
             </button>
           ) : (
-            <div className={styles.brand} aria-label="Sales X-Ray">
+            <div className={styles.brand} aria-label="Sales XRay">
               {brandContent}
             </div>
           )
@@ -1211,7 +1211,7 @@ export function AccountAuth({
             data-sx-feature="signin_account_auth_sales_xray_home"
             className={styles.brand}
             href="/"
-            aria-label="Sales Xray home"
+            aria-label="Sales XRay home"
           >
             {brandContent}
           </Link>
@@ -1287,7 +1287,7 @@ export function AccountAuth({
                 ? "You’re signed in"
                 : displayedStep === "password"
                   ? "Existing AC account"
-                  : "Welcome to Sales X-Ray"}
+                  : "Welcome to Sales XRay"}
           </p>
           <h1 id="account-auth-heading">{heading}</h1>
           <p className={styles.lead}>{lead}</p>

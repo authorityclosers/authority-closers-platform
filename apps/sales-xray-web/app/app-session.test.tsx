@@ -109,7 +109,7 @@ const expectFocusedShell = () => {
   expect(host.querySelector("[data-purchase-shell]")).not.toBeNull();
   expect(
     host.querySelector(
-      'aside, [data-shell-toolbar], nav[aria-label="Mobile Sales Xray navigation"]',
+      'aside, [data-shell-toolbar], nav[aria-label="Mobile Sales XRay navigation"]',
     ),
   ).toBeNull();
 };
@@ -286,7 +286,7 @@ it.each(prospectsRoutes)(
       cache: "no-store",
     });
     expect(
-      host.querySelector('aside[aria-label="Sales Xray navigation"]'),
+      host.querySelector('aside[aria-label="Sales XRay navigation"]'),
     ).not.toBeNull();
     expect(host.querySelector('a[href="/prospects"]')).not.toBeNull();
     if (detail)
@@ -359,7 +359,7 @@ it.each([
     tenantId: directory.selected_tenant_id,
   });
   expect(
-    host.querySelector('aside[aria-label="Sales Xray navigation"]'),
+    host.querySelector('aside[aria-label="Sales XRay navigation"]'),
   ).not.toBeNull();
   expect(host.querySelector("[data-purchase-shell]")).toBeNull();
 });

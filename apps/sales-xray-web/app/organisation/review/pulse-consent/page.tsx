@@ -9,7 +9,7 @@ export default function Page() {
         Dev fixture only. This checks navigation; it does not link a real
         organisation.
       </p>
-      <p>Allow Sales X-Ray to read Sample Office’s directory?</p>
+      <p>Allow Sales XRay to read Sample Office’s directory?</p>
       <form action="/organisation/review" method="get">
         <input type="hidden" name="tab" value="connections" />
         <input type="hidden" name="part" value="pulse" />

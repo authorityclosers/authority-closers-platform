@@ -1,7 +1,7 @@
-"""First-party apps: our own sister products that connect to Sales X-Ray.
+"""First-party apps: our own sister products that connect to Sales XRay.
 
 A first-party app registers itself like any other app (RFC 7591), so no secret is
-set by hand anywhere. Sales X-Ray marks it as checked on the consent screen only
+set by hand anywhere. Sales XRay marks it as checked on the consent screen only
 when its name matches and every return address is on that app's own host for this
 environment, so a copy on another host shows as an unchecked app.
 """

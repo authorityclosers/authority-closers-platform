@@ -1,4 +1,4 @@
-"""The Sales X-Ray tester list (owner, 13 Nov 2026; migration 0151).
+"""The Sales XRay tester list (owner, 13 Nov 2026; migration 0151).
 
 ``sales_xray_tester_events`` is the append-only history of each Play tester, one Google
 account (email) each: who applied and with what phone, who was already in the Play group

@@ -2441,7 +2441,7 @@ class AppCallRecordingTarget(Command):
 
 
 class RecordingCommand(Command):
-    """The recording of a call on this lead, uploaded as a Sales Xray call (its own consent)."""
+    """The recording of a call on this lead, uploaded as a Sales XRay call (its own consent)."""
 
     command_id: UUID
     submission_id: UUID

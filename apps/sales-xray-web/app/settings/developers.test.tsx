@@ -330,7 +330,7 @@ it("steps through connecting an assistant, one step open at a time", async () =>
   await act(async () => button("Back")!.click());
   expect(steps()).toEqual(["done", "open", null]);
   // A step's title opens it too.
-  await act(async () => button("Add Sales X-Ray to your assistant")!.click());
+  await act(async () => button("Add Sales XRay to your assistant")!.click());
   expect(steps()).toEqual(["open", null, null]);
 });
 

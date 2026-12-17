@@ -43,7 +43,7 @@ export const CHROMIUM_ARGS = [
 /** How long a page settles after its ready mark before the shots (Home's read-health card comes at 8 s). */
 export const SETTLE_MS = 9000;
 
-const NAV = 'nav[aria-label="Mobile Sales Xray navigation"]';
+const NAV = 'nav[aria-label="Mobile Sales XRay navigation"]';
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
 const SCHEMES = ["light", "dark"];

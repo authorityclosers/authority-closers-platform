@@ -2,13 +2,13 @@
 
 Owner, 20 Oct 2026 (through the orchestrator): every app can be tested from Settings.
 
-The health is read from what the apps left in Sales Xray: the connected Pages, numbers
+The health is read from what the apps left in Sales XRay: the connected Pages, numbers
 and accounts, the newest lead, message or call that arrived, the last error an app
 recorded, and when the next pull is due. Webhook deliveries are not logged on their
 own: the newest thing that arrived for this workspace is its last delivery.
 
 The tests are real:
-- lead ads: Meta makes a test lead on one of the Page's forms, and Sales Xray waits for
+- lead ads: Meta makes a test lead on one of the Page's forms, and Sales XRay waits for
   it to reach Leads (up to a minute);
 - WhatsApp: a short text during the 24-hour reply window or an approved utility
   template, followed through sent, delivered and read;
@@ -103,7 +103,7 @@ NAMES: Final[dict[App, str]] = {
     "google_ads": "Google Ads lead forms",
     # What it does, not an app's name (phone personas ph1-55, 1 Nov 2026).
     "lead_stages": "Sales results sent to your ads",
-    "phone_calls": "Phone call logging (Sales X-Ray app)",
+    "phone_calls": "Phone call logging (Sales XRay app)",
     "webhook_sources": "Webhooks and sheets",
     "ai_replies": "AI replies",
 }
@@ -146,8 +146,8 @@ GIVES: Final[dict[str, str]] = {
 # A Sales Xray page where an app is set up, for a card with nothing to connect here.
 PAGES: Final[dict[App, str]] = {"lead_stages": "/leads?tab=stages"}
 LEAD_WAIT: Final[timedelta] = timedelta(seconds=60)
-TEST_TEXT: Final[str] = "Test message from Sales X-Ray. No reply needed."
-WA_TEST_TEXT: Final[str] = "Test from Sales X-Ray ✅ Your WhatsApp is connected."
+TEST_TEXT: Final[str] = "Test message from Sales XRay. No reply needed."
+WA_TEST_TEXT: Final[str] = "Test from Sales XRay ✅ Your WhatsApp is connected."
 WA_TEST_NEEDS_TEMPLATE: Final[str] = (
     "Your welcome message is still with Meta for approval (usually minutes to hours). "
     "Meanwhile send 'Hi' from your phone to this number, then press Test again."
@@ -204,7 +204,7 @@ class Webhook(_View):
 
 
 class Review(_View):
-    """Where the platform's own review of Sales Xray stands, and what works meanwhile
+    """Where the platform's own review of Sales XRay stands, and what works meanwhile
     (owner, 22 Oct 2026: show Meta App Review honestly)."""
 
     state: Literal["pending", "approved"]
@@ -220,7 +220,7 @@ class Blocker(_View):
     short: str  # the card's one quiet line
     reason: str
     fix: str
-    page: str | None = None  # a Sales Xray page (a web path) where the fix is done
+    page: str | None = None  # a Sales XRay page (a web path) where the fix is done
     action: str | None = None  # the link's words, with page
 
 
@@ -232,7 +232,7 @@ class AppHealth(_View):
     words: str
     configured: bool
     connect: Link | None = None
-    page: str | None = None  # a Sales Xray page (a web path), opened in the app
+    page: str | None = None  # a Sales XRay page (a web path), opened in the app
     can_test: bool = False
     connections: list[Connection] = []
     last_event: Event | None = None
@@ -386,20 +386,20 @@ SOURCES_PAGE: Final[str] = "/leads?tab=sources"
 
 
 def meta_review() -> Review:
-    """Meta's review of Sales Xray, in plain words. No longer sent on the lead ads card
+    """Meta's review of Sales XRay, in plain words. No longer sent on the lead ads card
     (owner #254, 10 Dec 2026); kept with META_REVIEW, which meta_blockers reads."""
     state, since = META_REVIEW
     if state == "approved":
         return Review(
             state=state,
             since=since,
-            works_now="Meta approved Sales X-Ray. Any business can connect its own Pages here.",
+            works_now="Meta approved Sales XRay. Any business can connect its own Pages here.",
         )
     return Review(
         state=state,
         since=since,
         works_now=(
-            "Until Meta approves Sales X-Ray, only people added to our Meta app as testers"
+            "Until Meta approves Sales XRay, only people added to our Meta app as testers"
             " can connect a Page, and only test leads come through. Leads from your ads"
             " can come in now through a Website form in Leads."
         ),
@@ -416,7 +416,7 @@ def meta_blockers() -> list[Blocker]:
         Blocker(
             short="Meta approval pending: test leads only for now",
             reason=(
-                f"Meta is still reviewing Sales X-Ray (sent {since:%d %b}). Until it approves,"
+                f"Meta is still reviewing Sales XRay (sent {since:%d %b}). Until it approves,"
                 " only test leads come through, not leads from your ads."
             ),
             fix=(
@@ -620,7 +620,7 @@ SKIP_WORDS: Final[dict[str, str]] = {
     "from_page": "It was written as the Page itself, so there's no one to message. To test,"
     " comment from a personal profile.",
     "not_new": "It was an edit, not a new comment.",
-    "bad_id": "Meta sent it in a form Sales X-Ray doesn't read.",
+    "bad_id": "Meta sent it in a form Sales XRay doesn't read.",
     "no_rule": "None of your comment rules' keywords was in it.",
     "too_old": "It was more than 7 days old; Meta allows a private reply only within 7 days.",
     "rule_gone": "Its comment rule was changed or removed before the reply went.",
@@ -751,7 +751,7 @@ async def _google(db: AsyncSession, tenant_id: UUID) -> AppHealth:
         name=NAMES["google_ads"],
         state=_state(configured, bool(active), False),
         # Why, and what to do (phone personas ph1-55, 1 Nov 2026: "Not available here" alone).
-        words="Google Ads lead forms aren't switched on in Sales X-Ray yet. Ask us, and"
+        words="Google Ads lead forms aren't switched on in Sales XRay yet. Ask us, and"
         " we'll turn them on for you."
         if not configured
         else "Bring in the leads from your Google Ads lead forms as they arrive."
@@ -820,9 +820,9 @@ async def _phones(db: AsyncSession, tenant_id: UUID) -> AppHealth:
                 label=f"{who} · {phone}",
                 detail=f"Call log {'on' if report.call_log_on else 'off'} · {synced}"
                 if "callLog" in report.checks
-                else "Logs the calls placed from Sales X-Ray",
+                else "Logs the calls placed from Sales XRay",
                 state="problem" if is_off else "ready",
-                words=f"On {who}'s {phone}: Sales X-Ray, Settings, Selling, turn on Log work calls."
+                words=f"On {who}'s {phone}: Sales XRay, Settings, Selling, turn on Log work calls."
                 if is_off
                 else None,
                 fix=Link(method="GET", path="/settings/selling") if is_off else None,
@@ -839,7 +839,7 @@ async def _phones(db: AsyncSession, tenant_id: UUID) -> AppHealth:
         app="phone_calls",
         name=NAMES["phone_calls"],
         state=_state(True, bool(connections), bool(off)),
-        words="Log your team's calls from their phones with the Sales X-Ray app."
+        words="Log your team's calls from their phones with the Sales XRay app."
         if not connections
         else f"Call logging is off on {', '.join(off)}."
         if off
@@ -967,7 +967,7 @@ def _platform_words(
     name: str, mine: journey_mapping.ProviderSettings, *, retrying: bool, new: int, sending: int
 ) -> str:
     if retrying:
-        return f"A stage didn't reach {name} yet. Sales X-Ray tries again."
+        return f"A stage didn't reach {name} yet. Sales XRay tries again."
     if new:
         them = "it" if new == 1 else "them"
         stages = _count(new, "new stage", "new stages")
@@ -1036,7 +1036,7 @@ def _not_ours(error: meta.MetaError) -> bool:
 
 
 KEPT_WORDS: Final[str] = (
-    "The form's earlier test lead was made by another Facebook account, so Sales Xray "
+    "The form's earlier test lead was made by another Facebook account, so Sales XRay "
     "can't delete it; it asked Meta for a new one anyway."
 )
 KEPT_REFUSED: Final[str] = (
@@ -1048,7 +1048,7 @@ KEPT_REFUSED: Final[str] = (
 
 async def test_lead(desk: LeadDesk, page_id: str, form_id: str, *, api: Any = None) -> TestResult:
     """Meta makes a test lead on the form (its earlier one deleted first: Meta keeps one
-    at a time); Sales Xray then waits for it in Leads. An earlier test lead this connection
+    at a time); Sales XRay then waits for it in Leads. An earlier test lead this connection
     doesn't own (Meta's #110, Wise Life 17 Nov 2026) is left alone and a new one asked for;
     if Meta then refuses, the manager is told plainly what to do."""
     cfg = _require(meta.config())
@@ -1152,7 +1152,7 @@ async def lead_status(desk: LeadDesk, test_id: str) -> TestResult:
             status="failed",
             words=(
                 "Meta made the test lead, but it hasn't reached Leads in a minute: Meta isn't"
-                " sending this Page's leads to Sales X-Ray. The 10-minute check will still"
+                " sending this Page's leads to Sales XRay. The 10-minute check will still"
                 " bring it in."
             ),
             steps=[made, Step(label=WAIT_LABEL, state="failed", words="Not here after a minute.")],
@@ -1335,7 +1335,7 @@ async def test_social(
     confirm: bool,
     api: Any = None,
 ) -> TestResult:
-    """Meta is asked whether the Page sends its events to Sales Xray; a test reply only
+    """Meta is asked whether the Page sends its events to Sales XRay; a test reply only
     with an explicit confirm, into the newest conversation inside 24 hours."""
     cfg = _require(graph.config())
     accounts = [
@@ -1360,7 +1360,7 @@ async def test_social(
         return TestResult(
             app=channel,
             status="failed",
-            words="Meta isn't sending this Page's messages to Sales X-Ray. Connect it again.",
+            words="Meta isn't sending this Page's messages to Sales XRay. Connect it again.",
             steps=steps,
         )
     # Instagram's own events come under the app's Instagram subscription, not the Page's.
@@ -1370,7 +1370,7 @@ async def test_social(
         Step(
             label="Meta sends this Page's events",
             state="failed",
-            words=f"Meta isn't sending this Page's {_and(missing)} to Sales X-Ray."
+            words=f"Meta isn't sending this Page's {_and(missing)} to Sales XRay."
             " Connect the Page again.",
         )
         if missing
@@ -1498,7 +1498,7 @@ def _comment_step(
 async def test_google(
     desk: LeadDesk, customer_id: str | None, *, app_url: str, api: Any = None
 ) -> TestResult:
-    """Check now: fetch the account's new leads and point new forms at Sales Xray."""
+    """Check now: fetch the account's new leads and point new forms at Sales XRay."""
     cfg = _require(gads.config())
     sources = [
         s

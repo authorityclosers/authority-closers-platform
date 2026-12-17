@@ -129,9 +129,9 @@ async def main(output: Path, voice: bool = False) -> None:
                         page.get_by_role("button", name="New chat", exact=True)
                     ).to_be_enabled()
                     await expect(
-                        page.get_by_role("navigation", name="Mobile Sales Xray navigation")
+                        page.get_by_role("navigation", name="Mobile Sales XRay navigation")
                         if width < 500
-                        else page.get_by_role("complementary", name="Sales Xray navigation")
+                        else page.get_by_role("complementary", name="Sales XRay navigation")
                     ).to_be_visible()
                     # Wait for the shipped shell's entry animation before focusing.
                     await page.wait_for_timeout(700)

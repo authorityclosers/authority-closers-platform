@@ -1,4 +1,4 @@
-"""PostgreSQL proof (12 Dec 2026): one Sales X-Ray account, several emails.
+"""PostgreSQL proof (12 Dec 2026): one Sales XRay account, several emails.
 
 Settings -> Sign-in methods adds an email only after a code sent to it is typed back; the
 address then signs in with a code like the main one and can be removed. An address that is

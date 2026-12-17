@@ -41,7 +41,7 @@ function shell() {
     </AcquisitionShell>,
   );
   return {
-    nav: host.querySelector('nav[aria-label="Mobile Sales Xray navigation"]'),
+    nav: host.querySelector('nav[aria-label="Mobile Sales XRay navigation"]'),
     bar: host.querySelector("header"),
   };
 }

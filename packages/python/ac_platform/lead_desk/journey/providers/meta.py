@@ -11,7 +11,7 @@ else:
 
 - Meta's lead id, unhashed, as Meta asks (lead-form leads);
 - the email and phone, SHA-256 after Meta's normalising;
-- the lead's own Sales Xray id (``external_id``) and its country from the phone's
+- the lead's own Sales XRay id (``external_id``) and its country from the phone's
   dialling code, both SHA-256;
 - Meta's own click and browser ids (``fbc``, ``fbp``) when the lead's form or the website
   line kept them.

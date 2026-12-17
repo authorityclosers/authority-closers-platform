@@ -1,23 +1,23 @@
-"""Which Sales X-Ray workspace a sign-in opens, and where a person's leads are.
+"""Which Sales XRay workspace a sign-in opens, and where a person's leads are.
 
 24 Oct 2026, owner: a tester reinstalled the app from Play and signed in again.
-Every Sales X-Ray sign-in selected the public learner tenant (Personal) whenever
+Every Sales XRay sign-in selected the public learner tenant (Personal) whenever
 the person was a learner there, so she landed in an empty workspace and thought
-her 383 leads, kept in her organisation, were gone. A Sales X-Ray sign-in now
+her 383 leads, kept in her organisation, were gone. A Sales XRay sign-in now
 opens, in order:
 
 1. the workspace the person last had open: the one selected on their most
    recently active earlier session. An organisation always counts (12 Dec 2026,
    owner: "land in the last workspace they used"); Personal only while it holds
-   some of their Sales X-Ray data or they have nothing elsewhere;
-2. else the workspace with their most recent Sales X-Ray data: leads they own,
+   some of their Sales XRay data or they have nothing elsewhere;
+2. else the workspace with their most recent Sales XRay data: leads they own,
    calls they recorded or analysed, and for an owner or admin anything there;
 3. else their newest organisation (so a person whose only company workspace sits beside
    an empty Personal lands in the company; Personal counts as "last open" only while it
    holds some of their data);
 4. else Personal.
 
-Only workspaces Sales X-Ray serves (Personal and active registered
+Only workspaces Sales XRay serves (Personal and active registered
 organisations) and the person is an active member of count. The choice lives on
 the server, in the sessions the person used, so a new phone or a reinstall
 opens the same place.
@@ -63,7 +63,7 @@ class _Place:
 async def _places(
     database: AsyncSession, person_id: UUID, settings: Settings
 ) -> dict[UUID, _Place]:
-    """The person's Sales X-Ray workspaces: active organisations, then Personal."""
+    """The person's Sales XRay workspaces: active organisations, then Personal."""
     organisations = await database.execute(
         select(Tenant.id, Membership.role, Membership.created_at)
         .join(Organisation, Organisation.tenant_id == Tenant.id)
@@ -107,7 +107,7 @@ def _mine(places: dict[UUID, _Place], person_id: UUID, tenant: Any, owner: Any) 
 async def lead_counts(
     database: AsyncSession, person_id: UUID, settings: Settings
 ) -> dict[UUID, int]:
-    """Leads per Sales X-Ray workspace: the person's own, or all of them where they manage."""
+    """Leads per Sales XRay workspace: the person's own, or all of them where they manage."""
     places = await _places(database, person_id, settings)
     if not places:
         return {}
@@ -131,7 +131,7 @@ async def sales_xray_home(
     settings: Settings,
     exclude_session_id: UUID | None = None,
 ) -> UUID | None:
-    """The workspace a Sales X-Ray sign-in opens (see the module docstring)."""
+    """The workspace a Sales XRay sign-in opens (see the module docstring)."""
     places = await _places(database, person_id, settings)
     if not places:
         return None

@@ -1,9 +1,9 @@
 {
-  "about": "The Sales X-Ray tutorial list, derived from the AC Feature catalogue (scripts/catalogue/feature_seed.json). Each tutorial names the catalogue features it teaches; tests check those ids still exist. Screens come from dev review fixtures (fictional data only). 'native' marks steps that need the real Android phone (ask the orchestrator for the phone slot first). 'batch' 1 renders first.",
+  "about": "The Sales XRay tutorial list, derived from the AC Feature catalogue (scripts/catalogue/feature_seed.json). Each tutorial names the catalogue features it teaches; tests check those ids still exist. Screens come from dev review fixtures (fictional data only). 'native' marks steps that need the real Android phone (ask the orchestrator for the phone slot first). 'batch' 1 renders first.",
   "tutorials": [
     {
       "id": "00-overview",
-      "title": "Sales X-Ray: the full tour",
+      "title": "Sales XRay: the full tour",
       "for": ["Sellers", "Sales managers", "Business owners"],
       "seconds": [180, 300],
       "devices": ["phone", "desktop"],

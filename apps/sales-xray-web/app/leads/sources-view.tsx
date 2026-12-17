@@ -441,7 +441,7 @@ function GoogleTile() {
       status.accounts.some((account) => account.active && account.other) ? (
         <p className={styles.hint}>
           Some forms already send leads to another tool, so they keep it. Sales
-          X-Ray still checks them every 10 minutes.
+          XRay still checks them every 10 minutes.
         </p>
       ) : null}
       {note ? (
@@ -521,7 +521,7 @@ export function OtherAccountSteps() {
           that runs the Page. Each Page shows the account it came through.
         </li>
         <li>
-          While Meta reviews Sales Xray, Facebook lets only accounts we have
+          While Meta reviews Sales XRay, Facebook lets only accounts we have
           added connect. If it says &ldquo;App not active&rdquo;, report it with
           the account&apos;s name and we add it the same day.
         </li>
@@ -539,7 +539,7 @@ export function LeadAccessSteps({ open }: { open?: boolean }) {
     <details className={styles.metaHelp} open={open}>
       <summary>Does your business use Leads Access Manager?</summary>
       <p>
-        If your business chooses which apps can read leads, allow Sales Xray
+        If your business chooses which apps can read leads, allow Sales XRay
         there, or leads won&apos;t arrive:
       </p>
       <ol>
@@ -556,7 +556,7 @@ export function LeadAccessSteps({ open }: { open?: boolean }) {
         </li>
         <li>Pick the Page your lead ads run on.</li>
         <li>
-          On the CRMs tab, press Assign CRMs and choose Sales Xray Leads, then
+          On the CRMs tab, press Assign CRMs and choose Sales XRay Leads, then
           save.
         </li>
         <li>Come back here and press Check now on the Page.</li>

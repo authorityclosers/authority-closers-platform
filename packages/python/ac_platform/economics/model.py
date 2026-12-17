@@ -1,4 +1,4 @@
-"""Sales X-Ray unit economics, pure (owner, 23 Oct 2026: "making economically strong app which
+"""Sales XRay unit economics, pure (owner, 23 Oct 2026: "making economically strong app which
 can earn money according to how much we overall spend from all points").
 
 What each plan earns after GST and the payment fee, what its minutes cost on each analysis

@@ -1,4 +1,4 @@
-"""The Sales X-Ray tester list on PostgreSQL (owner, 13 Nov 2026; migration 0151).
+"""The Sales XRay tester list on PostgreSQL (owner, 13 Nov 2026; migration 0151).
 
 A person signs in at /testers and joins the waitlist once; the team approves or declines in
 Admin -> Testers (never their own application), marks them added to the Google Group, and

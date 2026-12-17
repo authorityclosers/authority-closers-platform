@@ -1,1 +1,1 @@
-"""WhatsApp for the Sales Xray CRM: each organisation connects its own number."""
+"""WhatsApp for the Sales XRay CRM: each organisation connects its own number."""

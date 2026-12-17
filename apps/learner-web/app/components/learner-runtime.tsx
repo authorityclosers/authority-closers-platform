@@ -666,7 +666,7 @@ export function PublicProgramDetail({
                     href={ROUTES.salesXray}
                     prefetch={false}
                   >
-                    Explore Sales Xray
+                    Explore Sales XRay
                   </Link>
                 ) : null}
               </div>

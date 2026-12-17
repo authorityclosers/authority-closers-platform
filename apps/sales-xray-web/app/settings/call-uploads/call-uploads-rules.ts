@@ -68,7 +68,7 @@ export function holdWords(hold: string | undefined): string {
     case "workspace":
       return "Waiting for your organisation workspace";
     case "folder":
-      return "Sales X-Ray can't read the recording any more";
+      return "Sales XRay can't read the recording any more";
     case "network":
       return "Your phone held back the upload";
     case "expired":
@@ -129,14 +129,14 @@ export function headline(
     return {
       tone: "blocked",
       title: "Calls upload from the Android app",
-      line: "Open Sales X-Ray on your Android phone; it sends your lead calls by itself.",
+      line: "Open Sales XRay on your Android phone; it sends your lead calls by itself.",
       action: "open_app",
     };
   if (setup?.recorder?.kind === "private")
     return {
       tone: "blocked",
       title: "Your Phone app keeps recordings to itself",
-      line: `${setup.recorder.dialerLabel || "Google's Phone app"} saves call recordings where no other app can read them, so nothing can send them by itself. Share each call's recording to Sales X-Ray from the Phone app instead.`,
+      line: `${setup.recorder.dialerLabel || "Google's Phone app"} saves call recordings where no other app can read them, so nothing can send them by itself. Share each call's recording to Sales XRay from the Phone app instead.`,
       action: "share_help",
     };
   if (setup?.recorder && setup.recorder.recording === "off")
@@ -152,7 +152,7 @@ export function headline(
       return {
         tone: "off",
         title: "Agree to the new upload terms",
-        line: "Uploads stopped when Sales X-Ray's upload terms changed. Agree and your calls upload by themselves again.",
+        line: "Uploads stopped when Sales XRay's upload terms changed. Agree and your calls upload by themselves again.",
         action: "agree",
       };
     if (health === "notices")
@@ -173,7 +173,7 @@ export function headline(
     return {
       tone: "attention",
       title: "Agree to the new upload terms",
-      line: `${waiting(status.healthCalls)} Sales X-Ray's upload terms changed; agree and they upload by themselves.`,
+      line: `${waiting(status.healthCalls)} Sales XRay's upload terms changed; agree and they upload by themselves.`,
       action: "agree",
     };
   if (health !== "ok")

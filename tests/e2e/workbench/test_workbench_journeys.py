@@ -150,7 +150,7 @@ def _fictional_api_reply(method: str, pathname: str, query: str) -> dict[str, ob
 
 def _document_preview(page: Page) -> Locator:
     return page.get_by_role(
-        "region", name=re.compile(r"^(?:Sales Xray document preview|Report document)$")
+        "region", name=re.compile(r"^(?:Sales XRay document preview|Report document)$")
     )
 
 
@@ -703,7 +703,7 @@ def _outcome_validation_snapshot(journey: Journey, editor: Locator, step: str) -
     journey.snapshot(step)
     if journey.width != 390:
         return
-    nav = journey.page.get_by_role("navigation", name="Mobile Sales Xray navigation", exact=True)
+    nav = journey.page.get_by_role("navigation", name="Mobile Sales XRay navigation", exact=True)
     notice_box, nav_box = notice.bounding_box(), nav.bounding_box()
     assert notice_box is not None and nav_box is not None
     targets = nav.locator("a, button").evaluate_all(

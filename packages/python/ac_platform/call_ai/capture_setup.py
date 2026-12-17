@@ -2,7 +2,7 @@
 organisation (owner, 30 Oct 2026: "simple clicks and disclosure one by one, so that all
 our old as well as new users have to agree").
 
-The steps are the seller's name and phone, what Sales X-Ray captures and why (agreeing is
+The steps are the seller's name and phone, what Sales XRay captures and why (agreeing is
 the standing consent in ``auto_consent``, recorded there), the recordings folder, running
 in the background, and uploads on. This module keeps only what the other records don't:
 
@@ -410,7 +410,7 @@ def phone_payload(phone: dict[str, Any]) -> dict[str, Any]:
     found. Refused without an install id."""
     device = _text(phone.get("device"), 80)
     if not device:
-        raise SetupError(422, "Open Sales X-Ray on your phone to finish setting it up.")
+        raise SetupError(422, "Open Sales XRay on your phone to finish setting it up.")
     return {
         "device": device,
         "model": _text(phone.get("model"), 80),

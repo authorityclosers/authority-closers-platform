@@ -1,6 +1,6 @@
 """Connect (OAuth 2.0 + PKCE) over HTTP.
 
-The consent screen (Sales X-Ray app, signed in):
+The consent screen (Sales XRay app, signed in):
 - POST /v1/oauth/authorize/check     what the app asks for, before anything is shown
 - POST /v1/oauth/authorize/decision  approve or deny; returns where to send the browser
 
@@ -59,11 +59,11 @@ from ac_platform.tenancy.roles import ORG_ROLES, can
 PRIVATE = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
 NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 WORDS = {
-    "client_unknown": "This app is not registered with Sales X-Ray.",
+    "client_unknown": "This app is not registered with Sales XRay.",
     "redirect_uri": "This app asked to return to an address it did not register.",
-    "unsupported_response_type": "This app asked in a way Sales X-Ray does not support.",
+    "unsupported_response_type": "This app asked in a way Sales XRay does not support.",
     "pkce": "This app did not send a valid PKCE challenge (S256).",
-    "invalid_scope": "This app asked for a permission Sales X-Ray does not have.",
+    "invalid_scope": "This app asked for a permission Sales XRay does not have.",
 }
 REGISTER_WORDS = {
     "invalid_redirect_uri": (
@@ -182,7 +182,7 @@ def _client_credentials(request: Request, form: dict[str, str]) -> tuple[str, st
 
 
 def server_metadata(base: str) -> dict[str, Any]:
-    """RFC 8414 authorization server metadata for this Sales X-Ray address."""
+    """RFC 8414 authorization server metadata for this Sales XRay address."""
     methods = list(oauth.AUTH_METHODS)
     return {
         "issuer": base,
@@ -218,7 +218,7 @@ def protected_resource_metadata(
         "authorization_servers": [server],
         "bearer_methods_supported": ["header"],
         "scopes_supported": list(MCP_SCOPES),
-        "resource_name": "Sales X-Ray",
+        "resource_name": "Sales XRay",
         "resource_documentation": f"{server}/developers",
     }
 
@@ -425,7 +425,7 @@ def install_oauth_http(application: FastAPI, ctx: RouteContext) -> None:
         try:
             require_safe_origin(request, settings)
         except DomainError:
-            raise HTTPException(403, "Use the Sales Xray page to continue.") from None
+            raise HTTPException(403, "Use the Sales XRay page to continue.") from None
         try:
             async with asynccontextmanager(ctx.require_actor)(request) as auth:
                 client, asked = await checked(auth, body)
@@ -648,7 +648,7 @@ def install_oauth_http(application: FastAPI, ctx: RouteContext) -> None:
         try:
             require_safe_origin(request, settings)
         except DomainError:
-            raise HTTPException(403, "Use the Sales Xray page to continue.") from None
+            raise HTTPException(403, "Use the Sales XRay page to continue.") from None
         try:
             async with asynccontextmanager(ctx.require_actor)(request) as auth:
                 actor = auth.resolved.actor

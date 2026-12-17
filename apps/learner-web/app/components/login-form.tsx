@@ -227,7 +227,7 @@ export function LoginForm({
       }
       handoffLock.current = false;
       setHandoffPending(false);
-      setError("Couldn't open Sales X-Ray. Please try again.");
+      setError("Couldn't open Sales XRay. Please try again.");
     }
   }
 
@@ -256,8 +256,8 @@ export function LoginForm({
               <SalesXrayMark markOnly />
             </span>
             {handoffPending
-              ? "Opening Sales X-Ray…"
-              : "Continue with Sales X-Ray"}
+              ? "Opening Sales XRay…"
+              : "Continue with Sales XRay"}
           </Button>
         ) : null}
         <a className={styles.google} href={authenticateUrl}>
@@ -355,7 +355,7 @@ export function LoginForm({
             Close
           </Button>
           <strong>{"Let's try that again"}</strong>
-          <p>This sign-in link has expired. Try again from Sales X-Ray.</p>
+          <p>This sign-in link has expired. Try again from Sales XRay.</p>
         </aside>
       ) : null}
     </section>

@@ -1,4 +1,4 @@
-"""PostgreSQL proof: Sales Xray sign-in with Google, Apple and Facebook, and when it links.
+"""PostgreSQL proof: Sales XRay sign-in with Google, Apple and Facebook, and when it links.
 
 A first sign-in whose provider email matches an existing account links to it only
 when the provider verifies the email (Google, Apple), the account's own email is
@@ -118,7 +118,7 @@ async def _sign_in(
     tenant_id: UUID,
     provider: _Provider,
 ) -> tuple[str, httpx.Response]:
-    """One full Sales Xray sign-in; returns the bounded result and the final response."""
+    """One full Sales XRay sign-in; returns the bounded result and the final response."""
 
     async_engine = create_async_engine(harness.schema_url, pool_pre_ping=True)
     try:

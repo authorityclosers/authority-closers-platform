@@ -8,7 +8,7 @@ Two pushes per call at most, each once:
   or amounts, because it shows on the lock screen. Items without a time, or heard below
   0.8 confidence, are not counted; a call with none of the rest sends nothing.
 - "Added: call Sunil tomorrow 10:00 AM": nobody answered in the workspace's minutes, so
-  Sales X-Ray added them (``call_data.commitments``); one tap opens them, with Undo.
+  Sales XRay added them (``call_data.commitments``); one tap opens them, with Undo.
 
 Both open the after-call sheet for that call: ``/leads#lead={lead}&after_call={call}``
 (the phone app opens only ``/leads`` addresses; a page that does not know ``after_call``

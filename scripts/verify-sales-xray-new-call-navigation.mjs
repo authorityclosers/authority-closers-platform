@@ -98,7 +98,7 @@ try {
     });
     const failedReads = reads;
     const nav = page.getByRole("navigation", {
-      name: viewport.width > 620 ? "Workspace" : "Mobile Sales Xray navigation",
+      name: viewport.width > 620 ? "Workspace" : "Mobile Sales XRay navigation",
       exact: true,
     });
     await nav

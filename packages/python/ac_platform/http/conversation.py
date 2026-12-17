@@ -1,4 +1,4 @@
-"""Read-only Sales Xray surface, installable in the existing AC API."""
+"""Read-only Sales XRay surface, installable in the existing AC API."""
 
 from collections.abc import Awaitable
 from contextlib import asynccontextmanager

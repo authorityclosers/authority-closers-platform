@@ -127,7 +127,7 @@ def entry_for(
             raise Refused(422, "Send one lead as a JSON object.")
         key = payload.pop("google_key", None)
         if not isinstance(key, str) or not key.strip() or len(key) > 128:
-            raise Refused(422, "Paste the key from Sales Xray into the lead form's Key box.")
+            raise Refused(422, "Paste the key from Sales XRay into the lead form's Key box.")
         key = key.strip()
         if not isinstance(payload.get("user_column_data"), list) or not payload["user_column_data"]:
             raise Refused(422, "Google Ads sent a lead with no answers.")

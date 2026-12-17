@@ -69,7 +69,7 @@ export default async function FeedbackPage({
           totals ? `${share(goodShare(totals))} say Great` : null,
         ]}
         actions={
-          <Why detail="After a key moment (reading a Report, logging a call, the first import, buying a plan, using Chats, an update) Sales X-Ray may ask one quick question: at most once a day and three times a week per person, never during a call or with a sheet open. A Not good with words also becomes a bug report, so it reaches Bugs and the work board." />
+          <Why detail="After a key moment (reading a Report, logging a call, the first import, buying a plan, using Chats, an update) Sales XRay may ask one quick question: at most once a day and three times a week per person, never during a call or with a sheet open. A Not good with words also becomes a bug report, so it reaches Bugs and the work board." />
         }
       />
       <QueryTabs
@@ -111,7 +111,7 @@ export default async function FeedbackPage({
           <Empty
             icon={MessageSquareHeart}
             title="No answers yet"
-            text="Answers appear here as people use Sales X-Ray. Each one is short: a face, sometimes a few words."
+            text="Answers appear here as people use Sales XRay. Each one is short: a face, sometimes a few words."
           />
         </Panel>
       ) : (

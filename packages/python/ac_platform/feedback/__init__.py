@@ -1,1 +1,1 @@
-"""Feedback from people using Sales X-Ray: small prompts after key moments (owner, 23 Oct 2026)."""
+"""Feedback from people using Sales XRay: small prompts after key moments (owner, 23 Oct 2026)."""

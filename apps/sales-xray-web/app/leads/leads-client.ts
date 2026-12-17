@@ -750,11 +750,11 @@ export function readNextAhead(pipeline?: string | null, fresh = false) {
 
 /** A seller's entry that didn't arrive yet but waits on this phone. */
 export const KEPT_MESSAGE =
-  "Not sent yet: Sales X-Ray isn't answering. It's kept on this phone and goes as soon as it answers.";
+  "Not sent yet: Sales XRay isn't answering. It's kept on this phone and goes as soon as it answers.";
 
 /** The same, when the phone's storage refused it: it waits while the app runs. */
 export const HELD_MESSAGE =
-  "Not sent yet, and this phone couldn't store it. Keep Sales X-Ray open: it goes as soon as Sales X-Ray answers.";
+  "Not sent yet, and this phone couldn't store it. Keep Sales XRay open: it goes as soon as Sales XRay answers.";
 
 /** `fresh`: a look that must not take a read already on its way (native
  *  evidence just changed it). */
@@ -798,7 +798,7 @@ async function request<T>(
     if (error instanceof LeadsError) throw error;
     if (error instanceof DOMException && error.name === "AbortError")
       throw error;
-    throw new LeadsError("Sales X-Ray isn't answering. Try again.", 0);
+    throw new LeadsError("Sales XRay isn't answering. Try again.", 0);
   }
   if (!response.ok) {
     let detail: string | undefined;

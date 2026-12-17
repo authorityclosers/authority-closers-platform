@@ -34,7 +34,7 @@ class NoDatabase:
     [
         (None, "invalid_client_metadata"),
         ({"redirect_uris": ["https://a.example/cb"]}, "invalid_client_metadata"),
-        ({"client_name": "Sales X-Ray", "redirect_uris": ["https://a.example/cb"]}, None),
+        ({"client_name": "Sales XRay", "redirect_uris": ["https://a.example/cb"]}, None),
         ({"client_name": "SalesXray tools", "redirect_uris": ["https://a.example/cb"]}, None),
         ({"client_name": "Authority Closers", "redirect_uris": ["https://a.example/cb"]}, None),
         (

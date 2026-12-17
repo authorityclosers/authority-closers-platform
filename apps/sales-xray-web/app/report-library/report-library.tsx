@@ -294,7 +294,7 @@ function problemOf(error: unknown): Problem {
 /** One plain sentence: what went wrong and what happens next. */
 const PROBLEM_WORDS: Record<Problem, string> = {
   offline: "You're offline. They show again when you're back online.",
-  server: "Sales X-Ray couldn't fetch them just now. Try again in a minute.",
+  server: "Sales XRay couldn't fetch them just now. Try again in a minute.",
   "signed-out": "You're signed out. Sign in again to see your calls.",
 };
 

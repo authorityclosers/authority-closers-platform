@@ -316,7 +316,7 @@ it("builds each section from the existing screens, with only its own parts", asy
   expect(host.textContent).not.toContain("Usage analytics");
   await render("notifications");
   expect(host.textContent).toContain("Usage analytics");
-  expect(host.textContent).not.toContain("Sales X-Ray on your phone");
+  expect(host.textContent).not.toContain("Sales XRay on your phone");
   expect(host.textContent).not.toContain("Appearance");
   expect(host.textContent).toContain("Product updates show under the bell");
 });

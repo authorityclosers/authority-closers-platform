@@ -1,4 +1,4 @@
-"""The duplicate queue through the Sales X-Ray API (docs/product/lead-desk/duplicates.md, D4b):
+"""The duplicate queue through the Sales XRay API (docs/product/lead-desk/duplicates.md, D4b):
 an organisation's key with leads:read reads the queue and one pair; another organisation's
 pair answers 404; a key without leads:read is refused. Read only: nothing merges from here.
 Made-up people only."""

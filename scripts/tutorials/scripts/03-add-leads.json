@@ -2,7 +2,7 @@
   "id": "03-add-leads",
   "number": "03",
   "title": "Add leads: quick add, paste a list, table view",
-  "kicker": "Sales X-Ray tutorial",
+  "kicker": "Sales XRay tutorial",
   "end_headline": "Your leads, in. Start calling.",
   "next": "Call a lead and log what happened",
   "segments": [
@@ -10,15 +10,15 @@
       "id": "card",
       "device": "card",
       "en": {
-        "say": ["Three quick ways to get your leads into Sales X-Ray."]
+        "say": ["Three quick ways to get your leads into Sales XRay."]
       },
       "hi": {
-        "say": ["Sales X-Ray में leads डालने के तीन आसान तरीके."],
-        "caption": ["Sales X-Ray mein leads daalne ke teen aasaan tareeke."]
+        "say": ["Sales XRay में leads डालने के तीन आसान तरीके."],
+        "caption": ["Sales XRay mein leads daalne ke teen aasaan tareeke."]
       },
       "mr": {
-        "say": ["Sales X-Ray मध्ये leads टाकायचे तीन सोपे मार्ग."],
-        "caption": ["Sales X-Ray madhye leads takayche teen sope marg."]
+        "say": ["Sales XRay मध्ये leads टाकायचे तीन सोपे मार्ग."],
+        "caption": ["Sales XRay madhye leads takayche teen sope marg."]
       }
     },
     {
@@ -264,27 +264,27 @@
       "en": {
         "say": [
           "Got a list in Google Sheets, Excel, a CSV, or from ChatGPT?",
-          "Copy the rows and paste them right here. Sales X-Ray matches the columns, and adds them all in one go."
+          "Copy the rows and paste them right here. Sales XRay matches the columns, and adds them all in one go."
         ]
       },
       "hi": {
         "say": [
           "Google Sheets, Excel, CSV या ChatGPT में list है?",
-          "Rows copy कीजिए और यहीं paste कर दीजिए. Sales X-Ray columns खुद match करता है, और सब एक साथ add कर देता है."
+          "Rows copy कीजिए और यहीं paste कर दीजिए. Sales XRay columns खुद match करता है, और सब एक साथ add कर देता है."
         ],
         "caption": [
           "Google Sheets, Excel, CSV ya ChatGPT mein list hai?",
-          "Rows copy kijiye aur yahin paste kar dijiye. Sales X-Ray columns khud match karta hai, aur sab ek saath add kar deta hai."
+          "Rows copy kijiye aur yahin paste kar dijiye. Sales XRay columns khud match karta hai, aur sab ek saath add kar deta hai."
         ]
       },
       "mr": {
         "say": [
           "Google Sheets, Excel, CSV किंवा ChatGPT मध्ये list आहे?",
-          "Rows copy करा आणि इथेच paste करा. Sales X-Ray columns स्वतः match करतो, आणि सगळ्या एकदम add करतो."
+          "Rows copy करा आणि इथेच paste करा. Sales XRay columns स्वतः match करतो, आणि सगळ्या एकदम add करतो."
         ],
         "caption": [
           "Google Sheets, Excel, CSV kinva ChatGPT madhye list aahe?",
-          "Rows copy kara aani ithech paste kara. Sales X-Ray columns swatah match karto, aani saglya ekdam add karto."
+          "Rows copy kara aani ithech paste kara. Sales XRay columns swatah match karto, aani saglya ekdam add karto."
         ]
       }
     },

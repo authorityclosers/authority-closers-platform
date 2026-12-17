@@ -1,6 +1,6 @@
 """After-call commitments and the prospect profile through the HTTP API on PostgreSQL.
 
-The routes the after-call sheet (sx-uiux) calls: read the cards, answer one (Sales X-Ray
+The routes the after-call sheet (sx-uiux) calls: read the cards, answer one (Sales XRay
 origin only, idempotent), the workspace minutes, the profile and a profile undo.
 Disposable loopback PostgreSQL, fictional rows only, a local fake model.
 """

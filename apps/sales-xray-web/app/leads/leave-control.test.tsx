@@ -179,7 +179,7 @@ it.each(["scheduled", "on_leave"] as const)(
 
 it("preserves input and retries the same command after a dropped response", async () => {
   vi.mocked(saveAvailability).mockRejectedValueOnce(
-    new Error("Sales X-Ray isn't answering. Try again."),
+    new Error("Sales XRay isn't answering. Try again."),
   );
   await act(async () =>
     root.render(<LeaveControl value={available} self onChanged={vi.fn()} />),

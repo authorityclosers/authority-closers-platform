@@ -1,4 +1,4 @@
-"""WhatsApp and first-response routes for the Sales Xray CRM (/v1/lead-desk).
+"""WhatsApp and first-response routes for the Sales XRay CRM (/v1/lead-desk).
 
 - ``/whatsapp/*``: connect the organisation's own number (Embedded Signup's code),
   auto replies, templates, the inbox, and Meta's signed webhook.
@@ -525,7 +525,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         if cfg is None:
             raise HTTPException(
                 409,
-                "WhatsApp isn't set up for Sales Xray yet: AC's WhatsApp app is missing.",
+                "WhatsApp isn't set up for Sales XRay yet: AC's WhatsApp app is missing.",
                 headers=PRIVATE,
             )
         return cfg
@@ -543,7 +543,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Use this Sales Xray page to continue.", headers=PRIVATE
+                    403, "Use this Sales XRay page to continue.", headers=PRIVATE
                 ) from None
         try:
             async with asynccontextmanager(ctx.require_actor if write else read_actor)(
@@ -699,11 +699,11 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         business_app: bool = Query(default=False),
     ) -> Response:
         """Connect WhatsApp: off to Meta's Embedded Signup, back to the callback. From
-        the Sales Xray app, with ``app_challenge``, it finishes in the app (app_return);
+        the Sales XRay app, with ``app_challenge``, it finishes in the app (app_return);
         from Settings → Connected apps, with ``return_to``, it comes back there."""
         cfg = whatsapp_config()
         if app_challenge is not None and not app_return.CHALLENGE.fullmatch(app_challenge):
-            raise HTTPException(422, "Start again from the Sales Xray app.", headers=PRIVATE)
+            raise HTTPException(422, "Start again from the Sales XRay app.", headers=PRIVATE)
         try:
             settings_card = app_return.settings_card(return_to, card, allowed=WHATSAPP_CARDS)
         except ValueError:

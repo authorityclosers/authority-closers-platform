@@ -1,4 +1,4 @@
-"""Settings -> Security -> Sign-in methods on the Sales Xray account session.
+"""Settings -> Security -> Sign-in methods on the Sales XRay account session.
 
 - GET  /v1/me/sign-in-methods                     what can sign this account in, and
                                                   which providers can be connected
@@ -81,7 +81,7 @@ WORDS = {
 EMAIL_WORDS = {
     "invalid": "That doesn't look like an email address.",
     "in_use": (
-        "That email already belongs to another Sales X-Ray account. Sign in with it to use "
+        "That email already belongs to another Sales XRay account. Sign in with it to use "
         "that account, or ask us to join the two."
     ),
     "already_yours": "That email already signs you in.",
@@ -145,7 +145,7 @@ def install(app: FastAPI, ctx: RouteContext) -> None:
                 require_safe_origin(request, settings)
             except DomainError:
                 raise HTTPException(
-                    403, "Use this Sales Xray page to continue.", headers=PRIVATE
+                    403, "Use this Sales XRay page to continue.", headers=PRIVATE
                 ) from None
         try:
             async with asynccontextmanager(ctx.require_actor if write else read_actor)(

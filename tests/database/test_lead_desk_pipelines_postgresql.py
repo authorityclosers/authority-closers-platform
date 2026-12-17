@@ -1,4 +1,4 @@
-"""Several pipelines per organisation through the Sales Xray CRM's HTTP API on PostgreSQL
+"""Several pipelines per organisation through the Sales XRay CRM's HTTP API on PostgreSQL
 (owner, 22 Oct 2026: partner outreach and enquiries side by side).
 
 An organisation starts with one pipeline, "main". A manager makes a second with a kind of

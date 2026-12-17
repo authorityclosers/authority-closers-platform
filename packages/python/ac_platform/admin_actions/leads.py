@@ -27,7 +27,7 @@ def desk(ctx: Ctx) -> Any:
         role = "owner" if ctx.caller.is_owner else "admin"
         name = ctx.caller.key_prefix or "Admin key"
     else:
-        role, name = "owner", "Sales X-Ray admin"
+        role, name = "owner", "Sales XRay admin"
     return LeadDesk(
         ctx.db,
         Viewer(person_id=ctx.caller.person_id, tenant_id=ctx.tenant_id, role=role, name=name),

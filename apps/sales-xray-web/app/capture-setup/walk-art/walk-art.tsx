@@ -244,13 +244,13 @@ export type ArtProps = Readonly<{
 export function artLabel(props: ArtProps): string {
   switch (props.kind) {
     case "alerts":
-      return "Your phone asks: Allow Sales X-Ray to send you notifications? Tap Allow.";
+      return "Your phone asks: Allow Sales XRay to send you notifications? Tap Allow.";
     case "alerts-settings":
-      return "Sales X-Ray's notification settings: switch on All Sales X-Ray notifications.";
+      return "Sales XRay's notification settings: switch on All Sales XRay notifications.";
     case "calls":
       return `Your phone asks: ${(props.questions ?? []).join(" Then: ")} Tap Allow each time.`;
     case "calls-settings":
-      return `Sales X-Ray's app settings, Permissions, ${(props.page ?? "Phone permission").replace(/ permission$/, "")}: tap Allow.`;
+      return `Sales XRay's app settings, Permissions, ${(props.page ?? "Phone permission").replace(/ permission$/, "")}: tap Allow.`;
     case "recordings":
       return `The folder picker opens at ${(props.path ?? []).join(", ")}. Tap Use this folder.`;
     case "recordings-private":
@@ -258,7 +258,7 @@ export function artLabel(props: ArtProps): string {
     case "battery":
       return `${props.page ?? "Battery"}: choose ${props.choose ?? "Unrestricted"}.${props.autostart ? ` Then ${props.autostart}: On.` : ""}`;
     case "autostart":
-      return `${props.page ?? "Autostart"}: switch Sales X-Ray on.`;
+      return `${props.page ?? "Autostart"}: switch Sales XRay on.`;
     case "test-call":
       return "Your test call appears with Recording found.";
   }
@@ -280,7 +280,7 @@ function Picture(props: ArtProps): ReactNode {
           <Dialog
             y={62}
             icon={Bell}
-            lines={["Allow Sales X-Ray to", "send you notifications?"]}
+            lines={["Allow Sales XRay to", "send you notifications?"]}
           />
         </Phone>
       );
@@ -297,7 +297,7 @@ function Picture(props: ArtProps): ReactNode {
             rx={10}
           />
           <text className={art.rowStrong} fontSize={9.5} x={58} y={82}>
-            All Sales X-Ray
+            All Sales XRay
           </text>
           <text className={art.rowStrong} fontSize={9.5} x={58} y={94}>
             notifications
@@ -548,7 +548,7 @@ function Picture(props: ArtProps): ReactNode {
           />
           <circle className={art.appMark} cx={60} cy={79} r={7} />
           <text className={art.rowStrong} fontSize={9.5} x={74} y={83}>
-            Sales X-Ray
+            Sales XRay
           </text>
           <Toggle x={164} y={72} />
           <Ring x={158} y={66} width={38} height={26} />

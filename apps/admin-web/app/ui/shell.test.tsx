@@ -113,7 +113,7 @@ it("lists only the sections the account can use and marks the current one", asyn
   expect(host.textContent).toContain("Staging");
 });
 
-it("hides Sales Xray review from accounts outside the control list", async () => {
+it("hides Sales XRay review from accounts outside the control list", async () => {
   await render({ ...dipak, email: "someone@example.com" });
   expect(host.querySelector('a[href="/calls"]')).toBeNull();
   expect(host.querySelector('a[href="/people"]')).not.toBeNull();

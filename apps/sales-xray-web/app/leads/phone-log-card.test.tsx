@@ -311,7 +311,7 @@ describe("what the phone says", () => {
     );
     // B02: the server refused this phone (an app too old for it): say what fixes it.
     expect(phoneLogLine({ ...parsed, access: true, state: "refused" })).toBe(
-      "Update Sales X-Ray, or sign in again, to keep logging.",
+      "Update Sales XRay, or sign in again, to keep logging.",
     );
   });
 });

@@ -588,7 +588,7 @@ def test_populated_0029_preserves_all_existing_rows_when_upgrading_to_0030(
 
     migration = _run_migration(migration_harness.environment, SALES_XRAY_HEAD)
 
-    assert migration.returncode == 0, "Sales Xray migration failed in the isolated schema"
+    assert migration.returncode == 0, "Sales XRay migration failed in the isolated schema"
     target_rows = _public_rows(migration_harness.engine)
     assert set(target_rows) == set(source_rows) | SALES_XRAY_TABLES
     for table, rows in source_rows.items():
@@ -616,7 +616,7 @@ def test_populated_0030_preserves_all_existing_rows_when_upgrading_to_0031(
         )
         database.commit()
     migration = _run_migration(migration_harness.environment, SALES_XRAY_HEAD)
-    assert migration.returncode == 0, "Sales Xray migration failed in the isolated schema"
+    assert migration.returncode == 0, "Sales XRay migration failed in the isolated schema"
     source_rows = _public_rows(migration_harness.engine)
     assert set(source_rows) & SALES_XRAY_TABLES
     assert not set(source_rows) & INFERENCE_TABLES
@@ -689,7 +689,7 @@ def test_populated_0031_preserves_all_existing_rows_when_upgrading_to_0032(
         )
         database.commit()
     migration = _run_migration(migration_harness.environment, SALES_XRAY_HEAD)
-    assert migration.returncode == 0, "Sales Xray migration failed in the isolated schema"
+    assert migration.returncode == 0, "Sales XRay migration failed in the isolated schema"
     migration = _run_migration(migration_harness.environment, INFERENCE_HEAD)
     assert migration.returncode == 0, "inference migration failed in the isolated schema"
     source_rows = _public_rows(migration_harness.engine)
@@ -718,7 +718,7 @@ def test_populated_0032_preserves_all_existing_rows_when_upgrading_to_0033(
     _seed_populated_0027(migration_harness.engine)
     for target, label in (
         (TARGET_HEAD, "prior-head"),
-        (SALES_XRAY_HEAD, "Sales Xray"),
+        (SALES_XRAY_HEAD, "Sales XRay"),
         (INFERENCE_HEAD, "inference"),
         (PLANS_HEAD, "processing-plan"),
     ):
@@ -757,7 +757,7 @@ def test_populated_0033_preserves_all_existing_rows_when_upgrading_to_0034(
     _seed_populated_0027(migration_harness.engine)
     for target, label in (
         (TARGET_HEAD, "prior-head"),
-        (SALES_XRAY_HEAD, "Sales Xray"),
+        (SALES_XRAY_HEAD, "Sales XRay"),
         (INFERENCE_HEAD, "inference"),
         (PLANS_HEAD, "processing-plan"),
         (COMMUNITY_CONNECTIONS_HEAD, "community connections"),

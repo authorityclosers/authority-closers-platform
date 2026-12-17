@@ -325,7 +325,7 @@ def test_platform_admins_see_every_import_and_stop_one(
                 problems = await admin_http.import_problems(db, import_id)
                 assert len(problems["problems"]) == 300
                 assert {row["reason"] for row in problems["problems"]} == {
-                    "Stopped by Sales X-Ray support"
+                    "Stopped by Sales XRay support"
                 }
                 assert set(problems["problems"][0]) == {
                     "row",

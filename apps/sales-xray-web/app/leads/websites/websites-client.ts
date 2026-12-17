@@ -73,7 +73,7 @@ async function call<T>(path = "", init: RequestInit = {}): Promise<T> {
       },
     });
   } catch {
-    throw new LeadsError("Sales X-Ray isn't answering. Try again.", 0);
+    throw new LeadsError("Sales XRay isn't answering. Try again.", 0);
   }
   if (!response.ok) {
     let detail: string | undefined;
@@ -253,7 +253,7 @@ export function emailForWebPerson(snippet: string): string {
     "",
     snippet,
     "",
-    "It sends every enquiry form to our CRM (Sales X-Ray) with the page and the ad it came from. The forms keep working as they do now.",
+    "It sends every enquiry form to our CRM (Sales XRay) with the page and the ad it came from. The forms keep working as they do now.",
     "",
     "Thank you",
   ].join("\n");

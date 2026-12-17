@@ -162,11 +162,11 @@ export default async function BugsPage({
       <PageHeader
         title="Bugs"
         context={[
-          "Reports from people using Sales X-Ray",
+          "Reports from people using Sales XRay",
           open !== null ? `${open} open` : null,
         ]}
         actions={
-          <Why detail="Anyone signed in to Sales X-Ray can report a problem from the You menu or an error card. Each report keeps their words, the screen, app and device, recent errors (scrubbed) and an optional picture, and raises a card on the work board. Changing a status adds to its history; nothing is overwritten." />
+          <Why detail="Anyone signed in to Sales XRay can report a problem from the You menu or an error card. Each report keeps their words, the screen, app and device, recent errors (scrubbed) and an optional picture, and raises a card on the work board. Changing a status adds to its history; nothing is overwritten." />
         }
       />
       <QueryTabs
@@ -280,7 +280,7 @@ export default async function BugsPage({
             }
             text={
               filters.view === "open" && !keep
-                ? "New reports from Sales X-Ray testers arrive here and on the work board."
+                ? "New reports from Sales XRay testers arrive here and on the work board."
                 : "Try another status or clear the filters."
             }
             action={
