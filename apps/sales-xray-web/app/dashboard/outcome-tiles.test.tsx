@@ -142,6 +142,11 @@ it("shows the four outcomes, each with its change and its words", async () => {
   // The tile names its window (ph1-20, 1 Nov 2026: "86%" read as today's).
   expect(tile("won").textContent).toContain("20% of 30 leads called");
   expect(tile("interested").textContent).toContain("+4 interested");
+  // The unit is its own piece, so a narrow tile can let it step aside and
+  // keep "+4" on one line (Dipak's phone, 17 Dec 2026).
+  expect(
+    tile("interested").querySelector('[class*="changeUnit"]')?.textContent,
+  ).toBe("interested");
   expect(tile("new_leads").textContent).toContain("No change");
   expect(tile("new_leads").textContent).toContain("First call in 18 min");
   // Connected is the share; its change compares connected calls.

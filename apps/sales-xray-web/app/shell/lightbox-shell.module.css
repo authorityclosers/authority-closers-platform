@@ -4586,3 +4586,32 @@ body:has([data-lead-head]) .barAdd[data-float] {
     position: relative;
   }
 }
+
+/* Tablets and big phones, round two (owner, live bench, 17 Dec 2026: "neeche
+   ek bada bada patta dikh raha hai, saare bade screens mein"): the tabs sit
+   on a compact floating dock in the middle, a rounded paper pill with a soft
+   shadow, about a phone's width, instead of a slab across the whole screen.
+   Phones under 600 px keep the curved slab. */
+@media (min-width: 600px) and (max-width: 899.98px) {
+  .bottomNav,
+  .shell .bottomNav {
+    right: max(24px, calc(50vw - 230px));
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    left: max(24px, calc(50vw - 230px));
+    padding-inline: 8px;
+  }
+
+  .bottomNav::before {
+    inset: 0;
+    border-radius: 999px;
+    box-shadow:
+      0 0 0 0.5px var(--sx-line),
+      0 14px 34px -14px color-mix(in srgb, black 55%, transparent);
+  }
+
+  .bottomLink > svg,
+  .bottomLink > span > svg {
+    width: 26px;
+    height: 26px;
+  }
+}
