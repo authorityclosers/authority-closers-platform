@@ -2719,6 +2719,7 @@
   100% {
     transform: translateX(0);
   }
+}
 
 /* Calls | Reports (owner, live bench, 16 Dec 2026): Leads' switch, on a
    phone, above the search; each side with its count. */
