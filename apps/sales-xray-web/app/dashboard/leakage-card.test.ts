@@ -1,0 +1,39 @@
+import { expect, it } from "vitest";
+import { CLOSE_RATE, DEFAULT_DEAL, leakage } from "./leakage-card";
+
+// Owner's order from the Dipak call (18 Dec 2026): revenue at risk =
+// not connected × close rate × a typical deal, an estimate; Dipak's example
+// sets the defaults, 3 wins per 100 and ₹1 lakh a win.
+it("estimates revenue at risk from the not-connected leads with Dipak's defaults", () => {
+  expect(CLOSE_RATE).toBe(0.03);
+  expect(DEFAULT_DEAL).toBe(100_000);
+  const shown = leakage(
+    {
+      new: 20,
+      not_connected: 100,
+      follow_up: 12,
+      interested: 7,
+      won: 3,
+      lost: 4,
+    },
+    5,
+    null,
+  );
+  expect(shown).toEqual({
+    total: 151,
+    followUp: 12,
+    interested: 7,
+    notConnected: 100,
+    deal: 100_000,
+    atRisk: 300_000,
+  });
+});
+
+it("uses the workspace's typical deal when it is set, and never goes negative", () => {
+  const shown = leakage({ not_connected: 10, follow_up: -2 }, 0, 50_000);
+  expect(shown.deal).toBe(50_000);
+  expect(shown.atRisk).toBe(15_000);
+  expect(shown.followUp).toBe(0);
+  expect(leakage({}, 0, 0).deal).toBe(DEFAULT_DEAL);
+  expect(leakage({}, 0, undefined).total).toBe(0);
+});
