@@ -461,11 +461,19 @@ describe("Calls page", () => {
     );
   });
 
-  it("groups a report by what happens next, from its outcome or verdict", () => {
-    expect(nextStepOf({ outcome: "closed", summary: null })).toBe("won");
-    expect(nextStepOf({ outcome: "future_date", summary: null })).toBe(
-      "meeting",
+  it("groups a report by what happens next, and never makes Won or Lost from AI signals", () => {
+    // Only a person records Won or Lost (callOutcome; Codex review on #837):
+    // an AI "closed" or "no sale", or a "Won:"/"Lost:" verdict, is Other.
+    expect(nextStepOf({ outcome: "closed", summary: null })).toBe("other");
+    expect(nextStepOf({ outcome: "no_sale", summary: null })).toBe("other");
+    expect(nextStepOf({ outcome: null, summary: "Won: Buyer signed" })).toBe(
+      "other",
     );
+    expect(nextStepOf({ outcome: null, summary: "Lost: Buyer declines" })).toBe(
+      "other",
+    );
+    // A decision put off is not a meeting booked.
+    expect(nextStepOf({ outcome: "future_date", summary: null })).toBe("later");
     expect(
       nextStepOf({
         outcome: null,
@@ -474,10 +482,11 @@ describe("Calls page", () => {
     ).toBe("follow_up");
     expect(
       nextStepOf({ outcome: null, summary: "Meeting Booked: Buyer agreed" }),
-    ).toBe("meeting");
-    expect(nextStepOf({ outcome: null, summary: "Lost: Buyer declines" })).toBe(
-      "lost",
+    ).toBe("follow_up");
+    expect(nextStepOf({ outcome: "disqualified", summary: null })).toBe(
+      "not_fit",
     );
+    expect(nextStepOf({ outcome: "unclear", summary: null })).toBe("unclear");
     expect(nextStepOf({ outcome: null, summary: "A plain summary" })).toBe(
       "other",
     );

@@ -29,11 +29,10 @@
 
 import {
   Ban,
-  CalendarCheck,
-  CircleOff,
+  CalendarClock,
+  CircleHelp,
   Lightbulb,
   PhoneForwarded,
-  Trophy,
   TrendingUp,
   AudioWaveform,
   Bookmark,
@@ -1024,13 +1023,15 @@ function ListSwitch({
 }
 
 /** What happens after a call, as its Report says: the Reports groups. */
-export type NextStep =
-  | "follow_up"
-  | "meeting"
-  | "won"
-  | "lost"
-  | "not_fit"
-  | "other";
+/**
+ * What happens after a call, as far as the Report may say it: the Reports
+ * groups. Won and Lost are never here: only a person records them, and the
+ * list carries no recorded outcome per call, so an AI "closed" or "no sale"
+ * lands in Other reports (as callOutcome in report-story-model.ts; Codex
+ * review on #837, 17 Dec 2026). "future_date" is a decision put off, not a
+ * meeting, so it is Decision later.
+ */
+export type NextStep = "follow_up" | "later" | "not_fit" | "unclear" | "other";
 
 const NEXT_STEPS: readonly {
   key: NextStep;
@@ -1044,30 +1045,29 @@ const NEXT_STEPS: readonly {
     tone: "action",
     Icon: PhoneForwarded,
   },
-  {
-    key: "meeting",
-    label: "Meetings booked",
-    tone: "calls",
-    Icon: CalendarCheck,
-  },
-  { key: "won", label: "Won", tone: "good", Icon: Trophy },
-  { key: "lost", label: "Lost", tone: "problem", Icon: CircleOff },
+  { key: "later", label: "Decision later", tone: "calls", Icon: CalendarClock },
   { key: "not_fit", label: "Not a fit", tone: "muted", Icon: Ban },
+  {
+    key: "unclear",
+    label: "No clear next step",
+    tone: "muted",
+    Icon: CircleHelp,
+  },
   { key: "other", label: "Other reports", tone: "muted", Icon: FileText },
 ];
 
+/** The analysis' own outcome kinds, with callOutcome's meaning of each. */
 const OUTCOME_STEP: Record<string, NextStep> = {
   follow_up: "follow_up",
-  future_date: "meeting",
-  closed: "won",
-  no_sale: "lost",
+  future_date: "later",
   disqualified: "not_fit",
+  unclear: "unclear",
 };
 
 /**
- * A report's group: its outcome when the list sends one, else the verdict
- * the Report itself leads its assessment with ("Follow-up Set: …",
- * "Meeting Booked: …", "Lost: …"); anything else is Other reports.
+ * A report's group: the analysis' outcome when the list sends one it may
+ * use, else the verdict the Report leads its assessment with ("Follow-up
+ * Set: …"); anything else, Won and Lost included, is Other reports.
  */
 export function nextStepOf(
   row: Pick<ReportRow, "outcome" | "summary">,
@@ -1078,17 +1078,26 @@ export function nextStepOf(
 }
 
 /** The verdict word the Report leads its assessment with, if any. */
-function verdictStep(summary: string | null): NextStep | null {
+function verdictHead(summary: string | null): string | null {
   const at = (summary ?? "").indexOf(":");
   if (at <= 0) return null;
-  const head = (summary ?? "").slice(0, at).trim().toLowerCase();
-  if (/^follow[- ]?up/.test(head)) return "follow_up";
-  if (/^meeting/.test(head)) return "meeting";
-  if (/^(won|closed|sale made|deal closed)/.test(head)) return "won";
-  if (/^(lost|no sale)/.test(head)) return "lost";
+  return (summary ?? "").slice(0, at).trim().toLowerCase();
+}
+
+/** A verdict's group; a meeting booked is a follow-up, Won/Lost none. */
+function verdictStep(summary: string | null): NextStep | null {
+  const head = verdictHead(summary);
+  if (!head) return null;
+  if (/^(follow[- ]?up|meeting)/.test(head)) return "follow_up";
+  if (/^(deferred|decision (later|pending))/.test(head)) return "later";
   if (/^(disqualified|not a fit)/.test(head)) return "not_fit";
+  if (/^no clear next step/.test(head)) return "unclear";
   return null;
 }
+
+/** Any verdict word, Won and Lost included: the card never shows it. */
+const VERDICT =
+  /^(follow[- ]?up|meeting|deferred|decision (later|pending)|disqualified|not a fit|no clear next step|won|closed|sale made|deal closed|lost|no sale)/;
 
 /**
  * The assessment without its leading verdict ("Lost: buyer declines…" reads
@@ -1096,7 +1105,8 @@ function verdictStep(summary: string | null): NextStep | null {
  */
 export function verdictLine(summary: string | null): string | null {
   if (!summary) return null;
-  if (!verdictStep(summary)) return summary;
+  const head = verdictHead(summary);
+  if (!head || !VERDICT.test(head)) return summary;
   const rest = summary.slice(summary.indexOf(":") + 1).trim();
   return rest ? rest[0].toLocaleUpperCase() + rest.slice(1) : null;
 }
