@@ -1359,12 +1359,16 @@ function DayStrip({ rows }: { rows: readonly ReportRow[] }) {
   );
 }
 
-/** How the Report says the call ended, in one word (sx-redesign 21 Nov 2026). */
+/**
+ * How the Report says the call ended, in one word (sx-redesign 21 Nov 2026).
+ * Never Won or Lost: only a person records those, and this is the analysis'
+ * own kind, so an AI "closed" or "no sale" shows no chip (AGENTS.md; Codex
+ * review on #837, 17 Dec 2026). "future_date" is a decision put off, not a
+ * meeting booked.
+ */
 export const OUTCOME_WORD: Record<string, { word: string; tone: string }> = {
-  closed: { word: "Won", tone: "good" },
   follow_up: { word: "Follow-up", tone: "action" },
-  future_date: { word: "Meeting", tone: "calls" },
-  no_sale: { word: "Lost", tone: "problem" },
+  future_date: { word: "Decision later", tone: "calls" },
   disqualified: { word: "Not a fit", tone: "muted" },
 };
 

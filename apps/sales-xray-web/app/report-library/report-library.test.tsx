@@ -104,6 +104,7 @@ import {
   firstName,
   moreWords,
   nextStepOf,
+  OUTCOME_WORD,
   ReportLibrary,
   verdictLine,
   talkWords,
@@ -491,6 +492,26 @@ describe("Calls page", () => {
       "other",
     );
     expect(nextStepOf({ outcome: null, summary: null })).toBe("other");
+  });
+
+  it("never puts an AI-made Won or Lost chip on a call row", () => {
+    // closed / no_sale are the analysis' kinds; only a person records Won or
+    // Lost, so those rows show no outcome chip at all.
+    expect(OUTCOME_WORD.closed).toBeUndefined();
+    expect(OUTCOME_WORD.no_sale).toBeUndefined();
+    const words = Object.values(OUTCOME_WORD).map((item) => item.word);
+    expect(words).not.toContain("Won");
+    expect(words).not.toContain("Lost");
+    expect(OUTCOME_WORD.follow_up).toEqual({
+      word: "Follow-up",
+      tone: "action",
+    });
+    expect(OUTCOME_WORD.disqualified).toEqual({
+      word: "Not a fit",
+      tone: "muted",
+    });
+    // A decision put off is not a meeting booked.
+    expect(OUTCOME_WORD.future_date.word).toBe("Decision later");
   });
 
   it("shows what the buyer decided without the verdict word", () => {
