@@ -7,6 +7,7 @@ import hashlib
 import json
 import shutil
 import subprocess
+import tempfile
 import threading
 from collections import Counter
 from pathlib import Path
@@ -261,6 +262,196 @@ def test_speech_mp3_is_mono_speech_mp3(tmp_path) -> None:
     assert part and len(part) < len(mp3)
     with pytest.raises(gemini_audio.GeminiAudioError, match="transcode_failed"):
         gemini_audio.speech_mp3(b"not audio at all")
+
+
+needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="no ffmpeg here")
+WORKER_TMP_BYTES = 64 * 1024 * 1024  # the production worker's whole writable /tmp
+TEMPORARY_FILES = ("TemporaryDirectory", "NamedTemporaryFile", "TemporaryFile", "mkstemp")
+
+
+def _make_audio(*args: str) -> None:
+    subprocess.run(  # noqa: S603
+        ["ffmpeg", "-nostdin", "-loglevel", "error", "-y", *args],  # noqa: S607
+        check=True,
+        timeout=120,
+    )
+
+
+def _refuse_temporary_files(patch: pytest.MonkeyPatch) -> None:
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("a temporary file was made")
+
+    for name in TEMPORARY_FILES:
+        patch.setattr(tempfile, name, refuse)
+
+
+def _frames(mp3: bytes) -> bytes:
+    """The MP3 without its leading ID3v2 tag."""
+    if mp3[:3] != b"ID3":
+        return mp3
+    return mp3[10 + ((mp3[6] << 21) | (mp3[7] << 14) | (mp3[8] << 7) | mp3[9]) :]
+
+
+@pytest.fixture(scope="module")
+def long_call(tmp_path_factory):
+    """A 320 kbps stereo MP3 bigger than the worker's whole /tmp (68 MB, 28.5 minutes: a
+    30-second tone repeated frame for frame, untagged so the copies are one stream) and its
+    speech MP3, made with every temporary file refused."""
+    chunk = tmp_path_factory.mktemp("long-call") / "chunk.mp3"
+    _make_audio(
+        *("-f", "lavfi", "-i", "sine=frequency=440:duration=30", "-ac", "2", "-ar", "44100"),
+        *("-b:a", "320k", "-write_xing", "0", "-id3v2_version", "0", "-f", "mp3", str(chunk)),
+    )
+    copies = -(-(WORKER_TMP_BYTES + 1) // chunk.stat().st_size)
+    source = chunk.read_bytes() * copies
+    with pytest.MonkeyPatch.context() as patch:
+        _refuse_temporary_files(patch)
+        speech = gemini_audio.speech_mp3(source)
+    return SimpleNamespace(source=source, speech=speech)
+
+
+@needs_ffmpeg
+def test_a_call_bigger_than_the_workers_tmp_transcodes_without_temporary_files(long_call):
+    """Dipak's 58-minute call (a 52.4 MB MP3, 17 Dec 2026) failed in production: the
+    source and its speech MP3 written to the worker's 64 MB /tmp did not fit."""
+    assert len(long_call.source) > WORKER_TMP_BYTES
+    source_seconds = len(long_call.source) / 40_000  # 320 kbps
+    assert abs(gemini_audio.speech_ms(long_call.speech) / 1000 - source_seconds) < 2
+    assert gemini_audio.streams_from_pipe(long_call.source)
+
+
+@needs_ffmpeg
+def test_parts_cut_on_a_pipe_are_the_frames_a_file_gave(long_call, tmp_path, monkeypatch):
+    _refuse_temporary_files(monkeypatch)
+    speech = long_call.speech
+    plan = gemini_audio.plan_parts(gemini_audio.speech_ms(speech))
+    assert len(plan) == 3
+    call, old = tmp_path / "call.mp3", tmp_path / "part.mp3"
+    call.write_bytes(speech)
+    for offset, length in plan:
+        part = gemini_audio.cut(speech, offset, length)
+        assert abs(gemini_audio.speech_ms(part) - length) < 100
+        # The file-to-file cut this replaced: the same frames, plus the file's Info frame.
+        seek = ("-ss", f"{offset / 1000:.3f}", "-t", f"{length / 1000:.3f}")
+        _make_audio(*seek, "-i", str(call), "-c", "copy", "-f", "mp3", str(old))
+        before = _frames(old.read_bytes())
+        assert before.endswith(_frames(part))
+        assert 0 <= len(before) - len(_frames(part)) <= 512
+
+
+@needs_ffmpeg
+def test_an_m4a_indexed_at_its_end_still_transcodes_from_a_small_temporary_file(
+    tmp_path, monkeypatch
+):
+    late, early = tmp_path / "late.m4a", tmp_path / "early.m4a"
+    _make_audio("-f", "lavfi", "-i", "sine=frequency=300:duration=20", "-c:a", "aac", str(late))
+    _make_audio("-i", str(late), "-c", "copy", "-movflags", "+faststart", str(early))
+    assert not gemini_audio.streams_from_pipe(late.read_bytes())
+    assert gemini_audio.streams_from_pipe(early.read_bytes())
+    folders = []
+    real = tempfile.TemporaryDirectory
+    monkeypatch.setattr(
+        tempfile, "TemporaryDirectory", lambda **kwargs: folders.append(1) or real(**kwargs)
+    )
+    for source in (late, early):
+        speech = gemini_audio.speech_mp3(source.read_bytes())
+        assert abs(gemini_audio.speech_ms(speech) - 20_000) < 500
+    assert folders == [1]  # only the one indexed at its end used a file
+
+    monkeypatch.setattr(gemini_audio, "TEMPFILE_SOURCE_BYTES", late.stat().st_size - 1)
+    with pytest.raises(gemini_audio.GeminiAudioError, match="^gemini_audio_transcode_failed$"):
+        gemini_audio.speech_mp3(late.read_bytes())
+    assert folders == [1]  # too big for /tmp: no file, the code it always had
+
+
+def _box(kind: bytes, body: bytes = b"") -> bytes:
+    return (8 + len(body)).to_bytes(4, "big") + kind + body
+
+
+LARGE_FREE = b"\x00\x00\x00\x01free" + (16).to_bytes(8, "big")  # a 64-bit box size
+
+
+@pytest.mark.parametrize(
+    ("source", "streams"),
+    [
+        (b"ID3\x04\x00\x00" + bytes(40), True),
+        (b"RIFF\x24\x00\x00\x00WAVEfmt ", True),
+        (_box(b"ftyp", b"M4A ") + _box(b"moov") + _box(b"mdat", b"au"), True),
+        (_box(b"ftyp", b"M4A ") + _box(b"free") + _box(b"mdat", b"au") + _box(b"moov"), False),
+        (_box(b"wide") + _box(b"mdat", b"au") + _box(b"moov"), False),
+        (_box(b"ftyp", b"isom") + _box(b"mdat") + _box(b"moov") + _box(b"mdat", b"au"), True),
+        (_box(b"ftyp", b"3gp4") + LARGE_FREE + _box(b"moov") + _box(b"mdat", b"au"), True),
+        (_box(b"ftyp", b"isom") + _box(b"mdat", b"au"), False),
+        (_box(b"ftyp", b"isom") + b"\x00\x00\x00\x00mdat", False),
+    ],
+)
+def test_only_mp4s_indexed_after_their_audio_do_not_stream_from_a_pipe(source, streams):
+    assert gemini_audio.streams_from_pipe(source) is streams
+
+
+def test_transcode_failures_keep_their_codes_and_a_timeout_is_final(monkeypatch) -> None:
+    calls = []
+
+    def timed_out(argv, **kwargs):
+        calls.append((argv, kwargs))
+        raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+
+    monkeypatch.setattr(gemini_audio.subprocess, "run", timed_out)
+    with pytest.raises(gemini_audio.GeminiAudioError, match="^gemini_audio_transcode_failed$"):
+        gemini_audio.speech_mp3(b"ID3 a short call", ffmpeg="/usr/bin/ffmpeg", timeout=7)
+    with pytest.raises(gemini_audio.GeminiAudioError, match="^gemini_audio_transcode_failed$"):
+        gemini_audio.cut(b"ID3 its speech", 600_000, 630_000, ffmpeg="/usr/bin/ffmpeg", timeout=7)
+    assert len(calls) == 2  # no second try from a temporary file after a timeout
+    (speech_argv, speech_run), (cut_argv, cut_run) = calls
+    assert speech_argv == [
+        "/usr/bin/ffmpeg",
+        *("-loglevel", "error", "-i", "pipe:0", "-vn", "-ac", "1", "-ar", "16000"),
+        *("-b:a", "32k", "-f", "mp3", "pipe:1"),
+    ]
+    assert cut_argv == [
+        "/usr/bin/ffmpeg",
+        *("-loglevel", "error", "-ss", "600.000", "-t", "630.000", "-i", "pipe:0"),
+        *("-c", "copy", "-f", "mp3", "pipe:1"),
+    ]
+    assert speech_run["input"] == b"ID3 a short call" and cut_run["input"] == b"ID3 its speech"
+    for run in (speech_run, cut_run):
+        assert run["timeout"] == 7 and run["env"] == {"PATH": "/usr/bin:/bin"}
+        assert run["check"] is True and run["capture_output"] is True
+
+    monkeypatch.setattr(gemini_audio.shutil, "which", lambda _name: None)
+    with pytest.raises(
+        gemini_audio.GeminiAudioError, match="^gemini_audio_transcoder_unavailable$"
+    ):
+        gemini_audio.speech_mp3(b"ID3 a short call")
+    with pytest.raises(
+        gemini_audio.GeminiAudioError, match="^gemini_audio_transcoder_unavailable$"
+    ):
+        gemini_audio.cut(b"ID3 its speech", 0, 1_000)
+
+
+@pytest.mark.parametrize("big", [False, True])
+def test_a_pipe_failure_retries_from_a_file_only_for_a_small_source(monkeypatch, big) -> None:
+    calls = []
+
+    source = b"ID3 a short call"
+
+    def fails(argv, **kwargs):
+        calls.append((argv, kwargs))
+        if argv[argv.index("-i") + 1] != "pipe:0":
+            assert Path(argv[argv.index("-i") + 1]).read_bytes() == source
+        raise subprocess.CalledProcessError(1, argv)
+
+    monkeypatch.setattr(gemini_audio.subprocess, "run", fails)
+    monkeypatch.setattr(gemini_audio, "TEMPFILE_SOURCE_BYTES", len(source) - 1 if big else 1024)
+    with pytest.raises(gemini_audio.GeminiAudioError, match="^gemini_audio_transcode_failed$"):
+        gemini_audio.speech_mp3(source, ffmpeg="/usr/bin/ffmpeg", timeout=7)
+    assert [argv[argv.index("-i") + 1] == "pipe:0" for argv, _run in calls] == (
+        [True] if big else [True, False]
+    )
+    if not big:
+        (_pipe, first), (file_argv, second) = calls
+        assert file_argv[1] == "-nostdin" and file_argv[-1] == "pipe:1"
+        assert second["input"] == b"" and 0 < second["timeout"] <= first["timeout"] == 7
 
 
 def test_long_calls_are_planned_as_overlapping_parts() -> None:

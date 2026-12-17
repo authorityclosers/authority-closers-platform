@@ -93,6 +93,7 @@ from ac_platform.conversation_intelligence.reports import PROSPECT_DIMENSION_IDS
 from ac_platform.conversation_intelligence.safe_stage_retry import (
     predecessor_id,
     provider_result_was_rejected,
+    sent_nothing,
 )
 from ac_platform.conversation_intelligence.source_objects import resolve_source_key
 from ac_platform.conversation_intelligence.storage import (
@@ -1375,13 +1376,16 @@ class ConversationInferenceWorker:
         *,
         rejected_audio: bool,
         now: datetime,
+        nothing_sent: bool = False,
     ) -> None:
         ambiguous = job.dispatch_started_at is not None
         run = await db.get(ConversationRun, task.run_id)
         recording = await db.get(ConversationRecording, task.recording_id)
         quoted = await db.get(ConversationQuote, task.quote_id)
         if task.state != "cancelled":
-            task.state = "uncertain" if ambiguous else "failed"
+            # Our own transcode failing before any request leaves no provider outcome
+            # to doubt. Its dispatched budget hold below is still kept for reconciliation.
+            task.state = "uncertain" if ambiguous and not nothing_sent else "failed"
         if run is not None and run.state not in {"cancelled", "completed"}:
             run.state = "failed"
             if run.completed_at is None:
@@ -1481,7 +1485,13 @@ class ConversationInferenceWorker:
             rejected = _gemini_audio_retry_pending(job, detail)
             if task is not None:
                 await self._finish_failed_task(
-                    db, job, task, rejected_audio=rejected, now=self.clock()
+                    db,
+                    job,
+                    task,
+                    rejected_audio=rejected,
+                    now=self.clock(),
+                    nothing_sent=ambiguous
+                    and await sent_nothing(db, job, stage=task.stage, failure_code=failure_code),
                 )
             failed = await JobRepository(db).fail(
                 job,

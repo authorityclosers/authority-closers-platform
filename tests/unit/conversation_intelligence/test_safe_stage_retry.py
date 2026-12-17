@@ -10,11 +10,18 @@ import pytest
 from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.application import ConversationConflict
 from ac_platform.conversation_intelligence.checkpoints import content_hash
+from ac_platform.conversation_intelligence.failure_detail import PROVIDER_RESULT_VALIDATION_FAILED
 from ac_platform.conversation_intelligence.models import ConversationInferenceTask
 from ac_platform.conversation_intelligence.safe_stage_retry import (
+    LOCAL_FAILURES_BEFORE_SEND,
+    MAX_SOURCE_STAGE_ATTEMPTS,
+    counted_attempts,
+    excused_c2_attempts,
     predecessor_id,
     require_retry_predecessor,
+    sent_nothing,
 )
+from ac_platform.outbox.models import Job
 from tests.database.test_conversation_postgresql import run
 
 
@@ -49,6 +56,7 @@ def fixture():
             stage=stage,
         )
         job = SimpleNamespace(
+            id=job_id,
             tenant_id=recording.tenant_id,
             status="dead_letter",
             lease_token=None,
@@ -57,6 +65,7 @@ def fixture():
             kind="conversation.infer_provider.v1",
             payload={"run_id": str(run_id)},
             provider_receipt=None,
+            provider_receipt_digest=None,
             provider_idempotency_key=None,
             failure_detail=None,
             dispatch_started_at=None,
@@ -180,3 +189,245 @@ def test_retry_lineage_cannot_change_stage_or_input(change):
 def test_unapproved_replicates_do_not_create_retry_authority(replicate):
     with pytest.raises(ConversationConflict):
         predecessor_id({"replicate": replicate})
+
+
+TRANSCODE_FAILED = "conversation_gemini_audio_transcode_failed"
+
+
+def _archived(code=gemini_audio.ANSWER_TOO_LONG):
+    """An in-job Gemini retry's archive of the answer it replaced."""
+    return {
+        "failure_detail": {
+            "stage": "C2",
+            "failure_code": PROVIDER_RESULT_VALIDATION_FAILED,
+            "code": code,
+        },
+        "prior_receipt": {
+            "schema": "ac.sales-xray.provider-receipt/1",
+            "validation_state": "provider_returned",
+            "provider": "gemini",
+        },
+    }
+
+
+def allowance_fixture(
+    *,
+    failure_code=TRANSCODE_FAILED,
+    code=None,
+    receipt=False,
+    observed=None,
+    archived=(),
+):
+    """One dispatched C2 reservation, its terminal task and its dead-lettered job."""
+    recording = SimpleNamespace(tenant_id=uuid4(), id=uuid4())
+    run_id, job_id, quote_id = uuid4(), uuid4(), uuid4()
+    key = f"conversation:provider:{run_id}"
+    task = SimpleNamespace(
+        run_id=run_id,
+        job_id=job_id,
+        quote_id=quote_id,
+        stage="C2",
+        tenant_id=recording.tenant_id,
+        recording_id=recording.id,
+        state="uncertain",
+        checkpoint_id=None,
+    )
+    job = SimpleNamespace(
+        id=job_id,
+        tenant_id=recording.tenant_id,
+        kind="conversation.infer_provider.v1",
+        status="dead_letter",
+        lease_token=None,
+        payload={"schema": 1, "run_id": str(run_id)},
+        provider_idempotency_key=key,
+        dispatch_started_at=datetime.now(UTC),
+        provider_receipt=(
+            {
+                "schema": "ac.sales-xray.provider-receipt/1",
+                "validation_state": "provider_returned",
+                "provider": "gemini",
+                "idempotency_key": key,
+            }
+            if receipt
+            else None
+        ),
+        provider_receipt_digest=None,
+        failure_detail={"stage": "C2", "failure_code": failure_code, "code": code},
+    )
+    reservation = SimpleNamespace(
+        reservation_id=str(run_id),
+        state="uncertain",
+        attempt_id=key,
+        quote=SimpleNamespace(quote_id=str(quote_id)),
+    )
+    db = AsyncMock()
+    db.get.side_effect = lambda model, identifier: (
+        {run_id: task} if model is ConversationInferenceTask else {job_id: job}
+    ).get(identifier)
+    db.scalar.return_value = observed
+    db.scalars.return_value = SimpleNamespace(
+        all=lambda: [SimpleNamespace(payload=payload) for payload in archived]
+    )
+    return recording, db, reservation, task, job
+
+
+def excused(recording, db, *reservations):
+    return run(excused_c2_attempts(db, recording, reservations))
+
+
+@pytest.mark.parametrize("failure_code", sorted(LOCAL_FAILURES_BEFORE_SEND))
+def test_a_local_failure_before_any_send_does_not_use_the_allowance(failure_code):
+    recording, db, reservation, _, _ = allowance_fixture(failure_code=failure_code)
+    assert excused(recording, db, reservation) == 1
+    # The recording's one approved C2 request is still free for Try again.
+    assert counted_attempts(1, 1, adding=True) == 0
+
+
+def test_an_over_long_answer_we_rejected_does_not_use_the_allowance():
+    recording, db, reservation, _, _ = allowance_fixture(
+        failure_code=PROVIDER_RESULT_VALIDATION_FAILED,
+        code=gemini_audio.ANSWER_TOO_LONG,
+        receipt=True,
+        archived=(_archived(),),
+    )
+    assert excused(recording, db, reservation) == 1
+
+
+def test_a_local_failure_after_an_in_job_too_long_answer_is_still_excused():
+    recording, db, reservation, _, _ = allowance_fixture(archived=(_archived(),))
+    assert excused(recording, db, reservation) == 1
+
+
+@pytest.mark.parametrize(
+    "failure_code",
+    [
+        "conversation_provider_dispatch_failed",
+        "conversation_provider_connection_failed_before_send",
+        "conversation_provider_transport_or_response_failed",
+        "conversation_provider_http_503",
+        "conversation_provider_execution_unresolved",
+        "conversation_provider_execution_timeout",
+        "conversation_gemini_audio_upload_failed",
+        PROVIDER_RESULT_VALIDATION_FAILED,
+    ],
+)
+def test_an_uncertain_provider_outcome_still_uses_the_allowance(failure_code):
+    recording, db, reservation, _, _ = allowance_fixture(failure_code=failure_code)
+    assert excused(recording, db, reservation) == 0
+    assert counted_attempts(1, 0, adding=True) == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "observed_provider_failure",
+        "archived_other_answer",
+        "receipt_after_transcode",
+        "job_still_leased",
+        "job_waiting_to_retry",
+        "other_attempt",
+        "other_recording",
+        "completed_task",
+        "other_stage",
+    ],
+)
+def test_an_excuse_needs_exact_terminal_no_charge_evidence(change):
+    recording, db, reservation, task, job = allowance_fixture(
+        observed=uuid4() if change == "observed_provider_failure" else None,
+        archived=(
+            (_archived("gemini_audio_transcript_invalid"),)
+            if change == "archived_other_answer"
+            else ()
+        ),
+    )
+    if change == "receipt_after_transcode":
+        job.provider_receipt = {"schema": "ac.sales-xray.provider-receipt/1"}
+    elif change == "job_still_leased":
+        job.lease_token = uuid4()
+    elif change == "job_waiting_to_retry":
+        job.status = "retry_wait"
+    elif change == "other_attempt":
+        reservation.attempt_id = "conversation:provider:other"
+    elif change == "other_recording":
+        task.recording_id = uuid4()
+    elif change == "completed_task":
+        task.state = "completed"
+    elif change == "other_stage":
+        task.stage = "C5"
+    assert excused(recording, db, reservation) == 0
+
+
+def test_a_released_reservation_never_reached_the_provider():
+    recording, db, reservation, _, _ = allowance_fixture(
+        failure_code="conversation_provider_execution_unresolved"
+    )
+    reservation.state = "released"
+    assert excused(recording, db, reservation) == 1
+    db.get.assert_not_awaited()
+
+
+def test_excused_attempts_stop_at_the_source_attempt_ceiling():
+    assert MAX_SOURCE_STAGE_ATTEMPTS == 3
+    # A second and a third attempt after excused failures are free...
+    assert counted_attempts(1, 1, adding=True) == 0
+    assert counted_attempts(2, 2, adding=True) == 0
+    # ...and the third stays within the ceiling when the worker re-validates it.
+    assert counted_attempts(3, 2, adding=False) == 1
+    # A fourth attempt counts every earlier one again, whatever their outcome.
+    assert counted_attempts(3, 3, adding=True) == 3
+    assert counted_attempts(4, 4, adding=False) == 4
+    # Nothing excused: the historical count is unchanged.
+    assert counted_attempts(2, 0, adding=True) == 2
+
+
+@pytest.mark.parametrize(
+    ("stage", "failure_code", "receipt", "archived", "expected"),
+    [
+        ("C2", TRANSCODE_FAILED, None, (), True),
+        ("C2", "conversation_gemini_audio_transcoder_unavailable", None, (), True),
+        ("C2", "conversation_provider_dispatch_failed", None, (), False),
+        ("C2", TRANSCODE_FAILED, {"validation_state": "provider_returned"}, (), False),
+        ("C2", TRANSCODE_FAILED, None, (_archived(),), False),
+        ("C5", TRANSCODE_FAILED, None, (), False),
+    ],
+)
+def test_only_a_job_that_never_sent_is_failed_instead_of_uncertain(
+    stage, failure_code, receipt, archived, expected
+):
+    _, db, _, _, job = allowance_fixture(archived=archived)
+    job.provider_receipt = receipt
+    assert run(sent_nothing(db, job, stage=stage, failure_code=failure_code)) is expected
+
+
+def test_owner_retry_accepts_a_transcode_failure_that_sent_nothing():
+    recording, db, add, jobs = fixture()
+    previous = add()
+    task = add(previous)
+    job = jobs[previous.job_id]
+    job.dispatch_started_at = datetime.now(UTC)
+    job.provider_idempotency_key = "fictional-dispatch"
+    job.failure_detail = {"stage": "C2", "failure_code": TRANSCODE_FAILED, "code": None}
+    db.scalar.return_value = None
+    db.scalars.return_value = SimpleNamespace(all=list)
+    assert run(require_retry_predecessor(db, recording, task.run_id, now=datetime.now(UTC))) is task
+    job.failure_detail = {
+        "stage": "C2",
+        "failure_code": "conversation_provider_dispatch_failed",
+        "code": None,
+    }
+    with pytest.raises(ConversationConflict, match="needs checking"):
+        run(require_retry_predecessor(db, recording, task.run_id, now=datetime.now(UTC)))
+
+
+def test_job_model_carries_every_field_the_excuse_reads():
+    for field in (
+        "kind",
+        "status",
+        "lease_token",
+        "provider_receipt",
+        "provider_receipt_digest",
+        "provider_idempotency_key",
+        "failure_detail",
+        "payload",
+    ):
+        assert hasattr(Job, field)

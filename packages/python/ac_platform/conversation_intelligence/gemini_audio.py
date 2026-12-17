@@ -7,8 +7,9 @@ list price, and the one-pass trial ran it on real calls on development.
 
 Pure helpers; the bounded transport (``providers.BoundedProviders``) does the network:
 
-- ``speech_mp3``: the source as mono 16 kHz 32 kbps MP3 (bounded ffmpeg, no shell), the
-  shape the research measured; it also keeps an hour of speech under the inline limit;
+- ``speech_mp3``: the source as mono 16 kHz 32 kbps MP3 (bounded ffmpeg, no shell, stdin
+  to stdout), the shape the research measured; it also keeps an hour of speech under the
+  inline limit;
 - ``plan_parts`` / ``cut``: a call longer than 10 minutes goes as overlapping parts heard 30
   seconds into each other, sent at once (the broker allows 180 seconds for the whole call);
 - ``request_body``: the research's prompt and strict schema (speaker, start, end, text),
@@ -34,6 +35,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Literal
@@ -137,46 +139,127 @@ class GeminiAudioError(ValueError):
     """A stable, content-free code."""
 
 
+# The production worker's only writable path is a 64 MB /tmp (a hardened tmpfs, pinned by
+# infra), so ffmpeg reads the audio on stdin and writes the MP3 on stdout. Only a source a
+# pipe cannot carry goes through a private file there, and only up to this size: up to 8
+# provider stages run at once in that one worker.
+TEMPFILE_SOURCE_BYTES: Final = 20 * 1024 * 1024
+# A pipe that gave less than a quarter second of speech did not read the source.
+PIPE_MIN_SPEECH_BYTES: Final = 1_024
+_STDIN: Final = "pipe:0"
+_STDOUT: Final = "pipe:1"
+# The top-level boxes an MP4, M4A, MOV or 3GP file (ISO base media) starts with.
+_BMFF_BOXES: Final = frozenset(
+    {b"ftyp", b"styp", b"free", b"skip", b"wide", b"pnot", b"uuid", b"moov", b"mdat"}
+)
+_MAX_BOXES: Final = 64
+
+
+def streams_from_pipe(source: bytes) -> bool:
+    """Whether ffmpeg can read the source front to back, as from stdin.
+
+    Every format checked on 17 Dec 2026 can (MP3, WAV, AIFF, FLAC, Ogg Vorbis, Opus,
+    WebM, Matroska, WMA, ADTS AAC, PCM CAF and MP4s indexed up front) except an MP4, M4A,
+    MOV or 3GP whose index (``moov``) comes after its audio (``mdat``), as phones often
+    write a recording: ffmpeg needs the index first, cannot go back on a pipe, and then
+    writes an almost empty MP3 without failing."""
+    if source[4:8] not in _BMFF_BOXES:
+        return True
+    offset = 0
+    for _ in range(_MAX_BOXES):
+        header = source[offset : offset + 16]
+        if len(header) < 8:
+            return False  # no index at all: only ffmpeg reading a file can say more
+        size, kind = int.from_bytes(header[:4], "big"), header[4:8]
+        if size == 1 and len(header) == 16:
+            size = int.from_bytes(header[8:16], "big")
+        if kind == b"moov":
+            return True
+        if (kind == b"mdat" and size != 8) or size < 8:
+            return False
+        offset += size
+    return False
+
+
+def _speech_argv(tool: str, source: str) -> list[str]:
+    """The fixed argv: the source (stdin or a private file) as mono 16 kHz 32 kbps MP3
+    on stdout. ``-nostdin`` only for a file: from a pipe, stdin is the audio."""
+    return [
+        tool,
+        *(() if source == _STDIN else ("-nostdin",)),
+        "-loglevel",
+        "error",
+        "-i",
+        source,
+        "-vn",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "-b:a",
+        "32k",
+        "-f",
+        "mp3",
+        _STDOUT,
+    ]
+
+
+def _ffmpeg(argv: list[str], stdin: bytes, timeout: float) -> bytes:
+    """ffmpeg's stdout for these stdin bytes; raises its failure as it comes."""
+    return subprocess.run(  # noqa: S603 - fixed argv, no shell
+        argv,
+        input=stdin,
+        check=True,
+        capture_output=True,
+        timeout=timeout,
+        env={"PATH": "/usr/bin:/bin"},
+    ).stdout
+
+
+def _speech_mp3_from_file(tool: str, source: bytes, timeout: float) -> bytes:
+    if timeout <= 0:
+        raise subprocess.TimeoutExpired(tool, 0)
+    with tempfile.TemporaryDirectory(prefix="ac-c2-gemini-") as folder:
+        path = Path(folder) / "source"
+        path.write_bytes(source)
+        return _ffmpeg(_speech_argv(tool, str(path)), b"", timeout)
+
+
 def speech_mp3(
     source: bytes, *, ffmpeg: str | None = None, timeout: float = TRANSCODE_SECONDS
 ) -> bytes:
-    """Mono 16 kHz 32 kbps MP3 of any input the C1 audio check accepted."""
+    """Mono 16 kHz 32 kbps MP3 of any input the C1 audio check accepted.
+
+    The source goes to ffmpeg on stdin and the MP3 comes back on stdout; nothing touches
+    the disk. With both written to the worker's 64 MB /tmp, every upload over about 45 MB
+    failed: Dipak's 58-minute call with Omkar (a 52.4 MB MP3, 17 Dec 2026) stopped with
+    ``gemini_audio_transcode_failed`` after 19 seconds, and the largest call that ever
+    transcribed was 8.9 MB. An hour's source and its MP3 in memory sit well inside the
+    worker's 1.5 GB, as the source already did.
+
+    A source a pipe cannot carry (``streams_from_pipe``), or one ffmpeg fails on or reads
+    almost nothing of from a pipe, is transcoded from a private temporary file as before,
+    within the same timeout, but only up to ``TEMPFILE_SOURCE_BYTES``; a larger one fails
+    with the same code as ever."""
     tool = ffmpeg or shutil.which("ffmpeg")
     if not tool:
         raise GeminiAudioError("gemini_audio_transcoder_unavailable")
-    with tempfile.TemporaryDirectory(prefix="ac-c2-gemini-") as folder:
-        source_path = Path(folder) / "source"
-        target = Path(folder) / "call.mp3"
-        source_path.write_bytes(source)
-        try:
-            subprocess.run(  # noqa: S603 - fixed argv, no shell, private temporary files
-                [
-                    tool,
-                    "-nostdin",
-                    "-loglevel",
-                    "error",
-                    "-y",
-                    "-i",
-                    str(source_path),
-                    "-vn",
-                    "-ac",
-                    "1",
-                    "-ar",
-                    "16000",
-                    "-b:a",
-                    "32k",
-                    "-f",
-                    "mp3",
-                    str(target),
-                ],
-                check=True,
-                capture_output=True,
-                timeout=timeout,
-                env={"PATH": "/usr/bin:/bin"},
+    deadline = time.monotonic() + timeout
+    audio = b""
+    try:
+        if streams_from_pipe(source):
+            try:
+                audio = _ffmpeg(_speech_argv(tool, _STDIN), source, timeout)
+            except subprocess.CalledProcessError:
+                audio = b""
+        if len(audio) < PIPE_MIN_SPEECH_BYTES:
+            audio = (
+                _speech_mp3_from_file(tool, source, deadline - time.monotonic())
+                if len(source) <= TEMPFILE_SOURCE_BYTES
+                else b""
             )
-            audio = target.read_bytes()
-        except (subprocess.SubprocessError, OSError):
-            raise GeminiAudioError("gemini_audio_transcode_failed") from None
+    except (subprocess.SubprocessError, OSError):
+        raise GeminiAudioError("gemini_audio_transcode_failed") from None
     if not audio:
         raise GeminiAudioError("gemini_audio_transcode_failed")
     return audio
@@ -233,42 +316,33 @@ def cut(
     ffmpeg: str | None = None,
     timeout: float = TRANSCODE_SECONDS,
 ) -> bytes:
-    """One part of the speech MP3, copied frame by frame (no second encode)."""
+    """One part of the speech MP3, copied frame by frame (no second encode), stdin to
+    stdout like ``speech_mp3``. ``speech`` is always ``speech_mp3``'s own MP3, which a pipe
+    carries: ``-ss`` reads up to the part instead of seeking, and the part has the same
+    frames a file gave, only without the file's leading Info frame (17 Dec 2026)."""
     tool = ffmpeg or shutil.which("ffmpeg")
     if not tool:
         raise GeminiAudioError("gemini_audio_transcoder_unavailable")
-    with tempfile.TemporaryDirectory(prefix="ac-c2-gemini-") as folder:
-        source = Path(folder) / "call.mp3"
-        target = Path(folder) / "part.mp3"
-        source.write_bytes(speech)
-        try:
-            subprocess.run(  # noqa: S603 - fixed argv, no shell, private temporary files
-                [
-                    tool,
-                    "-nostdin",
-                    "-loglevel",
-                    "error",
-                    "-y",
-                    "-ss",
-                    f"{offset_ms / 1000:.3f}",
-                    "-t",
-                    f"{length_ms / 1000:.3f}",
-                    "-i",
-                    str(source),
-                    "-c",
-                    "copy",
-                    "-f",
-                    "mp3",
-                    str(target),
-                ],
-                check=True,
-                capture_output=True,
-                timeout=timeout,
-                env={"PATH": "/usr/bin:/bin"},
-            )
-            part = target.read_bytes()
-        except (subprocess.SubprocessError, OSError):
-            raise GeminiAudioError("gemini_audio_transcode_failed") from None
+    argv = [
+        tool,
+        "-loglevel",
+        "error",
+        "-ss",
+        f"{offset_ms / 1000:.3f}",
+        "-t",
+        f"{length_ms / 1000:.3f}",
+        "-i",
+        _STDIN,
+        "-c",
+        "copy",
+        "-f",
+        "mp3",
+        _STDOUT,
+    ]
+    try:
+        part = _ffmpeg(argv, speech, timeout)
+    except (subprocess.SubprocessError, OSError):
+        raise GeminiAudioError("gemini_audio_transcode_failed") from None
     if not part:
         raise GeminiAudioError("gemini_audio_transcode_failed")
     return part

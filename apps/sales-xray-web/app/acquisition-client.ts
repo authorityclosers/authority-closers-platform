@@ -481,10 +481,17 @@ export async function acquisition(
       // Over the longest call: not an access problem (bug report 201).
       if (detail === CALL_TOO_LONG)
         throw new AcquisitionError(response.status, "call_too_long", requestId);
-      if (!/^\/submissions\/[0-9a-f-]{36}\/plan(?:\/quote)?$/.test(path))
-        throw new AcquisitionError(response.status, undefined, requestId);
       const allowanceUsed =
         detail === "This recording's approved provider allowance is used.";
+      // "Try again" prepares a fresh plan under the same provider allowance.
+      if (allowanceUsed && /^\/submissions\/[0-9a-f-]{36}\/retry$/.test(path))
+        throw new AcquisitionError(
+          response.status,
+          "provider_allowance_used",
+          requestId,
+        );
+      if (!/^\/submissions\/[0-9a-f-]{36}\/plan(?:\/quote)?$/.test(path))
+        throw new AcquisitionError(response.status, undefined, requestId);
       const planStale =
         detail === "Approve the current displayed processing plan.";
       throw new AcquisitionError(

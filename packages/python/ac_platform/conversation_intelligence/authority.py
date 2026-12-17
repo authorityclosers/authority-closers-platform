@@ -112,6 +112,11 @@ from ac_platform.conversation_intelligence.reporting_pipeline import (
     StagePlan,
     StageRequest,
 )
+from ac_platform.conversation_intelligence.safe_stage_retry import (
+    counted_attempts,
+    excused_c2_attempts,
+    stage_reservations,
+)
 from ac_platform.conversation_intelligence.stage_supplements import (
     StageSupplementContext,
     matches_stage_supplement,
@@ -1496,18 +1501,25 @@ class ConversationAuthority:
                 require_owner_quote=require_owner_acceptance,
                 require_owner_acceptance=require_owner_acceptance,
             )
-        prefix = f"hosted-stage-v1:{approval.id}:"
-        used = [
-            entry
-            for entry in entries
-            if entry.permission.authorization_ref.startswith(prefix)
-            and entry.quote.source.tenant_id == str(recording.tenant_id)
-            and entry.quote.source.recording_id == str(recording.id)
-        ]
+        used = stage_reservations(entries, recording, approval.id)
         provider_count_tester = await self._provider_stage_request_count_tester(
             app, actor, recording, now, bundle
         )
         already_reserved = any(entry.quote.quote_id == quote.quote_id for entry in used)
+        # A C2 attempt that sent nothing, or whose answer we refused as too long, does
+        # not use the recording's request allowance, within the per-source attempt
+        # ceiling (owner, 17 Dec 2026). An uncertain provider outcome still counts.
+        counted = len(used)
+        if (
+            approval.stage == "C2"
+            and not provider_count_tester
+            and len(used) >= approval.max_requests
+        ):
+            counted = counted_attempts(
+                len(used),
+                await excused_c2_attempts(app.database, recording, used),
+                adding=not already_reserved,
+            )
         cached = await app.database.scalar(
             select(ConversationInferenceTask).where(
                 ConversationInferenceTask.recording_id == recording.id,
@@ -1548,7 +1560,7 @@ class ConversationAuthority:
             not provider_count_tester
             and approval.stage == "C2"
             and cached is not None
-            and (len(used) > approval.max_requests or len(used) >= approval.max_requests)
+            and (counted > approval.max_requests or counted >= approval.max_requests)
         ):
             c2_cache_proven = await self._completed_c2_cache_proof(
                 app, actor, recording, plan, approval, cached
@@ -1557,9 +1569,9 @@ class ConversationAuthority:
             False
             if provider_count_tester
             else (
-                len(used) > request_limit
+                counted > request_limit
                 or (
-                    len(used) >= request_limit
+                    counted >= request_limit
                     and not already_reserved
                     and cached is None
                     and not c2_cache_proven
@@ -1568,11 +1580,7 @@ class ConversationAuthority:
         )
         # Above the base allowance, only a fully verified completed C2 cache
         # hit can bypass the historical counter; it cannot reach dispatch.
-        if (
-            not provider_count_tester
-            and approval.stage == "C2"
-            and len(used) > approval.max_requests
-        ):
+        if not provider_count_tester and approval.stage == "C2" and counted > approval.max_requests:
             exhausted = not c2_cache_proven
         if exhausted:
             raise ConversationDenied("This recording's approved provider allowance is used.")

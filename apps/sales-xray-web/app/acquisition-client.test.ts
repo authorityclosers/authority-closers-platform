@@ -239,6 +239,42 @@ describe("acquisition permission recovery", () => {
     },
   );
 
+  it("translates the exact allowance denial on Try again", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ detail: allowanceDetail }), {
+          status: 403,
+        }),
+      ),
+    );
+    await expect(
+      acquisition(`/submissions/${submissionId}/retry`, { method: "POST" }),
+    ).rejects.toMatchObject({
+      status: 403,
+      reason: "provider_allowance_used",
+      message: new AcquisitionError(403, "provider_allowance_used").message,
+    });
+  });
+
+  it("keeps the generic access copy for any other denial on Try again", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ detail: "private-provider-context" }), {
+          status: 403,
+        }),
+      ),
+    );
+    await expect(
+      acquisition(`/submissions/${submissionId}/retry`, { method: "POST" }),
+    ).rejects.toMatchObject({
+      status: 403,
+      reason: undefined,
+      message: new AcquisitionError(403).message,
+    });
+  });
+
   it("does not infer an allowance denial outside the plan endpoints", async () => {
     vi.stubGlobal(
       "fetch",
