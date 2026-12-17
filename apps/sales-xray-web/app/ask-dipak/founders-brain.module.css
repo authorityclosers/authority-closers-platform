@@ -241,3 +241,113 @@
   font-size: var(--sx-text-xs);
   line-height: var(--sx-leading-16);
 }
+
+/* Dipak's guide (18 Dec 2026): his framing line, where the interview picks
+   up, and the seven days, each folded to one line until opened. */
+.framing {
+  margin: 12px 0 0;
+  padding: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-style: italic;
+  line-height: var(--sx-leading-24);
+}
+
+.framing::before {
+  content: "“";
+}
+
+.framing::after {
+  content: "”";
+}
+
+.count {
+  margin: -4px 0 8px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.progress {
+  margin: 16px 0 8px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.days {
+  display: grid;
+  border-top: 1px solid var(--sx-line);
+}
+
+.day {
+  border-bottom: 1px solid var(--sx-line);
+}
+
+.day summary {
+  display: grid;
+  min-height: 56px;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 8px 4px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.day summary::-webkit-details-marker {
+  display: none;
+}
+
+.day summary:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.dayName {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+}
+
+.dayTheme {
+  min-width: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.dayCount {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+}
+
+.day[open] .list {
+  padding-bottom: 8px;
+}
+
+.skipped {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+.quiet {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--sx-muted);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.quiet:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--sx-focus-ring);
+  border-radius: var(--sx-radius-pill);
+}

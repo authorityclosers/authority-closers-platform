@@ -1,8 +1,9 @@
 /**
  * Founders Brain v0 (owner's order, 18 Dec 2026): off by default, the menu row
- * only for owners and admins where it is on, one question per screen, and the
- * founder's answer shown in the chat with its own label and no lesson actions.
- * A fake server holds fictional answers.
+ * only for owners and admins where it is on, Dipak's seven-day interview one
+ * question per screen with a break after a few, picking up at the next open
+ * one, and the founder's answer shown in the chat with its own label and no
+ * lesson actions. A fake server holds fictional answers.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -10,17 +11,28 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ChatMessage } from "./chat-message";
 import { FoundersBrainRow, FoundersBrainScreen } from "./founders-brain";
-import { firstOpen } from "./founders-brain-client";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+const part = (day: number, name: string, intro: string | null) => ({
+  day,
+  part: name,
+  intro,
+  topic: "Topic",
+});
 const QUESTIONS = [
-  { id: "fb01", text: "What does your company sell?" },
-  { id: "fb02", text: "Who is your ideal customer?" },
-  { id: "fb03", text: "Why do customers choose you?" },
-];
+  { id: "q001", number: 1, text: "When did you start the company?" },
+  { id: "q002", number: 2, text: "What gave you the idea?" },
+  { id: "q003", number: 3, text: "Who is our best-fit customer?" },
+  { id: "q004", number: 4, text: "What do they buy first?" },
+].map((q) => ({
+  ...q,
+  ...(q.number < 3
+    ? part(1, "How the company began", "It’s my first day.")
+    : part(2, "Meet the customer", null)),
+}));
 
 let host: HTMLDivElement;
 let root: Root;
@@ -28,6 +40,7 @@ let state: {
   enabled: boolean;
   can_edit: boolean;
   answers: Record<string, string>;
+  skipped: string[];
 };
 let writes: { path: string; body: unknown }[];
 
@@ -36,10 +49,24 @@ function brain() {
   return {
     enabled: true,
     can_edit: state.can_edit,
+    title: "Founder’s Brain: The First Seven Days in Sales",
+    framing: "Imagine I joined your sales team this morning.",
+    per_sitting: 2,
+    days: [
+      { day: 1, theme: "The founder’s story" },
+      { day: 2, theme: "The customer’s problem" },
+    ],
     questions: QUESTIONS.map((q) => ({
       ...q,
       answer: state.answers[q.id] ?? null,
+      skipped: state.skipped.includes(q.id) && !state.answers[q.id],
     })),
+    next:
+      QUESTIONS.find(
+        (q) => !state.answers[q.id] && !state.skipped.includes(q.id),
+      )?.id ??
+      QUESTIONS.find((q) => !state.answers[q.id])?.id ??
+      null,
     answered: Object.keys(state.answers).length,
     total: QUESTIONS.length,
   };
@@ -49,7 +76,12 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  state = { enabled: true, can_edit: true, answers: { fb01: "Training." } };
+  state = {
+    enabled: true,
+    can_edit: true,
+    answers: { q001: "In 2019." },
+    skipped: [],
+  };
   writes = [];
   vi.stubGlobal(
     "fetch",
@@ -57,10 +89,14 @@ beforeEach(() => {
       const path = String(input).replace("/v1/sales-xray/founders-brain", "");
       const json = (value: unknown, status = 200) =>
         new Response(JSON.stringify(value), { status });
-      if (init?.method === "PUT") {
+      const id = decodeURIComponent(path.split("/").at(-1)!);
+      if (init?.method === "PUT" && path.startsWith("/skips/")) {
+        writes.push({ path, body: null });
+        state.skipped.push(id);
+      } else if (init?.method === "PUT") {
         const body = JSON.parse(String(init.body)) as { text: string };
         writes.push({ path, body });
-        state.answers[decodeURIComponent(path.split("/").at(-1)!)] = body.text;
+        state.answers[id] = body.text;
       }
       return json(brain());
     }),
@@ -104,36 +140,65 @@ it("draws no menu row while the brain is off or for a seller", async () => {
 it("shows owners how many questions they have answered", async () => {
   await act(async () => root.render(<FoundersBrainRow />));
   expect(host.textContent).toContain("Founders Brain");
-  expect(host.textContent).toContain("1 of 3 answered");
+  expect(host.textContent).toContain("1 of 4 answered");
 });
 
-it("asks one question at a time, from the first unanswered, and saves", async () => {
+it("opens on Dipak's framing and picks up at the next open question", async () => {
   await act(async () => root.render(<FoundersBrainScreen back={() => {}} />));
   expect(host.querySelector("h1")?.textContent).toBe(
-    "Who is your ideal customer?",
+    "The first seven days in sales",
   );
-  expect(host.textContent).toContain("Question 2 of 3");
+  expect(host.textContent).toContain(
+    "Imagine I joined your sales team this morning.",
+  );
+  expect(host.textContent).toContain("1 of 4 answered");
+  expect(host.querySelectorAll("details")).toHaveLength(2);
+  await click("Continue with question 2");
+  expect(host.querySelector("h1")?.textContent).toBe("What gave you the idea?");
+  expect(host.textContent).toContain("Day 1 · How the company began");
+  expect(host.textContent).toContain("Question 2 of 4");
+  expect(host.textContent).toContain("“It’s my first day.”");
+});
+
+it("asks one at a time, saves, skips, and pauses after a few", async () => {
+  await act(async () => root.render(<FoundersBrainScreen back={() => {}} />));
+  await click("Continue with question 2");
   await click("Save and next");
   expect(host.textContent).toContain(
     "Write your answer, or skip this question.",
   );
   expect(writes).toEqual([]);
-  await type("  Owners of small sales teams.  ");
+  await type("  A friend’s shop kept losing leads.  ");
   await click("Save and next");
   expect(writes).toEqual([
-    { path: "/answers/fb02", body: { text: "Owners of small sales teams." } },
+    {
+      path: "/answers/q002",
+      body: { text: "A friend’s shop kept losing leads." },
+    },
   ]);
   expect(host.querySelector("h1")?.textContent).toBe(
-    "Why do customers choose you?",
+    "Who is our best-fit customer?",
   );
+  expect(host.textContent).toContain("Day 2 · Meet the customer");
   await click("Skip for now");
-  expect(host.querySelector("h1")?.textContent).toBe("Your answers are in");
-  expect(host.querySelectorAll("ol li")).toHaveLength(3);
-  // An answered question opens with its answer, ready to change.
-  await click("Who is your ideal customer?");
-  expect(host.querySelector("textarea")?.value).toBe(
-    "Owners of small sales teams.",
+  expect(writes.at(-1)).toEqual({ path: "/skips/q003", body: null });
+  // Two in this sitting (the fake's per_sitting): a break, and where it resumes.
+  expect(host.querySelector("h1")?.textContent).toBe("A good place to pause");
+  expect(host.textContent).toContain("Next time, you start at question 4.");
+  await click("Keep going");
+  expect(host.querySelector("h1")?.textContent).toBe("What do they buy first?");
+  await type("The starter plan.");
+  await click("Save and next");
+  // Only the skipped question is left: it comes back now.
+  expect(host.querySelector("h1")?.textContent).toBe(
+    "Who is our best-fit customer?",
   );
+  await click("All questions");
+  expect(host.textContent).toContain("3 of 4 answered");
+  expect(host.textContent).toContain("Skipped");
+  // An answered question opens with its answer, ready to change.
+  await click("When did you start the company?");
+  expect(host.querySelector("textarea")?.value).toBe("In 2019.");
 });
 
 it("says so, and offers nothing, where the brain is off", async () => {
@@ -143,16 +208,6 @@ it("says so, and offers nothing, where the brain is off", async () => {
     "Founders Brain isn’t on for your company yet.",
   );
   expect(host.querySelector("textarea")).toBeNull();
-});
-
-it("opens at the first unanswered question", () => {
-  expect(
-    firstOpen([
-      { id: "a", text: "A", answer: "x" },
-      { id: "b", text: "B", answer: null },
-    ]),
-  ).toBe(1);
-  expect(firstOpen([{ id: "a", text: "A", answer: "x" }])).toBe(0);
 });
 
 it("labels the founder's answer in the chat and gives it no lesson actions", async () => {

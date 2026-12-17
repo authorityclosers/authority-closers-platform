@@ -1,7 +1,8 @@
 import { humanDetail } from "./chat-state";
 /**
- * Founders Brain v0 (owner's order, 18 Dec 2026): the founder answers a short
- * interview, and Ask Dipak shows the founder's answer before Dipak's lesson.
+ * Founders Brain v0 (owner's order, 18 Dec 2026): the founder answers Dipak's
+ * interview, "The First Seven Days in Sales" (171 questions over 7 days, one at
+ * a time), and Ask Dipak shows the founder's answer before Dipak's lesson.
  * Off for every workspace until an operator turns it on; then only owners and
  * admins may answer (GET/PUT /v1/sales-xray/founders-brain).
  */
@@ -10,8 +11,15 @@ const BASE = "/v1/sales-xray/founders-brain";
 
 export type BrainQuestion = Readonly<{
   id: string;
+  number: number;
+  day: number;
+  /** The day's part ("How the company began") and its opening line. */
+  part: string;
+  intro: string | null;
+  topic: string;
   text: string;
   answer: string | null;
+  skipped: boolean;
 }>;
 
 export type Brain =
@@ -19,7 +27,14 @@ export type Brain =
   | Readonly<{
       enabled: true;
       can_edit: boolean;
+      title: string;
+      framing: string;
+      /** How many questions to ask in one sitting before offering a break. */
+      per_sitting: number;
+      days: readonly Readonly<{ day: number; theme: string }>[];
       questions: readonly BrainQuestion[];
+      /** Where the interview picks up; null once every question is answered. */
+      next: string | null;
       answered: number;
       total: number;
     }>;
@@ -66,8 +81,5 @@ export const saveAnswer = (questionId: string, text: string) =>
     body: JSON.stringify({ text }),
   });
 
-/** Where the interview opens: the first unanswered question, else the first. */
-export function firstOpen(questions: readonly BrainQuestion[]): number {
-  const index = questions.findIndex((question) => !question.answer);
-  return index < 0 ? 0 : index;
-}
+export const skipQuestion = (questionId: string) =>
+  call(`/skips/${encodeURIComponent(questionId)}`, { method: "PUT" });

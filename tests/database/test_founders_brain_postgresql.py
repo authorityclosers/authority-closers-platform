@@ -21,6 +21,7 @@ from tests.database.test_conversation_postgresql import run
 from tests.database.test_conversation_submission_http_postgresql import ORIGIN, _setup
 
 BRAIN = "/v1/sales-xray/founders-brain"
+CHEAPER = "customer says another company is cheaper"
 CHAT = "/v1/sales-xray/ask-dipak/conversations"
 WRITE = {"Origin": ORIGIN}
 
@@ -109,7 +110,7 @@ def test_founders_brain_off_by_default_then_answers_first(postgres_harness, tmp_
             thread = str(uuid4())
             reply = await client.post(
                 f"{CHAT}/{thread}/messages",
-                json={"request_id": str(uuid4()), "text": "customer says another company is cheaper"},
+                json={"request_id": str(uuid4()), "text": CHEAPER},
                 headers=WRITE,
             )
             assert reply.status_code == 200, reply.text
@@ -125,7 +126,7 @@ def test_founders_brain_off_by_default_then_answers_first(postgres_harness, tmp_
                 await founders_brain.set_enabled(db, tenant, False, None)
             other = await client.post(
                 f"{CHAT}/{uuid4()}/messages",
-                json={"request_id": str(uuid4()), "text": "customer says another company is cheaper"},
+                json={"request_id": str(uuid4()), "text": CHEAPER},
                 headers=WRITE,
             )
             assert [m["role"] for m in other.json()["messages"]] == ["user", "assistant"]

@@ -2,10 +2,12 @@
 
 /**
  * Founders Brain v0 (owner's order, 18 Dec 2026). The owner or an admin
- * answers a short interview, one question per screen as in the setup flow;
- * sellers then see the founder's answer first in Ask Dipak, before Dipak's
- * lesson. Off for every workspace until an operator turns it on: with it off,
- * or for a seller, the menu row draws nothing.
+ * answers Dipak's interview, "The First Seven Days in Sales" (171 questions
+ * over seven days, his order and words), one question per screen as in the
+ * setup flow: a few per sitting, then a break, and the next visit picks up at
+ * the next open question. Sellers then see the founder's answer first in Ask
+ * Dipak, before Dipak's lesson. Off for every workspace until an operator turns
+ * it on: with it off, or for a seller, the menu row draws nothing.
  */
 
 import { BrainCircuit, Check, LoaderCircle } from "lucide-react";
@@ -14,9 +16,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Breadcrumb } from "./bits";
 import {
   MAX_ANSWER,
-  firstOpen,
   readBrain,
   saveAnswer,
+  skipQuestion,
   type Brain,
 } from "./founders-brain-client";
 import { go } from "./nav";
@@ -89,6 +91,8 @@ export function FoundersBrainScreen({ back }: { back: () => void }) {
   );
 }
 
+type At = { kind: "home" } | { kind: "ask"; id: string } | { kind: "rest" };
+
 function Interview({
   brain,
   onChange,
@@ -96,76 +100,195 @@ function Interview({
   brain: Editable;
   onChange: (next: Brain) => void;
 }) {
-  const [index, setIndex] = useState<number | "done">(() =>
-    brain.answered === brain.total ? "done" : firstOpen(brain.questions),
-  );
-  const heading = useRef<HTMLHeadingElement>(null);
-  const titleId = useId();
-  const question = index === "done" ? null : brain.questions[index];
-  useEffect(() => {
-    if (index === "done") heading.current?.focus({ preventScroll: true });
-  }, [index]);
+  const [at, setAt] = useState<At>({ kind: "home" });
+  // Questions saved or skipped in this sitting; a break after `per_sitting`.
+  const [sitting, setSitting] = useState(0);
+  const question =
+    at.kind === "ask"
+      ? brain.questions.find((item) => item.id === at.id)
+      : undefined;
 
-  if (index === "done" || !question)
+  if (at.kind === "rest")
     return (
-      <section className={styles.body} aria-labelledby={titleId}>
-        <p className={styles.eyebrow}>Founders Brain</p>
-        <h1 id={titleId} ref={heading} tabIndex={-1}>
-          {brain.answered ? "Your answers are in" : "Teach Dipak your way"}
-        </h1>
-        <p className={styles.lead}>
-          When a seller asks something close to one of these, Ask Dipak shows
-          your answer first, then Dipak’s lesson. Only your company sees them.
-        </p>
-        <ol className={styles.list}>
-          {brain.questions.map((item, at) => (
-            <li key={item.id}>
-              <button type="button" onClick={() => setIndex(at)}>
-                <span
-                  className={styles.tick}
-                  data-done={!!item.answer || undefined}
-                >
-                  {item.answer ? (
-                    <Check size={14} aria-hidden="true" />
-                  ) : (
-                    at + 1
-                  )}
-                </span>
-                <span>{item.text}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      </section>
+      <Rest
+        brain={brain}
+        onMore={() => {
+          setSitting(0);
+          setAt(
+            brain.next ? { kind: "ask", id: brain.next } : { kind: "home" },
+          );
+        }}
+        onDone={() => setAt({ kind: "home" })}
+      />
     );
+
+  if (!question)
+    return (
+      <Home
+        brain={brain}
+        onOpen={(id) => {
+          setSitting(0);
+          setAt({ kind: "ask", id });
+        }}
+      />
+    );
+
+  // After a save or a skip: the server's next open question, a break after a
+  // few, or the overview once every question is answered.
+  const advance = (next: Brain) => {
+    const count = sitting + 1;
+    setSitting(count);
+    const following = next.enabled ? next.next : null;
+    if (!following) setAt({ kind: "home" });
+    else if (count >= brain.per_sitting) setAt({ kind: "rest" });
+    else setAt({ kind: "ask", id: following });
+  };
 
   return (
     <Question
       key={question.id}
       question={question}
-      at={index}
-      total={brain.questions.length}
-      onSaved={onChange}
-      onNext={() =>
-        setIndex(index + 1 < brain.questions.length ? index + 1 : "done")
-      }
+      total={brain.total}
+      onSaved={(next) => {
+        onChange(next);
+        advance(next);
+      }}
+      onLater={() => setAt({ kind: "home" })}
     />
+  );
+}
+
+/** Where the interview opens: Dipak's framing, where it picks up, and every day's questions. */
+function Home({
+  brain,
+  onOpen,
+}: {
+  brain: Editable;
+  onOpen: (id: string) => void;
+}) {
+  const titleId = useId();
+  const next = brain.questions.find((item) => item.id === brain.next);
+  const started = brain.questions.some((item) => item.answer || item.skipped);
+  return (
+    <section className={styles.body} aria-labelledby={titleId}>
+      <p className={styles.eyebrow}>Founders Brain</p>
+      <h1 id={titleId}>
+        {next ? "The first seven days in sales" : "Every question is answered"}
+      </h1>
+      <blockquote className={styles.framing}>{brain.framing}</blockquote>
+      <p className={styles.lead}>
+        {brain.total} questions over seven days. Answer a few at a time; you
+        pick up where you left off. Your sellers see your answers first in Ask
+        Dipak, and only your company sees them.
+      </p>
+      {next ? (
+        <button
+          type="button"
+          className={styles.primary}
+          onClick={() => onOpen(next.id)}
+        >
+          {started ? `Continue with question ${next.number}` : "Start"}
+        </button>
+      ) : null}
+      <p className={styles.progress}>
+        {brain.answered} of {brain.total} answered
+      </p>
+      <div className={styles.days}>
+        {brain.days.map(({ day, theme }) => {
+          const items = brain.questions.filter((item) => item.day === day);
+          const done = items.filter((item) => item.answer).length;
+          return (
+            <details key={day} className={styles.day}>
+              <summary>
+                <span className={styles.dayName}>Day {day}</span>
+                <span className={styles.dayTheme}>{theme}</span>
+                <span className={styles.dayCount}>
+                  {done} of {items.length}
+                </span>
+              </summary>
+              <ol className={styles.list}>
+                {items.map((item) => (
+                  <li key={item.id}>
+                    <button type="button" onClick={() => onOpen(item.id)}>
+                      <span
+                        className={styles.tick}
+                        data-done={!!item.answer || undefined}
+                      >
+                        {item.answer ? (
+                          <Check size={14} aria-hidden="true" />
+                        ) : (
+                          item.number
+                        )}
+                      </span>
+                      <span>
+                        {item.text}
+                        {item.skipped ? (
+                          <small className={styles.skipped}> · Skipped</small>
+                        ) : null}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** A break after a few questions: the guide asks four to six a sitting. */
+function Rest({
+  brain,
+  onMore,
+  onDone,
+}: {
+  brain: Editable;
+  onMore: () => void;
+  onDone: () => void;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const titleId = useId();
+  const next = brain.questions.find((item) => item.id === brain.next);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <section className={styles.body} aria-labelledby={titleId}>
+      <p className={styles.eyebrow}>Founders Brain</p>
+      <h1 id={titleId} ref={heading} tabIndex={-1}>
+        A good place to pause
+      </h1>
+      <p className={styles.lead}>
+        {brain.answered} of {brain.total} answered.
+        {next ? ` Next time, you start at question ${next.number}.` : ""}
+      </p>
+      <footer className={styles.actions}>
+        <button type="button" className={styles.primary} onClick={onDone}>
+          Done for now
+        </button>
+        {next ? (
+          <button type="button" className={styles.secondary} onClick={onMore}>
+            Keep going
+          </button>
+        ) : null}
+      </footer>
+    </section>
   );
 }
 
 /** One question's screen; keyed by question, so each starts from its answer. */
 function Question({
   question,
-  at,
   total,
   onSaved,
-  onNext,
+  onLater,
 }: {
   question: Editable["questions"][number];
-  at: number;
   total: number;
   onSaved: (next: Brain) => void;
-  onNext: () => void;
+  onLater: () => void;
 }) {
   const [text, setText] = useState(question.answer ?? "");
   const [busy, setBusy] = useState(false);
@@ -177,20 +300,10 @@ function Question({
     heading.current?.focus({ preventScroll: true });
   }, []);
 
-  const save = async () => {
-    const answer = text.trim();
-    if (!answer) {
-      setError("Write your answer, or skip this question.");
-      return;
-    }
-    if (answer === (question.answer ?? "").trim()) {
-      onNext();
-      return;
-    }
+  const send = async (work: () => Promise<Brain>) => {
     setBusy(true);
     try {
-      onSaved(await saveAnswer(question.id, answer));
-      onNext();
+      onSaved(await work());
     } catch (problem) {
       setBusy(false);
       setError(
@@ -201,23 +314,41 @@ function Question({
     }
   };
 
+  const save = () => {
+    const answer = text.trim();
+    if (!answer) {
+      setError("Write your answer, or skip this question.");
+      return;
+    }
+    if (answer === (question.answer ?? "").trim()) {
+      void send(readBrain);
+      return;
+    }
+    void send(() => saveAnswer(question.id, answer));
+  };
+
   return (
     <form
       className={styles.body}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        void save();
+        save();
       }}
     >
       <p className={styles.eyebrow}>
-        Founders Brain · Question {at + 1} of {total}
+        Day {question.day} · {question.part}
+      </p>
+      <p className={styles.count}>
+        Question {question.number} of {total}
       </p>
       <h1 ref={heading} tabIndex={-1}>
         {question.text}
       </h1>
       <p className={styles.lead}>
-        Answer the way you would tell a new seller. A few lines is enough.
+        {question.intro
+          ? `“${question.intro}”`
+          : "Answer the way you would tell a new seller."}
       </p>
       <label className={styles.label} htmlFor={fieldId}>
         Your answer
@@ -237,7 +368,7 @@ function Question({
       />
       <p id={hintId} className={error ? styles.fieldError : styles.hint}>
         {error ||
-          "Your sellers see this in Ask Dipak. You can change it later."}
+          "A few lines is enough. Your sellers see this in Ask Dipak; you can change it later."}
       </p>
       <footer className={styles.actions}>
         <button type="submit" className={styles.primary} disabled={busy}>
@@ -248,15 +379,27 @@ function Question({
               aria-hidden="true"
             />
           ) : null}
-          {at + 1 < total ? "Save and next" : "Save"}
+          Save and next
         </button>
         <button
           type="button"
           className={styles.secondary}
           disabled={busy}
-          onClick={onNext}
+          onClick={() =>
+            void (question.answer
+              ? send(readBrain)
+              : send(() => skipQuestion(question.id)))
+          }
         >
           {question.answer ? "Next" : "Skip for now"}
+        </button>
+        <button
+          type="button"
+          className={styles.quiet}
+          disabled={busy}
+          onClick={onLater}
+        >
+          All questions
         </button>
       </footer>
     </form>
