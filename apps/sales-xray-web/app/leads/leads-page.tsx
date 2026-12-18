@@ -112,6 +112,7 @@ import {
   readLeads,
   readTeam,
   searchDesk,
+  asksForBlankLead,
   sharedLead,
   type Desk,
   type LeadRow,
@@ -542,7 +543,13 @@ export function LeadsRoute({
   // #lead= stays the same for phone alerts and older links.
   const addressLead = linkedLead(`lead=${params.get("lead") ?? ""}`);
   const [addressLeadDone, setAddressLeadDone] = useState<string | null>(null);
+  // "Add your first lead" (Home, the set-up, the sample report) comes as
+  // #add=lead alone: the empty form opens. Read from the address itself, since
+  // a move inside the app raises no hashchange.
+  const [blankAsked, setBlankAsked] = useState(false);
   useEffect(() => {
+    if (asksForBlankLead(window.location.hash))
+      queueMicrotask(() => setBlankAsked(true));
     if (/(^|[#&])(add=lead|lead=)/.test(window.location.hash))
       window.history.replaceState(
         window.history.state,
@@ -3079,6 +3086,19 @@ export function LeadsRoute({
             onClose={closeShared}
             onAdded={(leadId) => {
               closeShared();
+              refresh();
+              setOpenLead(leadId);
+            }}
+          />
+        ) : null}
+        {blankAsked ? (
+          <AddLeadDialog
+            key="blank-asked"
+            open
+            canManage={can}
+            onClose={() => setBlankAsked(false)}
+            onAdded={(leadId) => {
+              setBlankAsked(false);
               refresh();
               setOpenLead(leadId);
             }}

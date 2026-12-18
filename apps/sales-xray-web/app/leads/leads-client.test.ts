@@ -12,6 +12,7 @@ import {
   displayPhone,
   nextCallTime,
   parseContactText,
+  asksForBlankLead,
   sharedLead,
   peekPendingCall,
   quickFollowUp,
@@ -116,7 +117,7 @@ describe("plain numbers and times", () => {
   it("an older enquiry says so, with the day it was sent, never new", () => {
     const sent = new Date(2026, 9, 12, 18, 0).toISOString();
     const older = row({ source: "meta", side: "cold", received_at: sent });
-    const day = new Date(sent).toLocaleDateString(undefined, {
+    const day = new Date(sent).toLocaleDateString("en-IN", {
       day: "numeric",
       month: "short",
     });
@@ -308,5 +309,12 @@ describe("a lead handed over by the Chrome extension", () => {
       note: "From LinkedIn",
     });
     expect(link(`add=lead&name=${"x".repeat(500)}`)?.name).toHaveLength(200);
+  });
+
+  it("opens the empty form for add=lead alone, and only then", () => {
+    expect(asksForBlankLead("#add=lead")).toBe(true);
+    expect(asksForBlankLead("#add=lead&name=Asha")).toBe(false);
+    expect(asksForBlankLead("#lead=123")).toBe(false);
+    expect(asksForBlankLead("")).toBe(false);
   });
 });

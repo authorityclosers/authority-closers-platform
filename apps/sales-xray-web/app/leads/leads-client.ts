@@ -2629,7 +2629,8 @@ export function when(iso: string, now: Date = new Date()): string {
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (sameDay(at, yesterday)) return `yesterday ${time}`;
-  return `${at.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${time}`;
+  // Day first on every phone, as the server draws it ("18 Dec").
+  return `${at.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} ${time}`;
 }
 
 /** NeoDove's quick follow-up chips: One hour, Tomorrow (same time), Next week. */
@@ -2740,6 +2741,12 @@ export function sharedLead(params: {
     note: take("note", 1000),
   };
   return lead.name || lead.phone || lead.email || lead.note ? lead : null;
+}
+
+/** /leads#add=lead with no details: open the empty Add lead form. */
+export function asksForBlankLead(hash: string): boolean {
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  return params.get("add") === "lead" && sharedLead(params) === null;
 }
 
 export function parseContactText(text: string): {

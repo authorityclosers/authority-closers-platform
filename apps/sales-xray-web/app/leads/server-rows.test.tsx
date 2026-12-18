@@ -7,7 +7,7 @@
  * sides' read and the list). The browser then takes over those same rows.
  */
 import { act } from "react";
-import { hydrateRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -186,3 +186,23 @@ it("the browser takes over the server's rows without redrawing them, then reads 
     asked.some((url) => url.includes("/v1/lead-desk/sides?scope=mine")),
   ).toBe(true);
 });
+
+it("opens the empty Add lead form from Home's link, once, and cleans the address", async () => {
+  window.history.replaceState(null, "", "/leads#add=lead");
+  root = createRoot(host);
+  await act(async () => {
+    root!.render(page(seed({ scope: "mine", numbers })));
+  });
+  // The form's code is fetched when it is first asked for.
+  await vi.waitFor(
+    async () => {
+      await act(async () => undefined);
+      expect(
+        document.querySelectorAll("dialog[open], [role=dialog]"),
+      ).toHaveLength(1);
+    },
+    { timeout: 10_000 },
+  );
+  expect(document.body.textContent).toContain("Add lead");
+  expect(window.location.hash).toBe("");
+}, 15_000);

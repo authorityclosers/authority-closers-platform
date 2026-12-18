@@ -50,7 +50,8 @@ ENV AC_RELEASE_ID=${AC_RELEASE_ID} \
     HOSTNAME=0.0.0.0 \
     NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
-    PORT=3016
+    PORT=3016 \
+    TZ=Asia/Kolkata
 LABEL org.opencontainers.image.revision=${AC_RELEASE_ID}
 
 WORKDIR /app

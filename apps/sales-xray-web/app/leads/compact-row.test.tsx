@@ -146,7 +146,7 @@ it("says a passed follow-up is late in words: Late · yesterday 7:36 pm", () => 
   );
   expect(older.late).toBe(true);
   expect(older.text).toBe(
-    new Date("2026-10-31T02:03:00Z").toLocaleDateString(undefined, {
+    new Date("2026-10-31T02:03:00Z").toLocaleDateString("en-IN", {
       day: "numeric",
       month: "short",
     }),

@@ -78,7 +78,7 @@ const WHY_TONE: Record<LeadRow["why_kind"], Tone> = {
 export function olderEnquiry(row: LeadRow): string | null {
   if (row.source !== "meta" || row.side !== "cold") return null;
   const sent = new Date(row.received_at ?? row.created_at);
-  return `Older enquiry · ${sent.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+  return `Older enquiry · ${sent.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`;
 }
 
 /** "Why now" plus the time that makes it urgent, in the seller's own clock. */
@@ -138,7 +138,7 @@ export function dueWords(iso: string, now: Date): string {
   const said = when(iso, now);
   if (said.startsWith("today ")) return said.slice("today ".length);
   if (said.startsWith("yesterday ")) return said;
-  return new Date(iso).toLocaleDateString(undefined, {
+  return new Date(iso).toLocaleDateString("en-IN", {
     day: "numeric",
     month: "short",
   });
