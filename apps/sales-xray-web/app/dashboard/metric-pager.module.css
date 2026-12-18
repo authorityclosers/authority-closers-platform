@@ -981,65 +981,6 @@ button.figure:focus-visible {
   background: color-mix(in oklab, var(--lx-home-orange) 50%, transparent);
 }
 
-/* In the Home deck (owner, live bench, 11 Dec 2026): while the deck moves,
-   or this card waits at the side, it shows only Tried and Connected, filling
-   the same height as the card beside it. Once it lands everything opens as
-   one motion on one curve (owner: the staggered opening was "cluttered"):
-   the pick-up line above, the rows easing back to size, the last two fading
-   in below. */
-.figMeter {
-  --deck-ease: cubic-bezier(0.32, 0.72, 0, 1);
-
-  box-sizing: border-box;
-  max-height: 80px;
-  margin: 0;
-  padding: 2px 2px 8px;
-  overflow: hidden;
-  transition:
-    max-height 460ms var(--deck-ease),
-    opacity 360ms var(--deck-ease);
-}
-
-:global([data-deck] > li) .figRow {
-  transition:
-    min-height 460ms cubic-bezier(0.32, 0.72, 0, 1),
-    transform 160ms var(--sx-ease-out);
-}
-
-:global([data-deck] > li) .figList > li {
-  transition: opacity 360ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-:global([data-deck] > li:not([data-open])) .figMeter {
-  max-height: 0;
-  opacity: 0;
-}
-
-:global([data-deck] > li:not([data-open]))
-  .figList
-  > li:nth-child(-n + 2)
-  > .figRow {
-  min-height: calc((var(--deck-fold, 140px) - 22px) / 2);
-}
-
-:global([data-deck] > li:not([data-open])) .figList > li:nth-child(n + 3) {
-  opacity: 0;
-}
-
-/* Measuring the open height: no motion for that one read. */
-:global([data-deck] > li[data-measure]) *,
-:global([data-deck] > li[data-measure]) > * {
-  transition: none !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .figMeter,
-  :global([data-deck] > li) .figRow,
-  :global([data-deck] > li) .figList > li {
-    transition: none;
-  }
-}
-
 /* Dark: each chip keeps its own colour (a brightness filter turned them all
    olive), lifted toward white so it reads on the dark glass. */
 :global(:root[data-theme="dark"]) .figRowIcon {
@@ -1061,71 +1002,129 @@ button.figure:focus-visible {
   background: color-mix(in oklab, var(--lx-home-orange) 50%, transparent);
 }
 
-/* In the Home deck (owner, live bench, 11 Dec 2026): while the deck moves,
-   or this card waits at the side, it shows only Tried and Connected, filling
-   the same height as the card beside it; once it lands in front, the pick-up
-   line opens above and Not connected and Talk time rise in below, in turn. */
-.figMeter {
+/* In the Home deck on a phone (owner, live bench, 18 Dec 2026: "the layout
+   below gets pushed"): the pick-up line, then the four figures two by two,
+   so this card stands as tall as Today beside it and the deck never changes
+   height. Each figure's meaning is still read aloud and on its own page. */
+:global([data-swipe] > li) .figCard {
+  display: grid;
+  align-content: space-between;
+  gap: 4px;
   box-sizing: border-box;
-  max-height: 80px;
-  margin: 0;
-  padding: 2px 2px 8px;
+  padding: 12px 14px 8px;
+}
+
+:global([data-swipe] > li) .figMeter {
+  gap: 6px;
+  margin: 0 2px;
+}
+
+:global([data-swipe] > li) .figMeter > p {
+  flex-wrap: wrap;
+  row-gap: 0;
+  min-height: 1lh;
+  line-height: var(--sx-leading-28);
+}
+
+:global([data-swipe] > li) .figMeter > p > :is(span, small) {
+  white-space: nowrap;
+}
+
+/* No pick-up yet (loading, or a day with no calls): its place is kept in the
+   deck only. */
+.figMeter[data-empty] {
+  display: none;
+}
+
+:global([data-swipe] > li) .figMeter[data-empty] {
+  display: grid;
+}
+
+.figMeter[data-empty] .figSplit {
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+}
+
+:global([data-swipe] > li) .figList {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 12px;
+}
+
+:global([data-swipe] > li) .figList > li + li {
+  border-top: 0;
+}
+
+:global([data-swipe] > li) .figList > li:nth-child(n + 3) {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+:global([data-swipe] > li) .figRow {
+  grid-template-areas:
+    "icon name"
+    "value value";
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-content: center;
+  gap: 2px 6px;
+  height: 100%;
+  min-height: 52px;
+  padding: 6px 2px;
+}
+
+:global([data-swipe] > li) .figRowIcon {
+  grid-area: icon;
+  width: 18px;
+  height: 18px;
+  background: none;
+  box-shadow: none;
+}
+
+:global(:root[data-theme="dark"]) :global([data-swipe] > li) .figRowIcon {
+  background: none;
+  box-shadow: none;
+}
+
+:global([data-swipe] > li) .figRowText {
+  grid-area: name;
+}
+
+:global([data-swipe] > li) .figRowText > span {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+:global([data-swipe] > li) .figRowText > small {
+  position: absolute;
   overflow: hidden;
-  transition:
-    max-height 420ms cubic-bezier(0.22, 1, 0.36, 1) 80ms,
-    opacity 280ms var(--sx-ease-out) 180ms;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
 }
 
-:global([data-deck] > li:not([data-open])) .figMeter {
-  max-height: 0;
-  opacity: 0;
-  transition:
-    max-height 200ms var(--sx-ease-out),
-    opacity 120ms var(--sx-ease-out);
+:global([data-swipe] > li) .figRow > strong {
+  grid-area: value;
+  min-height: 1lh;
+  line-height: var(--sx-leading-24);
+  text-align: left;
 }
 
-:global([data-deck] > li:not([data-open]))
-  .figList
-  > li:nth-child(-n + 2)
-  > .figRow {
-  min-height: calc((var(--deck-fold, 140px) - 22px) / 2);
+:global([data-swipe] > li) .figRowGo,
+:global([data-swipe] > li) .figRow > span:empty {
+  display: none;
 }
 
-:global([data-deck] > li:not([data-open])) .figList > li:nth-child(n + 2) {
-  border-top-color: var(--sx-hairline);
-}
-
-:global([data-deck] > li:not([data-open])) .figList > li:nth-child(n + 3) {
-  opacity: 0;
-  transform: translateY(8px);
-  transition:
-    opacity 120ms var(--sx-ease-out),
-    transform 120ms var(--sx-ease-out);
-}
-
-:global([data-deck] > li[data-open]) .figList > li:nth-child(n + 3) {
-  transition:
-    opacity 320ms var(--sx-ease-out) 260ms,
-    transform 420ms cubic-bezier(0.22, 1, 0.36, 1) 260ms;
-}
-
-:global([data-deck] > li[data-open]) .figList > li:nth-child(4) {
-  transition-delay: 340ms;
-}
-
-/* The bar grows again each time the line opens. */
-:global([data-deck] > li[data-open]) .figMeter .figSplit > span {
+/* The bar grows as the card comes to the front. */
+:global([data-deck] > li[data-on]) .figMeter .figSplit > span {
   animation: split-grow 700ms cubic-bezier(0.22, 1, 0.36, 1) 160ms both;
 }
 
-:global([data-deck] > li[data-open]) .figMeter .figSplit > span:last-child {
+:global([data-deck] > li[data-on]) .figMeter .figSplit > span:last-child {
   animation-delay: 280ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .figMeter,
-  :global([data-deck] > li) .figList > li {
-    transition: none;
+  :global([data-deck] > li[data-on]) .figMeter .figSplit > span {
+    animation: none;
   }
 }
 

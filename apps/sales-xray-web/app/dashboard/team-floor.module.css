@@ -3868,9 +3868,15 @@ button.chip {
   grid-template-columns: minmax(112px, 40%) minmax(0, 1fr);
 }
 
+/* Large text: the number drops under its name, never over it. */
 .hero[data-side][data-look="one"] .stats > .stat {
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 0 12px;
   padding-left: 10px;
+}
+
+.hero[data-side][data-look="one"] .stats > .stat strong {
+  margin-left: auto;
 }
 
 /* The ring's name sits under it, outside (owner, live bench, 11 Dec 2026),
@@ -4091,7 +4097,7 @@ button.chip {
 
 /* The team's numbers as a deck (owner, live bench, 11 Dec 2026). The panel in
    front is full size; its neighbours peek at both edges, a step smaller and
-   dimmer; the deck takes the front panel's height. */
+   dimmer. */
 .topDeck {
   position: relative;
   display: grid;
@@ -4113,7 +4119,6 @@ button.chip {
   scroll-snap-type: x mandatory;
   scroll-padding-inline: 16px;
   scrollbar-width: none;
-  transition: height 360ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .topTrack::-webkit-scrollbar {
@@ -4263,7 +4268,6 @@ button.chip {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .topTrack,
   .topTrack > li,
   .topDots > button > span {
     transition: none;
@@ -4943,19 +4947,16 @@ button.chip {
   display: none;
 }
 
-/* The deck (owner, live bench, 11 Dec 2026): every card the same height
-   while it moves, the one in front opening smoothly to its full height once
-   it lands; one light behind the whole deck, so the glass cards all sit in
-   the side's colour, not one card with its own glow. */
-.topTrack > li > :first-child {
-  box-sizing: border-box;
-  max-height: var(--deck-fold, none);
-  overflow: hidden;
-  transition: max-height 480ms cubic-bezier(0.22, 1, 0.36, 1);
+/* The deck: one height for every card, the tallest's, whichever is in front,
+   so nothing below it ever moves (owner, live bench, 18 Dec 2026); one light
+   behind the whole deck, so the glass cards all sit in the side's colour, not
+   one card with its own glow. */
+.topTrack[data-swipe] {
+  align-items: stretch;
 }
 
-.topTrack > li[data-open] > :first-child {
-  max-height: var(--deck-open, none);
+.topTrack[data-swipe] > li {
+  display: grid;
 }
 
 .topTrack {
@@ -5283,16 +5284,6 @@ button.chip {
   line-height: var(--sx-leading-16);
   overflow-wrap: anywhere;
   hyphens: manual;
-}
-
-/* The deck opens on one curve, the same as the Calls card inside it
-   (owner, 11 Dec 2026: "not smooth"); no motion while it is measured. */
-.topTrack > li > :first-child {
-  transition: max-height 460ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.topTrack > li[data-measure] > :first-child {
-  transition: none;
 }
 
 /* ---------- The New layout on a computer (owner, desktop bench, 12 Dec 2026) ----------

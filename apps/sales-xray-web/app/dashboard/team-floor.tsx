@@ -1094,8 +1094,9 @@ function useRingTurn(on: boolean): "a" | "b" {
 
 /**
  * The team's numbers as a deck of panels (owner, live bench, 11 Dec 2026):
- * swipe sideways, each settles with a tick; the deck takes the height of the
- * panel in front. It never turns by itself; left alone on its first panel for
+ * swipe sideways, each settles with a tick. Every panel has the one height, the
+ * tallest's, so nothing under the deck moves when it turns (owner, live bench,
+ * 18 Dec 2026: "the layout below gets pushed"). It never turns by itself; left alone on its first panel for
  * a while, it nudges, like a game asking for a swipe, now and then (at most six
  * times a visit), until someone swipes.
  */
@@ -1120,111 +1121,21 @@ function TopDeck({
     const list = track.current;
     const deck = shell.current;
     if (!list || !deck) return;
-    if (flat) {
-      // Side by side nothing folds, swipes or nudges: every card is open
-      // (all its rows shown) and nothing the deck measured is kept.
-      list.style.removeProperty("height");
-      list.style.removeProperty("--deck-fold");
-      for (const card of list.children) {
-        card.setAttribute("data-open", "");
-        (card.firstElementChild as HTMLElement | null)?.style.removeProperty(
-          "--deck-open",
-        );
-      }
-      return;
-    }
+    // Side by side nothing swipes or nudges.
+    if (flat) return;
     let frame = 0;
     let rest = 0;
     let idle = 0;
     let hintOff = 0;
     let current = -1;
+    let back = 0;
+    let snapOn = 0;
     let seen = false;
     let swiped = false;
     let nudges = 0;
     const still = window.matchMedia?.(
       "(prefers-reduced-motion: reduce)",
     ).matches;
-    // Every card the same height while the deck moves (the shortest one's);
-    // the card it lands on then opens to its full height (owner, live
-    // bench, 11 Dec 2026: "same length while scrolling, then extend").
-    let settleTimer = 0;
-    const faces = () =>
-      [...list.children]
-        .map((card) => card.firstElementChild)
-        .filter(Boolean) as HTMLElement[];
-    // A card's whole height, border included, however much is folded away.
-    // Its height once open: what a folded part ([data-fold-hide], the
-    // Calls card's pick-up line) hides is counted too.
-    const full = (face: HTMLElement) =>
-      face.scrollHeight +
-      face.offsetHeight -
-      face.clientHeight +
-      [...face.querySelectorAll<HTMLElement>("[data-fold-hide]")].reduce(
-        (sum, part) => sum + part.scrollHeight - part.clientHeight,
-        0,
-      );
-    const fold = () => {
-      const tallest = faces().map(full);
-      if (!tallest.length) return;
-      list.style.setProperty("--deck-fold", `${Math.min(...tallest)}px`);
-    };
-    const open = (index: number) => {
-      [...list.children].forEach((card, at) => {
-        const face = card.firstElementChild as HTMLElement | null;
-        const opening = at === index && !card.hasAttribute("data-open");
-        if (at === index && face) {
-          // Read its open height with no motion, put it back folded, then
-          // open it: one smooth move from folded to open (owner, 11 Dec 2026).
-          card.setAttribute("data-measure", "");
-          card.setAttribute("data-open", "");
-          face.style.setProperty("--deck-open", `${full(face)}px`);
-          if (opening) {
-            card.removeAttribute("data-open");
-            void face.offsetHeight;
-          }
-          card.removeAttribute("data-measure");
-          void face.offsetHeight;
-        }
-        card.toggleAttribute("data-open", at === index);
-      });
-    };
-    const fit = () => {
-      const card = list.children[Math.max(0, current)] as
-        | HTMLElement
-        | undefined;
-      if (!card) return;
-      // A content-box height: the track's padding, room for the cards'
-      // shadows, sits outside it.
-      list.style.height = `${card.offsetHeight}px`;
-    };
-    const landed = () => {
-      window.clearTimeout(settleTimer);
-      // Which card is in front now, even if no frame ran while it moved.
-      window.cancelAnimationFrame(frame);
-      pick();
-      fold();
-      open(Math.max(0, current));
-    };
-    const sizes = new ResizeObserver(fit);
-    [...list.children].forEach((card) => sizes.observe(card));
-    const content = new ResizeObserver(() => {
-      fold();
-      if (list.querySelector(":scope > [data-open]")) open(current);
-    });
-    const watchParts = () =>
-      faces().forEach((face) =>
-        [...face.children].forEach((part) => content.observe(part)),
-      );
-    watchParts();
-    // A part that arrives later (the Calls card's pick-up bar, once there are
-    // calls) is watched too, so an open card grows with it (bug review, 12
-    // Dec 2026: its bottom rows were cut).
-    const arrivals = new MutationObserver(() => {
-      watchParts();
-      fold();
-      if (list.querySelector(":scope > [data-open]")) open(current);
-    });
-    faces().forEach((face) => arrivals.observe(face, { childList: true }));
     const nearest = () => {
       const cards = [...list.children] as HTMLElement[];
       const middle = list.scrollLeft + list.clientWidth / 2;
@@ -1252,7 +1163,14 @@ function TopDeck({
       }
       current = best;
       setActive(best);
-      fit();
+    };
+    // The nudge only leans toward the next panel: with snapping on, the browser
+    // could finish the lean by landing on it (owner, 18 Dec 2026: "the nudge
+    // moves to the next screen").
+    const endLean = () => {
+      window.clearTimeout(back);
+      window.clearTimeout(snapOn);
+      list.style.removeProperty("scroll-snap-type");
     };
     // Left alone on the first panel while in view: a nudge, then rest.
     const wait = (after: number) => {
@@ -1262,12 +1180,15 @@ function TopDeck({
         if (!seen || current !== 0 || touched.current) return wait(8000);
         nudges += 1;
         deck.setAttribute("data-hint", "");
-        list.scrollBy({ left: 64, behavior: "smooth" });
-        window.setTimeout(
+        endLean();
+        list.style.setProperty("scroll-snap-type", "none");
+        list.scrollTo({ left: 64, behavior: "smooth" });
+        back = window.setTimeout(
           () => list.scrollTo({ left: 0, behavior: "smooth" }),
           520,
         );
         window.clearTimeout(hintOff);
+        snapOn = window.setTimeout(endLean, 1400);
         hintOff = window.setTimeout(
           () => deck.removeAttribute("data-hint"),
           2400,
@@ -1277,15 +1198,12 @@ function TopDeck({
     };
     const onScroll = () => {
       frame ||= window.requestAnimationFrame(pick);
-      // Moving: every card at the fold; landing opens the one in front.
-      if (touched.current) open(-1);
-      window.clearTimeout(settleTimer);
-      settleTimer = window.setTimeout(landed, 160);
     };
     const touch = () => {
       touched.current = true;
       window.clearTimeout(rest);
       deck.removeAttribute("data-hint");
+      endLean();
       wait(8000);
     };
     const settle = () => {
@@ -1294,7 +1212,9 @@ function TopDeck({
     };
     const onScrollEnd = () => {
       settle();
-      landed();
+      // Which panel is in front now, even if no frame ran while it moved.
+      window.cancelAnimationFrame(frame);
+      pick();
     };
     const view = new IntersectionObserver(
       ([entry]) => {
@@ -1304,10 +1224,11 @@ function TopDeck({
     );
     view.observe(list);
     pick();
-    landed();
     wait(6000);
     const stopSwipe = watchCarouselSwipe(list, "home_team_card_swipe", nearest);
     list.addEventListener("scroll", onScroll, { passive: true });
+    // A tap on a dot mid-nudge goes where it was sent.
+    deck.addEventListener("pointerdown", endLean, { passive: true });
     list.addEventListener("pointerdown", touch, { passive: true });
     list.addEventListener("touchstart", touch, { passive: true });
     list.addEventListener("scrollend", onScrollEnd);
@@ -1318,12 +1239,10 @@ function TopDeck({
       window.clearTimeout(rest);
       window.clearTimeout(idle);
       window.clearTimeout(hintOff);
-      window.clearTimeout(settleTimer);
-      sizes.disconnect();
-      arrivals.disconnect();
-      content.disconnect();
+      endLean();
       view.disconnect();
       list.removeEventListener("scroll", onScroll);
+      deck.removeEventListener("pointerdown", endLean);
       list.removeEventListener("pointerdown", touch);
       list.removeEventListener("touchstart", touch);
       list.removeEventListener("scrollend", onScrollEnd);
@@ -1349,11 +1268,17 @@ function TopDeck({
       aria-roledescription="carousel"
       aria-label={label}
     >
-      <ul ref={track} className={styles.topTrack} data-deck="">
+      <ul
+        ref={track}
+        className={styles.topTrack}
+        data-deck=""
+        data-swipe={flat ? undefined : ""}
+      >
         {panels.map((panel, index) => (
           <li
             key={panel.key}
             aria-label={`${panel.label}, ${index + 1} of ${panels.length}`}
+            data-open=""
             aria-roledescription="slide"
             inert={(!flat && index !== active) || undefined}
           >
