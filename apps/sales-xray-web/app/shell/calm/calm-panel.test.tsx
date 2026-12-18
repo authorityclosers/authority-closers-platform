@@ -81,6 +81,7 @@ describe("the calm side panel", () => {
       ["Lead stages", "/settings/stages", null],
       ["Keep lists fresh", "/settings/keep-lists-fresh", null],
       ["Messages & AI replies", "/settings/ai-replies", null],
+      ["Payments", "/settings/payments", null],
       ["Recordings & phones", "/settings/phones", null],
       ["AI on calls", "/settings/call-ai", null],
       ["Alert sounds", "/settings/team-sounds", null],
