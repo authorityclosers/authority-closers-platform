@@ -333,6 +333,35 @@ it("explains Meta's 24-hour window in plain words", () => {
   );
 });
 
+it("never speaks of a last message to a lead who hasn't written", () => {
+  const message = (direction: "in" | "out") => ({
+    id: direction,
+    direction,
+    kind: "text",
+    text: "Hello",
+    status: "sent",
+    at: NOW.toISOString(),
+  });
+  const line = (extra: Partial<ChatDetail>) =>
+    composerState(
+      detail({ windowOpen: false, channel: "whatsapp", ...extra }),
+      NOW,
+    ).line;
+  const ours = [message("out")];
+  expect(line({ optedIn: true })).toBe(
+    "They haven't written yet: send an approved template.",
+  );
+  expect(line({ optedIn: true, messages: ours })).toBe(
+    "They haven't written yet: send an approved template.",
+  );
+  expect(line({ optedIn: false, messages: ours })).toMatch(
+    /^They haven't written yet\. .*agreed to hear from you/,
+  );
+  expect(
+    line({ optedIn: true, messages: [message("in"), message("out")] }),
+  ).toMatch(/^Their last message is more than 24 hours old/);
+});
+
 it("opens the chat's own Page when a lead wrote to two", async () => {
   const OTHER = "44444444-4444-4444-8444-444444444444";
   routes[`/leads/${LEAD_A}/social`] = () =>

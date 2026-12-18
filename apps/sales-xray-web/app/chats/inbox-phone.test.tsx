@@ -1,0 +1,162 @@
+import { act, useEffect, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const router = { back: vi.fn(), push: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
+import type { ChatThread } from "./chats-client";
+import {
+  InboxBar,
+  inboxOf,
+  NO_INBOX_FILTER,
+  type InboxFilter,
+} from "./inbox-phone";
+
+const ASHA = "00000000-0000-4000-8000-000000000001";
+const RAVI = "00000000-0000-4000-8000-000000000002";
+const AT = "2026-12-18T05:00:00Z";
+
+// Fictional people and numbers only.
+const thread = (key: string, extra: Partial<ChatThread> = {}): ChatThread =>
+  ({
+    key,
+    channel: "whatsapp",
+    leadId: key,
+    leadName: `Lead ${key}`,
+    ownerId: ASHA,
+    ownerName: "Asha Fictional",
+    accountId: null,
+    lastAt: AT,
+    lastDirection: "out",
+    lastStatus: "read",
+    waiting: false,
+    unread: 0,
+    ...extra,
+  }) as ChatThread;
+
+const threads = [
+  thread("a", { waiting: true, lastDirection: "in", unread: 2 }),
+  thread("b", { lastStatus: "failed", channel: "instagram" }),
+  thread("c", { ownerId: null, ownerName: null, leadName: "+91 00000 12345" }),
+  thread("d", { ownerId: RAVI, ownerName: "Ravi Sample" }),
+  // The team's own chat: no lead, so it never needs a seller.
+  thread("e", {
+    leadId: null,
+    waId: "910000054321",
+    leadName: "Meera Partner",
+    ownerId: null,
+    ownerName: null,
+  }),
+];
+const keys = (list: ChatThread[]) => list.map((each) => each.key);
+
+let root: Root;
+let host: HTMLDivElement;
+let now: InboxFilter;
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.clearAllMocks();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+function Inbox({ manages }: { manages: boolean }) {
+  const [filter, setFilter] = useState(NO_INBOX_FILTER);
+  useEffect(() => {
+    now = filter;
+  });
+  return (
+    <InboxBar
+      filter={filter}
+      onChange={setFilter}
+      threads={threads}
+      views={inboxOf(threads, filter, {}).views}
+      manages={manages}
+    />
+  );
+}
+const show = (manages = true) =>
+  act(async () => root.render(<Inbox manages={manages} />));
+const button = (name: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (node) =>
+      (node.getAttribute("aria-label") ?? node.textContent ?? "") === name,
+  );
+const view = (key: string) =>
+  host.querySelector<HTMLButtonElement>(`[data-view="${key}"]`);
+
+it("sorts the chats into what a seller works from", () => {
+  const { views, shown } = inboxOf(threads, NO_INBOX_FILTER, {});
+  expect(keys(shown)).toEqual(["a", "b", "c", "d", "e"]);
+  expect(keys(views.reply)).toEqual(["a"]);
+  expect(keys(views.failed)).toEqual(["b"]);
+  expect(keys(views.no_seller)).toEqual(["c"]);
+});
+
+it("finds a chat by its name or its number, the team's number too", () => {
+  const find = (search: string) =>
+    keys(inboxOf(threads, { ...NO_INBOX_FILTER, search }, {}).shown);
+  expect(find("  PARTNER ")).toEqual(["e"]);
+  expect(find("123 45")).toEqual(["c"]);
+  expect(find("54321")).toEqual(["e"]);
+  // Two digits are too few to mean a number.
+  expect(find("54")).toEqual([]);
+});
+
+it("counts each view, and moves between them", async () => {
+  await show();
+  expect(view("all")!.textContent).toBe("5All");
+  expect(view("no_seller")!.textContent).toBe("1No seller");
+  await act(async () => view("reply")!.click());
+  expect(now.view).toBe("reply");
+  expect(view("reply")!.getAttribute("aria-pressed")).toBe("true");
+});
+
+it("shows a seller no No-seller view and no seller list", async () => {
+  await show(false);
+  expect(view("no_seller")).toBeNull();
+  await act(async () => button("Filters")!.click());
+  expect(document.querySelector('[aria-label="Seller"]')).toBeNull();
+  expect(document.querySelector('[aria-label="App"]')).not.toBeNull();
+});
+
+it("filters by app and by seller, and says how many are on", async () => {
+  await show();
+  await act(async () => button("Filters")!.click());
+  const seller = [
+    ...document.querySelectorAll<HTMLButtonElement>(
+      '[aria-label="Seller"] button',
+    ),
+  ].find((node) => node.textContent!.includes("Ravi"))!;
+  await act(async () => seller.click());
+  expect(now.seller).toBe(RAVI);
+  expect(keys(inboxOf(threads, now, {}).shown)).toEqual(["d"]);
+  expect(button("Filters, 1 on")).toBeDefined();
+});
+
+it("closes its search with nothing left filtered, and goes back", async () => {
+  await show();
+  await act(async () => button("Find a chat")!.click());
+  const field = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+  expect(document.activeElement).toBe(field);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(field, "partner");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(now.search).toBe("partner");
+  await act(async () => button("Close search")!.click());
+  expect(now.search).toBe("");
+  await act(async () => button("Back")!.click());
+  expect(router.back.mock.calls.length + router.push.mock.calls.length).toBe(1);
+});

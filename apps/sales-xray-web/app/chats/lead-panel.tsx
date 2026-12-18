@@ -24,6 +24,8 @@ import {
   type LeadDetail,
 } from "../leads/leads-client";
 import { notify } from "../notice-center";
+import { SlideText } from "../report-library/call-parts";
+import { useOnPhone } from "../ui/desk";
 import { Avatar, Badge, Skeleton } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
 import styles from "./chats.module.css";
@@ -72,6 +74,7 @@ function Owner({
 }) {
   const [open, setOpen] = useState(false);
   const [find, setFind] = useState("");
+  const phone = useOnPhone();
   const [busy, setBusy] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -114,7 +117,11 @@ function Owner({
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        <span>{lead.owner_name ?? "Not assigned yet"}</span>
+        {phone ? (
+          <SlideText>{lead.owner_name ?? "Not assigned yet"}</SlideText>
+        ) : (
+          <span>{lead.owner_name ?? "Not assigned yet"}</span>
+        )}
         <small>{open ? "Close" : "Change"}</small>
       </button>
       {open ? (

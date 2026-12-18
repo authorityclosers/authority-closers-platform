@@ -8,11 +8,22 @@
  * 2026: "hard to tell which chat is which").
  */
 
-import { Hourglass, Inbox, ListFilter, UserRound, X } from "lucide-react";
+import {
+  Hourglass,
+  Inbox,
+  ListFilter,
+  Trash2,
+  UserRound,
+  UserRoundX,
+  UsersRound,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { shortName } from "../display-name";
+import { useOnPhone } from "../ui/desk";
+import { Avatar } from "../ui/kit";
 import { Picker } from "../ui/picker";
 import { useRowKeys } from "../ui/row-keys";
 import { ChannelMark, ChatAvatar } from "./channel-mark";
@@ -191,6 +202,7 @@ export function ThreadFilters({
 }
 
 function ThreadRow({
+  phone,
   thread,
   active,
   unread,
@@ -199,6 +211,8 @@ function ThreadRow({
   now,
   onOpen,
 }: {
+  /** A phone's row: two lines, with marks for what the third one says. */
+  phone: boolean;
   thread: ChatThread;
   active: boolean;
   unread: boolean;
@@ -229,6 +243,22 @@ function ThreadRow({
         <span className={styles.rowMain}>
           <span className={styles.rowTop}>
             <strong>{thread.leadName}</strong>
+            {/* Phones: what the line under it said in words, as marks. */}
+            {!phone ? null : thread.waId ? (
+              <UsersRound
+                className={styles.phoneMark}
+                size={15}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+            ) : thread.binned ? (
+              <Trash2
+                className={styles.phoneMark}
+                size={15}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+            ) : null}
             <time dateTime={thread.lastAt}>{listTime(thread.lastAt, now)}</time>
           </span>
           <span className={styles.rowText}>
@@ -266,6 +296,19 @@ function ThreadRow({
                 data-none={!thread.ownerId || undefined}
                 title={thread.ownerName ?? undefined}
               >
+                {phone ? (
+                  <span className={styles.ownerFace} aria-hidden="true">
+                    {thread.ownerId ? (
+                      <Avatar
+                        name={thread.ownerName ?? "?"}
+                        photoUrl={`/v1/people/${thread.ownerId}/photo`}
+                        size={20}
+                      />
+                    ) : (
+                      <UserRoundX size={18} strokeWidth={2} />
+                    )}
+                  </span>
+                ) : null}
                 <UserRound size={11} aria-hidden="true" />
                 <span className={styles.ownerName}>
                   {thread.ownerName
@@ -281,7 +324,15 @@ function ThreadRow({
                 title="Waiting for a reply"
               >
                 <Hourglass size={11} aria-hidden="true" />
-                {waitedFor(since, now)}
+                <span className={styles.waitWhole}>
+                  {waitedFor(since, now)}
+                </span>
+                {/* A phone's row says the biggest part: "1 h", "2 d". */}
+                {phone ? (
+                  <span className={styles.waitShort} aria-hidden="true">
+                    {waitedFor(since, now).split(" ").slice(0, 2).join(" ")}
+                  </span>
+                ) : null}
               </span>
             ) : null}
           </span>
@@ -331,6 +382,7 @@ function useRowsShown(total: number) {
 
 export function ThreadList({
   threads,
+  only,
   filter,
   me,
   marks,
@@ -343,6 +395,8 @@ export function ThreadList({
   canConnect = false,
 }: {
   threads: ChatThread[];
+  /** The chats the phone's own views leave (inbox-phone.tsx). */
+  only?: ChatThread[];
   filter: ChatFilter;
   me: string | null;
   marks: SeenMarks;
@@ -355,7 +409,8 @@ export function ThreadList({
   /** Owners and admins connect WhatsApp, Messenger and Instagram. */
   canConnect?: boolean;
 }) {
-  const shown = filterThreads(threads, filter, me);
+  const phone = useOnPhone();
+  const shown = filterThreads(only ?? threads, filter, me);
   const { limit, more } = useRowsShown(shown.length);
   // Keys on a computer (J/K, Enter): the next chat without the mouse.
   const list = useRef<HTMLUListElement>(null);
@@ -414,6 +469,7 @@ export function ThreadList({
       {shown.slice(0, limit).map((thread) => (
         <ThreadRow
           key={thread.key}
+          phone={phone}
           thread={thread}
           active={thread.key === activeKey}
           unread={thread.key !== activeKey && isUnread(thread, marks)}

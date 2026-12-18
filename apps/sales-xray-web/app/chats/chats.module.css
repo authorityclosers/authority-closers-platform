@@ -823,6 +823,30 @@
   box-shadow: var(--sx-focus-ring);
 }
 
+.addButton {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-left: -6px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sx-ink);
+  cursor: pointer;
+}
+
+.addButton:active {
+  opacity: 0.6;
+}
+
+.addButton:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
 .sendButton {
   display: grid;
   flex: none;
@@ -1553,6 +1577,7 @@
 
 .ownerField {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 
@@ -1575,7 +1600,15 @@
   cursor: pointer;
 }
 
+.ownerButton > span {
+  min-width: 0;
+}
+
+/* The verb stays whole: a long name gives way ("Chan / ge" at 390 px, live
+   app, 18 Dec 2026). */
 .ownerButton small {
+  flex: none;
+  white-space: nowrap;
   color: var(--sx-accent);
   font-size: var(--sx-text-xs);
   font-weight: 650;
@@ -2229,4 +2262,450 @@
 .emptyMark {
   background: var(--sx-fill);
   color: var(--lx-ink);
+}
+
+/* ---------- Phones: full screen, rows edge to edge (owner, 18 Dec 2026) ----------
+   Two calm lines a chat, one height: the name and its time; the message, then
+   how long they have waited, what is unread and whose lead it is. */
+.ownerFace,
+.phoneMark,
+.waitShort,
+.headCall {
+  display: none;
+}
+
+@media (max-width: 899.98px) {
+  .listPane > .filters {
+    display: none;
+  }
+
+  .listBody {
+    flex: 1;
+    margin: 0;
+    padding: 0 0 calc(16px + env(safe-area-inset-bottom, 0px));
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .listBody > li + li::before {
+    right: 0;
+    left: 80px;
+  }
+
+  .listBody .row {
+    grid-template-columns: 52px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    min-height: 76px;
+    padding: 0 16px;
+  }
+
+  .row .chatAvatar {
+    margin: 0;
+  }
+
+  .row .chatAvatar > span:first-child {
+    --size: 50px !important;
+  }
+
+  .row .chatAvatar > .channelMark {
+    right: -2px;
+    bottom: -2px;
+  }
+
+  .row .rowMain {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 8px;
+  }
+
+  .row .rowTop {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .row .rowTop time {
+    margin-left: auto;
+    padding-left: 4px;
+  }
+
+  .row .phoneMark {
+    display: block;
+    flex: none;
+    align-self: center;
+    color: var(--sx-muted);
+  }
+
+  .row .rowMeta {
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-height: 24px;
+  }
+
+  .row .rowMeta > .channelTag,
+  .row .owner > svg,
+  .row .ownerName {
+    display: none;
+  }
+
+  .row .wait {
+    order: -1;
+    height: 22px;
+    margin: 0;
+    padding: 0 8px 0 6px;
+    font-weight: 750;
+  }
+
+  .row .waitWhole {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .row .waitShort {
+    display: inline;
+  }
+
+  .row .ownerFace {
+    display: grid;
+    width: 20px;
+    height: 20px;
+    place-items: center;
+  }
+
+  .row .owner[data-none] {
+    background: transparent;
+    color: var(--lx-home-violet);
+  }
+
+  .listPane > .listEmpty {
+    margin: auto 24px;
+    background: transparent;
+    box-shadow: none;
+  }
+}
+
+/* An open chat on a phone: a plain page, Call and the lead as two marks, one
+   calm reply box (owner, 18 Dec 2026). */
+@media (max-width: 899.98px) {
+  .root[data-open="thread"],
+  .threadPane {
+    background: transparent;
+  }
+
+  .threadHead {
+    gap: 8px;
+    height: 60px;
+    min-height: 60px;
+    padding: 0 8px;
+    border-bottom-color: var(--sx-hairline);
+    background: transparent;
+  }
+
+  .threadHead .backButton {
+    width: 44px;
+    height: 44px;
+    margin: 0 -4px 0 0;
+  }
+
+  .threadHead .backButton svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .threadHead .chatAvatar {
+    margin: 0;
+  }
+
+  .threadHead .chatAvatar > .channelMark {
+    right: -3px;
+    bottom: -3px;
+  }
+
+  .threadTitle {
+    margin-left: 4px;
+  }
+
+  .threadTitle strong {
+    font-weight: 750;
+  }
+
+  .headCall,
+  .threadHead .headAction {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    min-height: 0;
+    flex: none;
+    padding: 0;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--sx-ink);
+  }
+
+  .headCall {
+    color: var(--lx-home-emerald);
+  }
+
+  .headCall:focus-visible {
+    outline: none;
+    box-shadow: var(--sx-focus-ring);
+  }
+
+  .threadHead .headAction svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .threadHead .headAction > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .composer {
+    padding-bottom: calc(10px + var(--chat-keyboard, 0px));
+    border-top-color: var(--sx-hairline);
+    background: transparent;
+  }
+
+  /* One quiet pill: + and the words; no ring when it is tapped, the cursor
+     says it (owner, 18 Dec 2026: "WhatsApp has no highlight"). Long words
+     scroll inside it and never take the chat's room. */
+  .composeBox textarea,
+  .composeBox textarea:focus,
+  .composeBox textarea:focus-visible {
+    max-height: min(132px, 30dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-color: transparent;
+    outline: none;
+    background: var(--sx-fill);
+    box-shadow: none;
+    caret-color: var(--lx-home-emerald);
+    scrollbar-width: none;
+  }
+
+  .composeBox {
+    gap: 6px;
+  }
+
+  .composeBox .sendButton:not(:disabled) {
+    background: var(--sx-gloss);
+    color: var(--sx-gloss-ink);
+    box-shadow: var(--sx-gloss-depth);
+  }
+}
+
+/* ---------- Replies, reactions, files and voice notes (18 Dec 2026) ---------- */
+.quote {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.quote > strong {
+  color: var(--lx-home-emerald);
+  font-weight: 700;
+}
+
+.quote > span {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--sx-ink-2);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.bubble {
+  position: relative;
+}
+
+.bubble[data-reacted] {
+  margin-bottom: 14px;
+}
+
+.reactions {
+  position: absolute;
+  bottom: -14px;
+  left: 10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--sx-elevated);
+  box-shadow: var(--sx-shadow-1);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-16);
+}
+
+.bubbleMore {
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sx-elevated);
+  color: var(--sx-ink);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.bubble:hover > .bubbleMore,
+.bubbleMore:focus-visible {
+  opacity: 1;
+}
+
+.localPhoto {
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  max-height: 260px;
+  border-radius: 12px;
+  object-fit: cover;
+  opacity: 0.7;
+}
+
+.answering,
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.answering > .quote {
+  flex: 1;
+}
+
+.waiting > svg {
+  flex: none;
+  margin: 10px;
+  color: var(--lx-home-sky);
+}
+
+.waiting > img {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+
+.waiting > span {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.waiting strong {
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.waiting small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+.answering > button,
+.waiting > button,
+.micButton {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sx-ink-2);
+  cursor: pointer;
+}
+
+.micButton {
+  color: var(--sx-ink);
+}
+
+.answering > button:focus-visible,
+.waiting > button:focus-visible,
+.bubbleMore:focus-visible,
+.micButton:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.recording {
+  display: flex;
+  min-width: 0;
+  height: 44px;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  border-radius: 22px;
+  background: var(--sx-fill);
+}
+
+.recording > time {
+  flex: none;
+  color: var(--lx-home-rose);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.recording > span[aria-hidden] {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.recording i {
+  width: 2.5px;
+  flex: none;
+  border-radius: 2px;
+  background: var(--lx-home-rose);
+  transition: height 90ms linear;
+}
+
+@media (max-width: 899.98px) {
+  /* Only where holding does something: elsewhere the words stay selectable. */
+  .bubble[data-holds] {
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+  }
+
+  /* Hold or swipe the bubble instead; the button stays for a screen reader. */
+  .bubbleMore {
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
