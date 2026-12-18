@@ -23,6 +23,7 @@ import { useDesk } from "../ui/desk";
 import { useHomeRead } from "./home-load";
 import { inr, readRevenueTargets } from "./revenue-client";
 import { LeakageDesk } from "./leakage-desk";
+import { RiskFire } from "./risk-fire";
 import { leadsHref } from "./seller-home";
 import styles from "./leakage-card.module.css";
 
@@ -242,12 +243,13 @@ function LeakagePhone({ shown }: { shown: Leakage }) {
       data-leakage=""
       data-open={open ? "" : undefined}
     >
+      {open ? <RiskFire /> : null}
       <div className={styles.head}>
         <h2 id="leakage-title">Revenue at risk</h2>
         <p>Estimate · 5 wins in 100, {inr(shown.deal)} a win</p>
       </div>
       <div className={styles.halves}>
-        <div className={styles.money}>
+        <div className={styles.money} data-ignite="">
           <RiskRing amount={inr(shown.atRisk)} split={sides.value} />
           <p data-leak="not_connected">
             <strong>{many(shown.notConnected)}</strong> not connected
