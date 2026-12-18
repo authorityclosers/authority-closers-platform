@@ -12,10 +12,12 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, func, select, update
 
+from ac_platform.http.routes import RouteContext
 from ac_platform.lead_desk import push, task_push
 from ac_platform.lead_desk.models import LeadTaskReminder
+from ac_platform.lead_desk.owner_alerts_http import install_owner_alerts_http
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_lead_desk_tasks_postgresql import act, task
@@ -128,6 +130,13 @@ def test_a_task_of_your_own_reminds_once_with_no_lead_and_its_words_name_it(
 
     async def exercise() -> None:
         async with world(postgres_harness, tmp_path) as here:
+            # An owner (the test route is theirs, owner alerts) with a task of their own.
+            settings = here.setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()})
+            install_owner_alerts_http(
+                here.setup.app,
+                RouteContext(settings, here.setup.require_actor, here.setup.sessions),
+            )
+            here.as_admin()
             device = {"token": "fcm-token-" + "e" * 40, "app_version": "1.0.24"}
             saved = await here.client.post(f"{BASE}/devices", json=device, headers=WRITE)
             assert saved.status_code == 200, saved.text
@@ -159,5 +168,58 @@ def test_a_task_of_your_own_reminds_once_with_no_lead_and_its_words_name_it(
             words = (await here.client.get(f"{BASE}/alert")).json()
             assert words["title"].startswith("Pay the office rent at "), words
             assert words["url"] == "/leads?tab=tasks" and words["lead_id"] is None
+            # A test sent after the reminder is the newer push: its words win. (The pass
+            # above ran on a clock two hours ahead; the reminder went a minute ago here.)
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(LeadTaskReminder)
+                    .where(LeadTaskReminder.tenant_id == here.tenant_id)
+                    .values(sent_at=datetime.now(UTC) - timedelta(minutes=1))
+                )
+            words = (await here.client.get(f"{BASE}/alert")).json()
+            assert words["title"].startswith("Pay the office rent at "), words
+            tested = await here.client.post(f"{BASE}/notifications/test", headers=WRITE)
+            assert tested.status_code == 200, tested.text
+            words = (await here.client.get(f"{BASE}/alert")).json()
+            assert words["title"] == "Test notification", words
+
+    run(exercise())
+
+
+async def own_task(here: World, title: str, due: datetime) -> None:
+    made = await here.client.post(
+        f"{BASE}/tasks",
+        json={
+            "command_id": str(uuid4()),
+            "kind": "other",
+            "title": title,
+            "starts_at": due.isoformat(),
+        },
+        headers=WRITE,
+    )
+    assert made.status_code == 200, made.text
+
+
+def test_a_full_batch_of_reminded_tasks_never_holds_back_the_next_one(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Codex's review on release PR 848: the batch took the earliest tasks before skipping
+    the ones already reminded, so a task past the batch could age out unreminded."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            device = {"token": "fcm-token-" + "f" * 40, "app_version": "1.0.24"}
+            saved = await here.client.post(f"{BASE}/devices", json=device, headers=WRITE)
+            assert saved.status_code == 200, saved.text
+            due = datetime.now(UTC) + timedelta(hours=2)
+            await own_task(here, "Renew the shop licence", due)
+            await own_task(here, "Pay the electricity bill", due)
+            monkeypatch.setattr(task_push, "BATCH", 1)
+            first = await collect_personal(here, due)
+            second = await collect_personal(here, due + timedelta(seconds=30))
+            assert [len(alert.task_ids) for alert in first + second] == [1, 1]
+            assert first[0].task_ids != second[0].task_ids
+            assert await ledger(here) == 2
+            assert await collect_personal(here, due + timedelta(minutes=1)) == []
 
     run(exercise())

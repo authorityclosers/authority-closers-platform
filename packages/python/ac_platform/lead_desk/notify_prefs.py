@@ -242,11 +242,12 @@ async def test(desk: LeadDesk) -> TestPush:
     return TestPush(desk.tenant_id, desk.viewer.person_id, tokens)
 
 
-async def test_words(desk: LeadDesk) -> AlertText | None:
+async def test_words(desk: LeadDesk, *, now: datetime | None = None) -> AlertText | None:
     """The words of a test this person just sent, for the app's plain alert read."""
+    now = now or desk.now
     _, config = await desk.settings()
     at = read(config, desk.viewer.person_id).test_at
-    if at is None or not timedelta(0) <= desk.now - at <= TEST_WORDS_FOR:
+    if at is None or not timedelta(0) <= now - at <= TEST_WORDS_FOR:
         return None
     return AlertText(
         title="Test notification",

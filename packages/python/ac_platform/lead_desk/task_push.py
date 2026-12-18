@@ -34,8 +34,11 @@ if TYPE_CHECKING:
 BATCH: Final = 200
 # The longest a reminder goes before its due: a task's own lead time is at most a day.
 LOOK_AHEAD: Final = timedelta(days=1)
-# The phone reads a personal task's words this soon after its push (one push a pass).
-WORDS_NOW: Final = timedelta(minutes=10)
+# The phone reads a personal task's words this soon after its push (one push a pass),
+# like the other alerts with no lead; a test, milestone or owner alert that went after it
+# within this long wins (http.alert_summary).
+WORDS_NOW: Final = timedelta(minutes=3)
+NEWER_WITHIN: Final = WORDS_NOW
 # Where a personal task opens: the Tasks tab (the app opens only /leads paths).
 TASKS_URL: Final = "/leads?tab=tasks"
 
@@ -155,6 +158,10 @@ class PersonalTaskAlert:
 async def collect_personal(database: AsyncSession, now: datetime) -> list[PersonalTaskAlert]:
     """Personal tasks (no lead) whose reminder is due now, each recorded in the ledger,
     grouped one alert per person (the caller commits, then sends)."""
+    reminded_for_due = exists().where(
+        LeadTaskReminder.task_id == LeadTask.id,
+        LeadTaskReminder.for_due_at == LeadTask.starts_at,
+    )
     has_device = exists().where(
         LeadDevice.tenant_id == LeadTask.tenant_id,
         LeadDevice.person_id == LeadTask.owner_person_id,
@@ -170,7 +177,9 @@ async def collect_personal(database: AsyncSession, now: datetime) -> list[Person
                 LeadTask.starts_at <= now + LOOK_AHEAD,
                 has_device,
             )
-            .order_by(LeadTask.starts_at, LeadTask.id)
+            # Not yet reminded for this due first: a batch full of tasks already reminded
+            # never holds back a later one (Codex's review on release PR 848).
+            .order_by(reminded_for_due, LeadTask.starts_at, LeadTask.id)
             .limit(BATCH)
             .with_for_update(skip_locked=True)
         )
@@ -231,30 +240,39 @@ async def collect_personal(database: AsyncSession, now: datetime) -> list[Person
     return [alert for alert in alerts.values() if alert.tokens]
 
 
-async def words(desk: LeadDesk) -> AlertText | None:
-    """The words of the personal task just reminded to this person: "Pay the office rent
-    at 5:30 PM", its note and place. None when none is that fresh, so the usual words answer."""
+async def words(desk: LeadDesk) -> tuple[AlertText, datetime] | None:
+    """The words of the personal task just reminded to this person ("Pay the office rent
+    at 5:30 PM", its note and place) and when that reminder went. None when none is that
+    fresh, so the usual words answer."""
     from ac_platform.lead_desk.store import clock_text
 
-    task = await desk.db.scalar(
-        select(LeadTask)
-        .join(LeadTaskReminder, LeadTaskReminder.task_id == LeadTask.id)
-        .where(
-            LeadTask.tenant_id == desk.tenant_id,
-            LeadTask.lead_id.is_(None),
-            LeadTask.owner_person_id == desk.viewer.person_id,
-            LeadTask.status == "open",
-            LeadTaskReminder.tenant_id == desk.tenant_id,
-            LeadTaskReminder.sent_at > desk.now - WORDS_NOW,
+    found = (
+        await desk.db.execute(
+            select(LeadTask, LeadTaskReminder.sent_at)
+            .join(LeadTaskReminder, LeadTaskReminder.task_id == LeadTask.id)
+            .where(
+                LeadTask.tenant_id == desk.tenant_id,
+                LeadTask.lead_id.is_(None),
+                LeadTask.owner_person_id == desk.viewer.person_id,
+                LeadTask.status == "open",
+                LeadTaskReminder.tenant_id == desk.tenant_id,
+                LeadTaskReminder.sent_at > desk.now - WORDS_NOW,
+            )
+            .order_by(LeadTaskReminder.sent_at.desc(), LeadTask.starts_at)
+            .limit(1)
         )
-        .order_by(LeadTaskReminder.sent_at.desc(), LeadTask.starts_at)
-        .limit(1)
-    )
-    if task is None:
+    ).first()
+    if found is None or found[1] is None:
         return None
-    return AlertText(
-        title=f"{task.title} at {clock_text(task.starts_at)}"[:120],
-        body=" · ".join(part for part in (task.note, task.location, "Your own task") if part)[:240],
-        lead_id=None,
-        url=TASKS_URL,
+    task, sent_at = found
+    return (
+        AlertText(
+            title=f"{task.title} at {clock_text(task.starts_at)}"[:120],
+            body=" · ".join(part for part in (task.note, task.location, "Your own task") if part)[
+                :240
+            ],
+            lead_id=None,
+            url=TASKS_URL,
+        ),
+        sent_at,
     )
