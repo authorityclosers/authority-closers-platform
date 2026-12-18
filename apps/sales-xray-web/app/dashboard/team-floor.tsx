@@ -25,6 +25,7 @@ import {
   AlarmClock,
   ArrowRight,
   BellRing,
+  CalendarCheck,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -36,6 +37,7 @@ import {
   PhoneMissed,
   RefreshCw,
   Rocket,
+  ThumbsUp,
   UserPlus,
   UserX,
   Users,
@@ -62,8 +64,10 @@ import {
   type SellerEffort,
   type SideEffort,
 } from "../performance/performance-client";
+import { useDesk } from "../ui/desk";
 import { haptic } from "../ui/haptics";
 import { Sheet } from "../ui/sheet";
+import { SlideText } from "../report-library/call-parts";
 import { SideSelector, type Side } from "../ui/side-selector";
 import { breakLength } from "./home-today";
 import { Count, FigureCard, minutes, share, type More } from "./metric-pager";
@@ -449,6 +453,7 @@ function SellerRow({
   me,
   tone,
   deck = false,
+  onOpen,
 }: {
   seller: SellerEffort;
   side: Side;
@@ -456,7 +461,12 @@ function SellerRow({
   tone: number | undefined;
   /** In the swipe deck: one big card with the seller's connect ring. */
   deck?: boolean;
+  /** On Growth: opens this seller's day here instead of going there. */
+  onOpen?: () => void;
 }) {
+  // The deck's card in one row on top is a phone's (owner, 18 Dec 2026); a
+  // computer keeps the card it has.
+  const phoneCard = !useDesk() && deck;
   const day = seller[side];
   const other: Side = side === "cold" ? "inbound" : "cold";
   const lastAt =
@@ -476,12 +486,45 @@ function SellerRow({
       ? `Longest gap ${breakLength(unplanned.minutes)}`
       : null;
   const name = seller.person_id === me ? "You" : seller.name;
+  const meta = (
+    <span className={styles.sellerMeta}>
+      {lastAt ? (
+        <small aria-label={recent} title={recent}>
+          <Phone size={12} strokeWidth={2.4} aria-hidden="true" />
+          {lastAt}
+        </small>
+      ) : (
+        <small>{recent}</small>
+      )}
+      {gap ? (
+        <span className={styles.sellerStatus} data-gap="">
+          {phoneCard ? (
+            <>
+              <span className={styles.quietTitle}>Longest </span>
+              {gap.replace("Longest gap", "gap")}
+            </>
+          ) : (
+            gap
+          )}
+        </span>
+      ) : null}
+    </span>
+  );
   return (
     <li>
       <Link
         data-sx-feature="home_team_floor_growth_open"
         className={`${styles.sellerRow} ${styles.previewSeller}`}
         href="/growth"
+        aria-haspopup={onOpen ? "dialog" : undefined}
+        onClick={
+          onOpen
+            ? (event) => {
+                event.preventDefault();
+                onOpen();
+              }
+            : undefined
+        }
       >
         <span className={styles.sellerPreviewTop}>
           <span className={styles.rowWho}>
@@ -495,27 +538,36 @@ function SellerRow({
               </span>
             )}
             <span className={styles.previewName}>
-              <strong>{displayName(name)}</strong>
+              <strong>
+                {phoneCard ? (
+                  <SlideText>{displayName(name)}</SlideText>
+                ) : (
+                  displayName(name)
+                )}
+              </strong>
+              {phoneCard ? meta : null}
             </span>
           </span>
-        </span>
-        {/* Last call and the long gap share one line above the counts, so the
-            face and name keep their room (owner, live bench, 11 Dec 2026). */}
-        <span className={styles.sellerMeta}>
-          {lastAt ? (
-            <small aria-label={recent} title={recent}>
-              <Phone size={12} strokeWidth={2.4} aria-hidden="true" />
-              {lastAt}
-            </small>
-          ) : (
-            <small>{recent}</small>
-          )}
-          {gap ? (
-            <span className={styles.sellerStatus} data-gap="">
-              {gap}
+          {/* What the calls led to, at the card's right end (owner, 18 Dec
+              2026: "so much space on the right is empty"). */}
+          {phoneCard ? (
+            <span className={styles.sellerWins}>
+              <span data-zero={!day.interested || undefined}>
+                <ThumbsUp size={17} strokeWidth={2} aria-hidden="true" />
+                <b>{day.interested}</b>
+                <small className={styles.quietTitle}>Interested</small>
+              </span>
+              <span data-zero={!day.meetings || undefined}>
+                <CalendarCheck size={17} strokeWidth={2} aria-hidden="true" />
+                <b>{day.meetings}</b>
+                <small className={styles.quietTitle}>Meetings</small>
+              </span>
             </span>
           ) : null}
         </span>
+        {/* Last call and the long gap share one line above the counts, so the
+            face and name keep their room (owner, live bench, 11 Dec 2026). */}
+        {phoneCard ? null : meta}
         <span className={styles.sellerCardStats}>
           <span data-zero={!day.attempted || undefined}>
             <b>{day.attempted}</b>
@@ -737,6 +789,54 @@ function Sellers({
         ) : null}
       </div>
     </>
+  );
+}
+
+/** Home's seller cards for Growth's period, both lead types together (owner,
+ *  18 Dec 2026: "why not keep each seller's card as it is on Home?"). */
+export function SellerCards({
+  sellers,
+  label,
+  onOpen,
+}: {
+  /** Sellers with calls, most first, their calls summed under `inbound`. */
+  sellers: readonly SellerEffort[];
+  label: string;
+  onOpen: (personId: string) => void;
+}) {
+  const tones = faceTones([...sellers]);
+  return (
+    <div className={styles.sellers} data-look="b" data-side="inbound">
+      <SellerDeck
+        label={label}
+        people={sellers.map((seller) => ({
+          key: seller.person_id,
+          name: displayName(seller.name),
+          calls: seller.inbound.attempted,
+          connected: seller.inbound.connected,
+        }))}
+        team={sellers.reduce(
+          (sum, seller) => ({
+            calls: sum.calls + seller.inbound.attempted,
+            connected: sum.connected + seller.inbound.connected,
+          }),
+          { calls: 0, connected: 0 },
+        )}
+        ranks={sellers.map((seller) => seller.person_id)}
+      >
+        {sellers.map((seller) => (
+          <SellerRow
+            key={seller.person_id}
+            seller={seller}
+            side="inbound"
+            me={null}
+            tone={tones.get(seller.person_id)}
+            deck
+            onOpen={() => onOpen(seller.person_id)}
+          />
+        ))}
+      </SellerDeck>
+    </div>
   );
 }
 
@@ -1482,7 +1582,12 @@ const worked = (seller: SellerEffort) =>
 
 /** A seller's face: their own photo (owner, 15 Nov 2026: so he can see who has
  *  worked), else their initials in their colour; a photo that fails falls back. */
-function Face({ seller }: { seller: SellerEffort; tone: number | undefined }) {
+export function Face({
+  seller,
+}: {
+  seller: SellerEffort;
+  tone?: number | undefined;
+}) {
   const [broken, setBroken] = useState<string | null>(null);
   const photo = seller.photo_url ?? null;
   return photo && broken !== photo ? (
