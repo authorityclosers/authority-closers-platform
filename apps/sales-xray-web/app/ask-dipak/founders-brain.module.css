@@ -439,3 +439,49 @@
   outline: 2px solid transparent;
   box-shadow: var(--sx-focus-ring);
 }
+
+/* A seller's view: the founder's answers, each folded under its question. */
+.read {
+  display: grid;
+  margin-bottom: 20px;
+}
+
+.read h2 {
+  margin: 0 0 4px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.day .readQuestion {
+  grid-template-columns: minmax(0, 1fr) auto;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  line-height: var(--sx-leading-24);
+}
+
+.readQuestion::after {
+  width: 8px;
+  height: 8px;
+  margin-inline: 8px 4px;
+  border: solid var(--sx-muted);
+  border-width: 0 2px 2px 0;
+  content: "";
+  rotate: 45deg;
+}
+
+.day[open] .readQuestion::after {
+  rotate: 225deg;
+}
+
+.readAnswer {
+  margin: 0;
+  padding: 0 4px 14px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

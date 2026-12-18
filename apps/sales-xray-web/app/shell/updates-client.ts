@@ -21,7 +21,9 @@ export type UpdateNotification = Readonly<{
     // A lead given to you, by the lead rules or a manager (27 Oct 2026).
     | "lead_assigned"
     // A lead that came in by itself, for owners, admins and managers (17 Nov 2026).
-    | "lead_new";
+    | "lead_new"
+    // The founder answered Founders Brain questions (18 Dec 2026); two lines.
+    | "founders_brain";
   title: string;
   href: string | null;
   urgent: boolean;
@@ -88,6 +90,7 @@ const KINDS = [
   "bug_solved",
   "lead_assigned",
   "lead_new",
+  "founders_brain",
 ];
 function notification(value: unknown): UpdateNotification | null {
   const v = record(value);

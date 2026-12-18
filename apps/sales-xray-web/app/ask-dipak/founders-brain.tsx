@@ -86,10 +86,12 @@ export function FoundersBrainScreen({ back }: { back: () => void }) {
         <p className={styles.note} aria-busy="true">
           Opening…
         </p>
-      ) : !brain.enabled || !brain.can_edit ? (
+      ) : !brain.enabled ? (
         <p className={styles.note}>
           Founders Brain isn’t on for your company yet.
         </p>
+      ) : !brain.can_edit ? (
+        <Answers brain={brain} />
       ) : (
         <Interview brain={brain} onChange={setBrain} />
       )}
@@ -112,6 +114,45 @@ function keptVoice(): Voice {
   } catch {
     return "hi-IN";
   }
+}
+
+/**
+ * What a seller reads, from the bell's "Founders Brain updated" (18 Dec 2026):
+ * the answers given so far, day by day, each opened with a tap. Reading only.
+ */
+function Answers({ brain }: { brain: Editable }) {
+  const titleId = useId();
+  const days = brain.days
+    .map(({ day, theme }) => ({
+      day,
+      theme,
+      items: brain.questions.filter((item) => item.day === day && item.answer),
+    }))
+    .filter(({ items }) => items.length);
+  return (
+    <section className={styles.body} aria-labelledby={titleId}>
+      <p className={styles.eyebrow}>Founders Brain</p>
+      <h1 id={titleId}>Your founder’s answers</h1>
+      <p className={styles.lead}>
+        {days.length
+          ? "Ask Dipak a question and your founder’s answer comes first."
+          : "No answers yet. They show here once your founder adds them."}
+      </p>
+      {days.map(({ day, theme, items }) => (
+        <section key={day} className={styles.read}>
+          <h2>
+            Day {day} · {theme}
+          </h2>
+          {items.map((item) => (
+            <details key={item.id} className={styles.day}>
+              <summary className={styles.readQuestion}>{item.text}</summary>
+              <p className={styles.readAnswer}>{item.answer}</p>
+            </details>
+          ))}
+        </section>
+      ))}
+    </section>
+  );
 }
 
 type At = { kind: "home" } | { kind: "ask"; id: string } | { kind: "rest" };

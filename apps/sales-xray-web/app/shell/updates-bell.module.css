@@ -153,6 +153,7 @@
 }
 
 .row[data-tone="solved"],
+.row[data-tone="brain"],
 .row[data-tone="lead"] {
   --kind-soft: var(--lx-home-emerald-soft);
 }
@@ -230,6 +231,13 @@ li[data-unread="true"] .words strong {
   opacity: 0.85;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+/* Founders Brain says two things, who answered how many and which parts, each
+   on its own line; room for both when the first one wraps. */
+.row[data-tone="brain"] .words small {
+  white-space: pre-line;
+  -webkit-line-clamp: 5;
 }
 
 .side {

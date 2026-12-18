@@ -276,6 +276,23 @@ it("keeps typing only where speech isn't supported", async () => {
   expect(host.querySelector("select")).toBeNull();
 });
 
+it("lets a seller read the founder's answers, and change nothing", async () => {
+  // The bell's "Founders Brain updated" brings the whole team here.
+  state.can_edit = false;
+  await act(async () => root.render(<FoundersBrainScreen back={() => {}} />));
+  expect(host.querySelector("h1")?.textContent).toBe("Your founder’s answers");
+  expect(host.textContent).toContain("When did you start the company?");
+  expect(host.textContent).toContain("In 2019.");
+  expect(host.textContent).not.toContain("What gave you the idea?");
+  expect(host.textContent).not.toContain("isn’t on");
+  expect(host.querySelector("textarea")).toBeNull();
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  state.answers = {};
+  await act(async () => root.render(<FoundersBrainScreen back={() => {}} />));
+  expect(host.textContent).toContain("No answers yet.");
+});
+
 it("says so, and offers nothing, where the brain is off", async () => {
   state.enabled = false;
   await act(async () => root.render(<FoundersBrainScreen back={() => {}} />));

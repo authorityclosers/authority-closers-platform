@@ -40,12 +40,14 @@ const VERB: Record<UpdateNotification["kind"], string> = {
   analysis_paused: "See why",
   invite_received: "Open invite",
   bug_solved: "Open",
+  founders_brain: "Read",
   updates: "What's new",
 };
 
 /**
  * The library moment each bell line sounds as (round-2 board 4, 20 Nov 2026);
- * a new lead rings through ringNewLead, What's new stays quiet.
+ * a new lead rings through ringNewLead; What's new and Founders Brain stay
+ * quiet (news to read, not work that waits).
  */
 export const LINE_SOUND: Partial<
   Record<UpdateNotification["kind"], SxEventId>
