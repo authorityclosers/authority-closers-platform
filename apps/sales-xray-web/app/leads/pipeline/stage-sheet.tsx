@@ -28,6 +28,7 @@ import {
   type LeadDetail,
   type LeadRow,
 } from "../leads-client";
+import { usePaymentsHere } from "../payments-here";
 import {
   AmountBlock,
   amountOf,
@@ -287,6 +288,7 @@ export function StageSheet({
         .filter((part) => part.moves.length),
     [moves],
   );
+  const paymentsHere = usePaymentsHere();
   // The workspace's rule (Settings › Payments): no Won before the money.
   const unpaid = (item: MoveOption) =>
     item.group === "won" && payments?.won_locked === true;
@@ -378,7 +380,9 @@ export function StageSheet({
       </p>
       {unpaid(move) ? (
         <p className={styles.finalLine}>
-          Record the payment first, under More. Won opens once it is confirmed.
+          {paymentsHere
+            ? "Record the payment first, under More. Won opens once it is confirmed."
+            : "Won opens once an owner, admin or manager confirms the payment."}
         </p>
       ) : asks.has("amount") ? (
         <AmountBlock

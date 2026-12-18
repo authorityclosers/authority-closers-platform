@@ -10,6 +10,7 @@ import { withDisplayNames } from "../display-name";
 import { sendWrite } from "../sync/write-queue";
 import { earlyFetch, forgetSharedReads } from "../early-reads";
 import { noteLeadMoved } from "./lead-moves";
+import { withoutPaymentWords } from "./payments-here";
 import type { Badge } from "./badge-client";
 import type { MeetingView, MoveOption } from "./pipeline/pipeline-client";
 
@@ -207,6 +208,8 @@ export type LeadEvent = {
     | "suggestion";
   /** An after-call answer its seller undid: it counts nowhere (ph2-37). */
   answer_undone?: boolean;
+  /** A payment wrote this line; the iPhone app leaves it out (payments-here.ts). */
+  payment?: boolean;
   /** A repeat enquiry that brought a Cold lead back to Inbound (teardown 23). */
   to_inbound?: boolean;
   at: string;
@@ -821,7 +824,9 @@ async function request<T>(
     );
   }
   // Names with capitals on every screen (owner, 22 Oct); stored as typed.
-  return withDisplayNames((await response.json()) as T, PEOPLE);
+  return withoutPaymentWords(
+    withDisplayNames((await response.json()) as T, PEOPLE),
+  );
 }
 
 /** Lead and person names in Lead Desk answers (not stages, sources or files). */

@@ -29,8 +29,8 @@ const TITLES: Record<PolicySlug, string> = {
 const UPDATED: Record<PolicySlug, [string, string]> = {
   pricing: ["2026-10-03", "3 October 2026"],
   terms: ["2026-10-03", "3 October 2026"],
-  // The iPhone app, and Google Gemini in Ask Dipak.
-  privacy: ["2026-12-18", "18 December 2026"],
+  // Payments a business records on its own leads.
+  privacy: ["2026-12-19", "19 December 2026"],
   refunds: ["2026-10-16", "16 October 2026"],
   delivery: ["2026-10-03", "3 October 2026"],
   contact: ["2026-10-16", "16 October 2026"],
@@ -262,6 +262,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
         "Usage and billing records, including plan, minutes, and orders.",
         "If you use Google sign-in, the Google account identifier and basic profile information needed to authenticate or link your identity. We do not receive your Google password. We keep your first and last name, language setting, Google Workspace email domain when supplied, and a small copy of your Google profile photo.",
         "Razorpay processes payment credentials entered in its hosted checkout. Sales XRay receives payment status and transaction references, not complete card credentials.",
+        "If a business records payments on its own leads, or connects its own Razorpay account to Sales XRay: the amount, date and method of each payment, the bank or Razorpay reference, any refund, and the payer's phone number and email address when Razorpay gives them. The business uses this to see which leads have paid. Sales XRay does not receive card or bank account details, and cannot take or move money through that connection.",
         "If a business connects its WhatsApp number, Facebook Page or Instagram account to Sales XRay: the messages people send that business there, and the business's replies.",
         "How you use the app and how fast it responds: screens, taps, response times, errors, page speed, the app version and the type of device and network, and masked replays and heatmaps of how pages are used. See Usage analytics, below.",
       ],

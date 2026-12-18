@@ -7,7 +7,8 @@
  */
 import Link from "next/link";
 import { EmailSettingsPanel } from "../email/email-settings";
-import type { ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, type ReactNode } from "react";
 import { Download, RefreshCw, Smartphone } from "lucide-react";
 
 import {
@@ -38,6 +39,7 @@ import { NotificationPrefs } from "./notification-prefs";
 import { MicrophoneCard } from "../organisation/setup/microphone";
 import { PhoneSetupPanel, VibrationPanel } from "./phone-panel";
 import { PaymentsSection } from "./payments";
+import { usePaymentsHere } from "../leads/payments-here";
 import { PrivacySettings } from "./privacy";
 import { CallUploads } from "./call-uploads/call-uploads";
 import { ProfileDetailsPanel } from "./profile-details";
@@ -202,6 +204,16 @@ function PlanSection({ billing }: { billing?: SettingsBillingProps }) {
   return <AccountSettings only={["billing"]} billing={billing} />;
 }
 
+/** Payments, or Settings itself in the iPhone app (leads/payments-here.ts). */
+function PaymentsHere() {
+  const here = usePaymentsHere();
+  const router = useRouter();
+  useEffect(() => {
+    if (!here) router.replace("/settings");
+  }, [here, router]);
+  return here ? <PaymentsSection /> : null;
+}
+
 export function SettingsSectionView({
   id,
   billing,
@@ -271,7 +283,7 @@ export function SettingsSectionView({
     case "sources":
       return <OrganisationSources />;
     case "payments":
-      return <PaymentsSection />;
+      return <PaymentsHere />;
     case "phones":
       return <CaptureSetupPanel />;
     case "call-ai":

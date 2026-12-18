@@ -227,7 +227,9 @@ def test_razorpay_confirms_finds_the_lead_and_marks_it_won_once(
                 assert (await here.hook(account, **paid)).status_code == 200
             assert await here.payments() == 1
             detail = (await here.person.get(f"{DESK}/leads/{by_id}")).json()
-            assert "pay_Fictional0001" in json.dumps(detail["events"])
+            # The iPhone app leaves out what a payment wrote, so each such line says so.
+            told = [item for item in detail["events"] if "pay_Fictional0001" in json.dumps(item)]
+            assert told and all(item["payment"] for item in told)
 
             await here.hook(account, id="pay_Fictional0002", link="ORDER-77")
             assert (await here.stored(by_ref)).stage == "won"

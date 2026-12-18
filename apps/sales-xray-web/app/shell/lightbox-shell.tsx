@@ -36,6 +36,7 @@ import {
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useIPhoneApp } from "../in-app-client";
 import {
   createContext,
   Fragment,
@@ -1740,11 +1741,12 @@ function LightboxShellFrame({
       }
     />
   );
+  const iPhoneApp = useIPhoneApp();
   // Who the calm rail and panel are for: the workspace's kind and your role.
   const calmViewer: CalmViewer = guest
     ? { kind: "guest", role: null }
     : currentWorkspace?.kind === "organisation"
-      ? { kind: "organisation", role: roleHere ?? null }
+      ? { kind: "organisation", role: roleHere ?? null, iPhoneApp }
       : currentWorkspace?.kind === "personal"
         ? { kind: "personal", role: null }
         : { kind: "unknown", role: null };

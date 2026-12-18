@@ -260,6 +260,7 @@ import {
 } from "./simulated-call";
 import { SuggestedStage, SuggestionHint } from "./journey/stage-suggestion";
 import { LeadPaymentsLine, LeadPaymentsSheet } from "./lead-payments";
+import { usePaymentsHere } from "./payments-here";
 import { amountOf, RUPEES } from "./pipeline/blocks";
 import { inr } from "../dashboard/revenue-client";
 import { MeetingCard } from "./pipeline/meeting-card";
@@ -4687,6 +4688,7 @@ export function LeadCard({
   // Add task with this customer chosen, and Ask Dipak about them (items 84, 97).
   const [tasking, setTasking] = useState(false);
   const [paying, setPaying] = useState(false);
+  const paymentsHere = usePaymentsHere();
   const [asking, setAsking] = useState(false);
   // The actions beyond the row of four (lead page P5): an item closes More,
   // then opens its own sheet, so sheets never stack.
@@ -5516,14 +5518,16 @@ export function LeadCard({
           onMoved={onChanged}
         />
       ) : null}
-      <LeadPaymentsSheet
-        open={paying}
-        leadId={lead.lead_id}
-        canRecord={detail.can_edit}
-        confirms={me?.can_manage === true}
-        onClose={() => setPaying(false)}
-        onChanged={onChanged}
-      />
+      {paymentsHere ? (
+        <LeadPaymentsSheet
+          open={paying}
+          leadId={lead.lead_id}
+          canRecord={detail.can_edit}
+          confirms={me?.can_manage === true}
+          onClose={() => setPaying(false)}
+          onChanged={onChanged}
+        />
+      ) : null}
 
       {/* Call, then one grid of equal boxes (owner, 25 Oct 2026): three to a
           row, the same size, a box that can't work greyed in its place. */}
@@ -5635,10 +5639,12 @@ export function LeadCard({
           Call (spec §4, LP1). */}
       <SuggestedStage detail={detail} onChanged={onChanged} />
       <MeetingCard detail={detail} onChanged={onChanged} />
-      <LeadPaymentsLine
-        payments={detail.payments}
-        onOpen={() => setPaying(true)}
-      />
+      {paymentsHere ? (
+        <LeadPaymentsLine
+          payments={detail.payments}
+          onOpen={() => setPaying(true)}
+        />
+      ) : null}
       <LeadTasks detail={detail} onChanged={onChanged} />
       {idleLog && (!primarySlot || hidePrimary || formOpen) ? question : null}
       {detail.can_edit ? (
@@ -5668,7 +5674,7 @@ export function LeadCard({
               </button>
             </li>
           ) : null}
-          {detail.can_edit ? (
+          {detail.can_edit && paymentsHere ? (
             <li>
               <button
                 type="button"

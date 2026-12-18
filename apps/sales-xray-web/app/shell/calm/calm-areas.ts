@@ -26,6 +26,8 @@ export type CalmAreaKey =
 export type CalmViewer = {
   kind: "guest" | "personal" | "organisation" | "unknown";
   role: string | null;
+  /** Inside the iPhone app, which leaves some settings out. */
+  iPhoneApp?: boolean;
 };
 
 export type CalmArea = {

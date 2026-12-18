@@ -3491,6 +3491,7 @@ class LeadDesk:
             change_id=change_id,
             can_undo=can_undo,
             answer_undone=event.kind == "result" and str(event.id) in answers_undone,
+            payment=data.get("payment") is True or data.get("source") == "payment",
             source_answers=self._source_fields(data.get("payload", {}))
             if event.kind == "repeat"
             else (),
