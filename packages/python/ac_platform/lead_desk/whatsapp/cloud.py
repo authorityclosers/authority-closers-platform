@@ -800,6 +800,12 @@ def refusal(error: Mapping[str, Any]) -> WhatsAppError:
         )
     if code == 132001:
         return WhatsAppError("That template isn't approved in this language yet.", code)
+    if code == 131042:
+        return WhatsAppError(
+            "WhatsApp needs a working payment method on this account."
+            " Add or fix it in WhatsApp Manager.",
+            code,
+        )
     if code in (131048, 131056, 130429, 80007):
         return WhatsAppError("WhatsApp is limiting messages right now. Try again later.", code)
     if code in (10, 200, 3) or (code is not None and 200 <= code < 300):

@@ -29,6 +29,7 @@ from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Final, Literal
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
@@ -263,6 +264,24 @@ class TestResult(_View):
     words: str
     steps: list[Step] = []
     lead_id: UUID | None = None
+
+
+IST: Final = ZoneInfo("Asia/Kolkata")
+
+
+def _clock(at: datetime) -> str:
+    """A moment in India time, as the rest of the app writes it: "18 Dec, 1:42 pm"."""
+    local = at.astimezone(IST)
+    return f"{local:%-d %b}, {local:%-I:%M} {local:%p}".replace("AM", "am").replace("PM", "pm")
+
+
+def _skip_clock(value: object) -> str:
+    """The stored moment of a skipped comment; nothing when it can't be read."""
+    try:
+        at = datetime.fromisoformat(str(value))
+    except ValueError:
+        return ""
+    return f" ({_clock(at if at.tzinfo else at.replace(tzinfo=UTC))})"
 
 
 def _epoch(value: object) -> datetime | None:
@@ -569,7 +588,9 @@ async def _whatsapp(db: AsyncSession, tenant_id: UUID) -> AppHealth:
     )
     auto_at = await db.scalar(
         select(func.max(LeadWhatsAppMessage.created_at)).where(
-            base, LeadWhatsAppMessage.auto.in_(("first_reply", "out_of_hours"))
+            base,
+            LeadWhatsAppMessage.auto.in_(("first_reply", "out_of_hours")),
+            LeadWhatsAppMessage.status != "failed",
         )
     )
     last = _newest(inbound, status)
@@ -596,7 +617,7 @@ async def _whatsapp(db: AsyncSession, tenant_id: UUID) -> AppHealth:
         else "Message leads on WhatsApp and answer their replies in Chats."
         if not rows
         else f"{_count(len(rows), 'number', 'numbers')} connected."
-        + (f" Last automatic reply {auto_at:%d %b %H:%M} UTC." if auto_at else "")
+        + (f" Last automatic reply {_clock(auto_at)}." if auto_at else "")
     )
     return AppHealth(
         app="whatsapp",
@@ -642,8 +663,7 @@ def _skip_words(row: LeadSocialAccount, channel: str) -> str | None:
     if not isinstance(skip, dict) or skip.get("channel") != channel:
         return None
     why = SKIP_WORDS.get(str(skip.get("why")), "It wasn't one to answer.")
-    at = str(skip.get("at") or "")[:16].replace("T", " ")
-    return f"Last comment not answered ({at} UTC): {why}"
+    return f"Last comment not answered{_skip_clock(skip.get('at'))}: {why}"
 
 
 def _has_channel(account: LeadSocialAccount, channel: str) -> bool:
@@ -813,7 +833,7 @@ async def _phones(db: AsyncSession, tenant_id: UUID) -> AppHealth:
         is_off = capture_setup.call_log_off(entry)
         if is_off:
             off.append(f"{who}'s {phone}")
-        synced = f"synced {report.synced_at:%d %b %H:%M} UTC" if report.synced_at else "not synced"
+        synced = f"synced {_clock(report.synced_at)}" if report.synced_at else "not synced"
         connections.append(
             Connection(
                 id=line_id,
@@ -861,7 +881,7 @@ async def _webhook_sources(db: AsyncSession, tenant_id: UUID) -> AppHealth:
             id=str(s.id),
             label=s.label,
             detail=f"{s.kind} · {_count(int(s.received or 0), 'lead', 'leads')}"
-            + (f" · last {s.last_received_at:%d %b %H:%M} UTC" if s.last_received_at else ""),
+            + (f" · last {_clock(s.last_received_at)}" if s.last_received_at else ""),
             state="ready" if s.active else "off",
             words=None if s.active else "Switched off.",
         )
@@ -1019,7 +1039,7 @@ def meta_said(error: Exception) -> str:
 
 
 def at_words(value: datetime | None) -> str | None:
-    return f"{value:%d %b, %H:%M} UTC" if value is not None else None
+    return _clock(value) if value is not None else None
 
 
 def _require(configured: object) -> Any:

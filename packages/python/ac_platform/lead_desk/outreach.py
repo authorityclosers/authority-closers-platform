@@ -485,14 +485,16 @@ def counter_words(
     local, today = last_touch_at.astimezone(tz), now.astimezone(tz).date()
     days = (today - local.date()).days
     if days <= 0:
-        first = f"Touched today at {local.strftime('%H:%M')}"
+        first = f"Touched today at {local.strftime('%-I:%M %p').lower()}"
     elif days == 1:
         first = "Last touched yesterday"
     elif days < 60:
         first = f"Last touched {days} days ago"
     else:
         first = f"Last touched on {local.strftime('%-d %b %Y')}"
-    parts = [first, f"{_plural(week, 'touch', 'touches')} this week"]
+    parts = [first]
+    if week:
+        parts.append(f"{_plural(week, 'touch', 'touches')} this week")
     if calls:
         parts.append(_plural(calls, "call", "calls"))
     return " · ".join(parts)
