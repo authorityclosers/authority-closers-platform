@@ -284,10 +284,11 @@ async def words(desk: LeadDesk) -> tuple[AlertText, datetime] | None:
     if found is None or found[1] is None:
         return None
     task, sent_at = found
-    # A lead alert that went after the reminder reads these same plain words (a group of
-    # new leads, calls due): it keeps its own (Codex's review on release PR 848). The pass
-    # marks a lead it pushed (alerted_assigned_at, alerted_due_at); one that arrived, or
-    # fell due, after the reminder is newer.
+    # A lead alert that went to this person after the reminder reads these same plain words
+    # (a group of new leads, calls due): it keeps its own (Codex's reviews on release PR
+    # 848). The pass marks a lead it pushed (alerted_assigned_at, alerted_due_at): a new
+    # lead goes to those who see it (owners and admins see every lead), a call due only to
+    # the lead's owner.
     newer_lead = await desk.db.scalar(
         select(
             exists().where(
@@ -298,6 +299,7 @@ async def words(desk: LeadDesk) -> tuple[AlertText, datetime] | None:
                         func.coalesce(Lead.assigned_at, Lead.created_at) > sent_at,
                     ),
                     and_(
+                        Lead.owner_person_id == desk.viewer.person_id,
                         Lead.alerted_due_at.is_not(None),
                         Lead.alerted_due_at > sent_at,
                         Lead.alerted_due_at <= desk.now,
