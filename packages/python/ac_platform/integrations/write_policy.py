@@ -20,8 +20,8 @@ from uuid import UUID
 
 from ac_platform.lead_desk.contracts import APP_CHANGE_UNDO_DAYS
 
-Action = Literal["note", "task", "update", "stage", "assign"]
-ACTIONS: Final[tuple[Action, ...]] = ("note", "task", "update", "stage", "assign")
+Action = Literal["note", "task", "update", "stage", "assign", "payment"]
+ACTIONS: Final[tuple[Action, ...]] = ("note", "task", "update", "stage", "assign", "payment")
 SCOPES: Final[dict[str, str]] = {
     "note": "leads:notes",
     "task": "leads:tasks",
@@ -29,6 +29,8 @@ SCOPES: Final[dict[str, str]] = {
     "stage": "leads:stage",
     # Only an organisation's key held by an owner or admin (ai-writes.md, "Amended 15 Nov").
     "assign": "leads:assign",
+    # Only an organisation's key (scopes.KEY_SCOPES); it never confirms the money.
+    "payment": "payments:write",
 }
 # What a refusal calls each action.
 WORDS: Final[dict[str, str]] = {
@@ -37,6 +39,7 @@ WORDS: Final[dict[str, str]] = {
     "update": "updates",
     "stage": "stage moves",
     "assign": "assigns",
+    "payment": "payments",
 }
 # An organisation's key held by an owner or admin (ai-writes.md, "Amended 15 Nov",
 # orchestrator for the owner, 15 Nov 2026) also assigns, changes up to 1,000 leads at once
@@ -70,8 +73,16 @@ PER_CONNECTION: Final[dict[str, int]] = {
     "update": 200,
     "stage": 50,
     "assign": 50,
+    "payment": 200,
 }
-PER_LEAD: Final[dict[str, int]] = {"note": 20, "task": 20, "update": 20, "stage": 5, "assign": 5}
+PER_LEAD: Final[dict[str, int]] = {
+    "note": 20,
+    "task": 20,
+    "update": 20,
+    "stage": 5,
+    "assign": 5,
+    "payment": 20,
+}
 PER_WORKSPACE: Final = 2_000
 PER_MINUTE: Final = 30  # one connection, any action
 UNDO_WINDOW: Final = timedelta(days=APP_CHANGE_UNDO_DAYS)
@@ -124,6 +135,7 @@ def decide(
 
     ``manager_key``: an organisation's key held by an owner or admin ("Amended 15 Nov"),
     the only caller that assigns (no switch of its own; the owner's pause still stops it).
+    A payment has none either: it only waits for Razorpay or a manager.
     ``counts`` None: one lead of such a key's bulk change, which previews instead of
     counting against the caps; the switches still decide."""
     if action not in ACTIONS:
@@ -151,7 +163,7 @@ def decide(
                 "managers_only",
                 "Only an organisation's API key held by an owner or admin gives leads to people.",
             )
-    elif not settings.get(action, False):
+    elif action != "payment" and not settings.get(action, False):
         return Decision(
             False,
             403,

@@ -40,6 +40,8 @@ SCOPES: dict[str, str] = {
 KEY_SCOPES: dict[str, str] = {
     "outreach:write": "Log messages your tools send, and check the outreach limits",
     "outreach:read": "Read the outreach log and opt-outs",
+    # Its own scope (19 Dec 2026), so a chat bot's key that moves leads can't report money.
+    "payments:write": "Report payments, which wait until Razorpay or a manager confirms them",
     # Admin actions (owner, 10 Dec 2026; admin_actions/): the workspace's name, details and
     # logo, and its own people's names and photos. An owner's or admin's key only.
     "org:manage": "Change the workspace's name, details and logo, and teammates' names and photos",

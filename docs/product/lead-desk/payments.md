@@ -18,6 +18,11 @@ Payments and the Payments line on a lead. Tables: `lead_desk_payments`,
 | Razorpay test mode                                         | confirmed, marked Test     | never                                       |
 | Refunded                                                   | confirmed, less the refund | only what is left                           |
 
+Reporting a payment needs the key permission `payments:write`, which only an
+organisation's own key can hold. A bot's key without it can move leads and read
+payments, but not report one. The reference may be the bank's UTR or Razorpay's own
+`pay_...` id.
+
 An API key can never confirm a payment, choose its lead, or change the rule.
 One narrow case links a lead: an app that reports the exact reference and amount of
 a Razorpay payment still without a lead says whose it is; Razorpay already proved
@@ -60,7 +65,7 @@ sx stage LEAD_ID won --amount 199
 
 - `GET /v1/api/payments?lead_id=&view=all|waiting|no_lead`
 - `POST /v1/api/leads/{lead_id}/payments`
-- MCP: `list_payments`, `add_payment`; `move_stage` takes `amount`
+- MCP: `list_payments`, `add_payment` (an organisation's key only); `move_stage` takes `amount`
 
 A Won refused for lack of money answers `payment_missing` and says what is
 short.

@@ -165,3 +165,19 @@ def test_stored_text_stays_inert() -> None:
 )
 def test_request_ids(value: object, ok: bool) -> None:
     assert policy.request_ok(value) is ok
+
+
+def test_reporting_a_payment_needs_its_own_scope() -> None:
+    """A chat bots key that moves leads cant report money (owner, 19 Dec 2026)."""
+    none = policy.Counts(connection={}, lead=0, workspace=0, minute=0)
+    switch = policy.switch(None)
+    moves = policy.decide(
+        "payment", scopes=frozenset({"leads:stage"}), settings=switch, counts=none
+    )
+    assert (moves.status, moves.code) == (403, "scope_missing")
+    reports = frozenset({"payments:write"})
+    assert policy.decide("payment", scopes=reports, settings=switch, counts=none).allowed
+    paused = policy.decide(
+        "payment", scopes=reports, settings={**switch, "paused": True}, counts=none
+    )
+    assert paused.code == "writes_paused"

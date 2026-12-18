@@ -605,7 +605,7 @@ class AiWrites:
         command_id = self._command(self._request(request_id))
         seen = await payments.by_command(self.desk, command_id)
         if seen is None:
-            await self._check("stage", lead_id)
+            await self._check("payment", lead_id)
         row = await payments.record(
             self.desk,
             lead_id,

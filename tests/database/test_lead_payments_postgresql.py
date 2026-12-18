@@ -76,7 +76,7 @@ async def _world(harness: Any, tmp_path: Path, monkeypatch: Any) -> AsyncIterato
                 headers=WRITE,
                 json={
                     "name": "Fictional sales bot",
-                    "scopes": ["leads:read", "leads:write", "leads:stage"],
+                    "scopes": ["leads:read", "leads:write", "leads:stage", "payments:write"],
                 },
             )
             assert made.status_code == 200, made.text
@@ -422,6 +422,17 @@ def test_razorpay_proves_what_an_app_said_and_tests_never_count(
             rows = (await here.app.get(f"/v1/api/payments?lead_id={lead}")).json()["rows"]
             assert len(rows) == 2  # the test, and one real payment
             assert {row["confirmed_by"] for row in rows} == {"razorpay"}
+
+            # A second order from a buyer already Won, told by Razorpay's own id: it adds up,
+            # and what Razorpay then says is that same payment.
+            more = {"amount": "199", "reference": "pay_FictionalMore1", "request_id": "req-paid-m1"}
+            sent = await here.app.post(f"/v1/api/leads/{lead}/payments", json=more)
+            assert sent.status_code == 201 and sent.json()["status"] == "waiting"
+            again = {"id": "pay_FictionalMore1", "acquirer_data": {"rrn": "435100000077"}}
+            assert (await here.hook(live, **again)).status_code == 200
+            money = (await here.app.get(f"/v1/api/payments?lead_id={lead}")).json()
+            assert money["received_minor"] == 39800 and money["waiting"] == 0
+            assert len(money["rows"]) == 3
 
             # Razorpay first, then the buyer sends the reference: the same one payment.
             later = await here.lead("Asha Fictional")

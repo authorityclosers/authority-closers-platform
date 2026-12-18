@@ -316,7 +316,6 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
     assert stages == {
         "whoami",
         "move_stage",
-        "add_payment",
         "update_leads",
         "list_my_changes",
         "undo_change",

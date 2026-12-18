@@ -150,15 +150,23 @@ async def _kept(desk: LeadDesk, account: LeadPaymentAccount, paid: razorpay.Paid
         return row
     test = account.mode == "test"
     reference = None if test else paid.reference
-    if reference is not None:
-        claim: LeadPayment | None = await desk.db.scalar(
-            select(LeadPayment)
-            .where(
-                LeadPayment.tenant_id == desk.tenant_id,
-                LeadPayment.reference == reference,
-                LeadPayment.status != "rejected",
+    # Whoever told us first may have given the bank's reference or Razorpay's own id.
+    told = [] if test else [name for name in (reference, paid.payment_id.upper()) if name]
+    if told:
+        claims = (
+            await desk.db.scalars(
+                select(LeadPayment)
+                .where(
+                    LeadPayment.tenant_id == desk.tenant_id,
+                    LeadPayment.reference.in_(told),
+                    LeadPayment.status != "rejected",
+                )
+                .order_by(LeadPayment.created_at)
+                .with_for_update()
             )
-            .with_for_update()
+        ).all()
+        claim = next((item for item in claims if item.reference != reference), None) or next(
+            iter(claims), None
         )
         if (
             claim is not None
@@ -171,11 +179,13 @@ async def _kept(desk: LeadDesk, account: LeadPaymentAccount, paid: razorpay.Paid
             claim.provider, claim.provider_payment_id = "razorpay", paid.payment_id
             claim.account_id, claim.status = account.id, "confirmed"
             claim.method, claim.paid_at = paid.method, paid.paid_at
+            if not any(item.reference == reference for item in claims):
+                claim.reference = reference
             await desk.db.flush()
             if was == "waiting" and claim.lead_id is not None:
                 await _arrived(desk, claim, actor=None)
             return claim
-        if claim is not None:
+        if any(item.reference == reference for item in claims):
             reference = None  # The same reference on another payment: kept without it.
     row = LeadPayment(
         id=uuid4(),

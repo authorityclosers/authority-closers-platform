@@ -560,7 +560,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
             "required": ["lead_id", "amount", "request_id"],
         },
         "annotations": _WRITES,
-        "scope": "leads:stage",
+        "scope": "payments:write",
     },
     {
         "name": "assign_lead",
