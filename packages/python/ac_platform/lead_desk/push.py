@@ -534,7 +534,6 @@ async def tick(
             | report_push.ReportAlert
             | commitment_push.CommitmentAlert
             | task_push.PersonalTaskAlert
-            | task_push.PersonalTaskAlert
         ] = [
             *await collect(database, now),
             *await nudge_push.collect(database, now),
