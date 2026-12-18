@@ -51,3 +51,18 @@ it("writes a changed field and a picked form answer as words", () => {
   ])
     expect(formAnswer(typed)).toBe(typed);
 });
+
+// Live app, 18 Dec 2026: "Sales XRay sent a WhatsApp" over "Failed".
+it("never says a message that failed was sent", () => {
+  const message = (status: string) =>
+    eventText(
+      changed({
+        kind: "message",
+        channel: "WhatsApp",
+        touch: { channel: "whatsapp", status } as LeadEvent["touch"],
+      } as Partial<LeadEvent>),
+    ).title;
+  expect(message("failed")).toBe("Sales XRay tried to send a WhatsApp");
+  expect(message("expired")).toBe("Sales XRay tried to send a WhatsApp");
+  expect(message("delivered")).toBe("Sales XRay sent a WhatsApp");
+});
