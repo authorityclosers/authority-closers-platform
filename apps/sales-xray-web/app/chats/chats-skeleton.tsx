@@ -14,6 +14,7 @@ import { AcquisitionShell } from "../acquisition-shell";
 import { Skeleton, SkeletonRow } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
 import styles from "./chats.module.css";
+import { InboxBarSkeleton } from "./inbox-phone";
 
 /** The list beside the open chat (and, on wide screens, the lead). */
 export function ChatsFrame({
@@ -110,11 +111,18 @@ export function ChatsSkeleton() {
   // Unknown yet: keep the row's place (most who open Chats on a team manage it).
   const manages = useManagesChats();
   return (
-    <AcquisitionShell authenticated={false} loading active="chats" mobileFit>
+    <AcquisitionShell
+      authenticated={false}
+      loading
+      active="chats"
+      mobileFit
+      immersive
+    >
       <ChatsFrame
         open={false}
         list={
           <>
+            <InboxBarSkeleton />
             <FiltersSkeleton scopes={manages !== false} />
             <ThreadListSkeleton />
           </>

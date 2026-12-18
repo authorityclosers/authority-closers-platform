@@ -18,8 +18,10 @@ import {
 } from "../leads/social-client";
 import {
   sendWhatsApp,
+  waAnswer,
   waCall,
   type WaConversation,
+  type WaMessage,
   type WaTemplate,
   type WaThread,
 } from "../leads/whatsapp-client";
@@ -301,6 +303,11 @@ export type ChatMessage = {
   humanAgent?: boolean;
   at: string;
   by?: string | null;
+  /** WhatsApp: the message this one answers, and the reactions on it. */
+  replyTo?: WaMessage["replyTo"];
+  reactions?: WaMessage["reactions"];
+  /** A file still on its way out, shown from this phone. */
+  localUrl?: string;
 };
 
 export type ChatDetail = {
@@ -319,6 +326,9 @@ export type ChatDetail = {
   optInHow?: string | null;
   /** Other conversations with this lead on the same channel (another Page). */
   others: { accountId: string; place: string }[];
+  /** WhatsApp: files, voice notes, replies and reactions, where the server
+   *  takes them. */
+  can?: WaConversation["can"];
 };
 
 function fromSocial(
@@ -379,6 +389,8 @@ function fromWhatsApp(chat: WaConversation): ChatDetail {
       auto: message.auto ?? null,
       at: message.at,
       by: message.by ?? null,
+      replyTo: message.replyTo ?? null,
+      reactions: message.reactions ?? [],
     })),
     windowOpen: chat.windowOpen,
     windowClosesAt: chat.windowClosesAt ?? null,
@@ -388,6 +400,7 @@ function fromWhatsApp(chat: WaConversation): ChatDetail {
     ),
     optedIn: Boolean(chat.optedIn),
     optInHow: chat.optInHow ?? null,
+    can: chat.can ?? [],
     others: [],
   };
 }
@@ -457,9 +470,15 @@ export async function sendText(
   leadId: string,
   detail: ChatDetail,
   text: string,
+  replyToId?: string,
 ): Promise<ChatDetail | null> {
   if (detail.channel === "whatsapp")
-    return fromWhatsApp(await sendWhatsApp(leadId, { text }));
+    return fromWhatsApp(
+      await sendWhatsApp(leadId, {
+        text,
+        ...(replyToId ? { replyToId } : {}),
+      }),
+    );
   const next = await sendSocial(leadId, {
     channel: detail.channel,
     accountId: detail.accountId ?? "",
@@ -482,6 +501,101 @@ export async function sendTemplate(
       values,
     }),
   );
+}
+
+/** One of the workspace's WhatsApp files: a price list, a brochure. */
+export type WaFile = {
+  id: string;
+  label: string;
+  kind: string;
+  filename: string;
+  sizeBytes: number;
+};
+
+export async function readWaFiles(signal?: AbortSignal): Promise<WaFile[]> {
+  const files = await waCall<WaFile[]>("/whatsapp/media", { signal });
+  return Array.isArray(files) ? files : [];
+}
+
+/** Send one of the workspace's files, the words typed as its caption. */
+export async function sendWaFile(
+  leadId: string,
+  mediaId: string,
+  text: string,
+  replyToId?: string,
+): Promise<ChatDetail> {
+  return fromWhatsApp(
+    await sendWhatsApp(leadId, {
+      mediaId,
+      ...(text ? { text } : {}),
+      ...(replyToId ? { replyToId } : {}),
+    }),
+  );
+}
+
+const MB = 1024 * 1024;
+/** WhatsApp's own limits, the server's too: pictures 5 MB, the rest 16 MB. */
+const PICTURE_MAX = 5 * MB;
+const FILE_MAX = 16 * MB;
+
+/** Why this file can't go, in plain words; null when it can. Asked before
+ *  anything leaves the phone, so nobody waits for an upload that fails. */
+export function tooBig(file: File): string | null {
+  const picture = file.type.startsWith("image/");
+  const most = picture ? PICTURE_MAX : FILE_MAX;
+  if (file.size <= most) return null;
+  const size = `${(Math.ceil((file.size / MB) * 10) / 10).toLocaleString("en-IN")} MB`;
+  return picture
+    ? `This picture is ${size}. WhatsApp takes pictures up to 5 MB: send a smaller one.`
+    : `This file is ${size}. You can send files up to 16 MB here.`;
+}
+
+/** Send a file from this phone to this one chat; it joins no shared list. */
+export async function sendPhoneFile(
+  leadId: string,
+  file: File,
+  {
+    text = "",
+    voice = false,
+    replyToId,
+  }: { text?: string; voice?: boolean; replyToId?: string } = {},
+): Promise<ChatDetail> {
+  const query = new URLSearchParams({
+    commandId: crypto.randomUUID(),
+    filename: file.name.slice(0, 200),
+    ...(voice ? { voice: "1" } : {}),
+    ...(replyToId ? { replyToId } : {}),
+  });
+  return fromWhatsApp(
+    await waCall<WaConversation>(
+      `/leads/${encodeURIComponent(leadId)}/whatsapp/file?${query}`,
+      {
+        method: "POST",
+        body: file,
+        headers: {
+          "content-type": file.type || "application/octet-stream",
+          ...(text ? { "x-caption": encodeURIComponent(text) } : {}),
+        },
+      },
+    ),
+  );
+}
+
+/** React to one message; an empty emoji takes ours back. `refused` when
+ *  WhatsApp didn't take it: the chat comes back without it. */
+export async function sendReaction(
+  leadId: string,
+  messageId: string,
+  emoji: string,
+): Promise<{ chat: ChatDetail; refused: boolean }> {
+  const { body, refused } = await waAnswer<WaConversation>(
+    `/leads/${encodeURIComponent(leadId)}/whatsapp/messages/${encodeURIComponent(messageId)}/reaction`,
+    {
+      method: "POST",
+      body: JSON.stringify({ commandId: crypto.randomUUID(), emoji }),
+    },
+  );
+  return { chat: fromWhatsApp(body), refused };
 }
 
 /** They said yes to WhatsApp: note how, so a template may go to them. */
@@ -541,6 +655,18 @@ export function composerState(
     }
     return { canWrite: true, line: "", tone: "neutral" };
   }
+  // A lead from a form may never have written here: no "last message" then.
+  if (
+    detail.channel === "whatsapp" &&
+    !detail.messages.some((message) => message.direction === "in")
+  )
+    return {
+      canWrite: false,
+      line: detail.optedIn
+        ? "They haven't written yet: send an approved template."
+        : "They haven't written yet. WhatsApp lets you send a template only to someone who agreed to hear from you: when they say yes, note how below.",
+      tone: "warn",
+    };
   if (detail.channel === "whatsapp")
     return {
       canWrite: false,

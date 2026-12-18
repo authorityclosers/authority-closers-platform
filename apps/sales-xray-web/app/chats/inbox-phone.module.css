@@ -1,0 +1,290 @@
+/* Chats on a phone, full screen (inbox-phone.tsx). Phones only: computers keep
+   the list beside the open chat. */
+@media (min-width: 900px) {
+  .top {
+    display: none;
+  }
+}
+
+.top {
+  flex: none;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 56px;
+  padding: 0 8px;
+}
+
+.tool {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sx-ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tool:active {
+  transform: scale(0.92);
+}
+
+.tool:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.tool[data-on] {
+  background: color-mix(in oklab, var(--lx-home-emerald) 18%, transparent);
+  color: var(--lx-home-emerald);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+}
+
+.search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 44px;
+  margin-left: 8px;
+  padding: 0 14px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+  color: var(--sx-muted);
+}
+
+.search > svg {
+  flex: none;
+}
+
+.search:focus-within {
+  box-shadow: var(--sx-focus-ring);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 550;
+}
+
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* The views: equal columns, so nothing slides off the edge. */
+.views {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 0 10px 8px;
+  border-bottom: 1px solid var(--sx-hairline);
+}
+
+.views > button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--sx-ink);
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 180ms ease-out;
+}
+
+.views > button > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.views svg {
+  color: var(--sx-muted);
+}
+
+.views strong {
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  line-height: var(--sx-leading-20);
+  font-variant-numeric: tabular-nums;
+}
+
+.views small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+}
+
+.views > [data-view="reply"] svg {
+  color: var(--lx-home-orange);
+}
+
+.views > [data-view="unread"] svg {
+  color: var(--lx-home-emerald);
+}
+
+.views > [data-view="failed"] svg {
+  color: var(--lx-home-rose);
+}
+
+.views > [data-view="no_seller"] svg {
+  color: var(--lx-home-violet);
+}
+
+.views > [data-none] svg,
+.views > [data-none] strong {
+  color: var(--sx-muted);
+}
+
+.views > [aria-pressed="true"] {
+  background: color-mix(in oklab, var(--lx-home-emerald) 16%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, white 14%, transparent);
+}
+
+.views > [aria-pressed="true"] small {
+  color: var(--sx-ink);
+  font-weight: 750;
+}
+
+.views > button:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* ---------- Filters: the app, then the seller ---------- */
+.choices {
+  display: grid;
+  gap: 12px;
+  padding: 4px 0 8px;
+}
+
+.apps {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 4px;
+}
+
+.apps > button,
+.sellers button {
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.apps > button {
+  display: grid;
+  grid-template-rows: 32px auto;
+  justify-items: center;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 0;
+  white-space: nowrap;
+}
+
+.apps > [aria-pressed="true"],
+.sellers [aria-pressed="true"] {
+  background: color-mix(in oklab, var(--lx-home-emerald) 16%, transparent);
+}
+
+.sellers {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sellers button {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 12px;
+  text-align: left;
+}
+
+.sellers strong {
+  color: var(--sx-muted);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.everyone {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sx-fill);
+}
+
+.apps > button:focus-visible,
+.sellers button:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* Narrow phones: the four app names stay apart. */
+@media (max-width: 389px) {
+  .apps > button {
+    font-size: var(--sx-text-xs);
+  }
+}
+
+@media (max-width: 359.98px) {
+  .apps {
+    grid-auto-columns: auto;
+    justify-content: space-between;
+  }
+
+  .apps > button {
+    padding-inline: 2px;
+  }
+}
