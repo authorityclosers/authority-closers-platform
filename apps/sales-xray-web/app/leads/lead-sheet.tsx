@@ -190,6 +190,7 @@ import { chatFacts, chatOrigin } from "./chat-origin";
 import { SocialThread } from "./social-thread";
 import { WhatsAppThread } from "./whatsapp-thread";
 import {
+  lastTouchChannel,
   OutreachLine,
   OverrideSheet,
   TouchLine,
@@ -3035,7 +3036,13 @@ export function eventText(event: LeadEvent): {
       return { title: `${who} added a note`, detail: event.note ?? undefined };
     case "message":
       return {
-        title: `${who} sent ${event.channel === "SMS" ? "an SMS" : "a WhatsApp"}${
+        title: `${who} ${
+          // One that failed was never sent (live app, 18 Dec 2026: "sent a
+          // WhatsApp" over "Failed").
+          event.touch?.status === "failed" || event.touch?.status === "expired"
+            ? "tried to send"
+            : "sent"
+        } ${event.channel === "SMS" ? "an SMS" : "a WhatsApp"}${
           event.template_label ? ` · ${event.template_label}` : ""
         }`,
       };
@@ -5538,6 +5545,12 @@ export function LeadCard({
       ?.replace(/\.$/, "") ?? null;
   const latestNote =
     detail.events.find((event) => event.kind === "note" && event.note) ?? null;
+  const lastTouch = detail.outreach
+    ? lastTouchChannel(
+        detail.outreach,
+        detail.events.map((event) => event.touch),
+      )
+    : undefined;
   const toRecording = () =>
     document
       .querySelector<HTMLElement>('[aria-label="Call recording"]')
@@ -5658,6 +5671,7 @@ export function LeadCard({
             <OutreachLine
               tight
               guard={detail.outreach}
+              last={lastTouch}
               onOpen={() => setTouching(true)}
             />
           </div>
@@ -5979,6 +5993,7 @@ export function LeadCard({
         leadId={lead.lead_id}
         name={lead.name}
         guard={detail.outreach ?? null}
+        last={lastTouch}
         onClose={() => setTouching(false)}
       />
       {emailHold ? (

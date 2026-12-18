@@ -23,6 +23,7 @@ import {
   senderName,
   slotWords,
   touchSender,
+  lastTouchChannel,
   TouchLine,
   TouchSheet,
   touchTitle,
@@ -111,6 +112,27 @@ it("says the counter calmly, with a chip and why when it holds", async () => {
       }),
     ),
   ).toBe("Said stop · nobody can send past a stop");
+});
+
+it("shows the last touch's own channel, not the next message's", () => {
+  const at = guard({ last_touch_at: "2026-12-18T08:48:47.807Z" });
+  const call = touch({
+    channel: "call",
+    status: "sent",
+    sent_at: "2026-12-18T08:48:49.077Z",
+  });
+  const old = touch({ sent_at: "2026-12-16T16:59:36Z", status: "opened" });
+  expect(lastTouchChannel(at, [call, null, old])).toBe("call");
+  // A message that failed at that moment is not what the line counts from.
+  expect(
+    lastTouchChannel(at, [
+      touch({ status: "failed", sent_at: "2026-12-18T08:48:47.807Z" }),
+      call,
+    ]),
+  ).toBe("call");
+  // Not among the lines the page holds: a clock, never a guess.
+  expect(lastTouchChannel(at, [old])).toBeNull();
+  expect(lastTouchChannel(guard(), [old])).toBeUndefined();
 });
 
 it("holds a seller's send and says why; a manager may send anyway with a reason", async () => {
