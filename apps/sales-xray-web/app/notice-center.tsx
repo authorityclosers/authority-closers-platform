@@ -1470,7 +1470,13 @@ export function NoticeCenter() {
         : under.sheet
           ? { ...under, sheet }
           : floatsFree()
-            ? { sheet, cards: corner, work: cornerWork?.id }
+            ? {
+                sheet,
+                // What is true of the whole app (offline, updating) still
+                // shows over it: the sheet can't do its work either.
+                cards: corner.filter((notice) => notice.dock !== true),
+                work: cornerWork?.id,
+              }
             : { sheet, cards: [] },
     );
   const inSheet = corner.filter((notice) => !under.cards.includes(notice));

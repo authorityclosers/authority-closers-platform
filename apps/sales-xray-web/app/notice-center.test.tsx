@@ -1211,6 +1211,44 @@ it("keeps a lead notice above a flex composer through visual viewport changes, t
   }
 });
 
+it("keeps saying the app is updating when a sheet opens over the page", async () => {
+  // The release PR of v1.164.1 (18 Dec 2026): a sheet opened a moment after
+  // the release hold began, and the one line saying so waited out of sight.
+  vi.useFakeTimers();
+  const boxes = new Map<Element, Box>();
+  const restore = phone(boxes);
+  const width = window.innerWidth;
+  window.innerWidth = 360;
+  const { sheet } = leadSheet(boxes);
+  try {
+    await act(async () => {
+      notify({ id: "fictional", tone: "error", title: "Not sent", timeout: 0 });
+      notify({
+        id: "hold",
+        tone: "info",
+        title: "Sales XRay is updating",
+        dock: true,
+        timeout: 0,
+      });
+    });
+    await frames();
+    await act(async () => sheet.setAttribute("open", ""));
+    await frames();
+    expect(sheet.textContent).toContain("Sales XRay is updating");
+    expect(sheet.textContent).not.toContain("Not sent");
+  } finally {
+    await act(async () => {
+      sheet.remove();
+      dismissNotice("fictional");
+      dismissNotice("hold");
+    });
+    await frames();
+    window.innerWidth = width;
+    restore();
+    vi.useRealTimers();
+  }
+});
+
 it("floats over a phone's page without making room for itself", async () => {
   // Owner, 18 Dec 2026: "all such toasts break the underlying UI". A card
   // coming, folding or leaving moves nothing on a phone.
