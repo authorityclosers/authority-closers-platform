@@ -242,6 +242,59 @@ def _talk_and_question_leader(segments: list[dict[str, Any]], voices: list[str])
     return None
 
 
+# A voice beyond the seller and the main buyer counts as "other" only while it talks
+# this little of the call, and all of them together this little: a bigger one could be a
+# second buyer, and many together a seller or buyer split by diarization, whose talk the
+# statistics would lose, so nothing is guessed. On production's 16 calls with three or more
+# voices (18 Dec 2026) this fills the statistics of 6; the rest keep asking on the card.
+EXTRA_SHARE = 0.10
+EXTRAS_TOTAL = 0.15
+
+
+def _main_pair(segments: list[dict[str, Any]], ids: list[str]) -> tuple[list[str], set[str]] | None:
+    """Three or more voices, or words with no speaker: the two voices that talk most, and
+    the quiet rest, or None when the rest is not quiet.
+
+    Dipak's long calls (18 Dec 2026): diarization split a voice into a few seconds of its
+    own, so no buyer was predicted (the rules read two voices only) and the call's
+    statistics waited for someone to mark who is who. When every other voice (or the
+    unattributed words) talks under EXTRA_SHARE of the call, and all of them under
+    EXTRAS_TOTAL, the two main voices are read as a two-voice call (the seller and the
+    buyer) and the rest are "other". A prediction the person confirms or changes on the
+    speakers card, like the others; the automatic label still takes two voices only.
+    """
+    measured: dict[str, Any] = dict(
+        compute_call_metrics(
+            [
+                {
+                    "id": row["id"],
+                    "speaker_id": row["speaker_id"],
+                    "start_ms": row["start_ms"],
+                    "end_ms": row["end_ms"],
+                    "text": row["text"],
+                }
+                for row in segments
+            ],
+            None,
+        )["speakers"]
+    )
+    talk = {key: int((measured.get(key) or {}).get("talk_ms") or 0) for key in ids}
+    total = sum(talk.values())
+    ranked = sorted(
+        (key for key in ids if key != "unattributed"),
+        key=lambda key: (-talk[key], ids.index(key)),
+    )
+    if total <= 0 or len(ranked) < 2:
+        return None
+    pair = ranked[:2]
+    extras = {key for key in ids if key not in pair}
+    if any(talk[key] >= EXTRA_SHARE * total for key in extras) or (
+        sum(talk[key] for key in extras) >= EXTRAS_TOTAL * total
+    ):
+        return None
+    return pair, extras
+
+
 def predict_speaker_map(
     transcript: dict[str, Any] | None, *, account_holder_name: str | None
 ) -> dict[str, Any]:
@@ -272,6 +325,7 @@ def predict_speaker_map(
         else (matches[0] if len(matches) == 1 and len(voices) > 1 else None)
     )
     cues: dict[str, list[dict[str, Any]]] = {key: [] for key in ids}
+    pair = _main_pair(segments, ids) if len(voices) > 2 or "unattributed" in ids else None
     for segment in segments:
         voice = segment["speaker_id"]
         if voice not in voices:
@@ -295,7 +349,9 @@ def predict_speaker_map(
         else _leader({key: len(value) for key, value in cues.items() if key in voices}, 1)
     )
     if seller is None and you is None and not introductions:
-        seller = _talk_and_question_leader(segments, voices)
+        seller = _talk_and_question_leader(
+            segments, voices if len(voices) == 2 else pair[0] if pair else []
+        )
         if seller is not None and len(cues[seller]) < 5:
             asked = next(
                 (row for row in segments if row["speaker_id"] == seller and "?" in row["text"]),
@@ -303,10 +359,20 @@ def predict_speaker_map(
             )
             if asked is not None:
                 cues[seller].append({"cue": "led_talk_and_questions", **_evidence(asked)})
+    sellers = {key for key in (you, seller) if key}
+    buyer: str | None = None
+    quiet: set[str] = set()
+    if pair is not None and sellers and sellers < set(pair[0]):
+        buyer = next(key for key in pair[0] if key not in sellers)
+        quiet = pair[1]
     for number, key in enumerate(ids, 1):
         role = "you" if key == you else "salesperson" if key == seller else None
-        if role is None and (seller or you) and len(voices) == 2 and key in voices:
+        if role is None and (
+            ((seller or you) and len(voices) == 2 and key in voices) or key == buyer
+        ):
             role = "prospect"
+        elif role is None and key in quiet:
+            role = "other"
         result["speakers"].append(
             {
                 "speaker_id": key,
