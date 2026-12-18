@@ -19,6 +19,15 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { notify } from "../notice-center";
+import { Initials } from "../organisation/family";
+import {
+  PhoneChoice,
+  PhoneLink,
+  PhoneRows,
+  PhoneRowsGhost,
+  PhoneSlot,
+} from "../settings/phone-rows";
+import { useDesk } from "../ui/desk";
 import { Badge, Button, Empty, Panel, Skeleton } from "../ui/kit";
 import {
   CallAiError,
@@ -113,6 +122,7 @@ const initials = (name: string) =>
     .join("");
 
 export function CallAiSettingsSection() {
+  const desk = useDesk();
   const [settings, setSettings] = useState<CallAiSettings | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [choice, setChoice] = useState<CallAiLevel | null>(null);
@@ -138,7 +148,9 @@ export function CallAiSettingsSection() {
       <Empty icon={Sparkles} title="AI on calls didn't load" text={failed} />
     );
   if (!settings)
-    return (
+    return !desk ? (
+      <PhoneRowsGhost rows={[4, 1]} label="Loading AI on calls" />
+    ) : (
       <div aria-busy="true" aria-label="Loading AI on calls">
         <Skeleton height={320} />
       </div>
@@ -172,6 +184,103 @@ export function CallAiSettingsSection() {
     }
   };
 
+  const actions = (
+    <div className={styles.actions}>
+      {choice !== null && choice !== settings.default ? (
+        <Button
+          data-sx-feature="call_ai_settings_cancel"
+          variant="ghost"
+          disabled={saving}
+          onClick={() => setChoice(null)}
+        >
+          Cancel
+        </Button>
+      ) : null}
+      <Button
+        data-sx-feature="call_ai_settings_save"
+        variant="primary"
+        disabled={saving || selected === settings.default}
+        onClick={() => void save()}
+      >
+        {saving ? "Saving…" : "Save default"}
+      </Button>
+    </div>
+  );
+  // A phone: the levels as rows, the sellers who have their own, and Save only
+  // once something is picked (owner, 18 Dec 2026).
+  if (!desk)
+    return (
+      <div className={styles.stack}>
+        {settings.can_edit ? (
+          <PhoneRows name="How much AI reads each call">
+            {settings.levels.map((level) => (
+              <PhoneChoice
+                feature="call_ai_settings_id"
+                key={level.id}
+                icon={LEVEL_ICON[level.id]}
+                tone={level.id === "off" ? "me" : "calls"}
+                title={level.name}
+                sub={LEVEL_LINE[level.id]}
+                picked={level.id === selected}
+                disabled={saving}
+                onPick={() => setChoice(level.id)}
+              />
+            ))}
+          </PhoneRows>
+        ) : (
+          <PhoneRows name="AI on your calls">
+            <PhoneLink
+              icon={LEVEL_ICON[settings.you.level]}
+              tone="calls"
+              title={LEVEL_NAMES[settings.you.level]}
+              sub={LEVEL_LINE[settings.you.level]}
+            />
+          </PhoneRows>
+        )}
+        {settings.can_edit && selected !== settings.default ? actions : null}
+        {hasShortCalls(settings) ? (
+          <PhoneRows name="Short calls">
+            <PhoneSlot>
+              <ShortCallsSwitch
+                settings={settings}
+                busy={saving}
+                onSaved={setSettings}
+              />
+            </PhoneSlot>
+          </PhoneRows>
+        ) : null}
+        {settings.people.length || settings.can_edit ? (
+          <PhoneRows
+            label={settings.people.length ? "Their own level" : undefined}
+            name="One seller's level"
+          >
+            {settings.people.map((person) => (
+              <PhoneLink
+                key={person.person_id}
+                face={
+                  <Initials
+                    name={person.name}
+                    id={person.person_id}
+                    size={38}
+                  />
+                }
+                title={person.name}
+                value={LEVEL_NAMES[person.level]}
+              />
+            ))}
+            {settings.can_edit ? (
+              <PhoneLink
+                icon={Users}
+                tone="company"
+                title="One seller's level"
+                href="/organisation?tab=team"
+              />
+            ) : null}
+          </PhoneRows>
+        ) : null}
+      </div>
+    );
+
   return (
     <div className={styles.stack}>
       <Panel
@@ -192,26 +301,7 @@ export function CallAiSettingsSection() {
                 disabled={saving}
                 name="Organisation default"
               />
-              <div className={styles.actions}>
-                {choice !== null && choice !== settings.default ? (
-                  <Button
-                    data-sx-feature="call_ai_settings_cancel"
-                    variant="ghost"
-                    disabled={saving}
-                    onClick={() => setChoice(null)}
-                  >
-                    Cancel
-                  </Button>
-                ) : null}
-                <Button
-                  data-sx-feature="call_ai_settings_save"
-                  variant="primary"
-                  disabled={saving || selected === settings.default}
-                  onClick={() => void save()}
-                >
-                  {saving ? "Saving…" : "Save default"}
-                </Button>
-              </div>
+              {actions}
             </>
           ) : (
             <p className={styles.yours}>

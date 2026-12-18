@@ -45,3 +45,11 @@
 .actions {
   justify-content: flex-end;
 }
+
+/* A phone says the state in its colour and its word, no dot (owner, 18 Dec
+   2026). */
+@media (max-width: 899.98px) {
+  .status::before {
+    content: none;
+  }
+}

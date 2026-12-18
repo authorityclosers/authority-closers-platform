@@ -3,13 +3,21 @@
 /**
  * Settings → AI apps, for everyone (owner via the orchestrator, 24 Oct 2026:
  * "redo Settings → Connections / Developers"). First the AI apps this person
- * let into their own Sales X-Ray (Pulse, ChatGPT, Claude…), each with what it
+ * let into their own Sales XRay (Pulse, ChatGPT, Claude…), each with what it
  * may do and a Disconnect; then how to connect one: the address to copy (the
  * screen's one primary action) and the steps for ChatGPT, Claude or any other
  * app that speaks MCP.
  */
 import { useEffect, useState } from "react";
-import { BadgeCheck, Check, Lock, Sparkles, Unplug } from "lucide-react";
+import {
+  BadgeCheck,
+  Check,
+  Layers,
+  Lock,
+  Plus,
+  Sparkles,
+  Unplug,
+} from "lucide-react";
 
 import { dismissNotice, notify } from "../notice-center";
 import { PurchaseGate } from "../purchase-policy";
@@ -35,7 +43,9 @@ import {
 } from "./ai-apps-client";
 import { AiWritesPanel, AppChangesPanel } from "./ai-changes";
 import { CopyButton } from "./copy-button";
+import { PhoneFold, PhoneLine, PhoneRows, PhoneRowsGhost } from "./phone-rows";
 import { useOrigin } from "./use-origin";
+import { useDesk } from "../ui/desk";
 import { useCanHere } from "../workspace-role";
 import family from "../organisation/family.module.css";
 import styles from "./ai-apps.module.css";
@@ -90,6 +100,7 @@ function PlanPanel() {
   // Plans belong to whoever pays (roles.ts "billing.view", workspace-role.ts).
   const canHere = useCanHere();
   const pays = canHere("billing.view") !== false;
+  const desk = useDesk();
   useEffect(() => {
     const control = new AbortController();
     readAppPlan(control.signal).then(setPlan, () => undefined);
@@ -97,6 +108,48 @@ function PlanPanel() {
   }, []);
   if (!plan || plan.tier === "unbilled") return null;
   const missing = plan.rows.some((row) => !row.included);
+  const more = missing ? (
+    <p className={styles.planNote}>
+      {pays ? (
+        <PurchaseGate fallback={ASK_OWNER}>
+          <a data-sx-feature="settings_ai_apps_see_plans" href="/plans">
+            See plans
+          </a>
+        </PurchaseGate>
+      ) : (
+        ASK_OWNER
+      )}
+    </p>
+  ) : null;
+  if (!desk)
+    return (
+      <PhoneRows name="What your plan includes">
+        <PhoneFold
+          icon={Layers}
+          tone="company"
+          title="In your plan"
+          value={plan.label}
+        >
+          {plan.rows.map((row) => (
+            <PhoneLine
+              key={row.key}
+              icon={row.included ? Check : Lock}
+              title={
+                <>
+                  {row.label}
+                  {row.included ? null : (
+                    <small className={styles.lineSub}>
+                      {`Comes with ${row.comesWith ?? "a higher plan"}`}
+                    </small>
+                  )}
+                </>
+              }
+            />
+          ))}
+          {more}
+        </PhoneFold>
+      </PhoneRows>
+    );
   return (
     <Panel title="What your plan includes" sub={plan.label}>
       {/* Each line whole, on two lines if it needs them: never cut (v1.96). */}
@@ -117,64 +170,48 @@ function PlanPanel() {
           </li>
         ))}
       </ul>
-      {missing ? (
-        <p className={styles.planNote}>
-          {pays ? (
-            <PurchaseGate fallback={ASK_OWNER}>
-              <a data-sx-feature="settings_ai_apps_see_plans" href="/plans">
-                See plans
-              </a>
-            </PurchaseGate>
-          ) : (
-            ASK_OWNER
-          )}
-        </p>
-      ) : null}
+      {more}
     </Panel>
   );
 }
 
-function ConnectPanel() {
+/** How to connect one: in its own panel, or under a phone's row. */
+function ConnectPanel({ bare = false }: { bare?: boolean }) {
   const origin = useOrigin();
   const [host, setHost] = useState<Host>("chatgpt");
   const address = origin ? `${origin}/v1/mcp` : "";
   const guide = STEPS[host];
-  return (
-    <Panel title="Connect an AI app">
-      <div className={styles.connect} id="connect-ai-app">
-        <div className={styles.address}>
-          <span className={styles.addressWords}>
-            <span className={styles.addressLabel}>Sales XRay address</span>
-            <code className={styles.addressText}>{address || "…"}</code>
-          </span>
-          <CopyButton
-            text={address}
-            label="Copy the address"
-            variant="primary"
-          />
-        </div>
-        <Segmented
-          data-sx-feature="settings_ai_apps_which_app"
-          telemetryValues={["chatgpt", "claude", "other"]}
-          items={HOSTS}
-          value={host}
-          onChange={setHost}
-          label="Which app"
-        />
-        <ol className={styles.steps}>
-          {guide.steps.map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
-        {guide.note ? <p className={styles.note}>{guide.note}</p> : null}
-        <p className={styles.note}>
-          An AI app sees only what you can see in Sales XRay, and you choose
-          what it may read or add when you sign in. What it adds shows which app
-          sent it and can be undone for 7 days. Disconnect it here at any time.
-        </p>
+  const how = (
+    <div className={styles.connect} id="connect-ai-app">
+      <div className={styles.address}>
+        <span className={styles.addressWords}>
+          <span className={styles.addressLabel}>Sales XRay address</span>
+          <code className={styles.addressText}>{address || "…"}</code>
+        </span>
+        <CopyButton text={address} label="Copy the address" variant="primary" />
       </div>
-    </Panel>
+      <Segmented
+        data-sx-feature="settings_ai_apps_which_app"
+        telemetryValues={["chatgpt", "claude", "other"]}
+        items={HOSTS}
+        value={host}
+        onChange={setHost}
+        label="Which app"
+      />
+      <ol className={styles.steps}>
+        {guide.steps.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      {guide.note ? <p className={styles.note}>{guide.note}</p> : null}
+      <p className={styles.note} data-explain="">
+        An AI app sees only what you can see in Sales XRay, and you choose what
+        it may read or add when you sign in. What it adds shows which app sent
+        it and can be undone for 7 days. Disconnect it here at any time.
+      </p>
+    </div>
   );
+  return bare ? how : <Panel title="Connect an AI app">{how}</Panel>;
 }
 
 export function AiAppsSection() {
@@ -183,6 +220,7 @@ export function AiAppsSection() {
   const [places, setPlaces] = useState<Map<string, string>>(() => new Map());
   const [leaving, setLeaving] = useState<AiApp | null>(null);
   const [busy, setBusy] = useState(false);
+  const desk = useDesk();
 
   useEffect(() => {
     const control = new AbortController();
@@ -258,6 +296,91 @@ export function AiAppsSection() {
       },
     );
   };
+
+  const leave = (
+    <Dialog
+      data-sx-feature="settings_ai_apps_dialog"
+      open={leaving !== null}
+      title={leaving ? `Disconnect ${leaving.name}?` : "Disconnect"}
+      description="It stops reading your Sales XRay at once. You can connect it again later."
+      onClose={() => (busy ? undefined : setLeaving(null))}
+      actions={
+        <>
+          <Button
+            data-sx-feature="settings_ai_apps_keep_it"
+            variant="secondary"
+            onClick={() => setLeaving(null)}
+            disabled={busy}
+          >
+            Keep it
+          </Button>
+          <Button
+            data-sx-feature="settings_ai_app_disconnect_confirm"
+            variant="primary"
+            onClick={() => (leaving ? disconnect(leaving) : undefined)}
+            disabled={busy}
+          >
+            {busy ? "Disconnecting…" : "Disconnect"}
+          </Button>
+        </>
+      }
+    />
+  );
+
+  if (!desk)
+    return (
+      <div className={styles.page}>
+        {apps === null ? (
+          <PhoneRowsGhost rows={[2]} label="Loading" />
+        ) : (
+          <PhoneRows name="Connected AI apps">
+            {apps.map((app) => (
+              <PhoneFold
+                key={app.id}
+                face={<Avatar name={app.name} size={36} shape="square" />}
+                title={app.name}
+                sub={accessWords(app.scopes)}
+              >
+                <p className={styles.note}>
+                  {[
+                    app.verified
+                      ? app.maker
+                        ? `Checked: made by ${app.maker}`
+                        : "Checked"
+                      : null,
+                    usedWords(app),
+                    places.get(app.workspaceId),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                <button
+                  data-sx-feature="settings_ai_app_disconnect_open"
+                  type="button"
+                  className={styles.rowLeave}
+                  aria-label={`Disconnect ${app.name}`}
+                  onClick={() => setLeaving(app)}
+                >
+                  Disconnect
+                </button>
+              </PhoneFold>
+            ))}
+            <PhoneFold
+              icon={Plus}
+              tone="leads"
+              title="Connect an AI app"
+              sub={apps.length ? undefined : "ChatGPT, Claude and others"}
+            >
+              <ConnectPanel bare />
+            </PhoneFold>
+          </PhoneRows>
+        )}
+        <AiWritesPanel />
+        <AppChangesPanel />
+        <PlanPanel />
+        {leave}
+      </div>
+    );
 
   return (
     <div className={styles.page}>
@@ -343,33 +466,7 @@ export function AiAppsSection() {
       <AppChangesPanel />
       <AiWritesPanel />
       <ConnectPanel />
-      <Dialog
-        data-sx-feature="settings_ai_apps_dialog"
-        open={leaving !== null}
-        title={leaving ? `Disconnect ${leaving.name}?` : "Disconnect"}
-        description="It stops reading your Sales XRay at once. You can connect it again later."
-        onClose={() => (busy ? undefined : setLeaving(null))}
-        actions={
-          <>
-            <Button
-              data-sx-feature="settings_ai_apps_keep_it"
-              variant="secondary"
-              onClick={() => setLeaving(null)}
-              disabled={busy}
-            >
-              Keep it
-            </Button>
-            <Button
-              data-sx-feature="settings_ai_app_disconnect_confirm"
-              variant="primary"
-              onClick={() => (leaving ? disconnect(leaving) : undefined)}
-              disabled={busy}
-            >
-              {busy ? "Disconnecting…" : "Disconnect"}
-            </Button>
-          </>
-        }
-      />
+      {leave}
     </div>
   );
 }

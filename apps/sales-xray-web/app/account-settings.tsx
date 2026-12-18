@@ -72,7 +72,15 @@ import { notify, dismissNotice } from "./notice-center";
 import { PROFILE_UPDATED_EVENT } from "./profile-menu";
 import { AccountAvatarImage } from "./speaker-avatar";
 import { SignInMethods } from "./sign-in-methods";
+import { OnOff } from "./organisation/setup/on-off";
+import {
+  PhoneAction,
+  PhoneFold,
+  PhoneLink,
+  PhoneRows,
+} from "./settings/phone-rows";
 import { ThemePills } from "./settings/theme-pills";
+import { useDesk } from "./ui/desk";
 import { LayoutChoice } from "./shell/layout-choice/layout-choice";
 import {
   analysedTrend,
@@ -186,6 +194,8 @@ export function AccountSettings({
   const [attempt, setAttempt] = useState(0);
   const [section, setSection] = useState<SectionId>(only?.[0] ?? "general");
   const shows = (id: SectionId) => (only ? only.includes(id) : section === id);
+  // Inside Settings on a phone: the same rows as every screen there.
+  const phone = !useDesk() && Boolean(only);
   const liveBilling = useBillingAccount(!billing && shows("billing"));
   const [stage, setStage] = useState<"list" | "pane">(only ? "pane" : "list");
   const [selectedTopUp, setSelectedTopUp] = useState<DisplayTopUpPack | null>(
@@ -554,32 +564,51 @@ export function AccountSettings({
           only={only}
           onBack={back}
         >
-          <SignInMethods active={shows("security")} />
-          <Row
-            label="Sign out of this device"
-            hint="End your Sales XRay session on this device."
-          >
-            <button
-              data-sx-feature="account_settings_sign_out"
-              type="button"
-              className={styles.danger}
-              disabled={signingOut}
-              onClick={() => void signOut()}
+          <SignInMethods active={shows("security")} rows={phone} />
+          {phone ? (
+            <PhoneRows name="This account">
+              <PhoneAction
+                feature="account_settings_sign_out"
+                icon={LogOut}
+                tone="problem"
+                title={signingOut ? "Signing out…" : "Sign out"}
+                label={signingOut ? undefined : "Sign out of this device"}
+                busy={signingOut}
+                onTap={() => void signOut()}
+              />
+              <DeleteAccountRow rows />
+            </PhoneRows>
+          ) : (
+            <Row
+              label="Sign out of this device"
+              hint="End your Sales XRay session on this device."
             >
-              <LogOut size={15} aria-hidden="true" />
-              {signingOut ? "Signing out…" : "Sign out"}
-            </button>
-          </Row>
+              <button
+                data-sx-feature="account_settings_sign_out"
+                type="button"
+                className={styles.danger}
+                disabled={signingOut}
+                onClick={() => void signOut()}
+              >
+                <LogOut size={15} aria-hidden="true" />
+                {signingOut ? "Signing out…" : "Sign out"}
+              </button>
+            </Row>
+          )}
           {signOutError ? (
             <p className={styles.errorText} role="alert">
               {signOutError}
             </p>
           ) : null}
-          <DeleteAccountRow />
-          {/* Privacy says it in one line under the rows (sx-redesign). */}
-          <p className={styles.muted}>
-            Your calls and reports stay private to you and this workspace.
-          </p>
+          {phone ? null : (
+            <>
+              <DeleteAccountRow />
+              {/* Privacy says it in one line under the rows (sx-redesign). */}
+              <p className={styles.muted}>
+                Your calls and reports stay private to you and this workspace.
+              </p>
+            </>
+          )}
         </Pane>
 
         <Pane
@@ -589,36 +618,58 @@ export function AccountSettings({
           only={only}
           onBack={back}
         >
-          <FirstCallGuideRow onStart={onClose} />
-          {/* In the app, with its picture, and its progress in Your reports
+          {phone ? (
+            <PhoneRows name="Help">
+              <FirstCallGuideRow onStart={onClose} phone />
+              <PhoneAction
+                feature="account_settings_report_a_problem"
+                icon={Bug}
+                tone="problem"
+                title="Report a problem"
+                onTap={() => openBugReport()}
+              />
+              <PhoneLink
+                icon={Mail}
+                tone="company"
+                title="Email support"
+                href="mailto:support@authorityclosers.com"
+                away
+              />
+            </PhoneRows>
+          ) : (
+            <>
+              <FirstCallGuideRow onStart={onClose} />
+              {/* In the app, with its picture, and its progress in Your reports
               (phone personas ph1-54, 1 Nov 2026: help was email only). */}
-          <Row
-            label="Report a problem"
-            hint="Say what went wrong here in the app. The team sees it at once, and Your reports shows when it's fixed."
-          >
-            <button
-              data-sx-feature="account_settings_report_a_problem"
-              type="button"
-              className={styles.secondary}
-              onClick={() => openBugReport()}
-            >
-              <Bug size={15} aria-hidden="true" />
-              Report a problem
-            </button>
-          </Row>
-          <Row
-            label="Contact support"
-            hint="Questions about a call, a report or your account? Write to the Authority Closers team."
-          >
-            <a
-              data-sx-feature="account_settings_email_support"
-              className={styles.secondary}
-              href="mailto:support@authorityclosers.com"
-            >
-              <Mail size={15} aria-hidden="true" />
-              Email support
-            </a>
-          </Row>
+              <Row
+                label="Report a problem"
+                hint="Say what went wrong here in the app. The team sees it at once, and Your reports shows when it's fixed."
+              >
+                <button
+                  data-sx-feature="account_settings_report_a_problem"
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => openBugReport()}
+                >
+                  <Bug size={15} aria-hidden="true" />
+                  Report a problem
+                </button>
+              </Row>
+              <Row
+                label="Contact support"
+                hint="Questions about a call, a report or your account? Write to the Authority Closers team."
+              >
+                <a
+                  data-sx-feature="account_settings_email_support"
+                  className={styles.secondary}
+                  href="mailto:support@authorityclosers.com"
+                >
+                  <Mail size={15} aria-hidden="true" />
+                  Email support
+                </a>
+              </Row>
+            </>
+          )}
           <BuildLine />
         </Pane>
       </div>
@@ -865,9 +916,34 @@ function ActivityReadStatus({
   );
 }
 
-function FirstCallGuideRow({ onStart }: { onStart?: () => void }) {
+function FirstCallGuideRow({
+  onStart,
+  phone = false,
+}: {
+  onStart?: () => void;
+  phone?: boolean;
+}) {
   const guide = useFirstCallGuideSwitch();
   if (!guide) return null;
+  if (phone)
+    return (
+      <PhoneFold
+        icon={LifeBuoy}
+        tone="leads"
+        title="First call guide"
+        control={
+          <OnOff
+            feature="account_settings_first_call_guide"
+            label="First call guide"
+            on={guide.on}
+            onChange={(on) => {
+              guide.set(on);
+              if (on) onStart?.();
+            }}
+          />
+        }
+      />
+    );
   return (
     <Row
       label="First call guide"

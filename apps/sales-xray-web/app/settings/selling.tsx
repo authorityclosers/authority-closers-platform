@@ -33,10 +33,18 @@ import { PhoneLogCard } from "../leads/phone-log-card";
 import { TakingSwitch } from "../leads/taking-switch";
 import { MyLeave } from "../leads/leave-control";
 import type { Availability } from "../leads/leave-client";
+import { useDesk } from "../ui/desk";
 import { Panel, Skeleton } from "../ui/kit";
 import { DidntLoad } from "../ui/didnt-load";
 import { useWorkspaceAccess } from "../workspace-access";
 import { CompanyCallingPanel } from "./company-calling";
+import {
+  PhoneAction,
+  PhoneLink,
+  PhoneRows,
+  PhoneRowsGhost,
+  PhoneSlot,
+} from "./phone-rows";
 import styles from "./sections.module.css";
 
 const never = () => () => undefined;
@@ -98,6 +106,7 @@ type Read<T> =
 export function SellingSettings() {
   // Phone setup opens over the page, inside the phone app only.
   const phoneApp = useSyncExternalStore(never, inPhoneApp, () => false);
+  const desk = useDesk();
   const [me, setMe] = useState<Read<Desk["me"]>>({ status: "loading" });
   const [ai, setAi] = useState<Read<CallAiSettings>>({ status: "loading" });
   const [version, setVersion] = useState(0);
@@ -166,6 +175,79 @@ export function SellingSettings() {
     ai.status === "ready"
       ? ai.value.levels.find((item) => item.id === ai.value.you.level)
       : null;
+
+  if (!desk) {
+    if (me.status === "loading" || ai.status === "loading")
+      return <PhoneRowsGhost rows={[3, 3]} label="Loading" />;
+    const canEdit = ai.status === "ready" && ai.value.can_edit;
+    return (
+      <div className={styles.stack}>
+        <AlertsCard />
+        <PhoneRows name="New leads">
+          <PhoneSlot>
+            <TakingSwitch
+              key={`taking-${me.value.taking_leads !== false}`}
+              initial={me.value.taking_leads !== false}
+              place="row"
+              pausedUntil={me.value.paused_until ?? null}
+              onLeave={availability?.state === "on_leave"}
+              onChanged={() => setVersion((value) => value + 1)}
+            />
+          </PhoneSlot>
+          <MyLeave
+            row
+            onAvailability={setAvailability}
+            onChanged={() => setVersion((value) => value + 1)}
+          />
+          {me.value.can_manage ? (
+            <PhoneLink
+              icon={SlidersHorizontal}
+              tone="leads"
+              title="Seller rules"
+              href="/settings/lead-rules"
+            />
+          ) : null}
+          <PhoneLink
+            icon={BellRing}
+            tone="leads"
+            title="Lead alerts"
+            href="/settings/notifications"
+          />
+        </PhoneRows>
+        <PhoneRows label="Calls from this phone">
+          {/* Inside the phone app only; nothing shows in a browser. */}
+          <PhoneSlot>
+            <PhoneLogCard />
+          </PhoneSlot>
+          {phoneApp ? (
+            <PhoneAction
+              feature="settings_selling_phone_setup"
+              icon={PhoneCall}
+              tone="calls"
+              title="Phone setup"
+              sub="Recording, folder and uploads"
+              onTap={() => openSetupStep()}
+            />
+          ) : null}
+          <PhoneLink
+            icon={Sparkles}
+            tone="calls"
+            title="AI on your calls"
+            value={level?.name ?? "Set by your owner"}
+            href={canEdit ? "/settings/call-ai" : undefined}
+          />
+          <PhoneLink
+            icon={ShieldCheck}
+            tone="calls"
+            title="Private calls"
+            value="Never logged"
+          />
+        </PhoneRows>
+        {/* Shows only where the workspace calls from a company number. */}
+        <CompanyCallingPanel />
+      </div>
+    );
+  }
 
   return (
     <div className={styles.stack}>

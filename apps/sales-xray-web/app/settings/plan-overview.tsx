@@ -149,6 +149,23 @@ export function PlanOverview({
       : status === "ready" && !current && !trial
         ? "No subscription yet."
         : null;
+  const about = {
+    words:
+      unlimited && time
+        ? `${count(mins(time.committed_seconds))} min used or reserved`
+        : trial
+          ? trialHeadline(trial)
+          : total <= 0 && allowance.state === "ready"
+            ? "Ask the AC team to allot minutes."
+            : mePlan
+              ? `Analysis minutes for calls up to ${count(mePlan.longestCallSeconds / 60)} min long`
+              : "Analysis minutes for your sales calls",
+    explains: !(
+      (unlimited && time) ||
+      trial ||
+      (total <= 0 && allowance.state === "ready")
+    ),
+  };
   const used = [...(team ?? [])]
     .filter((person) => person.used_seconds > 0)
     .sort((a, b) => b.used_seconds - a.used_seconds);
@@ -224,20 +241,14 @@ export function PlanOverview({
           ) : null}
           <p className={family.heroLine}>
             {unread ? "We couldn't load your plan details right now. " : null}
-            {[
-              unlimited && time
-                ? `${count(mins(time.committed_seconds))} min used or reserved`
-                : trial
-                  ? trialHeadline(trial)
-                  : total <= 0 && allowance.state === "ready"
-                    ? "Ask the AC team to allot minutes."
-                    : mePlan
-                      ? `Analysis minutes for calls up to ${count(mePlan.longestCallSeconds / 60)} min long`
-                      : "Analysis minutes for your sales calls",
-              renewal,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+            {about.words ? (
+              // What the minutes are for: a phone's Settings leaves it out.
+              <span data-explain={about.explains ? "" : undefined}>
+                {about.words}
+                {renewal ? " · " : null}
+              </span>
+            ) : null}
+            {renewal}
           </p>
           {heroButton ? (
             <div className={`${family.heroActions} ${styles.heroButton}`}>

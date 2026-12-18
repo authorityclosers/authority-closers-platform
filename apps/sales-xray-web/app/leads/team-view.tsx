@@ -784,15 +784,7 @@ export function TeamView({
  * a lead nobody free speaks to still goes to someone; strict, it waits for a
  * manager to give it out. Saves at once, like auto-reassign.
  */
-function LanguagesPanel({
-  team,
-  onSaved,
-  readOnly = false,
-}: {
-  team: Team;
-  onSaved: (team: Team) => void;
-  readOnly?: boolean;
-}) {
+export function useStrictLanguage(team: Team, onSaved: (team: Team) => void) {
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const strict = team.settings.strict_language === true;
@@ -815,6 +807,19 @@ function LanguagesPanel({
       setBusy(false);
     }
   };
+  return { strict, busy, note, save };
+}
+
+function LanguagesPanel({
+  team,
+  onSaved,
+  readOnly = false,
+}: {
+  team: Team;
+  onSaved: (team: Team) => void;
+  readOnly?: boolean;
+}) {
+  const { strict, busy, note, save } = useStrictLanguage(team, onSaved);
   return (
     <Panel title="Languages" sub={strict ? "strict" : "preferred"}>
       <div className={styles.form}>
@@ -847,7 +852,7 @@ function LanguagesPanel({
  * open-lead limit of sellers with no rules of their own, and whether lists
  * show whole phone numbers.
  */
-function ListsPanel({
+export function ListsPanel({
   team,
   onSaved,
   readOnly = false,
@@ -911,7 +916,7 @@ function ListsPanel({
           />
           Always show full phone numbers
         </label>
-        <p className={styles.hint}>
+        <p className={styles.hint} data-explain="">
           Off, lists show a number&apos;s last four digits.
         </p>
         {readOnly ? null : (

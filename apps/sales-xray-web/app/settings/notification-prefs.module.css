@@ -167,3 +167,21 @@
     transition: none;
   }
 }
+
+/* ---------- In a phone's Settings (owner, 18 Dec 2026) ---------- */
+
+@media (max-width: 899.98px) {
+  :global([data-settings-layer]) .chips {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    margin-top: 0;
+  }
+
+  :global([data-settings-layer]) .chip {
+    min-height: 36px;
+    padding: 0 8px;
+    white-space: nowrap;
+  }
+}
+
+/* ---------- end of a phone's Settings ---------- */

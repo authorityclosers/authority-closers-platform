@@ -372,3 +372,43 @@
     justify-self: start;
   }
 }
+
+/* A phone's open row: one line a channel, no box in the card. */
+@media (max-width: 899.98px) {
+  .counts {
+    gap: 4px;
+  }
+
+  .facts {
+    padding: 4px 0;
+    background: none;
+  }
+
+  .channelsTitle {
+    margin-top: 8px;
+  }
+
+  .channel {
+    flex-flow: row nowrap;
+    align-items: center;
+    min-height: 52px;
+    padding: 4px 0;
+    border-top-color: transparent;
+  }
+
+  .channelName {
+    flex: 1 1 auto;
+    min-width: 0;
+    line-height: var(--sx-leading-20);
+  }
+
+  .pills {
+    flex: none;
+    align-self: center;
+  }
+
+  .pills button {
+    min-width: 50px;
+    padding: 0 8px;
+  }
+}

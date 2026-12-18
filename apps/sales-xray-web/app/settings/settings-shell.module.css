@@ -285,6 +285,11 @@
   gap: 16px;
 }
 
+/* A phone's rows, not a computer's panels. */
+.skeletonPhone {
+  display: none;
+}
+
 .skeletonPanel {
   display: grid;
   overflow: hidden;
@@ -324,30 +329,80 @@
   min-width: 0;
 }
 
-@media (max-width: 899px) {
-  /* The app already gives phones one 16 px gutter; a second one here made
-     every card float 32 px in (owner, 26 Oct 2026). */
-  .shell {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-    padding-top: 12px;
-    padding-inline: 0;
+@media (max-width: 899.98px) {
+  /* A phone's screens are layers, edge to edge, each with its own gutter
+     (settings-stack.module.css). */
+  .shell,
+  .shell[data-section="index"] {
+    display: block;
+    max-width: none;
+    padding: 0;
   }
 
   .nav {
     display: none;
   }
 
+  .content {
+    width: 100%;
+    max-width: 720px;
+    margin-inline: auto;
+    padding-bottom: 16px;
+  }
+
+  /* One row over the screen: the way back and one short name, as on an
+     iPhone. No line under it, no tag beside it, no app bar over it (owner, 18
+     Dec 2026). Rows going up dissolve into the page's own paper. */
+  .header {
+    position: sticky;
+    z-index: 6;
+    top: 0;
+    display: block;
+    margin: 0 calc(-1 * var(--settings-gutter, 0px)) -8px;
+    padding: env(safe-area-inset-top, 0px) var(--settings-gutter, 0px) 12px;
+    background: linear-gradient(var(--lx-paper) calc(100% - 16px), transparent);
+  }
+
+  .titleRow {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    gap: 0;
+    min-height: 48px;
+    margin-inline: -12px;
+  }
+
   .back {
     display: inline-grid;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    border-radius: var(--sx-radius-pill);
   }
 
-  .header {
-    padding-inline-start: 2px;
+  .header h1 {
+    overflow: hidden;
+    outline: none;
+    font-size: var(--sx-text-md);
+    font-weight: 700;
+    line-height: var(--sx-leading-24);
+    letter-spacing: -0.01em;
+    text-align: center;
   }
 
-  .header p {
-    padding-inline-start: 28px;
+  .header p,
+  .scope {
+    display: none;
+  }
+
+  /* The profile's banner pulls itself up 24 px, over the room the frame used
+     to leave above it; a layer starts at the very top, so that room is here. */
+  .content:has(:global([data-profile-page])) {
+    padding-top: 24px;
+  }
+
+  /* Your profile draws its own head, with its own way back. */
+  .content:has(:global([data-profile-page])) > .header {
+    display: none;
   }
 
   /* The frame's own page row ("Settings") steps aside while a section shows
@@ -355,15 +410,6 @@
   :global(html[data-sx-settings-own-title])
     :global(div:has(> [data-page-title])) {
     display: none;
-  }
-}
-
-/* Tablet: a section's page is one centred column, like the hub. */
-@media (min-width: 600px) and (max-width: 899px) {
-  .shell:not([data-section="index"]) .content {
-    width: 100%;
-    max-width: 720px;
-    margin-inline: auto;
   }
 }
 
@@ -383,4 +429,14 @@
 :global(body:has([data-calm-panel]:not([data-collapsed]) [data-calm-section]))
   .back {
   display: inline-grid;
+}
+
+@media (max-width: 899.98px) {
+  .skeletonPhone {
+    display: block;
+  }
+
+  .skeletonPanel {
+    display: none;
+  }
 }

@@ -6,7 +6,14 @@
  * simpler least steps workflows"). This file holds the phone's two parts:
  * what the phone still needs, each line one tap from its fix, and vibration.
  */
-import { CheckCircle2, Circle, Vibrate } from "lucide-react";
+import {
+  CheckCircle2,
+  Circle,
+  CircleAlert,
+  Music2,
+  Smartphone,
+  Vibrate,
+} from "lucide-react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import {
@@ -28,9 +35,11 @@ import { openSetupStep } from "../capture-setup/permissions-gate";
 import type { AskStep } from "../capture-setup/setup-walk-steps";
 import { PhoneSetupFlow, type FlowStep } from "../leads/phone-setup-flow";
 import { checkLabel } from "../leads/phone-setup-words";
+import { useDesk } from "../ui/desk";
 import { hapticsOn, setHaptics } from "../ui/haptics";
 import { Button, Panel } from "../ui/kit";
 import { StateSwitch } from "../ui/state-switch";
+import { PhoneAction, PhoneLink, PhoneRows, PhoneSlot } from "./phone-rows";
 import styles from "./sections.module.css";
 
 /** The one setup panel's screen for a checklist line (owner, 12 Dec 2026). */
@@ -52,6 +61,7 @@ export function PhoneSetupPanel() {
   const [status, setStatus] = useState<SetupStatus | null>(null);
   // null: closed; "all": everything still to do; a line: just that one.
   const [flow, setFlow] = useState<FlowStep | "all" | null>(null);
+  const desk = useDesk();
 
   const take = useCallback((next: SetupStatus | null) => {
     if (!next) return;
@@ -88,6 +98,66 @@ export function PhoneSetupPanel() {
   const finished = lines
     .filter((key) => lineDone(key, status))
     .map((key) => checkLabel(key, status.store));
+  const walk = flow ? (
+    <PhoneSetupFlow
+      only={flow === "all" ? undefined : flow}
+      onClose={(next) => {
+        setFlow(null);
+        take(next);
+      }}
+    />
+  ) : null;
+  const fix = (key: string) =>
+    WALK_STEP[key] ? openSetupStep(WALK_STEP[key]) : setFlow(key as FlowStep);
+
+  if (!desk)
+    return (
+      <>
+        <PhoneRows label={`Phone setup · ${done} of ${total} done`}>
+          {missing.length ? (
+            <PhoneAction
+              feature="settings_phone_set_up"
+              icon={Smartphone}
+              tone="leads"
+              title="Set up this phone"
+              onTap={() => openSetupStep()}
+            />
+          ) : null}
+          {missing.map((key) =>
+            FIXABLE.has(key) ? (
+              <PhoneAction
+                feature="settings_phone_fix"
+                key={key}
+                icon={CircleAlert}
+                tone="problem"
+                title={checkLabel(key, status.store)}
+                sub={lineTodo(key, status)}
+                value="Fix"
+                onTap={() => fix(key)}
+              />
+            ) : (
+              <PhoneLink
+                key={key}
+                icon={CircleAlert}
+                tone="problem"
+                title={checkLabel(key, status.store)}
+                sub={lineTodo(key, status)}
+              />
+            ),
+          )}
+          {finished.length ? (
+            <PhoneLink
+              icon={CheckCircle2}
+              tone="leads"
+              title={missing.length ? "Done" : "This phone is ready"}
+              sub={finished.join(", ")}
+            />
+          ) : null}
+        </PhoneRows>
+        {walk}
+      </>
+    );
+
   return (
     <Panel title="Phone setup">
       <div className={styles.setupHead}>
@@ -116,11 +186,7 @@ export function PhoneSetupPanel() {
               {FIXABLE.has(key) ? (
                 <Button
                   data-sx-feature="settings_phone_fix"
-                  onClick={() =>
-                    WALK_STEP[key]
-                      ? openSetupStep(WALK_STEP[key])
-                      : setFlow(key as FlowStep)
-                  }
+                  onClick={() => fix(key)}
                 >
                   Fix
                 </Button>
@@ -135,15 +201,7 @@ export function PhoneSetupPanel() {
           Done: {finished.join(", ")}
         </p>
       ) : null}
-      {flow ? (
-        <PhoneSetupFlow
-          only={flow === "all" ? undefined : flow}
-          onClose={(next) => {
-            setFlow(null);
-            take(next);
-          }}
-        />
-      ) : null}
+      {walk}
     </Panel>
   );
 }
@@ -159,28 +217,44 @@ const canBuzz = () =>
 export function VibrationPanel() {
   const shown = useSyncExternalStore(never, canBuzz, () => false);
   const [chosen, setChosen] = useState<boolean | null>(null);
+  const desk = useDesk();
   if (!shown) return null;
-  return (
-    <Panel title="Sounds & vibration">
-      <StateSwitch
-        data-sx-feature="settings_phone_vibration"
-        icon={<Vibrate size={18} />}
-        label="Vibration"
-        meaning="A short buzz when you swipe a lead, pull to refresh or finish a step."
-        onText="On"
-        offText="Off"
-        // The sounds have their own page now (round-2 board 4, 20 Nov 2026).
-        note="Pick a sound for each alert in Settings › Sounds & alerts."
-        chipOn="Vibration on"
-        chipOff="Vibration off"
-        // Turning vibration off is never felt; turning it on is, once saved.
-        haptics={false}
-        on={chosen ?? hapticsOn()}
-        onChange={async (next) => {
-          setHaptics(next);
-          setChosen(next);
-        }}
-      />
-    </Panel>
+  const vibration = (
+    <StateSwitch
+      data-sx-feature="settings_phone_vibration"
+      icon={<Vibrate size={18} />}
+      label="Vibration"
+      meaning="A short buzz when you swipe a lead, pull to refresh or finish a step."
+      onText="On"
+      offText="Off"
+      // The sounds have their own page now (round-2 board 4, 20 Nov 2026).
+      note={
+        desk
+          ? "Pick a sound for each alert in Settings › Sounds & alerts."
+          : undefined
+      }
+      chipOn="Vibration on"
+      chipOff="Vibration off"
+      // Turning vibration off is never felt; turning it on is, once saved.
+      haptics={false}
+      on={chosen ?? hapticsOn()}
+      onChange={async (next) => {
+        setHaptics(next);
+        setChosen(next);
+      }}
+    />
   );
+  if (!desk)
+    return (
+      <PhoneRows name="Sounds and vibration">
+        <PhoneSlot>{vibration}</PhoneSlot>
+        <PhoneLink
+          icon={Music2}
+          tone="me"
+          title="Sounds"
+          href="/settings/sounds"
+        />
+      </PhoneRows>
+    );
+  return <Panel title="Sounds & vibration">{vibration}</Panel>;
 }

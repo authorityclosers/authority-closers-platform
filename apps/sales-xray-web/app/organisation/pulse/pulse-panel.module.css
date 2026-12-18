@@ -134,3 +134,27 @@
 .share > :not(:first-child) + :not(:first-child) {
   border-top: 1px solid var(--lx-line-soft, var(--sx-line));
 }
+
+/* ---------- In a phone's Settings (owner, 18 Dec 2026) ---------- */
+
+@media (max-width: 899.98px) {
+  :global([data-settings-layer]) .hero {
+    padding: 14px;
+  }
+
+  :global([data-settings-layer]) .heroText h2 {
+    font-weight: 600;
+    line-height: var(--sx-leading-20);
+  }
+
+  :global([data-settings-layer]) .heroText p {
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+
+  :global([data-settings-layer]) .chip.chip[data-variant] {
+    min-height: 40px;
+  }
+}
+
+/* ---------- end of a phone's Settings ---------- */

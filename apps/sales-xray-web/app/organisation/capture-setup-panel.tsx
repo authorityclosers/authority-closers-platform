@@ -26,9 +26,12 @@ import own from "../capture-setup/capture-setup.module.css";
 import { named } from "../capture-setup/product-name";
 import { useIPhoneApp } from "../in-app-client";
 import { inPhoneApp, setupStatus } from "../leads/native-phone";
+import { PhoneRows, PhoneRowsGhost } from "../settings/phone-rows";
+import { useDesk } from "../ui/desk";
 import { Sheet } from "../ui/sheet";
 import { useWorkspaceAccess } from "../workspace-access";
 import { PersonDisplayName } from "./people/person-display-name";
+import { PhoneCapture } from "./people/phone-capture";
 import family from "./family.module.css";
 import { Initials, Ring } from "./family";
 
@@ -242,12 +245,14 @@ function stateLine(row: CaptureTeamRow): string {
 /** A seller's recording counts in a few words: "No calls yet" when nothing
  *  was answered, otherwise each period's share; data quality only when it
  *  has something to say (owner, 12 Dec 2026). */
-export function coverageFacts(value: CaptureCoverage): string {
+export function coverageFacts(value: CaptureCoverage, shares = true): string {
   const counted = value.periods.filter((period) => period.rate !== null);
   return [
-    counted.length
-      ? `Recordings ${counted.map((period) => `${period.days} days: ${period.rate}% (${period.found}/${period.answered})`).join(", ")}`
-      : "No calls yet",
+    !counted.length
+      ? "No calls yet"
+      : shares
+        ? `Recordings ${counted.map((period) => `${period.days} days: ${period.rate}% (${period.found}/${period.answered})`).join(", ")}`
+        : null,
     value.notes.unmatched_calls
       ? `${value.notes.unmatched_calls} not confirmed`
       : null,
@@ -393,6 +398,7 @@ export function SetupStepsSheet({
 }
 
 export function CaptureSetupPanel() {
+  const desk = useDesk();
   const me = useWorkspaceAccess()?.context?.personId ?? null;
   const { team, failed } = useCaptureTeam();
   const [now] = useState(() => Date.now());
@@ -503,7 +509,8 @@ export function CaptureSetupPanel() {
       row.at && (row.state === "set_up" || row.state === "recording_off")
         ? `since ${day(row.at)}`
         : null,
-      row.capture_coverage ? coverageFacts(row.capture_coverage) : null,
+      // A phone draws each period's share as a bar of its own.
+      row.capture_coverage ? coverageFacts(row.capture_coverage, desk) : null,
       confirmation
         ? [
             `${confirmation.rate ?? 0}% confirmed by phone`,
@@ -526,7 +533,7 @@ export function CaptureSetupPanel() {
         ? `on ${day(row.at)}`
         : null,
       row.state === "consent_changed" ? "New terms to agree to" : null,
-    ].filter(Boolean);
+    ].filter((fact): fact is string => !!fact);
     // A phone's recording, one short line each, only when there are several
     // phones or it needs fixing; its fix is the button in that line.
     const recordingLines = lines.filter(
@@ -567,6 +574,54 @@ export function CaptureSetupPanel() {
         );
       return null;
     })();
+    const fixes = recordingLines.map((line, at) => {
+      const parts = recordingParts(line.recording, now);
+      if (!line.recording || !parts) return null;
+      return (
+        <small
+          key={line.device ?? at}
+          className={`${own.recording} ${family.rowSub}`}
+          data-wrap=""
+          data-state={line.recording.state}
+        >
+          <span>
+            {several ? `${line.name}: ` : ""}
+            {parts.what}
+            {parts.fix ? (
+              <>
+                {" · "}
+                <RecordingFixButton
+                  row={row}
+                  recording={{ ...line.recording, phone: line.name }}
+                  label={parts.fix}
+                  mine={
+                    isMe &&
+                    (lines.length === 1 ||
+                      (line.device !== null && line.device === here))
+                  }
+                />
+              </>
+            ) : null}
+          </span>
+        </small>
+      );
+    });
+    if (!desk)
+      return (
+        <PhoneCapture
+          key={row.person_id}
+          face={<Initials name={row.name} id={row.person_id} size={38} />}
+          name={row.name}
+          href={`/organisation/people/${encodeURIComponent(row.person_id)}`}
+          status={badge.label}
+          tone={badge.tone}
+          coverage={row.capture_coverage}
+          facts={facts.length ? named(facts.join(" · ")) : null}
+        >
+          {fixes}
+          {step}
+        </PhoneCapture>
+      );
     return (
       <li key={row.person_id}>
         <div className={`${family.row} ${family.personRow} ${family.phoneRow}`}>
@@ -589,38 +644,7 @@ export function CaptureSetupPanel() {
                 {named(facts.join(" · "))}
               </small>
             ) : null}
-            {recordingLines.map((line, at) => {
-              const parts = recordingParts(line.recording, now);
-              if (!line.recording || !parts) return null;
-              return (
-                <small
-                  key={line.device ?? at}
-                  className={`${own.recording} ${family.rowSub}`}
-                  data-wrap=""
-                  data-state={line.recording.state}
-                >
-                  <span>
-                    {several ? `${line.name}: ` : ""}
-                    {parts.what}
-                    {parts.fix ? (
-                      <>
-                        {" · "}
-                        <RecordingFixButton
-                          row={row}
-                          recording={{ ...line.recording, phone: line.name }}
-                          label={parts.fix}
-                          mine={
-                            isMe &&
-                            (lines.length === 1 ||
-                              (line.device !== null && line.device === here))
-                          }
-                        />
-                      </>
-                    ) : null}
-                  </span>
-                </small>
-              );
-            })}
+            {fixes}
           </span>
           <span className={family.rowEnd}>
             {step}
@@ -661,10 +685,18 @@ export function CaptureSetupPanel() {
             {!rows
               ? "Checking phones…"
               : waiting.length
-                ? `${rows.length - missing} of ${rows.length} phones ready`
+                ? desk
+                  ? `${rows.length - missing} of ${rows.length} phones ready`
+                  : `${waiting.length} ${waiting.length === 1 ? "phone needs" : "phones need"} you`
                 : "Every phone is ready"}
           </h2>
-          <p className={family.heroLine}>{summary}</p>
+          {desk ? (
+            <p className={family.heroLine}>{summary}</p>
+          ) : unrecorded ? (
+            <p className={family.heroLine}>
+              {calls(unrecorded)} not recorded today
+            </p>
+          ) : null}
           {mine || others.length ? (
             <div className={family.heroActions}>
               {others.length ? (
@@ -693,44 +725,59 @@ export function CaptureSetupPanel() {
         </div>
       </div>
 
-      <div className={family.card}>
-        {!rows ? (
-          <span className={family.skeleton} />
-        ) : (
-          <>
-            {rows.some((row) => row.capture_coverage) ? (
-              <p className={family.phonesNote}>
-                Recordings: recordings found out of answered lead calls; found
-                ones count even when a seller chooses Don&apos;t upload.
-                Confirmed: calls the phone confirmed, last 7 days.
-              </p>
-            ) : null}
-            {waiting.length ? (
-              <>
-                <h3 className={family.sectionLabel}>
-                  Needs action ({waiting.length})
-                </h3>
-                <ul
-                  className={family.plainList}
-                  aria-label="Phones that need action"
-                >
-                  {waiting.map(renderRow)}
-                </ul>
-              </>
-            ) : null}
-            {ready.length ? (
-              <>
-                <h3 className={family.sectionLabel}>
-                  Working ({ready.length})
-                </h3>
-                <ul className={family.plainList} aria-label="Phones ready">
-                  {ready.map(renderRow)}
-                </ul>
-              </>
-            ) : null}
-          </>
-        )}
-      </div>
+      {desk ? (
+        <div className={family.card}>
+          {!rows ? (
+            <span className={family.skeleton} />
+          ) : (
+            <>
+              {rows.some((row) => row.capture_coverage) ? (
+                <p className={family.phonesNote}>
+                  Recordings: recordings found out of answered lead calls; found
+                  ones count even when a seller chooses Don&apos;t upload.
+                  Confirmed: calls the phone confirmed, last 7 days.
+                </p>
+              ) : null}
+              {waiting.length ? (
+                <>
+                  <h3 className={family.sectionLabel}>
+                    Needs action ({waiting.length})
+                  </h3>
+                  <ul
+                    className={family.plainList}
+                    aria-label="Phones that need action"
+                  >
+                    {waiting.map(renderRow)}
+                  </ul>
+                </>
+              ) : null}
+              {ready.length ? (
+                <>
+                  <h3 className={family.sectionLabel}>
+                    Working ({ready.length})
+                  </h3>
+                  <ul className={family.plainList} aria-label="Phones ready">
+                    {ready.map(renderRow)}
+                  </ul>
+                </>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : !rows ? (
+        <PhoneRowsGhost rows={[6]} label="Loading phones" />
+      ) : (
+        <>
+          {waiting.length ? (
+            <PhoneRows label="Not recording yet">
+              {waiting.map(renderRow)}
+            </PhoneRows>
+          ) : null}
+          {ready.length ? (
+            <PhoneRows label="Recording">{ready.map(renderRow)}</PhoneRows>
+          ) : null}
+        </>
+      )}
       <SetupStepsSheet
         rows={shownHelp ?? []}
         open={helping !== null}

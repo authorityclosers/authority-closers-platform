@@ -1,0 +1,121 @@
+/* A seller's phone in Settings › Phones, on a phone (owner, 18 Dec 2026). */
+
+.status {
+  color: var(--sx-muted);
+}
+
+.status[data-tone="good"] {
+  color: var(--sx-tone-good);
+}
+
+.status[data-tone="amber"] {
+  color: var(--sx-tone-action);
+}
+
+.status[data-tone="red"] {
+  color: var(--sx-tone-problem);
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.body > button {
+  justify-self: start;
+}
+
+/* The line's colour says nothing its words don't: no dot before it. */
+.body > small::before {
+  display: none;
+}
+
+/* Calls recorded: three shares side by side, each a bar of its own. */
+.periods {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 12px;
+  margin: 0;
+}
+
+.periods > div {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  padding-bottom: 8px;
+}
+
+.periods dt {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.periods dd {
+  display: grid;
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.periods small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+}
+
+.periods > div::after,
+.periods i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  border-radius: var(--sx-radius-pill);
+}
+
+.periods > div::after {
+  right: 0;
+  background: var(--sx-fill);
+  content: "";
+}
+
+.periods i {
+  z-index: 1;
+  background: var(--sx-tone-good);
+}
+
+.facts {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.open {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  margin-bottom: -8px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.open svg {
+  flex: none;
+  color: var(--sx-muted);
+}
+
+.open:focus-visible {
+  border-radius: 12px;
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--sx-accent);
+}

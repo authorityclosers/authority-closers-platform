@@ -14,6 +14,7 @@ import { useState, type FormEvent } from "react";
 import { Mail } from "lucide-react";
 
 import { notify } from "./notice-center";
+import { PhoneFold } from "./settings/phone-rows";
 import { BrandTile } from "./ui/brand-tile";
 import styles from "./account-view.module.css";
 import local from "./sign-in-methods.module.css";
@@ -118,13 +119,18 @@ export function SignInEmails({
   maxEmails,
   freshMinutes,
   onChanged,
+  phone = false,
 }: {
   emails: EmailAddress[];
   maxEmails: number;
   freshMinutes: number;
   onChanged: () => void;
+  /** A phone's Settings draws them as its rows. */
+  phone?: boolean;
 }) {
   const [step, setStep] = useState<Step>({ state: "closed" });
+  // A phone's row can be shut while a code is on its way, and opened again.
+  const [shut, setShut] = useState(false);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -265,71 +271,8 @@ export function SignInEmails({
     }
   }
 
-  return (
+  const form = (
     <>
-      {extras.map((row) => (
-        <div
-          className={styles.row}
-          key={row.id ?? row.email}
-          data-email={row.email}
-        >
-          <div className={local.lead}>
-            <BrandTile icon={Mail} size={36} tone="ink" />
-            <div className={styles.rowText}>
-              <span className={styles.rowLabel}>{row.email}</span>
-              <span className={styles.rowHint}>{hintFor(row)}</span>
-            </div>
-          </div>
-          {row.removable && row.id ? (
-            <div className={styles.rowControl}>
-              <button
-                data-sx-feature="settings_signin_emails_remove"
-                type="button"
-                className={row.pending ? styles.secondary : styles.danger}
-                disabled={busy !== null}
-                onClick={() => void remove(row)}
-              >
-                {busy === row.id
-                  ? "Removing…"
-                  : row.pending
-                    ? "Cancel"
-                    : confirming === row.id
-                      ? "Remove this email?"
-                      : "Remove"}
-              </button>
-            </div>
-          ) : null}
-        </div>
-      ))}
-      <div className={styles.row} data-add-email="">
-        <div className={local.lead}>
-          <BrandTile icon={Mail} size={36} />
-          <div className={styles.rowText}>
-            <span className={styles.rowLabel}>Add an email</span>
-            <span className={styles.rowHint}>
-              {atLimit
-                ? `You have ${maxEmails} extra email addresses, the most allowed. Remove one to add another.`
-                : "Work and personal email? Add it here and sign in with a code sent to either one."}
-            </span>
-          </div>
-        </div>
-        {atLimit || step.state !== "closed" ? null : (
-          <div className={styles.rowControl}>
-            <button
-              data-sx-feature="settings_signin_emails_add"
-              type="button"
-              className={`${styles.secondary} ${local.connect}`}
-              disabled={busy !== null}
-              onClick={() => {
-                setProblem(null);
-                setStep({ state: "email" });
-              }}
-            >
-              Add
-            </button>
-          </div>
-        )}
-      </div>
       {step.state === "email" ? (
         <form
           className={styles.form}
@@ -429,6 +372,144 @@ export function SignInEmails({
           </div>
         </form>
       ) : null}
+    </>
+  );
+
+  if (phone)
+    return (
+      <>
+        {extras.map((row) => (
+          <PhoneFold
+            key={row.id ?? row.email}
+            icon={Mail}
+            tone="me"
+            title={row.pending ? "Waiting for its code" : "Email code"}
+            // Under the name, where a long address wraps.
+            sub={row.email}
+            control={
+              row.removable && row.id ? (
+                <button
+                  data-sx-feature="settings_signin_emails_remove"
+                  type="button"
+                  className={local.rowRemove}
+                  disabled={busy !== null}
+                  data-sure={confirming === row.id || undefined}
+                  aria-label={
+                    busy === row.id || row.pending
+                      ? undefined
+                      : confirming === row.id
+                        ? `Remove ${row.email}? Tap again to remove it`
+                        : `Remove ${row.email}`
+                  }
+                  onClick={() => void remove(row)}
+                >
+                  {busy === row.id
+                    ? "Removing…"
+                    : row.pending
+                      ? "Cancel"
+                      : confirming === row.id
+                        ? "Remove?"
+                        : "Remove"}
+                </button>
+              ) : null
+            }
+          />
+        ))}
+        {atLimit ? (
+          <PhoneFold
+            icon={Mail}
+            tone="me"
+            title="Another email"
+            sub={`${maxEmails} is the most. Remove one first.`}
+            control={null}
+          />
+        ) : (
+          <PhoneFold
+            icon={Mail}
+            tone="me"
+            title="Add an email"
+            feature="settings_signin_emails_add"
+            open={step.state !== "closed" && !shut}
+            onToggle={(open) => {
+              setShut(!open);
+              if (open && step.state === "closed") {
+                setProblem(null);
+                setStep({ state: "email" });
+              }
+            }}
+          >
+            {form}
+          </PhoneFold>
+        )}
+      </>
+    );
+
+  return (
+    <>
+      {extras.map((row) => (
+        <div
+          className={styles.row}
+          key={row.id ?? row.email}
+          data-email={row.email}
+        >
+          <div className={local.lead}>
+            <BrandTile icon={Mail} size={36} tone="ink" />
+            <div className={styles.rowText}>
+              <span className={styles.rowLabel}>{row.email}</span>
+              <span className={styles.rowHint}>{hintFor(row)}</span>
+            </div>
+          </div>
+          {row.removable && row.id ? (
+            <div className={styles.rowControl}>
+              <button
+                data-sx-feature="settings_signin_emails_remove"
+                type="button"
+                className={row.pending ? styles.secondary : styles.danger}
+                disabled={busy !== null}
+                onClick={() => void remove(row)}
+              >
+                {busy === row.id
+                  ? "Removing…"
+                  : row.pending
+                    ? "Cancel"
+                    : confirming === row.id
+                      ? "Remove this email?"
+                      : "Remove"}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ))}
+      <div className={styles.row} data-add-email="">
+        <div className={local.lead}>
+          <BrandTile icon={Mail} size={36} />
+          <div className={styles.rowText}>
+            <span className={styles.rowLabel}>Add an email</span>
+            <span className={styles.rowHint}>
+              {atLimit
+                ? `You have ${maxEmails} extra email addresses, the most allowed. Remove one to add another.`
+                : "Work and personal email? Add it here and sign in with a code sent to either one."}
+            </span>
+          </div>
+        </div>
+        {atLimit || step.state !== "closed" ? null : (
+          <div className={styles.rowControl}>
+            <button
+              data-sx-feature="settings_signin_emails_add"
+              type="button"
+              className={`${styles.secondary} ${local.connect}`}
+              disabled={busy !== null}
+              onClick={() => {
+                setProblem(null);
+                setStep({ state: "email" });
+              }}
+            >
+              Add
+            </button>
+          </div>
+        )}
+      </div>
+      {form}
     </>
   );
 }

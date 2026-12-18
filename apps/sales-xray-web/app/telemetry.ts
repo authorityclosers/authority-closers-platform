@@ -1070,7 +1070,8 @@ const ROUTE_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^\/analysis\/calls\/[^/]+$/, "/analysis/calls/[callId]"],
   [/^\/prospects\/[^/]+$/, "/prospects/[prospectId]"],
   [/^\/organisation\/people\/[^/]+$/, "/organisation/people/[personId]"],
-  [/^\/settings\/[^/]+$/, "/settings/[section]"],
+  // A screen inside a section (an app in Connected apps) counts as its section.
+  [/^\/settings\/(?!group\/).+$/, "/settings/[section]"],
   [/^\/settings\/group\/[^/]+$/, "/settings/group/[group]"],
   [/^\/review-fixture(?:\/[^/]+)+$/, "/review-fixture/[fixture]"],
 ];

@@ -187,3 +187,61 @@
   line-height: var(--sx-leading-16);
   color: var(--sx-muted);
 }
+
+/* ---------- In a phone's Settings (owner, 18 Dec 2026) ---------- */
+
+@media (max-width: 899.98px) {
+  :global([data-settings-layer]) .screen {
+    gap: 16px;
+  }
+
+  :global([data-settings-layer]) .card {
+    padding: 14px;
+  }
+
+  :global([data-settings-layer]) .icon {
+    width: 30px;
+    height: 30px;
+  }
+
+  :global([data-settings-layer]) .title {
+    font-size: var(--sx-text-md);
+    font-weight: 600;
+    line-height: var(--sx-leading-24);
+  }
+
+  :global([data-settings-layer]) .cardTitle {
+    font-weight: 600;
+  }
+
+  :global([data-settings-layer]) .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  :global([data-settings-layer]) .dot {
+    display: none;
+  }
+
+  :global([data-settings-layer]) .rowText {
+    gap: 0;
+  }
+
+  :global([data-settings-layer]) .rowText strong {
+    font-size: var(--sx-text-md);
+    font-weight: 600;
+    line-height: var(--sx-leading-20);
+  }
+
+  :global([data-settings-layer]) .rowText small {
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+
+  :global([data-settings-layer]) .foot {
+    padding-inline: 14px;
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+}
+
+/* ---------- end of a phone's Settings ---------- */

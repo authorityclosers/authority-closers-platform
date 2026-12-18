@@ -1,0 +1,297 @@
+/* Settings on a phone: one list (settings-index.tsx). The card is the
+   profile's own (profile-details.module.css), so every Settings screen is one
+   family. Tokens only; light and dark from them. */
+
+.index,
+.outline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.outline {
+  display: none;
+}
+
+.readerOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.search {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 4px 0 14px;
+  border-radius: 16px;
+  background: var(--sx-fill);
+  color: var(--sx-muted);
+}
+
+.search:focus-within {
+  box-shadow: var(--sx-focus-ring);
+}
+
+.search input {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+}
+
+.search input::placeholder {
+  color: var(--sx-muted);
+  opacity: 1;
+}
+
+.search button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--sx-ink-2);
+  cursor: pointer;
+}
+
+.label {
+  margin: 0 14px 6px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.card {
+  display: grid;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 24px;
+  background:
+    linear-gradient(var(--sx-glass-fill), var(--sx-glass-fill)) padding-box,
+    linear-gradient(160deg, var(--sx-glass-rim-hi), var(--sx-glass-rim-lo))
+      border-box;
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 1px 2px color-mix(in oklab, var(--lx-film) 6%, transparent),
+    0 18px 36px -22px color-mix(in oklab, var(--lx-film) 45%, transparent);
+  list-style: none;
+}
+
+.card > * {
+  position: relative;
+}
+
+/* The hairline starts under the names, not under the icons. */
+.card > * + *::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 55px;
+  border-top: 1px solid var(--sx-hairline);
+  content: "";
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 52px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 10px 0 14px;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a.row,
+button.row {
+  cursor: pointer;
+  transition: background-color 260ms var(--sx-ease-out);
+}
+
+/* The finger's row lights at once and lets go slowly, as the list comes back. */
+a.row:active,
+button.row:active {
+  background-color: var(--sx-fill);
+  transition-duration: 0ms;
+}
+
+.row:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--sx-accent);
+}
+
+.tile,
+.face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+}
+
+.tile {
+  --tone: var(--sx-ink-2);
+
+  background: var(--tone);
+  color: white;
+}
+
+.tile[data-tone="leads"] {
+  --tone: var(--sx-tone-good);
+}
+
+.tile[data-tone="calls"] {
+  --tone: var(--sx-tone-calls);
+}
+
+.tile[data-tone="company"] {
+  --tone: var(--sx-tone-info);
+}
+
+.tile[data-tone="me"] {
+  --tone: color-mix(in oklab, var(--lx-ink) 62%, var(--lx-paper));
+}
+
+.tile[data-tone="out"] {
+  --tone: var(--sx-tone-problem);
+}
+
+/* Dark: the colour is the light, on a glass of its own. */
+:global(:root[data-theme="dark"]) .tile {
+  background: color-mix(in oklab, var(--tone) 20%, transparent);
+  color: var(--tone);
+}
+
+:global(:root[data-theme="dark"]) .tile[data-tone="me"] {
+  --tone: var(--lx-ink);
+
+  background: var(--sx-fill-strong);
+}
+
+.face {
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--sx-tone-info-soft);
+  color: var(--sx-tone-info);
+  font-size: var(--sx-text-xs);
+  font-weight: 750;
+}
+
+.face :global(img) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  letter-spacing: -0.005em;
+}
+
+.value {
+  flex: 0 0 auto;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-20);
+  white-space: nowrap;
+}
+
+.value[data-wants] {
+  color: var(--sx-tone-action);
+  font-weight: 650;
+}
+
+.chevron {
+  flex: none;
+  margin-inline-start: -7px;
+  color: var(--sx-muted);
+  opacity: 0.7;
+}
+
+.row[data-out] .name {
+  color: var(--sx-tone-problem);
+}
+
+.error {
+  margin: 8px 14px 0;
+  color: var(--sx-tone-problem);
+  font-size: var(--sx-text-sm);
+}
+
+.none {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin: 48px 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.ghostTile {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--sx-fill);
+}
+
+.ghost {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--sx-fill);
+}
+
+@media (max-width: 899.98px) {
+  .outline {
+    display: grid;
+  }
+
+  /* A computer's outline has no place here. */
+  :global([data-hub-outline]):has(+ .outline) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  a.row,
+  button.row {
+    transition: none;
+  }
+}

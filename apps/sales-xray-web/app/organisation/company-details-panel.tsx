@@ -22,6 +22,8 @@ import {
 } from "react";
 
 import { OrgLogo } from "../shell/org-logo";
+import { PhoneFold, PhoneRows, PhoneRowsGhost } from "../settings/phone-rows";
+import { useDesk } from "../ui/desk";
 import { Sheet } from "../ui/sheet";
 import { useLogoUpload } from "./company-logo-panel";
 import family from "./family.module.css";
@@ -161,6 +163,7 @@ function DetailsEditor({
   onAccessLost,
   onPersonal,
 }: Props & { tenantId: string }) {
+  const desk = useDesk();
   const upload = useLogoUpload();
   // The row being changed in its sheet, or null.
   const [editing, setEditing] = useState<FieldKey | null>(null);
@@ -291,6 +294,8 @@ function DetailsEditor({
         Company details are unavailable. Your access has changed.
       </p>
     );
+  if (!draft && !readFailed && !desk)
+    return <PhoneRowsGhost rows={[9]} label="Loading company details…" />;
   if (!draft)
     return (
       <div className={styles.formState}>
@@ -344,6 +349,153 @@ function DetailsEditor({
     setEditing(null);
   };
   const failed = Boolean(message && message !== "Saved.");
+  const editor = (of: (typeof fields)[number]) => (
+    <form
+      className={family.sheetForm}
+      onSubmit={(event) => void save(event)}
+      noValidate
+      aria-label="Company details"
+    >
+      <label className={family.field}>
+        {/* Under its own row on a phone, the name is already there. */}
+        <span data-twice="">{of[1]}</span>
+        <input
+          data-sx-feature="org_company_details_enter"
+          name={of[0]}
+          type="text"
+          value={draft[of[0]]}
+          maxLength={of[2]}
+          required={of[0] === "name"}
+          disabled={saving}
+          autoFocus
+          onChange={(event) => {
+            if (request.current) request.current.key = null;
+            setDraft({ ...draft, [of[0]]: event.target.value });
+            setMessage("");
+            setConflict(false);
+          }}
+        />
+      </label>
+      {failed ? (
+        <p className={family.hint} role="alert" data-tone="error">
+          {message}
+        </p>
+      ) : null}
+      <button
+        data-sx-feature="org_company_details_retry_save"
+        data-sx-kind="submit"
+        type="submit"
+        className={family.primary}
+        disabled={saving || (!changed && !conflict)}
+      >
+        {saving ? "Saving…" : conflict ? "Retry save" : "Save"}
+      </button>
+    </form>
+  );
+
+  // A phone: a row a fact, its value at the right, changed under the row
+  // itself (owner, 18 Dec 2026).
+  if (!desk)
+    return (
+      <>
+        {upload.input}
+        <PhoneRows name="Company details">
+          {upload.canEdit ? (
+            <PhoneFold
+              icon={ImageIcon}
+              tone="company"
+              face={
+                upload.preview || upload.logoUrl ? (
+                  <span className={styles.logoMark}>
+                    {upload.preview ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- A local preview of the chosen file.
+                      <img src={upload.preview} alt="Preview of the new logo" />
+                    ) : (
+                      <OrgLogo
+                        src={upload.logoUrl}
+                        fallback={<ImageIcon aria-hidden="true" />}
+                      />
+                    )}
+                  </span>
+                ) : undefined
+              }
+              compact
+              title="Logo"
+              value={
+                upload.file
+                  ? "Not saved yet"
+                  : upload.logoUrl
+                    ? "Change"
+                    : "Add"
+              }
+              wants={Boolean(upload.file)}
+              adds={!upload.logoUrl}
+              open={Boolean(upload.file)}
+              onToggle={upload.pick}
+            >
+              <div className={styles.phoneActions}>
+                <button
+                  data-sx-feature="org_company_details_save_logo"
+                  type="button"
+                  className={family.primary}
+                  disabled={upload.saving}
+                  onClick={() => void upload.save()}
+                >
+                  {upload.saving ? "Saving…" : "Save logo"}
+                </button>
+                <button
+                  data-sx-feature="org_company_details_cancel"
+                  type="button"
+                  className={family.neutral}
+                  disabled={upload.saving}
+                  onClick={upload.cancel}
+                >
+                  Cancel
+                </button>
+              </div>
+            </PhoneFold>
+          ) : null}
+          {fields.map((row) => {
+            const [key, label] = row;
+            const value = saved[key].trim();
+            return (
+              <PhoneFold
+                key={key}
+                icon={ICON[key]}
+                tone="company"
+                title={label}
+                value={value || "Add"}
+                adds={!value}
+                long
+                open={editing === key}
+                onToggle={(on) => {
+                  if (saving) return;
+                  close();
+                  if (on) setEditing(key);
+                }}
+              >
+                {editing === key ? editor(row) : null}
+              </PhoneFold>
+            );
+          })}
+        </PhoneRows>
+        {upload.message.text ? (
+          <p
+            className={family.hint}
+            role={upload.message.error ? "alert" : "status"}
+            data-tone={upload.message.error ? "error" : undefined}
+          >
+            {upload.message.text}
+          </p>
+        ) : null}
+        {message === "Saved." && !editing ? (
+          <span role="status" className={styles.srOnly}>
+            Saved.
+          </span>
+        ) : null}
+      </>
+    );
+
   return (
     <>
       {upload.canEdit && (!upload.logoUrl || upload.file) ? (
@@ -466,48 +618,7 @@ function DetailsEditor({
         title={field ? field[1] : ""}
         wide="center"
       >
-        {field ? (
-          <form
-            className={family.sheetForm}
-            onSubmit={(event) => void save(event)}
-            noValidate
-            aria-label="Company details"
-          >
-            <label className={family.field}>
-              <span>{field[1]}</span>
-              <input
-                data-sx-feature="org_company_details_enter"
-                name={field[0]}
-                type="text"
-                value={draft[field[0]]}
-                maxLength={field[2]}
-                required={field[0] === "name"}
-                disabled={saving}
-                autoFocus
-                onChange={(event) => {
-                  if (request.current) request.current.key = null;
-                  setDraft({ ...draft, [field[0]]: event.target.value });
-                  setMessage("");
-                  setConflict(false);
-                }}
-              />
-            </label>
-            {failed ? (
-              <p className={family.hint} role="alert" data-tone="error">
-                {message}
-              </p>
-            ) : null}
-            <button
-              data-sx-feature="org_company_details_retry_save"
-              data-sx-kind="submit"
-              type="submit"
-              className={family.primary}
-              disabled={saving || (!changed && !conflict)}
-            >
-              {saving ? "Saving…" : conflict ? "Retry save" : "Save"}
-            </button>
-          </form>
-        ) : null}
+        {field ? editor(field) : null}
       </Sheet>
     </>
   );

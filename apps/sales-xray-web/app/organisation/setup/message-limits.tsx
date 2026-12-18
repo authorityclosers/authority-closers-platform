@@ -21,6 +21,8 @@ import {
   type OutreachRules,
   type OutreachRulesChange,
 } from "../../outreach/outreach-client";
+import { PhoneLine } from "../../settings/phone-rows";
+import { useDesk } from "../../ui/desk";
 import { Skeleton } from "../../ui/kit";
 import card from "./lead-split.module.css";
 import { OnOff } from "./on-off";
@@ -227,44 +229,50 @@ function Count({
   disabled: boolean;
   onChange: (value: number) => void;
 }) {
+  const desk = useDesk();
+  const stepper = (
+    <span className={rules.stepper}>
+      <button
+        data-sx-feature="org_message_limits_reduce"
+        type="button"
+        aria-label={`${label}: one less`}
+        disabled={disabled || value <= min}
+        onClick={() => onChange(Math.max(min, value - 1))}
+      >
+        <Minus size={18} aria-hidden="true" />
+      </button>
+      <input
+        data-sx-feature="org_setup_message_limits_enter"
+        data-plain=""
+        aria-label={label}
+        type="number"
+        inputMode="numeric"
+        min={min}
+        max={max}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => {
+          const next = Number(event.target.value);
+          if (Number.isFinite(next))
+            onChange(Math.min(max, Math.max(min, Math.round(next))));
+        }}
+      />
+      <button
+        data-sx-feature="org_message_limits_increase"
+        type="button"
+        aria-label={`${label}: one more`}
+        disabled={disabled || value >= max}
+        onClick={() => onChange(Math.min(max, value + 1))}
+      >
+        <Plus size={18} aria-hidden="true" />
+      </button>
+    </span>
+  );
+  if (!desk) return <PhoneLine title={label}>{stepper}</PhoneLine>;
   return (
     <div className={rules.wait}>
       <span className={styles.before}>{before}</span>
-      <span className={rules.stepper}>
-        <button
-          data-sx-feature="org_message_limits_reduce"
-          type="button"
-          aria-label={`${label}: one less`}
-          disabled={disabled || value <= min}
-          onClick={() => onChange(Math.max(min, value - 1))}
-        >
-          <Minus size={18} aria-hidden="true" />
-        </button>
-        <input
-          data-sx-feature="org_setup_message_limits_enter"
-          aria-label={label}
-          type="number"
-          inputMode="numeric"
-          min={min}
-          max={max}
-          value={value}
-          disabled={disabled}
-          onChange={(event) => {
-            const next = Number(event.target.value);
-            if (Number.isFinite(next))
-              onChange(Math.min(max, Math.max(min, Math.round(next))));
-          }}
-        />
-        <button
-          data-sx-feature="org_message_limits_increase"
-          type="button"
-          aria-label={`${label}: one more`}
-          disabled={disabled || value >= max}
-          onClick={() => onChange(Math.min(max, value + 1))}
-        >
-          <Plus size={18} aria-hidden="true" />
-        </button>
-      </span>
+      {stepper}
       <span>{after}</span>
     </div>
   );
@@ -316,6 +324,7 @@ export function limitsWords(draft: LimitsDraft): string {
 
 export function MessageLimitsCard({ limits }: { limits: MessageLimitsState }) {
   const { saved, draft } = limits;
+  const desk = useDesk();
   if (!saved || !draft)
     return limits.failed ? (
       <section className={card.card}>
@@ -342,6 +351,7 @@ export function MessageLimitsCard({ limits }: { limits: MessageLimitsState }) {
     <section
       className={card.card}
       aria-labelledby="message-limits-title"
+      data-card=""
       data-off={draft.enabled ? undefined : ""}
     >
       <div className={card.head}>
@@ -356,7 +366,7 @@ export function MessageLimitsCard({ limits }: { limits: MessageLimitsState }) {
           onChange={(enabled) => limits.set({ enabled })}
         />
       </div>
-      <p className={card.sub}>
+      <p className={card.sub} data-explain="">
         {draft.enabled
           ? "Every message to a lead is counted. Past a limit the app warns, or holds the send."
           : "Off: every message is still counted and shown, but nothing is warned or held."}
@@ -408,29 +418,41 @@ export function MessageLimitsCard({ limits }: { limits: MessageLimitsState }) {
       <ul className={styles.facts}>
         <li>
           <Check aria-hidden="true" />
-          <span>
-            A reply in the last 24 hours doesn&apos;t count: a conversation is
-            never spam.
-          </span>
+          {desk ? (
+            <span>
+              A reply in the last 24 hours doesn&apos;t count: a conversation is
+              never spam.
+            </span>
+          ) : (
+            <span>Replies don&apos;t count</span>
+          )}
         </li>
         <li>
           <Check aria-hidden="true" />
-          <span>
-            STOP always holds. Nothing goes to a lead who said stop on that
-            channel.
-          </span>
+          {desk ? (
+            <span>
+              STOP always holds. Nothing goes to a lead who said stop on that
+              channel.
+            </span>
+          ) : (
+            <span>STOP always holds</span>
+          )}
         </li>
         <li>
           <Check aria-hidden="true" />
-          <span>
-            Owners, admins and managers can send past a limit once, with a
-            reason. Sellers ask a manager.
-          </span>
+          {desk ? (
+            <span>
+              Owners, admins and managers can send past a limit once, with a
+              reason. Sellers ask a manager.
+            </span>
+          ) : (
+            <span>Managers can send one more, with a reason</span>
+          )}
         </li>
       </ul>
       <div className={styles.channels}>
         <h4 className={styles.channelsTitle}>At a limit</h4>
-        <p className={styles.channelsSub}>
+        <p className={styles.channelsSub} data-explain="">
           Count: shown only. Warn: the sender sees why first. Hold: the send
           waits.
         </p>

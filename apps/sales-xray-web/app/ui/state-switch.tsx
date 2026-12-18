@@ -114,6 +114,10 @@ export function StateSwitch(props: StateSwitchProps) {
   const held = on ? hold : null;
   const tone = !on ? "off" : held ? "held" : "on";
   const stateText = !on ? offText : held ? held.title : onText;
+  // "Paused: new leads go to others": a phone's Settings shows the first word
+  // and nothing where the switch already says it (owner, 18 Dec 2026).
+  const [, head, rest] = /^([^:.]{2,24})(: .+)$/.exec(stateText) ?? [];
+  const said = !held && (on || head === "Off");
   const back: Step = place === "chip" ? "status" : null;
 
   const save = async (run: () => Promise<void>, after: Step, done?: string) => {
@@ -166,9 +170,16 @@ export function StateSwitch(props: StateSwitchProps) {
       </span>
       <span className={styles.words}>
         <strong>{label}</strong>
-        <small id={stateId}>
+        <small id={stateId} data-twice={said ? "" : undefined}>
           <span className={styles.dot} aria-hidden="true" />
-          {stateText}
+          {head ? (
+            <>
+              {head}
+              <span data-explain="">{rest}</span>
+            </>
+          ) : (
+            stateText
+          )}
         </small>
         {held ? (
           <small className={styles.reason}>{held.reason}</small>

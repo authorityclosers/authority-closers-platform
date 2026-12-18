@@ -116,13 +116,22 @@ export function AlertsCard() {
   };
 
   return (
-    <section className={styles.alertsCard} aria-label="Lead alerts">
+    <section
+      className={styles.alertsCard}
+      data-card=""
+      aria-label="Lead alerts"
+    >
       <BellRing size={20} aria-hidden="true" />
       <span>
         <strong>Know the moment a lead comes in.</strong>{" "}
-        {state === "off"
-          ? "Alerts are off. Allow notifications for Sales XRay in your phone's settings, then try again."
-          : "Get an alert for a new lead or a call that is due. Tap it to open the lead."}
+        {state === "off" ? (
+          "Alerts are off. Allow notifications for Sales XRay in your phone's settings, then try again."
+        ) : (
+          <span data-explain="">
+            Get an alert for a new lead or a call that is due. Tap it to open
+            the lead.
+          </span>
+        )}
       </span>
       <Button
         variant="primary"

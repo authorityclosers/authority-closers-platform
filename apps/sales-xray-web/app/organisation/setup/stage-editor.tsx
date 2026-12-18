@@ -57,6 +57,8 @@ import {
   stageTone,
   type Side,
 } from "../../leads/journey/stage-look";
+import { StageGlyph } from "../../leads/journey/stage-glyph";
+import { useDesk } from "../../ui/desk";
 import {
   MAX_STAGES,
   MEANINGS,
@@ -186,6 +188,7 @@ export function StageEditor({
   templates: TemplateView[] | null;
   onSaved: (next: JourneyView) => void;
 }) {
+  const desk = useDesk();
   const saved = useMemo(() => drafts(view), [view]);
   const tenant = useWorkspaceAccess()?.context?.tenantId ?? "";
   const draftKey = `stages:${tenant}:${pipeline}`;
@@ -619,7 +622,18 @@ export function StageEditor({
                     aria-label={`Colour of ${stage.label}: ${COLOR_WORDS[stageColor(stage)]}`}
                     disabled={!editable}
                     onClick={() => setOpen({ kind: "more", id: stage.id })}
-                  />
+                  >
+                    {/* A phone shows the stage's own icon in its colour (owner,
+                        11 Dec 2026: "no dots, proper SVGs"). */}
+                    {desk ? null : (
+                      <StageGlyph
+                        kind={stage.kind}
+                        milestone={stage.milestone ?? undefined}
+                        color="var(--stage)"
+                        size={30}
+                      />
+                    )}
+                  </button>
                   {renaming?.id === stage.id ? (
                     <input
                       data-sx-feature="org_setup_stage_editor_stage_name"

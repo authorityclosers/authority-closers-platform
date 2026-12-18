@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useIPhoneApp } from "../../in-app-client";
 import { inPhoneApp } from "../../leads/native-phone";
 import { PhoneSetupPanel } from "../../settings/phone-panel";
+import { PhoneFold } from "../../settings/phone-rows";
 import styles from "./setup.module.css";
 
 type State =
@@ -26,7 +27,19 @@ const IPHONE_WORDS: Partial<Record<State, string>> = {
   unavailable: "Close any app using the microphone, then try again.",
 };
 
-export function MicrophoneAccess() {
+/** What the row says beside its name: only what is settled. */
+const SHORT: Partial<Record<State, string>> = {
+  granted: "Allowed",
+  denied: "Blocked",
+  missing: "Not found",
+};
+
+export function MicrophoneAccess({
+  row = false,
+}: {
+  /** One of a phone's Settings rows; it opens under itself. */
+  row?: boolean;
+} = {}) {
   const [state, setState] = useState<State>("check");
   const iPhone = useIPhoneApp();
   const [native] = useState(() => inPhoneApp());
@@ -109,6 +122,29 @@ export function MicrophoneAccess() {
     unavailable:
       "Close any app using your microphone and check browser and computer permissions, then try again.",
   };
+  if (row)
+    return (
+      <PhoneFold
+        icon={Mic}
+        tone="calls"
+        title="Microphone"
+        value={SHORT[state]}
+        wants={state === "denied" || state === "missing"}
+      >
+        <p className={styles.help} role="status">
+          {(iPhone && IPHONE_WORDS[state]) || words[state]}
+        </p>
+        <button
+          data-sx-feature="org_setup_check_microphone"
+          type="button"
+          className={styles.button}
+          disabled={state === "busy" || state === "insecure"}
+          onClick={() => void request()}
+        >
+          Check microphone
+        </button>
+      </PhoneFold>
+    );
   return (
     <details className={styles.details}>
       <summary data-sx-feature="org_setup_microphone_access">

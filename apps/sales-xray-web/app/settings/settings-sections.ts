@@ -369,6 +369,14 @@ export const GROUP_ICON: Record<SettingsGroup, LucideIcon> = {
   "This phone": Smartphone,
 };
 
+/**
+ * A section's name on a phone, in the list and over its screen: the thing
+ * itself where the side list's name is a drawer's (owner, 18 Dec 2026).
+ */
+export function phoneName(id: SettingsSectionId): string {
+  return id === "lead-rules" ? "Who gets new leads" : sectionById(id).label;
+}
+
 /** The group a /settings/group/<slug> address names; null for anything else. */
 export function groupBySlug(
   slug: string | null | undefined,

@@ -46,3 +46,46 @@ button.connect:hover {
 button.connect:hover {
   background: var(--lx-home-emerald-soft);
 }
+
+/* ---------- On a phone, one row each (owner, 18 Dec 2026) ---------- */
+
+.rowOn {
+  flex: none;
+  color: var(--sx-tone-good);
+}
+
+.rowConnect,
+.rowRemove {
+  flex: none;
+  min-height: 44px;
+  margin-inline-end: -6px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--sx-tone-good);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.rowRemove {
+  color: var(--sx-muted);
+}
+
+.rowRemove[data-sure] {
+  color: var(--sx-tone-problem);
+}
+
+.rowConnect:disabled,
+.rowRemove:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.rowConnect:focus-visible,
+.rowRemove:focus-visible {
+  outline: none;
+  border-radius: 10px;
+  box-shadow: var(--sx-focus-ring);
+}

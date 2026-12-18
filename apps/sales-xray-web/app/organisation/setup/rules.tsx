@@ -1,8 +1,16 @@
 "use client";
 import {
+  AlarmClock,
+  ArrowLeftRight,
+  Bot,
   ChevronRight,
+  Clock,
+  Languages,
+  MessageCircle,
   Minus,
   Plus,
+  RefreshCw,
+  Repeat2,
   Signpost,
   SlidersHorizontal,
   UsersRound,
@@ -13,19 +21,40 @@ import { RoutingRules } from "../../leads/routing-rules";
 import {
   LeadsError,
   readTeam,
+  runSweep,
   saveSettings,
   saveWorkHours,
   type RepView,
   type Team,
 } from "../../leads/leads-client";
-import { TeamView } from "../../leads/team-view";
+import { ResponseLadderPanel } from "../../leads/response-ladder";
+import {
+  ListsPanel,
+  TeamView,
+  useCanEditTeam,
+  useStrictLanguage,
+} from "../../leads/team-view";
 import { SellerSheet } from "../../leads/seller-sheet";
 import { readCallAi, type CallAiSettings } from "../../call-ai/call-ai-client";
+import {
+  PhoneFold,
+  PhoneLine,
+  PhoneRows,
+  PhoneRowsGhost,
+} from "../../settings/phone-rows";
+import { useDesk } from "../../ui/desk";
 import { Skeleton } from "../../ui/kit";
 import family from "../family.module.css";
 import { PersonDisplayName } from "../people/person-display-name";
 import { useCanHere } from "../../workspace-role";
-import { Face, LeadSplitCard, perTen, useLeadSplit } from "./lead-split";
+import {
+  Face,
+  LeadSplitCard,
+  LeadSplitRows,
+  perTen,
+  useLeadSplit,
+  type LeadSplitState,
+} from "./lead-split";
 import {
   limitsWords,
   MessageLimitsCard,
@@ -41,6 +70,7 @@ import {
   hoursDraft,
   hoursPayload,
   hoursProblem,
+  hoursShort,
   WorkHoursCard,
   type HoursDraft,
 } from "./work-hours-card";
@@ -61,6 +91,7 @@ import styles from "./rules.module.css";
  * stale). From a wide laptop the right side is a live preview of the rules.
  */
 export function OrganisationRules() {
+  const desk = useDesk();
   const split = useLeadSplit();
   const rules = useTeamRules();
   const [saving, setSaving] = useState(false);
@@ -97,8 +128,8 @@ export function OrganisationRules() {
     <div className={styles.frame}>
       <div className={styles.page}>
         <div className={styles.main}>
-          <LeadSplitCard split={split} />
-          <SellerRules rules={rules} limits={limits} />
+          {desk ? <LeadSplitCard split={split} /> : null}
+          <SellerRules rules={rules} limits={limits} split={split} />
         </div>
         <aside
           className={styles.rail}
@@ -331,11 +362,15 @@ function useTeamRules() {
 function SellerRules({
   rules,
   limits,
+  split,
 }: {
   rules: TeamRules;
   limits: MessageLimitsState;
+  split: LeadSplitState;
 }) {
   const { team, busy } = rules;
+  const desk = useDesk();
+  const canEdit = useCanEditTeam();
   // Outside senders are the owners' and admins' (org.manage).
   const ownsSenders = useCanHere()("org.manage") === true;
   const [editing, setEditing] = useState<RepView | null>(null);
@@ -353,10 +388,12 @@ function SellerRules({
       >
         Try loading rules again
       </button>
-    ) : (
+    ) : desk ? (
       <div aria-busy="true" aria-label="Loading seller rules">
         <Skeleton height={240} />
       </div>
+    ) : (
+      <PhoneRowsGhost rows={[4, 3, 3]} label="Loading seller rules" />
     );
 
   const workHoursSet = !!team.settings.work_hours?.days?.length;
@@ -413,6 +450,135 @@ function SellerRules({
     </>
   );
 
+  const senders = ownsSenders ? (
+    <MessageSenders
+      people={team.reps.map((rep) => ({
+        id: rep.person_id,
+        name: rep.name,
+      }))}
+    />
+  ) : null;
+
+  if (!desk) {
+    const { draft } = limits;
+    // Saved at once, on the revision the page's own drafts go on next.
+    const saved = (next: Team) => {
+      rules.setTeam(next);
+      limits.adoptRevision(next.settings.revision);
+    };
+    return (
+      <>
+        <PhoneRows name="New leads">
+          <LeadSplitRows split={split} />
+          <PhoneFold
+            icon={Repeat2}
+            tone="leads"
+            title="Move untouched leads"
+            control={
+              <OnOff
+                label="Move untouched leads"
+                on={rules.auto}
+                disabled={busy}
+                feature="lead_rules_move_switch"
+                onChange={rules.setAuto}
+              />
+            }
+            open={rules.auto}
+          >
+            <MoveWait rules={rules} workHoursSet={workHoursSet} />
+            {team.settings.auto_reassign ? <CheckNow /> : null}
+          </PhoneFold>
+          {/* Sellers give their own leads to a colleague, with a reason
+              (owner, Wise Life, 19 Nov 2026); owners and admins always can. */}
+          <PhoneFold
+            icon={ArrowLeftRight}
+            tone="leads"
+            title="Sellers can give leads"
+            control={
+              <OnOff
+                label="Sellers can give leads to a colleague"
+                on={rules.giving}
+                disabled={busy}
+                feature="lead_rules_give_switch"
+                onChange={rules.setGiving}
+              />
+            }
+          />
+        </PhoneRows>
+        <PhoneRows name="Hours and messages">
+          <PhoneFold
+            icon={Clock}
+            title="Work hours"
+            value={hoursShort(rules.hours)}
+            wants={!!hoursProblem(rules.hours)}
+          >
+            <WorkHoursCard
+              draft={rules.hours}
+              current={team.settings.work_hours}
+              disabled={busy}
+              onChange={rules.setHours}
+            />
+          </PhoneFold>
+          <PhoneFold
+            icon={MessageCircle}
+            title="Messages per lead"
+            value={
+              draft
+                ? draft.enabled
+                  ? `${draft.per_day} a day`
+                  : "No limit"
+                : null
+            }
+          >
+            <MessageLimitsCard limits={limits} />
+          </PhoneFold>
+          {senders ? (
+            <PhoneFold icon={Bot} title="Tools that message leads">
+              {senders}
+            </PhoneFold>
+          ) : null}
+        </PhoneRows>
+        <PhoneRows name="Each seller">
+          <PhoneFold
+            icon={UsersRound}
+            tone="company"
+            title="Sellers' areas and limits"
+            value={String(team.reps.length)}
+          >
+            <div className={styles.sellerScope}>{people}</div>
+          </PhoneFold>
+          <PhoneFold
+            icon={Signpost}
+            tone="company"
+            title="Rules for some leads"
+          >
+            <div className={styles.routing}>
+              <RoutingRules />
+            </div>
+          </PhoneFold>
+          <PhoneFold icon={AlarmClock} tone="company" title="Response ladder">
+            <ResponseLadderPanel readOnly={!canEdit} />
+          </PhoneFold>
+          <PhoneFold
+            icon={SlidersHorizontal}
+            tone="company"
+            title="Limits and phone numbers"
+          >
+            <ListsPanel
+              key={`lists-${team.settings.revision}`}
+              readOnly={!canEdit}
+              team={team}
+              onSaved={saved}
+            />
+          </PhoneFold>
+          {team.settings.strict_language === undefined ? null : (
+            <LanguageRow team={team} onSaved={saved} readOnly={!canEdit} />
+          )}
+        </PhoneRows>
+      </>
+    );
+  }
+
   return (
     <>
       <section className={card.card} aria-labelledby="move-title">
@@ -432,44 +598,7 @@ function SellerRules({
           A lead with no call goes to the next seller
           {workHoursSet ? ", counting work hours only" : ""}.
         </p>
-        <div className={styles.wait} data-off={rules.auto ? undefined : ""}>
-          <span>After</span>
-          <span className={styles.stepper}>
-            <button
-              data-sx-feature="org_setup_rules_wait_five_minutes_less"
-              type="button"
-              aria-label="Wait five minutes less"
-              disabled={busy || rules.minutes <= 5}
-              onClick={() => rules.setMinutes(Math.max(5, rules.minutes - 5))}
-            >
-              <Minus size={18} aria-hidden="true" />
-            </button>
-            <input
-              data-sx-feature="org_setup_rules_wait_in_minutes"
-              aria-label="Wait in minutes"
-              type="number"
-              inputMode="numeric"
-              min={5}
-              max={1440}
-              step={5}
-              value={rules.minutes}
-              disabled={busy}
-              onChange={(event) => rules.setMinutes(Number(event.target.value))}
-            />
-            <button
-              data-sx-feature="org_setup_rules_wait_five_minutes_more"
-              type="button"
-              aria-label="Wait five minutes more"
-              disabled={busy || rules.minutes >= 1440}
-              onClick={() =>
-                rules.setMinutes(Math.min(1440, rules.minutes + 5))
-              }
-            >
-              <Plus size={18} aria-hidden="true" />
-            </button>
-          </span>
-          <span>{workHoursSet ? "work minutes" : "minutes"}</span>
-        </div>
+        <MoveWait rules={rules} workHoursSet={workHoursSet} />
       </section>
       <WorkHoursCard
         draft={rules.hours}
@@ -495,14 +624,7 @@ function SellerRules({
         <p className={card.sub}>They say why. Owners and admins always can.</p>
       </section>
       <MessageLimitsCard limits={limits} />
-      {ownsSenders ? (
-        <MessageSenders
-          people={team.reps.map((rep) => ({
-            id: rep.person_id,
-            name: rep.name,
-          }))}
-        />
-      ) : null}
+      {senders}
       <section className={styles.more} aria-label="More lead rules">
         <More
           icon={<Signpost aria-hidden="true" />}
@@ -539,6 +661,133 @@ function SellerRules({
         </More>
       </section>
     </>
+  );
+}
+
+/** Languages as a must, not a wish: one switch, saved at once. */
+function LanguageRow({
+  team,
+  onSaved,
+  readOnly,
+}: {
+  team: Team;
+  onSaved: (team: Team) => void;
+  readOnly: boolean;
+}) {
+  const { strict, busy, note, save } = useStrictLanguage(team, onSaved);
+  return (
+    <PhoneFold
+      icon={Languages}
+      tone="company"
+      title={note ?? "Match lead's language"}
+      wants={!!note}
+      control={
+        <OnOff
+          feature="org_setup_rules_language_only"
+          label="Only sellers who speak the lead's language"
+          on={strict}
+          disabled={busy || readOnly}
+          onChange={(on) => void save(on)}
+        />
+      }
+    />
+  );
+}
+
+/** Moves what is waiting too long now, instead of at the next check. */
+function CheckNow() {
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      const { moved } = await runSweep();
+      notify({
+        id: "org-rules",
+        tone: "success",
+        title: moved
+          ? `Moved ${moved} ${moved === 1 ? "lead" : "leads"} nobody called in time`
+          : "Nothing to move",
+      });
+    } catch (reason) {
+      notify({
+        id: "org-rules",
+        tone: "error",
+        title: "Not checked",
+        message: reason instanceof LeadsError ? reason.message : "Try again.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button
+      data-sx-feature="org_setup_rules_check_now"
+      type="button"
+      className={styles.checkNow}
+      disabled={busy}
+      onClick={() => void run()}
+    >
+      <RefreshCw size={16} aria-hidden="true" />
+      Check now
+    </button>
+  );
+}
+
+/** "After [− 10 +] work minutes". */
+function MoveWait({
+  rules,
+  workHoursSet,
+}: {
+  rules: TeamRules;
+  workHoursSet: boolean;
+}) {
+  const desk = useDesk();
+  const stepper = (
+    <span className={styles.stepper}>
+      <button
+        data-sx-feature="org_setup_rules_wait_five_minutes_less"
+        type="button"
+        aria-label="Wait five minutes less"
+        disabled={rules.busy || rules.minutes <= 5}
+        onClick={() => rules.setMinutes(Math.max(5, rules.minutes - 5))}
+      >
+        <Minus size={18} aria-hidden="true" />
+      </button>
+      <input
+        data-sx-feature="org_setup_rules_wait_in_minutes"
+        aria-label="Wait in minutes"
+        type="number"
+        inputMode="numeric"
+        min={5}
+        max={1440}
+        step={5}
+        value={rules.minutes}
+        disabled={rules.busy}
+        onChange={(event) => rules.setMinutes(Number(event.target.value))}
+      />
+      <button
+        data-sx-feature="org_setup_rules_wait_five_minutes_more"
+        type="button"
+        aria-label="Wait five minutes more"
+        disabled={rules.busy || rules.minutes >= 1440}
+        onClick={() => rules.setMinutes(Math.min(1440, rules.minutes + 5))}
+      >
+        <Plus size={18} aria-hidden="true" />
+      </button>
+    </span>
+  );
+  if (!desk)
+    return (
+      <PhoneLine title={workHoursSet ? "Work minutes" : "Minutes"}>
+        {stepper}
+      </PhoneLine>
+    );
+  return (
+    <div className={styles.wait} data-off={rules.auto ? undefined : ""}>
+      <span>After</span>
+      {stepper}
+      <span>{workHoursSet ? "work minutes" : "minutes"}</span>
+    </div>
   );
 }
 

@@ -8,15 +8,23 @@
  * "Analyse my calls automatically", the seller's standing consent (owner,
  * 26 Oct 2026; auto-analysis-panel.tsx).
  */
-import { Activity, Building2, FlaskConical } from "lucide-react";
+import { Activity, Building2, FileText, FlaskConical } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { tellPhoneTelemetry } from "../leads/native-phone";
 import { telemetry } from "../telemetry";
+import { useDesk } from "../ui/desk";
 import { Panel, Skeleton } from "../ui/kit";
 import { StateSwitch } from "../ui/state-switch";
 import { AutoAnalysisPanel } from "./auto-analysis-panel";
+import {
+  PhoneFold,
+  PhoneLink,
+  PhoneRows,
+  PhoneRowsGhost,
+  PhoneSlot,
+} from "./phone-rows";
 import styles from "./sections.module.css";
 
 export type AnalyticsPreferences = {
@@ -101,6 +109,7 @@ type Read =
   | { status: "failed"; message: string };
 
 export function PrivacySettings() {
+  const desk = useDesk();
   const [read, setRead] = useState<Read>({ status: "loading" });
 
   useEffect(() => {
@@ -123,6 +132,8 @@ export function PrivacySettings() {
     setRead({ status: "ready", value });
   };
 
+  if (!desk && read.status === "loading")
+    return <PhoneRowsGhost rows={[3]} label="Loading" />;
   if (read.status === "loading")
     return (
       <div className={styles.stack}>
@@ -142,6 +153,102 @@ export function PrivacySettings() {
     );
 
   const { value } = read;
+  const mine = (
+    <StateSwitch
+      data-sx-feature="settings_privacy_personal_usage"
+      icon={<Activity size={18} />}
+      label="Help improve Sales XRay"
+      meaning="Records which screens and report sections you open, your taps and how fast the app responds for you. Never call content, lead names or numbers."
+      onText="On: how you use the app helps make it faster"
+      offText="Off: nothing about how you use the app is recorded"
+      chipOn="Usage analytics on"
+      chipOff="Usage analytics off"
+      on={value.you.enabled}
+      confirmOff={{
+        title: "Stop recording how you use the app?",
+        points: [
+          "Sales XRay stops recording the screens you open, your taps and how fast the app responds for you.",
+          "What was recorded is never used to score you and is deleted after 180 days.",
+        ],
+        confirm: "Turn off",
+        keep: "Keep it on",
+      }}
+      onChange={change("you")}
+    />
+  );
+  const everyone = (
+    <StateSwitch
+      data-sx-feature="settings_privacy_workspace_usage"
+      icon={<Building2 size={18} />}
+      label="Usage analytics for this workspace"
+      meaning="On for everyone in this workspace unless they turn it off for themselves."
+      onText="On for everyone here who hasn't turned it off"
+      offText="Off: nothing is recorded for anyone in this workspace"
+      chipOn="Workspace analytics on"
+      chipOff="Workspace analytics off"
+      on={value.workspace.enabled}
+      confirmOff={{
+        title: "Turn usage analytics off for everyone here?",
+        points: [
+          "Nothing about how anyone in this workspace uses the app is recorded from now on.",
+          "Each person's own switch stays as they set it.",
+        ],
+        confirm: "Turn off for everyone",
+        keep: "Keep it on",
+      }}
+      onChange={change("workspace")}
+    />
+  );
+  const words = (
+    <>
+      {value.notice.paragraphs.map((paragraph) => (
+        <p key={paragraph}>{paragraph}</p>
+      ))}
+      <p>
+        <Link
+          data-sx-feature="settings_privacy_read_the_privacy_policy"
+          href="/privacy"
+        >
+          Read the privacy policy
+        </Link>
+      </p>
+    </>
+  );
+
+  if (!desk)
+    return (
+      <div className={styles.stack}>
+        <PhoneRows name="Usage analytics">
+          {value.sandbox ? (
+            <PhoneLink
+              icon={FlaskConical}
+              tone="me"
+              title="Nothing is recorded here"
+              sub="This is a sandbox workspace"
+            />
+          ) : (
+            <>
+              <PhoneSlot>{mine}</PhoneSlot>
+              {value.workspace.can_change ? (
+                <PhoneSlot>{everyone}</PhoneSlot>
+              ) : !value.workspace.enabled ? (
+                <PhoneLink
+                  icon={Building2}
+                  tone="me"
+                  title="Off for this workspace"
+                  sub="Set by your owner or admin"
+                />
+              ) : null}
+            </>
+          )}
+          <PhoneFold icon={FileText} tone="me" title="What is recorded">
+            <div className={styles.notice}>{words}</div>
+          </PhoneFold>
+        </PhoneRows>
+        <AutoAnalysisPanel />
+      </div>
+    );
+
   return (
     <div className={styles.stack}>
       <Panel title="Usage analytics">
@@ -157,49 +264,9 @@ export function PrivacySettings() {
           </div>
         ) : (
           <>
-            <StateSwitch
-              data-sx-feature="settings_privacy_personal_usage"
-              icon={<Activity size={18} />}
-              label="Help improve Sales XRay"
-              meaning="Records which screens and report sections you open, your taps and how fast the app responds for you. Never call content, lead names or numbers."
-              onText="On: how you use the app helps make it faster"
-              offText="Off: nothing about how you use the app is recorded"
-              chipOn="Usage analytics on"
-              chipOff="Usage analytics off"
-              on={value.you.enabled}
-              confirmOff={{
-                title: "Stop recording how you use the app?",
-                points: [
-                  "Sales XRay stops recording the screens you open, your taps and how fast the app responds for you.",
-                  "What was recorded is never used to score you and is deleted after 180 days.",
-                ],
-                confirm: "Turn off",
-                keep: "Keep it on",
-              }}
-              onChange={change("you")}
-            />
+            {mine}
             {value.workspace.can_change ? (
-              <StateSwitch
-                data-sx-feature="settings_privacy_workspace_usage"
-                icon={<Building2 size={18} />}
-                label="Usage analytics for this workspace"
-                meaning="On for everyone in this workspace unless they turn it off for themselves."
-                onText="On for everyone here who hasn't turned it off"
-                offText="Off: nothing is recorded for anyone in this workspace"
-                chipOn="Workspace analytics on"
-                chipOff="Workspace analytics off"
-                on={value.workspace.enabled}
-                confirmOff={{
-                  title: "Turn usage analytics off for everyone here?",
-                  points: [
-                    "Nothing about how anyone in this workspace uses the app is recorded from now on.",
-                    "Each person's own switch stays as they set it.",
-                  ],
-                  confirm: "Turn off for everyone",
-                  keep: "Keep it on",
-                }}
-                onChange={change("workspace")}
-              />
+              everyone
             ) : !value.workspace.enabled ? (
               <p className={styles.hint}>
                 An owner or admin has turned usage analytics off for this
@@ -214,17 +281,7 @@ export function PrivacySettings() {
           <summary data-sx-feature="settings_privacy_what_is_recorded_and">
             What is recorded and how long it is kept
           </summary>
-          {value.notice.paragraphs.map((paragraph) => (
-            <p key={paragraph}>{paragraph}</p>
-          ))}
-          <p>
-            <Link
-              data-sx-feature="settings_privacy_read_the_privacy_policy"
-              href="/privacy"
-            >
-              Read the privacy policy
-            </Link>
-          </p>
+          {words}
         </details>
       </Panel>
       {/* Calls analysed as they arrive, with the seller's own consent. */}

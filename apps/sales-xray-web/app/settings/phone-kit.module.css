@@ -1,0 +1,200 @@
+/* Every Settings screen on a phone, one look (owner, 18 Dec 2026: "all the
+   screens must be updated", "same rows, same columns"). The screens are the
+   computer's own; inside a phone's layer (settings-stack.tsx) their shared
+   parts take the first list's card, rows, switches and fields. Nothing here
+   reaches a computer or another page. Tokens only. */
+
+@media (max-width: 899.98px) {
+  /* Every screen's cards are one family. */
+  .kit {
+    --sx-tile-radius: 24px;
+    --sx-radius-md: 24px;
+    --lx-radius-lg: 24px;
+    --sx-tile-edge: 1px solid transparent;
+    --sx-tile-fill:
+      linear-gradient(var(--sx-glass-fill), var(--sx-glass-fill)) padding-box,
+      linear-gradient(160deg, var(--sx-glass-rim-hi), var(--sx-glass-rim-lo))
+        border-box;
+    --sx-tile-depth:
+      inset 0 1px 0 var(--sx-lit-top),
+      0 1px 2px color-mix(in oklab, var(--lx-film) 6%, transparent),
+      0 18px 36px -22px color-mix(in oklab, var(--lx-film) 45%, transparent);
+  }
+
+  .kit :global([data-panel]),
+  .kit :global([data-card]) {
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+
+  /* A card in a card, or in an open row, is only its content. */
+  .kit :global([data-panel] [data-panel]),
+  .kit :global([data-panel] [data-card]),
+  .kit :global([data-card] [data-card]),
+  .kit :global([data-inside] [data-panel]),
+  .kit :global([data-inside] [data-card]) {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* The open row already has the card's name. */
+  .kit :global([data-inside] > [data-panel] > div:first-child:has(> h2)),
+  .kit :global([data-inside] > [data-card] > header) {
+    display: none;
+  }
+
+  .kit :global([data-inside] > [data-panel] > *),
+  .kit :global([data-inside] > [data-panel] > fieldset) {
+    padding-inline: 0;
+  }
+
+  /* A switch in an open row is a line of it, not a box. */
+  .kit :global([data-inside] div:has(> label > input[role="switch"])) {
+    padding: 4px 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  /* A card's name: a line of the card, no rule under it. */
+  .kit :global([data-panel] > div:first-child:has(> h2)) {
+    min-height: 44px;
+    padding-top: 6px;
+    border-bottom: 0;
+  }
+
+  /* A tick box is a switch, unless its screen draws one of its own beside it
+     (an aria-hidden mark). */
+
+  .kit
+    :global(
+      label:has(> input[type="checkbox"]:first-child:not([class], [role])):not(
+          :has(> [aria-hidden])
+        )
+    ) {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+    color: var(--sx-ink);
+    font-size: var(--sx-text-md);
+    font-weight: 600;
+    line-height: var(--sx-leading-20);
+  }
+
+  .kit
+    :global(
+      label:not(:has(> [aria-hidden]))
+        > input[type="checkbox"]:first-child:not([class], [role])
+    ) {
+    position: relative;
+    flex: none;
+    width: 50px;
+    height: 30px;
+    margin: 0;
+    border: 0;
+    border-radius: var(--sx-radius-pill);
+    background: color-mix(in oklab, var(--lx-ink) 18%, transparent);
+    cursor: pointer;
+    appearance: none;
+    transition: background-color 220ms var(--sx-ease-out);
+  }
+
+  .kit
+    :global(
+      label:not(:has(> [aria-hidden]))
+        > input[type="checkbox"]:first-child:not([class], [role])
+    )::after {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 2px 6px -1px color-mix(in oklab, black 40%, transparent);
+    content: "";
+    transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .kit
+    :global(
+      label:not(:has(> [aria-hidden]))
+        > input[type="checkbox"]:first-child:not([class], [role]):checked
+    ) {
+    background: var(--lx-home-primary);
+  }
+
+  .kit
+    :global(
+      label:not(:has(> [aria-hidden]))
+        > input[type="checkbox"]:first-child:not([class], [role]):checked
+    )::after {
+    transform: translateX(20px);
+  }
+
+  .kit
+    :global(
+      label:not(:has(> [aria-hidden]))
+        > input[type="checkbox"]:first-child:not([class], [role]):disabled
+    ) {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  .kit
+    :global(
+      label:not(:has(> [aria-hidden]))
+        > input[type="checkbox"]:first-child:not([class], [role]):focus-visible
+    ) {
+    outline: none;
+    box-shadow: var(--sx-focus-ring);
+  }
+
+  /* ---------- A field is a soft well, no box drawn around it ---------- */
+
+  .kit
+    :global(
+      :is([data-panel], [data-card], [data-inside])
+        :is(
+          input:not(
+            [type="checkbox"],
+            [type="radio"],
+            [type="file"],
+            [type="range"],
+            [data-plain]
+          ),
+          textarea,
+          select
+        )
+    ) {
+    min-height: 44px;
+    border-color: transparent;
+    border-radius: 12px;
+    background-color: var(--sx-fill);
+    color: var(--sx-ink);
+    font-size: var(--sx-text-md);
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: reduce) {
+  .kit
+    :global(
+      label:not(:has(> [aria-hidden]))
+        > input[type="checkbox"]:first-child:not([class], [role])
+    ),
+  .kit
+    :global(
+      label:not(:has(> [aria-hidden]))
+        > input[type="checkbox"]:first-child:not([class], [role])
+    )::after {
+    transition: none;
+  }
+}

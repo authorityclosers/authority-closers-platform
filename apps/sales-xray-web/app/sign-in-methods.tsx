@@ -18,7 +18,7 @@
  */
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { KeyRound, Mail, type LucideIcon } from "lucide-react";
+import { Check, KeyRound, Mail, type LucideIcon } from "lucide-react";
 
 import { useIPhoneApp } from "./in-app-client";
 import { inPhoneApp } from "./leads/native-phone";
@@ -29,7 +29,14 @@ import {
   SignInEmails,
   type EmailAddress,
 } from "./sign-in-emails";
+import {
+  PhoneFold,
+  PhoneRows,
+  PhoneRowsGhost,
+  RowIcon,
+} from "./settings/phone-rows";
 import { BrandTile } from "./ui/brand-tile";
+import { useDesk } from "./ui/desk";
 import { PulseTile } from "./ui/pulse-mark";
 import styles from "./account-view.module.css";
 import local from "./sign-in-methods.module.css";
@@ -320,7 +327,24 @@ export function connectReturnNotice(
 
 const noSubscription = () => () => {};
 
-export function SignInMethods({ active }: { active: boolean }) {
+/** The same in a phone row's few words: which account, else since when. */
+function shortHint(
+  method: Pick<Row, "kind" | "email" | "addedAt">,
+): string | undefined {
+  if (method.email) return method.email;
+  const added = when(method.addedAt);
+  return added ? `Added ${added}` : undefined;
+}
+
+export function SignInMethods({
+  active,
+  rows = false,
+}: {
+  active: boolean;
+  /** Inside Settings: a phone draws them as its rows. */
+  rows?: boolean;
+}) {
+  const phone = !useDesk() && rows;
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
   // A row key: "google", or "google:<account id>" when Google has several.
@@ -522,6 +546,8 @@ export function SignInMethods({ active }: { active: boolean }) {
     }
   }
 
+  if (loaded.state === "loading" && phone)
+    return <PhoneRowsGhost rows={[5]} label="Sign-in methods" />;
   if (loaded.state === "loading")
     // The rows' own outline, so nothing moves when the list arrives.
     return (
@@ -571,6 +597,113 @@ export function SignInMethods({ active }: { active: boolean }) {
         );
   const full = loaded.available.filter((option) => option.atLimit);
   const main = loaded.emails.find((row) => row.main)?.email ?? null;
+
+  if (phone) {
+    const face = (kind: MethodKind) =>
+      kind === "pulse" ? (
+        <PulseTile size={30} />
+      ) : TILES[kind].icon ? (
+        <RowIcon icon={TILES[kind].icon} tone="me" />
+      ) : (
+        <BrandTile {...TILES[kind]} size={30} tone="ink" />
+      );
+    const signInAgain = (doing: string) =>
+      `Sign out and in again, then ${doing} within ${loaded.freshMinutes} minutes.`;
+    return (
+      <PhoneRows name="Sign-in methods">
+        {rowsOf(loaded.methods).map((method) => (
+          <PhoneFold
+            key={method.key}
+            face={face(method.kind)}
+            compact
+            title={method.label}
+            sub={
+              needsFreshSignIn === `remove:${method.key}`
+                ? signInAgain("remove it")
+                : method.kind === "email_code"
+                  ? (main ?? undefined)
+                  : shortHint(method)
+            }
+            control={
+              method.removable ? (
+                <button
+                  data-sx-feature="settings_signin_methods_remove"
+                  type="button"
+                  className={local.rowRemove}
+                  disabled={busy !== null}
+                  data-sure={confirming === method.key || undefined}
+                  aria-label={
+                    busy === method.key
+                      ? undefined
+                      : confirming === method.key
+                        ? `Remove ${method.label}? Tap again to remove it`
+                        : `Remove ${method.label}`
+                  }
+                  onClick={() => void remove(method)}
+                >
+                  {busy === method.key
+                    ? "Removing…"
+                    : confirming === method.key
+                      ? "Remove?"
+                      : "Remove"}
+                </button>
+              ) : (
+                <Check size={20} aria-label="On" className={local.rowOn} />
+              )
+            }
+          />
+        ))}
+        <SignInEmails
+          emails={loaded.emails}
+          maxEmails={loaded.maxEmails}
+          freshMinutes={loaded.freshMinutes}
+          onChanged={() => setAttempt((value) => value + 1)}
+          phone
+        />
+        {toConnect.map((option) => (
+          <PhoneFold
+            key={option.kind}
+            face={face(option.kind)}
+            compact
+            title={option.addAnother ? `Another ${option.label}` : option.label}
+            sub={
+              needsFreshSignIn === `connect:${option.kind}`
+                ? signInAgain("connect it")
+                : phoneApp
+                  ? "Connect it from a browser"
+                  : undefined
+            }
+            control={
+              phoneApp ? null : (
+                <button
+                  data-sx-feature="settings_signin_methods_connect"
+                  type="button"
+                  className={local.rowConnect}
+                  disabled={busy !== null}
+                  aria-label={`Connect ${option.label}`}
+                  data-connect={option.kind}
+                  onClick={() => void connect(option.kind)}
+                >
+                  {busy === option.kind ? "Opening…" : "Connect"}
+                </button>
+              )
+            }
+          />
+        ))}
+        {full.map((option) => (
+          <PhoneFold
+            key={`full:${option.kind}`}
+            face={face(option.kind)}
+            compact
+            title={`Another ${option.label}`}
+            sub={`${loaded.maxAccounts} is the most. Remove one first.`}
+            control={null}
+          />
+        ))}
+      </PhoneRows>
+    );
+  }
+
   return (
     <section aria-label="Sign-in methods">
       {rowsOf(loaded.methods).map((method) => (

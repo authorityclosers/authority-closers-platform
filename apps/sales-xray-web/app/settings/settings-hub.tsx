@@ -59,6 +59,11 @@ import {
   type SettingsSection,
   type SettingsSectionId,
 } from "./settings-sections";
+import {
+  SettingsGroupIndex,
+  SettingsIndex,
+  SettingsIndexOutline,
+} from "./settings-index";
 import { SetupHero, useSetup, type SetupFacts } from "./setup-checklist";
 import { ThemePills } from "./theme-pills";
 import { LayoutChoice } from "../shell/layout-choice/layout-choice";
@@ -498,7 +503,7 @@ const RECORDING: Record<
 };
 
 /** Your call recording, read once; null while unknown or when it fails. */
-function useRecording(enabled: boolean): RecordingState | null {
+export function useRecording(enabled: boolean): RecordingState | null {
   const [state, setState] = useState<RecordingState | null>(null);
   useEffect(() => {
     if (!enabled) return;
@@ -592,7 +597,7 @@ function ProfileCard() {
 }
 
 /** How many AI apps you connected: "2 on", "Off"; null while unknown. */
-function useAiAppsValue(): string | null {
+export function useAiAppsValue(): string | null {
   const signedIn = useWorkspaceAccess()?.authenticated === true;
   const [value, setValue] = useState<string | null>(null);
   useEffect(() => {
@@ -664,6 +669,9 @@ function PersonalHub() {
 /** /settings: the hub for whoever opened it. */
 export function SettingsHub() {
   const kind = useHubKind();
+  const desk = useDesk();
+  // A phone lists every setting itself, one tap each (settings-index.tsx).
+  if (!desk && kind !== "unknown") return <SettingsIndex kind={kind} />;
   return (
     <div className={styles.hub} data-hub={kind}>
       {/* The top bar already says Settings: the heading is for readers. */}
@@ -673,7 +681,10 @@ export function SettingsHub() {
       ) : kind === "personal" ? (
         <PersonalHub />
       ) : (
-        <HubOutline />
+        <>
+          <HubOutline />
+          <SettingsIndexOutline />
+        </>
       )}
     </div>
   );
@@ -686,9 +697,23 @@ export function SettingsHub() {
  */
 export function SettingsGroupView({ group }: { group: SettingsGroup }) {
   const groups = useVisibleGroups();
+  const desk = useDesk();
   const listed = (name: SettingsGroup) =>
     groups.find((entry) => entry.group === name)?.sections ?? [];
   const shown = groupPageGroups(group);
+  if (!desk)
+    return (
+      <SettingsGroupIndex
+        groups={shown.map((name) => ({
+          name,
+          ids: (PERSONAL_GROUPS.includes(name)
+            ? groupSections(name, listed(name))
+            : listed(name)
+          ).map((section) => section.id),
+        }))}
+        mine={group === "Just me"}
+      />
+    );
   return (
     <div className={styles.hub} data-hub="group">
       {shown.map((name) => (

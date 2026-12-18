@@ -256,3 +256,101 @@
     transition: none;
   }
 }
+
+/* ---------- In a phone's Settings (owner, 18 Dec 2026) ---------- */
+
+@media (max-width: 899.98px) {
+  :global([data-settings-layer]) .place {
+    gap: 6px;
+    padding: 6px 14px;
+  }
+
+  :global([data-settings-layer]) .row {
+    gap: 11px;
+    min-height: 40px;
+  }
+
+  :global([data-settings-layer]) .row .icon {
+    --tile: color-mix(in oklab, var(--lx-ink) 62%, var(--lx-paper));
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: var(--tile);
+    color: white;
+  }
+
+  :global([data-settings-layer]) .row[data-tone="on"] .icon {
+    --tile: var(--sx-tone-good);
+  }
+
+  :global([data-settings-layer]) .row[data-tone="off"] .icon,
+  :global([data-settings-layer]) .row[data-tone="held"] .icon {
+    --tile: var(--sx-tone-action);
+  }
+
+  :global([data-settings-layer]) .icon svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  :global([data-settings-layer]) .words {
+    gap: 0;
+  }
+
+  :global([data-settings-layer]) .words strong {
+    font-weight: 600;
+    line-height: var(--sx-leading-20);
+  }
+
+  :global([data-settings-layer]) .words small {
+    color: var(--sx-muted);
+    font-weight: 500;
+  }
+
+  :global([data-settings-layer]) .row[data-tone="off"] .words small,
+  :global([data-settings-layer]) .row[data-tone="held"] .words small {
+    color: var(--sx-tone-action);
+    font-weight: 600;
+  }
+
+  :global([data-settings-layer]) .words small.reason {
+    color: var(--sx-muted);
+    font-size: var(--sx-text-sm);
+    font-weight: 500;
+  }
+
+  :global([data-settings-layer]) .dot {
+    display: none;
+  }
+
+  :global([data-settings-layer]) .switch {
+    height: 40px;
+  }
+
+  :global([data-settings-layer]) .switch > span {
+    width: 50px;
+    height: 30px;
+    background: color-mix(in oklab, var(--lx-ink) 18%, transparent);
+  }
+
+  :global([data-settings-layer]) .switch > span::after {
+    width: 26px;
+    height: 26px;
+  }
+
+  :global([data-settings-layer]) .switch[aria-checked="true"] > span {
+    background: var(--lx-home-primary);
+  }
+
+  :global([data-settings-layer]) .override,
+  :global([data-settings-layer]) .who {
+    padding-inline-start: 41px;
+  }
+
+  :global(:root[data-theme="dark"] [data-settings-layer]) .row .icon {
+    background: color-mix(in oklab, var(--tile) 20%, transparent);
+    color: var(--tile);
+  }
+}
+
+/* ---------- end of a phone's Settings ---------- */

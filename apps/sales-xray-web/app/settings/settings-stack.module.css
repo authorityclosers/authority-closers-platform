@@ -1,0 +1,132 @@
+/* Settings on a phone: each screen is a layer that slides over the last one
+   (settings-stack.tsx). Transform and opacity only. Tokens only. */
+
+/* On a computer there is one screen and no layers: the side list and the
+   section are the shell's own two columns. */
+.stack,
+.layer {
+  display: contents;
+}
+
+.scrim {
+  display: none;
+}
+
+@media (max-width: 899.98px) {
+  /* Edge to edge, so a screen covers the whole page as it slides; the gutter
+     is each layer's own. No stacking context here: the layers sit between the
+     app's bar and the tab bar. */
+  .stack {
+    display: block;
+    min-width: 0;
+    margin: -12px calc(50% - 50vw) 0;
+  }
+
+  .layer {
+    --settings-gutter: max(
+      16px,
+      env(safe-area-inset-left, 0px),
+      env(safe-area-inset-right, 0px),
+      calc((100vw - 720px) / 2)
+    );
+
+    position: relative;
+    display: block;
+    box-sizing: border-box;
+    min-width: 0;
+    padding-inline: var(--settings-gutter);
+  }
+
+  .layer[data-place="stays"],
+  .layer[data-place="goes"] {
+    z-index: 1;
+    background: var(--lx-paper);
+    will-change: transform;
+  }
+
+  /* The one that stays is in the page already, at its own scroll. */
+  .layer[data-place="stays"] {
+    min-height: 100dvh;
+  }
+
+  /* The one that goes holds exactly where it was. */
+  .layer[data-place="goes"] {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    overflow-anchor: none;
+    pointer-events: none;
+  }
+
+  .layer[data-place="goes"]::before {
+    display: block;
+    height: var(--settings-lead, 0px);
+    content: "";
+  }
+
+  /* On top of the app's bar (20), under the tab bar (30). */
+  .layer[data-over] {
+    z-index: 25;
+    box-shadow: -10px 0 30px -14px color-mix(in oklab, black 34%, transparent);
+  }
+
+  .stack[data-motion] > .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 24;
+    display: block;
+    background: color-mix(in oklab, black 16%, transparent);
+    pointer-events: none;
+    will-change: opacity;
+  }
+
+  :global(:root[data-theme="dark"]) .stack[data-motion] > .scrim {
+    background: color-mix(in oklab, black 46%, transparent);
+  }
+
+  /* What a computer explains in a sentence, a phone says with the row itself
+     (owner, 18 Dec 2026: "explaining sentences become an icon or a visual"). */
+  .layer :global([data-explain]) {
+    display: none;
+  }
+
+  /* A name the screen or the row already has: for readers only. */
+  .layer :global([data-twice]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* The screens inside Settings have no app bar: their own title row and one
+     way back (owner, 18 Dec 2026). The first screen keeps it, and it slides
+     away with that screen. */
+  :global([data-shell-content]):has(
+      .stack[data-at="inner"]:not([data-bar]):not(:global([data-standing-in]) *)
+    )
+    > :global([data-pull-bar]) {
+    display: none;
+  }
+
+  :global([data-shell-content]):has(.stack[data-at="inner"][data-bar="leaving"])
+    > :global([data-pull-bar]) {
+    position: fixed;
+    inset: 0 0 auto;
+  }
+
+  /* "Add a lead" floats over a screen's own Save (owner, 18 Dec 2026). */
+  :global([data-lightbox-shell]):has(
+      .stack[data-at="inner"]:not(:global([data-standing-in]) *)
+    )
+    > :global(button[data-float]) {
+    display: none;
+  }
+
+  /* The tab bar and the search field already say Settings. */
+  :global([data-shell-content]):has(.stack:not(:global([data-standing-in]) *))
+    > :global(div:has(> [data-page-title])) {
+    display: none;
+  }
+}

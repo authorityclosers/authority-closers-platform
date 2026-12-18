@@ -8,9 +8,12 @@
  * Save sends it with the same payload as before (`saveWorkHours`).
  */
 import { controlChoiceValue } from "../../ui/kit";
-import { Check } from "lucide-react";
+import { Check, PhoneOff } from "lucide-react";
 import type { WorkHours } from "../../leads/leads-client";
+import { PhoneLine } from "../../settings/phone-rows";
+import { useDesk } from "../../ui/desk";
 import card from "./lead-split.module.css";
+import { OnOff } from "./on-off";
 import styles from "./rules.module.css";
 
 export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -102,17 +105,40 @@ export function dayWords(days: readonly number[]): string {
   return sorted.map((day) => DAYS[day]).join(", ");
 }
 
+/** "Mon–Sat 9:30–7:00", for the end of a row. */
+export function hoursShort(draft: HoursDraft): string {
+  if (!draft.set || !draft.days.length) return "Not set";
+  const bare = (value: string) => clock(value).replace(/ [ap]m$/, "");
+  const days = draft.days.length === 7 ? "Daily" : dayWords(draft.days);
+  return `${days} ${bare(draft.start)}–${bare(draft.end)}`;
+}
+
 function Box({
   checked,
   onChange,
   disabled,
+  short,
   children,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  /** The same choice in a phone's few words. */
+  short: string;
   children: string;
 }) {
+  const desk = useDesk();
+  if (!desk)
+    return (
+      <PhoneLine title={short}>
+        <OnOff
+          label={children}
+          on={checked}
+          disabled={disabled}
+          onChange={onChange}
+        />
+      </PhoneLine>
+    );
   return (
     <label className={styles.check}>
       <input
@@ -166,6 +192,7 @@ export function WorkHoursCard({
   onChange: (draft: HoursDraft) => void;
   disabled?: boolean;
 }) {
+  const desk = useDesk();
   const set = (part: Partial<HoursDraft>) => onChange({ ...draft, ...part });
   const problem = hoursProblem(draft);
   const status = current?.days?.length
@@ -174,10 +201,14 @@ export function WorkHoursCard({
       : { tone: "amber", words: "Closed now" }
     : null;
   return (
-    <section className={card.card} aria-labelledby="work-hours-title">
+    <section
+      className={card.card}
+      aria-labelledby="work-hours-title"
+      data-card=""
+    >
       <div className={card.head}>
         <h3 id="work-hours-title" className={card.title}>
-          Work hours
+          <span data-twice="">Work hours</span>
           {status ? (
             <span className={styles.chip} data-tone={status.tone}>
               {status.words}
@@ -198,7 +229,7 @@ export function WorkHoursCard({
       </div>
       {draft.set ? (
         <>
-          <p className={card.sub}>
+          <p className={card.sub} data-explain="">
             India time. Calls outside these hours stay on the seller&apos;s
             phone and are never logged.
           </p>
@@ -254,6 +285,7 @@ export function WorkHoursCard({
               checked={draft.pause}
               disabled={disabled}
               onChange={(pause) => set({ pause })}
+              short="Hold new leads till work starts"
             >
               New leads wait outside work hours, then go out when work starts
             </Box>
@@ -263,6 +295,7 @@ export function WorkHoursCard({
               onChange={(on) =>
                 set({ lunch: on ? { start: "13:00", end: "14:00" } : null })
               }
+              short="Lunch break"
             >
               A set break every work day (lunch), not counted against sellers
             </Box>
@@ -283,6 +316,12 @@ export function WorkHoursCard({
               />
             </div>
           ) : null}
+          {desk ? null : (
+            <PhoneLine
+              icon={PhoneOff}
+              title="Calls outside hours aren't logged"
+            />
+          )}
           {problem ? (
             <p className={styles.problem} role="status">
               {problem}
@@ -291,7 +330,7 @@ export function WorkHoursCard({
         </>
       ) : (
         <>
-          <p className={card.sub}>
+          <p className={card.sub} data-explain="">
             Not set: leads go out any time and every minute counts.
           </p>
           <button

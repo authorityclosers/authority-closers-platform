@@ -1,8 +1,9 @@
 "use client";
 
 import { controlChoiceValue } from "../ui/kit";
-import { LeaveControl } from "../leads/leave-control";
+import { LeaveControl, LeaveForm } from "../leads/leave-control";
 import {
+  availabilityWords,
   readAvailability,
   readMyAvailability,
   type Availability,
@@ -10,8 +11,10 @@ import {
 
 import { CALLS_PAGE_NAME } from "../calls-page-name";
 import {
+  AtSign,
   AudioLines,
   Building2,
+  CalendarOff,
   ChevronDown,
   ChevronRight,
   Info,
@@ -23,6 +26,7 @@ import {
   Send,
   Trash2,
   UserPlus,
+  Users,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -58,6 +62,9 @@ import {
   type SalesXrayWorkspace as Workspace,
 } from "../sales-xray-workspaces";
 import { ActionList, ActionRow, Meter, Spark } from "../ui/kit";
+import { PhoneFold, PhoneRows } from "../settings/phone-rows";
+import { useDesk } from "../ui/desk";
+import { OnOff } from "./setup/on-off";
 import { Picker } from "../ui/picker";
 import { Sheet } from "../ui/sheet";
 import { SectionBoundary } from "../ui/section-boundary";
@@ -74,6 +81,7 @@ import {
 import { CompanyDetailsPanel } from "./company-details-panel";
 import { type PulsePerson, readPulsePeople } from "./pulse/pulse-client";
 import { PersonDisplayName } from "./people/person-display-name";
+import { PhoneMember } from "./people/phone-member";
 import {
   addMember,
   noOrganisationSelected,
@@ -744,7 +752,7 @@ function TeamHero({ rows }: { rows: readonly CaptureTeamRow[] }) {
               : "Every phone is ready"
             : `Set up ${left} more ${left === 1 ? "phone" : "phones"}`}
         </h2>
-        <p className={family.heroLine}>
+        <p className={family.heroLine} data-explain="">
           {waiting.length === 1
             ? `${first(waiting[0].name)}'s phone is not ready to record calls.`
             : waiting.length
@@ -1579,7 +1587,9 @@ type MemberAction = {
   label: string;
   icon: ReactNode;
   tone: "accent" | "bad";
-  run: () => void;
+  run?: () => void;
+  /** Opens this address instead. */
+  href?: string;
 };
 
 function MembersPanel({
@@ -1664,6 +1674,12 @@ function MembersPanel({
     actions: MemberAction[];
   } | null>(null);
   const [shownMore, setShownMore] = useState(more);
+  const desk = useDesk();
+  // Leave from a phone's ⋯, on the revision it was opened with.
+  const [leaveFor, setLeaveFor] = useState<{
+    value: Availability;
+    self: boolean;
+  } | null>(null);
   if (more && more !== shownMore) setShownMore(more);
   // The confirmation keeps its words while its sheet slides away.
   const [shownConfirm, setShownConfirm] = useState(confirming);
@@ -1982,16 +1998,31 @@ function MembersPanel({
                   tone={item.tone}
                   title={item.label}
                   chevron={false}
+                  href={item.href}
                   disabled={busy || confirming !== null}
                   onClick={() => {
                     setMore(null);
-                    item.run();
+                    item.run?.();
                   }}
                 />
               ))}
             </ActionList>
           ) : null}
         </Sheet>
+
+        {leaveFor ? (
+          <LeaveForm
+            value={leaveFor.value}
+            self={leaveFor.self}
+            close={() => setLeaveFor(null)}
+            changed={(value) => {
+              setAvailability((previous) =>
+                new Map(previous).set(value.person_id, value),
+              );
+              setLeaveVersion((count) => count + 1);
+            }}
+          />
+        ) : null}
 
         {/* Design system v2: a member change is confirmed in a sheet, a
             card in the middle on computers and from the bottom on phones. */}
@@ -2162,6 +2193,85 @@ function MembersPanel({
               ? (capture?.get(member.personId) ?? null)
               : null;
             const badge = phone ? captureBadge(phone) : null;
+            const leave = member.personId
+              ? availability.get(member.personId)
+              : undefined;
+            if (!desk) {
+              const away =
+                leave?.state === "on_leave" || leave?.state === "scheduled";
+              const extra: MemberAction[] = [];
+              if (isYou)
+                extra.push({
+                  key: "profile",
+                  label: "Edit your profile",
+                  icon: <Pencil size={20} />,
+                  tone: "accent",
+                  run: () => openSettings("profile"),
+                });
+              if (leave && seesTeam)
+                extra.push({
+                  key: "leads",
+                  label: `See ${leave.assigned_leads} open ${leave.assigned_leads === 1 ? "lead" : "leads"}`,
+                  icon: <Users size={20} />,
+                  tone: "accent",
+                  href: `/leads?who=team&side=inbound&stage=open&seller=${encodeURIComponent(leave.person_id)}`,
+                });
+              if (leave && leave.can_edit !== false && (isYou || canManage))
+                extra.push({
+                  key: "leave",
+                  label: away ? "Manage leave" : "Schedule leave",
+                  icon: <CalendarOff size={20} />,
+                  tone: "accent",
+                  run: () => setLeaveFor({ value: leave, self: isYou }),
+                });
+              const all = [...extra, ...actions];
+              return (
+                <PhoneMember
+                  key={`${member.status}:${member.personId ?? member.inviteId}`}
+                  face={
+                    <Initials
+                      name={name}
+                      id={member.personId ?? member.inviteId}
+                      photo={faceOf(member.personId)}
+                    />
+                  }
+                  name={name}
+                  href={personHref(member.personId ?? member.inviteId)}
+                  you={isYou}
+                  sub={[
+                    ROLE_LABEL[member.role],
+                    member.status === "invited"
+                      ? "invited"
+                      : away
+                        ? availabilityWords(leave)
+                        : leave && seesTeam
+                          ? `${leave.assigned_leads} open ${leave.assigned_leads === 1 ? "lead" : "leads"}`
+                          : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  away={away}
+                  phone={
+                    member.status === "invited" || !badge
+                      ? null
+                      : {
+                          label:
+                            phone?.state === "set_up"
+                              ? "Phone ready"
+                              : badge.label,
+                          tone: badge.tone,
+                        }
+                  }
+                  invited={member.status === "invited"}
+                  disabled={busy || confirming !== null}
+                  onMore={
+                    all.length > 0
+                      ? () => setMore({ name, actions: all })
+                      : undefined
+                  }
+                />
+              );
+            }
             return (
               <div
                 key={`${member.status}:${member.personId ?? member.inviteId}`}
@@ -2315,6 +2425,25 @@ function MembersPanel({
                       },
                     ]
                   : [];
+                if (!desk)
+                  return (
+                    <PhoneMember
+                      key={`expired:${invite.inviteId}`}
+                      face={
+                        <Initials name={invite.email} id={invite.inviteId} />
+                      }
+                      name={invite.email}
+                      sub={`${ROLE_LABEL[invite.role]} · invite expired`}
+                      away
+                      invited
+                      disabled={busy || confirming !== null}
+                      onMore={
+                        actions.length > 0
+                          ? () => setMore({ name: invite.email, actions })
+                          : undefined
+                      }
+                    />
+                  );
                 return (
                   <div
                     key={`expired:${invite.inviteId}`}
@@ -2459,6 +2588,7 @@ function CompanyPanel({
   reload: () => void;
   details: ReactNode;
 }) {
+  const desk = useDesk();
   const [domains, setDomains] = useState<string[]>(org?.verifiedDomains ?? []);
   const [autoJoin, setAutoJoin] = useState(org?.autoJoin ?? false);
   const [draft, setDraft] = useState("");
@@ -2499,6 +2629,132 @@ function CompanyPanel({
     }
   };
 
+  const list = (
+    <>
+      <div className={styles.chips}>
+        {domains.map((domain) => (
+          <span key={domain} className={styles.chip}>
+            @{domain}
+            {isOwner ? (
+              <button
+                data-sx-feature="org_organisation_domains"
+                type="button"
+                aria-label={`Remove ${domain}`}
+                onClick={() => {
+                  setDomains(domains.filter((item) => item !== domain));
+                  setState("idle");
+                }}
+              >
+                <X size={12} />
+              </button>
+            ) : null}
+          </span>
+        ))}
+        {domains.length === 0 ? (
+          <span className={styles.muted}>No domains yet.</span>
+        ) : null}
+      </div>
+      {isOwner ? (
+        <div className={styles.addRow}>
+          <label className={styles.field}>
+            <span className={styles.at} aria-hidden="true">
+              @
+            </span>
+            <input
+              data-sx-feature="org_organisation_domain_to_add"
+              placeholder="company.com"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  addDomain();
+                }
+              }}
+              aria-label="Domain to add"
+            />
+          </label>
+          <button
+            data-sx-feature="org_organisation_add_domain"
+            type="button"
+            className={styles.secondary}
+            onClick={addDomain}
+          >
+            <Plus size={14} aria-hidden="true" /> Add domain
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
+  const saveRow = (
+    <div className={styles.saveRow}>
+      {isOwner && (changed || state === "saving") ? (
+        <button
+          data-sx-feature="org_organisation_save"
+          type="button"
+          className={styles.primary}
+          disabled={state === "saving"}
+          onClick={() => void save()}
+        >
+          {state === "saving" ? "Saving…" : "Save domains"}
+        </button>
+      ) : null}
+      <small
+        className={styles.hint}
+        role={state === "error" ? "alert" : "status"}
+        data-tone={state === "error" ? "error" : undefined}
+      >
+        {!org
+          ? "Domains appear once the organisation loads."
+          : !isOwner
+            ? "Only the owner can change domains."
+            : state === "saved"
+              ? "Saved."
+              : state === "error"
+                ? "Not saved. Try again."
+                : ""}
+      </small>
+    </div>
+  );
+
+  // A phone: the two things about staff emails as rows; Save comes once one
+  // of them changed.
+  if (!desk)
+    return (
+      <div className={family.stack}>
+        {details}
+        <PhoneRows name="Staff emails">
+          <PhoneFold
+            icon={AtSign}
+            tone="company"
+            title="Staff email domains"
+            value={domains.length ? String(domains.length) : "None"}
+          >
+            <div className={styles.settingBody}>{list}</div>
+          </PhoneFold>
+          <PhoneFold
+            icon={UserPlus}
+            tone="company"
+            title="Join without an invite"
+            open={false}
+            control={
+              <OnOff
+                feature="org_organisation_join_automatically"
+                label="Join automatically"
+                on={autoJoin}
+                disabled={!isOwner}
+                onChange={(on) => {
+                  setAutoJoin(on);
+                  setState("idle");
+                }}
+              />
+            }
+          />
+        </PhoneRows>
+        {saveRow}
+      </div>
+    );
+
   return (
     <div className={family.stack}>
       {details}
@@ -2514,59 +2770,7 @@ function CompanyPanel({
           </p>
         </div>
         <div className={styles.settingBody}>
-          <div className={styles.chips}>
-            {domains.map((domain) => (
-              <span key={domain} className={styles.chip}>
-                @{domain}
-                {isOwner ? (
-                  <button
-                    data-sx-feature="org_organisation_domains"
-                    type="button"
-                    aria-label={`Remove ${domain}`}
-                    onClick={() => {
-                      setDomains(domains.filter((item) => item !== domain));
-                      setState("idle");
-                    }}
-                  >
-                    <X size={12} />
-                  </button>
-                ) : null}
-              </span>
-            ))}
-            {domains.length === 0 ? (
-              <span className={styles.muted}>No domains yet.</span>
-            ) : null}
-          </div>
-          {isOwner ? (
-            <div className={styles.addRow}>
-              <label className={styles.field}>
-                <span className={styles.at} aria-hidden="true">
-                  @
-                </span>
-                <input
-                  data-sx-feature="org_organisation_domain_to_add"
-                  placeholder="company.com"
-                  value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      addDomain();
-                    }
-                  }}
-                  aria-label="Domain to add"
-                />
-              </label>
-              <button
-                data-sx-feature="org_organisation_add_domain"
-                type="button"
-                className={styles.secondary}
-                onClick={addDomain}
-              >
-                <Plus size={14} aria-hidden="true" /> Add domain
-              </button>
-            </div>
-          ) : null}
+          {list}
           <label className={styles.toggle}>
             <input
               data-sx-feature="org_organisation_auto_join"
@@ -2587,34 +2791,7 @@ function CompanyPanel({
               </small>
             </span>
           </label>
-          <div className={styles.saveRow}>
-            {isOwner && (changed || state === "saving") ? (
-              <button
-                data-sx-feature="org_organisation_save"
-                type="button"
-                className={styles.primary}
-                disabled={state === "saving"}
-                onClick={() => void save()}
-              >
-                {state === "saving" ? "Saving…" : "Save domains"}
-              </button>
-            ) : null}
-            <small
-              className={styles.hint}
-              role={state === "error" ? "alert" : "status"}
-              data-tone={state === "error" ? "error" : undefined}
-            >
-              {!org
-                ? "Domains appear once the organisation loads."
-                : !isOwner
-                  ? "Only the owner can change domains."
-                  : state === "saved"
-                    ? "Saved."
-                    : state === "error"
-                      ? "Not saved. Try again."
-                      : ""}
-            </small>
-          </div>
+          {saveRow}
         </div>
       </section>
     </div>

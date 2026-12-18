@@ -362,3 +362,28 @@
     transition: none;
   }
 }
+
+/* A phone's open row (settings/phone-rows.tsx): wells, not boxes in a card. */
+@media (max-width: 899.98px) {
+  .percent {
+    border-color: transparent;
+    background: var(--sx-fill);
+  }
+
+  .person,
+  .more {
+    border-top-color: transparent;
+  }
+
+  .person {
+    min-height: 52px;
+    padding: 4px 0;
+  }
+
+  .next {
+    padding: 0;
+    background: none;
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+}

@@ -23,6 +23,15 @@ export const SPLIT_LINE_UNKNOWN = "Split new leads by percent";
 
 const OFF_LINE = "Percent split is off: whoever is free gets the next lead";
 
+/**
+ * The same in one word, at the end of a row: "Percent" while the split is on,
+ * "Auto" while whoever is free gets the next lead.
+ */
+export function splitValue(line: string | null): string | null {
+  if (!line || line === SPLIT_LINE_UNKNOWN) return null;
+  return line === OFF_LINE ? "Auto" : "Percent";
+}
+
 /** How many sellers the line names before "+N". */
 const NAMED = 2;
 

@@ -253,3 +253,48 @@
   outline: none;
   box-shadow: inset var(--sx-focus-ring);
 }
+
+/* ---------- In a phone's Settings (owner, 18 Dec 2026) ---------- */
+
+@media (max-width: 899.98px) {
+  :global([data-settings-layer]) .keys {
+    gap: 0;
+    padding: 0 14px 6px;
+  }
+
+  :global([data-settings-layer]) .key {
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 4px 11px;
+    padding: 12px 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  :global([data-settings-layer]) .key + .key {
+    border-top: 1px solid var(--sx-hairline);
+  }
+
+  :global([data-settings-layer]) .keyMark {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+
+  :global([data-settings-layer]) .keyTop {
+    align-items: start;
+  }
+
+  :global([data-settings-layer]) .keyTop strong {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  :global([data-settings-layer]) .keyState::before {
+    display: none;
+  }
+}
+
+/* ---------- end of a phone's Settings ---------- */

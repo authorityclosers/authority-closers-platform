@@ -514,3 +514,20 @@ button.row:focus-visible,
     transition: none;
   }
 }
+
+/* ---------- On a phone, as rows (owner, 18 Dec 2026) ---------- */
+
+.rowWords {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+/* The sound and its ▶, under the moment's name. */
+.rowPick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}

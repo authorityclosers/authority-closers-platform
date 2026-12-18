@@ -6,6 +6,8 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 
 import { useSalesXraySignOut } from "./account-navigation";
 import { notify } from "./notice-center";
+import { PhoneFold } from "./settings/phone-rows";
+import { useDesk } from "./ui/desk";
 import styles from "./account-view.module.css";
 import own from "./account-delete.module.css";
 
@@ -77,12 +79,33 @@ function people(count: number) {
 
 export function DeleteAccountRow({
   defaultOpen = false,
+  rows = false,
 }: {
   /** Review fixtures only: start with the panel open. */
   defaultOpen?: boolean;
+  /** Inside Settings: a phone draws it as one of its rows. */
+  rows?: boolean;
 } = {}) {
   const [open, setOpen] = useState(defaultOpen);
   const regionId = useId();
+  const phone = !useDesk() && rows;
+  if (phone)
+    return (
+      <PhoneFold
+        icon={Trash2}
+        tone="problem"
+        title="Delete account"
+        open={open}
+        onToggle={setOpen}
+      >
+        {/* Asked again each time it opens, as on a computer. */}
+        <div>
+          {open ? (
+            <DeleteAccountFlow id={regionId} onCancel={() => setOpen(false)} />
+          ) : null}
+        </div>
+      </PhoneFold>
+    );
   return (
     <>
       <div className={styles.row}>
