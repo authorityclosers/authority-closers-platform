@@ -7385,6 +7385,9 @@ class LeadDesk:
                     Lead.tenant_id == self.tenant_id,
                     Lead.stage.in_(OPEN_STAGES),
                     Lead.owner_person_id.is_not(None),
+                    # An archived lead is in no list, so in no number either (19 Dec 2026:
+                    # Home said 22 overdue over a list of 20).
+                    on_desk(),
                     *owned,
                 )
                 .limit(CALL_ROWS * 5)
