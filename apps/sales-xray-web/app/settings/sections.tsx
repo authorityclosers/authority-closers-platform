@@ -32,6 +32,7 @@ import { BILLING_WITH_OWNER, useApkLinksAllowed } from "../purchase-policy";
 import { Panel } from "../ui/kit";
 import { AiAppsSection } from "./ai-apps";
 import { AnalysisTimeSection } from "./analysis-time";
+import { AppScreen } from "./app-screens";
 import { ConnectedApps } from "./connected-apps";
 import { DevelopersSection } from "./developers";
 import { NotificationPrefs } from "./notification-prefs";
@@ -366,7 +367,7 @@ export function SettingsSectionView({
     case "call-ai":
       return <CallAiSettingsSection />;
     case "apps":
-      return <ConnectedApps />;
+      return screen ? <AppScreen slug={screen} /> : <ConnectedApps />;
     case "ai-replies":
       return (
         <OrganisationView

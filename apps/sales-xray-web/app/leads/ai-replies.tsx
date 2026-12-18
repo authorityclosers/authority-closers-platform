@@ -13,11 +13,32 @@
  *   ready. Nothing shows while AI replies are paused.
  */
 
-import { Check, ChevronDown, Plus, Sparkles, Trash2 } from "lucide-react";
+import {
+  Bot,
+  Building2,
+  Check,
+  ChevronDown,
+  CircleOff,
+  IndianRupee,
+  MessageSquareText,
+  PenLine,
+  Plus,
+  Sparkles,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { notify } from "../notice-center";
+import { OnOff } from "../organisation/setup/on-off";
+import {
+  PhoneChoice,
+  PhoneFold,
+  PhoneRows,
+  PhoneRowsGhost,
+} from "../settings/phone-rows";
 import { BrandTile } from "../ui/brand-tile";
+import { useDesk } from "../ui/desk";
 import { Button, Field, Segmented } from "../ui/kit";
 import {
   AppCard,
@@ -60,6 +81,15 @@ const MODES: { value: AiSettings["mode"]; label: string; hint: string }[] = [
     hint: "The AI answers by itself within the rules, and hands to a person when it should.",
   },
 ];
+/** The same three on a phone: a mark and a few words each. */
+const MODE_ROWS: Record<
+  AiSettings["mode"],
+  { icon: LucideIcon; words: string }
+> = {
+  off: { icon: CircleOff, words: "No AI drafts" },
+  suggest: { icon: PenLine, words: "AI drafts, a seller sends" },
+  auto: { icon: Bot, words: "AI answers, hands over when unsure" },
+};
 const CHANNEL_LABELS: Record<AiChannel, string> = {
   whatsapp: "WhatsApp",
   messenger: "Messenger",
@@ -120,6 +150,7 @@ function ProfileFold({
 }
 
 export function AiRepliesSettings() {
+  const desk = useDesk();
   const [base, setBase] = useState<AiSettings | null>(null);
   const [form, setForm] = useState<AiSettings | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -144,6 +175,8 @@ export function AiRepliesSettings() {
     };
   }, []);
 
+  if (!loaded && !desk)
+    return <PhoneRowsGhost rows={[3, 4, 1]} label="Loading AI replies" />;
   if (!loaded) return <AppCardSkeleton title={TITLE} logo={LOGO} lines={3} />;
   if (!form || !base) return null;
 
@@ -176,6 +209,231 @@ export function AiRepliesSettings() {
     setSaved(false);
     setForm({ ...form, ...patch });
   };
+
+  const profile = (
+    <>
+      <Group
+        title="About your business"
+        hint={desk ? "Plain sentences work best." : undefined}
+      >
+        <label className={cardStyles.field}>
+          <span className={cardStyles.fieldLabel}>
+            <strong>Business name</strong>
+          </span>
+          <input
+            value={form.businessName}
+            maxLength={200}
+            onChange={(event) => set({ businessName: event.target.value })}
+          />
+        </label>
+        <label className={cardStyles.field}>
+          <span className={cardStyles.fieldLabel}>
+            <strong>What you do</strong>
+            <small>
+              Where you are, your hours, what a lead can do next (visit, call,
+              book).
+            </small>
+          </span>
+          <textarea
+            value={form.about}
+            maxLength={4000}
+            rows={3}
+            onChange={(event) => set({ about: event.target.value })}
+          />
+        </label>
+        <label className={cardStyles.field}>
+          <span className={cardStyles.fieldLabel}>
+            <strong>Products and services</strong>
+          </span>
+          <textarea
+            value={form.offerings}
+            maxLength={4000}
+            rows={3}
+            onChange={(event) => set({ offerings: event.target.value })}
+          />
+        </label>
+      </Group>
+      <Group title="Questions leads ask">
+        {form.faqs.map((faq, index) => (
+          <fieldset key={index} className={cardStyles.sub}>
+            <div className={cardStyles.subHead}>
+              <div className={cardStyles.subTitle}>
+                <strong>Question {index + 1}</strong>
+              </div>
+              <button
+                type="button"
+                className={cardStyles.quiet}
+                data-danger=""
+                aria-label="Remove question"
+                onClick={() =>
+                  set({ faqs: form.faqs.filter((_, i) => i !== index) })
+                }
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                Remove
+              </button>
+            </div>
+            <label className={cardStyles.field}>
+              <span className={cardStyles.fieldLabel}>
+                <strong>They ask</strong>
+              </span>
+              <input
+                value={faq.question}
+                maxLength={300}
+                onChange={(event) =>
+                  set({
+                    faqs: form.faqs.map((f, i) =>
+                      i === index ? { ...f, question: event.target.value } : f,
+                    ),
+                  })
+                }
+              />
+            </label>
+            <label className={cardStyles.field}>
+              <span className={cardStyles.fieldLabel}>
+                <strong>You answer</strong>
+              </span>
+              <textarea
+                value={faq.answer}
+                maxLength={1000}
+                rows={2}
+                onChange={(event) =>
+                  set({
+                    faqs: form.faqs.map((f, i) =>
+                      i === index ? { ...f, answer: event.target.value } : f,
+                    ),
+                  })
+                }
+              />
+            </label>
+          </fieldset>
+        ))}
+        <div>
+          <button
+            type="button"
+            className={cardStyles.secondary}
+            disabled={form.faqs.length >= 40}
+            onClick={() =>
+              set({ faqs: [...form.faqs, { question: "", answer: "" }] })
+            }
+          >
+            <Plus size={14} aria-hidden="true" />
+            Add a question
+          </button>
+        </div>
+      </Group>
+      <label className={cardStyles.field}>
+        <span className={cardStyles.fieldLabel}>
+          <strong>Anything else the AI should know</strong>
+          <small>Optional.</small>
+        </span>
+        <textarea
+          value={form.notes}
+          maxLength={4000}
+          rows={2}
+          onChange={(event) => set({ notes: event.target.value })}
+        />
+      </label>
+    </>
+  );
+  const bar = (
+    <SaveBar
+      dirty={dirty}
+      busy={busy}
+      saved={saved}
+      onSave={() => void save()}
+      onDiscard={() => setForm(base)}
+    />
+  );
+  const filled = profileParts(base);
+  const tries = base.available && base.ready && !base.paused;
+  const setChannel = (channel: AiChannel, on: boolean) =>
+    set({
+      channels: on
+        ? [...form.channels, channel]
+        : form.channels.filter((c) => c !== channel),
+    });
+
+  // A phone: how it helps, where, and what it may say, as rows that open in
+  // place (owner, 18 Dec 2026).
+  if (!desk)
+    return (
+      <div className={aiStyles.phone}>
+        <PhoneRows
+          label={
+            !form.available
+              ? "Coming soon, your choices are kept"
+              : base.paused && base.mode !== "off"
+                ? "Paused for now"
+                : undefined
+          }
+          name="How it helps"
+        >
+          {MODES.map((mode) => (
+            <PhoneChoice
+              feature="settings_ai_replies_mode"
+              key={mode.value}
+              icon={MODE_ROWS[mode.value].icon}
+              tone={mode.value === "off" ? "me" : "leads"}
+              title={mode.label}
+              sub={MODE_ROWS[mode.value].words}
+              picked={form.mode === mode.value}
+              onPick={() => set({ mode: mode.value })}
+            />
+          ))}
+        </PhoneRows>
+        <PhoneRows name="Where it answers">
+          {(Object.keys(CHANNEL_LABELS) as AiChannel[]).map((channel) => (
+            <PhoneFold
+              key={channel}
+              face={<AppLogo brands={[channel]} size={30} />}
+              compact
+              title={CHANNEL_LABELS[channel]}
+              open={false}
+              control={
+                <OnOff
+                  feature="settings_ai_replies_channel"
+                  label={CHANNEL_LABELS[channel]}
+                  on={form.channels.includes(channel)}
+                  onChange={(on) => setChannel(channel, on)}
+                />
+              }
+            />
+          ))}
+          <PhoneFold
+            icon={IndianRupee}
+            tone="leads"
+            title="Give prices as written"
+            open={false}
+            control={
+              <OnOff
+                feature="settings_ai_replies_prices"
+                label="Give prices as written"
+                on={form.quotePrices}
+                onChange={(on) => set({ quotePrices: on })}
+              />
+            }
+          />
+        </PhoneRows>
+        <PhoneRows name="What it answers from">
+          <PhoneFold
+            icon={Building2}
+            tone="company"
+            title="Your business"
+            value={`${filled} of 4`}
+            wants={filled < 4}
+          >
+            <div className={aiStyles.profile}>{profile}</div>
+          </PhoneFold>
+          {tries ? (
+            <PhoneFold icon={MessageSquareText} tone="calls" title="Try it">
+              <TryIt />
+            </PhoneFold>
+          ) : null}
+        </PhoneRows>
+        {bar}
+      </div>
+    );
 
   return (
     <AppCard
@@ -241,13 +499,7 @@ export function AiRepliesSettings() {
                 type="checkbox"
                 className={aiStyles.channelInput}
                 checked={form.channels.includes(channel)}
-                onChange={(event) =>
-                  set({
-                    channels: event.target.checked
-                      ? [...form.channels, channel]
-                      : form.channels.filter((c) => c !== channel),
-                  })
-                }
+                onChange={(event) => setChannel(channel, event.target.checked)}
               />
               <BrandTile brands={[channel]} size={30} />
               <span className={aiStyles.channelName}>
@@ -266,137 +518,9 @@ export function AiRepliesSettings() {
           onChange={(on) => set({ quotePrices: on })}
         />
       </Group>
-      <ProfileFold filled={profileParts(base)}>
-        <Group title="About your business" hint="Plain sentences work best.">
-          <label className={cardStyles.field}>
-            <span className={cardStyles.fieldLabel}>
-              <strong>Business name</strong>
-            </span>
-            <input
-              value={form.businessName}
-              maxLength={200}
-              onChange={(event) => set({ businessName: event.target.value })}
-            />
-          </label>
-          <label className={cardStyles.field}>
-            <span className={cardStyles.fieldLabel}>
-              <strong>What you do</strong>
-              <small>
-                Where you are, your hours, what a lead can do next (visit, call,
-                book).
-              </small>
-            </span>
-            <textarea
-              value={form.about}
-              maxLength={4000}
-              rows={3}
-              onChange={(event) => set({ about: event.target.value })}
-            />
-          </label>
-          <label className={cardStyles.field}>
-            <span className={cardStyles.fieldLabel}>
-              <strong>Products and services</strong>
-            </span>
-            <textarea
-              value={form.offerings}
-              maxLength={4000}
-              rows={3}
-              onChange={(event) => set({ offerings: event.target.value })}
-            />
-          </label>
-        </Group>
-        <Group title="Questions leads ask">
-          {form.faqs.map((faq, index) => (
-            <fieldset key={index} className={cardStyles.sub}>
-              <div className={cardStyles.subHead}>
-                <div className={cardStyles.subTitle}>
-                  <strong>Question {index + 1}</strong>
-                </div>
-                <button
-                  type="button"
-                  className={cardStyles.quiet}
-                  data-danger=""
-                  aria-label="Remove question"
-                  onClick={() =>
-                    set({ faqs: form.faqs.filter((_, i) => i !== index) })
-                  }
-                >
-                  <Trash2 size={14} aria-hidden="true" />
-                  Remove
-                </button>
-              </div>
-              <label className={cardStyles.field}>
-                <span className={cardStyles.fieldLabel}>
-                  <strong>They ask</strong>
-                </span>
-                <input
-                  value={faq.question}
-                  maxLength={300}
-                  onChange={(event) =>
-                    set({
-                      faqs: form.faqs.map((f, i) =>
-                        i === index
-                          ? { ...f, question: event.target.value }
-                          : f,
-                      ),
-                    })
-                  }
-                />
-              </label>
-              <label className={cardStyles.field}>
-                <span className={cardStyles.fieldLabel}>
-                  <strong>You answer</strong>
-                </span>
-                <textarea
-                  value={faq.answer}
-                  maxLength={1000}
-                  rows={2}
-                  onChange={(event) =>
-                    set({
-                      faqs: form.faqs.map((f, i) =>
-                        i === index ? { ...f, answer: event.target.value } : f,
-                      ),
-                    })
-                  }
-                />
-              </label>
-            </fieldset>
-          ))}
-          <div>
-            <button
-              type="button"
-              className={cardStyles.secondary}
-              disabled={form.faqs.length >= 40}
-              onClick={() =>
-                set({ faqs: [...form.faqs, { question: "", answer: "" }] })
-              }
-            >
-              <Plus size={14} aria-hidden="true" />
-              Add a question
-            </button>
-          </div>
-        </Group>
-        <label className={cardStyles.field}>
-          <span className={cardStyles.fieldLabel}>
-            <strong>Anything else the AI should know</strong>
-            <small>Optional.</small>
-          </span>
-          <textarea
-            value={form.notes}
-            maxLength={4000}
-            rows={2}
-            onChange={(event) => set({ notes: event.target.value })}
-          />
-        </label>
-      </ProfileFold>
-      <SaveBar
-        dirty={dirty}
-        busy={busy}
-        saved={saved}
-        onSave={() => void save()}
-        onDiscard={() => setForm(base)}
-      />
-      {base.available && base.ready && !base.paused ? (
+      <ProfileFold filled={filled}>{profile}</ProfileFold>
+      {bar}
+      {tries ? (
         <SubCard
           title="Try it"
           meta="Type a message a lead might send and see the reply it would draft. Nothing is sent."

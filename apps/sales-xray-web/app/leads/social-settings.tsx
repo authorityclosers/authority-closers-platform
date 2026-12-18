@@ -148,17 +148,11 @@ function RuleEditor({
   );
 }
 
-function PageForm({
-  page,
-  busy,
-  onSaved,
-  onDisconnect,
-}: {
-  page: SocialPage;
-  busy: boolean;
-  onSaved: (status: MessagingStatus) => void;
-  onDisconnect: () => void;
-}) {
+/** One Page's settings as they are edited, and saving them. */
+export function usePageSettings(
+  page: SocialPage,
+  onSaved: (status: MessagingStatus) => void,
+) {
   const [form, setForm] = useState<PageSettings>(page.settings);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -171,6 +165,10 @@ function PageForm({
     setSaved(false);
     setForm(next);
   };
+  const take = (settings: PageSettings) => {
+    setForm(settings);
+    setRuleKeys(settings.comments.map((_, index) => index));
+  };
   const save = async () => {
     setSaving(true);
     try {
@@ -181,10 +179,7 @@ function PageForm({
       onSaved(next);
       // The server's own words (trimmed, tidied) become the form.
       const mine = next.accounts?.find((account) => account.id === page.id);
-      if (mine) {
-        setForm(mine.settings);
-        setRuleKeys(mine.settings.comments.map((_, index) => index));
-      }
+      if (mine) take(mine.settings);
       setSaved(true);
     } catch (reason) {
       problem("Not saved", reason);
@@ -192,6 +187,64 @@ function PageForm({
       setSaving(false);
     }
   };
+  const addRule = () => {
+    setRuleKeys((keys) => [...keys, Math.max(-1, ...keys) + 1]);
+    change({
+      ...form,
+      comments: [
+        ...form.comments,
+        { on: true, keywords: [], reply: "", publicReply: null },
+      ],
+    });
+  };
+  const changeRule = (index: number, next: CommentRule) =>
+    change({
+      ...form,
+      comments: form.comments.map((rule, i) => (i === index ? next : rule)),
+    });
+  const removeRule = (index: number) => {
+    setRuleKeys((keys) => keys.filter((_, i) => i !== index));
+    change({ ...form, comments: form.comments.filter((_, i) => i !== index) });
+  };
+  return {
+    form,
+    change,
+    dirty,
+    saving,
+    saved,
+    save,
+    discard: () => take(page.settings),
+    ruleKeys,
+    addRule,
+    changeRule,
+    removeRule,
+  };
+}
+
+function PageForm({
+  page,
+  busy,
+  onSaved,
+  onDisconnect,
+}: {
+  page: SocialPage;
+  busy: boolean;
+  onSaved: (status: MessagingStatus) => void;
+  onDisconnect: () => void;
+}) {
+  const {
+    form,
+    change,
+    dirty,
+    saving,
+    saved,
+    save,
+    discard,
+    ruleKeys,
+    addRule,
+    changeRule,
+    removeRule,
+  } = usePageSettings(page, onSaved);
   return (
     <SubCard
       title={page.pageName}
@@ -289,19 +342,8 @@ function PageForm({
             key={ruleKeys[index] ?? index}
             rule={rule}
             index={index}
-            onChange={(next) =>
-              change({
-                ...form,
-                comments: form.comments.map((r, i) => (i === index ? next : r)),
-              })
-            }
-            onRemove={() => {
-              setRuleKeys((keys) => keys.filter((_, i) => i !== index));
-              change({
-                ...form,
-                comments: form.comments.filter((_, i) => i !== index),
-              });
-            }}
+            onChange={(next) => changeRule(index, next)}
+            onRemove={() => removeRule(index)}
           />
         ))}
         <div>
@@ -309,16 +351,7 @@ function PageForm({
             type="button"
             className={cardStyles.secondary}
             disabled={form.comments.length >= 20}
-            onClick={() => {
-              setRuleKeys((keys) => [...keys, Math.max(-1, ...keys) + 1]);
-              change({
-                ...form,
-                comments: [
-                  ...form.comments,
-                  { on: true, keywords: [], reply: "", publicReply: null },
-                ],
-              });
-            }}
+            onClick={addRule}
           >
             <Plus size={14} aria-hidden="true" />
             Add a comment rule
@@ -330,10 +363,7 @@ function PageForm({
         busy={saving}
         saved={saved}
         onSave={() => void save()}
-        onDiscard={() => {
-          setRuleKeys(page.settings.comments.map((_, index) => index));
-          setForm(page.settings);
-        }}
+        onDiscard={discard}
       />
     </SubCard>
   );
