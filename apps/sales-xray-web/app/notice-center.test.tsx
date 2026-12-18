@@ -1295,6 +1295,58 @@ it("floats over a phone's page without making room for itself", async () => {
   }
 });
 
+it("rises over the floating + without folding, so its words are seen and announced", async () => {
+  // v1.164.1's release check, 18 Dec 2026: the + counted as a bar, so on a
+  // phone every card on a page with a + arrived as its pill, with no status.
+  vi.useFakeTimers();
+  const boxes = new Map<Element, Box>();
+  const restore = phone(boxes);
+  const add = document.createElement("button");
+  add.type = "button";
+  add.style.cssText = "position: fixed; bottom: 80px";
+  add.dataset.sxFeature = "shell_lightbox_add_a_lead_a";
+  document.body.append(add);
+  boxes.set(add, {
+    left: 320,
+    top: view() - 140,
+    right: 376,
+    bottom: view() - 84,
+  });
+  const words = () => cornerStack()?.querySelector('[role="status"]');
+  // The shell's + still carries the id the stack knows it by.
+  expect(
+    readFileSync(join(process.cwd(), "app/shell/lightbox-shell.tsx"), "utf8"),
+  ).toMatch(
+    /data-sx-feature="shell_lightbox_add_a_lead_a"\s+type="button"\s+className=\{styles\.barAdd\}/,
+  );
+  try {
+    await act(async () =>
+      notify({
+        id: "fictional",
+        tone: "info",
+        title: "Sales XRay is updating",
+        message: "Back in a moment.",
+        timeout: 0,
+        dock: true,
+      }),
+    );
+    await frames();
+    expect(liftOf()).toBe("148px");
+    expect(words()?.textContent).toContain("Back in a moment.");
+    // Any other bar held there still folds it.
+    await act(async () => add.removeAttribute("data-sx-feature"));
+    await act(async () => window.dispatchEvent(new Event("scroll")));
+    await frames();
+    expect(words()).toBeNull();
+  } finally {
+    await act(async () => dismissNotice("fictional"));
+    add.remove();
+    await frames();
+    restore();
+    vi.useRealTimers();
+  }
+});
+
 it("lifts a card above the lead sheet's Save & Close bar and folds it to its pill", async () => {
   // Orchestrator, 3 Nov 2026: "… is your lead now" covered the lead sheet's
   // Save bar. A corner card never covers a control (owner's rule).

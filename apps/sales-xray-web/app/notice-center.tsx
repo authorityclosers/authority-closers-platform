@@ -753,6 +753,10 @@ const notAsking = () => false;
 /** The room kept between the corner stack and a bar under it. */
 const BAR_GAP = 8;
 
+/** The phone's floating + (shell/lightbox-shell.tsx): its own id, as the classic
+ *  shell's markup stays as it is. */
+const FLOATING_ADD = "shell_lightbox_add_a_lead_a";
+
 /** The room between two cards in the stack. */
 const CARD_GAP = 10;
 
@@ -826,11 +830,18 @@ function watchCards(
  * bottom: the tab bar, the lead's Save & Close row, a page's action bar.
  * A composer held by a flex layout opts in with data-notice-bar, even when
  * its CSS position is static. Content that scrolls keeps room for the stack.
+ * `bar` says whether one of them folds the cards: the phone's floating + only
+ * lifts them, or every card on a page with a + would arrive as its pill, its
+ * words never seen or announced (18 Dec 2026).
  */
-function liftOverBars(stack: HTMLElement, scope: HTMLElement): number {
-  if (typeof document.elementsFromPoint !== "function") return 0;
+function liftOverBars(
+  stack: HTMLElement,
+  scope: HTMLElement,
+): { lift: number; bar: boolean } {
+  const none = { lift: 0, bar: false };
+  if (typeof document.elementsFromPoint !== "function") return none;
   const home = stackBox(stack);
-  if (home.height < 1) return 0;
+  if (home.height < 1) return none;
   const view = window.innerHeight;
   const seen = new Map<Element, HTMLElement | null>();
   // The bar the topmost thing at a point belongs to, if any.
@@ -870,6 +881,7 @@ function liftOverBars(stack: HTMLElement, scope: HTMLElement): number {
   };
   let bottom = home.bottom;
   let lift = 0;
+  let folds = false;
   // A chat composer can move with the page when focus scrolls it into view.
   // Keep the notice above it even after they no longer overlap; otherwise
   // focus and corner-room changes can send the stack back below the input.
@@ -884,6 +896,7 @@ function liftOverBars(stack: HTMLElement, scope: HTMLElement): number {
     )
       lift = Math.max(lift, Math.ceil(view - box.top + BAR_GAP));
   }
+  folds = lift > 0;
   bottom = Math.min(bottom, view - lift);
   // A bar above a bar (a Save row over a footer): a few rounds, never past
   // the top tenth of the window.
@@ -903,13 +916,15 @@ function liftOverBars(stack: HTMLElement, scope: HTMLElement): number {
           .elementsFromPoint(x, y)
           .find((node) => !stack.contains(node));
         const bar = barAt(hit);
-        if (bar) top = Math.min(top, bar.getBoundingClientRect().top);
+        if (!bar) continue;
+        top = Math.min(top, bar.getBoundingClientRect().top);
+        if (bar.dataset.sxFeature !== FLOATING_ADD) folds = true;
       }
     if (top >= bottom) break;
     lift = Math.ceil(view - top + BAR_GAP);
     bottom = view - lift;
   }
-  return lift;
+  return { lift, bar: folds };
 }
 
 /**
@@ -1280,10 +1295,12 @@ export function NoticeCenter() {
       if (stack.hasAttribute("data-glide")) return;
       const before = lifted.current;
       stack.style.removeProperty("--sx-stack-lift");
-      const lift = stack.textContent ? liftOverBars(stack, scope) : 0;
+      const { lift, bar } = stack.textContent
+        ? liftOverBars(stack, scope)
+        : { lift: 0, bar: false };
       if (lift > 0) stack.style.setProperty("--sx-stack-lift", `${lift}px`);
       lifted.current = lift;
-      setOverBar(lift > 0);
+      setOverBar(bar);
       if (lift !== before) keepCornerRoom(stack);
       if (!sheet) return;
       body?.style.removeProperty("--sx-sheet-room");
