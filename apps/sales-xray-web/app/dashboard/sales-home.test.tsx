@@ -367,7 +367,7 @@ it("gives an owner the team's floor, one side at a time", async () => {
   // have their tasks too), with Add task at the card's foot.
   expect(
     Array.from(host.querySelectorAll("h2"), (title) => title.textContent),
-  ).toContain("My tasks");
+  ).toEqual(expect.arrayContaining(["My tasks", "My follow-ups"]));
   expect(buttons).toContain("Add task");
 
   // Cold: Unworked, never mixed with Inbound.

@@ -255,7 +255,7 @@ function TeamHome({
       controls={manages ? <TeamControls /> : null}
       revenue={revenue}
       manages={manages}
-      mine={mine ? <MyTasks desk={mine} side={side} /> : null}
+      mine={mine ? <MyTasks desk={mine} side={side} team /> : null}
       me={me}
       stages={stages}
       older={older}

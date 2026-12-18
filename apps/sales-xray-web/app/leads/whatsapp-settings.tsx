@@ -413,7 +413,9 @@ function Templates({
                     {template.name} · {template.language}
                   </small>
                   <small className={cardStyles.listText}>{template.text}</small>
-                  {template.rejectedReason ? (
+                  {/* Meta sends the word NONE when it refused nothing. */}
+                  {template.rejectedReason &&
+                  template.rejectedReason.toUpperCase() !== "NONE" ? (
                     <small className={cardStyles.listText}>
                       Why: {template.rejectedReason}
                     </small>

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import type { LeadEvent } from "./leads-client";
-import { eventText } from "./lead-sheet";
+import { eventText, formAnswer } from "./lead-sheet";
 
 const changed = (event: Partial<LeadEvent>): LeadEvent =>
   ({
@@ -27,4 +27,27 @@ it("names who changed a lead in words a seller knows", () => {
     ).title,
   ).toMatch(/^A teammate changed city/);
   expect(eventText(changed({})).title).not.toMatch(/desk/i);
+});
+
+// Live app, 18 Dec 2026: a lead's history read "Sales XRay changed next_step",
+// and its form answers "sales_head_/_sales_manager".
+it("writes a changed field and a picked form answer as words", () => {
+  expect(eventText(changed({ changed: ["next_step"] })).title).toBe(
+    "Sales XRay changed next step",
+  );
+  expect(formAnswer("sales_head_/_sales_manager")).toBe(
+    "Sales head / sales manager",
+  );
+  expect(formAnswer("sales_team_discipline_and_management")).toBe(
+    "Sales team discipline and management",
+  );
+  for (const typed of [
+    "2–5",
+    "yes",
+    "asha_k@example.test",
+    "my_shop and more",
+    "AC_Dec_Leads",
+    "https://example.test/a_b",
+  ])
+    expect(formAnswer(typed)).toBe(typed);
 });

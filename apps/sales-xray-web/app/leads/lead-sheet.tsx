@@ -289,6 +289,23 @@ import { mainPath, StageStepper } from "./stage-stepper";
 import { LeadTagsLine } from "./tag-sheet";
 
 // Sources whose leads arrive with a form's own answers worth showing.
+/** A changed field in the history, as words: "next_step" → "next step". */
+const changedWord = (name: string) =>
+  (FIELD_LABELS[name] ?? name.replaceAll("_", " ")).toLowerCase();
+
+/**
+ * A picked form answer as words. Meta sends the option's key, not its text:
+ * "sales_head_/_sales_manager" → "Sales head / sales manager". Anything with a
+ * space, a capital, an @ or a web address is what the person typed, and stays.
+ */
+export function formAnswer(value: string): string {
+  const typed = /[\s@]|:\/\/|^www\./.test(value);
+  if (typed || !value.includes("_") || value !== value.toLowerCase())
+    return value;
+  const words = value.replace(/_+/g, " ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : value;
+}
+
 const FORM_SOURCES = new Set(["meta", "webhook", "sheet", "csv", "google_ads"]);
 
 const NO_RETRY = new Set([
@@ -2846,7 +2863,7 @@ export function eventText(event: LeadEvent): {
         };
       return {
         title: `${who} changed ${(event.changed ?? [])
-          .map((name) => (FIELD_LABELS[name] ?? name).toLowerCase())
+          .map((name) => changedWord(name))
           .join(", ")}`,
       };
     case "note":
@@ -6214,7 +6231,11 @@ export function LeadCard({
               {answers.map((field, index) => (
                 <div key={`${field.label}-${index}`}>
                   <dt>{field.label}</dt>
-                  <dd>{field.value}</dd>
+                  <dd>
+                    {lead.source === "meta"
+                      ? formAnswer(field.value)
+                      : field.value}
+                  </dd>
                 </div>
               ))}
             </dl>

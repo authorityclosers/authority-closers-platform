@@ -223,6 +223,19 @@ it("says how long free replies last, fills templates, and shows the share in tim
   expect(
     windowLine(chat({ windowOpen: false, windowClosesAt: null }), NOW),
   ).toContain("send an approved template");
+  // Only our own message so far (a form lead's first reply): no "last message".
+  const ours = chat().messages.map((message) => ({
+    ...message,
+    direction: "out" as const,
+  }));
+  expect(
+    windowLine(
+      chat({ windowOpen: false, windowClosesAt: null, messages: ours }),
+      NOW,
+    ),
+  ).toBe(
+    "They haven't written to you here yet: start with an approved template.",
+  );
   expect(filled("Hi {{1}}, see you {{2}}", ["Asha"])).toBe(
     "Hi Asha, see you {{2}}",
   );

@@ -1393,9 +1393,12 @@ function FollowRow({
 export function UpcomingFollowUps({
   side,
   own,
+  team = false,
 }: {
   side: Side;
   own: HomeSide | null;
+  /** On the Team Home, beside the team's overdue count: say these are yours. */
+  team?: boolean;
 }) {
   const [later, setLater] = useState<Upcoming | null>(null);
   // Moved here: off this list at once, while Home reads again.
@@ -1436,7 +1439,9 @@ export function UpcomingFollowUps({
           <CalendarClock size={18} strokeWidth={2.2} />
         </span>
         <span className={styles.listTitle}>
-          <h2 id="follow-ups-title">Upcoming follow-ups</h2>
+          <h2 id="follow-ups-title">
+            {team ? "My follow-ups" : "Upcoming follow-ups"}
+          </h2>
           <small>
             {rows.length
               ? "Calls you promised, next first"
@@ -1464,7 +1469,13 @@ export function UpcomingFollowUps({
         <AllClear
           side={side}
           call={false}
-          line="No calls promised yet. Set one after a call."
+          line={
+            // Upcoming only: late ones are in Needs you now, so never "none
+            // promised" beside "22 overdue" (live app, 18 Dec 2026).
+            team
+              ? "None of yours coming up."
+              : "None coming up. Set one after a call."
+          }
         />
       )}
       {/* Every follow-up: the next two can be later today and tomorrow,
@@ -2083,7 +2094,16 @@ export function SellerBlocks({
 
 /** The owner's own work on the Team Home: three of today's tasks and the next
  *  two follow-ups on the side shown (Dipak: owners have their tasks too). */
-export function MyTasks({ desk, side }: { desk: HomeDesk; side: Side }) {
+export function MyTasks({
+  desk,
+  side,
+  team = false,
+}: {
+  desk: HomeDesk;
+  side: Side;
+  /** On the Team Home, not the owner's own Me. */
+  team?: boolean;
+}) {
   // Late ones too, first and in red (owner, live bench, 11 Dec 2026: a task
   // past its time never showed on Home).
   const { tasks, late, failed, reload, done } = useTaskList(true);
@@ -2109,7 +2129,11 @@ export function MyTasks({ desk, side }: { desk: HomeDesk; side: Side }) {
         onMoved={reload}
         me={desk.me?.person_id ?? null}
       />
-      <UpcomingFollowUps side={side} own={desk.sides?.[side] ?? null} />
+      <UpcomingFollowUps
+        side={side}
+        own={desk.sides?.[side] ?? null}
+        team={team}
+      />
     </>
   );
 }

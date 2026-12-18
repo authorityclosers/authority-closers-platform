@@ -30,6 +30,8 @@ export type AppAlert = Readonly<{
   level: AlertLevel;
   title: string;
   message?: string;
+  /** How long ago it happened ("5h ago"), where the card shows a time. */
+  when?: string;
   /** The one thing to do: a step here, or a page to open. */
   action?: Readonly<{ label: string; run?: () => void; href?: string }>;
   /** A normal alert leaves after this many ms (8 s); an urgent one stays. */
