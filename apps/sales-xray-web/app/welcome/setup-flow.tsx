@@ -92,6 +92,7 @@ import {
   type SetupPath,
   type SetupStep,
 } from "./setup-state";
+import { askForBlankLead } from "../leads/leads-client";
 import styles from "./setup-flow.module.css";
 import { TRIAL_TERMS } from "../billing/trial-copy";
 
@@ -335,7 +336,7 @@ function leave(
 ) {
   if (personId) markSetup(personId, mark);
   // A full load: the app frame must read the workspace chosen here.
-  window.location.assign(href);
+  window.location.assign(href === ADD_LEAD_HREF ? askForBlankLead() : href);
 }
 
 export function SetupFlow({ preview }: { preview?: SetupPreview }) {

@@ -80,7 +80,13 @@ import {
   deskFor,
   deskReadFailed,
 } from "./desk-cache";
-import { DeskView, toCallNow, whyLine, type RowActions } from "./desk-view";
+import {
+  DeskView,
+  DrawnAt,
+  toCallNow,
+  whyLine,
+  type RowActions,
+} from "./desk-view";
 import { PullMark, usePullToRefresh } from "../shell/pull-refresh";
 import { readJourney, type JourneyView } from "./journey/journey-client";
 import {
@@ -112,6 +118,8 @@ import {
   readLeads,
   readTeam,
   searchDesk,
+  asksForBlankLead,
+  takeBlankLeadAsk,
   sharedLead,
   type Desk,
   type LeadRow,
@@ -542,7 +550,13 @@ export function LeadsRoute({
   // #lead= stays the same for phone alerts and older links.
   const addressLead = linkedLead(`lead=${params.get("lead") ?? ""}`);
   const [addressLeadDone, setAddressLeadDone] = useState<string | null>(null);
+  // "Add your first lead" (Home, the set-up, the sample report) comes as
+  // #add=lead alone: the empty form opens. Read from the address itself, since
+  // a move inside the app raises no hashchange.
+  const [blankAsked, setBlankAsked] = useState(false);
   useEffect(() => {
+    if (asksForBlankLead(window.location.hash) || takeBlankLeadAsk())
+      queueMicrotask(() => setBlankAsked(true));
     if (/(^|[#&])(add=lead|lead=)/.test(window.location.hash))
       window.history.replaceState(
         window.history.state,
@@ -569,6 +583,7 @@ export function LeadsRoute({
     () => true,
     () => false,
   );
+  const drawnAt = hydrated ? null : (initial?.desk.generated_at ?? null);
   const [seed] = useState(() =>
     !hydrated || process.env.NODE_ENV === "test"
       ? null
@@ -2253,98 +2268,40 @@ export function LeadsRoute({
       <MessageSetup.Provider
         value={{ templates: desk.templates ?? [], myName: desk.me.name, org }}
       >
-        <div
-          ref={area}
-          className={styles.root}
-          data-tab={manage ?? (stageView ? "all" : "desk")}
-        >
-          <PullMark mark={spinner} />
-          {inApp ? <PhoneSetupBar /> : null}
-          {manage ? (
-            <div className={styles.wideOnly}>
-              <PageHeader
-                title={manage ? MANAGE_TITLE[manage] : "Leads"}
-                titleInBar
-                context={[
-                  desk.me.can_manage
-                    ? "Your calls and your team's leads"
-                    : "Who to call today",
-                  desk.sandbox ? (
-                    <Badge key="label">Test leads</Badge>
-                  ) : desk.call_mode === "simulated" ? (
-                    <Badge key="label">Sample calls</Badge>
-                  ) : null,
-                ]}
-                actions={
-                  <>
-                    {/* On a computer the header's tools share this row (owner,
+        <DrawnAt.Provider value={drawnAt}>
+          <div
+            ref={area}
+            className={styles.root}
+            data-tab={manage ?? (stageView ? "all" : "desk")}
+          >
+            <PullMark mark={spinner} />
+            {inApp ? <PhoneSetupBar /> : null}
+            {manage ? (
+              <div className={styles.wideOnly}>
+                <PageHeader
+                  title={manage ? MANAGE_TITLE[manage] : "Leads"}
+                  titleInBar
+                  context={[
+                    desk.me.can_manage
+                      ? "Your calls and your team's leads"
+                      : "Who to call today",
+                    desk.sandbox ? (
+                      <Badge key="label">Test leads</Badge>
+                    ) : desk.call_mode === "simulated" ? (
+                      <Badge key="label">Sample calls</Badge>
+                    ) : null,
+                  ]}
+                  actions={
+                    <>
+                      {/* On a computer the header's tools share this row (owner,
                       25 Oct 2026: the top half of Leads was empty space). */}
-                    <TakingSwitch
-                      key={`taking-head-${desk.me.taking_leads !== false}`}
-                      initial={desk.me.taking_leads !== false}
-                      place="chip"
-                      pausedUntil={desk.me.paused_until ?? null}
-                      onChanged={refresh}
-                    />
-                    <button
-                      type="button"
-                      className={styles.toolButton}
-                      aria-label="Leads settings"
-                      aria-haspopup="dialog"
-                      onClick={() => setSettingsOpen(true)}
-                    >
-                      <SettingsIcon size={20} aria-hidden="true" />
-                    </button>
-                    <Button onClick={() => begin("menu", setMenu)}>
-                      <Plus size={14} aria-hidden="true" />
-                      Add leads
-                    </Button>
-                    <Button
-                      variant="primary"
-                      onClick={() => void callToCall()}
-                      disabled={desk.counts.open === 0}
-                    >
-                      <PhoneCall size={14} aria-hidden="true" />
-                      Start calling
-                    </Button>
-                  </>
-                }
-              />
-            </div>
-          ) : null}
-          {manage ? (
-            <div className={styles.toolbar}>
-              <button
-                type="button"
-                className={styles.backChip}
-                onClick={leaveSettings}
-              >
-                <ArrowLeft size={16} aria-hidden="true" />
-                Leads
-              </button>
-              <h2 className={styles.toolbarTitle}>{MANAGE_TITLE[manage]}</h2>
-            </div>
-          ) : (
-            <>
-              {/* One header on every view (owner, 25 Oct 2026): Taking leads and the
-                  gear for Leads settings, in the same place on each (on a
-                  computer they sit in the page header's row). */}
-              {stageView && view !== TEST ? null : (
-                <div className={styles.viewHeader}>
-                  {stageView ? null : (
-                    <button
-                      type="button"
-                      className={styles.backChip}
-                      onClick={() => go(OPENING_STAGE)}
-                    >
-                      <ArrowLeft size={16} aria-hidden="true" />
-                      Leads
-                    </button>
-                  )}
-                  <div className={styles.toolbar} data-head="">
-                    {/* Taking new leads is on Home's Today line (owner, #69:
-                      a crowded header); the views and the gear stay here. */}
-                    <span className={styles.toolbarEnd}>
+                      <TakingSwitch
+                        key={`taking-head-${desk.me.taking_leads !== false}`}
+                        initial={desk.me.taking_leads !== false}
+                        place="chip"
+                        pausedUntil={desk.me.paused_until ?? null}
+                        onChanged={refresh}
+                      />
                       <button
                         type="button"
                         className={styles.toolButton}
@@ -2354,500 +2311,147 @@ export function LeadsRoute({
                       >
                         <SettingsIcon size={20} aria-hidden="true" />
                       </button>
-                    </span>
-                  </div>
-                </div>
-              )}
-              {stageView && view !== TEST ? (
-                // Dipak's handoff (31 Oct 2026, items 44-73): the lead type,
-                // search with one Filter, the work views and one stage pick.
-                <WorkHead
-                  side={
-                    bothSides || more.side || !wide ? (
-                      // Chats sits at the switch's end on a phone, so the
-                      // page needs no title row of its own and the bar keeps
-                      // room for the workspace's name (owner, live bench, 12
-                      // Dec 2026: "so much space at the top"). On a phone the
-                      // row is the whole tool row (Direct tabs, owner, 15 Dec
-                      // 2026): Inbound | Cold, Filters, Sort & view, Chats.
-                      <div
-                        className={styles.sideRow}
-                        data-leads-chats-here=""
-                        data-direct-tabs={wide ? undefined : ""}
+                      <Button onClick={() => begin("menu", setMenu)}>
+                        <Plus size={14} aria-hidden="true" />
+                        Add leads
+                      </Button>
+                      <Button
+                        variant="primary"
+                        onClick={() => void callToCall()}
+                        disabled={desk.counts.open === 0}
                       >
-                        {bothSides || more.side ? (
-                          <span
-                            data-sx-feature="leads_mode"
-                            style={{ display: "contents" }}
-                          >
-                            <SideSelector
-                              value={side}
-                              onChange={(next) => pickWork({ side: next })}
-                              tone="home"
-                              short={!wide}
-                            />
-                          </span>
-                        ) : null}
-                        {wide ? null : (
-                          <>
-                            <FilterButton
-                              count={countFilters(
-                                { ...shownFilters, q: "" },
-                                defaultWho,
-                              )}
-                              onOpen={() =>
-                                setFiltering((current) => ({
-                                  round: (current?.round ?? 0) + 1,
-                                  open: true,
-                                }))
-                              }
-                            />
-                            <button
-                              type="button"
-                              className={styles.sortViewButton}
-                              aria-label="Sort and view"
-                              aria-haspopup="dialog"
-                              data-sx-feature="leads_sortview_open"
-                              data-on={more.sort ? "" : undefined}
-                              onClick={() => setSorting(true)}
-                            >
-                              <ArrowDownWideNarrow
-                                size={20}
-                                aria-hidden="true"
-                              />
-                            </button>
-                          </>
-                        )}
-                        {/* Chats is the app bar's on Leads, in the bell's
-                            place (owner, 16 Dec 2026). */}
-                      </div>
-                    ) : null
+                        <PhoneCall size={14} aria-hidden="true" />
+                        Start calling
+                      </Button>
+                    </>
                   }
-                  // Search is the app bar's (Leads L1); one on now stays here,
-                  // so it can be read and cleared.
-                  search={
-                    search ? (
-                      <LeadSearch
-                        value={search}
-                        onChange={setSearch}
-                        filter={null}
-                      />
-                    ) : null
-                  }
-                  stage={
-                    <StageChips
-                      stages={pickable}
-                      counts={
-                        stepCounts?.key === stepCountsKey
-                          ? stepCounts.value
-                          : null
-                      }
-                      side={side}
-                      value={
-                        view === OPENING_STAGE
-                          ? stepShown
-                          : (pickable.find((stage) => stage.kind === view)
-                              ?.key ?? null)
-                      }
-                      onChange={(step) => pickWork({ step })}
-                      after={
-                        <>
-                          <ArrivedPick
-                            more={more}
-                            onChange={(next) => pickWork(next)}
-                            onPerDay={can ? () => setPerDay(true) : undefined}
-                          />
-                          {/* Tags (0165): beside the date, once tags exist. */}
-                          <TagPick
-                            more={more}
-                            onChange={(next) => pickWork(next)}
-                          />
-                        </>
-                      }
-                      end={
-                        <>
-                          {wide ? (
-                            <span
-                              ref={setHeadLayoutSlot}
-                              className={styles.headLayout}
-                            />
-                          ) : null}
-                          <FilterButton
-                            count={countFilters(
-                              { ...shownFilters, q: "" },
-                              defaultWho,
-                            )}
-                            onOpen={() =>
-                              setFiltering((current) => ({
-                                round: (current?.round ?? 0) + 1,
-                                open: true,
-                              }))
-                            }
-                          />
-                          {/* + on a computer (Dipak's handoff, item 41): the
-                              phone's + sheet, Add a lead, a call or a task. */}
-                          <button
-                            type="button"
-                            className={styles.headAdd}
-                            data-sx-feature="leads_add_open"
-                            aria-label="Add a lead, a call or a task"
-                            aria-haspopup="dialog"
-                            onClick={() =>
-                              window.dispatchEvent(new Event(OPEN_ADD_EVENT))
-                            }
-                          >
-                            <Plus
-                              size={16}
-                              strokeWidth={2.5}
-                              aria-hidden="true"
-                            />
-                            Add
-                          </button>
-                        </>
-                      }
-                    />
-                  }
-                  views={
-                    <ViewTabs
-                      value={workView}
-                      counts={
-                        viewCounts?.key === viewCountsKey
-                          ? viewCounts.value
-                          : null
-                      }
-                      onChange={(next) => {
-                        // This tab's filters stay with it; the next tab gets
-                        // its own back (none the first time).
-                        const picked = Object.fromEntries(
-                          Object.entries(more).filter(
-                            ([key]) => !TAB_WIDE.has(key),
-                          ),
-                        ) as Partial<ListMore>;
-                        tabFilters.current[workView] = picked;
-                        const cleared = Object.fromEntries(
-                          Object.keys(picked).map((key) => [key, null]),
-                        ) as Partial<ListMore>;
-                        if (Object.values(picked).some(Boolean))
-                          track("sx.feature_used", {
-                            feature: "leads_tab_filters_kept",
-                            screen: "leads",
-                          });
-                        pickWork({
-                          ...cleared,
-                          ...(tabFilters.current[next] ?? {}),
-                          view: next,
-                          // Every follow-up, so the tab's count is its rows;
-                          // Due Today stays one tap away (owner, 2 Nov 2026).
-                          when: null,
-                        });
-                      }}
-                    />
-                  }
-                />
-              ) : null}
-              {section === "now" && several(pipesShown) ? (
-                <ViewTools>
-                  <PipelinePicker
-                    pipelines={pipesShown.pipelines}
-                    value={toCallPipeline}
-                    onChange={chooseToCall}
-                  />
-                </ViewTools>
-              ) : null}
-              {filterable && !stageView ? (
-                <ViewTools>
-                  {" "}
-                  <FilterChip
-                    count={countFilters(shownFilters, defaultWho)}
-                    onOpen={() =>
-                      setFiltering((current) => ({
-                        round: (current?.round ?? 0) + 1,
-                        open: true,
-                      }))
-                    }
-                  />
-                </ViewTools>
-              ) : null}
-              {filterable ? (
-                <ActiveFilters
-                  filters={{ ...shownFilters, q: "" }}
-                  defaultWho={defaultWho}
-                  pipes={pipes?.pipelines ?? []}
-                  sellers={sellersToPick}
-                  onChange={(next) => applyFilters({ ...next, q: query })}
-                  onClear={clearFilters}
-                />
-              ) : null}
-              {/* A stage picked elsewhere (Home's "New leads") narrows the
-                  list while the tab keeps its own count: the chip says which
-                  stage, the line how many of the tab's leads it leaves, and
-                  × takes only the stage away (UX review, 16 Dec 2026: "To
-                  Call 39" over 3 rows). */}
-              {stageView && pickedStage ? (
-                <div className={styles.stagePicked} data-stage-picked="">
-                  <button
-                    type="button"
-                    className={styles.activeFilter}
-                    aria-label={`Remove stage filter ${stageName(pickedStage, side)}`}
-                    onClick={() => pickWork({ step: null })}
-                  >
-                    <span>{stageName(pickedStage, side)}</span>
-                    <X size={14} aria-hidden="true" />
-                  </button>
-                  {matching !== null && tabTotal !== null ? (
-                    <span
-                      className={styles.stagePickedCount}
-                      aria-live="polite"
-                    >
-                      {matching} of {tabTotal} {tabWords}
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
-            </>
-          )}
-          {/* A read that failed over the saved list: the list's corner card
-              says it once, with Retry (load-watch.ts), never a line here too
-              (Redmi QA, 10 Nov 2026: three signs for one failure). */}
-          {manage === "team" ? (
-            <TeamView onChanged={refresh} onOpen={(leadId) => open(leadId)} />
-          ) : manage === "stages" ? (
-            <OrganisationStages />
-          ) : manage === "numbers" ? (
-            <PipelineDashboard pipeline={pipeline} />
-          ) : manage === "sources" ? (
-            <SourcesView
-              sandbox={desk.sandbox}
-              onChanged={refresh}
-              onImport={() => begin("importing", setImporting)}
-              onImportGoogle={() => {
-                setGoogleImport(true);
-                begin("importing", setImporting);
-              }}
-            />
-          ) : tasks ? (
-            <TasksView
-              onOpen={(leadId) => open(leadId)}
-              me={desk ? desk.me.person_id : null}
-            />
-          ) : work ? (
-            <MyWork
-              onOpen={(leadId, at) => open(leadId, null, at)}
-              onStart={() => go(OPENING_STAGE)}
-            />
-          ) : board ? (
-            <PipelineBoard
-              filters={{
-                pipeline,
-                owner: sees && scope === "mine" ? desk.me.person_id : null,
-                q: query,
-                ...(calm ? { fresh: true } : {}),
-              }}
-              canManage={can}
-              onOpen={(leadId) => open(leadId)}
-              onCall={(leadId) => open(leadId, "call")}
-              refreshKey={version}
-            />
-          ) : stageView ? (
-            // The list takes the whole width until a lead is open (persona QA,
-            // 31 Oct 2026: an empty pane left 1,000 px of nothing at 1920).
-            <WorkSplit pane={paneShown ? leadSheet(true) : null}>
-              {/* The list's first card, which scrolls away with it (Leads L1
-                  judge, 8 Nov 2026: pinned in the head it cost a row at 363):
-                  an answer never lost (competitor teardown 3), held unseen
-                  while a lead is open, its room kept, so the list never jumps
-                  (QA robot 95abddab). No Logging calls pill here: on his phone
-                  it filled the whole bar (owner, 10 Nov 2026); call logging
-                  lives in Settings and on Calls. */}
-              <div className={styles.listFirst}>
-                <FinishRow
-                  calls={desk.unanswered}
-                  held={!!openLead}
-                  onFinish={(leadId) => open(leadId, "log")}
                 />
               </div>
-              {calm && view !== TEST && !query ? (
-                <OlderNotice count={numbers?.older} leads />
-              ) : null}
-              <ListView
-                onTopLead={setTopLead}
-                onFaces={setFaces}
-                stagePick={stagePickEmpty}
-                onOrder={(leadIds, recent) => {
-                  order.current = leadIds;
-                  setTried((now) =>
-                    now.join(" ") === recent.join(" ") ? now : recent,
-                  );
-                }}
-                stageWord={stageWord}
-                stageTone={stageDot}
-                quietLate={side === "cold" && !can}
-                fresh={fresh}
-                heading={null}
-                bare
-                layoutSlot={wide ? headLayoutSlot : sheetLayoutSlot}
-                layoutInSheet={!wide}
-                // The list's sort in its own row (Leads part 03), out of Filter.
-                sortPick={
-                  view !== TEST && wide ? (
-                    <SortPick
-                      more={more}
-                      defaultLabel={listOrder.label}
-                      same={listOrder.same}
-                      onChange={(next) =>
-                        applyFilters({
-                          ...shownFilters,
-                          more: { ...more, ...next },
-                        })
-                      }
-                    />
-                  ) : null
-                }
-                empty={view === OPENING_STAGE ? emptyWords(workView) : null}
-                canManage={can}
-                initial={desk === serverSeed?.desk ? serverSeed : null}
-                cacheIdentity={identity}
-                stage={view}
-                stageLabel={stageLabel}
-                scope={view === TEST ? "team" : scope}
-                owner={view !== TEST && scope === "team" ? sellerOwner : null}
-                onOwnerCounts={setOwnerCounts}
-                query={query}
-                onOpen={(leadId) => open(leadId)}
-                version={version}
-                actions={rowActions}
-                onChanged={refresh}
-                onCounts={onCounts}
-                onTable={setTableMode}
-                besideLead={paneShown && !!shownLead}
-                openLead={paneShown ? shownLead : null}
-                onStepCounts={onStepCounts}
-                onViewCounts={onViewCounts}
-                pipeline={pipeline}
-                more={shownMore}
-                onSort={(sort, order) =>
-                  applyFilters({
-                    ...shownFilters,
-                    more: { ...more, sort, order },
-                  })
-                }
-                filtered={filtersOn}
-                filterNames={filterNames(
-                  { ...shownFilters, q: "" },
-                  defaultWho,
-                  pipes?.pipelines ?? [],
-                  sellersToPick,
+            ) : null}
+            {manage ? (
+              <div className={styles.toolbar}>
+                <button
+                  type="button"
+                  className={styles.backChip}
+                  onClick={leaveSettings}
+                >
+                  <ArrowLeft size={16} aria-hidden="true" />
+                  Leads
+                </button>
+                <h2 className={styles.toolbarTitle}>{MANAGE_TITLE[manage]}</h2>
+              </div>
+            ) : (
+              <>
+                {/* One header on every view (owner, 25 Oct 2026): Taking leads and the
+                  gear for Leads settings, in the same place on each (on a
+                  computer they sit in the page header's row). */}
+                {stageView && view !== TEST ? null : (
+                  <div className={styles.viewHeader}>
+                    {stageView ? null : (
+                      <button
+                        type="button"
+                        className={styles.backChip}
+                        onClick={() => go(OPENING_STAGE)}
+                      >
+                        <ArrowLeft size={16} aria-hidden="true" />
+                        Leads
+                      </button>
+                    )}
+                    <div className={styles.toolbar} data-head="">
+                      {/* Taking new leads is on Home's Today line (owner, #69:
+                      a crowded header); the views and the gear stay here. */}
+                      <span className={styles.toolbarEnd}>
+                        <button
+                          type="button"
+                          className={styles.toolButton}
+                          aria-label="Leads settings"
+                          aria-haspopup="dialog"
+                          onClick={() => setSettingsOpen(true)}
+                        >
+                          <SettingsIcon size={20} aria-hidden="true" />
+                        </button>
+                      </span>
+                    </div>
+                  </div>
                 )}
-                onClearFilters={clearFilters}
-                onAdd={() => begin("adding", setAdding)}
-                onShowOpen={() =>
-                  pickWork({ view: "all", when: null, step: null })
-                }
-                // A search finds only what this view holds; All Leads holds
-                // every lead (persona row 8da7d076).
-                onSearchAll={
-                  workView !== "all"
-                    ? () => pickWork({ view: "all", when: null, step: null })
-                    : undefined
-                }
-                layoutOwner={contextKey}
-                pipelineNames={pipelineNames}
-                me={current && desk ? desk.me.person_id : null}
-              />
-              {/* The one Call (Leads L1): Call Next Lead or Start Cold Calling,
-                  the list's first lead, in a band above the tab bar; an empty
-                  view has none. */}
-              {/* It holds its place while the list loads, and hides only on a
-                  known zero (Leads part 05; L1's empty rule). v1.93 (round-2
-                  board 3, option C): it never offers someone else's lead, so
-                  an owner viewing the team's list has none (their own list,
-                  or "Assigned to" themselves, keeps it); and with a lead open
-                  beside the list, that lead's own Call is the one green. */}
-              {(workView === "all"
-                ? (bandCount ?? 0) > 0
-                : !!topLead || bandCount !== 0) &&
-              !(paneShown && shownLead) &&
-              (scope === "mine" || sellerOwner === desk.me.person_id) ? (
-                <CallBand
-                  className={styles.listBand}
-                  side={side}
-                  view={callNextView(workView)}
-                  disabled={finding}
-                  count={bandCount}
-                  // Who the tap opens: the round's start over the same order
-                  // and recent tries the tap uses (Leads part 04).
-                  who={finding ? null : upNextWords}
-                  // A paused round: the band says Continue, as a tap offers.
-                  label={
-                    finding
-                      ? "Finding next call…"
-                      : continueWords(
-                          desk ? readPaused(desk.me.person_id, side) : null,
-                          bandCount,
-                          tabCount,
-                        )
-                  }
-                  onStart={() => {
-                    if (workView === "all") {
-                      void callToCall();
-                      return;
+                {stageView && view !== TEST ? (
+                  // Dipak's handoff (31 Oct 2026, items 44-73): the lead type,
+                  // search with one Filter, the work views and one stage pick.
+                  <WorkHead
+                    side={
+                      bothSides || more.side || !wide ? (
+                        // Chats sits at the switch's end on a phone, so the
+                        // page needs no title row of its own and the bar keeps
+                        // room for the workspace's name (owner, live bench, 12
+                        // Dec 2026: "so much space at the top"). On a phone the
+                        // row is the whole tool row (Direct tabs, owner, 15 Dec
+                        // 2026): Inbound | Cold, Filters, Sort & view, Chats.
+                        <div
+                          className={styles.sideRow}
+                          data-leads-chats-here=""
+                          data-direct-tabs={wide ? undefined : ""}
+                        >
+                          {bothSides || more.side ? (
+                            <span
+                              data-sx-feature="leads_mode"
+                              style={{ display: "contents" }}
+                            >
+                              <SideSelector
+                                value={side}
+                                onChange={(next) => pickWork({ side: next })}
+                                tone="home"
+                                short={!wide}
+                              />
+                            </span>
+                          ) : null}
+                          {wide ? null : (
+                            <>
+                              <FilterButton
+                                count={countFilters(
+                                  { ...shownFilters, q: "" },
+                                  defaultWho,
+                                )}
+                                onOpen={() =>
+                                  setFiltering((current) => ({
+                                    round: (current?.round ?? 0) + 1,
+                                    open: true,
+                                  }))
+                                }
+                              />
+                              <button
+                                type="button"
+                                className={styles.sortViewButton}
+                                aria-label="Sort and view"
+                                aria-haspopup="dialog"
+                                data-sx-feature="leads_sortview_open"
+                                data-on={more.sort ? "" : undefined}
+                                onClick={() => setSorting(true)}
+                              >
+                                <ArrowDownWideNarrow
+                                  size={20}
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            </>
+                          )}
+                          {/* Chats is the app bar's on Leads, in the bell's
+                            place (owner, 16 Dec 2026). */}
+                        </div>
+                      ) : null
                     }
-                    if (!topLead) return;
-                    const paused = desk
-                      ? readPaused(desk.me.person_id, side)
-                      : null;
-                    if (paused) setChoosing(paused);
-                    else startRound(null);
-                  }}
-                />
-              ) : null}
-            </WorkSplit>
-          ) : (
-            <DeskView
-              desk={desk}
-              onOpen={(leadId) => open(leadId)}
-              onAdd={() => begin("adding", setAdding)}
-              actions={rowActions}
-              afterHero={
-                <>
-                  <PhoneAppBanner onOpen={() => begin("apps", setApps)} />
-                  <AlertsCard />
-                  <PhoneLogCard as="offer" />
-                  <RecordedCallsCard />
-                  <UnknownCallsCard onSave={setUnknownLead} />
-                  {/* Owner, 20 Oct: chats live in Chats; the desk links there. */}
-                  <DeskChats />
-                </>
-              }
-            />
-          )}
-        </div>
-        {filtering ? (
-          <FilterSheet
-            key={filtering.round}
-            fileSources={desk.file_sources ?? []}
-            open={filtering.open}
-            onClose={() =>
-              setFiltering((current) => current && { ...current, open: false })
-            }
-            filters={shownFilters}
-            defaultWho={defaultWho}
-            canPickWho={sees}
-            pipes={several(pipesShown) ? pipesShown.pipelines : []}
-            onApply={applyFilters}
-            // The work views' sort is the list's own row on a computer (Leads
-            // part 03); on a phone it is first in this sheet, with List |
-            // Table and the stage, day and tag picks (Direct tabs, 15 Dec 2026).
-            // On a phone the sort and List | Table are Sort & view's own
-            // sheet (owner, 16 Dec 2026), so this sheet only filters.
-            sortOnList={stageView}
-            sort={{ defaultLabel: listOrder.label, same: listOrder.same }}
-            index={
-              stageView && !wide && view !== TEST
-                ? {
-                    stage: (
-                      <StagePicker
-                        inline
+                    // Search is the app bar's (Leads L1); one on now stays here,
+                    // so it can be read and cleared.
+                    search={
+                      search ? (
+                        <LeadSearch
+                          value={search}
+                          onChange={setSearch}
+                          filter={null}
+                        />
+                      ) : null
+                    }
+                    stage={
+                      <StageChips
                         stages={pickable}
                         counts={
                           stepCounts?.key === stepCountsKey
@@ -2862,334 +2466,764 @@ export function LeadsRoute({
                                 ?.key ?? null)
                         }
                         onChange={(step) => pickWork({ step })}
+                        after={
+                          <>
+                            <ArrivedPick
+                              more={more}
+                              onChange={(next) => pickWork(next)}
+                              onPerDay={can ? () => setPerDay(true) : undefined}
+                            />
+                            {/* Tags (0165): beside the date, once tags exist. */}
+                            <TagPick
+                              more={more}
+                              onChange={(next) => pickWork(next)}
+                            />
+                          </>
+                        }
+                        end={
+                          <>
+                            {wide ? (
+                              <span
+                                ref={setHeadLayoutSlot}
+                                className={styles.headLayout}
+                              />
+                            ) : null}
+                            <FilterButton
+                              count={countFilters(
+                                { ...shownFilters, q: "" },
+                                defaultWho,
+                              )}
+                              onOpen={() =>
+                                setFiltering((current) => ({
+                                  round: (current?.round ?? 0) + 1,
+                                  open: true,
+                                }))
+                              }
+                            />
+                            {/* + on a computer (Dipak's handoff, item 41): the
+                              phone's + sheet, Add a lead, a call or a task. */}
+                            <button
+                              type="button"
+                              className={styles.headAdd}
+                              data-sx-feature="leads_add_open"
+                              aria-label="Add a lead, a call or a task"
+                              aria-haspopup="dialog"
+                              onClick={() =>
+                                window.dispatchEvent(new Event(OPEN_ADD_EVENT))
+                              }
+                            >
+                              <Plus
+                                size={16}
+                                strokeWidth={2.5}
+                                aria-hidden="true"
+                              />
+                              Add
+                            </button>
+                          </>
+                        }
                       />
-                    ),
-                    came: (
-                      <ArrivedPick
-                        inline
+                    }
+                    views={
+                      <ViewTabs
+                        value={workView}
+                        counts={
+                          viewCounts?.key === viewCountsKey
+                            ? viewCounts.value
+                            : null
+                        }
+                        onChange={(next) => {
+                          // This tab's filters stay with it; the next tab gets
+                          // its own back (none the first time).
+                          const picked = Object.fromEntries(
+                            Object.entries(more).filter(
+                              ([key]) => !TAB_WIDE.has(key),
+                            ),
+                          ) as Partial<ListMore>;
+                          tabFilters.current[workView] = picked;
+                          const cleared = Object.fromEntries(
+                            Object.keys(picked).map((key) => [key, null]),
+                          ) as Partial<ListMore>;
+                          if (Object.values(picked).some(Boolean))
+                            track("sx.feature_used", {
+                              feature: "leads_tab_filters_kept",
+                              screen: "leads",
+                            });
+                          pickWork({
+                            ...cleared,
+                            ...(tabFilters.current[next] ?? {}),
+                            view: next,
+                            // Every follow-up, so the tab's count is its rows;
+                            // Due Today stays one tap away (owner, 2 Nov 2026).
+                            when: null,
+                          });
+                        }}
+                      />
+                    }
+                  />
+                ) : null}
+                {section === "now" && several(pipesShown) ? (
+                  <ViewTools>
+                    <PipelinePicker
+                      pipelines={pipesShown.pipelines}
+                      value={toCallPipeline}
+                      onChange={chooseToCall}
+                    />
+                  </ViewTools>
+                ) : null}
+                {filterable && !stageView ? (
+                  <ViewTools>
+                    {" "}
+                    <FilterChip
+                      count={countFilters(shownFilters, defaultWho)}
+                      onOpen={() =>
+                        setFiltering((current) => ({
+                          round: (current?.round ?? 0) + 1,
+                          open: true,
+                        }))
+                      }
+                    />
+                  </ViewTools>
+                ) : null}
+                {filterable ? (
+                  <ActiveFilters
+                    filters={{ ...shownFilters, q: "" }}
+                    defaultWho={defaultWho}
+                    pipes={pipes?.pipelines ?? []}
+                    sellers={sellersToPick}
+                    onChange={(next) => applyFilters({ ...next, q: query })}
+                    onClear={clearFilters}
+                  />
+                ) : null}
+                {/* A stage picked elsewhere (Home's "New leads") narrows the
+                  list while the tab keeps its own count: the chip says which
+                  stage, the line how many of the tab's leads it leaves, and
+                  × takes only the stage away (UX review, 16 Dec 2026: "To
+                  Call 39" over 3 rows). */}
+                {stageView && pickedStage ? (
+                  <div className={styles.stagePicked} data-stage-picked="">
+                    <button
+                      type="button"
+                      className={styles.activeFilter}
+                      aria-label={`Remove stage filter ${stageName(pickedStage, side)}`}
+                      onClick={() => pickWork({ step: null })}
+                    >
+                      <span>{stageName(pickedStage, side)}</span>
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                    {matching !== null && tabTotal !== null ? (
+                      <span
+                        className={styles.stagePickedCount}
+                        aria-live="polite"
+                      >
+                        {matching} of {tabTotal} {tabWords}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+              </>
+            )}
+            {/* A read that failed over the saved list: the list's corner card
+              says it once, with Retry (load-watch.ts), never a line here too
+              (Redmi QA, 10 Nov 2026: three signs for one failure). */}
+            {manage === "team" ? (
+              <TeamView onChanged={refresh} onOpen={(leadId) => open(leadId)} />
+            ) : manage === "stages" ? (
+              <OrganisationStages />
+            ) : manage === "numbers" ? (
+              <PipelineDashboard pipeline={pipeline} />
+            ) : manage === "sources" ? (
+              <SourcesView
+                sandbox={desk.sandbox}
+                onChanged={refresh}
+                onImport={() => begin("importing", setImporting)}
+                onImportGoogle={() => {
+                  setGoogleImport(true);
+                  begin("importing", setImporting);
+                }}
+              />
+            ) : tasks ? (
+              <TasksView
+                onOpen={(leadId) => open(leadId)}
+                me={desk ? desk.me.person_id : null}
+              />
+            ) : work ? (
+              <MyWork
+                onOpen={(leadId, at) => open(leadId, null, at)}
+                onStart={() => go(OPENING_STAGE)}
+              />
+            ) : board ? (
+              <PipelineBoard
+                filters={{
+                  pipeline,
+                  owner: sees && scope === "mine" ? desk.me.person_id : null,
+                  q: query,
+                  ...(calm ? { fresh: true } : {}),
+                }}
+                canManage={can}
+                onOpen={(leadId) => open(leadId)}
+                onCall={(leadId) => open(leadId, "call")}
+                refreshKey={version}
+              />
+            ) : stageView ? (
+              // The list takes the whole width until a lead is open (persona QA,
+              // 31 Oct 2026: an empty pane left 1,000 px of nothing at 1920).
+              <WorkSplit pane={paneShown ? leadSheet(true) : null}>
+                {/* The list's first card, which scrolls away with it (Leads L1
+                  judge, 8 Nov 2026: pinned in the head it cost a row at 363):
+                  an answer never lost (competitor teardown 3), held unseen
+                  while a lead is open, its room kept, so the list never jumps
+                  (QA robot 95abddab). No Logging calls pill here: on his phone
+                  it filled the whole bar (owner, 10 Nov 2026); call logging
+                  lives in Settings and on Calls. */}
+                <div className={styles.listFirst}>
+                  <FinishRow
+                    calls={desk.unanswered}
+                    held={!!openLead}
+                    onFinish={(leadId) => open(leadId, "log")}
+                  />
+                </div>
+                {calm && view !== TEST && !query ? (
+                  <OlderNotice count={numbers?.older} leads />
+                ) : null}
+                <ListView
+                  onTopLead={setTopLead}
+                  onFaces={setFaces}
+                  stagePick={stagePickEmpty}
+                  onOrder={(leadIds, recent) => {
+                    order.current = leadIds;
+                    setTried((now) =>
+                      now.join(" ") === recent.join(" ") ? now : recent,
+                    );
+                  }}
+                  stageWord={stageWord}
+                  stageTone={stageDot}
+                  quietLate={side === "cold" && !can}
+                  fresh={fresh}
+                  heading={null}
+                  bare
+                  layoutSlot={wide ? headLayoutSlot : sheetLayoutSlot}
+                  layoutInSheet={!wide}
+                  // The list's sort in its own row (Leads part 03), out of Filter.
+                  sortPick={
+                    view !== TEST && wide ? (
+                      <SortPick
                         more={more}
-                        onChange={(next) => pickWork(next)}
-                        onPerDay={can ? () => setPerDay(true) : undefined}
+                        defaultLabel={listOrder.label}
+                        same={listOrder.same}
+                        onChange={(next) =>
+                          applyFilters({
+                            ...shownFilters,
+                            more: { ...more, ...next },
+                          })
+                        }
                       />
-                    ),
-                    tag: (
-                      <TagPick
-                        inline
-                        more={more}
-                        onChange={(next) => pickWork(next)}
-                      />
-                    ),
+                    ) : null
                   }
-                : undefined
-            }
-            matching={stageView ? matching : null}
-            onClearAll={() =>
-              applyView({
-                stage: view,
-                pipeline: null,
-                who: defaultWho,
-                q: query,
-                // Clear resets the stage too, and keeps the sort (Leads part 03).
-                more: keptWork,
-              })
-            }
-            sellers={stageView && view !== TEST ? sellersToPick : []}
-          />
-        ) : null}
-        {stageView && !wide ? (
-          <SortViewSheet
-            open={sorting}
-            onClose={() => setSorting(false)}
-            more={more}
-            layoutSlot={setSheetLayoutSlot}
-            onChange={(next) =>
-              applyFilters({
-                ...shownFilters,
-                more: { ...more, ...next },
-              })
-            }
-          />
-        ) : null}
-        <ExportLeadsSheet
-          open={exportOpen}
-          onClose={() => setExportOpen(false)}
-          filter={filterOf({
-            more: shownMore,
-            scope: view === TEST ? "team" : scope,
-            stage: view === TEST || view === OPENING_STAGE ? null : view,
-            pipeline,
-            owner:
-              view !== TEST && scope === "team"
-                ? (sellerOwner ?? undefined)
-                : undefined,
-            search: query,
-            test: view === TEST,
-          })}
-        />
-        <LeadsMenu
-          open={settingsOpen}
-          onClose={() => setSettingsOpen(false)}
-          items={menuItems}
-        />
-        {can ? (
-          <LeadsPerDaySheet
-            open={perDay}
-            onClose={() => setPerDay(false)}
-            more={more}
-            side={more.side ?? null}
-          />
-        ) : null}
-        {can && sharing ? (
-          <ShareOut
-            open={sharing}
-            target={{
-              kind: "unassigned",
-              count: desk.counts.unassigned ?? 0,
-            }}
-            onClose={() => setSharing(false)}
-            onDone={() => {
-              setSharing(false);
-              refresh();
-            }}
-          />
-        ) : null}
-        {paneShown ? null : leadSheet(false)}
-        {/* A paused round: Continue where it stopped, or Start from top. */}
-        <ActionSheet
-          open={choosing !== null}
-          title="Your round"
-          onClose={() => setChoosing(null)}
-        >
-          <div className={styles.roundChoices}>
-            <Button variant="primary" onClick={() => startRound(choosing)}>
-              {(() => {
-                const of =
-                  viewCounts?.key === viewCountsKey
-                    ? viewCounts.value[workView]
-                    : null;
-                const at = choosing?.served.length ?? 0;
-                return of ? `Continue (${at} of ${of})` : "Continue";
-              })()}
-            </Button>
-            <Button onClick={() => startRound(null)}>Start from top</Button>
+                  empty={view === OPENING_STAGE ? emptyWords(workView) : null}
+                  canManage={can}
+                  initial={desk === serverSeed?.desk ? serverSeed : null}
+                  cacheIdentity={identity}
+                  stage={view}
+                  stageLabel={stageLabel}
+                  scope={view === TEST ? "team" : scope}
+                  owner={view !== TEST && scope === "team" ? sellerOwner : null}
+                  onOwnerCounts={setOwnerCounts}
+                  query={query}
+                  onOpen={(leadId) => open(leadId)}
+                  version={version}
+                  actions={rowActions}
+                  onChanged={refresh}
+                  onCounts={onCounts}
+                  onTable={setTableMode}
+                  besideLead={paneShown && !!shownLead}
+                  openLead={paneShown ? shownLead : null}
+                  onStepCounts={onStepCounts}
+                  onViewCounts={onViewCounts}
+                  pipeline={pipeline}
+                  more={shownMore}
+                  onSort={(sort, order) =>
+                    applyFilters({
+                      ...shownFilters,
+                      more: { ...more, sort, order },
+                    })
+                  }
+                  filtered={filtersOn}
+                  filterNames={filterNames(
+                    { ...shownFilters, q: "" },
+                    defaultWho,
+                    pipes?.pipelines ?? [],
+                    sellersToPick,
+                  )}
+                  onClearFilters={clearFilters}
+                  onAdd={() => begin("adding", setAdding)}
+                  onShowOpen={() =>
+                    pickWork({ view: "all", when: null, step: null })
+                  }
+                  // A search finds only what this view holds; All Leads holds
+                  // every lead (persona row 8da7d076).
+                  onSearchAll={
+                    workView !== "all"
+                      ? () => pickWork({ view: "all", when: null, step: null })
+                      : undefined
+                  }
+                  layoutOwner={contextKey}
+                  pipelineNames={pipelineNames}
+                  me={current && desk ? desk.me.person_id : null}
+                />
+                {/* The one Call (Leads L1): Call Next Lead or Start Cold Calling,
+                  the list's first lead, in a band above the tab bar; an empty
+                  view has none. */}
+                {/* It holds its place while the list loads, and hides only on a
+                  known zero (Leads part 05; L1's empty rule). v1.93 (round-2
+                  board 3, option C): it never offers someone else's lead, so
+                  an owner viewing the team's list has none (their own list,
+                  or "Assigned to" themselves, keeps it); and with a lead open
+                  beside the list, that lead's own Call is the one green. */}
+                {(workView === "all"
+                  ? (bandCount ?? 0) > 0
+                  : !!topLead || bandCount !== 0) &&
+                !(paneShown && shownLead) &&
+                (scope === "mine" || sellerOwner === desk.me.person_id) ? (
+                  <CallBand
+                    className={styles.listBand}
+                    side={side}
+                    view={callNextView(workView)}
+                    disabled={finding}
+                    count={bandCount}
+                    // Who the tap opens: the round's start over the same order
+                    // and recent tries the tap uses (Leads part 04).
+                    who={finding ? null : upNextWords}
+                    // A paused round: the band says Continue, as a tap offers.
+                    label={
+                      finding
+                        ? "Finding next call…"
+                        : continueWords(
+                            desk ? readPaused(desk.me.person_id, side) : null,
+                            bandCount,
+                            tabCount,
+                          )
+                    }
+                    onStart={() => {
+                      if (workView === "all") {
+                        void callToCall();
+                        return;
+                      }
+                      if (!topLead) return;
+                      const paused = desk
+                        ? readPaused(desk.me.person_id, side)
+                        : null;
+                      if (paused) setChoosing(paused);
+                      else startRound(null);
+                    }}
+                  />
+                ) : null}
+              </WorkSplit>
+            ) : (
+              <DeskView
+                desk={desk}
+                onOpen={(leadId) => open(leadId)}
+                onAdd={() => begin("adding", setAdding)}
+                actions={rowActions}
+                afterHero={
+                  <>
+                    <PhoneAppBanner onOpen={() => begin("apps", setApps)} />
+                    <AlertsCard />
+                    <PhoneLogCard as="offer" />
+                    <RecordedCallsCard />
+                    <UnknownCallsCard onSave={setUnknownLead} />
+                    {/* Owner, 20 Oct: chats live in Chats; the desk links there. */}
+                    <DeskChats />
+                  </>
+                }
+              />
+            )}
           </div>
-        </ActionSheet>
-        {/* The round's end: what it did, then the next work. */}
-        <ActionSheet
-          open={roundEnd !== null}
-          title="Round done"
-          onClose={() => setRoundEnd(null)}
-        >
-          {(() => {
-            const done = roundDone(roundEnd?.start ?? null, deskNumbers());
-            return (
-              <dl className={styles.roundDone}>
-                <div>
-                  <dt>Leads</dt>
-                  <dd>{roundEnd?.leads ?? 0}</dd>
-                </div>
-                <div>
-                  <dt>Tried</dt>
-                  <dd>{done ? done.tried : "–"}</dd>
-                </div>
-                <div>
-                  <dt>Talked</dt>
-                  <dd>{done ? done.talked : "–"}</dd>
-                </div>
-                <div>
-                  <dt>Talk time</dt>
-                  <dd>{done ? `${done.minutes} min` : "–"}</dd>
-                </div>
-              </dl>
-            );
-          })()}
-          <div className={styles.roundChoices}>
-            <Button
-              variant="primary"
-              onClick={() => {
-                setRoundEnd(null);
-                pickWork({ view: "follow_ups", when: "today", step: null });
-              }}
-            >
-              Follow-ups due today
-            </Button>
-            <Button onClick={() => setRoundEnd(null)}>Back to the list</Button>
-          </div>
-        </ActionSheet>
-        <NewLeadCard
-          lead={arrival.lead}
-          count={arrival.count}
-          open={!openLead && !dialling && !holding}
-          onCall={(row) => {
-            arrival.putBy();
-            open(row.lead_id, "call");
-          }}
-          onMessage={(row) => {
-            arrival.putBy();
-            open(row.lead_id, "message");
-          }}
-          onLater={arrival.putBy}
-        />
-        <ActionSheet
-          open={!!dialling}
-          title={dialling ? `Call ${dialling.name}?` : "Call"}
-          sub={dialling ? whyLine(dialling) : undefined}
-          onClose={() => setDialling(null)}
-        >
-          <div className={styles.confirmCall}>
-            <button
-              type="button"
-              className={styles.callBarButton}
-              onClick={() => {
-                const row = dialling;
-                setDialling(null);
-                if (row) open(row.lead_id, "call");
-              }}
-            >
-              <PhoneCall size={18} aria-hidden="true" />
-              {inApp ? IN_APP_CALL : "Call now"}
-            </button>
-            <InAppCallHint />
-          </div>
-        </ActionSheet>
-        {holding ? (
-          <LeadActions
-            key={holding.lead_id}
-            row={holding}
-            canManage={can}
-            onClose={() => setHolding(null)}
-            onCall={(row) => open(row.lead_id, "call")}
-            onMessage={(row) => open(row.lead_id, "message")}
-            onOpen={(leadId) => open(leadId)}
-            onChanged={refresh}
-          />
-        ) : null}
-        <StartWhenAsked
-          asked={startAsked}
-          served={startServed}
-          onServed={setStartServed}
-          onStart={() => void callToCall()}
-        />
-        {shared ? (
-          <AddLeadDialog
-            key={`shared-${hash}`}
-            open={!sharedDone}
-            canManage={can}
-            initial={shared}
-            onClose={closeShared}
-            onAdded={(leadId) => {
-              closeShared();
-              refresh();
-              setOpenLead(leadId);
-            }}
-          />
-        ) : null}
-        {unknownLead ? (
-          <AddLeadDialog
-            key={`unknown-${unknownLead}`}
-            open
-            canManage={can}
-            initial={{ name: "", phone: unknownLead, email: "", note: "" }}
-            initialNote="A work call on your phone. Add their name, then add the lead."
-            onClose={() => setUnknownLead(null)}
-            onAdded={(leadId) => {
-              void forgetUnknown(unknownLead);
-              setUnknownLead(null);
-              refresh();
-              setOpenLead(leadId);
-            }}
-          />
-        ) : null}
-        {adding ? (
-          <AddLeadDialog
-            key={`adding-${rounds.adding}`}
-            open={adding}
-            canManage={can}
-            onClose={() => setAdding(false)}
-            onAdded={(leadId) => {
-              setAdding(false);
-              refresh();
-              setOpenLead(leadId);
-            }}
-          />
-        ) : null}
-        {/* The Android app's download: never in the iPhone app. */}
-        {apps && !iPhone ? (
-          <PhoneAppDialog
-            key={`apps-${rounds.apps}`}
-            open={apps}
-            onClose={() => setApps(false)}
-          />
-        ) : null}
-        {menu ? (
-          <AddLeadsMenu
-            key={`menu-${rounds.menu}`}
-            open={menu}
-            canManage={can}
-            onClose={() => setMenu(false)}
-            onPick={(way: AddWay) => {
-              setMenu(false);
-              if (way === "type") begin("adding", setAdding);
-              else if (way === "file") begin("importing", setImporting);
-              else if (way === "sources") {
-                leavingOverlay();
-                if (view === "sources") return;
-                go("sources");
-              } else
-                pickContacts()
-                  .then((people) => {
-                    if (!people.length) return;
-                    setPicks(people);
-                    begin("contacts", setContacts);
-                  })
-                  .catch(() => undefined);
-            }}
-          />
-        ) : null}
-        {contacts ? (
-          <ContactsDialog
-            key={`contacts-${rounds.contacts}`}
-            open={contacts}
-            picked={picks}
-            canManage={can}
-            onClose={() => setContacts(false)}
-            onDone={refresh}
-          />
-        ) : null}
-        {importing ? (
-          <ImportDialog
-            key={`importing-${rounds.importing}`}
-            open={importing}
-            canManage={can}
-            pasted={pastedRows}
-            google={googleImport}
-            onClose={() => {
-              setImporting(false);
-              setGoogleImport(false);
-              setPastedRows(null);
-              // Arrived from Settings: Import doesn't open again on a refresh.
-              if (new URLSearchParams(window.location.search).has("import")) {
-                const next = new URLSearchParams(window.location.search);
-                next.delete("import");
-                const query = next.toString();
-                window.history.replaceState(
-                  window.history.state,
-                  "",
-                  `${window.location.pathname}${query ? `?${query}` : ""}`,
-                );
+          {filtering ? (
+            <FilterSheet
+              key={filtering.round}
+              fileSources={desk.file_sources ?? []}
+              open={filtering.open}
+              onClose={() =>
+                setFiltering(
+                  (current) => current && { ...current, open: false },
+                )
               }
-            }}
-            onDone={refresh}
-            onLanded={(landed) =>
-              pickWork({
-                side: landed,
-                view: "to_call",
-                when: null,
-                step: null,
-              })
-            }
+              filters={shownFilters}
+              defaultWho={defaultWho}
+              canPickWho={sees}
+              pipes={several(pipesShown) ? pipesShown.pipelines : []}
+              onApply={applyFilters}
+              // The work views' sort is the list's own row on a computer (Leads
+              // part 03); on a phone it is first in this sheet, with List |
+              // Table and the stage, day and tag picks (Direct tabs, 15 Dec 2026).
+              // On a phone the sort and List | Table are Sort & view's own
+              // sheet (owner, 16 Dec 2026), so this sheet only filters.
+              sortOnList={stageView}
+              sort={{ defaultLabel: listOrder.label, same: listOrder.same }}
+              index={
+                stageView && !wide && view !== TEST
+                  ? {
+                      stage: (
+                        <StagePicker
+                          inline
+                          stages={pickable}
+                          counts={
+                            stepCounts?.key === stepCountsKey
+                              ? stepCounts.value
+                              : null
+                          }
+                          side={side}
+                          value={
+                            view === OPENING_STAGE
+                              ? stepShown
+                              : (pickable.find((stage) => stage.kind === view)
+                                  ?.key ?? null)
+                          }
+                          onChange={(step) => pickWork({ step })}
+                        />
+                      ),
+                      came: (
+                        <ArrivedPick
+                          inline
+                          more={more}
+                          onChange={(next) => pickWork(next)}
+                          onPerDay={can ? () => setPerDay(true) : undefined}
+                        />
+                      ),
+                      tag: (
+                        <TagPick
+                          inline
+                          more={more}
+                          onChange={(next) => pickWork(next)}
+                        />
+                      ),
+                    }
+                  : undefined
+              }
+              matching={stageView ? matching : null}
+              onClearAll={() =>
+                applyView({
+                  stage: view,
+                  pipeline: null,
+                  who: defaultWho,
+                  q: query,
+                  // Clear resets the stage too, and keeps the sort (Leads part 03).
+                  more: keptWork,
+                })
+              }
+              sellers={stageView && view !== TEST ? sellersToPick : []}
+            />
+          ) : null}
+          {stageView && !wide ? (
+            <SortViewSheet
+              open={sorting}
+              onClose={() => setSorting(false)}
+              more={more}
+              layoutSlot={setSheetLayoutSlot}
+              onChange={(next) =>
+                applyFilters({
+                  ...shownFilters,
+                  more: { ...more, ...next },
+                })
+              }
+            />
+          ) : null}
+          <ExportLeadsSheet
+            open={exportOpen}
+            onClose={() => setExportOpen(false)}
+            filter={filterOf({
+              more: shownMore,
+              scope: view === TEST ? "team" : scope,
+              stage: view === TEST || view === OPENING_STAGE ? null : view,
+              pipeline,
+              owner:
+                view !== TEST && scope === "team"
+                  ? (sellerOwner ?? undefined)
+                  : undefined,
+              search: query,
+              test: view === TEST,
+            })}
           />
-        ) : null}
+          <LeadsMenu
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            items={menuItems}
+          />
+          {can ? (
+            <LeadsPerDaySheet
+              open={perDay}
+              onClose={() => setPerDay(false)}
+              more={more}
+              side={more.side ?? null}
+            />
+          ) : null}
+          {can && sharing ? (
+            <ShareOut
+              open={sharing}
+              target={{
+                kind: "unassigned",
+                count: desk.counts.unassigned ?? 0,
+              }}
+              onClose={() => setSharing(false)}
+              onDone={() => {
+                setSharing(false);
+                refresh();
+              }}
+            />
+          ) : null}
+          {paneShown ? null : leadSheet(false)}
+          {/* A paused round: Continue where it stopped, or Start from top. */}
+          <ActionSheet
+            open={choosing !== null}
+            title="Your round"
+            onClose={() => setChoosing(null)}
+          >
+            <div className={styles.roundChoices}>
+              <Button variant="primary" onClick={() => startRound(choosing)}>
+                {(() => {
+                  const of =
+                    viewCounts?.key === viewCountsKey
+                      ? viewCounts.value[workView]
+                      : null;
+                  const at = choosing?.served.length ?? 0;
+                  return of ? `Continue (${at} of ${of})` : "Continue";
+                })()}
+              </Button>
+              <Button onClick={() => startRound(null)}>Start from top</Button>
+            </div>
+          </ActionSheet>
+          {/* The round's end: what it did, then the next work. */}
+          <ActionSheet
+            open={roundEnd !== null}
+            title="Round done"
+            onClose={() => setRoundEnd(null)}
+          >
+            {(() => {
+              const done = roundDone(roundEnd?.start ?? null, deskNumbers());
+              return (
+                <dl className={styles.roundDone}>
+                  <div>
+                    <dt>Leads</dt>
+                    <dd>{roundEnd?.leads ?? 0}</dd>
+                  </div>
+                  <div>
+                    <dt>Tried</dt>
+                    <dd>{done ? done.tried : "–"}</dd>
+                  </div>
+                  <div>
+                    <dt>Talked</dt>
+                    <dd>{done ? done.talked : "–"}</dd>
+                  </div>
+                  <div>
+                    <dt>Talk time</dt>
+                    <dd>{done ? `${done.minutes} min` : "–"}</dd>
+                  </div>
+                </dl>
+              );
+            })()}
+            <div className={styles.roundChoices}>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setRoundEnd(null);
+                  pickWork({ view: "follow_ups", when: "today", step: null });
+                }}
+              >
+                Follow-ups due today
+              </Button>
+              <Button onClick={() => setRoundEnd(null)}>
+                Back to the list
+              </Button>
+            </div>
+          </ActionSheet>
+          <NewLeadCard
+            lead={arrival.lead}
+            count={arrival.count}
+            open={!openLead && !dialling && !holding}
+            onCall={(row) => {
+              arrival.putBy();
+              open(row.lead_id, "call");
+            }}
+            onMessage={(row) => {
+              arrival.putBy();
+              open(row.lead_id, "message");
+            }}
+            onLater={arrival.putBy}
+          />
+          <ActionSheet
+            open={!!dialling}
+            title={dialling ? `Call ${dialling.name}?` : "Call"}
+            sub={dialling ? whyLine(dialling) : undefined}
+            onClose={() => setDialling(null)}
+          >
+            <div className={styles.confirmCall}>
+              <button
+                type="button"
+                className={styles.callBarButton}
+                onClick={() => {
+                  const row = dialling;
+                  setDialling(null);
+                  if (row) open(row.lead_id, "call");
+                }}
+              >
+                <PhoneCall size={18} aria-hidden="true" />
+                {inApp ? IN_APP_CALL : "Call now"}
+              </button>
+              <InAppCallHint />
+            </div>
+          </ActionSheet>
+          {holding ? (
+            <LeadActions
+              key={holding.lead_id}
+              row={holding}
+              canManage={can}
+              onClose={() => setHolding(null)}
+              onCall={(row) => open(row.lead_id, "call")}
+              onMessage={(row) => open(row.lead_id, "message")}
+              onOpen={(leadId) => open(leadId)}
+              onChanged={refresh}
+            />
+          ) : null}
+          <StartWhenAsked
+            asked={startAsked}
+            served={startServed}
+            onServed={setStartServed}
+            onStart={() => void callToCall()}
+          />
+          {shared ? (
+            <AddLeadDialog
+              key={`shared-${hash}`}
+              open={!sharedDone}
+              canManage={can}
+              initial={shared}
+              onClose={closeShared}
+              onAdded={(leadId) => {
+                closeShared();
+                refresh();
+                setOpenLead(leadId);
+              }}
+            />
+          ) : null}
+          {blankAsked ? (
+            <AddLeadDialog
+              key="blank-asked"
+              open
+              canManage={can}
+              onClose={() => setBlankAsked(false)}
+              onAdded={(leadId) => {
+                setBlankAsked(false);
+                refresh();
+                setOpenLead(leadId);
+              }}
+            />
+          ) : null}
+          {unknownLead ? (
+            <AddLeadDialog
+              key={`unknown-${unknownLead}`}
+              open
+              canManage={can}
+              initial={{ name: "", phone: unknownLead, email: "", note: "" }}
+              initialNote="A work call on your phone. Add their name, then add the lead."
+              onClose={() => setUnknownLead(null)}
+              onAdded={(leadId) => {
+                void forgetUnknown(unknownLead);
+                setUnknownLead(null);
+                refresh();
+                setOpenLead(leadId);
+              }}
+            />
+          ) : null}
+          {adding ? (
+            <AddLeadDialog
+              key={`adding-${rounds.adding}`}
+              open={adding}
+              canManage={can}
+              onClose={() => setAdding(false)}
+              onAdded={(leadId) => {
+                setAdding(false);
+                refresh();
+                setOpenLead(leadId);
+              }}
+            />
+          ) : null}
+          {/* The Android app's download: never in the iPhone app. */}
+          {apps && !iPhone ? (
+            <PhoneAppDialog
+              key={`apps-${rounds.apps}`}
+              open={apps}
+              onClose={() => setApps(false)}
+            />
+          ) : null}
+          {menu ? (
+            <AddLeadsMenu
+              key={`menu-${rounds.menu}`}
+              open={menu}
+              canManage={can}
+              onClose={() => setMenu(false)}
+              onPick={(way: AddWay) => {
+                setMenu(false);
+                if (way === "type") begin("adding", setAdding);
+                else if (way === "file") begin("importing", setImporting);
+                else if (way === "sources") {
+                  leavingOverlay();
+                  if (view === "sources") return;
+                  go("sources");
+                } else
+                  pickContacts()
+                    .then((people) => {
+                      if (!people.length) return;
+                      setPicks(people);
+                      begin("contacts", setContacts);
+                    })
+                    .catch(() => undefined);
+              }}
+            />
+          ) : null}
+          {contacts ? (
+            <ContactsDialog
+              key={`contacts-${rounds.contacts}`}
+              open={contacts}
+              picked={picks}
+              canManage={can}
+              onClose={() => setContacts(false)}
+              onDone={refresh}
+            />
+          ) : null}
+          {importing ? (
+            <ImportDialog
+              key={`importing-${rounds.importing}`}
+              open={importing}
+              canManage={can}
+              pasted={pastedRows}
+              google={googleImport}
+              onClose={() => {
+                setImporting(false);
+                setGoogleImport(false);
+                setPastedRows(null);
+                // Arrived from Settings: Import doesn't open again on a refresh.
+                if (new URLSearchParams(window.location.search).has("import")) {
+                  const next = new URLSearchParams(window.location.search);
+                  next.delete("import");
+                  const query = next.toString();
+                  window.history.replaceState(
+                    window.history.state,
+                    "",
+                    `${window.location.pathname}${query ? `?${query}` : ""}`,
+                  );
+                }
+              }}
+              onDone={refresh}
+              onLanded={(landed) =>
+                pickWork({
+                  side: landed,
+                  view: "to_call",
+                  when: null,
+                  step: null,
+                })
+              }
+            />
+          ) : null}
+        </DrawnAt.Provider>
       </MessageSetup.Provider>
     </AcquisitionShell>
   );

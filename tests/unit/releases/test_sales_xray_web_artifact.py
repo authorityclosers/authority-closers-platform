@@ -307,3 +307,9 @@ def test_rejects_untrusted_env_values_without_shell_execution(tmp_path: Path) ->
 
     assert _run_cli(artifact).returncode != 0
     assert not marker.exists()
+
+
+def test_image_draws_times_in_india() -> None:
+    """Server and phone must word one time alike, or React redraws the page."""
+    dockerfile = Path(__file__).parents[3] / "infra/sales-xray-web/Dockerfile"
+    assert "TZ=Asia/Kolkata" in dockerfile.read_text(encoding="utf-8")

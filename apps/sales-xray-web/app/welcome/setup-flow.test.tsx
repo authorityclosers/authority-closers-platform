@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { takeBlankLeadAsk } from "../leads/leads-client";
 import { SetupFlow } from "./setup-flow";
 import {
   inviteEmails,
@@ -346,7 +347,10 @@ it("sets up a business one question at a time, then adds the first lead", async 
       { email: "meera@bright-homes.example", role: "member" },
     ],
   ]);
-  expect(assign).toHaveBeenCalledWith("/leads#add=lead");
+  // Leads opens the empty form once (takeBlankLeadAsk), by a flag, not the address.
+  expect(assign).toHaveBeenCalledWith("/leads");
+  expect(takeBlankLeadAsk()).toBe(true);
+  expect(takeBlankLeadAsk()).toBe(false);
   expect(readSetupMark(PERSON)).toBe("done");
 });
 

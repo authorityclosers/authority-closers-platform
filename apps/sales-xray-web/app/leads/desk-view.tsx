@@ -27,7 +27,14 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 
 import { ChannelMark } from "../chats/channel-mark";
 import { haptic } from "../ui/haptics";
@@ -78,7 +85,7 @@ const WHY_TONE: Record<LeadRow["why_kind"], Tone> = {
 export function olderEnquiry(row: LeadRow): string | null {
   if (row.source !== "meta" || row.side !== "cold") return null;
   const sent = new Date(row.received_at ?? row.created_at);
-  return `Older enquiry · ${sent.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+  return `Older enquiry · ${sent.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`;
 }
 
 /** "Why now" plus the time that makes it urgent, in the seller's own clock. */
@@ -138,7 +145,7 @@ export function dueWords(iso: string, now: Date): string {
   const said = when(iso, now);
   if (said.startsWith("today ")) return said.slice("today ".length);
   if (said.startsWith("yesterday ")) return said;
-  return new Date(iso).toLocaleDateString(undefined, {
+  return new Date(iso).toLocaleDateString("en-IN", {
     day: "numeric",
     month: "short",
   });
@@ -313,6 +320,13 @@ export function cameWords(iso: string, now: Date = new Date()): string {
   return `${day}, ${time}`;
 }
 
+/**
+ * The time the server drew the rows at, for the browser's first draw only: a
+ * minute that turns between the two ("Waiting 5 min", then "6 min") made React
+ * redraw the page and report a glitch (18 Dec 2026). Null: this phone's clock.
+ */
+export const DrawnAt = createContext<string | null>(null);
+
 export function LeadLine({
   row,
   onOpen,
@@ -385,7 +399,9 @@ export function LeadLine({
   // A work-view row (Leads L1): the name; the stage's dot, its name and the
   // source, and an older enquiry's day; then, when someone needs to act, the
   // next step (a new enquiry's wait among them).
-  const step = compact ? stepLine(row) : null;
+  const drawnAt = useContext(DrawnAt);
+  const now = drawnAt ? new Date(drawnAt) : new Date();
+  const step = compact ? stepLine(row, now) : null;
   const [peek, setPeek] = useState<{ part: PeekPart; open: boolean } | null>(
     null,
   );
@@ -397,7 +413,7 @@ export function LeadLine({
     ? unowned && !step.late && row.why_kind === "waiting"
       ? ""
       : step.text
-    : whyLine(row);
+    : whyLine(row, now);
   const older = compact ? olderEnquiry(row) : null;
   // When it came in, short, at the name's end; New since the last visit.
   const seenAt = useSeenAt();
@@ -497,9 +513,9 @@ export function LeadLine({
           <Clock3 size={13} className={styles.metaIcon} aria-hidden="true" />
           <span
             className={styles.ageShort}
-            data-full={upFirst(cameWords(arrived))}
+            data-full={upFirst(cameWords(arrived, now))}
           >
-            {arrivedShort(arrived)}
+            {arrivedShort(arrived, now)}
           </span>
         </span>
       </span>
@@ -680,7 +696,7 @@ export function LeadLine({
                     title={`Came in ${fullTime(arrived)}`}
                     data-lead-age=""
                   >
-                    {arrivedShort(arrived)}
+                    {arrivedShort(arrived, now)}
                   </span>
                 )}
               </span>

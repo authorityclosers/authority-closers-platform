@@ -7,7 +7,7 @@
  * sides' read and the list). The browser then takes over those same rows.
  */
 import { act } from "react";
-import { hydrateRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -25,6 +25,7 @@ vi.mock("next/navigation", () => ({
 
 import { InitialSessionProvider } from "../initial-session";
 import { WorkspaceAccessContext } from "../workspace-access";
+import { askForBlankLead } from "./leads-client";
 import { LeadsRoute } from "./leads-page";
 import type { ServerLeads } from "./leads-seed";
 import { forgetSideNumbers } from "./side-numbers";
@@ -185,4 +186,85 @@ it("the browser takes over the server's rows without redrawing them, then reads 
   expect(
     asked.some((url) => url.includes("/v1/lead-desk/sides?scope=mine")),
   ).toBe(true);
+});
+
+it("opens the empty Add lead form from Home's link, once, and cleans the address", async () => {
+  window.history.replaceState(null, "", "/leads#add=lead");
+  root = createRoot(host);
+  await act(async () => {
+    root!.render(page(seed({ scope: "mine", numbers })));
+  });
+  // The form's code is fetched when it is first asked for.
+  await vi.waitFor(
+    async () => {
+      await act(async () => undefined);
+      expect(
+        document.querySelectorAll("dialog[open], [role=dialog]"),
+      ).toHaveLength(1);
+    },
+    { timeout: 10_000 },
+  );
+  expect(document.body.textContent).toContain("Add lead");
+  expect(window.location.hash).toBe("");
+}, 15_000);
+
+it("takes over the rows when the minute turns between the server's draw and the browser's", async () => {
+  const fresh = (): ServerLeads => {
+    const made = seed({ scope: "mine", numbers });
+    const waiting = {
+      ...row(1),
+      side: "inbound",
+      created_at: "2026-12-12T06:24:30Z",
+    };
+    return {
+      ...made,
+      desk: { ...made.desk, queue: [waiting] },
+      firstPage: {
+        scope: "mine",
+        page: { leads: [waiting], total: 1, next_offset: null },
+      },
+    } as unknown as ServerLeads;
+  };
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime("2026-12-12T06:30:00Z");
+    host.innerHTML = renderToString(page(fresh()));
+    expect(host.textContent).toContain("5 min");
+    const errors: unknown[] = [];
+    vi.setSystemTime("2026-12-12T06:31:00Z");
+    await act(async () => {
+      root = hydrateRoot(host, page(fresh()), {
+        onRecoverableError: (error) => errors.push(error),
+      });
+    });
+    expect(errors).toEqual([]);
+    // Then this phone's own clock, at once.
+    expect(host.textContent).toContain("6 min");
+    expect(host.textContent).not.toContain("5 min");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("opens the empty Add lead form once when the set-up asked for it", async () => {
+  window.history.replaceState(null, "", askForBlankLead());
+  expect(window.location.hash).toBe("");
+  const dialogs = () =>
+    document.querySelectorAll("dialog[open], [role=dialog]").length;
+  root = createRoot(host);
+  await act(async () => {
+    root!.render(page(seed({ scope: "mine", numbers })));
+  });
+  await vi.waitFor(async () => {
+    await act(async () => undefined);
+    expect(dialogs()).toBe(1);
+  });
+  // Leads again, later in the same visit: no form.
+  await act(async () => root!.unmount());
+  root = createRoot(host);
+  await act(async () => {
+    root!.render(page(seed({ scope: "mine", numbers })));
+  });
+  await act(async () => new Promise((done) => setTimeout(done, 50)));
+  expect(dialogs()).toBe(0);
 });
