@@ -36,3 +36,18 @@
   background: var(--sx-surface);
   box-shadow: 0 0 0 1px var(--sx-line);
 }
+
+/* Black marks on a dark screen (Apple, ChatGPT, Instagram's glyph): the white
+   mark, as Apple's own rules allow. Coloured logos keep their colours. */
+:global(:root[data-theme="dark"])
+  :is(.tile, .corner):is([data-brand="apple"], [data-brand="chatgpt"])
+  > svg {
+  fill: white;
+}
+
+:global(:root[data-theme="dark"])
+  :is(.tile, .corner)[data-brand="instagram"]
+  > svg
+  path {
+  fill: white;
+}
