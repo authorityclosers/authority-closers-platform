@@ -24,7 +24,9 @@ export type AskView =
   | Readonly<{ kind: "search" }>
   | Readonly<{ kind: "saved" }>
   /** The coaching loop's minimal screen (13 Nov 2026 meeting, section 5). */
-  | Readonly<{ kind: "missions" }>;
+  | Readonly<{ kind: "missions" }>
+  /** Founders Brain v0: the owner's interview (founders-brain.tsx). */
+  | Readonly<{ kind: "brain" }>;
 
 export const HOME: AskView = { kind: "home" };
 
@@ -51,7 +53,8 @@ export function parseView(
     view === "topics" ||
     view === "search" ||
     view === "saved" ||
-    view === "missions"
+    view === "missions" ||
+    view === "brain"
   )
     return { kind: view };
   return HOME;
@@ -66,6 +69,7 @@ export function viewHref(view: AskView): string {
     case "search":
     case "saved":
     case "missions":
+    case "brain":
       return `${ASK_PATH}?view=${view.kind}`;
     case "topic":
     case "category":

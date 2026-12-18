@@ -1,5 +1,12 @@
 "use client";
-import { Copy, Check, ArrowUpRight, BookOpen, Pencil } from "lucide-react";
+import {
+  Copy,
+  Check,
+  ArrowUpRight,
+  BookOpen,
+  Pencil,
+  UserRound,
+} from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
 import type { ChatMessage as Message, Suggestion } from "./chat-state";
 import type { Growth } from "./coaching-client";
@@ -28,21 +35,25 @@ const wordDelay = (word: string | undefined) =>
 const COPY = {
   en: {
     lesson: "Dipak's lesson",
+    founder: "Founder's answer",
     diagnosis: "Understand your situation",
     hint: "No right or wrong answer. Pick the closest.",
   },
   hi: {
     lesson: "दीपक का पाठ",
+    founder: "संस्थापक का जवाब",
     diagnosis: "आपकी स्थिति समझें",
     hint: "कोई सही या ग़लत जवाब नहीं। जो सबसे क़रीब लगे, वही चुनिए।",
   },
   mr: {
     lesson: "दीपक यांचा धडा",
+    founder: "संस्थापकांचे उत्तर",
     diagnosis: "तुमची परिस्थिती समजून घेऊया",
     hint: "कोणतेही उत्तर बरोबर किंवा चूक नाही. सर्वात जवळचा पर्याय निवडा.",
   },
   hinglish: {
     lesson: "Dipak ka lesson",
+    founder: "Founder ka jawab",
     diagnosis: "Aapki situation samjhein",
     hint: "Koi sahi ya galat jawab nahi. Jo sabse kareeb lage, woh chuniye.",
   },
@@ -125,6 +136,11 @@ export function ChatMessage({
         <p className={css.source}>
           {message.source === "ai" ? (
             (message.label ?? "Dipak (AI) · Sample guidance")
+          ) : message.source === "founder" ? (
+            <>
+              <UserRound size={16} aria-hidden="true" />
+              <span>{copy.founder}</span>
+            </>
           ) : message.source === "diagnosis" ? (
             copy.diagnosis
           ) : (
@@ -183,7 +199,7 @@ export function ChatMessage({
           language is not available yet.
         </p>
       )}
-      {complete && mode === "mentor" && (
+      {complete && mode === "mentor" && message.source !== "founder" && (
         <ReplyActions
           message={message}
           active={active}

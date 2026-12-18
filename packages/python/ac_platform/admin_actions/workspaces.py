@@ -318,6 +318,48 @@ async def org_set_desktop_ui(ctx: Ctx, data: DesktopUiInput) -> Outcome:
     )
 
 
+class FoundersBrainInput(TenantInput):
+    on: bool = Field(
+        description="True turns Founders Brain v0 on for this organisation: its owner and "
+        "admins answer a short interview in Sales X-Ray, and Ask Dipak shows the founder's "
+        "answer before Dipak's lesson. False turns it off; answers already given are kept."
+    )
+
+
+@action(
+    "org.set_founders_brain",
+    area=AREA,
+    title="Turn Founders Brain on or off for one organisation",
+    input=FoundersBrainInput,
+    writes=True,
+    tier="operator",
+    example={"tenant_id": EXAMPLE_TENANT, "on": True},
+    notes="The workspace setting founders_brain in the Lead Desk settings (founders_brain.py). "
+    "Off for every organisation until turned on here; with it off nothing in the app changes.",
+)
+async def org_set_founders_brain(ctx: Ctx, data: FoundersBrainInput) -> Outcome:
+    from ac_platform.ask_dipak import founders_brain
+
+    assert ctx.tenant_id is not None
+    before = await founders_brain.set_enabled(ctx.db, ctx.tenant_id, data.on, None)
+    if before == data.on:
+        return Outcome(
+            before={"founders_brain": before},
+            after={"founders_brain": before},
+            summary="No change",
+            changed=False,
+        )
+    return Outcome(
+        before={"founders_brain": before},
+        after={"founders_brain": data.on},
+        summary=f"Founders Brain: {'on' if data.on else 'off'}",
+        undo={
+            "action": "org.set_founders_brain",
+            "input": {"tenant_id": str(ctx.tenant_id), "on": before},
+        },
+    )
+
+
 class OlderAfterInput(TenantInput):
     older_after_days: OlderDays | None = Field(description="Days of inactivity. Null means never.")
 
