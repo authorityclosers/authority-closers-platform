@@ -16,7 +16,7 @@ from sqlalchemy import Engine, func, select, update
 
 from ac_platform.http.routes import RouteContext
 from ac_platform.lead_desk import push, task_push
-from ac_platform.lead_desk.models import LeadTaskReminder
+from ac_platform.lead_desk.models import Lead, LeadTaskReminder
 from ac_platform.lead_desk.owner_alerts_http import install_owner_alerts_http
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
@@ -178,6 +178,17 @@ def test_a_task_of_your_own_reminds_once_with_no_lead_and_its_words_name_it(
                 )
             words = (await here.client.get(f"{BASE}/alert")).json()
             assert words["title"].startswith("Pay the office rent at "), words
+            # A new lead that arrives after the reminder is pushed by the lead pass: its
+            # words are the newer ones (the grouped alert reads this same plain route).
+            fresh = await here.add("Fictional After Reminder", "98760 61021")
+            await collect(here, datetime.now(UTC))
+            async with here.setup.sessions() as db:
+                marked = await db.scalar(
+                    select(Lead.alerted_assigned_at).where(Lead.id == UUID(fresh))
+                )
+            assert marked is not None
+            words = (await here.client.get(f"{BASE}/alert")).json()
+            assert not words["title"].startswith("Pay the office rent"), words
             tested = await here.client.post(f"{BASE}/notifications/test", headers=WRITE)
             assert tested.status_code == 200, tested.text
             words = (await here.client.get(f"{BASE}/alert")).json()

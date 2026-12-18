@@ -21,7 +21,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Final, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, exists, or_, select, true, tuple_
+from sqlalchemy import and_, exists, func, or_, select, true, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -284,6 +284,30 @@ async def words(desk: LeadDesk) -> tuple[AlertText, datetime] | None:
     if found is None or found[1] is None:
         return None
     task, sent_at = found
+    # A lead alert that went after the reminder reads these same plain words (a group of
+    # new leads, calls due): it keeps its own (Codex's review on release PR 848). The pass
+    # marks a lead it pushed (alerted_assigned_at, alerted_due_at); one that arrived, or
+    # fell due, after the reminder is newer.
+    newer_lead = await desk.db.scalar(
+        select(
+            exists().where(
+                desk._visible(),
+                or_(
+                    and_(
+                        Lead.alerted_assigned_at.is_not(None),
+                        func.coalesce(Lead.assigned_at, Lead.created_at) > sent_at,
+                    ),
+                    and_(
+                        Lead.alerted_due_at.is_not(None),
+                        Lead.alerted_due_at > sent_at,
+                        Lead.alerted_due_at <= desk.now,
+                    ),
+                ),
+            )
+        )
+    )
+    if newer_lead:
+        return None
     return (
         AlertText(
             title=f"{task.title} at {clock_text(task.starts_at)}"[:120],
