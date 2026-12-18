@@ -104,7 +104,9 @@ const CallOpeningSkeletonContent = dynamic(() =>
   ),
 );
 const CallsSkeleton = dynamic(() =>
-  import("./calls-skeleton").then((module) => module.CallsSkeleton),
+  import("./report-library/reports-skeleton").then(
+    (module) => module.ReportsSkeleton,
+  ),
 );
 const OrganisationPageSkeleton = dynamic(() =>
   import("./organisation/organisation-skeleton").then(

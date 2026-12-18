@@ -3729,7 +3729,12 @@ body:has([data-lead-head]) .barAdd[data-float] {
 /* Phones: Calls shows no page title; the tab bar already says where you are
    (owner, 15 Dec 2026). */
 @media (max-width: 899.98px) {
-  .content:has([data-calls-hero], [data-reports-analyse]) > .pageRow {
+  .content:has(
+      [data-calls-hero],
+      [data-reports-analyse],
+      [data-reports-calls="day"]
+    )
+    > .pageRow {
     display: none;
   }
 }

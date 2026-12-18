@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  arcs,
   CLOSE_RATE,
   DEFAULT_DEAL,
   leakage,
@@ -47,4 +48,15 @@ it("knows a workspace with its own stages, so the card can stay away instead of 
   expect(standardStages({ new: 3, not_connected: 2, won: 1 })).toBe(true);
   expect(standardStages({})).toBe(true);
   expect(standardStages({ contacted: 4, demo_booked: 2 })).toBe(false);
+});
+
+it("splits the ring between the sides, and closes it when only one has leads", () => {
+  expect(arcs(0, 0)).toEqual([0, 0]);
+  expect(arcs(8, 0)).toEqual([100, 0]);
+  expect(arcs(0, 8)).toEqual([0, 100]);
+  const [inbound, cold] = arcs(3, 1);
+  expect(inbound / cold).toBeCloseTo(3);
+  // A side with very few leads is still seen.
+  expect(arcs(1, 5000)[0]).toBeGreaterThanOrEqual(1);
+  expect(arcs(5000, 1)[1]).toBeGreaterThanOrEqual(1);
 });

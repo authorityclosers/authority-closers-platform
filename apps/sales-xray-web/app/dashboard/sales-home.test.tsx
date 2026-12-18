@@ -336,8 +336,9 @@ it("gives an owner the team's floor, one side at a time", async () => {
   expect(host.querySelector("[data-figure=first_call]")).toBeNull();
   // Needs you now, worst first; a missing recording is not a missed call.
   expect(
-    Array.from(host.querySelectorAll("[data-need]"), (need) =>
-      need.getAttribute("data-need"),
+    Array.from(
+      host.querySelectorAll('[data-look="todo"] [data-need]'),
+      (need) => need.getAttribute("data-need"),
     ),
   ).toEqual(["late", "fresh", "unowned", "gaps", "recordings"]);
   // Each seller's card: the unexplained hour-long gap as its chip (owner's
@@ -390,10 +391,57 @@ it("gives an owner the team's floor, one side at a time", async () => {
     "/leads?view=to_call&step=new&side=cold",
   );
   expect(
-    Array.from(host.querySelectorAll("[data-need]"), (need) =>
-      need.getAttribute("data-need"),
+    Array.from(
+      host.querySelectorAll('[data-look="todo"] [data-need]'),
+      (need) => need.getAttribute("data-need"),
     ),
   ).toEqual(["late", "gaps", "recordings"]);
+});
+
+// Owner, 18 Dec 2026: on a phone Revenue at risk opens each side's
+// not-connected leads, with exactly the count its list has; a computer keeps
+// the card it had and asks for nothing more.
+it.each([
+  ["a phone", false],
+  ["a computer", true],
+])("draws Revenue at risk for %s", async (_, wide) => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: wide && query.includes("min-width"),
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  const list = (side: string) =>
+    `/v1/lead-desk/leads?scope=team&side=${side}&view=all&step=not_connected&offset=100000`;
+  answer({
+    "/v1/lead-desk": owner(desk([])),
+    "/v1/lead-desk/reports/performance*": performance(),
+    "/v1/lead-desk/team": team({ new: 4, not_connected: 3, won: 3 }),
+    "/v1/lead-desk/performance/sellers*": effort(true),
+    ...counts("inbound", 4, 7, 2),
+    [list("inbound")]: page(2),
+    [list("cold")]: page(1),
+  });
+  await mount(true);
+  for (let turn = 0; turn < 4; turn += 1)
+    await act(async () => Promise.resolve());
+  const leak = host.querySelector("[data-leakage]")!;
+  expect(leak.textContent).toContain("₹15,000");
+  expect(
+    Array.from(leak.querySelectorAll("a"), (link) => [
+      link.getAttribute("href"),
+      link.querySelector("b")?.textContent,
+    ]),
+  ).toEqual(
+    wide
+      ? []
+      : [
+          ["/leads?view=all&step=not_connected", "2"],
+          ["/leads?view=all&step=not_connected&side=cold", "1"],
+        ],
+  );
+  const asked = vi.mocked(fetch).mock.calls.map(([input]) => String(input));
+  expect(asked.includes(list("cold"))).toBe(!wide);
 });
 
 // Phone personas on v1.21 (31 Oct 2026): an organisation on older stages has no

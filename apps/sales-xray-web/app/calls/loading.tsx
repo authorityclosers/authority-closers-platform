@@ -1,7 +1,7 @@
 "use client";
 
 import { AcquisitionShell } from "../acquisition-shell";
-import { CallsSkeleton } from "../calls-skeleton";
+import { ReportsSkeleton } from "../report-library/reports-skeleton";
 import { useWorkspaceAccess } from "../workspace-access";
 
 export default function CallsLoading() {
@@ -14,7 +14,7 @@ export default function CallsLoading() {
       active="calls"
       mobileFit={false}
     >
-      <CallsSkeleton />
+      <ReportsSkeleton />
     </AcquisitionShell>
   );
 }

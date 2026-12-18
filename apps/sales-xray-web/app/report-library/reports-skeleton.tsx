@@ -1,0 +1,104 @@
+"use client";
+
+/**
+ * Calls while it loads, the one outline every way in shows: the page's own
+ * fallback, the app's first load and the route's (owner, live bench, 18 Dec
+ * 2026: the first load still drew the old library's boxes). A number opened
+ * from Home gets the day's outline: Back, its name and the rows.
+ */
+
+import { ChevronLeft } from "lucide-react";
+import { useSyncExternalStore, type CSSProperties } from "react";
+
+import { callsFilter } from "../calls/call-rows";
+import { CALLS_PAGE_NAME } from "../calls-page-name";
+import { useDesk } from "../ui/desk";
+import styles from "./report-library.module.css";
+
+const still = () => () => undefined;
+
+/** Whether the address names one day's calls; false while on the server. */
+const useDayCalls = () =>
+  useSyncExternalStore(
+    still,
+    () => callsFilter(new URLSearchParams(window.location.search)) !== null,
+    () => false,
+  );
+
+export function ReportsSkeleton() {
+  // A computer keeps the one outline it had.
+  const desk = useDesk();
+  const day = useDayCalls() && !desk;
+  return (
+    <div className={styles.page} aria-busy="true" data-reports-loading="">
+      <h1 className={styles.srOnly}>{CALLS_PAGE_NAME}</h1>
+      {day ? (
+        <>
+          <div className={styles.ghostHead} aria-hidden="true">
+            <ChevronLeft size={24} strokeWidth={2.2} />
+            <i />
+          </div>
+          <GhostRows day={false} rows={8} />
+        </>
+      ) : (
+        <>
+          <GhostHero />
+          <div className={styles.ghostSearch} aria-hidden="true">
+            <i />
+            <i />
+          </div>
+          <GhostRows />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Calls while it loads, in the shape of what comes (owner, live bench, 15
+ *  Dec 2026: "a proper skeleton, then a reveal like Ask Dipak's"): the card
+ *  with its count, chip, button and a row of file tiles; then the calls. One
+ *  soft light sweeps across; the real page rises in when it arrives. */
+export function GhostHero() {
+  return (
+    <div
+      className={styles.ghostHero}
+      aria-busy="true"
+      aria-label="Loading calls"
+    >
+      <span className={styles.ghostCount}>
+        <i />
+        <i />
+      </span>
+      <i className={styles.ghostChip} />
+      <i className={styles.ghostCta} />
+      <span className={styles.ghostTiles}>
+        {Array.from({ length: 5 }, (_, index) => (
+          <i key={index} />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+export function GhostRows({ day = true, rows = 5 } = {}) {
+  return (
+    <div className={styles.ghostRows} aria-hidden="true">
+      {day ? <i className={styles.ghostDay} /> : null}
+      <div className={styles.ghostCard}>
+        {Array.from({ length: rows }, (_, index) => (
+          <span
+            key={index}
+            className={styles.ghostRow}
+            style={{ "--i": index } as CSSProperties}
+          >
+            <i data-ghost="face" />
+            <i data-ghost="name" />
+            <i data-ghost="meta" />
+            <i data-ghost="dial" />
+            <i data-ghost="more" />
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}

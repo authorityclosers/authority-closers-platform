@@ -2157,6 +2157,39 @@
   display: none;
 }
 
+.lengthDial > svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.dialTrack {
+  fill: none;
+  stroke: color-mix(in oklab, var(--sx-ink) 10%, transparent);
+  stroke-width: 3;
+}
+
+.dialArc {
+  fill: none;
+  stroke: var(--sx-tone-good);
+  stroke-dashoffset: var(--dial-off);
+  stroke-linecap: round;
+  stroke-width: 3;
+}
+
+.lengthDial > b {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-2xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialArc {
+    animation: dial-draw 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
 @media (max-width: 599px) {
   .row {
     grid-template-columns: 52px max-content minmax(0, 1fr) 44px 44px;
@@ -2200,39 +2233,6 @@
     width: 44px;
     height: 44px;
     place-items: center;
-  }
-
-  .lengthDial > svg {
-    position: absolute;
-    inset: 0;
-    transform: rotate(-90deg);
-  }
-
-  .dialTrack {
-    fill: none;
-    stroke: color-mix(in oklab, var(--sx-ink) 10%, transparent);
-    stroke-width: 3;
-  }
-
-  .dialArc {
-    fill: none;
-    stroke: var(--sx-tone-good);
-    stroke-dashoffset: var(--dial-off);
-    stroke-linecap: round;
-    stroke-width: 3;
-  }
-
-  .lengthDial > b {
-    color: var(--sx-ink);
-    font-size: var(--sx-text-2xs);
-    font-variant-numeric: tabular-nums;
-    font-weight: 750;
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .dialArc {
-      animation: dial-draw 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
-    }
   }
 }
 
@@ -2349,6 +2349,37 @@
 
 .ghostTiles > i:nth-child(5) {
   transform: rotate(6deg) translateY(-4px);
+}
+
+/* A number's calls, laid out by the page itself: Back and the day's name
+   first, then the recording card when this phone has one, then the calls. */
+.dayCalls,
+.dayCalls > section {
+  display: contents;
+}
+
+.dayCalls > section > * {
+  min-width: 0;
+}
+
+.dayCalls > section > header {
+  order: -1;
+}
+
+/* One day's calls as they load: the way back and the day's name. */
+.ghostHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-inline-start: -2px;
+}
+
+.ghostHead > i {
+  width: 148px;
+  height: 18px;
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--sx-ink) 9%, transparent);
 }
 
 .ghostSearch {

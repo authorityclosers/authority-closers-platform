@@ -82,40 +82,16 @@ export function isIPhoneApp(
 }
 
 /**
- * The phone's font size, inside the app (native-feel spec, 3 Nov 2026). The
- * app pins the WebView's own text zoom at 100%, so the page applies Android's
- * font scale itself, as the root font size: every type token is in rem, so
- * text grows as sp does while the layout, in px, stays as dp does. The scale
- * is window.SXFontScale where a build passes it before the page, else the one
- * the app's status last reported (kept here, so the first paint is already at
- * size). Clamped to 1-2: Android goes to 200%, and below 1 text would drop
- * under Material's 11.
+ * The phone's own font size never resizes the app (owner, 18 Dec 2026: "the
+ * phone's font must never resize what we decided here"; "Report a bug" fell to
+ * a second line on some phones). Type is in rem, so the root stays at the
+ * designed size: the page reads no font scale, from window.SXFontScale or from
+ * the app's status, and drops the one an earlier version kept on the phone.
+ * The app already pins its own text zoom at 100%.
  */
-export const FONT_SCALE_MIN = 1;
-export const FONT_SCALE_MAX = 2;
-export const FONT_SCALE_ATTRIBUTE = "data-sx-font-scale";
-const FONT_SCALE_KEY = "sx.font-scale";
-
-function fontScaleScript(): string {
-  return `var s=window.SXFontScale;if(typeof s!=="number"){try{s=parseFloat(localStorage.getItem(${JSON.stringify(FONT_SCALE_KEY)})||"")}catch(e){}}if(typeof s==="number"&&isFinite(s)){var z=Math.round(Math.min(${FONT_SCALE_MAX},Math.max(${FONT_SCALE_MIN},s))*100)/100;document.documentElement.setAttribute(${JSON.stringify(FONT_SCALE_ATTRIBUTE)},String(z));document.documentElement.style.fontSize=z*100+"%"}`;
-}
-
-/** Follows the font scale the app's status reports, now and from the next start. */
-export function followFontScale(scale: unknown): void {
-  if (typeof scale !== "number" || !Number.isFinite(scale)) return;
-  const z =
-    Math.round(
-      Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, scale)) * 100,
-    ) / 100;
-  try {
-    localStorage.setItem(FONT_SCALE_KEY, String(z));
-  } catch {}
-  const root = document.documentElement;
-  root.setAttribute(FONT_SCALE_ATTRIBUTE, String(z));
-  root.style.fontSize = `${z * 100}%`;
-}
+const OLD_FONT_SCALE_KEY = "sx.font-scale";
 
 /** Runs before the first paint, so app-only layout never shifts in. */
 export function inAppInitScript(): string {
-  return `(function(){try{if(${APP_TOKEN.toString()}.test(navigator.userAgent)||typeof window.SXPhone!=="undefined")document.documentElement.setAttribute(${JSON.stringify(IN_APP_ATTRIBUTE)},"");${fontScaleScript()}}catch(e){}})();`;
+  return `(function(){try{if(${APP_TOKEN.toString()}.test(navigator.userAgent)||typeof window.SXPhone!=="undefined")document.documentElement.setAttribute(${JSON.stringify(IN_APP_ATTRIBUTE)},"");try{localStorage.removeItem(${JSON.stringify(OLD_FONT_SCALE_KEY)})}catch(e){}}catch(e){}})();`;
 }
