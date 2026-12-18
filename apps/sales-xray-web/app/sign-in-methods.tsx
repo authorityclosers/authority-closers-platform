@@ -17,7 +17,13 @@
  * added with a code sent to it, sign in here too (sign-in-emails.tsx).
  */
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { Check, KeyRound, Mail, type LucideIcon } from "lucide-react";
 
 import { useIPhoneApp } from "./in-app-client";
@@ -35,6 +41,7 @@ import {
   PhoneRowsGhost,
   RowIcon,
 } from "./settings/phone-rows";
+import { Address } from "./ui/address";
 import { BrandTile } from "./ui/brand-tile";
 import { useDesk } from "./ui/desk";
 import { PulseTile } from "./ui/pulse-mark";
@@ -328,10 +335,8 @@ export function connectReturnNotice(
 const noSubscription = () => () => {};
 
 /** The same in a phone row's few words: which account, else since when. */
-function shortHint(
-  method: Pick<Row, "kind" | "email" | "addedAt">,
-): string | undefined {
-  if (method.email) return method.email;
+function shortHint(method: Pick<Row, "kind" | "email" | "addedAt">): ReactNode {
+  if (method.email) return <Address value={method.email} />;
   const added = when(method.addedAt);
   return added ? `Added ${added}` : undefined;
 }
@@ -621,7 +626,7 @@ export function SignInMethods({
               needsFreshSignIn === `remove:${method.key}`
                 ? signInAgain("remove it")
                 : method.kind === "email_code"
-                  ? (main ?? undefined)
+                  ? main && <Address value={main} />
                   : shortHint(method)
             }
             control={

@@ -63,6 +63,8 @@ import {
 } from "../sales-xray-workspaces";
 import { ActionList, ActionRow, Meter, Spark } from "../ui/kit";
 import { PhoneFold, PhoneRows } from "../settings/phone-rows";
+import { SlideText } from "../report-library/call-parts";
+import { Address, NameOrAddress } from "../ui/address";
 import { useDesk } from "../ui/desk";
 import { OnOff } from "./setup/on-off";
 import { Picker } from "../ui/picker";
@@ -1489,7 +1491,9 @@ function PeopleActivity({
                     {row.test ? <span className={styles.tag}>Test</span> : null}
                   </b>
                   {row.duplicate && row.email ? (
-                    <small>{row.email}</small>
+                    <small>
+                      <Address value={row.email} />
+                    </small>
                   ) : null}
                 </span>
                 {complete ? (
@@ -1985,7 +1989,7 @@ function MembersPanel({
           data-sx-feature="org_organisation_sheet"
           open={more !== null}
           onClose={() => setMore(null)}
-          title={shownMore?.name ?? ""}
+          title={shownMore ? <NameOrAddress value={shownMore.name} /> : ""}
           wide="center"
         >
           {shownMore ? (
@@ -2634,7 +2638,9 @@ function CompanyPanel({
       <div className={styles.chips}>
         {domains.map((domain) => (
           <span key={domain} className={styles.chip}>
-            @{domain}
+            <span>
+              <SlideText>@{domain}</SlideText>
+            </span>
             {isOwner ? (
               <button
                 data-sx-feature="org_organisation_domains"

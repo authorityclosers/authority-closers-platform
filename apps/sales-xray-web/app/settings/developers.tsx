@@ -31,6 +31,7 @@ import { ApiUploadsSwitch } from "./api-uploads";
 import { AssistantSetup } from "./assistant-setup";
 import { DevFold } from "./dev-card";
 import { TryApi } from "./try-api";
+import { SlideText } from "../report-library/call-parts";
 import { addressesFor, useOrigin } from "./use-origin";
 import styles from "./developers.module.css";
 
@@ -107,7 +108,7 @@ function Console() {
             <span className={styles.tag}>{item.tag}</span>
             <code className={styles.address}>
               <span className={styles.host}>
-                {item.at.replace(/^https?:\/\//, "")}
+                <SlideText>{item.at.replace(/^https?:\/\//, "")}</SlideText>
               </span>
               <span className={styles.path}>{item.path}</span>
             </code>

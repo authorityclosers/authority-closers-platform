@@ -828,16 +828,21 @@
   text-align: center;
 }
 
+/* A long email never widens the card: the three buttons set its width. */
+.who[data-quick] > .whoTop {
+  width: 0;
+  min-width: 100%;
+  box-sizing: border-box;
+}
+
 .who[data-quick] > .whoTop .whoText {
   justify-items: center;
   max-width: 100%;
 }
 
+/* One line when it fits; a longer email breaks after its "@" (ui/address). */
 .who[data-quick] > .whoTop .whoText small {
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Your banner, edge to edge on the card's top; your face sits on its lower

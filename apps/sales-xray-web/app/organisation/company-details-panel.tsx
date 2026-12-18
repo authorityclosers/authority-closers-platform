@@ -23,6 +23,7 @@ import {
 
 import { OrgLogo } from "../shell/org-logo";
 import { PhoneFold, PhoneRows, PhoneRowsGhost } from "../settings/phone-rows";
+import { Address } from "../ui/address";
 import { useDesk } from "../ui/desk";
 import { Sheet } from "../ui/sheet";
 import { useLogoUpload } from "./company-logo-panel";
@@ -464,7 +465,14 @@ function DetailsEditor({
                 icon={ICON[key]}
                 tone="company"
                 title={label}
-                value={value || "Add"}
+                value={
+                  key === "website" && value ? (
+                    // Its words only: a tap shows the whole address to edit.
+                    <Address value={value.replace(/^https?:\/\//i, "")} />
+                  ) : (
+                    value || "Add"
+                  )
+                }
                 adds={!value}
                 long
                 open={editing === key}

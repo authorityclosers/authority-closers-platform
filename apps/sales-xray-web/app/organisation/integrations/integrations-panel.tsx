@@ -64,6 +64,7 @@ import {
 import { AiRepliesSettings } from "../../leads/ai-replies";
 import { ClaudeMark, CursorMark } from "../../settings/assistant-marks";
 import { DevCard } from "../../settings/dev-card";
+import { Address } from "../../ui/address";
 import { BrandTile } from "../../ui/brand-tile";
 import { PulseTile } from "../../ui/pulse-mark";
 import { SocialSettings } from "../../leads/social-settings";
@@ -799,7 +800,9 @@ function WebhookSection({
             <div>
               <dt>Address</dt>
               <dd>
-                <code>{hook.url}</code>
+                <code>
+                  <Address value={hook.url} />
+                </code>
               </dd>
             </div>
             <div>
@@ -1120,7 +1123,9 @@ function HandoverSection({
             <div>
               <dt>Address</dt>
               <dd>
-                <code>{current.url}</code>
+                <code>
+                  <Address value={current.url} />
+                </code>
               </dd>
             </div>
             <div>

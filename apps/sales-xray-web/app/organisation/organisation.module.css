@@ -1457,6 +1457,22 @@
   padding-right: 10px;
 }
 
+/* A long domain slides inside its chip, beside its remove button. */
+@media (max-width: 599px) {
+  .chip {
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .chip > span {
+    min-width: 0;
+  }
+
+  .chip > button {
+    flex: none;
+  }
+}
+
 .chip button {
   display: grid;
   width: 20px;

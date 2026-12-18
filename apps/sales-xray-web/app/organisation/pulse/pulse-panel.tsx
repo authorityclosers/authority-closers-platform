@@ -12,6 +12,7 @@ import { Link2, RefreshCw, Unplug, UsersRound } from "lucide-react";
 import { SwitchRow } from "../../leads/app-card";
 import { notify } from "../../notice-center";
 import { PhoneLink, PhoneRows } from "../../settings/phone-rows";
+import { Address } from "../../ui/address";
 import { useDesk } from "../../ui/desk";
 import { PulseTile } from "../../ui/pulse-mark";
 import {
@@ -300,7 +301,14 @@ export function PulsePanel() {
                       size={32}
                     />
                   }
-                  title={member.name ?? member.email ?? "A Vitals OS member"}
+                  title={
+                    member.name ??
+                    (member.email ? (
+                      <Address value={member.email} />
+                    ) : (
+                      "A Vitals OS member"
+                    ))
+                  }
                   meta={[
                     [member.title, member.team].filter(Boolean).join(" · "),
                     member.pulseRole ? `Vitals OS ${member.pulseRole}` : null,

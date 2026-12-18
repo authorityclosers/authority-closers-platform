@@ -46,6 +46,7 @@ import {
 import { displayName } from "../display-name";
 import { SourceMark } from "../leads/source-mark";
 import { notify } from "../notice-center";
+import { Address } from "../ui/address";
 import { SlideText } from "../report-library/call-parts";
 import { openSettings } from "../settings-open";
 import { PhotoPicker } from "../shell/photo-picker";
@@ -536,14 +537,14 @@ export function ProfileDetailsPanel() {
         <ul className={styles.rows} aria-label="Your details">
           {ORDER.map(row)}
           <li>
-            <span className={styles.row}>
+            <span className={styles.row} data-address="">
               <RowHead
                 icon={<Mail size={22} strokeWidth={1.8} />}
                 label="Email"
               />
               {profile ? (
                 <span className={styles.value}>
-                  <SlideText>{profile.email}</SlideText>
+                  <Address value={profile.email} />
                 </span>
               ) : (
                 <span className={styles.ghost} />

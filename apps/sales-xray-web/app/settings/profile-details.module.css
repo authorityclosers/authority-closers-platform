@@ -245,6 +245,12 @@ button.row:focus-visible {
   height: 22px;
 }
 
+/* An email needs the room its short label leaves. */
+.row[data-address] {
+  grid-template-columns: 26px max-content minmax(0, 1fr) 34px;
+  padding-block: 4px;
+}
+
 .label {
   color: var(--sx-muted);
   font-size: var(--sx-text-sm);

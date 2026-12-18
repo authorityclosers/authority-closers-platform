@@ -45,6 +45,7 @@ import { AiWritesPanel, AppChangesPanel } from "./ai-changes";
 import { CopyButton } from "./copy-button";
 import { PhoneFold, PhoneLine, PhoneRows, PhoneRowsGhost } from "./phone-rows";
 import { useOrigin } from "./use-origin";
+import { Address } from "../ui/address";
 import { useDesk } from "../ui/desk";
 import { useCanHere } from "../workspace-role";
 import family from "../organisation/family.module.css";
@@ -186,7 +187,9 @@ function ConnectPanel({ bare = false }: { bare?: boolean }) {
       <div className={styles.address}>
         <span className={styles.addressWords}>
           <span className={styles.addressLabel}>Sales XRay address</span>
-          <code className={styles.addressText}>{address || "…"}</code>
+          <code className={styles.addressText}>
+            {address ? <Address value={address} /> : "…"}
+          </code>
         </span>
         <CopyButton text={address} label="Copy the address" variant="primary" />
       </div>

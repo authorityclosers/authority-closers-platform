@@ -113,7 +113,7 @@ export function PhoneFold({
   title: ReactNode;
   /** A few words under the name, only when they change from row to row. */
   sub?: ReactNode;
-  value?: string | null;
+  value?: ReactNode;
   /** The value is waiting for you: amber. */
   wants?: boolean;
   /** Nothing here yet, the value says "Add": green. */

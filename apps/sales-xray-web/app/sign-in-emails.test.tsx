@@ -273,6 +273,12 @@ it("adds and removes an email from a phone's rows with the same calls", async ()
     ),
   );
   expect(host.textContent).toContain("Email codework@example.test");
+  // The address may break after its "@" and nowhere inside a word.
+  expect(
+    [...host.querySelectorAll("li small [class*=part]")].map(
+      (part) => part.textContent,
+    ),
+  ).toEqual(["work@", "example.test"]);
   await act(async () => button("Remove")?.click());
   expect(calls).toEqual([]);
   await act(async () => button("Remove?")?.click());

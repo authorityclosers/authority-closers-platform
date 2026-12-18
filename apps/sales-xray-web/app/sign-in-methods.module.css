@@ -58,7 +58,8 @@ button.connect:hover {
 .rowRemove {
   flex: none;
   min-height: 44px;
-  margin-inline-end: -6px;
+  /* Its tap area reaches into the gaps, so the address keeps their room. */
+  margin-inline: -6px;
   padding: 0 6px;
   border: 0;
   background: none;

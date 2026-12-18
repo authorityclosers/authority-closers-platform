@@ -10,6 +10,7 @@ import { Ellipsis, Smartphone } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { Address } from "../../ui/address";
 import { PersonDisplayName } from "./person-display-name";
 import styles from "./phone-member.module.css";
 
@@ -40,7 +41,12 @@ export function PhoneMember({
 }) {
   const words = (
     <>
-      <PersonDisplayName name={name} />
+      {name.includes("@") ? (
+        // An invite: the email stands in for the name until they join.
+        <Address value={name} />
+      ) : (
+        <PersonDisplayName name={name} />
+      )}
       {you ? <small>(you)</small> : null}
     </>
   );

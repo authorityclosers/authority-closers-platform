@@ -180,7 +180,7 @@ export type SheetProps = {
   open: boolean;
   onClose: () => void;
   /** Always named for screen readers; drawn unless hideTitle. */
-  title: string;
+  title: ReactNode;
   hideTitle?: boolean;
   description?: ReactNode;
   /** Beside the title: an app's logo, a status. */

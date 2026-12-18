@@ -57,6 +57,7 @@ section > .label {
 /* Two lines of words keep their air. */
 .row:has(.sub) {
   min-height: 58px;
+  padding-block: 8px;
 }
 
 button.row,

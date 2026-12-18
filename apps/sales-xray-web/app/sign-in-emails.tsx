@@ -15,6 +15,7 @@ import { Mail } from "lucide-react";
 
 import { notify } from "./notice-center";
 import { PhoneFold } from "./settings/phone-rows";
+import { Address } from "./ui/address";
 import { BrandTile } from "./ui/brand-tile";
 import styles from "./account-view.module.css";
 import local from "./sign-in-methods.module.css";
@@ -328,7 +329,9 @@ export function SignInEmails({
           onSubmit={(event) => void confirm(event)}
         >
           <label>
-            <span>{`Code sent to ${step.email}`}</span>
+            <span>
+              Code sent to <Address value={step.email} />
+            </span>
             <input
               data-sx-feature="settings_signin_emails_code"
               inputMode="numeric"
@@ -384,8 +387,8 @@ export function SignInEmails({
             icon={Mail}
             tone="me"
             title={row.pending ? "Waiting for its code" : "Email code"}
-            // Under the name, where a long address wraps.
-            sub={row.email}
+            // Under the name: it breaks after the "@", never inside a word.
+            sub={<Address value={row.email} />}
             control={
               row.removable && row.id ? (
                 <button

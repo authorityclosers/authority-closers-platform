@@ -85,6 +85,7 @@ import {
   SPLIT_LINE_UNKNOWN,
   useLeadSplitLine,
 } from "../settings/lead-split-line";
+import { Address } from "../ui/address";
 import { ActionList, ActionRow } from "../ui/kit";
 import { Sheet, SHEET_PHONE_QUERY } from "../ui/sheet";
 import { useShellUpdates } from "./updates-store";
@@ -617,15 +618,7 @@ export function SettingsMenu({
             <b>{name || "Your account"}</b>
             {email ? (
               <small>
-                {email.includes("@") ? (
-                  <>
-                    {email.slice(0, email.indexOf("@"))}
-                    <wbr />
-                    {email.slice(email.indexOf("@"))}
-                  </>
-                ) : (
-                  email
-                )}
+                <Address value={email} />
               </small>
             ) : null}
             {roleLine && !phone ? (
