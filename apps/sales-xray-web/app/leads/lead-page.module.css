@@ -75,12 +75,12 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   /* What is scrolled to (focus, See more) clears a corner card over the band
-     (QA robot 8a93e05c, 9 Nov 2026; --sx-corner-h is the card's top, from
-     the window's bottom). */
+     (QA robot 8a93e05c, 9 Nov 2026; --sx-corner-top is the card's top, from
+     the window's bottom, on a phone too, where no room is kept for it). */
   scroll-padding-block: 8px
     max(
       16px,
-      calc(var(--sx-corner-h, 0px) - var(--lx-bottom-nav-h, 0px) - 64px)
+      calc(var(--sx-corner-top, 0px) - var(--lx-bottom-nav-h, 0px) - 64px)
     );
   padding: 8px 16px
     max(

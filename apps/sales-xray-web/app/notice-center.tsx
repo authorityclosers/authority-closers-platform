@@ -912,7 +912,19 @@ function liftOverBars(stack: HTMLElement, scope: HTMLElement): number {
   return lift;
 }
 
-/** The page's room for the stack (--sx-corner-h): its top to the window's bottom. */
+/**
+ * A phone's screen has no room to spare: a card floats over it and nothing
+ * under it moves or grows (owner, 18 Dec 2026: "all such toasts break the
+ * underlying UI"). Cards there fold to a pill on their own. The computer's
+ * pages still keep room at their end.
+ */
+function floatsFree() {
+  return window.innerWidth < 900;
+}
+
+/** The page's room for the stack (--sx-corner-h): its top to the window's
+ *  bottom. On a phone only --sx-corner-top says where the stack reaches, for
+ *  what floats above it and for where a focused control scrolls to. */
 function keepCornerRoom(node: HTMLElement) {
   // Chat scrolls its transcript inside a fitted frame. Adding page-end room
   // there resizes the frame, which can scroll a focused input and move the
@@ -927,10 +939,19 @@ function keepCornerRoom(node: HTMLElement) {
     composer.top < window.innerHeight
   ) {
     setCornerRoom(0);
+    setCornerTop(0);
     return;
   }
   const box = stackBox(node);
-  setCornerRoom(box.height < 1 ? 0 : Math.ceil(window.innerHeight - box.top));
+  const top = box.height < 1 ? 0 : Math.ceil(window.innerHeight - box.top);
+  setCornerTop(top);
+  setCornerRoom(floatsFree() ? 0 : top);
+}
+
+function setCornerTop(top: number) {
+  const style = document.documentElement.style;
+  if (top > 0) style.setProperty("--sx-corner-top", `${top}px`);
+  else style.removeProperty("--sx-corner-top");
 }
 
 /** Less room keeps what's on screen in place (end-hold.ts). */
@@ -1219,6 +1240,7 @@ export function NoticeCenter() {
       cardSizes.current = null;
       window.removeEventListener("resize", publish);
       setCornerRoom(0);
+      setCornerTop(0);
     };
   }, [stack]);
   useLayoutEffect(() => {
@@ -1270,7 +1292,7 @@ export function NoticeCenter() {
       const box = stackBox(stack);
       const words = body.getBoundingClientRect();
       const room =
-        box.height > 0 && across(box, words)
+        !floatsFree() && box.height > 0 && across(box, words)
           ? Math.ceil(words.bottom - box.top + 12)
           : 0;
       if (room > 0) body.style.setProperty("--sx-sheet-room", `${room}px`);
@@ -1433,7 +1455,27 @@ export function NoticeCenter() {
   // covered the sheet's own controls (orchestrator, 8 Nov 2026: three cards over
   // the lead sheet's actions at 363); the rest come back with the page's stack
   // once the sheet closes.
-  const sheetCard = sheet && corner.length ? corner[corner.length - 1] : null;
+  // On a phone a sheet takes only what is said after it opened: a card from the
+  // page waits there, under the sheet, instead of covering the sheet's own
+  // buttons ("Not sent" lay over the chat's + sheet; owner, 18 Dec 2026).
+  const [under, setUnder] = useState<{
+    sheet: HTMLDialogElement | null;
+    cards: Notice[];
+    work?: string;
+  }>({ sheet: null, cards: [] });
+  if (under.sheet !== sheet)
+    setUnder(
+      !sheet
+        ? { sheet, cards: [] }
+        : under.sheet
+          ? { ...under, sheet }
+          : floatsFree()
+            ? { sheet, cards: corner, work: cornerWork?.id }
+            : { sheet, cards: [] },
+    );
+  const inSheet = corner.filter((notice) => !under.cards.includes(notice));
+  const sheetCard =
+    sheet && inSheet.length ? inSheet[inSheet.length - 1] : null;
   // While a sheet holds the dock's lines (above), the dock keeps their room on
   // the page under it, so the page doesn't rise as a lead's sheet opens and
   // drop as it closes (QA robot 95abddab and 77641e07, 3 Nov 2026: 52 px each
@@ -1487,7 +1529,9 @@ export function NoticeCenter() {
           data-capture-skip=""
           popover={sheet ? "manual" : undefined}
         >
-          {cornerWork && !sheetCard ? (
+          {cornerWork &&
+          !sheetCard &&
+          !(sheet && cornerWork.id === under.work) ? (
             <NoticeCard
               key={cornerWork.id}
               notice={cornerWork}

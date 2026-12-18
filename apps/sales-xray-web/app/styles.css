@@ -3463,7 +3463,7 @@ html:not([data-sx-app]) .sx-app-only {
     scroll-padding-bottom: calc(
       max(
           var(--lx-bottom-nav-h) + env(safe-area-inset-bottom, 0px),
-          var(--sx-corner-h, 0px),
+          var(--sx-corner-top, 0px),
           var(--sx-guide-h, 0px)
         ) +
         8px

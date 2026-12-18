@@ -85,7 +85,7 @@
         env(safe-area-inset-bottom, 0px) + var(--sx-bottom-nav-h, 64px) + 12px +
           60px
       ),
-      calc(var(--sx-corner-h, 0px) + 8px)
+      calc(var(--sx-corner-top, 0px) + 8px)
     );
   }
 }
