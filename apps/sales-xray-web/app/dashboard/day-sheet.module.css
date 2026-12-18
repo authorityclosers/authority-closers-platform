@@ -338,3 +338,20 @@
     animation: none;
   }
 }
+
+/* Growth's calendar: a day is as green as it was busy. */
+.day[data-heat]:not([aria-pressed="true"]) {
+  background: color-mix(
+    in oklab,
+    var(--lx-home-emerald) calc(8% + var(--heat) * 42%),
+    transparent
+  );
+}
+
+/* The narrowest phones: shaded days never overlap. */
+@media (max-width: 359.98px) {
+  .day {
+    width: 34px;
+    height: 34px;
+  }
+}

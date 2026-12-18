@@ -22,9 +22,12 @@ const RESULTS = "review" as const;
 export function PerformanceSkeleton({
   title = "Performance",
   section,
+  visual = false,
 }: {
   title?: string;
   section?: string;
+  /** Growth: the phone's page has no title row, from its first outline. */
+  visual?: boolean;
 }) {
   return (
     <AcquisitionShell
@@ -37,7 +40,7 @@ export function PerformanceSkeleton({
         <PageHeader title={title} titleInBar />
       </div>
       {section ? <h2 className={styles.section}>{section}</h2> : null}
-      <PerformanceLoading withPeriod />
+      <PerformanceLoading withPeriod visual={visual} />
     </AcquisitionShell>
   );
 }
@@ -62,7 +65,7 @@ export function PerformanceRoute({
     const loading =
       !access || access.authenticated === null || access.status === "loading";
     return loading ? (
-      <PerformanceSkeleton title={title} />
+      <PerformanceSkeleton title={title} visual={visual} />
     ) : (
       <AcquisitionShell
         authenticated={access?.authenticated === true}

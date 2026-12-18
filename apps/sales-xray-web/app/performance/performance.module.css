@@ -483,3 +483,16 @@
   font-size: var(--sx-text-xs);
   line-height: var(--sx-leading-16);
 }
+
+/* Growth on a phone: its parts under the days; while another day is read, the
+   numbers on screen step back instead of leaving. */
+.phone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  transition: opacity 200ms ease-out;
+}
+
+.phone[aria-busy] {
+  opacity: 0.45;
+}

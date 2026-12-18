@@ -6104,3 +6104,102 @@ button.chip {
     display: none;
   }
 }
+
+/* The deck's card in one row on top (owner, 18 Dec 2026: "so much space up
+   there, nothing useful in it"): the ring, then the name with the last call
+   right under it, then what the calls led to. */
+@media (max-width: 899.98px) {
+  .sellers[data-look="b"] .deckTrack .previewName strong {
+    display: block;
+    min-height: 0;
+  }
+
+  .sellers[data-look="b"] .deckTrack .previewSeller {
+    gap: 12px;
+    padding: 14px 16px 12px;
+  }
+
+  .sellers[data-look="b"] .deckTrack .sellerCardStats {
+    padding-top: 10px;
+  }
+
+  .sellers[data-look="b"] .deckTrack .sellerMeta > small {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    line-height: var(--sx-leading-16);
+  }
+
+  .sellers[data-look="b"] .deckTrack .sellerStatus {
+    font-size: var(--sx-text-xs);
+    line-height: var(--sx-leading-16);
+  }
+
+  .sellerWins {
+    display: grid;
+    gap: 8px;
+  }
+
+  .sellerWins > span {
+    display: grid;
+    grid-template-columns: 17px minmax(14px, auto);
+    align-items: center;
+    gap: 6px;
+    color: var(--lx-home-violet);
+  }
+
+  .sellerWins > span + span {
+    color: var(--lx-home-orange);
+  }
+
+  .sellerWins b {
+    color: var(--sx-ink);
+    font-size: var(--sx-text-md);
+    font-weight: 800;
+    line-height: var(--sx-leading-20);
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sellerWins > span[data-zero],
+  .sellerWins > span[data-zero] b {
+    color: var(--sx-muted);
+  }
+}
+
+/* The narrowest phones: a smaller face, so the gap keeps clear of the wins. */
+@media (max-width: 359.98px) {
+  .sellers[data-look="b"] .deckTrack .previewSeller {
+    padding-inline: 12px;
+  }
+
+  .sellers[data-look="b"] .deckTrack .sellerPreviewTop,
+  .sellers[data-look="b"] .deckTrack .rowWho {
+    gap: 8px;
+  }
+
+  /* Talk time is the longest of the three. */
+  .sellers[data-look="b"] .deckTrack .sellerCardStats {
+    grid-template-columns: repeat(3, auto);
+  }
+
+  .sellers[data-look="b"] .deckTrack .sellerCardStats > span {
+    padding-inline: 2px;
+  }
+
+  .sellerWins > span {
+    gap: 4px;
+  }
+
+  .sellerRing {
+    width: 48px;
+    height: 48px;
+  }
+
+  .ringFace {
+    width: 38px;
+    height: 38px;
+  }
+}

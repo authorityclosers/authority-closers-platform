@@ -60,7 +60,10 @@ it.each([
     await render(
       <CaptureCoverageView value={value} language={language} compact />,
     );
-    const rows = [...host.querySelectorAll("li")].map((li) => li.textContent);
+    // The phone's marks repeat the notes as pictures, hidden from a reader.
+    const rows = [...host.querySelectorAll("li")]
+      .filter((li) => !li.closest('[aria-hidden="true"]'))
+      .map((li) => li.textContent);
     expect(rows).toHaveLength(3);
     expect(rows[0]).toBe(first);
     expect(rows[2]).toBe(last);
@@ -112,4 +115,42 @@ it("uses browser language and updates on languagechange without another data rea
     expect(host.querySelector("h2")?.textContent).toBe(title);
   }
   expect(fetch).toHaveBeenCalledOnce();
+});
+
+it("names the panel shortly on a phone, and shows there that old calls are left out", async () => {
+  for (const [phone, title] of [
+    [true, COVERAGE_COPY.en.short.title],
+    [false, COVERAGE_COPY.en.title],
+  ] as const) {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: phone && query.includes("max-width"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () => Response.json(value)),
+    );
+    await render(
+      <WorkspaceAccessContext.Provider
+        key={title}
+        value={{
+          status: "ready",
+          authenticated: true,
+          context: {
+            personId: "fictional-member",
+            tenantId: "fictional-workspace",
+            sessionId: "fictional-session",
+          },
+          retry: () => {},
+        }}
+      >
+        <CaptureCoveragePanel />
+      </WorkspaceAccessContext.Provider>,
+    );
+    expect(host.querySelector("h2")?.textContent).toBe(title);
+    expect(host.querySelector("[data-shown]")?.textContent).toBe(
+      COVERAGE_COPY.en.truncated,
+    );
+  }
 });

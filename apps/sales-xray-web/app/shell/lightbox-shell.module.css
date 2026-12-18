@@ -3732,7 +3732,8 @@ body:has([data-lead-head]) .barAdd[data-float] {
   .content:has(
       [data-calls-hero],
       [data-reports-analyse],
-      [data-reports-calls="day"]
+      [data-reports-calls="day"],
+      [data-growth-page]
     )
     > .pageRow {
     display: none;

@@ -6,6 +6,9 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
+import { CircleHelp, PhoneOff, RefreshCwOff } from "lucide-react";
+
+import { useOnPhone } from "../ui/desk";
 import { Panel } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
 import { CAPTURE_SETUP_PATH } from "../capture-setup/capture-setup-client";
@@ -69,7 +72,12 @@ export function CaptureCoverageView({
       {/* Three tiles, one per window, each its share as a ring (owner, 15 Dec
           2026: "terrible, make it clutter free and simple"); the words read
           the same to a screen reader. */}
-      <ul className={styles.coveragePeriods}>
+      <ul
+        className={styles.coveragePeriods}
+        data-none={
+          value.periods.every((period) => period.rate === null) ? "" : undefined
+        }
+      >
         {value.periods.map((period) => (
           <li
             key={period.days}
@@ -109,7 +117,39 @@ export function CaptureCoverageView({
         {value.notes.dials_without_outcome} {copy.noOutcome}.
       </p>
       <p className={styles.note}>{copy.includes}</p>
-      {value.truncated ? <p className={styles.note}>{copy.truncated}</p> : null}
+      {value.truncated ? (
+        <p className={styles.note} data-shown="">
+          {copy.truncated}
+        </p>
+      ) : null}
+      {/* Phones: the same notes as marks in equal columns; the words above stay
+          for a screen reader (owner, 18 Dec 2026: "better icons and text").
+          That old calls are left out shows in words. */}
+      <ul className={styles.coverageMarks} aria-hidden="true">
+        {value.notes.no_sync_24h ? (
+          <li data-warn="">
+            <span>
+              <RefreshCwOff size={18} strokeWidth={2} />
+              <strong>{copy.short.day}</strong>
+            </span>
+            <small>{copy.short.sync}</small>
+          </li>
+        ) : null}
+        <li data-none={value.notes.dials_without_outcome ? undefined : ""}>
+          <span>
+            <PhoneOff size={18} strokeWidth={2} />
+            <strong>{value.notes.dials_without_outcome}</strong>
+          </span>
+          <small>{copy.short.outcome}</small>
+        </li>
+        <li data-none={value.notes.unmatched_calls ? undefined : ""}>
+          <span>
+            <CircleHelp size={18} strokeWidth={2} />
+            <strong>{value.notes.unmatched_calls}</strong>
+          </span>
+          <small>{copy.short.unconfirmed}</small>
+        </li>
+      </ul>
     </div>
   );
 }
@@ -124,6 +164,7 @@ function OwnCoverage() {
     () => "en" as const,
   );
   const copy = COVERAGE_COPY[language];
+  const phone = useOnPhone();
   const [value, setValue] = useState<CaptureCoverage | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -150,7 +191,7 @@ function OwnCoverage() {
     };
   }, []);
   return (
-    <Panel title={copy.title}>
+    <Panel title={phone ? copy.short.title : copy.title}>
       <div className={styles.content}>
         {value ? (
           <CaptureCoverageView value={value} language={language} compact />

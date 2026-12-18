@@ -1,0 +1,273 @@
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { indiaToday, shiftDay } from "../dashboard/home-day";
+import { SideGlass, speedTurn } from "./growth-phone";
+import type { Effort, SellerEffort, SideEffort } from "./performance-client";
+import { PerformanceView } from "./performance-view";
+
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+const side = (extra: Partial<SideEffort> = {}): SideEffort => ({
+  attempted: 0,
+  connected: 0,
+  talk_seconds: 0,
+  leads_attempted: 0,
+  reached: 0,
+  interested: 0,
+  meetings: 0,
+  won: 0,
+  worked_interested: 0,
+  backlog: 0,
+  eligible: 0,
+  first_call_minutes: null,
+  late: 0,
+  missed_calls: 0,
+  not_called_back: 0,
+  ...extra,
+});
+
+// Fictional sellers and numbers.
+const seller = (
+  id: number,
+  name: string,
+  inbound: SideEffort,
+  cold: SideEffort,
+): SellerEffort => ({
+  person_id: `00000000-0000-4000-8000-00000000000${id}`,
+  name,
+  inbound,
+  cold,
+  breaks: [],
+  unplanned_break_minutes: 0,
+  first_call_at: null,
+  last_call_at: "2026-10-30T12:10:00Z",
+  tasks_late: 0,
+  missing_recordings: 0,
+});
+
+const inbound = side({
+  attempted: 40,
+  connected: 16,
+  talk_seconds: 4800,
+  leads_attempted: 30,
+  reached: 14,
+  interested: 5,
+  meetings: 2,
+  worked_interested: 6,
+  backlog: 3,
+  eligible: 40,
+  first_call_minutes: 7,
+  late: 2,
+  missed_calls: 3,
+  not_called_back: 1,
+});
+const cold = side({
+  attempted: 60,
+  connected: 12,
+  talk_seconds: 1800,
+  leads_attempted: 55,
+  reached: 11,
+  interested: 2,
+  worked_interested: 2,
+  backlog: 900,
+  eligible: 1000,
+  late: 1,
+});
+const team: Effort = {
+  days: 1,
+  start: "2026-10-29T18:30:00Z",
+  end: "2026-10-30T12:00:00Z",
+  team: true,
+  sellers: [
+    seller(1, "Asha Fictional", inbound, side()),
+    seller(2, "Ravi Sample", side(), cold),
+    seller(3, "Meera Example", side(), side()),
+  ],
+  inbound,
+  cold,
+  missing_recordings: 2,
+};
+
+let root: Root;
+let host: HTMLDivElement;
+let asked: string[];
+let held: Promise<void> | null;
+
+const width = (px: number) =>
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    media: query,
+    matches: query.includes("max-width")
+      ? px <= Number(/max-width: ([\d.]+)px/.exec(query)![1])
+      : query.includes("min-width")
+        ? px >= Number(/min-width: ([\d.]+)px/.exec(query)![1])
+        : false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+
+beforeEach(() => {
+  asked = [];
+  held = null;
+  window.history.replaceState(null, "", "/growth");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      asked.push(url);
+      if (url.includes("/performance/sellers")) {
+        if (held) await held;
+        return Response.json(team);
+      }
+      if (url.includes("/activity/summary"))
+        return Response.json({
+          start: shiftDay(indiaToday(), -29),
+          today: indiaToday(),
+          people: [
+            {
+              daily: [
+                { day: shiftDay(indiaToday(), -1), calls: 12 },
+                { day: indiaToday(), calls: 1 },
+              ],
+            },
+          ],
+        });
+      return new Response("{}", { status: 404 });
+    }),
+  );
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  window.history.replaceState(null, "", "/");
+  vi.unstubAllGlobals();
+});
+
+const settle = () =>
+  act(async () => new Promise<void>((done) => setTimeout(done, 20)));
+async function mount() {
+  await act(async () => root.render(<PerformanceView visual />));
+  await settle();
+}
+const named = (name: string) =>
+  host.querySelector<HTMLElement>(`[aria-label="${name}"]`);
+const words = (node: Element | null) =>
+  node?.textContent?.replace(/\s+/g, " ").trim();
+const reads = () => asked.filter((url) => url.includes("/sellers?"));
+
+it("keeps the computer's Growth exactly as it was", async () => {
+  width(1280);
+  await mount();
+  expect(named("Performance for")).not.toBeNull();
+  expect(named("Growth for")).toBeNull();
+  expect(named("From calls to meetings")).toBeNull();
+  expect(asked.some((url) => url.includes("activity/summary?days=30"))).toBe(
+    false,
+  );
+});
+
+it("tells a phone each number once, from calls down to meetings", async () => {
+  width(390);
+  await mount();
+  expect(named("Performance for")).toBeNull();
+  expect(words(named("Speed to new lead"))).toContain("7 min");
+  const steps = [...named("From calls to meetings")!.querySelectorAll("a")];
+  expect(steps.map((step) => words(step))).toEqual([
+    "100calls",
+    "28connected28%",
+    "25leads reached",
+    "7interested9%",
+    "2meetings",
+  ]);
+  expect(steps[0]!.getAttribute("href")).toBe(
+    "/analysis/calls?day=today&team=1",
+  );
+  const needs = named("Needs attention")!;
+  expect(
+    [...needs.querySelectorAll("a")].map((need) =>
+      need.getAttribute("data-need"),
+    ),
+  ).toEqual(expect.arrayContaining(["late", "backlog", "recordings"]));
+  // Two sellers talked: each one's share. One without calls has no card.
+  const talk = named("Talk time by seller")!;
+  expect([...talk.querySelectorAll("b")].map((b) => b.textContent)).toEqual([
+    "73%",
+    "27%",
+  ]);
+  expect(host.textContent).not.toContain("Meera");
+});
+
+it("opens a past day from its tube, and steps the old numbers back meanwhile", async () => {
+  width(390);
+  await mount();
+  const yesterday = shiftDay(indiaToday(), -1);
+  const tube = host.querySelector<HTMLButtonElement>(
+    `[data-day="${yesterday}"]`,
+  )!;
+  expect(tube.getAttribute("aria-label")).toMatch(/: 12 calls$/);
+  let go = () => {};
+  held = new Promise<void>((done) => (go = done));
+  await act(async () => tube.click());
+  // The numbers stay, marked busy, until the day's own arrive.
+  expect(host.querySelector('[aria-busy="true"]')?.textContent).toContain(
+    "calls",
+  );
+  expect(reads().at(-1)).toContain(yesterday);
+  go();
+  await settle();
+  expect(host.querySelector('[aria-busy="true"]')).toBeNull();
+  expect(tube.getAttribute("aria-pressed")).toBe("true");
+  // How leads stand now is not how they stood then.
+  expect(host.querySelector('[data-need="late"]')).toBeNull();
+  expect(host.querySelector('[data-need="backlog"]')).toBeNull();
+  expect(
+    named("From calls to meetings")!.querySelector("a")!.getAttribute("href"),
+  ).toBe("/analysis/calls?day=yesterday&team=1");
+
+  // 7 days, and a second tap goes back to today.
+  const week = [...host.querySelectorAll("button")].find(
+    (button) => button.textContent === "7 days",
+  )!;
+  await act(async () => week.click());
+  await settle();
+  expect(reads().at(-1)).toContain("days=7");
+  expect(reads().at(-1)).not.toContain(yesterday);
+  await act(async () => week.click());
+  await settle();
+  expect(reads().at(-1)).toContain("days=1");
+});
+
+it("turns the dial by the minutes that matter most", () => {
+  expect(speedTurn(0)).toBe(0);
+  expect(speedTurn(120)).toBe(1);
+  expect(speedTurn(900)).toBe(1);
+  // The first quarter of an hour takes more than half the dial.
+  expect(speedTurn(15)).toBeGreaterThan(0.5);
+  expect(speedTurn(-3)).toBe(0);
+});
+
+it("parts Inbound and Cold where their calls part, with room for both", async () => {
+  await act(async () =>
+    root.render(
+      <SideGlass
+        effort={{
+          ...team,
+          inbound: side({ attempted: 2 }),
+          cold: side({ attempted: 98, connected: 49 }),
+        }}
+      />,
+    ),
+  );
+  const glass = host.querySelector<HTMLElement>("[style*='--split']")!;
+  expect(glass.style.getPropertyValue("--split")).toBe("36%");
+  expect(words(host)).toContain("Cold 49 50%");
+  // Unknown outcomes show only when the server counts them.
+  expect(host.textContent).not.toContain("Unknown outcomes");
+});

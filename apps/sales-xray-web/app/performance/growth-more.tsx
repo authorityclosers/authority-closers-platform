@@ -94,7 +94,14 @@ export function GrowthSides({
 }
 
 /** How sales are going, for Growth's period; its own switch stays hidden. */
-export function GrowthOutcomes({ days }: { days: TilesPeriod }) {
+export function GrowthOutcomes({
+  days,
+  waves = false,
+}: {
+  days: TilesPeriod;
+  /** The phone's look. */
+  waves?: boolean;
+}) {
   const [read, setRead] = useState<{
     days: TilesPeriod;
     value: Performance | null;
@@ -112,6 +119,15 @@ export function GrowthOutcomes({ days }: { days: TilesPeriod }) {
     );
     return () => controller.abort();
   }, [days]);
+  // One day has no shape of its own: its tiles stand on the last 7 days.
+  const [week, setWeek] = useState<Performance | null>(null);
+  const oneDay = waves && days === 1;
+  useEffect(() => {
+    if (!oneDay) return;
+    const controller = new AbortController();
+    readPerformance(7, controller.signal).then(setWeek, () => undefined);
+    return () => controller.abort();
+  }, [oneDay]);
   const current = read?.days === days ? read : null;
   return (
     <section className={styles.block} aria-labelledby="outcomes-title">
@@ -121,7 +137,8 @@ export function GrowthOutcomes({ days }: { days: TilesPeriod }) {
         performance={current?.value ?? null}
         failed={current?.failed ?? false}
         tiles={TILE_SETS.outcomes}
-        layout="grid"
+        layout={waves ? "waves" : "grid"}
+        shape={oneDay ? (week?.daily ?? []) : undefined}
       />
     </section>
   );

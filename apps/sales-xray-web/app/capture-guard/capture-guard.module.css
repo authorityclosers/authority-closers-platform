@@ -386,6 +386,160 @@
   }
 }
 
+.coverageMarks {
+  display: none;
+}
+
+/* Growth on a phone (owner, 18 Dec 2026, on the grey rings: "the ugliest"):
+   each window is a voice wave, filled as far as its recordings were found. */
+@media (max-width: 899.98px) {
+  .coverage {
+    gap: 12px;
+  }
+
+  .coverage .coveragePeriods {
+    gap: 0;
+  }
+
+  .coverage .coveragePeriods > li {
+    gap: 2px;
+    padding: 0 8px;
+    border-radius: 0;
+    background: none;
+  }
+
+  .coverage .coveragePeriods > li + li {
+    border-inline-start: 1px solid var(--sx-hairline);
+  }
+
+  .coverage .coveragePeriods > li::before {
+    width: 100%;
+    max-width: 84px;
+    height: 36px;
+    margin-bottom: 4px;
+    border-radius: 0;
+    background: linear-gradient(
+      90deg,
+      var(--lx-home-emerald) calc(var(--share, 0) * 100%),
+      color-mix(in oklab, var(--sx-ink) 14%, transparent) 0
+    );
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 91 48' preserveAspectRatio='none'%3E%3Crect x='1' y='19' width='4' height='10' rx='2'/%3E%3Crect x='7' y='15' width='4' height='18' rx='2'/%3E%3Crect x='13' y='9' width='4' height='30' rx='2'/%3E%3Crect x='19' y='13' width='4' height='22' rx='2'/%3E%3Crect x='25' y='5' width='4' height='38' rx='2'/%3E%3Crect x='31' y='10' width='4' height='28' rx='2'/%3E%3Crect x='37' y='2' width='4' height='44' rx='2'/%3E%3Crect x='43' y='14' width='4' height='20' rx='2'/%3E%3Crect x='49' y='7' width='4' height='34' rx='2'/%3E%3Crect x='55' y='0' width='4' height='48' rx='2'/%3E%3Crect x='61' y='11' width='4' height='26' rx='2'/%3E%3Crect x='67' y='4' width='4' height='40' rx='2'/%3E%3Crect x='73' y='16' width='4' height='16' rx='2'/%3E%3Crect x='79' y='9' width='4' height='30' rx='2'/%3E%3Crect x='85' y='18' width='4' height='12' rx='2'/%3E%3C/svg%3E")
+      center / 100% 100% no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 91 48' preserveAspectRatio='none'%3E%3Crect x='1' y='19' width='4' height='10' rx='2'/%3E%3Crect x='7' y='15' width='4' height='18' rx='2'/%3E%3Crect x='13' y='9' width='4' height='30' rx='2'/%3E%3Crect x='19' y='13' width='4' height='22' rx='2'/%3E%3Crect x='25' y='5' width='4' height='38' rx='2'/%3E%3Crect x='31' y='10' width='4' height='28' rx='2'/%3E%3Crect x='37' y='2' width='4' height='44' rx='2'/%3E%3Crect x='43' y='14' width='4' height='20' rx='2'/%3E%3Crect x='49' y='7' width='4' height='34' rx='2'/%3E%3Crect x='55' y='0' width='4' height='48' rx='2'/%3E%3Crect x='61' y='11' width='4' height='26' rx='2'/%3E%3Crect x='67' y='4' width='4' height='40' rx='2'/%3E%3Crect x='73' y='16' width='4' height='16' rx='2'/%3E%3Crect x='79' y='9' width='4' height='30' rx='2'/%3E%3Crect x='85' y='18' width='4' height='12' rx='2'/%3E%3C/svg%3E")
+      center / 100% 100% no-repeat;
+  }
+
+  .coverageRate {
+    font-size: var(--sx-text-xl);
+    font-weight: 850;
+    letter-spacing: -0.02em;
+    line-height: var(--sx-leading-24);
+  }
+
+  .coverageDays {
+    order: 1;
+    font-weight: 600;
+  }
+
+  .coverageOf {
+    display: none;
+  }
+
+  /* Nothing to count in any window: one quiet wave and its reason, once. */
+  .coverage .coveragePeriods[data-none] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .coverage .coveragePeriods[data-none] > li {
+    justify-items: center;
+    gap: 8px;
+    padding: 4px 0 0;
+    text-align: center;
+  }
+
+  .coverage .coveragePeriods[data-none] > li + li,
+  .coverage .coveragePeriods[data-none] .coverageDays {
+    display: none;
+  }
+
+  .coverage .coveragePeriods[data-none] > li::before {
+    max-width: 148px;
+    height: 44px;
+    margin: 0;
+  }
+
+  .coverage .coveragePeriods[data-none] .coverageNone {
+    font-size: var(--sx-text-sm);
+    font-weight: 650;
+    line-height: var(--sx-leading-20);
+  }
+
+  .coverageMarks {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    margin: 0;
+    padding: 12px 0 0;
+    border-top: 1px solid var(--sx-hairline);
+    list-style: none;
+  }
+
+  .coverageMarks > li {
+    --tone: var(--lx-home-violet);
+
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .coverageMarks > li + li {
+    border-inline-start: 1px solid var(--sx-hairline);
+  }
+
+  .coverageMarks > li[data-warn] {
+    --tone: var(--lx-home-orange);
+  }
+
+  .coverageMarks span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .coverageMarks svg {
+    color: var(--tone);
+  }
+
+  .coverageMarks > li[data-none] :is(svg, strong) {
+    color: var(--sx-muted);
+  }
+
+  .coverageMarks strong {
+    font-size: var(--sx-text-md);
+    font-weight: 800;
+    line-height: var(--sx-leading-24);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .coverageMarks small {
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    font-weight: 600;
+    line-height: var(--sx-leading-16);
+    white-space: nowrap;
+  }
+
+  .coverage .note:not([data-shown]),
+  .coverage .coverageWarn {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 /* Call recording on Calls, compact (owner, 15 Dec 2026). */
 .recCard {
   --rec-tone: var(--sx-muted);

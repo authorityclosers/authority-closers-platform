@@ -20,6 +20,14 @@ export const COVERAGE_COPY = {
     noSync: "No call-history sync in 24 hours. Counts may be incomplete.",
     truncated: "High call volume: most recent calls only.",
     unavailable: "Capture counts are unavailable. Try again shortly.",
+    /** Phones: the panel's name and its marks. */
+    short: {
+      title: "Recordings found",
+      sync: "Not synced",
+      unconfirmed: "Unconfirmed",
+      outcome: "No outcome",
+      day: "24 h",
+    },
   },
   hi: {
     title: "रिकॉर्डिंग और डेटा की गुणवत्ता",
@@ -35,6 +43,14 @@ export const COVERAGE_COPY = {
     truncated: "बहुत कॉल हैं: केवल हाल की कॉल गिनी गई हैं।",
     unavailable:
       "रिकॉर्डिंग की गिनती अभी उपलब्ध नहीं है। थोड़ी देर में फिर देखें।",
+    /** Phones: the panel's name and its marks. */
+    short: {
+      title: "मिली हुई रिकॉर्डिंग",
+      sync: "सिंक नहीं",
+      unconfirmed: "पुष्टि नहीं",
+      outcome: "नतीजा नहीं",
+      day: "24 घंटे",
+    },
   },
   mr: {
     title: "रेकॉर्डिंग आणि डेटाची गुणवत्ता",
@@ -50,5 +66,13 @@ export const COVERAGE_COPY = {
     truncated: "कॉल जास्त आहेत: फक्त अलीकडचे कॉल मोजले आहेत.",
     unavailable:
       "रेकॉर्डिंगची मोजणी सध्या उपलब्ध नाही. थोड्या वेळाने पुन्हा पाहा.",
+    /** Phones: the panel's name and its marks. */
+    short: {
+      title: "मिळालेल्या रेकॉर्डिंग",
+      sync: "सिंक नाही",
+      unconfirmed: "खात्री नाही",
+      outcome: "निकाल नाही",
+      day: "24 तास",
+    },
   },
 } as const;

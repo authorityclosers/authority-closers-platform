@@ -26,6 +26,7 @@ import {
 import Link from "next/link";
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -278,6 +279,64 @@ function DayChart({
   );
 }
 
+/** The four tiles and their line while they load, at their own height. */
+function WavesSkeleton({ count }: { count: number }) {
+  return (
+    <>
+      <p className={styles.window} aria-hidden="true">
+        &nbsp;
+      </p>
+      <div
+        className={styles.waves}
+        role="status"
+        aria-busy="true"
+        aria-label="Loading sales"
+      >
+        {Array.from({ length: count }, (_, index) => (
+          <span key={index} className={styles.waveGhost} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** A number's days as one soft wave along the foot of its tile. */
+function DayWave({ values }: { values: readonly number[] }) {
+  const paint = useId();
+  const days = values.length > 1 ? values : [0, 0];
+  const most = Math.max(1, ...days);
+  const at = (index: number) => [
+    (index / (days.length - 1)) * 160,
+    36 - (days[index]! / most) * 30,
+  ];
+  const line = days
+    .map((_, index) => {
+      const [x, y] = at(index) as [number, number];
+      if (!index) return `M${x} ${y}`;
+      const [was, from] = at(index - 1) as [number, number];
+      const bend = (was + x) / 2;
+      return `C${bend} ${from} ${bend} ${y} ${x} ${y}`;
+    })
+    .join("");
+  return (
+    <svg
+      className={styles.dayWave}
+      viewBox="0 0 160 40"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={paint} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" />
+          <stop offset="1" data-deep="" />
+        </linearGradient>
+      </defs>
+      <path d={`${line}V40H0Z`} fill={`url(#${paint})`} />
+      <path d={line} data-crest="" />
+    </svg>
+  );
+}
+
 /** What a tile reads: the period's report. */
 export type TileData = {
   now: Outcomes;
@@ -492,6 +551,7 @@ export function OutcomeTiles({
   failed,
   tiles = TILE_SETS.outcomes,
   layout = "grid",
+  shape,
 }: {
   period: Period;
   /** Left out where the page has its own period switch (Growth). */
@@ -501,7 +561,11 @@ export function OutcomeTiles({
   /** Which tiles, in order (TILE_SETS). */
   tiles?: readonly TileKey[];
   /** "slider": one sideways row of small cards, no note lines (Home, #71). */
-  layout?: "grid" | "slider";
+  /** "waves": two by two, each number on the wave of its days (Growth on a
+   *  phone; owner, 18 Dec 2026). */
+  layout?: "grid" | "slider" | "waves";
+  /** The days drawn behind the numbers; the period's own when left out. */
+  shape?: readonly DayOutcome[];
 }) {
   const [open, setOpen] = useState<TileKey | null>(null);
   const data: TileData | null =
@@ -535,10 +599,43 @@ export function OutcomeTiles({
           tiles (07_Sales_Period). */}
       {data && compared ? (
         <p className={styles.window}>
-          {`${windowWords(period)} · All leads · vs ${beforeWords(period)}`}
+          {layout === "waves"
+            ? `${windowWords(period)} vs ${beforeWords(period)}`
+            : `${windowWords(period)} · All leads · vs ${beforeWords(period)}`}
         </p>
       ) : null}
-      {data ? (
+      {data && layout === "waves" ? (
+        <div className={styles.waves}>
+          {tiles.map((key) => {
+            const tile: TileSpec = TILES[key];
+            const now = tile.compare?.(data.now) ?? 0;
+            const before = tile.compare?.(data.before) ?? 0;
+            const Icon = TILE_LOOK[key].icon;
+            return (
+              <button
+                key={key}
+                data-sx-feature="home_outcome_tiles_waves"
+                type="button"
+                aria-haspopup="dialog"
+                data-look={TILE_LOOK[key].tone}
+                onClick={() => setOpen(key)}
+              >
+                <span className={styles.waveName}>
+                  <Icon size={18} strokeWidth={2} aria-hidden="true" />
+                  {tile.label}
+                </span>
+                <span className={styles.waveFigure}>
+                  <strong>{now.toLocaleString("en-IN")}</strong>
+                  <Change value={now} previous={before} before={false} />
+                </span>
+                <DayWave
+                  values={tile.day ? (shape ?? data.days).map(tile.day) : []}
+                />
+              </button>
+            );
+          })}
+        </div>
+      ) : data ? (
         <div
           className={layout === "slider" ? styles.slider : styles.tiles}
           data-layout={layout}
@@ -594,6 +691,8 @@ export function OutcomeTiles({
         <p className={styles.quiet} role="status">
           Sales numbers didn&apos;t load. Pull down or come back in a moment.
         </p>
+      ) : layout === "waves" ? (
+        <WavesSkeleton count={tiles.length} />
       ) : (
         <OutcomesSkeleton />
       )}
