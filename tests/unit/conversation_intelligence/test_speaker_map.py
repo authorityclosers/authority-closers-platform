@@ -449,3 +449,20 @@ def test_many_small_extra_voices_together_guess_nothing() -> None:
     }
     assert roles["a"] == "salesperson"
     assert all(roles[key] is None for key in "bcdef")
+
+
+def test_words_with_no_speaker_are_never_labelled_other() -> None:
+    transcript = _call(
+        [
+            ("a", 30, SELLER),
+            ("b", 40, "Yes, I wanted a two bedroom near the station."),
+            ("c", 4, "Hello?"),
+            ("unattributed", 3, "..."),
+            ("a", 40, "Can I book a site visit for Saturday?"),
+        ]
+    )
+    roles = {
+        row["speaker_id"]: row["role"]
+        for row in predict_speaker_map(transcript, account_holder_name=None)["speakers"]
+    }
+    assert roles == {"a": "salesperson", "b": "prospect", "c": "other", "unattributed": None}

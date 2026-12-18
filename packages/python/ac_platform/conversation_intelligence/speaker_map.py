@@ -252,12 +252,12 @@ EXTRAS_TOTAL = 0.15
 
 
 def _main_pair(segments: list[dict[str, Any]], ids: list[str]) -> tuple[list[str], set[str]] | None:
-    """Three or more voices, or words with no speaker: the two voices that talk most, and
-    the quiet rest, or None when the rest is not quiet.
+    """Three or more voices: the two voices that talk most, and the quiet rest, or None
+    when the rest (unattributed words counted too) is not quiet.
 
     Dipak's long calls (18 Dec 2026): diarization split a voice into a few seconds of its
     own, so no buyer was predicted (the rules read two voices only) and the call's
-    statistics waited for someone to mark who is who. When every other voice (or the
+    statistics waited for someone to mark who is who. When every other voice (and the
     unattributed words) talks under EXTRA_SHARE of the call, and all of them under
     EXTRAS_TOTAL, the two main voices are read as a two-voice call (the seller and the
     buyer) and the rest are "other". A prediction the person confirms or changes on the
@@ -325,7 +325,7 @@ def predict_speaker_map(
         else (matches[0] if len(matches) == 1 and len(voices) > 1 else None)
     )
     cues: dict[str, list[dict[str, Any]]] = {key: [] for key in ids}
-    pair = _main_pair(segments, ids) if len(voices) > 2 or "unattributed" in ids else None
+    pair = _main_pair(segments, ids) if len(voices) > 2 else None
     for segment in segments:
         voice = segment["speaker_id"]
         if voice not in voices:
@@ -364,7 +364,8 @@ def predict_speaker_map(
     quiet: set[str] = set()
     if pair is not None and sellers and sellers < set(pair[0]):
         buyer = next(key for key in pair[0] if key not in sellers)
-        quiet = pair[1]
+        # Words with no speaker stay unlabelled: role totals never claim them (report_statistics).
+        quiet = pair[1] - {"unattributed"}
     for number, key in enumerate(ids, 1):
         role = "you" if key == you else "salesperson" if key == seller else None
         if role is None and (
