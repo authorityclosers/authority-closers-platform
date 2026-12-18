@@ -3412,12 +3412,12 @@ span.homeName {
     /* It sits down in the bottom bar's right corner, where the bar's curve
        dips, so it covers less of the page: Home's "New leads to call" kept
        its arrow hidden under it (UX review, 16 Dec 2026). */
+    /* A corner card never moves it: the card rises above the + instead
+       (notice-center.tsx, liftOverBars). It used to jump 130 px as "Something
+       glitched on this screen" came and again as it folded (owner, 18 Dec
+       2026: "the layout changes by itself"). */
     bottom: calc(
-      max(
-          var(--lx-bottom-nav-h) + env(safe-area-inset-bottom, 0px),
-          var(--sx-corner-h, 0px)
-        ) -
-        10px
+      var(--lx-bottom-nav-h) + env(safe-area-inset-bottom, 0px) - 10px
     );
     display: grid;
     width: 56px;
@@ -3457,16 +3457,17 @@ span.homeName {
 
   /* The page's end keeps room for it, so the last row is never under it. */
   .shell:has(.barAdd[data-float]) .main {
-    padding-bottom: calc(
-      max(
-          24px,
-          calc(
-            max(var(--sx-corner-h, 0px), var(--sx-guide-h, 0px)) -
-              var(--lx-bottom-nav-h) - env(safe-area-inset-bottom, 0px) + 16px
-          ),
-          var(--sx-end-hold, 0px)
-        ) +
-        68px
+    padding-bottom: max(
+      92px,
+      calc(
+        var(--sx-corner-h, 0px) - var(--lx-bottom-nav-h) -
+          env(safe-area-inset-bottom, 0px) + 16px
+      ),
+      calc(
+        var(--sx-guide-h, 0px) - var(--lx-bottom-nav-h) -
+          env(safe-area-inset-bottom, 0px) + 84px
+      ),
+      var(--sx-end-hold, 0px)
     );
   }
 }
