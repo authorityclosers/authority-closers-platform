@@ -214,7 +214,6 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         "add_task",
         "move_stage",
         "list_payments",
-        "add_payment",
         "assign_lead",
         "update_leads",
         "list_tasks",
@@ -311,6 +310,11 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         "undo_change",
         *LESSONS,
     }
+    # Reporting a payment (19 Dec 2026): its own scope, which only an organisation's key
+    # holds, so neither a connected app nor a key that moves leads is offered it.
+    assert "payments:write" not in scopes.SCOPES
+    paying = {tool["name"] for tool in _listed(frozenset({"payments:write"}))}
+    assert paying == {"whoami", "add_payment", *LESSONS}
     # Stage moves (15 Nov 2026): their own scope.
     stages = {tool["name"] for tool in _listed(frozenset({"leads:stage"}))}
     assert stages == {
@@ -351,7 +355,7 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         # The admin actions say for themselves (admin_actions/core.py).
         *admin_action_hints()[0],
     }
-    for tool in mcp_http.listed(frozenset(scopes.SCOPES)):
+    for tool in mcp_http.listed(frozenset({*scopes.SCOPES, "payments:write"})):
         assert "scope" not in tool and tool["inputSchema"]["type"] == "object"
         assert tool["annotations"]["readOnlyHint"] is (tool["name"] not in writes)
         # The directories ask for every hint, true or false, never left out. Undo takes
