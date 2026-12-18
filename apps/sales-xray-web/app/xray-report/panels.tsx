@@ -5,7 +5,7 @@ import {
   ListChecks,
   UserRound,
 } from "lucide-react";
-import { Component, useMemo, type ReactNode } from "react";
+import { Component, useContext, useMemo, type ReactNode } from "react";
 
 import { computeCallMetrics } from "../call-metrics";
 import type { DocumentReportData } from "../report-document-data";
@@ -16,6 +16,7 @@ import {
   type ReportLook,
 } from "../report-settings";
 import { useCallOutcome } from "../report-outcome-context";
+import { SpeakerProfilesContext } from "../speaker-profiles";
 import { useStory, type Select } from "../report-sections/shared";
 import { TargetArrow } from "./icons";
 import {
@@ -71,6 +72,19 @@ export function useXrayView(
   const transcript = data.transcript;
   const seller = people.roles?.seller ?? null;
   const prospect = people.roles?.prospect ?? null;
+  // Every voice has a role on the call map (marked from Call Statistics, say):
+  // the numbers the report read without roles fill in now, by the rule the
+  // server keeps for its next read (Dipak, 18 Dec 2026).
+  const speakerMap = useContext(SpeakerProfilesContext);
+  const marked = useMemo(() => {
+    if (!transcript || !speakerMap || speakerMap.callId !== callId)
+      return false;
+    const ids = new Set(transcript.segments.map((row) => row.speaker_id));
+    return (
+      ids.size > 1 &&
+      [...ids].every((id) => id && speakerMap.profiles[id]?.role)
+    );
+  }, [transcript, speakerMap, callId]);
   return useMemo(() => {
     if (illustration) return illustration;
     const story = model && model !== "unavailable" ? model : null;
@@ -109,7 +123,7 @@ export function useXrayView(
             ? { text: data.report.summary, sources: [] }
             : null),
         score: api?.overview.score ?? null,
-        stats: api?.overview.stats ?? {
+        stats: withRoles(api?.overview.stats, marked, {
           duration:
             durationMs > 0
               ? { value: clock(durationMs), sub: spelled(durationMs) }
@@ -134,7 +148,7 @@ export function useXrayView(
                   sub: spelled(you.longest_monologue_ms),
                 }
               : null,
-        },
+        }),
         strength: api?.overview.strength ?? story?.picture.strongest ?? null,
         improvement:
           api?.overview.improvement ?? story?.picture.concern ?? null,
@@ -145,7 +159,25 @@ export function useXrayView(
         ...(api?.outcome ?? {}),
       },
     };
-  }, [illustration, model, transcript, seller, prospect, data.report]);
+  }, [illustration, model, transcript, seller, prospect, data.report, marked]);
+}
+
+type Stats = XrayView["overview"]["stats"];
+
+/** The report's own numbers; where it had no roles and the map now has, ours. */
+export function withRoles(
+  server: Stats | null | undefined,
+  marked: boolean,
+  local: Stats,
+) {
+  if (!server) return local;
+  if (!marked) return server;
+  return {
+    duration: server.duration ?? local.duration,
+    talk: server.talk ?? local.talk,
+    questions: server.questions ?? local.questions,
+    longest: server.longest ?? local.longest,
+  };
 }
 
 /** The call's talk for the AI notes: the seller's share and each side's longest turn. */

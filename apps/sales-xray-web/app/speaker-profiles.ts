@@ -161,6 +161,9 @@ export type SpeakerProfilesState = {
   canSave: boolean;
   error: string | null;
   server: boolean;
+  /** Opens the speaker card to mark who is who (server maps only; Call
+      Statistics' "Mark speakers" when the roles aren't known). */
+  openSpeakers?: () => void;
 };
 export const SpeakerProfilesContext =
   createContext<SpeakerProfilesState | null>(null);

@@ -205,6 +205,10 @@ export function SpeakerServerProfiles({
   const [openFor, setOpenFor] = useState<string | null>(null);
   // Past the report's first screen the card folds to its pill, for this call.
   const [foldedFor, setFoldedFor] = useState<string | null>(null);
+  // Opened from the report (Call Statistics' "Mark speakers", Dipak 18 Dec
+  // 2026): the card shows in Change mode even when the guess left a speaker
+  // without a role, for this call, until saved or closed.
+  const [markFor, setMarkFor] = useState<string | null>(null);
   // The card's Change mode: the roles and names being edited.
   const [changing, setChanging] = useState<Record<
     string,
@@ -328,8 +332,10 @@ export function SpeakerServerProfiles({
     }
   }
 
+  const marking = markFor === callId && validCall && map?.available === true;
   const showCard =
-    Boolean(needsConfirmation && completeSuggestion) && laterFor !== callId;
+    marking ||
+    (Boolean(needsConfirmation && completeSuggestion) && laterFor !== callId);
   // The card's room from the window's bottom (--sx-speaker-room), as the
   // rail and the corner stack publish theirs, so the report scrolls its last
   // words clear of it (Flow 2 walk, 13 Nov 2026: at the end of the report the
@@ -399,6 +405,11 @@ export function SpeakerServerProfiles({
             next[other] = { ...profile, role: before };
       return next;
     });
+  // Cancel on a card the report opened closes it: it has no guess to show.
+  const toggleChange = () => {
+    if (changing && marking) setMarkFor(null);
+    setChanging(changing ? null : Object.fromEntries(predicted));
+  };
   const rename = (id: string, name: string) =>
     setChanging((current) =>
       current
@@ -419,6 +430,15 @@ export function SpeakerServerProfiles({
         canSave: validCall && map?.available === true && !saving,
         error,
         server: true,
+        openSpeakers:
+          validCall && map?.available
+            ? () => {
+                setChanging(Object.fromEntries(predicted));
+                setOpenFor(callId);
+                setLaterFor(null);
+                setMarkFor(callId);
+              }
+            : undefined,
       }}
     >
       {/* While the card asks, a save problem shows inside it, not above the report. */}
@@ -505,6 +525,7 @@ export function SpeakerServerProfiles({
               onClick={() => {
                 setChanging(null);
                 setLaterFor(callId);
+                setMarkFor(null);
               }}
             >
               <X size={16} aria-hidden="true" />
@@ -579,7 +600,9 @@ export function SpeakerServerProfiles({
               disabled={saving}
               onClick={() =>
                 void save(changing ?? drafts).then((saved) => {
-                  if (saved) setChanging(null);
+                  if (!saved) return;
+                  setChanging(null);
+                  setMarkFor(null);
                 })
               }
             >
@@ -590,9 +613,7 @@ export function SpeakerServerProfiles({
               type="button"
               className={styles.detectedSecondary}
               disabled={saving}
-              onClick={() =>
-                setChanging(changing ? null : Object.fromEntries(predicted))
-              }
+              onClick={() => toggleChange()}
             >
               {changing ? "Cancel" : "Change"}
             </button>
