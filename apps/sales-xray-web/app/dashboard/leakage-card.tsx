@@ -180,7 +180,7 @@ function RiskRing({
           ) : null,
         )}
       </svg>
-      <strong data-long={amount.length > 7 ? "" : undefined}>{amount}</strong>
+      <strong data-size={ringSize(amount)}>{amount}</strong>
     </div>
   );
 }
@@ -295,4 +295,10 @@ function LeakagePhone({ shown }: { shown: Leakage }) {
       </ul>
     </section>
   );
+}
+
+/** The amount keeps clear of its ring: "₹5,000" is already a step smaller. */
+export function ringSize(amount: string): "mid" | "long" | undefined {
+  if (amount.length > 7) return "long";
+  return amount.length > 5 ? "mid" : undefined;
 }
