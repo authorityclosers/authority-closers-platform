@@ -7,7 +7,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine, func, select, update
+from sqlalchemy import Engine, func, select, text, update
 
 from ac_platform.conversation_intelligence.synthetic_import_models import (
     ConversationSandboxOrganisation,
@@ -113,6 +113,28 @@ def test_fast_ladder_creates_call_task_alerts_managers_and_moves_once(
                     )
                     == 4
                 )
+
+    run(exercise())
+
+
+def test_sweep_skips_a_workspace_whose_settings_row_is_held_and_catches_it_next_tick(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """18 Dec 2026: the sweep locked every settings row and waited, deadlocking with a
+    one-workspace writer at container start. Now it skips a held row and returns at once."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            at = datetime.combine(datetime.now(UTC).date(), time(6), tzinfo=UTC)
+            await configure(here, at)
+            await capture(here, at, "+919800009011")
+            async with here.setup.sessions() as holder, holder.begin():
+                await holder.get(LeadDeskSettings, here.tenant_id, with_for_update=True)
+                async with here.setup.sessions() as db, db.begin():
+                    await db.execute(text("SET LOCAL lock_timeout = '2s'"))
+                    held = await ladder.sweep(db, now=at + timedelta(minutes=5))
+                assert not [item for item in held if item.tenant_id == here.tenant_id]
+            assert len(await sweep(here, at + timedelta(minutes=5))) == 1
 
     run(exercise())
 
