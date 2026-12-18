@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 import ac_platform.http.conversation as conversation_http
+import ac_platform.identity.person_banners as person_banners
 import ac_platform.identity.person_photos as person_photos
 import ac_platform.identity.sales_xray_profile as profile_service
 from ac_platform.application.settings import Settings
@@ -39,6 +40,7 @@ from ac_platform.identity.sales_xray_profile import (
     update_sales_xray_profile,
 )
 from ac_platform.identity.sales_xray_profile_models import (
+    PersonBanner,
     PersonPhoto,
     PersonProfileDetails,
     SalesXrayProfile,
@@ -97,6 +99,7 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Any:
     SalesXrayProfile.__table__.create(engine)
     PersonGoogleProfile.__table__.create(engine)
     PersonPhoto.__table__.create(engine)
+    PersonBanner.__table__.create(engine)
     PersonProfileDetails.__table__.create(engine)
     PersonPulseProfile.__table__.create(engine)
     # The profile-only fixture has no conversation schema. The account-deletion
@@ -162,6 +165,7 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Any:
     _AuditRecorder.events = []
     monkeypatch.setattr(profile_service, "AuditRepository", _AuditRecorder)
     monkeypatch.setattr(person_photos, "AuditRepository", _AuditRecorder)
+    monkeypatch.setattr(person_banners, "AuditRepository", _AuditRecorder)
     try:
         yield _AsyncSessionAdapter(session), session
     finally:
@@ -175,6 +179,7 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Any:
         label_revisions.drop(engine)
         PersonProfileDetails.__table__.drop(engine)
         PersonPhoto.__table__.drop(engine)
+        PersonBanner.__table__.drop(engine)
         PersonPulseProfile.__table__.drop(engine)
         PersonGoogleProfile.__table__.drop(engine)
         SalesXrayProfile.__table__.drop(engine)
@@ -480,6 +485,7 @@ async def test_profile_http_surface_returns_only_204_when_current_account_is_rea
                 "missing": ["photo", "handle", "title", "team"],
             },
             "pulse": None,
+            "banner": None,
         }
         assert read_only_calls == 3
         assert mutating_calls == 0

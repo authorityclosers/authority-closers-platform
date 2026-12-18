@@ -9,6 +9,12 @@ vi.mock("../leads/routing-client", () => ({
   ROUTING_CHANGED: "sx:routing-changed",
 }));
 
+const branding = vi.hoisted(() => ({ value: null as unknown }));
+vi.mock("./branding-store", async (original) => ({
+  ...(await original<object>()),
+  useBranding: () => branding.value,
+}));
+
 import { accountInitials, SettingsMenu } from "./settings-menu";
 import { forgetLayout } from "./layout-choice/layout-store";
 import type { Allowance } from "../acquisition-client";
@@ -721,4 +727,49 @@ it("shows your role in this business under your name on a computer only", async 
   asPhone(true);
   const sheet = await open({ roleLine: "Sales manager · Fictional Org" });
   expect(sheet.querySelector("[data-role-line]")).toBeNull();
+});
+
+it("shows the organisation's current logo, which the list may not have", async () => {
+  asPhone(true);
+  const logo = "/v1/organisation/logo/11111111-1111-4111-8111-111111111111";
+  branding.value = { tenantId: "org", logoUrl: logo };
+  const access = orgAccess("owner");
+  const props = {
+    organisation: true,
+    insights: true,
+    currentWorkspaceId: "org",
+    workspaces: access.workspaces,
+  } as Props;
+  const sheet = await open(props, access);
+  expect(sheet.querySelector(`img[src="${logo}"]`)).not.toBeNull();
+  // Another workspace's logo never shows here.
+  await act(async () => root.unmount());
+  host.remove();
+  branding.value = { tenantId: "other", logoUrl: logo };
+  const again = await open(props, access);
+  expect(again.querySelector(`img[src="${logo}"]`)).toBeNull();
+  branding.value = null;
+});
+
+it("changes your banner and your photo on the card itself", async () => {
+  asPhone(true);
+  const sheet = await open();
+  const tap = (label: string) =>
+    act(async () =>
+      sheet
+        .querySelector<HTMLElement>(`button[aria-label="${label}"]`)!
+        .click(),
+    );
+  await tap("Change your photo");
+  expect(
+    sheet.querySelector('[role="dialog"][aria-label="Change your photo"]'),
+  ).not.toBeNull();
+  await act(async () => sheet.querySelector("b")!.click());
+  expect(
+    sheet.querySelector('[role="dialog"][aria-label="Change your photo"]'),
+  ).toBeNull();
+  await tap("Change your banner");
+  expect(sheet.textContent).toContain("Your banner");
+  await tap("Silk");
+  expect(sheet.textContent).toContain("Fictional User");
 });

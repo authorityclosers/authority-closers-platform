@@ -321,6 +321,9 @@ async def erase_sales_xray_profile(
     from ac_platform.identity.person_photos import erase_photo
 
     removed_photo = await erase_photo(session, person_id)
+    from ac_platform.identity.person_banners import erase_banner
+
+    removed_banner = await erase_banner(session, person_id)
     details = await session.scalar(
         select(PersonProfileDetails)
         .where(PersonProfileDetails.person_id == person_id)
@@ -338,6 +341,7 @@ async def erase_sales_xray_profile(
             or removed_context > 0
             or removed_google_profile
             or removed_photo
+            or removed_banner
             or details is not None
             or removed_pulse_profile
         )

@@ -1,0 +1,403 @@
+/* The banner behind your card on the You sheet, and its picker (owner,
+   18 Dec 2026). Every ready-made banner is drawn from the app's own colours;
+   only transforms and opacity move, slowly. */
+
+.art,
+.own {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  border-radius: inherit;
+  isolation: isolate;
+}
+
+.own img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.art svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* A soft light over every one, so they sit as glass, not as flat paint. */
+.art::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 16%, transparent),
+    transparent 42%
+  );
+  content: "";
+}
+
+/* The banners' own paints. The dark theme's tones are pale, made for words on
+   black: deepened here, so a banner is as rich at night. */
+.art {
+  --b-emerald: var(--lx-home-emerald);
+  --b-sky: var(--lx-home-sky);
+  --b-violet: var(--lx-home-violet);
+  --b-rose: var(--lx-home-rose);
+  --b-orange: var(--lx-home-orange);
+}
+
+:global(:root[data-theme="dark"]) .art {
+  --b-emerald: color-mix(in oklab, var(--lx-home-emerald) 62%, black);
+  --b-sky: color-mix(in oklab, var(--lx-home-sky) 62%, black);
+  --b-violet: color-mix(in oklab, var(--lx-home-violet) 62%, black);
+  --b-rose: color-mix(in oklab, var(--lx-home-rose) 62%, black);
+  --b-orange: color-mix(in oklab, var(--lx-home-orange) 62%, black);
+}
+
+/* Silk and Dusk: three folds sliding past each other. */
+.art[data-banner="silk"] {
+  --one: var(--b-emerald);
+  --two: var(--b-sky);
+}
+
+.art[data-banner="dusk"] {
+  --one: var(--b-violet);
+  --two: var(--b-rose);
+}
+
+.art:is([data-banner="silk"], [data-banner="dusk"]) {
+  background: linear-gradient(
+    115deg,
+    color-mix(in oklab, var(--one) 62%, black),
+    color-mix(in oklab, var(--one) 78%, white) 58%,
+    color-mix(in oklab, var(--two) 60%, white)
+  );
+}
+
+.art:is([data-banner="silk"], [data-banner="dusk"]) path {
+  fill: color-mix(in oklab, var(--one) 74%, white);
+  opacity: 0.42;
+}
+
+.art:is([data-banner="silk"], [data-banner="dusk"]) path[data-drift="2"] {
+  fill: color-mix(in oklab, var(--one) 80%, var(--two));
+  opacity: 0.56;
+}
+
+.art:is([data-banner="silk"], [data-banner="dusk"]) path[data-drift="3"] {
+  fill: color-mix(in oklab, var(--one) 72%, black);
+  opacity: 0.7;
+}
+
+/* Aurora: two curtains of light over a deep night. */
+.art[data-banner="aurora"] {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--b-violet) 30%, black),
+    color-mix(in oklab, var(--b-emerald) 40%, black)
+  );
+}
+
+.art[data-banner="aurora"] path {
+  fill: none;
+  stroke: color-mix(in oklab, var(--b-emerald) 52%, white);
+  stroke-width: 26;
+  filter: blur(9px);
+  opacity: 0.85;
+}
+
+.art[data-banner="aurora"] path[data-drift="2"] {
+  stroke: color-mix(in oklab, var(--b-violet) 58%, white);
+  stroke-width: 20;
+  opacity: 0.8;
+}
+
+.art[data-banner="aurora"] path[data-drift="3"] {
+  stroke: color-mix(in oklab, var(--b-emerald) 24%, white);
+  stroke-width: 3;
+  filter: blur(1.5px);
+  opacity: 0.7;
+}
+
+/* Sunrise: a warm sun behind two ridges. */
+.art[data-banner="ridge"] {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--b-violet) 52%, white),
+    color-mix(in oklab, var(--b-rose) 40%, white) 44%,
+    color-mix(in oklab, var(--b-orange) 34%, white) 78%
+  );
+}
+
+.art[data-banner="ridge"] circle {
+  fill: color-mix(in oklab, var(--b-orange) 14%, white);
+  filter: drop-shadow(0 0 12px color-mix(in oklab, white 70%, transparent));
+}
+
+.art[data-banner="ridge"] path {
+  fill: color-mix(in oklab, var(--b-violet) 70%, white);
+}
+
+.art[data-banner="ridge"] path[data-drift="2"] {
+  fill: color-mix(in oklab, var(--b-violet) 66%, black);
+}
+
+/* Voice: a call's loudness, gently speaking. */
+.art[data-banner="voice"] {
+  background:
+    radial-gradient(
+      70% 130% at 50% 50%,
+      color-mix(in oklab, var(--b-emerald) 78%, white),
+      transparent
+    ),
+    color-mix(in oklab, var(--b-emerald) 46%, black);
+}
+
+.art[data-banner="voice"] rect {
+  fill: color-mix(in oklab, white 78%, transparent);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: speak 2.8s ease-in-out infinite alternate;
+}
+
+/* Climb: a line that rises. */
+.art[data-banner="climb"] {
+  background: linear-gradient(
+    150deg,
+    color-mix(in oklab, var(--b-sky) 40%, black),
+    color-mix(in oklab, var(--b-sky) 88%, white)
+  );
+}
+
+.art[data-banner="climb"] path[data-fill] {
+  fill: color-mix(in oklab, white 14%, transparent);
+}
+
+.art[data-banner="climb"] path[data-line] {
+  fill: none;
+  stroke: color-mix(in oklab, white 90%, transparent);
+  stroke-linecap: round;
+  stroke-width: 2.6;
+  filter: drop-shadow(0 0 5px color-mix(in oklab, white 70%, transparent));
+  animation: climb 2.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  stroke-dasharray: 100 100;
+}
+
+/* Orbit: rings of light from one corner. */
+.art[data-banner="orbit"] {
+  background: linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--b-violet) 48%, black),
+    color-mix(in oklab, var(--b-violet) 78%, var(--b-sky))
+  );
+}
+
+.art[data-banner="orbit"] circle {
+  fill: color-mix(in oklab, white 6%, transparent);
+  stroke: color-mix(in oklab, white 30%, transparent);
+  stroke-width: 0.8;
+}
+
+.art[data-banner="orbit"] g {
+  transform-origin: 76% 92%;
+  animation: breathe 9s ease-in-out infinite alternate;
+}
+
+/* Ember: a glowing edge on warm dark. */
+.art[data-banner="ember"] {
+  background: linear-gradient(
+    150deg,
+    color-mix(in oklab, var(--b-orange) 30%, black),
+    color-mix(in oklab, var(--b-rose) 70%, black) 70%,
+    color-mix(in oklab, var(--b-orange) 86%, black)
+  );
+}
+
+.art[data-banner="ember"] path {
+  fill: color-mix(in oklab, var(--b-orange) 80%, white);
+  opacity: 0.34;
+}
+
+.art[data-banner="ember"] path[data-drift="2"] {
+  fill: color-mix(in oklab, var(--b-orange) 58%, white);
+  opacity: 0.5;
+}
+
+.art[data-banner="ember"] path[data-drift="3"] {
+  fill: color-mix(in oklab, var(--b-rose) 54%, black);
+  opacity: 0.86;
+}
+
+.art path[data-drift] {
+  animation: drift 17s ease-in-out infinite alternate;
+}
+
+.art path[data-drift="2"] {
+  animation-duration: 13s;
+  animation-direction: alternate-reverse;
+}
+
+.art path[data-drift="3"] {
+  animation-duration: 21s;
+}
+
+@keyframes drift {
+  from {
+    transform: translateX(-26px);
+  }
+  to {
+    transform: translateX(26px);
+  }
+}
+
+@keyframes speak {
+  from {
+    transform: scaleY(0.55);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes climb {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes breathe {
+  from {
+    transform: scale(0.94);
+  }
+  to {
+    transform: scale(1.08);
+  }
+}
+
+/* ---------- The picker ---------- */
+.picker {
+  display: grid;
+  gap: 14px;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px 0 4px;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.back b {
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+}
+
+.preview {
+  position: relative;
+  display: block;
+  height: 96px;
+  border-radius: 22px;
+  box-shadow: var(--sx-shadow-1);
+}
+
+.preview[data-empty] {
+  background: var(--sx-surface);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.choice {
+  position: relative;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 4px;
+  height: 68px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--sx-surface);
+  box-shadow: var(--sx-shadow-1);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+.choice > svg {
+  color: var(--sx-accent);
+}
+
+.choice:active {
+  transform: scale(var(--sx-press-scale));
+}
+
+.choice[data-on] {
+  box-shadow:
+    0 0 0 2px var(--sx-surface),
+    0 0 0 4px var(--sx-accent);
+}
+
+.choice:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.tick {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+}
+
+.file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* The small ones hold still; the one on your card moves. */
+.art[data-still],
+.art[data-still] * {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .art,
+  .art * {
+    animation: none !important;
+  }
+
+  .choice {
+    transition: none;
+  }
+}

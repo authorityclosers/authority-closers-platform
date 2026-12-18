@@ -19,6 +19,8 @@ MAX_MEDIA_WEBHOOK_BYTES = 512 * 1024
 MAX_BUG_REPORT_BYTES = 8 * 1024 * 1024
 # A file that follows an advanced bug report: a short screen recording at most (0149).
 MAX_BUG_FILE_BYTES = 21 * 1024 * 1024
+# A person's own banner picture, animated or still (identity/person_banners.py).
+MAX_BANNER_BYTES = 5 * 1024 * 1024
 MAX_DECLARED_BODY_BYTES = MAX_MEDIA_CAPTION_BYTES
 # Many leads at once through the API (integrations/lead_imports.py): 10,000 rows of JSON.
 MAX_LEAD_IMPORT_BYTES = 4 * 1024 * 1024
@@ -69,6 +71,8 @@ def request_body_limit(scope: Scope) -> int:
         return MAX_MEDIA_WEBHOOK_BYTES
     if _MEDIA_CAPTION_PATH.fullmatch(path):
         return MAX_MEDIA_CAPTION_BYTES
+    if path == "/v1/me/sales-xray-profile/banner":
+        return MAX_BANNER_BYTES
     if path == "/v1/bug-reports":
         return MAX_BUG_REPORT_BYTES
     if path == "/v1/api/leads/imports" or _LEAD_IMPORT_UPLOAD_PATH.fullmatch(path):

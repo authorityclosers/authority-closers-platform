@@ -35,6 +35,7 @@ import {
   ListChecks,
   LogOut,
   MailOpen,
+  Pencil,
   Percent,
   Moon,
   PhoneCall,
@@ -50,6 +51,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -95,11 +97,21 @@ import {
 } from "./workspace-picker";
 import { LayoutChoice } from "./layout-choice/layout-choice";
 import { accountInitials } from "./account-initials";
+import { profileDetails } from "../settings/profile-details-client";
+import { useBranding } from "./branding-store";
+import { PhotoPicker } from "./photo-picker";
+import { BannerPicker, ProfileBanner, shownBanner } from "./profile-banner";
+import { bannerOf, type ProfileBannerChoice } from "./profile-banner-client";
+import {
+  invalidateShellProfile,
+  PROFILE_UPDATED_EVENT,
+  useShellProfile,
+} from "./profile-store";
 import styles from "./settings-menu.module.css";
 import { useBackClose } from "../ui/back-close";
 import { useCanHere } from "../workspace-role";
 
-type View = "main" | "news";
+type View = "main" | "news" | "banner";
 
 /** The badge follows the account's canonical receipt count. */
 export function useUnseenNews(authenticated = true, enabled = true): number {
@@ -239,10 +251,16 @@ export function SettingsMenu({
 }) {
   const [view, setView] = useState<View>(initialView);
   // Each opening starts at the view the opener asked for.
+  const [photo, setPhoto] = useState(false);
+  const [chosenPhoto, setChosenPhoto] = useState<string | null>(null);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setView(initialView);
+    if (open) {
+      setView(initialView);
+      setPhoto(false);
+      setChosenPhoto(null);
+    }
   }
   const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
   const theme = useTheme();
@@ -252,6 +270,20 @@ export function SettingsMenu({
     null,
   );
   const card = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  // The organisation's logo: the branding read has the current one, which the
+  // workspace list may not carry (owner, 18 Dec 2026: its icon must show).
+  const branding = useBranding(open && organisation);
+  const profile = useShellProfile(true, open && phone, true);
+  const banner = bannerOf(profile);
+  // The photo just chosen shows at once; else the saved one, by its own
+  // address, so a changed photo never shows the old picture.
+  const face = chosenPhoto ?? (profile && profileDetails(profile).avatarUrl);
+  const [badFace, setBadFace] = useState<string | null>(null);
+  const closePhoto = useCallback(() => setPhoto(false), []);
+  // A banner just tapped shows at once, while it is being saved.
+  const [tapped, setTapped] = useState<ProfileBannerChoice | null>(null);
+  const bannerNow = tapped ?? banner;
   // Read only while open: the menu stays mounted (so its sheet can slide
   // away), and a closed menu must not ask the server for anything.
   const updates = useShellUpdates(true, open);
@@ -359,6 +391,13 @@ export function SettingsMenu({
       document.removeEventListener("keydown", escape);
     };
   }, [anchorRef, onClose, open, phone]);
+
+  // Another view starts at its own top.
+  useLayoutEffect(() => {
+    let box = body.current?.parentElement ?? null;
+    while (box && box.scrollTop === 0) box = box.parentElement;
+    if (box && box !== document.documentElement) box.scrollTop = 0;
+  }, [view]);
 
   useEffect(() => {
     if (open && view === "news" && displayedKeys.length)
@@ -521,11 +560,59 @@ export function SettingsMenu({
           (owner, 17 Oct). */}
       <div className={styles.who} data-quick={phone ? "" : undefined}>
         <span className={styles.whoTop}>
-          <span className={styles.avatar} aria-hidden="true">
-            <AccountAvatarImage key={email} photoUrl={photoUrl}>
-              {accountInitials(name, email) || <UserRound size={20} />}
-            </AccountAvatarImage>
-          </span>
+          {phone ? (
+            <>
+              <span
+                className={styles.banner}
+                data-none={shownBanner(bannerNow) ? undefined : ""}
+              >
+                <ProfileBanner choice={bannerNow} />
+                <button
+                  type="button"
+                  data-sx-feature="shell_settings_menu_banner"
+                  className={styles.bannerEdit}
+                  aria-label="Change your banner"
+                  onClick={() => setView("banner")}
+                >
+                  <Pencil size={14} strokeWidth={2.4} aria-hidden="true" />
+                </button>
+              </span>
+              <button
+                type="button"
+                className={styles.avatar}
+                data-sx-feature="shell_settings_menu_photo"
+                aria-label="Change your photo"
+                aria-haspopup="dialog"
+                aria-expanded={photo}
+                onClick={() => setPhoto(true)}
+              >
+                {face && face !== badFace ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- The private photo, read with the signed-in session.
+                  <img
+                    className="account-avatar-image"
+                    src={face}
+                    alt=""
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    onError={() => setBadFace(face)}
+                  />
+                ) : (
+                  <AccountAvatarImage
+                    key={email}
+                    photoUrl={profile ? null : photoUrl}
+                  >
+                    {accountInitials(name, email) || <UserRound size={20} />}
+                  </AccountAvatarImage>
+                )}
+              </button>
+            </>
+          ) : (
+            <span className={styles.avatar} aria-hidden="true">
+              <AccountAvatarImage key={email} photoUrl={photoUrl}>
+                {accountInitials(name, email) || <UserRound size={20} />}
+              </AccountAvatarImage>
+            </span>
+          )}
           <span className={styles.whoText}>
             <b>{name || "Your account"}</b>
             {email ? (
@@ -588,6 +675,16 @@ export function SettingsMenu({
           <LogOut size={18} aria-hidden="true" />
           {signingOut ? "Signing out…" : "Sign out"}
         </button>
+        {/* Over the card, from your face down; last, so nothing covers it. */}
+        {phone ? (
+          <PhotoPicker
+            open={photo && open}
+            onClose={closePhoto}
+            profile={profile}
+            onPreview={setChosenPhoto}
+            className={styles.photo}
+          />
+        ) : null}
       </div>
 
       {/* The organisation's rows, on a phone and (IA-fix R7, 11 Dec 2026:
@@ -609,7 +706,13 @@ export function SettingsMenu({
                 >
                   <WorkspaceTile
                     workspace={currentWorkspace}
-                    logoUrl={currentWorkspace.logo_url ?? null}
+                    logoUrl={
+                      (branding?.tenantId === currentWorkspace.tenant_id
+                        ? branding.logoUrl
+                        : null) ??
+                      currentWorkspace.logo_url ??
+                      null
+                    }
                     size="lg"
                   />
                   <span className={styles.orgCopy}>
@@ -682,6 +785,7 @@ export function SettingsMenu({
           <h3 className={styles.heading}>Workspace</h3>
           <WorkspacePicker
             workspaces={canSwitch ? workspaces : []}
+            branding={branding}
             currentId={currentWorkspaceId}
             onSelect={choose}
             personName={name}
@@ -846,8 +950,22 @@ export function SettingsMenu({
   );
 
   const content = (
-    <div key={view} className={styles.view}>
-      {view === "main" ? main : news}
+    <div key={view} ref={body} className={styles.view}>
+      {view === "main" ? (
+        main
+      ) : view === "news" ? (
+        news
+      ) : (
+        <BannerPicker
+          choice={bannerNow}
+          onChoose={setTapped}
+          onSaved={() => {
+            invalidateShellProfile();
+            window.dispatchEvent(new Event(PROFILE_UPDATED_EVENT));
+          }}
+          onBack={() => setView("main")}
+        />
+      )}
     </div>
   );
 

@@ -13955,6 +13955,9 @@
    "session_routes": [
     "PUT /v1/me/sales-xray-profile/photo",
     "DELETE /v1/me/sales-xray-profile/photo",
+    "GET /v1/me/sales-xray-profile/banner",
+    "PUT /v1/me/sales-xray-profile/banner",
+    "PUT /v1/me/sales-xray-profile/banner/preset",
     "PUT /v1/me/sales-xray-profile/character",
     "GET /v1/people/characters"
    ],

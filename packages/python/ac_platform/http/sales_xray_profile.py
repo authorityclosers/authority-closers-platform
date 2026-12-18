@@ -16,7 +16,7 @@ from ac_platform.conversation_intelligence.sales_xray_tenants import (
     sales_xray_workspace_served,
 )
 from ac_platform.http.auth import AuthenticatedTransaction, RequireActor, require_safe_origin
-from ac_platform.identity import characters, person_photos
+from ac_platform.identity import characters, person_banners, person_photos
 from ac_platform.identity.sales_xray_profile import (
     SalesXrayProfileError,
     SalesXrayProfileHandleTaken,
@@ -43,6 +43,16 @@ class ProfileCompletion(BaseModel):
     done: int
     total: int
     missing: list[str]
+
+
+class ProfileBannerValue(BaseModel):
+    """The banner behind the person's own card: a ready-made one's key, or their picture."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    preset: str | None
+    url: str | None
+    animated: bool
 
 
 class SalesXrayProfileResponse(BaseModel):
@@ -73,6 +83,8 @@ class SalesXrayProfileResponse(BaseModel):
     completion: ProfileCompletion | None = None
     # What the person's Pulse account says (Sign in with Pulse or their org's Pulse link).
     pulse: dict[str, str | None] | None = None
+    # The person's banner (18 Dec 2026); null until they choose one.
+    banner: ProfileBannerValue | None = None
 
 
 class ProfileDetailsUpdate(BaseModel):
@@ -93,6 +105,14 @@ class SalesXrayProfileUpdate(BaseModel):
     full_name: str = Field(min_length=1, max_length=200)
     phone_number_e164: str | None = Field(max_length=16)
     expected_revision: int = Field(ge=0, strict=True)
+
+
+class BannerChoice(BaseModel):
+    """One of the app's own banners, or "none"."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    preset: str = Field(min_length=3, max_length=16)
 
 
 class CharacterChoice(BaseModel):
@@ -178,6 +198,7 @@ def install_sales_xray_profile_http(
         value: SalesXrayProfileSnapshot, database: AsyncSession, person_id: UUID
     ) -> dict[str, object]:
         pulse = await read_pulse_profile(database, person_id)
+        banner = await person_banners.read_banner(database, person_id)
         return SalesXrayProfileResponse(
             name=value.name,
             email=value.email,
@@ -203,6 +224,13 @@ def install_sales_xray_profile_http(
                 None
                 if pulse is None
                 else {"name": pulse.name, "title": pulse.title, "team": pulse.team}
+            ),
+            banner=(
+                None
+                if banner is None
+                else ProfileBannerValue(
+                    preset=banner.preset, url=banner.url, animated=banner.animated
+                )
             ),
         ).model_dump()
 
@@ -323,6 +351,83 @@ def install_sales_xray_profile_http(
         except SalesXrayProfileError as error:
             raise fail_profile(error) from None
         return await response_value(value, auth.database, auth.resolved.actor.person_id)
+
+    @router.get("/banner", response_class=Response)
+    async def read_banner_picture(
+        request: Request,
+        auth: Annotated[AuthenticatedTransaction, read_actor_dependency] = read_actor_dependency,
+    ) -> Response:
+        """The person's own banner picture, to them alone. ``still=1`` is its first frame."""
+        query = dict(request.query_params)
+        if set(query) - {"v", "still"} or not on_app_host(request):
+            raise HTTPException(404, "Banner not found.")
+        kept = await person_banners.read_picture(auth.database, auth.resolved.actor.person_id)
+        if kept is None:
+            raise HTTPException(404, "Banner not found.", headers=photo_headers())
+        data, sha256 = kept
+        still = query.get("still") == "1"
+        etag = f'"{sha256}{"-still" if still else ""}"'
+        cache = photo_headers(etag)
+        if query.get("v") == sha256[:8]:
+            cache["Cache-Control"] = "private, max-age=86400"
+        if if_none_match_matches(request.headers.get("if-none-match"), etag):
+            return Response(status_code=304, headers=cache)
+        if still:
+            data = await run_sync(person_banners.first_frame, data)
+        return Response(content=data, media_type="image/webp", headers=cache)
+
+    @router.put("/banner", response_model=SalesXrayProfileResponse)
+    async def upload_banner(
+        request: Request,
+        response: Response,
+        auth: Annotated[AuthenticatedTransaction, actor_dependency] = actor_dependency,
+    ) -> dict[str, object]:
+        """The person's own banner: the JPG, PNG, WebP or GIF itself as the body."""
+        headers(response)
+        actor = auth.resolved.actor
+        await require_profile_surface(request, auth)
+        require_safe_origin(request, settings)
+        data = bytearray()
+        async for chunk in request.stream():
+            data += chunk
+            if len(data) > person_banners.MAX_BYTES:
+                raise HTTPException(413, "Choose a file up to 5 MB.")
+        try:
+            await person_banners.save_upload(
+                auth.database,
+                person_id=actor.person_id,
+                session_id=actor.session_id,
+                tenant_id=audit_tenant(auth),
+                content_type=request.headers.get("content-type", ""),
+                data=bytes(data),
+            )
+        except person_banners.BannerRejected as error:
+            raise HTTPException(422, str(error)) from None
+        return await read_profile(request, response, auth)
+
+    @router.put("/banner/preset", response_model=SalesXrayProfileResponse)
+    async def choose_banner(
+        choice: BannerChoice,
+        request: Request,
+        response: Response,
+        auth: Annotated[AuthenticatedTransaction, actor_dependency] = actor_dependency,
+    ) -> dict[str, object]:
+        """One of the app's own banners, or "none"; an uploaded picture is removed."""
+        headers(response)
+        actor = auth.resolved.actor
+        await require_profile_surface(request, auth)
+        require_safe_origin(request, settings)
+        try:
+            await person_banners.save_preset(
+                auth.database,
+                person_id=actor.person_id,
+                session_id=actor.session_id,
+                tenant_id=audit_tenant(auth),
+                preset=choice.preset,
+            )
+        except person_banners.BannerRejected as error:
+            raise HTTPException(422, str(error)) from None
+        return await read_profile(request, response, auth)
 
     @router.put("/details", response_model=SalesXrayProfileResponse)
     async def update_details(
