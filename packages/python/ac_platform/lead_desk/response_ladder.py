@@ -339,7 +339,17 @@ async def sweep(db: AsyncSession, *, now: datetime) -> list[Any]:
     from ac_platform.lead_desk.tasks import TaskBook
 
     out: list[sla.Breached] = []
-    for row in (await db.scalars(select(LeadDeskSettings).with_for_update())).all():
+    # One workspace at a time in a fixed order, and never wait on a row someone else holds:
+    # a settings save, a capture-health write or a commitment push locks one workspace's row,
+    # and waiting on every row at once deadlocked with them at each container start (18 Dec
+    # 2026, psycopg DeadlockDetected here after every release). A skipped workspace is
+    # swept on the next tick, a minute later, like the other all-workspace sweeps.
+    rows = await db.scalars(
+        select(LeadDeskSettings)
+        .order_by(LeadDeskSettings.tenant_id)
+        .with_for_update(skip_locked=True)
+    )
+    for row in rows.all():
         config = row.config or {}
         settings = read(config)
         if not settings.on:
