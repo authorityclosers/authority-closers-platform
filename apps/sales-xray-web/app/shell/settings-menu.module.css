@@ -810,6 +810,10 @@
 }
 
 .who[data-quick] > .whoTop {
+  /* A long email or name fills the card and wraps; it never widens the three
+     buttons, which would push Log out off the screen. */
+  width: 0;
+  min-width: 100%;
   padding: 2px 2px 4px;
 }
 
