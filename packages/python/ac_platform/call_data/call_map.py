@@ -17,6 +17,7 @@ from uuid import UUID
 
 from sqlalchemy import text
 
+from ac_platform.call_data import engine, names, taxonomy
 from ac_platform.conversation_intelligence.admin_pricing import estimate_provider_usage
 
 SCHEMA = "call-data-map/1"
@@ -274,7 +275,8 @@ def _engine_stages(connection: Any, recording_id: UUID) -> list[dict[str, Any]]:
             text(
                 """
             SELECT o.category, o.pipeline, o.retracted, o.supersedes_id IS NOT NULL AS replaces,
-                   d.decision
+                   d.decision, o.tenant_id, o.person_id,
+                   CASE WHEN o.type_key = :name THEN o.display END AS name
             FROM call_objects o
             LEFT JOIN LATERAL (
               SELECT decision FROM call_object_decisions x
@@ -283,15 +285,23 @@ def _engine_stages(connection: Any, recording_id: UUID) -> list[dict[str, Any]]:
             WHERE o.recording_id = :recording AND o.erased_at IS NULL
             """
             ),
-            {"recording": recording_id},
+            {"recording": recording_id, "name": taxonomy.LEAD_NAME},
         )
         .mappings()
         .all()
     )
 
+    def decided(item: Any) -> str:
+        # Our own people's name is no question to the seller (call_data.facts hides it).
+        if item["decision"] == "asked" and item["name"] is not None:
+            team = engine.team_names(connection, item["tenant_id"], {item["person_id"]})
+            if names.is_ours(item["name"], team):
+                return "kept"
+        return item["decision"] or "kept"
+
     def tally(pipeline: str) -> dict[str, Any]:
         mine = [o for o in objects if o["pipeline"] == pipeline and not o["retracted"]]
-        decisions = Counter(o["decision"] or "kept" for o in mine)
+        decisions = Counter(decided(o) for o in mine)
         return {
             "objects": len(mine),
             "by_category": dict(Counter(o["category"] for o in mine)),

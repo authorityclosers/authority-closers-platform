@@ -8,6 +8,8 @@ Rules (owner, 19 Oct: "updates and supersedes; history is append-only"):
   ends, by the same fill-or-ask rule the fast pipeline uses.
 - A machine fact the deep read did not find, with confidence under 0.7, is
   retracted (a retraction row supersedes it; it leaves every screen).
+- The salesperson's own name heard where an earlier read has another name is not saved
+  over it.
 - Segment labels and measured audio supersede their own earlier versions only.
 Pure planning here; ``save`` writes the plan in the caller's transaction.
 """
@@ -18,12 +20,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from types import MappingProxyType
 from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import insert, select
 
-from ac_platform.call_data import engine, policy, taxonomy
+from ac_platform.call_data import engine, names, policy, taxonomy
 from ac_platform.call_data.extraction import Draft
 from ac_platform.call_data.models import CallObject, CallObjectDecision
 from ac_platform.call_data.values import similar
@@ -101,6 +104,8 @@ def plan_merge(
     lead: Mapping[str, str | None] | None,
     auto_filled: Mapping[str, str],
     rejected: frozenset[tuple[str, str]],
+    team: Sequence[str] = (),
+    roles: Mapping[str, str] = MappingProxyType({}),
 ) -> Merge:
     by_identity = {identity(c.type_key, c.display, c.evidence): c for c in current}
     kept: list[Draft] = []
@@ -114,9 +119,17 @@ def plan_merge(
         if held is not None and held.decision in PERSON:
             person_kept += 1
             continue
+        if (
+            held is not None
+            and policy.sellers_own_name(draft, team=team, roles=roles)
+            and not names.same_person(held.display, draft.display)
+        ):
+            continue
         kept.append(draft)
         links.append(held.id if held is not None else None)
-    plans = policy.plan(kept, lead=lead, auto_filled=auto_filled, rejected=rejected)
+    plans = policy.plan(
+        kept, lead=lead, auto_filled=auto_filled, rejected=rejected, team=team, roles=roles
+    )
     retract = [
         c
         for c in current

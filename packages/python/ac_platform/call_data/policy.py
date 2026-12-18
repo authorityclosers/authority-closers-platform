@@ -10,7 +10,8 @@ when the call says them plainly (heard, not guessed, confidence 0.8 or more), wi
 one-tap undo. Interest is what they want from us (the product discussed, else their
 goal); budget, timeline, objections, the next step and family or personal notes are the
 profile's own fields.
-A heard name whose words are all in the stored name is never asked as a replace.
+A heard name whose words are all in the stored name is never asked as a replace, and the
+salesperson's own name (``sellers_own_name``) is never filled or asked.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from ac_platform.call_data import taxonomy
+from ac_platform.call_data import names, taxonomy
 from ac_platform.call_data.extraction import Draft
 
 MAX_QUESTIONS = 7
@@ -86,6 +87,16 @@ def fill_allowed(draft: Draft) -> bool:
     return auto_fill_allowed(draft) or heard_plainly(draft)
 
 
+def sellers_own_name(draft: Draft, *, team: Sequence[str], roles: Mapping[str, str]) -> bool:
+    """A name fact that is one of our own people's, or only the salesperson introducing
+    themself: never the lead's name. ``team``: our people's names; ``roles``: speaker id
+    to role, as the same read named them."""
+    return draft.type_key == taxonomy.LEAD_NAME and (
+        names.is_ours(draft.display, team)
+        or names.own_introduction(draft.display, draft.evidence, draft.mentions, roles)
+    )
+
+
 _WORD = re.compile(r"[\w']+")
 
 
@@ -102,6 +113,8 @@ def plan(
     lead: Mapping[str, str | None] | None,
     auto_filled: Mapping[str, str],
     rejected: frozenset[tuple[str, str]] = frozenset(),
+    team: Sequence[str] = (),
+    roles: Mapping[str, str] = MappingProxyType({}),
 ) -> list[Plan]:
     """One plan per draft.
 
@@ -109,7 +122,8 @@ def plan(
     lead); ``auto_filled`` maps a column to the value the engine itself last
     wrote there (so a later call may correct its own guess, never a person's);
     ``rejected`` holds (type, display) pairs a person already rejected on this
-    lead, which are never asked again.
+    lead, which are never asked again; ``team`` and ``roles`` tell the salesperson's
+    own name (``sellers_own_name``).
     """
     plans: list[Plan] = []
     used_fields: set[str] = set()
@@ -132,7 +146,7 @@ def plan(
         )
     for index, draft in enumerate(drafts):
         kind_type = taxonomy.TYPES[draft.type_key]
-        if turned_down(draft):
+        if turned_down(draft) or sellers_own_name(draft, team=team, roles=roles):
             plans.append(Plan(index, "keep"))
             continue
         column = kind_type.lead_field if lead is not None else None
