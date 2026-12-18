@@ -484,7 +484,7 @@ export function ProfileMenu({
 
             <a
               data-sx-feature="shell_profile_menu_privacy"
-              href="https://app.authorityclosers.com/privacy"
+              href="/privacy"
               target="_blank"
               rel="noreferrer"
               className={styles.item}
@@ -500,7 +500,7 @@ export function ProfileMenu({
             </a>
             <a
               data-sx-feature="shell_profile_menu_terms"
-              href="https://app.authorityclosers.com/terms"
+              href="/terms"
               target="_blank"
               rel="noreferrer"
               className={styles.item}

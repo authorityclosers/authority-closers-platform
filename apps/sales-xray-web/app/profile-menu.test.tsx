@@ -382,8 +382,8 @@ it("keeps the public site's pricing and policy links in Help", async () => {
     expect.arrayContaining([
       ["Email the AC team", expect.stringMatching(/^mailto:/)],
       ["Pricing", "/pricing"],
-      ["Privacy", "https://app.authorityclosers.com/privacy"],
-      ["Terms", "https://app.authorityclosers.com/terms"],
+      ["Privacy", "/privacy"],
+      ["Terms", "/terms"],
       ["Refunds", "/refunds"],
     ]),
   );
