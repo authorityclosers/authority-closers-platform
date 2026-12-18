@@ -163,6 +163,19 @@ it("lists exactly the calls the number on Home counted, over every page", async 
   expect(asked.every((url) => url.includes("team=1"))).toBe(true);
 });
 
+it("gives no talk time when nobody talked, and writes times as 3:00 pm", async () => {
+  answer = () => json({ items: [others[1]], next_before: null, counts: {} });
+  await open(
+    "/analysis/calls?day=today&team=1&side=inbound&outcome=not_connected",
+  );
+  const head = container.querySelector("header")!.textContent;
+  expect(head).toContain("1 call");
+  expect(head).not.toContain("sec");
+  expect(container.querySelector("time")?.textContent).toMatch(
+    /^\d{1,2}:\d{2}\s[ap]m$/,
+  );
+});
+
 it("goes back to where it was opened from, or to Calls when opened by a link", async () => {
   await open();
   const length = vi.spyOn(window.history, "length", "get");

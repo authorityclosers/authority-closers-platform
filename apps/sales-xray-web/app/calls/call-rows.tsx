@@ -184,8 +184,10 @@ export function dayLabel(at: string, now: Date = new Date()): string {
   });
 }
 
+/** "2:18 pm", as every other screen writes a time, whatever the phone's own
+ * language setting. */
 export const clock = (at: string) =>
-  new Date(at).toLocaleTimeString(undefined, {
+  new Date(at).toLocaleTimeString("en-IN", {
     hour: "numeric",
     minute: "2-digit",
   });
