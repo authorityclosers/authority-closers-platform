@@ -194,6 +194,20 @@ def test_a_task_of_your_own_reminds_once_with_no_lead_and_its_words_name_it(
                 )
             words = (await here.client.get(f"{BASE}/alert")).json()
             assert words["title"].startswith("Pay the office rent at "), words
+            # Reassigned after the reminder, not pushed again: its old marker is no newer
+            # alert (Codex's review on release PR 848).
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead)
+                    .where(Lead.id == UUID(theirs))
+                    .values(
+                        alerted_due_at=None,
+                        alerted_assigned_at=datetime.now(UTC) - timedelta(hours=2),
+                        assigned_at=datetime.now(UTC) - timedelta(seconds=5),
+                    )
+                )
+            words = (await here.client.get(f"{BASE}/alert")).json()
+            assert words["title"].startswith("Pay the office rent at "), words
             # A new lead that arrives after the reminder is pushed by the lead pass: its
             # words are the newer ones (the grouped alert reads this same plain route).
             fresh = await here.add("Fictional After Reminder", "98760 61021")

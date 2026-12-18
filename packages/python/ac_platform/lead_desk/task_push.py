@@ -294,9 +294,12 @@ async def words(desk: LeadDesk) -> tuple[AlertText, datetime] | None:
             exists().where(
                 desk._visible(),
                 or_(
+                    # The marker is the assignment it alerted (push.collect): a lead given
+                    # to someone since, and not pushed again, has an older one.
                     and_(
-                        Lead.alerted_assigned_at.is_not(None),
-                        func.coalesce(Lead.assigned_at, Lead.created_at) > sent_at,
+                        Lead.alerted_assigned_at
+                        == func.coalesce(Lead.assigned_at, Lead.created_at),
+                        Lead.alerted_assigned_at > sent_at,
                     ),
                     and_(
                         Lead.owner_person_id == desk.viewer.person_id,
