@@ -2749,6 +2749,33 @@ export function asksForBlankLead(hash: string): boolean {
   return params.get("add") === "lead" && sharedLead(params) === null;
 }
 
+const BLANK_LEAD_KEY = "sales-xray:add-first-lead";
+
+/**
+ * Ask Leads to open the empty Add lead form after a full page load, and where to
+ * go. Not "#add=lead": the router keeps the address a page was loaded with, so
+ * the form came back on every later visit to Leads.
+ */
+export function askForBlankLead(): string {
+  try {
+    window.sessionStorage.setItem(BLANK_LEAD_KEY, "1");
+    return "/leads";
+  } catch {
+    return "/leads#add=lead";
+  }
+}
+
+/** True once, when the page before this one asked for the empty form. */
+export function takeBlankLeadAsk(): boolean {
+  try {
+    const asked = window.sessionStorage.getItem(BLANK_LEAD_KEY) !== null;
+    if (asked) window.sessionStorage.removeItem(BLANK_LEAD_KEY);
+    return asked;
+  } catch {
+    return false;
+  }
+}
+
 export function parseContactText(text: string): {
   name?: string;
   phone?: string;

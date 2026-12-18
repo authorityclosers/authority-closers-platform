@@ -27,7 +27,14 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 
 import { ChannelMark } from "../chats/channel-mark";
 import { haptic } from "../ui/haptics";
@@ -313,6 +320,13 @@ export function cameWords(iso: string, now: Date = new Date()): string {
   return `${day}, ${time}`;
 }
 
+/**
+ * The time the server drew the rows at, for the browser's first draw only: a
+ * minute that turns between the two ("Waiting 5 min", then "6 min") made React
+ * redraw the page and report a glitch (18 Dec 2026). Null: this phone's clock.
+ */
+export const DrawnAt = createContext<string | null>(null);
+
 export function LeadLine({
   row,
   onOpen,
@@ -385,7 +399,9 @@ export function LeadLine({
   // A work-view row (Leads L1): the name; the stage's dot, its name and the
   // source, and an older enquiry's day; then, when someone needs to act, the
   // next step (a new enquiry's wait among them).
-  const step = compact ? stepLine(row) : null;
+  const drawnAt = useContext(DrawnAt);
+  const now = drawnAt ? new Date(drawnAt) : new Date();
+  const step = compact ? stepLine(row, now) : null;
   const [peek, setPeek] = useState<{ part: PeekPart; open: boolean } | null>(
     null,
   );
@@ -397,7 +413,7 @@ export function LeadLine({
     ? unowned && !step.late && row.why_kind === "waiting"
       ? ""
       : step.text
-    : whyLine(row);
+    : whyLine(row, now);
   const older = compact ? olderEnquiry(row) : null;
   // When it came in, short, at the name's end; New since the last visit.
   const seenAt = useSeenAt();
@@ -497,9 +513,9 @@ export function LeadLine({
           <Clock3 size={13} className={styles.metaIcon} aria-hidden="true" />
           <span
             className={styles.ageShort}
-            data-full={upFirst(cameWords(arrived))}
+            data-full={upFirst(cameWords(arrived, now))}
           >
-            {arrivedShort(arrived)}
+            {arrivedShort(arrived, now)}
           </span>
         </span>
       </span>
@@ -680,7 +696,7 @@ export function LeadLine({
                     title={`Came in ${fullTime(arrived)}`}
                     data-lead-age=""
                   >
-                    {arrivedShort(arrived)}
+                    {arrivedShort(arrived, now)}
                   </span>
                 )}
               </span>
