@@ -1,6 +1,7 @@
 "use client";
 import { Mic } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useIPhoneApp } from "../../in-app-client";
 import { inPhoneApp } from "../../leads/native-phone";
 import { PhoneSetupPanel } from "../../settings/phone-panel";
 import styles from "./setup.module.css";
@@ -14,8 +15,20 @@ type State =
   | "busy"
   | "insecure"
   | "unavailable";
+/** In the iPhone app the question is the iPhone's, not a browser's. */
+const IPHONE_WORDS: Partial<Record<State, string>> = {
+  check: "Check microphone access on this iPhone.",
+  prompt: "Allow the microphone when your iPhone asks.",
+  busy: "Choose Allow when your iPhone asks.",
+  denied:
+    "Open Sales XRay in your iPhone’s Settings, allow Microphone, then check again.",
+  missing: "No microphone found.",
+  unavailable: "Close any app using the microphone, then try again.",
+};
+
 export function MicrophoneAccess() {
   const [state, setState] = useState<State>("check");
+  const iPhone = useIPhoneApp();
   const [native] = useState(() => inPhoneApp());
   const alive = useRef(true);
   useEffect(() => {
@@ -104,7 +117,7 @@ export function MicrophoneAccess() {
       </summary>
       <div className={styles.card}>
         <p className={styles.help} role="status">
-          {words[state]}
+          {(iPhone && IPHONE_WORDS[state]) || words[state]}
         </p>
         <button
           data-sx-feature="org_setup_check_microphone"
@@ -115,9 +128,9 @@ export function MicrophoneAccess() {
           Check microphone
         </button>
         <p className={styles.help}>
-          This allows browser recording. Android call logging and recording need
-          the phone app’s setup and Android permissions; Meta approval does not
-          control microphone access.
+          {iPhone
+            ? "Used when you speak a question to Ask Dipak or record a voice note."
+            : "This allows browser recording. Android call logging and recording need the phone app’s setup and Android permissions; Meta approval does not control microphone access."}
         </p>
         {native ? <PhoneSetupPanel /> : null}
       </div>

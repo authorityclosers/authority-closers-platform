@@ -1,3 +1,5 @@
+import { isIPhoneApp, namesAndroid } from "../in-app";
+
 export type UpdateNote = Readonly<{
   key: string;
   version: number;
@@ -141,6 +143,23 @@ export function parseRead(value: unknown) {
   if (!count(v.unread_count)) throw new Error("invalid_read_response");
   return { unread_count: v.unread_count };
 }
+/**
+ * What's new for the iPhone app: lines about the Android app or its store are
+ * left out, and a note with nothing left goes. Unseen then counts what shows,
+ * so the badge never waits on a note nobody can open.
+ */
+export function updatesForIPhone(
+  updates: ReturnType<typeof parseUpdates>,
+): ReturnType<typeof parseUpdates> {
+  const notes = updates.notes.flatMap((entry) => {
+    if (namesAndroid(entry.title)) return [];
+    const items = entry.items.filter((item) => !namesAndroid(item));
+    return items.length ? [{ ...entry, items }] : [];
+  });
+  return { notes, unseen_count: notes.filter((entry) => !entry.seen).length };
+}
+const onIPhone = () =>
+  typeof navigator !== "undefined" && isIPhoneApp(navigator.userAgent, window);
 async function request(path: string, body?: object): Promise<unknown> {
   const response = await fetch(path, {
     method: body ? "POST" : "GET",
@@ -157,8 +176,10 @@ async function request(path: string, body?: object): Promise<unknown> {
     throw new Error(`updates_request_failed:${response.status}`);
   return response.json();
 }
-export const readUpdates = async () =>
-  parseUpdates(await request("/v1/updates"));
+export const readUpdates = async () => {
+  const updates = parseUpdates(await request("/v1/updates"));
+  return onIPhone() ? updatesForIPhone(updates) : updates;
+};
 export const readNotifications = async () =>
   parseNotifications(await request("/v1/notifications"));
 export const markUpdatesSeen = async (keys: string[]) =>

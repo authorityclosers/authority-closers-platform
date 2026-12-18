@@ -20,6 +20,7 @@ export function compareVersions(a: string, b: string): number | null {
   }
   return 0;
 }
+/** The version in the app's user-agent token, which the iPhone app sends too. */
 export function installedAndroidVersion(ua: string): string | null {
   const value = /(?:^|\s)SalesXrayApp\/([^\s]+)/.exec(ua)?.[1];
   return value && parseVersion(value) ? value : null;
@@ -27,12 +28,13 @@ export function installedAndroidVersion(ua: string): string | null {
 export function updateState(
   ua: string,
   config: AppConfig,
+  platform: "android" | "ios" = "android",
 ): "required" | "recommended" | null {
   const version = installedAndroidVersion(ua);
   if (!version) return null;
-  if (compareVersions(version, config.min_app_version.android) === -1)
+  if (compareVersions(version, config.min_app_version[platform]) === -1)
     return "required";
-  if (compareVersions(version, config.recommended_app_version.android) === -1)
+  if (compareVersions(version, config.recommended_app_version[platform]) === -1)
     return "recommended";
   return null;
 }

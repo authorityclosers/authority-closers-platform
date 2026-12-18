@@ -14,8 +14,10 @@ import {
   AccountSettings,
   type SettingsBillingProps,
 } from "../account-settings";
+import { IPHONE_APP_LINE } from "../apps/iphone";
 import { PLAY } from "../apps/play";
 import { UnsentBeforeSwitch } from "../apps/unsent-before-switch";
+import { useIPhoneApp } from "../in-app-client";
 import { refreshAppData } from "../shell/refresh-app";
 import { ANDROID_APK_URL } from "../apps/release";
 import { CallAiSettingsSection } from "../call-ai/call-ai-settings";
@@ -85,9 +87,14 @@ function Note({
 function AppPanel() {
   // The Google Play app updates only through Play: no APK link there (Play policy).
   const apkLinks = useApkLinksAllowed();
+  const iPhone = useIPhoneApp();
   return (
     <Panel title="Sales XRay on your phone">
-      {apkLinks ? (
+      {iPhone ? (
+        <Note icon={<Smartphone size={18} />} title="iPhone app">
+          {IPHONE_APP_LINE}
+        </Note>
+      ) : apkLinks ? (
         <>
           <Note icon={<Download size={18} />} title="Android app">
             Calls, leads and alerts on your phone. {PLAY.switching}

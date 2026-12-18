@@ -23,7 +23,9 @@ import { useState, useSyncExternalStore } from "react";
 
 import { Badge } from "../ui/kit";
 import { inPhoneApp } from "../leads/native-phone";
+import { useIPhoneApp } from "../in-app-client";
 import { useApkLinksAllowed } from "../purchase-policy";
+import { IPHONE_APP_LINE } from "./iphone";
 import { PLAY } from "./play";
 import { UnsentBeforeSwitch } from "./unsent-before-switch";
 import { formatSize, type AndroidRelease } from "./release";
@@ -304,7 +306,67 @@ const SOON = [
   },
 ] as const;
 
+/** The same address inside the iPhone app: only what is true on an iPhone. */
+function IPhoneApps() {
+  return (
+    <main className={styles.page} data-apps-page="iphone">
+      <header className={styles.top}>
+        <Link
+          data-sx-feature="apps_main_sales_x_ray"
+          className={styles.brand}
+          href="/"
+        >
+          Sales XRay
+        </Link>
+      </header>
+      <section className={styles.hero}>
+        <h1>Sales XRay on your iPhone</h1>
+        <p className={styles.lead}>
+          Apple lets no app read call recordings. Save the call&apos;s recording
+          to Files, then upload it in Sales XRay to analyse it.
+        </p>
+      </section>
+      <section className={styles.android} aria-label="iPhone">
+        <div className={styles.androidHead}>
+          <span className={styles.icon}>
+            <Smartphone size={24} aria-hidden="true" />
+          </span>
+          <span>
+            <strong>iPhone</strong>
+            <small>From the App Store</small>
+          </span>
+        </div>
+        <p className={styles.note} role="status">
+          {IPHONE_APP_LINE}
+        </p>
+      </section>
+      <AppsFooter />
+    </main>
+  );
+}
+
+function AppsFooter() {
+  return (
+    <footer className={styles.footer}>
+      <Link data-sx-feature="apps_main_privacy" href="/privacy">
+        Privacy
+      </Link>
+      <Link data-sx-feature="apps_main_terms" href="/terms">
+        Terms
+      </Link>
+      <Link data-sx-feature="apps_main_contact" href="/contact">
+        Contact
+      </Link>
+    </footer>
+  );
+}
+
 export function AppsView({ android }: { android: AndroidRelease }) {
+  const iPhone = useIPhoneApp();
+  return iPhone ? <IPhoneApps /> : <AllApps android={android} />;
+}
+
+function AllApps({ android }: { android: AndroidRelease }) {
   const device = useDevice();
   const apkLinks = useApkLinksAllowed();
   const facts = [
@@ -486,17 +548,7 @@ export function AppsView({ android }: { android: AndroidRelease }) {
         </details>
       </section>
 
-      <footer className={styles.footer}>
-        <Link data-sx-feature="apps_main_privacy" href="/privacy">
-          Privacy
-        </Link>
-        <Link data-sx-feature="apps_main_terms" href="/terms">
-          Terms
-        </Link>
-        <Link data-sx-feature="apps_main_contact" href="/contact">
-          Contact
-        </Link>
-      </footer>
+      <AppsFooter />
     </main>
   );
 }

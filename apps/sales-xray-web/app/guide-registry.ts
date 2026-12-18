@@ -2,6 +2,8 @@ export type GuideStep = Readonly<{
   id: string;
   title: string;
   body: string;
+  /** The words inside the iPhone app, where they differ. */
+  iPhone?: Readonly<{ title: string; body: string }>;
   visual: "welcome" | "listen" | "evidence" | "practice";
   target?: string;
   href?: string;
@@ -54,6 +56,10 @@ export const FIRST_CALL_GUIDE: GuideDefinition = {
       id: "listen",
       title: "Calls from Leads come in by themselves",
       body: "In the Sales XRay phone app, tap Call on a lead. Once call recording is set up, the recording comes in after the call. Any other call, you add here.",
+      iPhone: {
+        title: "Bring in your calls",
+        body: "Apple lets no app read call recordings. Save the call’s recording to Files, then add it here.",
+      },
       visual: "listen",
     },
     {

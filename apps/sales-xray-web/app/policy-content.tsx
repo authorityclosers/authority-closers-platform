@@ -29,8 +29,8 @@ const TITLES: Record<PolicySlug, string> = {
 const UPDATED: Record<PolicySlug, [string, string]> = {
   pricing: ["2026-10-03", "3 October 2026"],
   terms: ["2026-10-03", "3 October 2026"],
-  // Android call-data access, including background work-call logging.
-  privacy: ["2026-12-03", "3 December 2026"],
+  // The iPhone app, and Google Gemini in Ask Dipak.
+  privacy: ["2026-12-18", "18 December 2026"],
   refunds: ["2026-10-16", "16 October 2026"],
   delivery: ["2026-10-03", "3 October 2026"],
   contact: ["2026-10-16", "16 October 2026"],
@@ -276,6 +276,16 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
       ],
     },
     {
+      // Facts from the app itself (sales-xray-apps, apps/phone/ios): its
+      // Info.plist, its packages and its plugins.
+      title: "iPhone app",
+      paragraphs: [
+        "The iPhone app asks for two permissions, only when you use a mic in it: the microphone, and Apple's speech recognition, which turns what you say into text for you to review. Sales XRay does not receive that audio, and nothing is sent until you tap Send or Save. A voice note you record for a bug report is sent as audio with that report.",
+        "The iPhone app cannot read your phone's call log or the call recordings saved on your phone. A recording reaches Sales XRay only when you choose the file and upload it.",
+        "Microsoft Clarity does not run in the iPhone app, and the app does not include Firebase Crashlytics. The rest of Usage analytics, below, applies to it.",
+      ],
+    },
+    {
       title: "Why we use it",
       bullets: [
         "To provide analysis and reports.",
@@ -291,6 +301,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
         "Hosting and analysis service providers needed to operate Sales XRay. Before an analysis starts, the processing plan shows the analysis provider and purpose and asks you to accept that processing.",
         "Razorpay for payments made through its hosted checkout.",
         "Google (the Gemini API, provided by Google LLC), to draft replies to messages, only for a business that switches on AI replies. See AI replies to messages, below.",
+        "Google (the Gemini API, provided by Google LLC), to write answers in Ask Dipak. See Ask Dipak's AI, below.",
         "Google (Firebase Crashlytics, provided by Google LLC), for crash reports from the Android app. From app version 1.0.26 they follow the usage analytics switch. See Usage analytics, below.",
         "Microsoft (Microsoft Clarity, provided by Microsoft Corporation, USA), for masked replays and heatmaps of how pages are used, only while usage analytics is on. See Usage analytics, below.",
         // The owner's words, verbatim (27 Oct 2026; a test pins them).
@@ -325,6 +336,16 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
         "A business that uses Sales XRay can switch on AI replies for the messages people send it on WhatsApp, Messenger or Instagram. To draft a reply, Sales XRay then sends Google (the Gemini API, provided by Google LLC) the business's own description of itself and the words of up to the last 10 messages in that one conversation. If the person did not come from a Facebook or Instagram lead form, their first name is sent too.",
         "Sales XRay does not send Google the answers given in Facebook or Instagram lead forms, or the phone number or email address saved with a lead.",
         "The business chooses whether a person at the business reads each draft before it is sent, or whether replies are sent automatically. AI replies answer only about the business, hand the conversation to a person on complaints, on anything they cannot answer from the business's own description, or when you ask for a person, and stop when you reply STOP.",
+      ],
+    },
+    {
+      // What ask_dipak/chat_http.py and provider_hub/mentor.py send; the iPhone
+      // app's question is ask-dipak/ai-consent.tsx.
+      title: "Ask Dipak's AI",
+      paragraphs: [
+        "Ask Dipak uses Google (the Gemini API, provided by Google LLC) to write its answers. To write one, Sales XRay sends Google your question as text, earlier messages in the same chat, and the lessons by Dipak that match it.",
+        "Sales XRay does not add your name, email address, leads, calls or recordings, or messages from your other chats. Anything you type in the chat yourself is sent as you wrote it.",
+        "In the iPhone app, Sales XRay asks for your permission before your first message goes to Google. If you choose Not now, nothing is sent.",
       ],
     },
     {

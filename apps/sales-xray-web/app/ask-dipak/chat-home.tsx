@@ -26,6 +26,7 @@ import { DsScope } from "../ds/scope";
 import { useWorkspaceAccess } from "../workspace-access";
 import { identityOf, readCallsList } from "../calls-cache";
 import { readGrowth, type Growth } from "./coaching-client";
+import { useAiConsent } from "./ai-consent";
 import { MentorComposer } from "./mentor-composer";
 import { ChatMessage } from "./chat-message";
 import {
@@ -94,6 +95,7 @@ export function ChatHome({
     null,
   );
   const previewText = preview?.id === state.pending?.id ? preview?.text : null;
+  const consent = useAiConsent(personId);
   const [growth, setGrowth] = useState<Growth | null>(null);
   const missions = growth?.active?.length ?? null;
   const [report, setReport] = useState<string | null>(null);
@@ -401,6 +403,9 @@ export function ChatHome({
       await resume(stateRef.current.pending.thread);
       return;
     }
+    // The iPhone app asks once before anything goes to the AI; the words stay.
+    if (consent.hold(() => void send(text, suggestion, retry, actionLanguage)))
+      return;
     sending.current = true;
     ++viewEpoch.current;
     setBusy(true);
@@ -906,6 +911,7 @@ export function ChatHome({
             busy={busy || !loaded || waiting}
           />
         </div>
+        {consent.sheet}
       </section>
     </DsScope>
   );

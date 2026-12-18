@@ -179,3 +179,26 @@ it("removes the real tap feedback listeners when remotely switched off", async (
     vi.useRealTimers();
   }
 });
+
+const IPHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) SalesXrayApp/1.0.0";
+it("never asks the iPhone app for an Android version", async () => {
+  await mount(config, IPHONE);
+  expect(host.textContent).toContain("Workspace");
+  expect(host.querySelector("h1")).toBeNull();
+});
+it("sends the iPhone app to the App Store, with no Google Play link or words", async () => {
+  await mount(
+    {
+      ...config,
+      min_app_version: { ...config.min_app_version, ios: "1.2.0" },
+      message: "Update from Google Play today.",
+    },
+    IPHONE,
+  );
+  expect(host.querySelector("p")?.textContent).toBe(
+    "Update the app in the App Store to keep using Sales XRay.",
+  );
+  expect(host.querySelector("a")).toBeNull();
+  expect(host.textContent).not.toMatch(/google|android/i);
+});

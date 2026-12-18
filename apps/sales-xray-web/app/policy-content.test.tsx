@@ -121,7 +121,7 @@ it("names Google (Gemini) for AI-drafted replies, and what is never sent", () =>
   );
   // Dated 28 Oct 2026: a new version naming Microsoft Clarity (usage analytics notice v3).
   // Before it, 27 Oct 2026: what a connected AI assistant can read (the owner approved it).
-  expect(markup).toContain('dateTime="2026-12-03"');
+  expect(markup).toContain('dateTime="2026-12-18"');
 });
 
 it("names Microsoft Clarity: masked replays and heatmaps, only while usage analytics is on", () => {
@@ -327,4 +327,20 @@ it("promises a deadline only for deletion, and gives AC's address everywhere", (
   expect(pages.contact).toContain('href="mailto:admin@authorityclosers.com"');
   expect(pages.privacy).toContain("admin@authorityclosers.com");
   expect(pages.refunds).toContain("admin@authorityclosers.com");
+});
+
+it("states what the iPhone app and Ask Dipak's AI do with data", () => {
+  const html = renderToStaticMarkup(<PolicyPage slug="privacy" />).replaceAll(
+    "&#x27;",
+    "'",
+  );
+  for (const words of [
+    "<h2>iPhone app</h2>",
+    "cannot read your phone's call log or the call recordings saved on your phone",
+    "Microsoft Clarity does not run in the iPhone app, and the app does not include Firebase Crashlytics.",
+    "<h2>Ask Dipak's AI</h2>",
+    "sends Google your question as text, earlier messages in the same chat, and the lessons by Dipak that match it",
+    "asks for your permission before your first message goes to Google",
+  ])
+    expect(html).toContain(words);
 });
