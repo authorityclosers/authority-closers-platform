@@ -491,6 +491,7 @@ async def send(
         | owner_alerts.OwnerAlert
         | report_push.ReportAlert
         | commitment_push.CommitmentAlert
+        | task_push.PersonalTaskAlert
     ],
     fcm: Fcm,
     client: httpx.AsyncClient,
@@ -532,6 +533,8 @@ async def tick(
             | owner_alerts.OwnerAlert
             | report_push.ReportAlert
             | commitment_push.CommitmentAlert
+            | task_push.PersonalTaskAlert
+            | task_push.PersonalTaskAlert
         ] = [
             *await collect(database, now),
             *await nudge_push.collect(database, now),
@@ -540,6 +543,7 @@ async def tick(
             *await owner_alerts.collect(database, now),
             *await report_push.collect(database, now),
             *await commitment_push.collect(database, now),
+            *await task_push.collect_personal(database, now),
         ]
     if not alerts:
         return 0

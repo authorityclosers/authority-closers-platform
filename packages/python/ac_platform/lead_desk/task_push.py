@@ -15,20 +15,29 @@ overdue at 5:31, one notification only").
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Final, cast
-from uuid import uuid4
+from typing import TYPE_CHECKING, Final, cast
+from uuid import UUID, uuid4
 
-from sqlalchemy import and_, exists, select
+from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import scheduler
+from ac_platform.lead_desk.contracts import AlertText
 from ac_platform.lead_desk.models import Lead, LeadDevice, LeadTask, LeadTaskReminder
+
+if TYPE_CHECKING:
+    from ac_platform.lead_desk.store import LeadDesk
 
 BATCH: Final = 200
 # The longest a reminder goes before its due: a task's own lead time is at most a day.
 LOOK_AHEAD: Final = timedelta(days=1)
+# The phone reads a personal task's words this soon after its push (one push a pass).
+WORDS_NOW: Final = timedelta(minutes=10)
+# Where a personal task opens: the Tasks tab (the app opens only /leads paths).
+TASKS_URL: Final = "/leads?tab=tasks"
 
 
 def facts(task: LeadTask) -> scheduler.TaskFacts:
@@ -114,3 +123,138 @@ async def collect(database: AsyncSession, now: datetime) -> list[Lead]:
         if lead.owner_person_id == task.owner_person_id:
             leads.append(lead)
     return leads
+
+
+# ----- a task of your own (no lead) ---------------------------------------------------------
+# Dipak, 17 Dec 2026 (#12): "personal tasks" exist in the app but never reminded: collect()
+# above joins each task's lead, so a task with no lead was never picked. Same ledger, same
+# once-only claim; the push carries ids only and the app reads the words from
+# GET /v1/lead-desk/alert on the person's own session, like the other lead-less alerts.
+
+
+@dataclass(slots=True)
+class PersonalTaskAlert:
+    tenant_id: UUID
+    person_id: UUID
+    task_ids: list[UUID] = field(default_factory=list)
+    tokens: list[str] = field(default_factory=list)
+
+    def data(self) -> dict[str, str]:
+        """The FCM data: no lead, so the app asks for this person's words; never the title."""
+        return {
+            "type": "lead_desk",
+            "kind": "due",
+            "tenant": str(self.tenant_id),
+            "alerts": str(len(self.task_ids)),
+            "count": "0",
+            # A task that is due: the phone's Reminders channel (owner, 22 Nov 2026).
+            "reminder": "1",
+        }
+
+
+async def collect_personal(database: AsyncSession, now: datetime) -> list[PersonalTaskAlert]:
+    """Personal tasks (no lead) whose reminder is due now, each recorded in the ledger,
+    grouped one alert per person (the caller commits, then sends)."""
+    has_device = exists().where(
+        LeadDevice.tenant_id == LeadTask.tenant_id,
+        LeadDevice.person_id == LeadTask.owner_person_id,
+    )
+    tasks = (
+        await database.scalars(
+            select(LeadTask)
+            .where(
+                LeadTask.lead_id.is_(None),
+                LeadTask.status == "open",
+                LeadTask.owner_person_id.is_not(None),
+                LeadTask.starts_at > now - scheduler.STALE,
+                LeadTask.starts_at <= now + LOOK_AHEAD,
+                has_device,
+            )
+            .order_by(LeadTask.starts_at, LeadTask.id)
+            .limit(BATCH)
+            .with_for_update(skip_locked=True)
+        )
+    ).all()
+    if not tasks:
+        return []
+    by_id = {str(task.id): task for task in tasks}
+    sent = {
+        (str(task_id), cast(scheduler.ReminderKind, kind), for_due_at)
+        for task_id, kind, for_due_at in (
+            await database.execute(
+                select(
+                    LeadTaskReminder.task_id, LeadTaskReminder.kind, LeadTaskReminder.for_due_at
+                ).where(LeadTaskReminder.task_id.in_([task.id for task in tasks]))
+            )
+        ).tuples()
+    }
+    alerts: dict[tuple[UUID, UUID], PersonalTaskAlert] = {}
+    for reminder in scheduler.due_now((facts(task) for task in tasks), sent, now):
+        task = by_id[reminder.task_id]
+        claimed = await database.scalar(
+            insert(LeadTaskReminder)
+            .values(
+                id=uuid4(),
+                tenant_id=task.tenant_id,
+                task_id=task.id,
+                kind=reminder.kind,
+                for_due_at=reminder.for_due_at,
+                send_at=reminder.send_at,
+                deferred=reminder.deferred,
+                claimed_at=now,
+                sent_at=now,
+            )
+            .on_conflict_do_nothing(index_elements=["task_id", "kind", "for_due_at"])
+            .returning(LeadTaskReminder.id)
+        )
+        if claimed is None or task.owner_person_id is None:
+            continue
+        key = (task.tenant_id, task.owner_person_id)
+        alert = alerts.setdefault(key, PersonalTaskAlert(tenant_id=key[0], person_id=key[1]))
+        if task.id not in alert.task_ids:
+            alert.task_ids.append(task.id)
+    if not alerts:
+        return []
+    for tenant_id, person_id, token in (
+        await database.execute(
+            select(LeadDevice.tenant_id, LeadDevice.person_id, LeadDevice.token).where(
+                or_(
+                    *(
+                        and_(LeadDevice.tenant_id == tenant, LeadDevice.person_id == person)
+                        for tenant, person in alerts
+                    )
+                )
+            )
+        )
+    ).tuples():
+        alerts[(tenant_id, person_id)].tokens.append(token)
+    return [alert for alert in alerts.values() if alert.tokens]
+
+
+async def words(desk: LeadDesk) -> AlertText | None:
+    """The words of the personal task just reminded to this person: "Pay the office rent
+    at 5:30 PM", its note and place. None when none is that fresh, so the usual words answer."""
+    from ac_platform.lead_desk.store import clock_text
+
+    task = await desk.db.scalar(
+        select(LeadTask)
+        .join(LeadTaskReminder, LeadTaskReminder.task_id == LeadTask.id)
+        .where(
+            LeadTask.tenant_id == desk.tenant_id,
+            LeadTask.lead_id.is_(None),
+            LeadTask.owner_person_id == desk.viewer.person_id,
+            LeadTask.status == "open",
+            LeadTaskReminder.tenant_id == desk.tenant_id,
+            LeadTaskReminder.sent_at > desk.now - WORDS_NOW,
+        )
+        .order_by(LeadTaskReminder.sent_at.desc(), LeadTask.starts_at)
+        .limit(1)
+    )
+    if task is None:
+        return None
+    return AlertText(
+        title=f"{task.title} at {clock_text(task.starts_at)}"[:120],
+        body=" · ".join(part for part in (task.note, task.location, "Your own task") if part)[:240],
+        lead_id=None,
+        url=TASKS_URL,
+    )

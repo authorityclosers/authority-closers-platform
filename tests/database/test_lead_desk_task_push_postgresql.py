@@ -9,12 +9,12 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import Engine, func, select
 
-from ac_platform.lead_desk import push
+from ac_platform.lead_desk import push, task_push
 from ac_platform.lead_desk.models import LeadTaskReminder
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
@@ -112,5 +112,52 @@ def test_at11_a_seller_without_a_phone_gets_no_reminder_and_none_is_recorded(
             alerts = await collect(here, due + timedelta(minutes=1))
             assert [lead for alert in alerts for _, lead in alert.leads] == [UUID(lead_id)]
             assert await ledger(here) == 1
+
+    run(exercise())
+
+
+async def collect_personal(here: World, at: datetime) -> list[task_push.PersonalTaskAlert]:
+    async with here.setup.sessions() as db, db.begin():
+        return await task_push.collect_personal(db, at)
+
+
+def test_a_task_of_your_own_reminds_once_with_no_lead_and_its_words_name_it(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """Dipak, 17 Dec 2026 (#12): a personal task never pushed (collect joined its lead)."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            device = {"token": "fcm-token-" + "e" * 40, "app_version": "1.0.24"}
+            saved = await here.client.post(f"{BASE}/devices", json=device, headers=WRITE)
+            assert saved.status_code == 200, saved.text
+            due = datetime.now(UTC) + timedelta(hours=2)
+            made = await here.client.post(
+                f"{BASE}/tasks",
+                json={
+                    "command_id": str(uuid4()),
+                    "kind": "other",
+                    "title": "Pay the office rent",
+                    "starts_at": due.isoformat(),
+                },
+                headers=WRITE,
+            )
+            assert made.status_code == 200, made.text
+            # Not before its time, and the lead pass never sees it.
+            assert await collect_personal(here, due - timedelta(minutes=20)) == []
+            alerts = await collect_personal(here, due)
+            assert len(alerts) == 1 and alerts[0].tokens == [device["token"]]
+            data = alerts[0].data()
+            assert "lead" not in data and data["kind"] == "due" and data["reminder"] == "1"
+            assert "rent" not in str(data).lower()
+            assert await ledger(here) == 1
+            # Once: not again at or after its due.
+            for at in (due, due + timedelta(minutes=2)):
+                assert await collect_personal(here, at) == [], at
+                assert all(not alert.leads for alert in await collect(here, at))
+            # The phone reads the words on the person's own session.
+            words = (await here.client.get(f"{BASE}/alert")).json()
+            assert words["title"].startswith("Pay the office rent at "), words
+            assert words["url"] == "/leads?tab=tasks" and words["lead_id"] is None
 
     run(exercise())

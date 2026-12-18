@@ -60,6 +60,7 @@ from ac_platform.lead_desk import (
     shelf,
     simulation,
     spool,
+    task_push,
 )
 from ac_platform.lead_desk import revenue as revenue_engine
 from ac_platform.lead_desk import tags as lead_tags
@@ -1304,6 +1305,10 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                 return await team_engine.nudge_words(lead_desk)
             if kind in ("digest", "sweep"):
                 return await digest_push.words(lead_desk, kind)
+            # A task of their own (no lead) just reminded (Dipak #12, 18 Dec 2026).
+            personal = await task_push.words(lead_desk)
+            if personal is not None:
+                return personal
             # A revenue milestone just sent to this person (competitor teardown #27).
             milestone = await revenue_push.words(lead_desk)
             if milestone is not None:
