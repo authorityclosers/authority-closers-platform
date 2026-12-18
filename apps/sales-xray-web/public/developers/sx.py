@@ -45,8 +45,8 @@ command-line argument, so it stays out of shell history and process lists).
                                               # payments, or the workspace's
     sx paid LEAD_ID AMOUNT [--method upi|bank|cash|cheque|card|other] [--ref UTR]
             [--at AT] [--note N] [--request-id ID]    # a lead says they paid (needs
-                                              # leads:stage): waits for a person or
-                                              # Razorpay to confirm it
+                                              # payments:write): waits for a person or
+                                              # Razorpay (--ref: the UTR or pay_... id)
     sx tasks [--view overdue|today|upcoming] [--person PERSON_ID]   # open tasks
     sx done TASK_ID [--request-id ID] [--preview]                   # needs leads:tasks
     sx snooze TASK_ID 15m|1h|evening|tomorrow|week [--request-id ID] [--preview]
@@ -540,7 +540,7 @@ TOOLS: list[dict[str, Any]] = [
         "name": "add_payment",
         "description": "Records that a lead says they paid, in rupees, with the bank's UTR if "
         "known. It waits until a person or Razorpay confirms the money arrived. Needs "
-        "leads:stage.",
+        "payments:write.",
         "inputSchema": {
             "type": "object",
             "properties": {
