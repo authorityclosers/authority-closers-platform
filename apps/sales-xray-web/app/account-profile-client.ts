@@ -15,7 +15,8 @@ export type AccountProfileRecord = Readonly<{
 
 export type AccountProfileUpdate = Readonly<{
   full_name: string;
-  phone_number_e164: string;
+  /** Null while there is no number yet: a name can be saved without one. */
+  phone_number_e164: string | null;
   expected_revision: number;
 }>;
 

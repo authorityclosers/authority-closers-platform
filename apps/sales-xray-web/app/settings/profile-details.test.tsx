@@ -147,53 +147,42 @@ it("reads the profile fields strictly and words what is missing", () => {
   expect(normalizeHandle("-priya")).toBeNull();
 });
 
-it("saves the user id, title and team, then reads the profile again", async () => {
+/** Taps a row, types in its place and saves it there. */
+const change = async (label: string, name: string, value: string) => {
+  if (!input(name)) await act(async () => button(label)?.click());
+  type(input(name), value);
+  await submit();
+  await settle();
+};
+
+it("saves one row in its place, sending the others back as they are", async () => {
   let current: object = PROFILE;
   const calls = serve(({ method }) => {
     if (method === "PUT")
-      current = {
-        ...PROFILE,
-        details_revision: 1,
-        handle: "priya.s",
-        title: "Sales lead",
-        completion: { done: 4, total: 6, missing: ["photo", "team"] },
-      };
+      current = { ...PROFILE, details_revision: 1, handle: "priya.s" };
     return Response.json(current);
   });
   await act(async () => root.render(<ProfileDetailsPanel />));
   await settle();
-  expect(host.textContent).toContain("2 of 6");
-  expect(host.textContent).toContain(
-    "Add a photo, a user id, your job title and your team",
-  );
-  expect(button("Save profile")?.disabled).toBe(true);
-  type(input("handle"), "@Priya.S");
-  type(input("title"), "Sales lead");
-  expect(button("Save profile")?.disabled).toBe(false);
-  await submit();
-  await settle();
+  // Nothing to save until a row is opened.
+  expect(host.querySelector("form")).toBeNull();
+  await change("User id", "handle", "@Priya.S");
   expect(calls.filter((call) => call.method === "PUT")).toEqual([
     {
       url: "/v1/me/sales-xray-profile/details",
       method: "PUT",
       type: "application/json",
-      body: {
-        handle: "priya.s",
-        title: "Sales lead",
-        team: "",
-        expected_revision: 0,
-      },
+      body: { handle: "priya.s", title: "", team: "", expected_revision: 0 },
     },
   ]);
-  expect(host.textContent).toContain("4 of 6");
-  expect(host.textContent).toContain("@priya.s");
-  expect(input("handle").value).toBe("priya.s");
-  expect(notices.notify).toHaveBeenCalledWith(
-    expect.objectContaining({ tone: "success", title: "Profile saved" }),
-  );
+  expect(host.querySelector("form")).toBeNull();
+  expect(button("User id")?.textContent).toContain("priya.s");
+  // The same value again sends nothing.
+  await change("User id", "handle", "priya.s");
+  expect(calls.filter((call) => call.method === "PUT")).toHaveLength(1);
 });
 
-it("says why a user id cannot be saved, under the field, keeping the draft", async () => {
+it("says why a user id cannot be saved, at its row, keeping the draft", async () => {
   const calls = serve(({ method }) =>
     method === "PUT"
       ? Response.json(
@@ -204,8 +193,7 @@ it("says why a user id cannot be saved, under the field, keeping the draft", asy
   );
   await act(async () => root.render(<ProfileDetailsPanel />));
   await settle();
-  type(input("handle"), "a");
-  await submit();
+  await change("User id", "handle", "a");
   expect(host.querySelector("[role='alert']")?.textContent).toContain(
     "3 to 30 letters",
   );
@@ -218,30 +206,27 @@ it("says why a user id cannot be saved, under the field, keeping the draft", asy
     "That user id is taken. Try another.",
   );
   expect(input("handle").value).toBe("priya.s");
-  expect(notices.notify).not.toHaveBeenCalled();
 });
 
 it("crops a chosen photo, uploads it, and offers Remove for the person's own", async () => {
   let current: object = PROFILE;
   const calls = serve(({ method, url }) => {
     if (method === "PUT" && url.endsWith("/photo"))
-      current = {
-        ...PROFILE,
-        avatar_url: PHOTO,
-        own_photo: true,
-        completion: {
-          done: 3,
-          total: 6,
-          missing: ["handle", "title", "team"],
-        },
-      };
+      current = { ...PROFILE, avatar_url: PHOTO, own_photo: true };
     return Response.json(current);
   });
   await act(async () => root.render(<ProfileDetailsPanel />));
   await settle();
-  expect(button("Add photo")).toBeTruthy();
+  const avatar = () =>
+    host.querySelector<HTMLButtonElement>("button[aria-label$=' photo']");
+  await act(async () => avatar()?.click());
+  expect(button("Upload photo")).toBeTruthy();
   expect(button("Remove")).toBeUndefined();
-  const picker = host.querySelector("input[type='file']") as HTMLInputElement;
+  // Upload opens the photo library, never the camera.
+  const picker = host.querySelector<HTMLInputElement>(
+    "input[aria-label='Choose a photo']",
+  )!;
+  expect(picker.hasAttribute("capture")).toBe(false);
   Object.defineProperty(picker, "files", {
     configurable: true,
     value: [new File(["jpeg"], "me.jpg", { type: "image/jpeg" })],
@@ -250,14 +235,16 @@ it("crops a chosen photo, uploads it, and offers Remove for the person's own", a
     picker.dispatchEvent(new Event("change", { bubbles: true }));
   });
   await settle();
+  await settle();
   expect(calls.find((call) => call.method === "PUT")).toMatchObject({
     url: "/v1/me/sales-xray-profile/photo",
     type: "image/webp",
   });
-  expect(host.querySelector("img")?.getAttribute("src")).toBe(PHOTO);
-  expect(button("Change photo")).toBeTruthy();
+  expect(
+    [...host.querySelectorAll("img")].map((image) => image.getAttribute("src")),
+  ).toContain(PHOTO);
+  await act(async () => avatar()?.click());
   expect(button("Remove")).toBeTruthy();
-  expect(host.textContent).toContain("3 of 6");
 });
 
 it("shows the Home card until the profile is complete", async () => {
@@ -281,51 +268,26 @@ it("shows the Home card until the profile is complete", async () => {
   expect(host.textContent).toBe("");
 });
 
-// v0.93: tapping the avatar opens the gallery picker (no camera capture), and an
-// unverified phone says what comes next.
-// Owner, 3 Nov 2026: one profile card, one status ("2 of 6" beside
-// "Profile: Complete" said two things).
-it("says how far the profile is, once, with email and phone in it", async () => {
+// Owner, 18 Dec 2026: one way back on the banner, the name once, no subtitles.
+it("shows the person once, with one way back and the sign-in email locked", async () => {
   serve(() => Response.json(PROFILE));
   await act(async () => root.render(<ProfileDetailsPanel />));
   await settle();
-  expect(host.textContent).toContain("2 of 6");
-  expect(host.textContent).not.toContain("Profile complete");
+  expect(host.textContent!.split("Fictional Seller")).toHaveLength(2);
+  expect(host.querySelectorAll("[data-settings-back]")).toHaveLength(1);
   expect(host.textContent).toContain("seller@example.test");
-  expect(host.textContent).toContain("+919800000000Verified");
-  // One main action (Save); "Next" only goes to what is missing (v1.96).
-  expect(button("Next")).toBeTruthy();
-  expect(button("Finish")).toBeFalsy();
-  expect(button("Edit name and phone")).toBeTruthy();
+  expect(host.querySelector('[aria-label="Can\'t be changed"]')).toBeTruthy();
+  expect(button("Phone")?.textContent).toContain("+919800000000");
+  expect(host.textContent).not.toContain("Not verified");
+  expect(host.querySelector('[aria-label="Add a photo"]')).toBeTruthy();
+  expect(host.querySelector('[aria-label="Change your banner"]')).toBeTruthy();
 });
 
-it("says Profile complete, with nothing to finish, when all six are in", async () => {
-  serve(() =>
-    Response.json({
-      ...PROFILE,
-      completion: { done: 6, total: 6, missing: [] },
-    }),
-  );
-  await act(async () => root.render(<ProfileDetailsPanel />));
-  await settle();
-  expect(host.textContent).toContain("Profile complete");
-  expect(host.textContent).not.toContain("of 6");
-  expect(button("Next")).toBeFalsy();
-});
-
-it("opens the picker from the avatar, and explains an unverified phone", async () => {
+it("says when the phone number isn't verified yet", async () => {
   serve(() => Response.json({ ...PROFILE, phone_verified: false }));
   await act(async () => root.render(<ProfileDetailsPanel />));
   await settle();
-  const picker = host.querySelector("input[type='file']") as HTMLInputElement;
-  expect(picker.hasAttribute("capture")).toBe(false);
-  const opened = vi.spyOn(picker, "click");
-  const avatar = host.querySelector(
-    "button[aria-label='Add a photo']",
-  ) as HTMLButtonElement;
-  await act(async () => avatar.click());
-  expect(opened).toHaveBeenCalledTimes(1);
-  expect(host.textContent).toContain("Your phone number isn't verified yet");
+  expect(button("Phone")?.textContent).toContain("Not verified yet");
 });
 
 // Opus UX pass, 29 Oct 2026: a name saved in one case shows with capitals.
@@ -342,7 +304,6 @@ it("opens Sign-in & security from the profile to add another Google account", as
   serve(() => Response.json(PROFILE));
   await act(async () => root.render(<ProfileDetailsPanel />));
   await settle();
-  expect(host.textContent).toContain("Google logins");
-  await act(async () => button("Add another Google account")!.click());
+  await act(async () => button("Google")!.click());
   expect(opener.openSettings).toHaveBeenCalledWith("security");
 });
