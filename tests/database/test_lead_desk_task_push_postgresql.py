@@ -9,13 +9,15 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, func, select, update
 
-from ac_platform.lead_desk import push
-from ac_platform.lead_desk.models import LeadTaskReminder
+from ac_platform.http.routes import RouteContext
+from ac_platform.lead_desk import push, task_push
+from ac_platform.lead_desk.models import Lead, LeadTaskReminder
+from ac_platform.lead_desk.owner_alerts_http import install_owner_alerts_http
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_lead_desk_tasks_postgresql import act, task
@@ -112,5 +114,163 @@ def test_at11_a_seller_without_a_phone_gets_no_reminder_and_none_is_recorded(
             alerts = await collect(here, due + timedelta(minutes=1))
             assert [lead for alert in alerts for _, lead in alert.leads] == [UUID(lead_id)]
             assert await ledger(here) == 1
+
+    run(exercise())
+
+
+async def collect_personal(here: World, at: datetime) -> list[task_push.PersonalTaskAlert]:
+    async with here.setup.sessions() as db, db.begin():
+        return await task_push.collect_personal(db, at)
+
+
+def test_a_task_of_your_own_reminds_once_with_no_lead_and_its_words_name_it(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """Dipak, 17 Dec 2026 (#12): a personal task never pushed (collect joined its lead)."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            # An owner (the test route is theirs, owner alerts) with a task of their own.
+            settings = here.setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()})
+            install_owner_alerts_http(
+                here.setup.app,
+                RouteContext(settings, here.setup.require_actor, here.setup.sessions),
+            )
+            here.as_admin()
+            device = {"token": "fcm-token-" + "e" * 40, "app_version": "1.0.24"}
+            saved = await here.client.post(f"{BASE}/devices", json=device, headers=WRITE)
+            assert saved.status_code == 200, saved.text
+            due = datetime.now(UTC) + timedelta(hours=2)
+            made = await here.client.post(
+                f"{BASE}/tasks",
+                json={
+                    "command_id": str(uuid4()),
+                    "kind": "other",
+                    "title": "Pay the office rent",
+                    "starts_at": due.isoformat(),
+                },
+                headers=WRITE,
+            )
+            assert made.status_code == 200, made.text
+            # Not before its time, and the lead pass never sees it.
+            assert await collect_personal(here, due - timedelta(minutes=20)) == []
+            alerts = await collect_personal(here, due)
+            assert len(alerts) == 1 and alerts[0].tokens == [device["token"]]
+            data = alerts[0].data()
+            assert "lead" not in data and data["kind"] == "due" and data["reminder"] == "1"
+            assert "rent" not in str(data).lower()
+            assert await ledger(here) == 1
+            # Once: not again at or after its due.
+            for at in (due, due + timedelta(minutes=2)):
+                assert await collect_personal(here, at) == [], at
+                assert all(not alert.leads for alert in await collect(here, at))
+            # The phone reads the words on the person's own session.
+            words = (await here.client.get(f"{BASE}/alert")).json()
+            assert words["title"].startswith("Pay the office rent at "), words
+            assert words["url"] == "/leads?tab=tasks" and words["lead_id"] is None
+            # A test sent after the reminder is the newer push: its words win. (The pass
+            # above ran on a clock two hours ahead; the reminder went a minute ago here.)
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(LeadTaskReminder)
+                    .where(LeadTaskReminder.tenant_id == here.tenant_id)
+                    .values(sent_at=datetime.now(UTC) - timedelta(minutes=1))
+                )
+            words = (await here.client.get(f"{BASE}/alert")).json()
+            assert words["title"].startswith("Pay the office rent at "), words
+            # A seller's call that fell due went to the seller only: the owner's own task
+            # keeps its words (Codex's review on release PR 848).
+            here.as_seller()
+            theirs = await here.add("Fictional Seller Due", "98760 61022")
+            here.as_admin()
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead)
+                    .where(Lead.id == UUID(theirs))
+                    .values(
+                        alerted_assigned_at=None,
+                        alerted_due_at=datetime.now(UTC) - timedelta(seconds=10),
+                    )
+                )
+            words = (await here.client.get(f"{BASE}/alert")).json()
+            assert words["title"].startswith("Pay the office rent at "), words
+            # Reassigned after the reminder, not pushed again: its old marker is no newer
+            # alert (Codex's review on release PR 848).
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead)
+                    .where(Lead.id == UUID(theirs))
+                    .values(
+                        alerted_due_at=None,
+                        alerted_assigned_at=datetime.now(UTC) - timedelta(hours=2),
+                        assigned_at=datetime.now(UTC) - timedelta(seconds=5),
+                    )
+                )
+            words = (await here.client.get(f"{BASE}/alert")).json()
+            assert words["title"].startswith("Pay the office rent at "), words
+            # A new lead that arrives after the reminder is pushed by the lead pass: its
+            # words are the newer ones (the grouped alert reads this same plain route).
+            fresh = await here.add("Fictional After Reminder", "98760 61021")
+            await collect(here, datetime.now(UTC))
+            async with here.setup.sessions() as db:
+                marked = await db.scalar(
+                    select(Lead.alerted_assigned_at).where(Lead.id == UUID(fresh))
+                )
+            assert marked is not None
+            words = (await here.client.get(f"{BASE}/alert")).json()
+            assert not words["title"].startswith("Pay the office rent"), words
+            tested = await here.client.post(f"{BASE}/notifications/test", headers=WRITE)
+            assert tested.status_code == 200, tested.text
+            words = (await here.client.get(f"{BASE}/alert")).json()
+            assert words["title"] == "Test notification", words
+
+    run(exercise())
+
+
+async def own_task(here: World, title: str, due: datetime, **extra: Any) -> None:
+    made = await here.client.post(
+        f"{BASE}/tasks",
+        json={
+            "command_id": str(uuid4()),
+            "kind": "other",
+            "title": title,
+            "starts_at": due.isoformat(),
+            **extra,
+        },
+        headers=WRITE,
+    )
+    assert made.status_code == 200, made.text
+
+
+def test_tasks_due_sooner_never_hold_back_a_reminder_due_now(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Codex's reviews on release PR 848: one batch in due order could be filled by tasks
+    whose reminders are not ready (or already went), so a later task whose own lead time
+    is up waited until its reminder was too old to send. The pass reads on, page by page."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            device = {"token": "fcm-token-" + "f" * 40, "app_version": "1.0.24"}
+            saved = await here.client.post(f"{BASE}/devices", json=device, headers=WRITE)
+            assert saved.status_code == 200, saved.text
+            now = datetime.now(UTC)
+            await own_task(here, "Renew the shop licence", now + timedelta(hours=3))
+            await own_task(here, "Pay the electricity bill", now + timedelta(hours=3))
+            # Due later, but reminds 200 minutes before: 40 minutes from now.
+            await own_task(
+                here,
+                "Book the train to Pune",
+                now + timedelta(hours=4),
+                remind_before_minutes=200,
+            )
+            monkeypatch.setattr(task_push, "BATCH", 1)
+            alerts = await collect_personal(here, now + timedelta(minutes=41))
+            assert [len(alert.task_ids) for alert in alerts] == [1]
+            assert await ledger(here) == 1
+            # The two due sooner remind at their time, both in one pass.
+            later = await collect_personal(here, now + timedelta(hours=3))
+            assert [len(alert.task_ids) for alert in later] == [2]
+            assert await ledger(here) == 3
 
     run(exercise())

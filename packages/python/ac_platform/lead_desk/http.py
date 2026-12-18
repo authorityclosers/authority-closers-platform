@@ -60,6 +60,7 @@ from ac_platform.lead_desk import (
     shelf,
     simulation,
     spool,
+    task_push,
 )
 from ac_platform.lead_desk import revenue as revenue_engine
 from ac_platform.lead_desk import tags as lead_tags
@@ -1304,6 +1305,21 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                 return await team_engine.nudge_words(lead_desk)
             if kind in ("digest", "sweep"):
                 return await digest_push.words(lead_desk, kind)
+            # A task of their own (no lead) just reminded (Dipak #12, 18 Dec 2026): its words,
+            # unless a test, a milestone or an owner alert went to this person after it (the
+            # push carries no id, so the newest wins; Codex's review on release PR 848). The
+            # helpers answer for what went within their window before "now": asked as of the
+            # window's length after the reminder, they answer only for what went after it.
+            personal = await task_push.words(lead_desk)
+            if personal is not None:
+                text, sent_at = personal
+                after = sent_at + task_push.NEWER_WITHIN
+                return (
+                    await notify_prefs.test_words(lead_desk, now=after)
+                    or await revenue_push.words(lead_desk, now=after)
+                    or await owner_alerts.words(lead_desk, now=after)
+                    or text
+                )
             # A revenue milestone just sent to this person (competitor teardown #27).
             milestone = await revenue_push.words(lead_desk)
             if milestone is not None:
