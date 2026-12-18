@@ -62,6 +62,15 @@ export type WaMessage = {
   auto?: string | null;
   at: string;
   by?: string | null;
+  /** The message this one answers. */
+  replyTo?: {
+    id: string;
+    text?: string | null;
+    kind: string;
+    direction: "in" | "out";
+    by?: string | null;
+  } | null;
+  reactions?: { emoji: string; direction: "in" | "out"; by?: string | null }[];
 };
 export type WaConversation = {
   configured: boolean;
@@ -73,6 +82,8 @@ export type WaConversation = {
   optedIn: boolean;
   optInHow?: string | null;
   templates: WaTemplate[];
+  /** What this chat takes from this person right now; none on an older API. */
+  can?: ("files" | "voice" | "replies" | "reactions")[];
 };
 /** Settings → WhatsApp → Not leads: numbers that never become leads. */
 export type WaNotLead = { number: string; label?: string | null };
@@ -121,10 +132,12 @@ export type SlaReport = {
   late?: LateLead[];
 };
 
-export async function waCall<T>(
+/** The answer, and whether WhatsApp refused what was sent: the server then
+ *  answers 200 with the chat as it stands and X-WhatsApp-Error: 1. */
+export async function waAnswer<T>(
   path: string,
   init: RequestInit = {},
-): Promise<T> {
+): Promise<{ body: T; refused: boolean }> {
   const response = await fetch(`${BASE}${path}`, {
     credentials: "same-origin",
     cache: "no-store",
@@ -148,7 +161,17 @@ export async function waCall<T>(
       response.status,
     );
   }
-  return (await response.json()) as T;
+  return {
+    body: (await response.json()) as T,
+    refused: response.headers.get("x-whatsapp-error") === "1",
+  };
+}
+
+export async function waCall<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  return (await waAnswer<T>(path, init)).body;
 }
 
 export const START_URL = `${BASE}/whatsapp/start`;
@@ -160,6 +183,10 @@ export function sendWhatsApp(
     template?: string;
     language?: string;
     values?: string[];
+    /** One of the workspace's WhatsApp files; `text` is its caption. */
+    mediaId?: string;
+    /** The message being answered. */
+    replyToId?: string;
   },
 ): Promise<WaConversation> {
   return waCall<WaConversation>(`/leads/${leadId}/whatsapp`, {

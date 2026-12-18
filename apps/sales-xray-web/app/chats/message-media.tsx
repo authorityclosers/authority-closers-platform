@@ -155,7 +155,14 @@ function FileChip({
   const size = fileSize(info?.size ?? null);
   if (gone)
     return (
-      <Gone icon={FileText} label="File: not available from Meta any more" />
+      <Gone
+        icon={FileText}
+        label={
+          message.direction === "out"
+            ? "File: not available any more"
+            : "File: not available from Meta any more"
+        }
+      />
     );
   return (
     <a
