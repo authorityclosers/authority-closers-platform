@@ -137,7 +137,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     // Owner, 19 Dec 2026: a sale is a sale once the money is in.
     id: "payments",
     label: "Payments",
-    hint: "Money from leads, Razorpay, and when a lead is Won",
+    hint: "Razorpay, and when a lead is Won",
     icon: IndianRupee,
     group: "Leads",
     needs: "leads.manage",

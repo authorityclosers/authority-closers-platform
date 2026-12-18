@@ -1608,6 +1608,39 @@ The screen headings describe where the control is defined. Shared controls repor
 | `outreach_main_try_again`      | `tap`    | —                                         |
 | `outreach_message_row_message` | `tap`    | —                                         |
 
+### Payments
+
+Settings › Payments and the payments on a lead.
+
+| Name                                   | Kinds                        | Values                        |
+| -------------------------------------- | ---------------------------- | ----------------------------- |
+| `lead_payments_amount`                 | `tap`                        | —                             |
+| `lead_payments_confirm`                | `tap`                        | —                             |
+| `lead_payments_method`                 | `change`                     | `bank`, `card`, `cash`, `upi` |
+| `lead_payments_open`                   | `tap`                        | —                             |
+| `lead_payments_record`                 | `tap`                        | —                             |
+| `lead_payments_reference`              | `tap`                        | —                             |
+| `lead_payments_reject`                 | `tap`                        | —                             |
+| `lead_payments_save`                   | `tap`                        | —                             |
+| `settings_payments_auto_won`           | `toggle`                     | `off`, `on`                   |
+| `settings_payments_choose_lead`        | `tap`                        | —                             |
+| `settings_payments_confirm`            | `tap`                        | —                             |
+| `settings_payments_connect_live`       | `tap`                        | —                             |
+| `settings_payments_connect_test`       | `tap`                        | —                             |
+| `settings_payments_disconnect`         | `open`, `close`              | —                             |
+| `settings_payments_disconnect_confirm` | `tap`                        | —                             |
+| `settings_payments_disconnect_keep`    | `tap`                        | —                             |
+| `settings_payments_disconnect_open`    | `tap`                        | —                             |
+| `settings_payments_lead_pick`          | `tap`                        | —                             |
+| `settings_payments_lead_search`        | `open`, `close`              | —                             |
+| `settings_payments_lead_words`         | `searched`, `search_cleared` | —                             |
+| `settings_payments_min_amount`         | `tap`                        | —                             |
+| `settings_payments_more`               | `more`                       | —                             |
+| `settings_payments_open_lead`          | `tap`                        | —                             |
+| `settings_payments_reject`             | `tap`                        | —                             |
+| `settings_payments_view`               | `change`                     | `all`, `no_lead`, `waiting`   |
+| `settings_payments_won_rule`           | `change`                     | `apps`, `everyone`, `nothing` |
+
 ### Performance
 
 | Name                                       | Kind                             | Values                                                                         |

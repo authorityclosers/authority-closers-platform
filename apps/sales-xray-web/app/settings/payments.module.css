@@ -123,15 +123,17 @@
   background: var(--sx-fill);
 }
 
-.who {
-  margin-left: 8px;
-  color: var(--sx-ink-2);
-  font-weight: 500;
+.start {
+  justify-items: start;
 }
 
-.decide {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
+.inset {
+  --pay-inset: 16px;
+}
+
+/* The panel is the card: the switch inside it has no box of its own. */
+.flat > div {
+  padding: 4px 16px 10px;
+  border: 0;
+  background: none;
 }

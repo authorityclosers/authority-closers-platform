@@ -63,16 +63,14 @@
 .sheet,
 .form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
+}
+
+.how {
+  justify-self: start;
 }
 
 .save {
   width: 100%;
-}
-
-.decide {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
 }

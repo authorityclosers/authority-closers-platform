@@ -10,33 +10,25 @@ import { ChevronRight, IndianRupee } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { notify } from "../notice-center";
-import { dayWords } from "../settings/ai-apps-client";
+import { PaymentItem } from "../settings/payment-item";
+import items from "../settings/payment-item.module.css";
 import {
   decidePayment,
   methodWords,
   money,
   readLeadPayments,
   recordPayment,
-  stateWords,
   typedAmount,
   type LeadPayments,
   type Payment,
   type PayMethod,
 } from "../settings/payments-client";
-import {
-  Badge,
-  Button,
-  Field,
-  List,
-  Row,
-  Segmented,
-  SkeletonRow,
-} from "../ui/kit";
+import { Button, Field, Segmented, SkeletonRow } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
 import { commandId, readLead, type LeadDetail } from "./leads-client";
 import styles from "./lead-payments.module.css";
 
-const METHODS: PayMethod[] = ["upi", "bank", "cash", "card", "other"];
+const METHODS: PayMethod[] = ["upi", "bank", "cash", "card"];
 const SHORT: Partial<Record<PayMethod, string>> = { bank: "Bank" };
 
 /** "₹199 paid", "₹199 to check", or that Won waits for one. */
@@ -187,48 +179,31 @@ export function LeadPaymentsSheet({
         {seen === null ? (
           <SkeletonRow />
         ) : seen.rows.length ? (
-          <List label="Payments">
-            {seen.rows.map((payment) => {
-              const state = stateWords(payment);
-              return (
-                <Row
-                  key={payment.payment_id}
-                  title={money(payment.amount_minor, payment.currency)}
-                  meta={[
-                    payment.confirmed_by === "razorpay"
-                      ? "Razorpay"
-                      : methodWords(payment.method),
-                    dayWords(payment.paid_at),
-                    payment.reference ?? payment.razorpay_payment_id,
-                  ]}
-                  end={
-                    payment.status === "waiting" && payment.can_decide ? (
-                      <span className={styles.decide}>
-                        <Button
-                          data-sx-feature="lead_payments_reject"
-                          variant="ghost"
-                          disabled={busy}
-                          onClick={() => decide(payment, "reject")}
-                        >
-                          Not received
-                        </Button>
-                        <Button
-                          data-sx-feature="lead_payments_confirm"
-                          variant="primary"
-                          disabled={busy}
-                          onClick={() => decide(payment, "confirm")}
-                        >
-                          Received
-                        </Button>
-                      </span>
-                    ) : (
-                      <Badge tone={state.tone}>{state.words}</Badge>
-                    )
-                  }
-                />
-              );
-            })}
-          </List>
+          <ul className={items.list} aria-label="Payments">
+            {seen.rows.map((payment) => (
+              <PaymentItem key={payment.payment_id} payment={payment}>
+                {payment.status === "waiting" && payment.can_decide ? (
+                  <>
+                    <Button
+                      data-sx-feature="lead_payments_confirm"
+                      variant="primary"
+                      disabled={busy}
+                      onClick={() => decide(payment, "confirm")}
+                    >
+                      Received
+                    </Button>
+                    <Button
+                      data-sx-feature="lead_payments_reject"
+                      disabled={busy}
+                      onClick={() => decide(payment, "reject")}
+                    >
+                      Not received
+                    </Button>
+                  </>
+                ) : null}
+              </PaymentItem>
+            ))}
+          </ul>
         ) : null}
         {canRecord ? (
           <div className={styles.form}>
@@ -243,17 +218,19 @@ export function LeadPaymentsSheet({
                 onChange={(event) => setAmount(event.target.value)}
               />
             </Field>
-            <Segmented
-              data-sx-feature="lead_payments_method"
-              telemetryValues={METHODS}
-              label="How it was paid"
-              value={method}
-              onChange={setMethod}
-              items={METHODS.map((key) => ({
-                key,
-                label: SHORT[key] ?? methodWords(key),
-              }))}
-            />
+            <div className={styles.how}>
+              <Segmented
+                data-sx-feature="lead_payments_method"
+                telemetryValues={["upi", "bank", "cash", "card"]}
+                label="How it was paid"
+                value={method}
+                onChange={setMethod}
+                items={METHODS.map((key) => ({
+                  key,
+                  label: SHORT[key] ?? methodWords(key),
+                }))}
+              />
+            </div>
             {method === "cash" ? null : (
               <Field label="UTR or payment id (optional)">
                 <input

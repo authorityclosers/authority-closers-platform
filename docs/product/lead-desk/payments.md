@@ -1,0 +1,71 @@
+# Confirmed payments and the Won rule
+
+Owner, 19 Dec 2026: a sale should be marked only when the money has really come
+in, checked by the product itself, from the app, the CLI and connected apps, in
+any workspace.
+
+Code: `packages/python/ac_platform/lead_desk/payments/`. Screens: Settings ›
+Payments and the Payments line on a lead. Tables: `lead_desk_payments`,
+`lead_desk_payment_accounts` (migration 0177).
+
+## What counts as money received
+
+| Where it comes from                                        | State                      | Counts for Won                              |
+| ---------------------------------------------------------- | -------------------------- | ------------------------------------------- |
+| Razorpay's signed webhook, live mode                       | confirmed                  | yes                                         |
+| An owner, admin or manager records it, or presses Received | confirmed                  | yes                                         |
+| A seller, an API key, an AI app or the CLI reports it      | waiting                    | no, until Razorpay or a manager confirms it |
+| Razorpay test mode                                         | confirmed, marked Test     | never                                       |
+| Refunded                                                   | confirmed, less the refund | only what is left                           |
+
+An API key can never confirm a payment, choose its lead, or change the rule.
+One narrow case links a lead: an app that reports the exact reference and amount of
+a Razorpay payment still without a lead says whose it is; Razorpay already proved
+the money.
+That includes an organisation's own admin key: those three admin actions are for
+operators only.
+
+## The rule (Settings › Payments)
+
+- **Who needs a confirmed payment before Won:** nobody (the default, as before),
+  apps, or everyone.
+- **Mark Won when the money arrives** (off by default).
+- **Smallest payment that counts as a sale.** A lead's payments are added up.
+
+Every workspace starts with nothing changed. The check is in
+`payments/rule.py` and every way into Won calls it: the stage sheet, the API,
+the MCP, the CLI and imports by an app.
+
+## Connecting Razorpay
+
+Settings › Payments › Connect Razorpay gives a webhook address and a secret. The
+owner pastes both in Razorpay and ticks `payment.captured`, `payment_link.paid`,
+`order.paid` and `refund.processed`. No Razorpay key is asked for or kept; the
+webhook secret is sealed with `AC_LEAD_DESK_TOKEN_KEY`.
+
+Each payment finds its lead by, in order: the lead's id or external id in the
+notes; the payment link's reference or the order's receipt; the buyer's phone;
+an email only one lead has. With none of these it waits under "No lead" for
+someone to choose.
+
+## From the CLI, the API and AI apps
+
+```bash
+sx payments                          # what was paid, newest first
+sx payments LEAD_ID                  # one lead
+sx payments --view waiting           # to check
+sx paid LEAD_ID 199 --ref UTR123     # report it; a manager or Razorpay confirms
+sx stage LEAD_ID won --amount 199
+```
+
+- `GET /v1/api/payments?lead_id=&view=all|waiting|no_lead`
+- `POST /v1/api/leads/{lead_id}/payments`
+- MCP: `list_payments`, `add_payment`; `move_stage` takes `amount`
+
+A Won refused for lack of money answers `payment_missing` and says what is
+short.
+
+## Not built
+
+Matching bank statements by UTR, making payment links, and alerts when a
+payment arrives.

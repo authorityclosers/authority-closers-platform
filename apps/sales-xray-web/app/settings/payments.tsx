@@ -12,7 +12,6 @@ import { AppLogo, SwitchRow } from "../leads/app-card";
 import { searchDesk } from "../leads/leads-client";
 import { notify } from "../notice-center";
 import {
-  Badge,
   Button,
   Dialog,
   Field,
@@ -24,17 +23,17 @@ import {
 } from "../ui/kit";
 import { dayWords } from "./ai-apps-client";
 import { CopyButton } from "./copy-button";
+import { PaymentItem } from "./payment-item";
+import items from "./payment-item.module.css";
 import {
   connectRazorpay,
   decidePayment,
   disconnectRazorpay,
   linkPayment,
-  methodWords,
   money,
   readPayments,
   readPaySettings,
   savePayRules,
-  stateWords,
   type PayConnected,
   type Payment,
   type PaymentsPage,
@@ -148,14 +147,16 @@ function WonRule({
           <p className={styles.note}>{WON_WORDS[current.won_needs]}</p>
         </div>
       </div>
-      <SwitchRow
-        data-sx-feature="settings_payments_auto_won"
-        label="Mark Won when the money arrives"
-        hint="The lead moves to Won with the amount that was paid."
-        checked={current.auto_won}
-        disabled={locked}
-        onChange={(auto_won) => save({ auto_won })}
-      />
+      <div className={styles.flat}>
+        <SwitchRow
+          data-sx-feature="settings_payments_auto_won"
+          label="Mark Won when the money arrives"
+          hint="The lead moves to Won with the amount that was paid."
+          checked={current.auto_won}
+          disabled={locked}
+          onChange={(auto_won) => save({ auto_won })}
+        />
+      </div>
       <div className={styles.body}>
         <Field
           label="Smallest payment that counts as a sale"
@@ -396,7 +397,7 @@ function PaymentsList() {
   const count = (n: number | undefined) => (n ? ` ${n}` : "");
   return (
     <Panel title="Payments">
-      <div className={styles.body}>
+      <div className={`${styles.body} ${styles.start}`}>
         <Segmented
           data-sx-feature="settings_payments_view"
           telemetryValues={["waiting", "no_lead", "all"]}
@@ -422,62 +423,43 @@ function PaymentsList() {
       ) : page.payments.length === 0 ? (
         <p className={styles.empty}>{NOTHING[view]}</p>
       ) : (
-        <List label="Payments">
+        <ul className={`${items.list} ${styles.inset}`} aria-label="Payments">
           {page.payments.map((payment) => (
-            <Row
+            <PaymentItem
               key={payment.payment_id}
-              title={
-                <>
-                  {money(payment.amount_minor, payment.currency)}
-                  <span className={styles.who}>
-                    {payment.lead_name ?? payment.payer ?? "No lead"}
-                  </span>
-                </>
-              }
+              payment={payment}
+              who={payment.lead_name ?? payment.payer ?? "No lead yet"}
               href={payment.lead_id ? `/leads/${payment.lead_id}` : undefined}
-              data-sx-feature="settings_payments_open_lead"
-              meta={[
-                methodWords(payment.method),
-                dayWords(payment.paid_at),
-                payment.reported_by ? `from ${payment.reported_by}` : null,
-                payment.reference ?? payment.razorpay_payment_id,
-              ]}
-              end={
-                payment.status === "waiting" && payment.can_decide ? (
-                  <span className={styles.decide}>
-                    <Button
-                      data-sx-feature="settings_payments_reject"
-                      variant="ghost"
-                      disabled={busy === payment.payment_id}
-                      onClick={() => decide(payment, "reject")}
-                    >
-                      Not received
-                    </Button>
-                    <Button
-                      data-sx-feature="settings_payments_confirm"
-                      variant="primary"
-                      disabled={busy === payment.payment_id}
-                      onClick={() => decide(payment, "confirm")}
-                    >
-                      Received
-                    </Button>
-                  </span>
-                ) : view === "no_lead" ? (
+            >
+              {payment.status === "waiting" && payment.can_decide ? (
+                <>
                   <Button
-                    data-sx-feature="settings_payments_choose_lead"
-                    onClick={() => setLinking(payment)}
+                    data-sx-feature="settings_payments_confirm"
+                    variant="primary"
+                    disabled={busy === payment.payment_id}
+                    onClick={() => decide(payment, "confirm")}
                   >
-                    Choose lead
+                    Received
                   </Button>
-                ) : (
-                  <Badge tone={stateWords(payment).tone}>
-                    {stateWords(payment).words}
-                  </Badge>
-                )
-              }
-            />
+                  <Button
+                    data-sx-feature="settings_payments_reject"
+                    disabled={busy === payment.payment_id}
+                    onClick={() => decide(payment, "reject")}
+                  >
+                    Not received
+                  </Button>
+                </>
+              ) : view === "no_lead" ? (
+                <Button
+                  data-sx-feature="settings_payments_choose_lead"
+                  onClick={() => setLinking(payment)}
+                >
+                  Choose lead
+                </Button>
+              ) : null}
+            </PaymentItem>
           ))}
-        </List>
+        </ul>
       )}
       {page?.next_offset && page.payments.length ? (
         <div className={styles.actions}>
