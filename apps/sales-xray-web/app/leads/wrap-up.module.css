@@ -9,6 +9,11 @@
   position: fixed;
   z-index: 70;
   inset: 0;
+  /* Never wider than the phone, even when something on the page beneath
+     makes the browser's layout wider: a fixed layer spans that layout, and
+     Dipak's Xiaomi showed the after-call screen cut at the side (18 Dec
+     2026). 100vw stays the phone's own width. */
+  max-width: 100vw;
   display: flex;
   justify-content: center;
   background: var(--sx-surface);

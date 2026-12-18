@@ -218,8 +218,11 @@ html:has(> body.sales-xray-document) {
      layer (the after-call screen, sheets) then spans that width: Dipak's
      Xiaomi showed the after-call screen cut on the right (16 Dec 2026).
      The shell already clips its own pages; this covers what mounts outside
-     it. Clip, not hidden, so sticky bars keep working. */
-  overflow-x: clip;
+     it. On the root it is hidden, not clip: the same Xiaomi's WebView still
+     widened the page under a root clip (18 Dec 2026), and hidden on html is
+     the viewport's own setting, so sticky bars keep working. The body keeps
+     clip, so it never becomes a scroller of its own. */
+  overflow-x: hidden;
 }
 
 body.sales-xray-document {
