@@ -55,7 +55,8 @@ it("steps the amount down before it reaches its ring", () => {
   expect(ringSize("₹0")).toBeUndefined();
   expect(ringSize("₹45 L")).toBeUndefined();
   expect(ringSize("₹5,000")).toBe("mid");
-  expect(ringSize("₹12.5 L")).toBe("mid");
+  expect(ringSize("₹45,000")).toBe("long");
+  expect(ringSize("₹12.5 L")).toBe("long");
   expect(ringSize("₹12.35 Cr")).toBe("long");
 });
 
