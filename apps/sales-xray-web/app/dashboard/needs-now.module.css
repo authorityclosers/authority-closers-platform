@@ -1,0 +1,364 @@
+/* Needs you now on a phone: the title's line, one strip for the worst job,
+   then the other jobs in equal columns. No card inside the card. */
+.card {
+  display: none;
+}
+
+@media (max-width: 899.98px) {
+  .card {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid transparent;
+    border-radius: 24px;
+    background:
+      linear-gradient(var(--sx-glass-fill), var(--sx-glass-fill)) padding-box,
+      linear-gradient(
+          160deg,
+          var(--sx-glass-rim-hi),
+          var(--sx-glass-rim-lo) 40%,
+          var(--sx-glass-rim-lo)
+        )
+        border-box;
+    box-shadow:
+      inset 0 1px 0 var(--sx-lit-top),
+      0 1px 2px color-mix(in oklab, var(--lx-film) 6%, transparent),
+      0 18px 36px -22px color-mix(in oklab, var(--lx-film) 45%, transparent);
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+  padding-inline: 2px;
+}
+
+.head h2 {
+  position: relative;
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-24);
+  white-space: nowrap;
+}
+
+.heard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* A 44 px tap on a 24 px line. */
+.open {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--lx-home-emerald);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.open::after {
+  position: absolute;
+  inset: -12px -8px;
+  content: "";
+}
+
+.open b {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.card [data-need] {
+  --tone: var(--lx-home-orange);
+}
+
+.card [data-need="missed"] {
+  --tone: var(--lx-home-rose);
+}
+
+.card [data-need="fresh"] {
+  --tone: var(--lx-home-sky);
+}
+
+.card [data-need="unowned"] {
+  --tone: var(--lx-home-violet);
+}
+
+.card [data-need="recordings"] {
+  --tone: var(--sx-muted);
+}
+
+/* Thick coloured glass (owner, 18 Dec 2026, picking the drawing's finish:
+   "its edges, the physics at the sides"): lit from above, a thin bright rim
+   that catches light at two corners, light pooled inside the bottom edge, and
+   a white hairline where it meets the card. One lightness for every tone and
+   both themes, so white words always read. */
+.glass {
+  --body: color-mix(in oklab, var(--tone) 88%, white);
+  --lit: color-mix(in oklab, var(--tone) 70%, white);
+  --low: var(--tone);
+  --hot: color-mix(in oklab, var(--tone) 45%, white);
+
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(
+      60% 90% at 12% 112%,
+      color-mix(in oklab, var(--hot) 55%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      50% 90% at 92% 114%,
+      color-mix(in oklab, var(--hot) 42%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(180deg, var(--lit), var(--body) 46%, var(--low));
+  box-shadow:
+    0 0 0 1.5px color-mix(in oklab, white 82%, transparent),
+    0 1px 3px 1.5px color-mix(in oklab, var(--low) 34%, transparent),
+    0 14px 24px -12px color-mix(in oklab, var(--low) 78%, transparent),
+    inset 0 0 9px 1px color-mix(in oklab, white 24%, transparent),
+    inset 0 9px 12px -9px color-mix(in oklab, white 62%, transparent),
+    inset 0 -9px 12px -7px var(--hot);
+  color: white;
+}
+
+@supports (color: oklch(from white 0.5 c h)) {
+  .glass {
+    --body: oklch(from var(--tone) 0.58 calc(c * 1.28) calc(h - 5));
+    --lit: oklch(from var(--tone) 0.68 calc(c * 1.12) h);
+    --low: oklch(from var(--tone) 0.52 calc(c * 1.26) calc(h - 6));
+    --hot: oklch(from var(--tone) 0.79 calc(c * 1.1) calc(h + 12));
+  }
+}
+
+/* The rim: brightest at the top left and the bottom right. */
+.glass::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: linear-gradient(
+    128deg,
+    white,
+    color-mix(in oklab, white 26%, transparent) 24%,
+    color-mix(in oklab, white 12%, transparent) 52%,
+    color-mix(in oklab, var(--hot) 70%, white) 82%,
+    white
+  );
+  content: "";
+  mask:
+    linear-gradient(black, black) content-box exclude,
+    linear-gradient(black, black);
+  pointer-events: none;
+}
+
+:global(:root[data-theme="dark"]) .glass {
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, white 16%, transparent),
+    0 14px 26px -12px color-mix(in oklab, var(--low) 70%, transparent),
+    inset 0 0 9px 1px color-mix(in oklab, white 18%, transparent),
+    inset 0 9px 12px -9px color-mix(in oklab, white 48%, transparent),
+    inset 0 -9px 12px -7px var(--hot);
+}
+
+.strip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 68px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 20px;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mark {
+  display: inline-flex;
+  padding-right: 10px;
+  border-right: 1px solid color-mix(in oklab, white 42%, transparent);
+}
+
+.strip strong {
+  font-size: var(--sx-text-2xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px color-mix(in oklab, black 26%, transparent);
+}
+
+.title {
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+  text-wrap: balance;
+  text-shadow: 0 1px 2px color-mix(in oklab, black 24%, transparent);
+}
+
+/* The same glass in the app's green: the one thing to press. */
+.go {
+  --tone: var(--lx-home-emerald);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 16px 0 14px;
+  border-radius: var(--sx-radius-pill);
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+@supports (color: oklch(from white 0.5 c h)) {
+  .go {
+    --body: oklch(from var(--tone) 0.44 c h);
+    --lit: oklch(from var(--tone) 0.55 c h);
+    --low: oklch(from var(--tone) 0.38 c h);
+    --hot: oklch(from var(--tone) 0.7 c h);
+  }
+}
+
+.rest {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rest li {
+  min-width: 0;
+}
+
+.rest li + li {
+  border-left: 1px solid var(--sx-hairline);
+}
+
+.rest a {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  min-height: 48px;
+  padding: 2px;
+  color: var(--tone);
+  text-align: center;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.figure {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.figure strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  line-height: var(--sx-leading-24);
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+}
+
+.strip:active,
+.rest a:active {
+  transform: scale(0.97);
+}
+
+.card a:focus-visible {
+  outline: none;
+  border-radius: 14px;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.clear {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 64px;
+  margin: 0;
+  color: var(--lx-home-emerald);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+}
+
+/* The same heights as the real strip and row, so nothing moves. */
+.ghost {
+  display: grid;
+  gap: 12px;
+}
+
+.ghost i {
+  display: block;
+  height: 68px;
+  border-radius: 20px;
+  background: var(--sx-fill);
+}
+
+.ghost span {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ghost span i {
+  height: 48px;
+  border-radius: 12px;
+}
+
+/* The narrowest phones: a count in the thousands and Call leave the job's name
+   no room, so its picture steps aside. */
+@media (max-width: 359.98px) {
+  .strip {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 8px;
+  }
+
+  .mark {
+    display: none;
+  }
+
+  .go {
+    padding: 0 12px 0 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .strip,
+  .rest a {
+    transition: none;
+  }
+}

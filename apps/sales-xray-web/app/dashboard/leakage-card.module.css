@@ -1,17 +1,39 @@
-/* Revenue at risk (owner's order from the Dipak call, 18 Dec 2026): the same
-   calm card as Needs you now; four counts in a row, then the estimate. On a
+/* Revenue at risk (owner's order from the Dipak call, 18 Dec 2026; polished
+   with the owner on the live bench, 18 Dec 2026): the money in its ring, a row
+   a side beside it, then the team's counts in three equal columns. On a
    phone it sits after Needs you now and the owner's tasks, before Go deeper. */
 .card {
+  --tone: var(--lx-home-emerald);
+
   display: grid;
-  gap: 10px;
+  gap: 16px;
   min-width: 0;
-  padding: 14px 16px;
-  border: 1px solid var(--sx-hairline);
-  border-radius: 20px;
-  background: var(--sx-elevated);
+  padding: 16px;
+  border: 1px solid transparent;
+  border-radius: 24px;
+  background:
+    radial-gradient(
+        120% 110% at 100% 0%,
+        color-mix(in oklab, var(--tone) 9%, transparent),
+        transparent 68%
+      )
+      padding-box,
+    linear-gradient(var(--sx-glass-fill), var(--sx-glass-fill)) padding-box,
+    linear-gradient(
+        160deg,
+        var(--sx-glass-rim-hi),
+        var(--sx-glass-rim-lo) 40%,
+        var(--sx-glass-rim-lo)
+      )
+      border-box;
   box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
     0 1px 2px color-mix(in oklab, var(--lx-film) 6%, transparent),
-    0 10px 24px -18px color-mix(in oklab, var(--lx-film) 30%, transparent);
+    0 18px 36px -22px color-mix(in oklab, var(--lx-film) 45%, transparent);
+}
+
+.card[data-open] {
+  --tone: var(--lx-home-orange);
 }
 
 @media (max-width: 1023.98px) {
@@ -21,10 +43,8 @@
 }
 
 .head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+  display: grid;
+  gap: 2px;
 }
 
 .head h2 {
@@ -33,78 +53,242 @@
   font-size: var(--sx-text-md);
   font-weight: 800;
   letter-spacing: -0.01em;
-}
-
-.estimate {
-  flex: none;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--sx-ink) 6%, transparent);
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-  font-weight: 600;
-  line-height: var(--sx-leading-20);
-}
-
-.figures {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.figures li {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.figures strong {
-  color: var(--sx-ink);
-  font-size: var(--sx-text-md);
-  font-weight: 800;
   line-height: var(--sx-leading-24);
-  font-variant-numeric: tabular-nums;
 }
 
-.figures span {
-  overflow-wrap: anywhere;
+.head p {
+  margin: 0;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   line-height: var(--sx-leading-16);
 }
 
-.figures li[data-leak="not_connected"] strong {
-  color: color-mix(in oklab, var(--sx-tone-action) 80%, var(--sx-ink));
+/* Two equal halves, as in Home's first card: the ring, then a row a side. */
+.halves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 16px;
 }
 
-.risk {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
+.money {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.money p {
   margin: 0;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: color-mix(in oklab, var(--sx-tone-action) 10%, transparent);
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  text-align: center;
+}
+
+.money p strong {
+  color: var(--sx-ink);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 116px;
+  height: 116px;
+}
+
+.ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ring strong {
+  position: relative;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-2xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ring strong[data-long] {
+  font-size: var(--sx-text-md);
+}
+
+.track {
+  stroke: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  stroke-width: 10;
+}
+
+.arc {
+  stroke: var(--side);
+  stroke-dasharray: 0 100;
+  stroke-linecap: round;
+  stroke-width: 10;
+  opacity: 0;
+}
+
+.ring[data-seen] .arc {
+  stroke-dasharray: var(--length) 100;
+  opacity: 1;
+  transition:
+    stroke-dasharray 620ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 60ms linear;
+}
+
+.card [data-side="inbound"] {
+  --side: var(--lx-home-emerald);
+}
+
+.card [data-side="cold"] {
+  --side: var(--lx-home-sky);
+}
+
+:global(:root[data-theme="dark"]) .card [data-side="inbound"] {
+  --side: color-mix(in oklab, var(--lx-home-emerald) 72%, white);
+}
+
+:global(:root[data-theme="dark"]) .card [data-side="cold"] {
+  --side: color-mix(in oklab, var(--lx-home-sky) 72%, white);
+}
+
+.ways {
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+
+.way {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 8px 8px 8px 10px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--side) 10%, transparent);
+  color: var(--side);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wayIcon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--side) 16%, transparent);
+}
+
+.wayWords {
+  display: grid;
+  min-width: 0;
+}
+
+.wayWords b {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  line-height: var(--sx-leading-20);
+  font-variant-numeric: tabular-nums;
+}
+
+.wayWords > span {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+}
+
+.way:active {
+  transform: scale(0.97);
+}
+
+.way:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.clear {
+  align-self: center;
+  margin: 0;
   color: var(--sx-ink-2);
   font-size: var(--sx-text-sm);
   line-height: var(--sx-leading-20);
 }
 
-.risk strong {
+/* Three equal columns, each centred on its own line: icon, number, name. */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--sx-hairline);
+  list-style: none;
+}
+
+.figures li {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  text-align: center;
+}
+
+.figures li + li {
+  border-left: 1px solid var(--sx-hairline);
+}
+
+.all {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  color: var(--sx-ink-2);
+}
+
+.figures strong {
+  margin-top: 6px;
   color: var(--sx-ink);
-  font-size: var(--sx-text-xl);
+  font-size: var(--sx-text-md);
   font-weight: 800;
-  line-height: var(--sx-leading-28);
+  line-height: var(--sx-leading-20);
   font-variant-numeric: tabular-nums;
 }
 
-.basis {
-  margin: 0;
+.figures li > span:last-child {
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   line-height: var(--sx-leading-16);
+}
+
+/* The narrowest phones: a count in the thousands needs the arrow's place. */
+@media (max-width: 359.98px) {
+  .way {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .way > svg {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring[data-seen] .arc,
+  .way {
+    transition: none;
+  }
 }

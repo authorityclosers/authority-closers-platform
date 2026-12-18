@@ -70,6 +70,7 @@ import { Count, FigureCard, minutes, share, type More } from "./metric-pager";
 import { leadsHref } from "./seller-home";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderNotice } from "../shell/calm/older/older-notice";
+import { NeedsNow } from "./needs-now";
 import { useHomeRead } from "./home-load";
 import { dayName, useHomeDay } from "./home-day";
 import { watchCarouselSwipe } from "../telemetry-controls";
@@ -2575,8 +2576,17 @@ function FloorBody({
           className={`${styles.block} ${styles.needsBlock}`}
           aria-labelledby="needs-title"
         >
-          {/* One card, worst first (owner's chosen lower Home, 05 and 15,
-              14 Nov 2026). */}
+          <NeedsNow
+            jobs={waiting}
+            open={figures.leads.find((figure) => figure.key === "open")}
+            side={side}
+            settled={settled}
+            known={Boolean(effort && counts)}
+          >
+            {older ? <OlderNotice count={older} /> : null}
+          </NeedsNow>
+          {/* Computers: one card, worst first (owner's chosen lower Home, 05
+              and 15, 14 Nov 2026). */}
           <div className={styles.needsCard} data-look="todo">
             {/* A to-do list, not a table (owner, live bench, 11 Dec 2026: "no
                 urgency, no iconography, no colour"): a bell, how many jobs,

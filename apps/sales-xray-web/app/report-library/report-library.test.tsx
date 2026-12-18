@@ -299,6 +299,21 @@ it.each([
   },
 );
 
+it("keeps the recording status over a number's calls on a phone, whose own head has the way back", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  phone.native = true;
+  await open("/analysis/calls?day=today");
+  expect(host.querySelector('[data-reports-calls="day"]')).not.toBeNull();
+  expect(
+    host.querySelector('[data-state="permission_lost"]')?.textContent,
+  ).toContain("Choose the folder again.");
+  expect(host.textContent).not.toContain("Back to Calls");
+});
+
 it.each(["/analysis/calls", "/analysis/calls?view=calls"])(
   "keeps phone-only recording status out of the web Calls view %s",
   async (address) => {

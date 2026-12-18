@@ -881,3 +881,65 @@
   line-height: var(--sx-leading-16);
   text-align: center;
 }
+
+/* Phones: no white box behind each one; a bigger icon over a smaller, quieter
+   name (owner, 18 Dec 2026: "the text and its icon don't match ... smaller
+   text, a bigger icon", "the three white boxes aren't needed"). */
+@media (max-width: 899.98px) {
+  /* A new part of the page starts here: its own curved sheet, edge to edge,
+     that melts back into the page below (owner, 18 Dec 2026: "it doesn't feel
+     like something new has started"). */
+  .ways {
+    gap: 18px;
+    margin: 16px -16px 0;
+    padding: 26px 16px 28px;
+    border-radius: 36px 36px 0 0;
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--lx-home-emerald) 13%, var(--lx-paper)),
+      var(--lx-paper) 92%
+    );
+    box-shadow:
+      inset 0 1.5px 0 var(--sx-lit-top),
+      0 -14px 28px -20px color-mix(in oklab, var(--lx-film) 34%, transparent);
+  }
+
+  .wayTile {
+    gap: 8px;
+    min-height: 0;
+    padding: 4px 4px 6px;
+    background: none;
+    box-shadow: none;
+  }
+
+  .wayTile .wayIcon {
+    width: 60px;
+    height: 60px;
+    border-radius: 20px;
+  }
+
+  .wayTile .wayIcon > svg {
+    width: 28px;
+    height: 28px;
+    stroke-width: 1.9;
+  }
+
+  .wayTile strong {
+    color: var(--sx-ink-2);
+    font-size: var(--sx-text-xs);
+    font-weight: 650;
+    line-height: var(--sx-leading-16);
+  }
+
+  .wayTile .wayCount {
+    border-color: color-mix(
+      in oklab,
+      var(--lx-home-emerald) 8%,
+      var(--lx-paper)
+    );
+  }
+
+  .wayTile:focus-visible {
+    box-shadow: var(--sx-focus-ring);
+  }
+}

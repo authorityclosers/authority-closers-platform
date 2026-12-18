@@ -2,8 +2,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 import {
-  FONT_SCALE_ATTRIBUTE,
-  followFontScale,
   IN_APP_ATTRIBUTE,
   inAppInitScript,
   isAppUserAgent,
@@ -20,7 +18,6 @@ type AppWindow = Window & {
 
 afterEach(() => {
   document.documentElement.removeAttribute(IN_APP_ATTRIBUTE);
-  document.documentElement.removeAttribute(FONT_SCALE_ATTRIBUTE);
   document.documentElement.style.fontSize = "";
   localStorage.removeItem("sx.font-scale");
   delete (window as AppWindow).SXPhone;
@@ -74,44 +71,20 @@ it("offers the phone's calls only when the app provides them", () => {
   expect(openCalls).toHaveBeenCalledOnce();
 });
 
-// Native-feel spec, 3 Nov 2026: the phone's font size scales text, as sp does,
-// through the root size that every type token is in rem of; the layout stays.
-it("sets the root font size from the phone's font scale, up to 2", () => {
-  (window as AppWindow).SXFontScale = 1.3;
-  boot("Mozilla/5.0 (Linux; Android 14) SalesXrayApp/1.0.27");
-  const root = document.documentElement;
-  expect(root.getAttribute(FONT_SCALE_ATTRIBUTE)).toBe("1.3");
-  expect(root.style.fontSize).toBe("130%");
-  (window as AppWindow).SXFontScale = 2.4;
-  boot("Mozilla/5.0 (Linux; Android 14) SalesXrayApp/1.0.27");
-  expect(root.style.fontSize).toBe("200%");
-});
-
-it("keeps the designed size at a small font, and without a scale", () => {
-  (window as AppWindow).SXFontScale = 0.85;
-  boot("Mozilla/5.0 (Linux; Android 14) SalesXrayApp/1.0.27");
-  const root = document.documentElement;
-  expect(root.getAttribute(FONT_SCALE_ATTRIBUTE)).toBe("1");
-  expect(root.style.fontSize).toBe("100%");
-  delete (window as AppWindow).SXFontScale;
-  root.removeAttribute(FONT_SCALE_ATTRIBUTE);
-  root.style.fontSize = "";
-  boot("Mozilla/5.0 (Linux; Android 14) SalesXrayApp/1.0.25");
-  expect(root.hasAttribute(FONT_SCALE_ATTRIBUTE)).toBe(false);
-  expect(root.style.fontSize).toBe("");
-});
-
-it("follows the scale the app's status reports, from the first paint of the next start", () => {
-  followFontScale(1.5);
-  const root = document.documentElement;
-  expect(root.style.fontSize).toBe("150%");
-  root.removeAttribute(FONT_SCALE_ATTRIBUTE);
-  root.style.fontSize = "";
-  boot("Mozilla/5.0 (Linux; Android 14) SalesXrayApp/1.0.27");
-  expect(root.style.fontSize).toBe("150%");
-  followFontScale("large");
-  expect(root.style.fontSize).toBe("150%");
-});
+// Owner, 18 Dec 2026: "the phone's font must never resize what we decided
+// here". This replaces the native-feel spec of 3 Nov 2026.
+it.each([0.85, 1.3, 2])(
+  "keeps the designed text size at the phone's font scale %s",
+  (scale) => {
+    localStorage.setItem("sx.font-scale", String(scale));
+    (window as AppWindow).SXFontScale = scale;
+    boot("Mozilla/5.0 (Linux; Android 14) SalesXrayApp/1.0.27");
+    const root = document.documentElement;
+    expect(root.style.fontSize).toBe("");
+    expect(root.hasAttribute("data-sx-font-scale")).toBe(false);
+    expect(localStorage.getItem("sx.font-scale")).toBeNull();
+  },
+);
 
 const IPHONE_APP_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 SalesXrayApp/0.3";

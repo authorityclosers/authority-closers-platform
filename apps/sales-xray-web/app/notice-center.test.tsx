@@ -1211,6 +1211,142 @@ it("keeps a lead notice above a flex composer through visual viewport changes, t
   }
 });
 
+it("keeps saying the app is updating when a sheet opens over the page", async () => {
+  // The release PR of v1.164.1 (18 Dec 2026): a sheet opened a moment after
+  // the release hold began, and the one line saying so waited out of sight.
+  vi.useFakeTimers();
+  const boxes = new Map<Element, Box>();
+  const restore = phone(boxes);
+  const width = window.innerWidth;
+  window.innerWidth = 360;
+  const { sheet } = leadSheet(boxes);
+  try {
+    await act(async () => {
+      notify({ id: "fictional", tone: "error", title: "Not sent", timeout: 0 });
+      notify({
+        id: "hold",
+        tone: "info",
+        title: "Sales XRay is updating",
+        dock: true,
+        timeout: 0,
+      });
+    });
+    await frames();
+    await act(async () => sheet.setAttribute("open", ""));
+    await frames();
+    expect(sheet.textContent).toContain("Sales XRay is updating");
+    expect(sheet.textContent).not.toContain("Not sent");
+  } finally {
+    await act(async () => {
+      sheet.remove();
+      dismissNotice("fictional");
+      dismissNotice("hold");
+    });
+    await frames();
+    window.innerWidth = width;
+    restore();
+    vi.useRealTimers();
+  }
+});
+
+it("floats over a phone's page without making room for itself", async () => {
+  // Owner, 18 Dec 2026: "all such toasts break the underlying UI". A card
+  // coming, folding or leaving moves nothing on a phone.
+  vi.useFakeTimers();
+  const boxes = new Map<Element, Box>();
+  const restore = phone(boxes);
+  const width = window.innerWidth;
+  const root = document.documentElement.style;
+  window.innerWidth = 360;
+  const { sheet, body } = leadSheet(boxes);
+  try {
+    await act(async () =>
+      notify({ id: "fictional", tone: "error", title: "Not sent", timeout: 0 }),
+    );
+    await frames();
+    expect(cornerStack()?.textContent).toContain("Not sent");
+    expect(root.getPropertyValue("--sx-corner-h")).toBe("");
+    // What floats above the card still knows where it ends.
+    expect(root.getPropertyValue("--sx-corner-top")).not.toBe("");
+    // A sheet opened over it keeps its buttons free: only what is said after
+    // that shows in the sheet, and the old card is back when it closes.
+    await act(async () => sheet.setAttribute("open", ""));
+    await frames();
+    expect(sheet.textContent).not.toContain("Not sent");
+    await act(async () =>
+      notify({ id: "saved", tone: "info", title: "Saved", timeout: 0 }),
+    );
+    await frames();
+    expect(sheet.textContent).toContain("Saved");
+    expect(body.style.getPropertyValue("--sx-sheet-room")).toBe("");
+    await act(async () => sheet.removeAttribute("open"));
+    await frames();
+    expect(cornerStack()?.textContent).toContain("Not sent");
+  } finally {
+    await act(async () => {
+      sheet.remove();
+      dismissNotice("fictional");
+      dismissNotice("saved");
+    });
+    await frames();
+    window.innerWidth = width;
+    restore();
+    vi.useRealTimers();
+  }
+});
+
+it("rises over the floating + without folding, so its words are seen and announced", async () => {
+  // v1.164.1's release check, 18 Dec 2026: the + counted as a bar, so on a
+  // phone every card on a page with a + arrived as its pill, with no status.
+  vi.useFakeTimers();
+  const boxes = new Map<Element, Box>();
+  const restore = phone(boxes);
+  const add = document.createElement("button");
+  add.type = "button";
+  add.style.cssText = "position: fixed; bottom: 80px";
+  add.dataset.sxFeature = "shell_lightbox_add_a_lead_a";
+  document.body.append(add);
+  boxes.set(add, {
+    left: 320,
+    top: view() - 140,
+    right: 376,
+    bottom: view() - 84,
+  });
+  const words = () => cornerStack()?.querySelector('[role="status"]');
+  // The shell's + still carries the id the stack knows it by.
+  expect(
+    readFileSync(join(process.cwd(), "app/shell/lightbox-shell.tsx"), "utf8"),
+  ).toMatch(
+    /data-sx-feature="shell_lightbox_add_a_lead_a"\s+type="button"\s+className=\{styles\.barAdd\}/,
+  );
+  try {
+    await act(async () =>
+      notify({
+        id: "fictional",
+        tone: "info",
+        title: "Sales XRay is updating",
+        message: "Back in a moment.",
+        timeout: 0,
+        dock: true,
+      }),
+    );
+    await frames();
+    expect(liftOf()).toBe("148px");
+    expect(words()?.textContent).toContain("Back in a moment.");
+    // Any other bar held there still folds it.
+    await act(async () => add.removeAttribute("data-sx-feature"));
+    await act(async () => window.dispatchEvent(new Event("scroll")));
+    await frames();
+    expect(words()).toBeNull();
+  } finally {
+    await act(async () => dismissNotice("fictional"));
+    add.remove();
+    await frames();
+    restore();
+    vi.useRealTimers();
+  }
+});
+
 it("lifts a card above the lead sheet's Save & Close bar and folds it to its pill", async () => {
   // Orchestrator, 3 Nov 2026: "… is your lead now" covered the lead sheet's
   // Save bar. A corner card never covers a control (owner's rule).

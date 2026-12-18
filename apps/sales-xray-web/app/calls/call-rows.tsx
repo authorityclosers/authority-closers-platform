@@ -184,7 +184,7 @@ export function dayLabel(at: string, now: Date = new Date()): string {
   });
 }
 
-const clock = (at: string) =>
+export const clock = (at: string) =>
   new Date(at).toLocaleTimeString(undefined, {
     hour: "numeric",
     minute: "2-digit",
@@ -510,7 +510,7 @@ let opened: {
 // How long the row is held in place as the page fills in.
 const HOLD_MS = 3_000;
 
-function keepPlace(key: string, row: HTMLElement) {
+export function keepPlace(key: string, row: HTMLElement) {
   opened = {
     key,
     top: row.getBoundingClientRect().top,
@@ -535,7 +535,7 @@ function scrollRow(row: HTMLElement, by: number) {
 
 /** Back on the list, the opened row sits where it was; again as the page
  *  fills in, until the seller scrolls or taps themself. */
-function useOpenedPlace(list: RefObject<HTMLOListElement | null>) {
+export function useOpenedPlace(list: RefObject<HTMLOListElement | null>) {
   useEffect(() => {
     const kept = opened;
     if (!kept || kept.path !== window.location.pathname) return;

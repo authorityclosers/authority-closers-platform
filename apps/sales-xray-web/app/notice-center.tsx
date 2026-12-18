@@ -753,6 +753,10 @@ const notAsking = () => false;
 /** The room kept between the corner stack and a bar under it. */
 const BAR_GAP = 8;
 
+/** The phone's floating + (shell/lightbox-shell.tsx): its own id, as the classic
+ *  shell's markup stays as it is. */
+const FLOATING_ADD = "shell_lightbox_add_a_lead_a";
+
 /** The room between two cards in the stack. */
 const CARD_GAP = 10;
 
@@ -826,11 +830,18 @@ function watchCards(
  * bottom: the tab bar, the lead's Save & Close row, a page's action bar.
  * A composer held by a flex layout opts in with data-notice-bar, even when
  * its CSS position is static. Content that scrolls keeps room for the stack.
+ * `bar` says whether one of them folds the cards: the phone's floating + only
+ * lifts them, or every card on a page with a + would arrive as its pill, its
+ * words never seen or announced (18 Dec 2026).
  */
-function liftOverBars(stack: HTMLElement, scope: HTMLElement): number {
-  if (typeof document.elementsFromPoint !== "function") return 0;
+function liftOverBars(
+  stack: HTMLElement,
+  scope: HTMLElement,
+): { lift: number; bar: boolean } {
+  const none = { lift: 0, bar: false };
+  if (typeof document.elementsFromPoint !== "function") return none;
   const home = stackBox(stack);
-  if (home.height < 1) return 0;
+  if (home.height < 1) return none;
   const view = window.innerHeight;
   const seen = new Map<Element, HTMLElement | null>();
   // The bar the topmost thing at a point belongs to, if any.
@@ -870,6 +881,7 @@ function liftOverBars(stack: HTMLElement, scope: HTMLElement): number {
   };
   let bottom = home.bottom;
   let lift = 0;
+  let folds = false;
   // A chat composer can move with the page when focus scrolls it into view.
   // Keep the notice above it even after they no longer overlap; otherwise
   // focus and corner-room changes can send the stack back below the input.
@@ -884,6 +896,7 @@ function liftOverBars(stack: HTMLElement, scope: HTMLElement): number {
     )
       lift = Math.max(lift, Math.ceil(view - box.top + BAR_GAP));
   }
+  folds = lift > 0;
   bottom = Math.min(bottom, view - lift);
   // A bar above a bar (a Save row over a footer): a few rounds, never past
   // the top tenth of the window.
@@ -903,16 +916,30 @@ function liftOverBars(stack: HTMLElement, scope: HTMLElement): number {
           .elementsFromPoint(x, y)
           .find((node) => !stack.contains(node));
         const bar = barAt(hit);
-        if (bar) top = Math.min(top, bar.getBoundingClientRect().top);
+        if (!bar) continue;
+        top = Math.min(top, bar.getBoundingClientRect().top);
+        if (bar.dataset.sxFeature !== FLOATING_ADD) folds = true;
       }
     if (top >= bottom) break;
     lift = Math.ceil(view - top + BAR_GAP);
     bottom = view - lift;
   }
-  return lift;
+  return { lift, bar: folds };
 }
 
-/** The page's room for the stack (--sx-corner-h): its top to the window's bottom. */
+/**
+ * A phone's screen has no room to spare: a card floats over it and nothing
+ * under it moves or grows (owner, 18 Dec 2026: "all such toasts break the
+ * underlying UI"). Cards there fold to a pill on their own. The computer's
+ * pages still keep room at their end.
+ */
+function floatsFree() {
+  return window.innerWidth < 900;
+}
+
+/** The page's room for the stack (--sx-corner-h): its top to the window's
+ *  bottom. On a phone only --sx-corner-top says where the stack reaches, for
+ *  what floats above it and for where a focused control scrolls to. */
 function keepCornerRoom(node: HTMLElement) {
   // Chat scrolls its transcript inside a fitted frame. Adding page-end room
   // there resizes the frame, which can scroll a focused input and move the
@@ -927,10 +954,19 @@ function keepCornerRoom(node: HTMLElement) {
     composer.top < window.innerHeight
   ) {
     setCornerRoom(0);
+    setCornerTop(0);
     return;
   }
   const box = stackBox(node);
-  setCornerRoom(box.height < 1 ? 0 : Math.ceil(window.innerHeight - box.top));
+  const top = box.height < 1 ? 0 : Math.ceil(window.innerHeight - box.top);
+  setCornerTop(top);
+  setCornerRoom(floatsFree() ? 0 : top);
+}
+
+function setCornerTop(top: number) {
+  const style = document.documentElement.style;
+  if (top > 0) style.setProperty("--sx-corner-top", `${top}px`);
+  else style.removeProperty("--sx-corner-top");
 }
 
 /** Less room keeps what's on screen in place (end-hold.ts). */
@@ -1219,6 +1255,7 @@ export function NoticeCenter() {
       cardSizes.current = null;
       window.removeEventListener("resize", publish);
       setCornerRoom(0);
+      setCornerTop(0);
     };
   }, [stack]);
   useLayoutEffect(() => {
@@ -1258,10 +1295,12 @@ export function NoticeCenter() {
       if (stack.hasAttribute("data-glide")) return;
       const before = lifted.current;
       stack.style.removeProperty("--sx-stack-lift");
-      const lift = stack.textContent ? liftOverBars(stack, scope) : 0;
+      const { lift, bar } = stack.textContent
+        ? liftOverBars(stack, scope)
+        : { lift: 0, bar: false };
       if (lift > 0) stack.style.setProperty("--sx-stack-lift", `${lift}px`);
       lifted.current = lift;
-      setOverBar(lift > 0);
+      setOverBar(bar);
       if (lift !== before) keepCornerRoom(stack);
       if (!sheet) return;
       body?.style.removeProperty("--sx-sheet-room");
@@ -1270,7 +1309,7 @@ export function NoticeCenter() {
       const box = stackBox(stack);
       const words = body.getBoundingClientRect();
       const room =
-        box.height > 0 && across(box, words)
+        !floatsFree() && box.height > 0 && across(box, words)
           ? Math.ceil(words.bottom - box.top + 12)
           : 0;
       if (room > 0) body.style.setProperty("--sx-sheet-room", `${room}px`);
@@ -1433,7 +1472,33 @@ export function NoticeCenter() {
   // covered the sheet's own controls (orchestrator, 8 Nov 2026: three cards over
   // the lead sheet's actions at 363); the rest come back with the page's stack
   // once the sheet closes.
-  const sheetCard = sheet && corner.length ? corner[corner.length - 1] : null;
+  // On a phone a sheet takes only what is said after it opened: a card from the
+  // page waits there, under the sheet, instead of covering the sheet's own
+  // buttons ("Not sent" lay over the chat's + sheet; owner, 18 Dec 2026).
+  const [under, setUnder] = useState<{
+    sheet: HTMLDialogElement | null;
+    cards: Notice[];
+    work?: string;
+  }>({ sheet: null, cards: [] });
+  if (under.sheet !== sheet)
+    setUnder(
+      !sheet
+        ? { sheet, cards: [] }
+        : under.sheet
+          ? { ...under, sheet }
+          : floatsFree()
+            ? {
+                sheet,
+                // What is true of the whole app (offline, updating) still
+                // shows over it: the sheet can't do its work either.
+                cards: corner.filter((notice) => notice.dock !== true),
+                work: cornerWork?.id,
+              }
+            : { sheet, cards: [] },
+    );
+  const inSheet = corner.filter((notice) => !under.cards.includes(notice));
+  const sheetCard =
+    sheet && inSheet.length ? inSheet[inSheet.length - 1] : null;
   // While a sheet holds the dock's lines (above), the dock keeps their room on
   // the page under it, so the page doesn't rise as a lead's sheet opens and
   // drop as it closes (QA robot 95abddab and 77641e07, 3 Nov 2026: 52 px each
@@ -1487,7 +1552,9 @@ export function NoticeCenter() {
           data-capture-skip=""
           popover={sheet ? "manual" : undefined}
         >
-          {cornerWork && !sheetCard ? (
+          {cornerWork &&
+          !sheetCard &&
+          !(sheet && cornerWork.id === under.work) ? (
             <NoticeCard
               key={cornerWork.id}
               notice={cornerWork}

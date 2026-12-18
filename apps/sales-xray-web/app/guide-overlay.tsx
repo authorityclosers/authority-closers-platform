@@ -124,11 +124,18 @@ export function GuideOverlay({
       root.style.removeProperty("--sx-guide-h");
       return;
     }
-    const publish = () =>
+    // On a phone a notice never grows the page (notice-center.tsx floatsFree):
+    // the room is for the card at its own place, not as it rises over a notice.
+    const publish = () => {
+      const top =
+        window.innerWidth < 900
+          ? node.offsetTop
+          : node.getBoundingClientRect().top;
       root.style.setProperty(
         "--sx-guide-h",
-        `${Math.ceil(window.innerHeight - node.getBoundingClientRect().top)}px`,
+        `${Math.ceil(window.innerHeight - top)}px`,
       );
+    };
     publish();
     const observer = new ResizeObserver(publish);
     observer.observe(node);

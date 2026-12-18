@@ -1,5 +1,5 @@
 /* The guide sits above the corner: the corner cards (notice-center.tsx
-   publishes their height as --sx-corner-h) and, on a computer, the Report a
+   publishes where they reach as --sx-corner-top) and, on a computer, the Report a
    problem button stay in sight below it (the test robot, 31 Oct 2026: the
    guide covered both). Its bottom stays at its own place (--guide-base); it
    rises over the cards by a transform, which never shifts the page's layout
@@ -9,7 +9,7 @@
   --guide-base: max(20px, env(safe-area-inset-bottom));
   --guide-lift: max(
     0px,
-    calc(var(--sx-corner-h, 0px) + 12px - var(--guide-base))
+    calc(var(--sx-corner-top, 0px) + 12px - var(--guide-base))
   );
   --guide-bottom: calc(var(--guide-base) + var(--guide-lift));
   position: fixed;

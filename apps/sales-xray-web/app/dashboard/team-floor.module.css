@@ -6106,3 +6106,10 @@ button.chip {
   color: color-mix(in oklab, var(--tone) 12%, black);
   text-shadow: none;
 }
+
+/* A phone has its own Needs you now (needs-now.tsx; owner, 18 Dec 2026). */
+@media (max-width: 899.98px) {
+  .needsBlock > .needsCard[data-look="todo"] {
+    display: none;
+  }
+}

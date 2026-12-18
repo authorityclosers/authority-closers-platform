@@ -78,9 +78,14 @@
 
 @media (max-width: 899.98px) {
   :global(body:has([data-notice-stack] > *)) .pill {
-    bottom: calc(
-      env(safe-area-inset-bottom, 0px) + var(--sx-bottom-nav-h, 64px) + 12px +
-        60px
+    /* Over the card wherever it stands: it rises above the floating + (18
+       Dec 2026). */
+    bottom: max(
+      calc(
+        env(safe-area-inset-bottom, 0px) + var(--sx-bottom-nav-h, 64px) + 12px +
+          60px
+      ),
+      calc(var(--sx-corner-top, 0px) + 8px)
     );
   }
 }

@@ -38,6 +38,8 @@ import {
   answersFor,
   type CallsFilter,
 } from "./call-rows";
+import { useDesk } from "../ui/desk";
+import { DayCallRows, DayCallsHead } from "./day-calls";
 import styles from "./phone-calls.module.css";
 
 export { callLine, callsFilter, dayLabel, weekCalls } from "./call-rows";
@@ -95,8 +97,22 @@ export function PhoneCalls({
   }, [settled, onSettled]);
   const [unknown, setUnknown] = useState<string | null>(null);
   const [now] = useState(() => new Date());
+  const desk = useDesk();
 
-  if (week.status === "off") return null;
+  // A number's calls on a phone are in Calls' own rows (day-calls.tsx; owner,
+  // 18 Dec 2026); a computer keeps the list it had.
+  const day = desk ? null : filter;
+
+  // Not theirs to see: the page still says where they are, and the way back.
+  if (week.status === "off")
+    return day ? (
+      <section className={styles.calls} aria-labelledby="your-calls-title">
+        <DayCallsHead filter={day} items={null} />
+        <div className={styles.quiet}>
+          <span>No calls here.</span>
+        </div>
+      </section>
+    ) : null;
   const words = query.trim();
   const needle = words.toLocaleLowerCase();
   const calls =
@@ -121,26 +137,33 @@ export function PhoneCalls({
 
   return (
     <section className={styles.calls} aria-labelledby="your-calls-title">
-      <div className={styles.head}>
-        <h2 id="your-calls-title">
-          {filter
-            ? filterTitle(filter)
-            : needle
-              ? `Your calls with “${words}”`
-              : "Your calls"}
-        </h2>
-        {narrowed ? (
-          <Link className={styles.more} href="/analysis/calls">
-            All calls
-            <ChevronRight size={16} aria-hidden="true" />
-          </Link>
-        ) : week.status === "ready" && items.length ? (
-          <Link className={styles.more} href={MY_WORK}>
-            My work
-            <ChevronRight size={16} aria-hidden="true" />
-          </Link>
-        ) : null}
-      </div>
+      {day ? (
+        <DayCallsHead
+          filter={day}
+          items={week.status === "ready" ? items : null}
+        />
+      ) : (
+        <div className={styles.head}>
+          <h2 id="your-calls-title">
+            {filter
+              ? filterTitle(filter)
+              : needle
+                ? `Your calls with “${words}”`
+                : "Your calls"}
+          </h2>
+          {narrowed ? (
+            <Link className={styles.more} href="/analysis/calls">
+              All calls
+              <ChevronRight size={16} aria-hidden="true" />
+            </Link>
+          ) : week.status === "ready" && items.length ? (
+            <Link className={styles.more} href={MY_WORK}>
+              My work
+              <ChevronRight size={16} aria-hidden="true" />
+            </Link>
+          ) : null}
+        </div>
+      )}
       {narrowed ? null : (
         <>
           <PhoneLogCard as="offer" />
@@ -149,7 +172,7 @@ export function PhoneCalls({
         </>
       )}
       {week.status === "loading" ? (
-        <CallRowsSkeleton label="Your calls" />
+        <CallRowsSkeleton label="Your calls" rows={day ? 6 : 3} />
       ) : week.status === "error" ? (
         <div className={styles.quiet} role="status">
           <span>Your calls didn&apos;t load.</span>
@@ -175,6 +198,13 @@ export function PhoneCalls({
             Call a lead
           </Link>
         </div>
+      ) : day ? (
+        <DayCallRows
+          items={items}
+          answers={answers}
+          theirs={theirs}
+          label={`${filterTitle(day)}, newest first`}
+        />
       ) : (
         <CallRows
           rows={items.map((item) =>
