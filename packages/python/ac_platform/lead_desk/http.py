@@ -1328,7 +1328,15 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
             # (idle sellers, the day's summary).
             test = await notify_prefs.test_words(lead_desk)
             owner = test or await owner_alerts.words(lead_desk)
-            return owner or await lead_desk.alert_summary()
+            if owner is not None:
+                return owner
+            # The Founders Brain's news (18 Dec 2026), unless a lead alert went after it.
+            from ac_platform.ask_dipak import founders_brain_notice
+
+            brain = await founders_brain_notice.words(lead_desk)
+            if brain is not None and not await task_push.newer_lead(lead_desk, brain[1]):
+                return brain[0]
+            return await lead_desk.alert_summary()
 
     @router.get("/soon", response_model=Soon, response_model_by_alias=True)
     async def due_within_the_hour(request: Request, response: Response) -> Soon:

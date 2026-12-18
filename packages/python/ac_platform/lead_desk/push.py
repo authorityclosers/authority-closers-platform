@@ -84,6 +84,7 @@ from ac_platform.lead_desk.vocabulary import OPEN_STAGES
 from ac_platform.tenancy.models import Membership
 
 if TYPE_CHECKING:
+    from ac_platform.ask_dipak.founders_brain_notice import BrainAlert
     from ac_platform.lead_desk import owner_alerts
 
 log = logging.getLogger(__name__)
@@ -492,6 +493,7 @@ async def send(
         | report_push.ReportAlert
         | commitment_push.CommitmentAlert
         | task_push.PersonalTaskAlert
+        | BrainAlert
     ],
     fcm: Fcm,
     client: httpx.AsyncClient,
@@ -523,6 +525,7 @@ async def tick(
             text("SELECT pg_try_advisory_xact_lock(:a, :b)"), {"a": _LOCK[0], "b": _LOCK[1]}
         ):
             return 0
+        from ac_platform.ask_dipak import founders_brain_notice
         from ac_platform.lead_desk import owner_alerts
 
         alerts: list[
@@ -534,6 +537,7 @@ async def tick(
             | report_push.ReportAlert
             | commitment_push.CommitmentAlert
             | task_push.PersonalTaskAlert
+            | BrainAlert
         ] = [
             *await collect(database, now),
             *await nudge_push.collect(database, now),
@@ -543,6 +547,7 @@ async def tick(
             *await report_push.collect(database, now),
             *await commitment_push.collect(database, now),
             *await task_push.collect_personal(database, now),
+            *await founders_brain_notice.collect(database, now),
         ]
     if not alerts:
         return 0

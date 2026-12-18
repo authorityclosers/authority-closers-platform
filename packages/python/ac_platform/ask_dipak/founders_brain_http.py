@@ -10,6 +10,7 @@ shows or changes for a workspace that hasn't been turned on.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -17,7 +18,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Respons
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from ac_platform.ask_dipak import founders_brain, founders_brain_questions
+from ac_platform.ask_dipak import founders_brain, founders_brain_notice, founders_brain_questions
 from ac_platform.ask_dipak.http import PRIVATE
 from ac_platform.http.auth import AuthenticatedTransaction, require_safe_origin
 from ac_platform.http.routes import RouteContext
@@ -117,7 +118,10 @@ def install_founders_brain_http(app: FastAPI, ctx: RouteContext) -> None:
         await editable(request, auth, tenant)
         if question_id not in founders_brain.BY_ID:
             raise HTTPException(404, "No such question.", headers=PRIVATE)
-        await founders_brain.save(auth.database, tenant, question_id, command.text)
+        if await founders_brain.save(auth.database, tenant, question_id, command.text):
+            await founders_brain_notice.note(
+                auth.database, tenant, question_id, auth.resolved.actor.person_id, datetime.now(UTC)
+            )
         return await state(auth, tenant)
 
     @router.put("/skips/{question_id}")
