@@ -3029,3 +3029,51 @@
 .statsNeed button:active {
   transform: scale(var(--sx-press-scale, 0.97));
 }
+
+/* Call Statistics with its numbers: the title row's right end opens the
+   speaker card to correct a choice (owner, 19 Dec 2026). It is as tall as the
+   info button beside it, so the row and everything below keep their place;
+   the tap area reaches past the words. */
+.changeSpeakers {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  color: var(--xr-text-2);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+  gap: 5px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0;
+  position: relative;
+  white-space: nowrap;
+}
+.changeSpeakers::after {
+  content: "";
+  inset: -6px 0 -6px -8px;
+  position: absolute;
+}
+.changeSpeakers svg {
+  height: 14px;
+  width: 14px;
+}
+.changeSpeakers:hover {
+  color: var(--xr-text);
+}
+.changeSpeakers:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
+.changeSpeakers:active {
+  transform: scale(var(--sx-press-scale, 0.97));
+}
+@media (min-width: 601px) {
+  .changeSpeakers {
+    margin-left: 10px;
+  }
+}

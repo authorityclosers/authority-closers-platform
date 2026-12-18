@@ -48,7 +48,7 @@ const EN_COPY: ReportUiCopy = {
   speakerNote:
     "Sales XRay works out who is speaking. It can be wrong, and some names may show as codes.",
   speakerNamesNote:
-    "Names come from the call map at the top. Choose a name there to change it.",
+    "To change a name, open the report’s Call Statistics and tap Speakers.",
   matchingSegments: "matching lines",
   showing: "showing",
   noMatches: "No lines match.",
@@ -145,7 +145,7 @@ const MIXED_COPY: ReportUiCopy = {
   speakerNote:
     "Speaker labels come from the source and are unverified · वक्ता लेबल स्रोत से आते हैं और अप्रमाणित हैं। Filter labels may be IDs rather than names · फ़िल्टर लेबल नामों की जगह ID हो सकते हैं।",
   speakerNamesNote:
-    "Names come from the call map at the top · नाम ऊपर कॉल मैप से आते हैं। Choose a name there to change it · बदलने के लिए वहाँ नाम चुनें।",
+    "To change a name, open the report’s Call Statistics and tap Speakers · नाम बदलने के लिए रिपोर्ट के Call Statistics में Speakers दबाएँ।",
   matchingSegments: "matching segments · मिलते हुए खंड",
   showing: "showing · दिख रहे हैं",
   noMatches:

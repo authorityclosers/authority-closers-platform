@@ -651,3 +651,66 @@ it("opens the card from the report when the guess left a speaker without a role,
     ).map((row) => row.role),
   ).toEqual(["salesperson", "prospect"]);
 });
+
+it("puts a swapped two-person call right with one tap on Salesperson", async () => {
+  data = {
+    ...initial(),
+    status: "confirmed",
+    user_revision: 0,
+    speakers: initial().speakers.map((row, i) => ({
+      ...row,
+      role: i ? "prospect" : "salesperson",
+      role_source: "confirmed",
+    })),
+  };
+  function Opener() {
+    const open = useContext(SpeakerProfilesContext)?.openSpeakers;
+    return open ? (
+      <button type="button" onClick={open}>
+        Speakers
+      </button>
+    ) : null;
+  }
+  await act(async () =>
+    root.render(
+      <SpeakerServerProfiles
+        callId={CALL}
+        transcriptRevision={transcript.revision}
+        enabled
+        transcript={transcript}
+      >
+        <Opener />
+      </SpeakerServerProfiles>,
+    ),
+  );
+  await act(async () => button("Speakers").click());
+  const pick = (speaker: number, word: string) =>
+    act(async () =>
+      [
+        ...host.querySelectorAll<HTMLButtonElement>(
+          `[aria-label="Role for speaker ${speaker}"] button`,
+        ),
+      ]
+        .find((b) => b.textContent === word)!
+        .click(),
+    );
+  const picked = () =>
+    [...host.querySelectorAll('[aria-label^="Role for speaker"]')].map(
+      (group) => group.querySelector('[aria-pressed="true"]')?.textContent,
+    );
+  expect(picked()).toEqual(["Salesperson", "Prospect"]);
+  await pick(2, "Salesperson");
+  expect(picked()).toEqual(["Prospect", "Salesperson"]);
+  await pick(1, "You");
+  expect(picked()).toEqual(["You", "Prospect"]);
+  // You to Salesperson on the same voice leaves the other alone.
+  await pick(1, "Salesperson");
+  expect(picked()).toEqual(["Salesperson", "Prospect"]);
+  await pick(2, "Salesperson");
+  await act(async () => button("Save").click());
+  expect(
+    (
+      JSON.parse(puts()[0][1]!.body as string).speakers as { role: string }[]
+    ).map((row) => row.role),
+  ).toEqual(["prospect", "salesperson"]);
+});

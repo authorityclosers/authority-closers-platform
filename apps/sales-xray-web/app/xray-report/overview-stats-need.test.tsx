@@ -72,6 +72,8 @@ async function show(view: XrayView, state: SpeakerProfilesState | null) {
   );
 }
 
+const changeButton = () =>
+  host.querySelector<HTMLButtonElement>('[aria-label="Change speakers"]');
 const markButton = () =>
   [...host.querySelectorAll("button")].find(
     (b) => b.textContent === "Mark speakers",
@@ -101,7 +103,25 @@ it("says why without a button where this person can't mark the speakers", async 
   expect(markButton()).toBeUndefined();
 });
 
-it("changes nothing when the roles are known", async () => {
+it("offers Change speakers beside the numbers, and opens the card", async () => {
+  const open = vi.fn();
+  const real = { ...exampleView(), illustrative: false };
+  await show(real, speakers(open));
+  expect(changeButton()?.textContent).toBe("Speakers");
+  await act(async () => changeButton()!.click());
+  expect(open).toHaveBeenCalledTimes(1);
+  // One way in at a time, none without a card to open, none on the example.
+  await show({ ...noRoles(), illustrative: false }, speakers(open));
+  expect(changeButton()).toBeNull();
+  await show(real, speakers(undefined));
+  expect(changeButton()).toBeNull();
+  await show(real, null);
+  expect(changeButton()).toBeNull();
+  await show({ ...real, illustrative: true }, speakers(open));
+  expect(changeButton()).toBeNull();
+});
+
+it("asks for nothing when the roles are known", async () => {
   await show(exampleView(), speakers(vi.fn()));
   expect(host.textContent).not.toContain("Mark who’s speaking");
   expect(host.querySelector('[aria-label="Not counted yet"]')).toBeNull();
@@ -119,4 +139,63 @@ it("fills in the report's missing numbers from the map only once every voice has
   });
   expect(withRoles(local, true, server)).toEqual(local);
   expect(withRoles(null, false, local)).toBe(local);
+});
+
+/** The server's own block for a two-voice call, as it read it last. */
+const counted = () => ({
+  status: "available",
+  duration_ms: 269_000,
+  speakers: [
+    {
+      speaker_id: "a",
+      role: "rep",
+      role_source: "confirmed",
+      talk_ms: 70_000,
+      talk_share_percent: 70.4,
+      questions: 9,
+      longest_turn_ms: 41_000,
+    },
+    {
+      speaker_id: "b",
+      role: "prospect",
+      role_source: "confirmed",
+      talk_ms: 30_000,
+      talk_share_percent: 29.6,
+      questions: 2,
+      longest_turn_ms: 12_000,
+    },
+  ],
+  talk_share_percent: { rep: 70.4, prospect: 29.6 },
+  questions_asked: { rep: 9, prospect: 2 },
+  longest_rep_turn: { duration_ms: 41_000 },
+});
+
+it("swaps the numbers' sides as soon as the speakers are corrected", async () => {
+  const { regroupStats } = await import("./structure");
+  const next = regroupStats(counted(), { a: "prospect", b: "salesperson" });
+  expect(next).toMatchObject({
+    duration_ms: 269_000,
+    talk_share_percent: { rep: 29.6, prospect: 70.4 },
+    questions_asked: { rep: 2, prospect: 9 },
+    longest_rep_turn: { duration_ms: 12_000 },
+  });
+  // A voice that is neither side leaves one side empty: no split to show.
+  expect(regroupStats(counted(), { a: "other", b: "you" })).toMatchObject({
+    talk_share_percent: { rep: null, prospect: null },
+    questions_asked: { rep: null, prospect: null },
+  });
+});
+
+it("keeps the server's numbers while the roles agree, or can't be split", async () => {
+  const { regroupStats } = await import("./structure");
+  const stats = counted();
+  expect(regroupStats(stats, { a: "you", b: "prospect" })).toBe(stats);
+  expect(regroupStats(stats, undefined)).toBe(stats);
+  expect(regroupStats(stats, { a: "prospect" })).toBe(stats);
+  const unsplit = {
+    ...counted(),
+    talk_share_percent: { rep: null, prospect: null },
+  };
+  expect(regroupStats(unsplit, { a: "prospect", b: "you" })).toBe(unsplit);
+  expect(regroupStats(null, { a: "prospect", b: "you" })).toBeNull();
 });
