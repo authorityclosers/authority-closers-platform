@@ -111,9 +111,28 @@ def test_no_guess_when_talk_and_questions_disagree_or_three_voices() -> None:
     ]
     result = predict_speaker_map(transcript(quiet_asker), account_holder_name=None)
     assert all(row["role"] is None for row in result["speakers"])
-    third = [*CALL, segment(6, "speaker_2", "Sorry, who is calling?")]
+    # A third voice that talks as much as a buyer could be one: nothing is guessed.
+    third = [
+        *CALL,
+        segment(6, "speaker_2", "Sorry, who is calling?"),
+        segment(7, "speaker_2", "Is this about the flat on the second floor?"),
+        segment(8, "speaker_2", "My husband handles that, please call him."),
+    ]
     result = predict_speaker_map(transcript(third), account_holder_name=None)
     assert all(row["role"] is None for row in result["speakers"])
+
+
+def test_a_quiet_third_voice_is_other_and_the_two_main_voices_are_guessed() -> None:
+    """Dipak, 18 Dec 2026: a few seconds split off as a third voice kept the whole call
+    unguessed, so its statistics waited for someone to mark the speakers. A third voice
+    under a tenth of the call is "other"; the two main voices are read as a two-voice call."""
+    third = [*CALL, segment(6, "speaker_2", "Sorry, who is calling?")]
+    result = predict_speaker_map(transcript(third), account_holder_name=None)
+    roles = {row["speaker_id"]: row["role"] for row in result["speakers"]}
+    assert roles == {"speaker_0": "prospect", "speaker_1": "salesperson", "speaker_2": "other"}
+    stats = report_statistics(transcript(third), result)
+    assert stats["talk_share_percent"]["rep"] is not None
+    assert stats["questions_asked"] == {"rep": 5, "prospect": 1}
 
 
 def test_a_stated_introduction_still_wins_over_the_guess() -> None:

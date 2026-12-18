@@ -359,3 +359,110 @@ def test_hindi_and_marathi_introductions_name_their_speaker_never_a_greeting(
     ]
     voices = list(dict.fromkeys(row["speaker_id"] for row in segments))
     assert _names(segments, voices)[0] == expected
+
+
+def _call(rows: list[tuple[str, int, str]]) -> dict[str, Any]:
+    """A fictional C2 transcript: (voice, seconds, words) in order."""
+    segments, at = [], 0
+    for number, (voice, seconds, text) in enumerate(rows):
+        segments.append(
+            {
+                "id": f"seg-{number}",
+                "speaker_id": voice,
+                "start_ms": at,
+                "end_ms": at + seconds * 1000,
+                "text": text,
+            }
+        )
+        at += seconds * 1000
+    return {"revision": "c2-extra-voices", "segments": segments, "duration_ms": at}
+
+
+SELLER = "Hi, this is Ravi from Fictional Homes, I am calling about the flat you asked about?"
+
+
+def test_a_quiet_third_voice_is_other_and_the_buyer_is_predicted() -> None:
+    """Dipak, 18 Dec 2026: a split voice left the prospect unpredicted, so no statistics."""
+    transcript = _call(
+        [
+            ("a", 30, SELLER),
+            ("b", 40, "Yes, I wanted a two bedroom near the station."),
+            ("a", 50, "We have two options, what budget are you looking at?"),
+            ("c", 4, "Hello?"),
+            ("b", 45, "Around eighty lakh, and possession within a year."),
+            ("a", 40, "Can I book a site visit for Saturday?"),
+        ]
+    )
+    roles = {
+        row["speaker_id"]: row["role"]
+        for row in predict_speaker_map(transcript, account_holder_name=None)["speakers"]
+    }
+    assert roles == {"a": "salesperson", "b": "prospect", "c": "other"}
+
+
+def test_a_big_third_voice_guesses_nothing_beyond_the_seller() -> None:
+    transcript = _call(
+        [
+            ("a", 30, SELLER),
+            ("b", 40, "Yes, I wanted a two bedroom near the station."),
+            ("c", 35, "And my wife wants to know about parking and the school nearby."),
+            ("a", 50, "We have two options, what budget are you looking at?"),
+            ("b", 45, "Around eighty lakh."),
+        ]
+    )
+    roles = {
+        row["speaker_id"]: row["role"]
+        for row in predict_speaker_map(transcript, account_holder_name=None)["speakers"]
+    }
+    assert roles == {"a": "salesperson", "b": None, "c": None}
+
+
+def test_extra_voices_without_a_known_seller_stay_unguessed() -> None:
+    transcript = _call(
+        [
+            ("a", 30, "Hello."),
+            ("b", 40, "Hello."),
+            ("c", 3, "Hm."),
+        ]
+    )
+    result = predict_speaker_map(transcript, account_holder_name=None)
+    assert all(row["role"] is None for row in result["speakers"])
+
+
+def test_many_small_extra_voices_together_guess_nothing() -> None:
+    """Six voices, each extra under a tenth but a third of the call together: likely the
+    seller or buyer split by diarization, so the statistics would lose their talk."""
+    transcript = _call(
+        [
+            ("a", 30, SELLER),
+            ("b", 40, "Yes, I wanted a two bedroom near the station."),
+            ("c", 9, "Okay."),
+            ("d", 9, "Right."),
+            ("e", 9, "Yes."),
+            ("f", 9, "Fine."),
+            ("a", 20, "Can I book a site visit for Saturday?"),
+        ]
+    )
+    roles = {
+        row["speaker_id"]: row["role"]
+        for row in predict_speaker_map(transcript, account_holder_name=None)["speakers"]
+    }
+    assert roles["a"] == "salesperson"
+    assert all(roles[key] is None for key in "bcdef")
+
+
+def test_words_with_no_speaker_are_never_labelled_other() -> None:
+    transcript = _call(
+        [
+            ("a", 30, SELLER),
+            ("b", 40, "Yes, I wanted a two bedroom near the station."),
+            ("c", 4, "Hello?"),
+            ("unattributed", 3, "..."),
+            ("a", 40, "Can I book a site visit for Saturday?"),
+        ]
+    )
+    roles = {
+        row["speaker_id"]: row["role"]
+        for row in predict_speaker_map(transcript, account_holder_name=None)["speakers"]
+    }
+    assert roles == {"a": "salesperson", "b": "prospect", "c": "other", "unattributed": None}
