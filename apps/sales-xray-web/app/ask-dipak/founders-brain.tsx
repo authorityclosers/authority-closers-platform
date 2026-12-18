@@ -18,7 +18,9 @@ import { BrainCircuit, Check, LoaderCircle, Mic, Square } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { notify } from "../notice-center";
+import { useWorkspaceAccess } from "../workspace-access";
 import { Breadcrumb } from "./bits";
+import { brainWho, keepBrain } from "./brain-kept";
 import {
   MAX_ANSWER,
   readBrain,
@@ -35,6 +37,7 @@ type Editable = Extract<Brain, { enabled: true }>;
 /** The Ask Dipak menu's row, for owners and admins where the brain is on. */
 export function FoundersBrainRow() {
   const [brain, setBrain] = useState<Brain | null>(null);
+  const who = brainWho(useWorkspaceAccess()?.context);
   useEffect(() => {
     let live = true;
     readBrain()
@@ -44,6 +47,10 @@ export function FoundersBrainRow() {
       live = false;
     };
   }, []);
+  // Home's row draws from the count read here (dashboard/founders-brain-link).
+  useEffect(() => {
+    if (brain) keepBrain(who, brain);
+  }, [brain, who]);
   if (!brain?.enabled || !brain.can_edit) return null;
   return (
     <button
@@ -62,9 +69,21 @@ export function FoundersBrainRow() {
   );
 }
 
-export function FoundersBrainScreen({ back }: { back: () => void }) {
+export function FoundersBrainScreen({
+  back,
+  to = "Ask Dipak",
+}: {
+  back: () => void;
+  /** Where Back leads, in its own words. */
+  to?: string;
+}) {
   const [brain, setBrain] = useState<Brain | null>(null);
   const [failed, setFailed] = useState(false);
+  const who = brainWho(useWorkspaceAccess()?.context);
+  // Each saved answer too, so Home's row has the new count on the way back.
+  useEffect(() => {
+    if (brain) keepBrain(who, brain);
+  }, [brain, who]);
   useEffect(() => {
     let live = true;
     readBrain()
@@ -76,7 +95,7 @@ export function FoundersBrainScreen({ back }: { back: () => void }) {
   }, []);
   return (
     <div className={styles.screen}>
-      <Breadcrumb onBack={back}>Ask Dipak</Breadcrumb>
+      <Breadcrumb onBack={back}>{to}</Breadcrumb>
       {failed ? (
         <p className={styles.note} role="alert">
           Couldn’t open Founders Brain just now. Check your connection, then try

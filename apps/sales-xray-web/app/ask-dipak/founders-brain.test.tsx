@@ -147,6 +147,18 @@ it("shows owners how many questions they have answered", async () => {
   expect(host.textContent).toContain("1 of 4 answered");
 });
 
+it("says where Back leads: Ask Dipak, or Home when opened from there", async () => {
+  const back = vi.fn();
+  await act(async () => root.render(<FoundersBrainScreen back={back} />));
+  expect(button("Ask Dipak")).toBeDefined();
+  await act(async () =>
+    root.render(<FoundersBrainScreen back={back} to="Home" />),
+  );
+  expect(button("Ask Dipak")).toBeUndefined();
+  await click("Home");
+  expect(back).toHaveBeenCalledOnce();
+});
+
 it("opens on Dipak's framing and picks up at the next open question", async () => {
   await act(async () => root.render(<FoundersBrainScreen back={() => {}} />));
   expect(host.querySelector("h1")?.textContent).toBe(

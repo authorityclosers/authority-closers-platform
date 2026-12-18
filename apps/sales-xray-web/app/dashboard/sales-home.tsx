@@ -52,6 +52,7 @@ import {
   useOnline,
 } from "./home-load";
 import { PullMark, usePullToRefresh } from "../shell/pull-refresh";
+import { FoundersBrainLink } from "./founders-brain-link";
 import { RevenueBar } from "./revenue-bar";
 import { LeakageCard } from "./leakage-card";
 import { TeamControls } from "./team-controls";
@@ -562,6 +563,9 @@ export function SalesHome({
         {calm && shown === "team" ? null : (
           <RevenueBar scope={shown === "team" ? "team" : "mine"} />
         )}
+        {manager && shown === "team" && !calm ? (
+          <FoundersBrainLink drawn={answered} />
+        ) : null}
         <div
           key={shown}
           className={styles.mode}

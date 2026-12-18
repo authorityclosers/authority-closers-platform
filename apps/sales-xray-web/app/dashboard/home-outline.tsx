@@ -10,6 +10,7 @@
  * dashboard's outline, "Last 30 days" and a chart, for 1 to 7 s on 3G).
  */
 
+import { FoundersBrainOutline } from "./founders-brain-link";
 import { TeamMore, useKeptSides } from "./sales-home";
 import { SellerOutline } from "./seller-home";
 import { FloorOutline } from "./team-floor";
@@ -30,6 +31,7 @@ export function HomeOutline({ manager }: { manager: boolean }) {
       {manager ? (
         <>
           <ScopeRow value="team" onChange={nothing} />
+          <FoundersBrainOutline />
           <div className={styles.mode} data-mode="team" data-still="">
             <FloorOutline more={<TeamMore sellers={0} />} />
           </div>

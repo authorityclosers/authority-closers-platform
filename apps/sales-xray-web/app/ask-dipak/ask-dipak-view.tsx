@@ -609,6 +609,10 @@ export function AskDipakView({
 
   const open: Open = (next) => go(next);
   const back = () => goBack(view);
+  const backHome = () => {
+    if (window.history.length > 1) window.history.back();
+    else window.location.replace("/dashboard");
+  };
 
   let screen: ReactNode;
   switch (view.kind) {
@@ -662,7 +666,13 @@ export function AskDipakView({
       screen = <SavedScreen progress={progress} open={open} back={back} />;
       break;
     case "brain":
-      screen = <FoundersBrainScreen back={back} />;
+      // Opened from Home's row, Back returns there (Dipak, 18 Dec 2026).
+      screen =
+        params?.get("from") === "home" ? (
+          <FoundersBrainScreen back={backHome} to="Home" />
+        ) : (
+          <FoundersBrainScreen back={back} />
+        );
       break;
     case "missions":
       screen = (
