@@ -20,6 +20,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { KeyRound, Mail, type LucideIcon } from "lucide-react";
 
+import { useIPhoneApp } from "./in-app-client";
 import { inPhoneApp } from "./leads/native-phone";
 import { notify } from "./notice-center";
 import { goToProvider } from "./sign-in-connect";
@@ -335,6 +336,7 @@ export function SignInMethods({ active }: { active: boolean }) {
     inPhoneApp,
     () => false,
   );
+  const iPhoneApp = useIPhoneApp();
 
   useEffect(() => {
     if (!active && !started.current) return;
@@ -558,9 +560,15 @@ export function SignInMethods({ active }: { active: boolean }) {
         </div>
       </div>
     );
-  const toConnect = loaded.available.filter(
-    (option) => !option.connected || option.addAnother,
-  );
+  // The sign-in page's rule (account-auth.tsx, App Store 4.8): the iPhone app
+  // offers Google, Facebook and Vitals OS only beside Apple. What is already
+  // connected stays, with its Remove.
+  const toConnect =
+    iPhoneApp && !loaded.available.some((option) => option.kind === "apple")
+      ? []
+      : loaded.available.filter(
+          (option) => !option.connected || option.addAnother,
+        );
   const full = loaded.available.filter((option) => option.atLimit);
   const main = loaded.emails.find((row) => row.main)?.email ?? null;
   return (
