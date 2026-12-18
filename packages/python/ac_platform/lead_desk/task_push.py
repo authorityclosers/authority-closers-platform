@@ -15,12 +15,13 @@ overdue at 5:31, one notification only").
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Final, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import and_, exists, or_, select, true, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,6 +35,8 @@ if TYPE_CHECKING:
 BATCH: Final = 200
 # The longest a reminder goes before its due: a task's own lead time is at most a day.
 LOOK_AHEAD: Final = timedelta(days=1)
+# Pages of BATCH a pass reads for personal tasks (collect_personal).
+PAGES: Final = 20
 # The phone reads a personal task's words this soon after its push (one push a pass),
 # like the other alerts with no lead; a test, milestone or owner alert that went after it
 # within this long wins (http.alert_summary).
@@ -157,35 +160,68 @@ class PersonalTaskAlert:
 
 async def collect_personal(database: AsyncSession, now: datetime) -> list[PersonalTaskAlert]:
     """Personal tasks (no lead) whose reminder is due now, each recorded in the ledger,
-    grouped one alert per person (the caller commits, then sends)."""
-    reminded_for_due = exists().where(
-        LeadTaskReminder.task_id == LeadTask.id,
-        LeadTaskReminder.for_due_at == LeadTask.starts_at,
-    )
+    grouped one alert per person (the caller commits, then sends).
+
+    Read in pages of BATCH in due order (up to PAGES), not one batch: a reminder goes at
+    its own lead time, so tasks due sooner whose reminders are not ready, or already went,
+    never hold back a later task whose reminder is due now (Codex's reviews on release PR
+    848)."""
     has_device = exists().where(
         LeadDevice.tenant_id == LeadTask.tenant_id,
         LeadDevice.person_id == LeadTask.owner_person_id,
     )
-    tasks = (
-        await database.scalars(
-            select(LeadTask)
-            .where(
-                LeadTask.lead_id.is_(None),
-                LeadTask.status == "open",
-                LeadTask.owner_person_id.is_not(None),
-                LeadTask.starts_at > now - scheduler.STALE,
-                LeadTask.starts_at <= now + LOOK_AHEAD,
-                has_device,
+    alerts: dict[tuple[UUID, UUID], PersonalTaskAlert] = {}
+    after: tuple[datetime, UUID] | None = None
+    for _ in range(PAGES):
+        tasks = (
+            await database.scalars(
+                select(LeadTask)
+                .where(
+                    LeadTask.lead_id.is_(None),
+                    LeadTask.status == "open",
+                    LeadTask.owner_person_id.is_not(None),
+                    LeadTask.starts_at > now - scheduler.STALE,
+                    LeadTask.starts_at <= now + LOOK_AHEAD,
+                    has_device,
+                    true() if after is None else tuple_(LeadTask.starts_at, LeadTask.id) > after,
+                )
+                .order_by(LeadTask.starts_at, LeadTask.id)
+                .limit(BATCH)
+                .with_for_update(skip_locked=True)
             )
-            # Not yet reminded for this due first: a batch full of tasks already reminded
-            # never holds back a later one (Codex's review on release PR 848).
-            .order_by(reminded_for_due, LeadTask.starts_at, LeadTask.id)
-            .limit(BATCH)
-            .with_for_update(skip_locked=True)
-        )
-    ).all()
-    if not tasks:
+        ).all()
+        if not tasks:
+            break
+        await _claim(database, tasks, now, alerts)
+        if len(tasks) < BATCH:
+            break
+        after = (tasks[-1].starts_at, tasks[-1].id)
+    if not alerts:
         return []
+    for tenant_id, person_id, token in (
+        await database.execute(
+            select(LeadDevice.tenant_id, LeadDevice.person_id, LeadDevice.token).where(
+                or_(
+                    *(
+                        and_(LeadDevice.tenant_id == tenant, LeadDevice.person_id == person)
+                        for tenant, person in alerts
+                    )
+                )
+            )
+        )
+    ).tuples():
+        alerts[(tenant_id, person_id)].tokens.append(token)
+    return [alert for alert in alerts.values() if alert.tokens]
+
+
+async def _claim(
+    database: AsyncSession,
+    tasks: Sequence[LeadTask],
+    now: datetime,
+    alerts: dict[tuple[UUID, UUID], PersonalTaskAlert],
+) -> None:
+    """Record each due reminder of these tasks once (the ledger's unique key) and add the
+    ones this pass claimed to their owner's alert."""
     by_id = {str(task.id): task for task in tasks}
     sent = {
         (str(task_id), cast(scheduler.ReminderKind, kind), for_due_at)
@@ -197,7 +233,6 @@ async def collect_personal(database: AsyncSession, now: datetime) -> list[Person
             )
         ).tuples()
     }
-    alerts: dict[tuple[UUID, UUID], PersonalTaskAlert] = {}
     for reminder in scheduler.due_now((facts(task) for task in tasks), sent, now):
         task = by_id[reminder.task_id]
         claimed = await database.scalar(
@@ -222,22 +257,6 @@ async def collect_personal(database: AsyncSession, now: datetime) -> list[Person
         alert = alerts.setdefault(key, PersonalTaskAlert(tenant_id=key[0], person_id=key[1]))
         if task.id not in alert.task_ids:
             alert.task_ids.append(task.id)
-    if not alerts:
-        return []
-    for tenant_id, person_id, token in (
-        await database.execute(
-            select(LeadDevice.tenant_id, LeadDevice.person_id, LeadDevice.token).where(
-                or_(
-                    *(
-                        and_(LeadDevice.tenant_id == tenant, LeadDevice.person_id == person)
-                        for tenant, person in alerts
-                    )
-                )
-            )
-        )
-    ).tuples():
-        alerts[(tenant_id, person_id)].tokens.append(token)
-    return [alert for alert in alerts.values() if alert.tokens]
 
 
 async def words(desk: LeadDesk) -> tuple[AlertText, datetime] | None:

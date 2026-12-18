@@ -186,7 +186,7 @@ def test_a_task_of_your_own_reminds_once_with_no_lead_and_its_words_name_it(
     run(exercise())
 
 
-async def own_task(here: World, title: str, due: datetime) -> None:
+async def own_task(here: World, title: str, due: datetime, **extra: Any) -> None:
     made = await here.client.post(
         f"{BASE}/tasks",
         json={
@@ -194,32 +194,42 @@ async def own_task(here: World, title: str, due: datetime) -> None:
             "kind": "other",
             "title": title,
             "starts_at": due.isoformat(),
+            **extra,
         },
         headers=WRITE,
     )
     assert made.status_code == 200, made.text
 
 
-def test_a_full_batch_of_reminded_tasks_never_holds_back_the_next_one(
+def test_tasks_due_sooner_never_hold_back_a_reminder_due_now(
     postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Codex's review on release PR 848: the batch took the earliest tasks before skipping
-    the ones already reminded, so a task past the batch could age out unreminded."""
+    """Codex's reviews on release PR 848: one batch in due order could be filled by tasks
+    whose reminders are not ready (or already went), so a later task whose own lead time
+    is up waited until its reminder was too old to send. The pass reads on, page by page."""
 
     async def exercise() -> None:
         async with world(postgres_harness, tmp_path) as here:
             device = {"token": "fcm-token-" + "f" * 40, "app_version": "1.0.24"}
             saved = await here.client.post(f"{BASE}/devices", json=device, headers=WRITE)
             assert saved.status_code == 200, saved.text
-            due = datetime.now(UTC) + timedelta(hours=2)
-            await own_task(here, "Renew the shop licence", due)
-            await own_task(here, "Pay the electricity bill", due)
+            now = datetime.now(UTC)
+            await own_task(here, "Renew the shop licence", now + timedelta(hours=3))
+            await own_task(here, "Pay the electricity bill", now + timedelta(hours=3))
+            # Due later, but reminds 200 minutes before: 40 minutes from now.
+            await own_task(
+                here,
+                "Book the train to Pune",
+                now + timedelta(hours=4),
+                remind_before_minutes=200,
+            )
             monkeypatch.setattr(task_push, "BATCH", 1)
-            first = await collect_personal(here, due)
-            second = await collect_personal(here, due + timedelta(seconds=30))
-            assert [len(alert.task_ids) for alert in first + second] == [1, 1]
-            assert first[0].task_ids != second[0].task_ids
-            assert await ledger(here) == 2
-            assert await collect_personal(here, due + timedelta(minutes=1)) == []
+            alerts = await collect_personal(here, now + timedelta(minutes=41))
+            assert [len(alert.task_ids) for alert in alerts] == [1]
+            assert await ledger(here) == 1
+            # The two due sooner remind at their time, both in one pass.
+            later = await collect_personal(here, now + timedelta(hours=3))
+            assert [len(alert.task_ids) for alert in later] == [2]
+            assert await ledger(here) == 3
 
     run(exercise())
