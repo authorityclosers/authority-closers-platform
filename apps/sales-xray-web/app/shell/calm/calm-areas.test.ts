@@ -231,6 +231,7 @@ describe("Manage's groups (IA §1.5, last paragraph)", () => {
     "Lead stages",
     "Keep lists fresh",
     "Messages & AI replies",
+    "Payments",
   ];
   const CALLS = ["Recordings & phones", "AI on calls", "Alert sounds"];
 

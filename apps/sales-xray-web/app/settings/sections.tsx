@@ -37,6 +37,7 @@ import { DevelopersSection } from "./developers";
 import { NotificationPrefs } from "./notification-prefs";
 import { MicrophoneCard } from "../organisation/setup/microphone";
 import { PhoneSetupPanel, VibrationPanel } from "./phone-panel";
+import { PaymentsSection } from "./payments";
 import { PrivacySettings } from "./privacy";
 import { CallUploads } from "./call-uploads/call-uploads";
 import { ProfileDetailsPanel } from "./profile-details";
@@ -269,6 +270,8 @@ export function SettingsSectionView({
       return <OrganisationStages bare />;
     case "sources":
       return <OrganisationSources />;
+    case "payments":
+      return <PaymentsSection />;
     case "phones":
       return <CaptureSetupPanel />;
     case "call-ai":

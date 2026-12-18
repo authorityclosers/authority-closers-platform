@@ -22,6 +22,7 @@ import {
   Phone,
   Plug,
   CreditCard,
+  IndianRupee,
   Code,
   LifeBuoy,
   Link2,
@@ -57,6 +58,7 @@ export type SettingsSectionId =
   | "phones"
   | "team-sounds"
   | "sources"
+  | "payments"
   | "apps"
   | "ai-replies"
   | "notifications"
@@ -127,6 +129,16 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     label: "Lead sources",
     hint: "Lead forms, sheets, webhooks and imports",
     icon: Plug,
+    group: "Leads",
+    needs: "leads.manage",
+    org: true,
+  },
+  {
+    // Owner, 19 Dec 2026: a sale is a sale once the money is in.
+    id: "payments",
+    label: "Payments",
+    hint: "Money from leads, Razorpay, and when a lead is Won",
+    icon: IndianRupee,
     group: "Leads",
     needs: "leads.manage",
     org: true,

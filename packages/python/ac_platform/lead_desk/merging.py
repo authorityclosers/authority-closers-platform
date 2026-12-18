@@ -52,6 +52,7 @@ from ac_platform.lead_desk.models import (
     LeadTouchReply,
     LeadWhatsAppMessage,
 )
+from ac_platform.lead_desk.payments.models import LeadPayment
 from ac_platform.lead_desk.vocabulary import MERGED_DUPLICATE
 
 if TYPE_CHECKING:
@@ -72,6 +73,8 @@ MOVED: Final[tuple[tuple[str, Any], ...]] = (
     # The outreach log (migration 0166): the counter never resets on a merge.
     ("touches", LeadTouch),
     ("touch_replies", LeadTouchReply),
+    # What the person paid is theirs whichever lead is kept (migration 0177).
+    ("payments", LeadPayment),
 )
 # A person's own work on a lead.
 HUMAN: Final = ("call", "result", "note", "message", "email", "task", "stage", "meeting")

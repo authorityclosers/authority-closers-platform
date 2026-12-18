@@ -53,6 +53,7 @@ from ac_platform.lead_desk.models import (
     LeadTouchReply,
     LeadWhatsAppMessage,
 )
+from ac_platform.lead_desk.payments.models import LeadPayment
 from ac_platform.partner_events.models import PartnerLeadEvent
 
 MAX_LEADS: Final = 500
@@ -164,6 +165,21 @@ async def remove(
                     _free(LeadSocialMessage, tenant_id, ids, LeadSocialMessage.erased_at.is_(None))
                 )
                 .values(body=None, user_name=None, erased_at=now)
+                .execution_options(**_QUIET)
+            )
+        ),
+        # Money that arrived stays a record, without the person (migration 0177).
+        "payments": _count(
+            await db.execute(
+                update(LeadPayment)
+                .where(*mine(LeadPayment))
+                .values(
+                    lead_id=None,
+                    matched_by="deleted",
+                    payer_phone=None,
+                    payer_email=None,
+                    note=None,
+                )
                 .execution_options(**_QUIET)
             )
         ),

@@ -213,6 +213,8 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         "add_note",
         "add_task",
         "move_stage",
+        "list_payments",
+        "add_payment",
         "assign_lead",
         "update_leads",
         "list_tasks",
@@ -278,6 +280,7 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         "get_lead",
         "list_duplicates",
         "get_duplicate",
+        "list_payments",
         "list_tasks",
         *LESSONS,
     }
@@ -313,6 +316,7 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
     assert stages == {
         "whoami",
         "move_stage",
+        "add_payment",
         "update_leads",
         "list_my_changes",
         "undo_change",
@@ -336,6 +340,7 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         "add_note",
         "add_task",
         "move_stage",
+        "add_payment",
         "assign_lead",
         "update_leads",
         "complete_task",

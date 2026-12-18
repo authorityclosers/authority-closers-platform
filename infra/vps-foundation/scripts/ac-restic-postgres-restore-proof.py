@@ -928,7 +928,18 @@ LANE_CAP_PARITY_TABLES = PERSON_EMAILS_PARITY_TABLES + ("conversation_provider_l
 BRAIN4_JOBS_PARITY_MIGRATION_HEAD = "20261214_0176"
 BRAIN4_JOBS_PARITY_CONTRACT = "ac-postgres-parity-v140-brain4-jobs"
 BRAIN4_JOBS_PARITY_TABLES = LANE_CAP_PARITY_TABLES + ("conversation_brain4_jobs",)
+# 0177 adds leads' payments and the Razorpay accounts they come from. Restore keeps every row.
+LEAD_PAYMENTS_PARITY_MIGRATION_HEAD = "20261219_0177"
+LEAD_PAYMENTS_PARITY_CONTRACT = "ac-postgres-parity-v141-lead-payments"
+LEAD_PAYMENTS_PARITY_TABLES = BRAIN4_JOBS_PARITY_TABLES + (
+    "lead_desk_payment_accounts",
+    "lead_desk_payments",
+)
 VERSIONED_PARITY_CONTRACTS = {
+    LEAD_PAYMENTS_PARITY_MIGRATION_HEAD: (
+        LEAD_PAYMENTS_PARITY_CONTRACT,
+        LEAD_PAYMENTS_PARITY_TABLES,
+    ),
     BRAIN4_JOBS_PARITY_MIGRATION_HEAD: (
         BRAIN4_JOBS_PARITY_CONTRACT,
         BRAIN4_JOBS_PARITY_TABLES,

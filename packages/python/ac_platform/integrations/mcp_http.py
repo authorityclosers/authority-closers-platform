@@ -49,6 +49,7 @@ from ac_platform.integrations.api_http import (
     LeadUpdateBody,
     NewLeadBody,
     NoteBody,
+    PaymentBody,
     Reader,
     StageBody,
     TaskBody,
@@ -482,9 +483,11 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "description": (
             "Moves one lead to another stage of its pipeline, with the reason, as this "
             "person. `step` is a stage key from list_leads' `stages`. Won, Lost and Junk "
-            "need a person (needs_review). Some stages also ask for a reason_code or a "
-            "next_action_at; the refusal says which. The history shows which app moved it, "
-            "and it can be undone for 7 days unless the lead moved again."
+            "need a person (needs_review), except from an owner's or admin's organisation "
+            "key; Won then asks for an amount in rupees, and for a confirmed payment where "
+            "the workspace wants one (payment_missing). Some stages also ask for a "
+            "reason_code or a next_action_at; the refusal says which. The history shows "
+            "which app moved it, and it can be undone for 7 days unless the lead moved again."
         ),
         "inputSchema": {
             "type": "object",
@@ -494,11 +497,67 @@ TOOLS: tuple[dict[str, Any], ...] = (
                 "reason": {"type": "string", "minLength": 1, "maxLength": 500},
                 "reason_code": {"type": "string", "maxLength": 40},
                 "next_action_at": _WHEN,
+                "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Whole rupees, for Won; a confirmed payment fills it.",
+                },
                 "expected_revision": {"type": "integer", "minimum": 1},
                 "request_id": _REQUEST,
                 "preview": _PREVIEW,
             },
             "required": ["lead_id", "step", "reason", "request_id"],
+        },
+        "annotations": _WRITES,
+        "scope": "leads:stage",
+    },
+    {
+        "name": "list_payments",
+        "title": "List payments",
+        "description": (
+            "Whether a lead has really paid: its confirmed total and each payment "
+            "(confirmed by Razorpay or a person, waiting, or rejected). Without a lead_id, "
+            "the workspace's payments, for who manages leads; view waiting or no_lead for "
+            "those alone. Only a confirmed payment means the money arrived."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "lead_id": _ID,
+                "view": {"type": "string", "enum": ["all", "waiting", "no_lead"]},
+                "offset": {"type": "integer", "minimum": 0},
+            },
+        },
+        "annotations": _READS,
+        "scope": "leads:read",
+    },
+    {
+        "name": "add_payment",
+        "title": "Say a lead paid",
+        "description": (
+            "Records that a lead says they paid (rupees, how, and the bank's UTR if known). "
+            "It waits until an owner, admin or manager confirms the money arrived, or "
+            "Razorpay does; it never counts as paid by itself. A UTR is taken once."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "lead_id": _ID,
+                "amount": {
+                    "type": "string",
+                    "pattern": r"^[0-9]{1,12}(\.[0-9]{1,2})?$",
+                    "description": 'Rupees, e.g. "199" or "199.50".',
+                },
+                "method": {
+                    "type": "string",
+                    "enum": ["upi", "bank", "cash", "cheque", "card", "other"],
+                },
+                "reference": {"type": "string", "minLength": 6, "maxLength": 60},
+                "paid_at": _WHEN,
+                "note": {"type": "string", "minLength": 1, "maxLength": 500},
+                "request_id": _REQUEST,
+            },
+            "required": ["lead_id", "amount", "request_id"],
         },
         "annotations": _WRITES,
         "scope": "leads:stage",
@@ -991,12 +1050,25 @@ async def run_tool(reader: Reader, name: str, args: dict[str, Any]) -> Any:
             "reason",
             "reason_code",
             "next_action_at",
+            "amount",
             "expected_revision",
             "request_id",
             "preview",
         )
         move = _body(StageBody, args, stage_fields)
         answer, _ = await reader.move_stage(_uuid(args, "lead_id"), move)
+        return answer
+    if name == "list_payments":
+        offset = args.get("offset", 0)
+        if not isinstance(offset, int) or isinstance(offset, bool):
+            raise ApiError(422, "argument", "offset must be a whole number.")
+        one = _uuid(args, "lead_id") if args.get("lead_id") else None
+        return await reader.payments(one, str(args.get("view") or "all"), offset)
+    if name == "add_payment":
+        paid = _body(
+            PaymentBody, args, ("amount", "method", "reference", "paid_at", "note", "request_id")
+        )
+        answer, _ = await reader.add_payment(_uuid(args, "lead_id"), paid)
         return answer
     if name == "assign_lead":
         giving = _body(

@@ -321,6 +321,13 @@ export type LeadDetail = {
   undo_result?: { event_id: string; until: string } | null;
   /** A Won lead's newest deal amount, whole rupees (ph1-13). */
   won_amount?: number | null;
+  /** Its money in one line (Settings › Payments); null when there is none. */
+  payments?: {
+    received_minor: number;
+    count: number;
+    waiting: number;
+    won_locked: boolean;
+  } | null;
   /** Its scheduled meeting, if one is booked. */
   meeting?: MeetingView | null;
   /** Its open tasks, the next one first (work-memory engine). */

@@ -139,6 +139,13 @@ export const MANAGE_SECTIONS: readonly Section[] = [
     later: true,
   },
   {
+    group: "leads",
+    key: "payments",
+    label: "Payments",
+    href: "/settings/payments",
+    edit: ["leads.manage"],
+  },
+  {
     group: "calls",
     key: "phones",
     label: "Recordings & phones",

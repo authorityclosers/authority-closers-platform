@@ -403,6 +403,7 @@ const MANAGE_SETTINGS = new Set([
   "stages",
   "keep-lists-fresh",
   "sources",
+  "payments",
   "phones",
   "call-ai",
   "team-sounds",

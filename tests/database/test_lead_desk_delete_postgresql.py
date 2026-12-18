@@ -534,6 +534,7 @@ def test_owners_and_admins_delete_chosen_leads_for_good(
                     "stage_events": 1,
                     "meta_stage_events": 1,
                     "partner_events": 1,
+                    "payments": 0,
                 }
                 assert many.payload["deleted"] == 2 and many.payload["not_found"] == 2
                 assert many.payload["kept"] == {"call_facts": 0, "recorded_calls": 1}

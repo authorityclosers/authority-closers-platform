@@ -64,6 +64,7 @@ from ac_platform.lead_desk.history import HISTORY
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.journey import pipelines
 from ac_platform.lead_desk.models import Lead, LeadRep, LeadSource
+from ac_platform.lead_desk.payments import rule as payment_rule
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, content_ref
 from ac_platform.tenancy.models import Membership
 
@@ -669,6 +670,16 @@ class Intake:
                     missing_stages.setdefault(wanted[:80])
                 if stage is None and start is not None:
                     stage = journey.stage_for(start)
+            if (
+                stage is not None
+                and stage.kind == "won"
+                and self.desk.from_app
+                and lead.stage != "won"
+                and await payment_rule.locked(self.desk, lead, app=True)
+            ):
+                # An app's rows can't say Won before the money is confirmed.
+                missing_stages.setdefault(f"{stage.label}: needs a confirmed payment")
+                continue
             if stage is None:
                 continue
             staged += 1
