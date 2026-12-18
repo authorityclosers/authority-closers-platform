@@ -1218,6 +1218,29 @@ it("keeps one analysis panel, and its wave, from sending to the report's beat", 
   if (wave) expect(after?.contains(wave)).toBe(true);
 });
 
+it("starts the privacy details open in the iPhone app, closed elsewhere", async () => {
+  // App Review 5.1.2(i): the AI provider is named before the person agrees.
+  const details = () =>
+    container.querySelector<HTMLDetailsElement>(
+      'details[data-sx-feature="analysis_studio_privacy_details"]',
+    );
+  const agent = vi.spyOn(navigator, "userAgent", "get");
+  agent.mockReturnValue(
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 SalesXrayApp/0.3",
+  );
+  try {
+    await mountWithAccountAccess();
+    await select();
+    expect(details()?.open).toBe(true);
+    agent.mockReturnValue("Mozilla/5.0 (Linux; Android 15) SalesXrayApp/1.0");
+    await mountWithAccountAccess();
+    await select();
+    expect(details()?.open).toBe(false);
+  } finally {
+    agent.mockRestore();
+  }
+});
+
 it("uses one upload consent, auto-accepts the same call's quote, then shows the report", async () => {
   await mountWithAccountAccess();
   expect(

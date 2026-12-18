@@ -141,3 +141,24 @@ it("shows Windows, Mac and Chrome as coming soon, with SmartScreen help ready", 
   );
   expect(host.querySelector("code")).toBeNull();
 });
+
+it("shows the iPhone app only what is true on an iPhone", async () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) SalesXrayApp/0.3",
+  );
+  await act(async () =>
+    root.render(<AppsView android={readRelease(GITHUB)} />),
+  );
+  vi.restoreAllMocks();
+  expect(host.textContent).toContain(
+    "You're using Sales XRay for iPhone. Updates come from the App Store.",
+  );
+  expect(host.textContent).toContain("Apple lets no app read call recordings.");
+  expect(host.textContent).not.toMatch(
+    /android|google|\bapk\b|windows|chrome|logs every/i,
+  );
+  expect(host.querySelector("a[download]")).toBeNull();
+  expect(
+    [...host.querySelectorAll("a")].map((link) => link.getAttribute("href")),
+  ).toEqual(["/", "/privacy", "/terms", "/contact"]);
+});

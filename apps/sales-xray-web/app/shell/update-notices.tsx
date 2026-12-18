@@ -24,6 +24,7 @@ import {
   type UpdateNotification,
 } from "./updates-client";
 import type { useShellUpdates } from "./updates-store";
+import { recentAge } from "./calm/recents";
 import { ringNewLead } from "./new-lead-ring";
 import type { SxEventId } from "../sounds/library";
 import { playEvent } from "../sounds/player";
@@ -40,12 +41,14 @@ const VERB: Record<UpdateNotification["kind"], string> = {
   analysis_paused: "See why",
   invite_received: "Open invite",
   bug_solved: "Open",
+  founders_brain: "Read",
   updates: "What's new",
 };
 
 /**
  * The library moment each bell line sounds as (round-2 board 4, 20 Nov 2026);
- * a new lead rings through ringNewLead, What's new stays quiet.
+ * a new lead rings through ringNewLead; What's new and Founders Brain stay
+ * quiet (news to read, not work that waits).
  */
 export const LINE_SOUND: Partial<
   Record<UpdateNotification["kind"], SxEventId>
@@ -60,25 +63,36 @@ export const LINE_SOUND: Partial<
 const POPPED_KEY = "sx-activity-popped";
 const popped = new Set<string>();
 
-/** Whether this event's banner already showed here (this tab, or this session). */
-function poppedBefore(id: string): boolean {
-  if (popped.has(id)) return true;
+/** The events this device has already shown a banner for, oldest first. */
+function keptPopped(): string[] {
   try {
     const kept = JSON.parse(
-      window.sessionStorage.getItem(POPPED_KEY) ?? "[]",
+      window.localStorage.getItem(POPPED_KEY) ?? "[]",
     ) as unknown;
-    return Array.isArray(kept) && kept.includes(id);
+    return Array.isArray(kept)
+      ? kept.filter((id): id is string => typeof id === "string")
+      : [];
   } catch {
-    return false;
+    return [];
   }
 }
 
+/** Whether this event's banner already showed on this device. */
+const poppedBefore = (id: string) =>
+  popped.has(id) || keptPopped().includes(id);
+
+/**
+ * Adds to the list this device keeps, never replaces it. Writing only what
+ * this page had shown emptied the list at every second page load, so one lead
+ * came back as "New lead · now" for hours (live app, 18 Dec 2026).
+ */
 function rememberPopped(ids: readonly string[]) {
+  if (!ids.length) return;
   ids.forEach((id) => popped.add(id));
   try {
-    window.sessionStorage.setItem(
+    window.localStorage.setItem(
       POPPED_KEY,
-      JSON.stringify([...popped].slice(-50)),
+      JSON.stringify([...new Set([...keptPopped(), ...ids])].slice(-50)),
     );
   } catch {
     // A private window keeps nothing: memory still stops a second banner.
@@ -93,6 +107,14 @@ type Raiser = Readonly<{
   active: Set<string>;
 }>;
 let raiser: Raiser | null = null;
+
+/** How long ago it came ("now", "5h ago"); nothing for a time it can't read. */
+function cameWhen(createdAt: string): string | undefined {
+  const at = Date.parse(createdAt);
+  if (Number.isNaN(at)) return undefined;
+  const age = recentAge(at);
+  return age === "now" ? age : `${age} ago`;
+}
 
 /** The newest of these lines not shown on this device yet; the others wait in
     the bell, and none of them pops later. */
@@ -122,6 +144,7 @@ function raiseNewest(to: Raiser, entries: readonly UpdateNotification[]) {
     level: "normal",
     title: event.title,
     message: event.body,
+    when: cameWhen(event.created_at),
     timeout: ACTIVITY_BANNER_MS,
     ...(isRelativeUpdateHref(href)
       ? { action: { label: VERB[event.kind], run: () => to.openEvent(href) } }

@@ -1,4 +1,5 @@
 "use client";
+import { useIPhoneApp } from "./in-app-client";
 import { ReportCallNext } from "./leads/report-call-next";
 import { AppInbox } from "./app-inbox";
 import { AnalysisAvailability } from "./analysis-availability";
@@ -515,7 +516,12 @@ export function AcquisitionStudio({
     uploadSnapshot.phase === "uploading" ||
     uploadSnapshot.phase === "interrupted";
   const [reportLanguage, setReportLanguage] = useState<ReportLanguage>("en");
-  const [privacyOpen, setPrivacyOpen] = useState(false);
+  // Who analyses the call is named in the privacy details: the iPhone app
+  // starts them open, so the person sees it before agreeing (App Review
+  // 5.1.2(i), 18 Dec 2026). Elsewhere they start closed, as before.
+  const iPhone = useIPhoneApp();
+  const [privacyChoice, setPrivacyOpen] = useState<boolean | null>(null);
+  const privacyOpen = privacyChoice ?? iPhone;
   const [localValidationError, setLocalValidationError] = useState(false);
   const chosenReportLanguage = useRef<ReportLanguage | null>(null);
   const languageCapabilities = useRef(false);
@@ -2242,7 +2248,7 @@ export function AcquisitionStudio({
     setLocalFile(null);
     if (pending) pending.clearFiles();
     else setLocalStagedFiles([]);
-    setPrivacyOpen(false);
+    setPrivacyOpen(null);
     setLocalValidationError(false);
     setLocalAudioUrl("");
     setSubmission(null);
@@ -3876,7 +3882,10 @@ export function AcquisitionStudio({
                       This step is available until{" "}
                       {new Date(plan.expires_at_epoch * 1000).toLocaleString()}.
                     </p>
-                    <details className={styles.privacyDetails}>
+                    <details
+                      className={styles.privacyDetails}
+                      open={iPhone || undefined}
+                    >
                       <summary data-sx-feature="analysis_studio_privacy_details">
                         Privacy details
                       </summary>

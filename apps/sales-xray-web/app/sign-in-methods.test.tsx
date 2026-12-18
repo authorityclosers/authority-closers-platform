@@ -296,6 +296,41 @@ it("inside the phone app, says where to connect instead of offering it", async (
   );
 });
 
+it("in the iPhone app, offers other accounts only beside Apple, and keeps Remove", async () => {
+  const agent = vi.spyOn(navigator, "userAgent", "get");
+  agent.mockReturnValue(
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 SalesXrayApp/0.3",
+  );
+  const listed = async (available: unknown[]) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ ...LISTING, available })),
+    );
+    await act(async () => root.render(null));
+    await act(async () => root.render(<SignInMethods active />));
+    await flush();
+  };
+  const facebook = { kind: "facebook", label: "Facebook", connected: false };
+  const apple = { kind: "apple", label: "Apple", connected: false };
+  const google = {
+    kind: "google",
+    label: "Google",
+    connected: true,
+    add_another: true,
+  };
+  try {
+    await listed([google, facebook]);
+    expect(host.querySelector("[data-connect]")).toBeNull();
+    expect(host.textContent).toContain("Google");
+    expect(button("Remove")).toBeTruthy();
+    await listed([google, apple, facebook]);
+    expect(host.querySelector('[data-connect="apple"]')).not.toBeNull();
+    expect(host.querySelector('[data-connect="facebook"]')).not.toBeNull();
+  } finally {
+    agent.mockRestore();
+  }
+});
+
 it("says how the trip went once on the way back, then drops the query", async () => {
   window.history.replaceState(
     null,

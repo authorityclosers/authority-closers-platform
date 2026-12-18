@@ -110,13 +110,15 @@ it("keeps navigation, one main landmark and help, without placeholder chrome", a
   )!;
   expect(legal).not.toBeNull();
   expect(
-    [...legal.querySelectorAll('a[href^="https://"], a[href^="mailto:"]')].map(
-      (link) => link.getAttribute("href"),
-    ),
+    [
+      ...legal.querySelectorAll(
+        'a[href="/privacy"], a[href="/terms"], a[href^="mailto:"]',
+      ),
+    ].map((link) => link.getAttribute("href")),
   ).toEqual([
     "mailto:admin@authorityclosers.com?subject=Sales%20Xray%20help",
-    "https://app.authorityclosers.com/privacy",
-    "https://app.authorityclosers.com/terms",
+    "/privacy",
+    "/terms",
   ]);
   await act(async () =>
     document.dispatchEvent(

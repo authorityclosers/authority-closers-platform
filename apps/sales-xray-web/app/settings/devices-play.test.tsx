@@ -49,6 +49,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  vi.restoreAllMocks();
 });
 
 const apkLinks = () =>
@@ -80,4 +81,20 @@ it("links to no APK inside the Google Play app", async () => {
     "You're using Sales XRay from Google Play. Updates come from Google Play.",
   );
   // Phone setup is on the same screen inside the app (phone-panel.test.tsx).
+});
+
+it("says iPhone and the App Store inside the iPhone app, nothing of Android", async () => {
+  store.apkLinks = false;
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) SalesXrayApp/0.3",
+  );
+  await act(async () => root.render(<SettingsSectionView id="devices" />));
+  expect(host.textContent).toContain(
+    "You're using Sales XRay for iPhone. Updates come from the App Store.",
+  );
+  expect(host.textContent).toContain(
+    "Used when you speak a question to Ask Dipak or record a voice note.",
+  );
+  expect(host.textContent).not.toMatch(/android|google play|\bapk\b|browser/i);
+  expect(host.querySelector('a[href*="play.google"]')).toBeNull();
 });

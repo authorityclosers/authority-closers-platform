@@ -1,39 +1,14 @@
 "use client";
 
 import { ArrowUp, Mic, Send, Square } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../ds";
 import { DsScope } from "../ds/scope";
 import { notify } from "../notice-center";
 import css from "./mentor.module.css";
+import { speechAvailable, useDictation } from "./use-dictation";
 
-/** Browser speech is optional. No audio is sent by our code or retained here. */
-export type Recognition = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult:
-    | ((event: {
-        results: ArrayLike<ArrayLike<{ transcript: string }>>;
-      }) => void)
-    | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  abort: () => void;
-  stop?: () => void;
-};
-type SpeechWindow = Window & {
-  SpeechRecognition?: new () => Recognition;
-  webkitSpeechRecognition?: new () => Recognition;
-};
+export type { Recognition } from "./use-dictation";
 
 export function MentorComposer({
   onSend,
@@ -64,21 +39,9 @@ export function MentorComposer({
     if (onChange) onChange(text);
     else setLocalDraft(text);
   };
-  const supported = useSyncExternalStore(
-    () => () => {},
-    () =>
-      Boolean(
-        (window as SpeechWindow).SpeechRecognition ??
-          (window as SpeechWindow).webkitSpeechRecognition,
-      ),
-    () => false,
-  );
   const beforeSpeech = useRef("");
   useEffect(() => {
-    const win = window as SpeechWindow;
-    const available = Boolean(
-      win.SpeechRecognition ?? win.webkitSpeechRecognition,
-    );
+    const available = speechAvailable();
     if (compact && !available) {
       try {
         if (!sessionStorage.getItem("ask-dipak-voice-unavailable")) {
@@ -96,9 +59,7 @@ export function MentorComposer({
     }
   }, [compact]);
   const [language, setLanguage] = useState("hi-IN");
-  const [listening, setListening] = useState(false);
   const [voiceReview, setVoiceReview] = useState(false);
-  const recognition = useRef<Recognition | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   // As on ChatGPT's phone app (owner, live bench, 16 Dec 2026): one line
   // sits beside Send; once the question wraps, the words take the whole
@@ -137,51 +98,16 @@ export function MentorComposer({
   const [sent, setSent] = useState(false);
   const sentTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(sentTimer.current), []);
-  const stop = useCallback(() => {
-    const active = recognition.current;
-    recognition.current = null;
-    if (active) {
-      active.onresult = active.onerror = active.onend = null;
-      try {
-        active.abort();
-      } catch {
-        /* Some WebViews are already stopped. */
+  const { supported, listening, toggle, stop } = useDictation({
+    language: voiceLanguage ?? language,
+    onWords: (transcript) => {
+      if (transcript) {
+        setVoiceReview(true);
+        setDraft((text) => [text.trim(), transcript].filter(Boolean).join(" "));
       }
-    }
-    setListening(false);
-  }, []);
-  useEffect(
-    () => () => {
-      const active = recognition.current;
-      recognition.current = null;
-      if (active) {
-        active.onresult = active.onerror = active.onend = null;
-        try {
-          active.abort();
-        } catch {
-          /* Some WebViews are already stopped. */
-        }
-      }
+      field.current?.focus();
     },
-    [],
-  );
-
-  useEffect(() => {
-    const active = recognition.current;
-    if (active && voiceLanguage && active.lang !== voiceLanguage) stop();
-    // Recognition belongs to the selected language, never to an old picker value.
-  }, [voiceLanguage, stop]);
-
-  const speak = () => {
-    if (recognition.current) {
-      const active = recognition.current;
-      if (active.stop) active.stop();
-      else stop();
-      return;
-    }
-    const win = window as SpeechWindow;
-    const Speech = win.SpeechRecognition ?? win.webkitSpeechRecognition;
-    const unavailable = () =>
+    onFail: (reason) => {
       notify({
         id: "ask-dipak-mic",
         tone: "info",
@@ -189,51 +115,12 @@ export function MentorComposer({
         message:
           "Voice input is unavailable or microphone access was declined. Your draft is kept.",
       });
-    if (!Speech) {
-      unavailable();
-      field.current?.focus();
-      return;
-    }
-    try {
-      const active = new Speech();
-      recognition.current = active;
-      beforeSpeech.current = draftRef.current;
-      active.lang = voiceLanguage ?? language;
-      active.continuous = false;
-      active.interimResults = false;
-      active.onresult = (event) => {
-        if (recognition.current !== active) return;
-        const transcript = Array.from(
-          event.results,
-          (result) => result[0]?.transcript ?? "",
-        )
-          .join(" ")
-          .trim();
-        if (transcript) setVoiceReview(true);
-        if (transcript)
-          setDraft((text) =>
-            [text.trim(), transcript].filter(Boolean).join(" "),
-          );
-        field.current?.focus();
-      };
-      active.onerror = () => {
-        if (recognition.current === active) {
-          stop();
-          unavailable();
-        }
-      };
-      active.onend = () => {
-        if (recognition.current === active) {
-          recognition.current = null;
-          setListening(false);
-        }
-      };
-      active.start();
-      setListening(true);
-    } catch {
-      stop();
-      unavailable();
-    }
+      if (reason === "missing") field.current?.focus();
+    },
+  });
+  const speak = () => {
+    if (!listening) beforeSpeech.current = draftRef.current;
+    toggle();
   };
   return (
     <DsScope>

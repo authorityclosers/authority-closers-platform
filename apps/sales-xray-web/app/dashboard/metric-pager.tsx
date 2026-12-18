@@ -464,7 +464,7 @@ export function FigureCard({
     <>
       <div className={styles.figCard}>
         {split !== null ? (
-          <div className={styles.figMeter} data-fold-hide="">
+          <div className={styles.figMeter}>
             <p>
               <strong key={split} data-tick="">
                 {split}%
@@ -486,7 +486,17 @@ export function FigureCard({
               <span />
             </div>
           </div>
-        ) : null}
+        ) : (
+          // In Home's swipe deck the line keeps its place while the numbers
+          // load and on a day with no calls, so the deck never changes height.
+          <div className={styles.figMeter} data-empty="">
+            <p>
+              <strong aria-hidden="true">{"\u00a0"}</strong>
+              <span>{yes === null || no === null ? "" : "No calls"}</span>
+            </p>
+            <div className={styles.figSplit} aria-hidden="true" />
+          </div>
+        )}
         <ul className={styles.figList}>
           {figures.map((figure) => {
             const look = (figure.key && LOOK[figure.key]) || PLAIN;

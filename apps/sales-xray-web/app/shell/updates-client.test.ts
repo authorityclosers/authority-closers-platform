@@ -245,3 +245,20 @@ it("shows a lead given to you", async () => {
     expect.objectContaining({ id: "c", kind: "lead_assigned" }),
   ]);
 });
+
+// Dipak's ask, 18 Dec 2026: the team hears the founder answered.
+it("keeps a Founders Brain line with both its lines", () => {
+  const brain = {
+    ...event,
+    id: "fictional-brain",
+    kind: "founders_brain",
+    title: "Founders Brain updated",
+    body: "Dipak answered 3 questions\nExplain the price · Discounts and objections",
+    href: "/ask-dipak?view=brain",
+    urgent: false,
+  };
+  expect(
+    parseNotifications({ notifications: [brain], unread_count: 1 })
+      .notifications,
+  ).toEqual([brain]);
+});

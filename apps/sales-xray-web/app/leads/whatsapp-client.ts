@@ -182,7 +182,10 @@ export function windowLine(
   now: Date = new Date(),
 ): string {
   if (!chat.windowOpen || !chat.windowClosesAt)
-    return "More than 24 hours since their last message: send an approved template.";
+    // A lead from a form may never have written here: no "last message" then.
+    return chat.messages.some((message) => message.direction === "in")
+      ? "More than 24 hours since their last message: send an approved template."
+      : "They haven't written to you here yet: start with an approved template.";
   const minutes = Math.max(
     0,
     Math.round(

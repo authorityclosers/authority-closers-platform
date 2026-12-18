@@ -279,6 +279,12 @@ it("counts the first steps from what the desk says", () => {
   expect(
     startSteps(empty, { inApp: false, logging: false }, false)[0],
   ).toMatchObject({ title: "Get the phone app", href: "/leads?app=1" });
+  // The iPhone app is the app already, and can't log calls: no phone step.
+  expect(
+    startSteps(empty, { inApp: false, logging: false }, true, true).map(
+      (step) => step.key,
+    ),
+  ).toEqual(["leads", "call", "team"]);
 });
 
 it("starts a new workspace with steps, a sample report and one first action", async () => {

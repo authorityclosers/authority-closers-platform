@@ -13,10 +13,13 @@
  *   Advertising storage is denied, so no Microsoft Advertising cookie is set.
  * - The Android app's WebView shows this same page, so the same rule holds
  *   there; there is no native SDK.
+ * - Never in the iPhone app (App Store review, 18 Dec 2026): no tag, no cookie
+ *   and no request to Clarity there, whatever the server answers.
  */
 
 import { useEffect } from "react";
 
+import { isIPhoneApp } from "./in-app";
 import { telemetry } from "./telemetry";
 
 type ClarityQueue = ((...args: unknown[]) => void) & { q?: unknown[][] };
@@ -28,6 +31,7 @@ let started = false;
 export function startClarity(project: string) {
   if (started || typeof window === "undefined" || !PROJECT.test(project))
     return;
+  if (isIPhoneApp(navigator.userAgent, window)) return;
   started = true;
   const host = window as typeof window & { clarity?: ClarityQueue };
   const queue: ClarityQueue =

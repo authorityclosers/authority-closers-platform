@@ -51,6 +51,7 @@ import {
 } from "../../calls/call-rows";
 import { CallRowsSkeleton } from "../../calls/phone-calls";
 import { displayName } from "../../display-name";
+import { useIPhoneApp } from "../../in-app-client";
 import { eventText } from "../../leads/lead-sheet";
 import { handOverLead } from "../../leads/lead-handoff";
 import { ago, type ActivityItem } from "../../leads/leads-client";
@@ -304,6 +305,7 @@ export function startSteps(
   desk: StartDesk,
   phone: { inApp: boolean; logging: boolean },
   manager: boolean,
+  iPhone = false,
 ): StartStep[] {
   const steps: StartStep[] = [
     // In the app, the permission step; in a browser, getting the app
@@ -351,7 +353,8 @@ export function startSteps(
       icon: UsersRound,
       done: false,
     });
-  return steps;
+  // The iPhone app: it is the app already, and no app there can log calls.
+  return iPhone ? steps.filter((step) => step.key !== "phone") : steps;
 }
 
 /** One proportion as a ring: the share of steps done (rule 13). */
@@ -424,7 +427,7 @@ export function SetupStart({
   sample?: boolean;
 }) {
   const phone = usePhoneLogging();
-  const steps = startSteps(desk, phone, manager);
+  const steps = startSteps(desk, phone, manager, useIPhoneApp());
   const done = steps.filter((step) => step.done).length;
   return (
     <div className={styles.start}>

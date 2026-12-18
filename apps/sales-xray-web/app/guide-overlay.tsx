@@ -21,6 +21,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { useIPhoneApp } from "./in-app-client";
 import type { GuideStep } from "./guide-registry";
 import styles from "./guide.module.css";
 
@@ -54,6 +55,8 @@ export function GuideOverlay({
   onClose: () => void;
 }) {
   const heading = useId();
+  const iPhone = useIPhoneApp();
+  const words = (iPhone && step.iPhone) || step;
   const card = useRef<HTMLElement>(null);
   // Where the page keeps a place for it (New analysis, [data-guide-slot];
   // v1.96 device polish): the card sits in the page's own flow, above the
@@ -232,8 +235,8 @@ export function GuideOverlay({
                     : "Put one insight into practice"}
             </span>
           </div>
-          <h2 id={heading}>{step.title}</h2>
-          <p>{step.body}</p>
+          <h2 id={heading}>{words.title}</h2>
+          <p>{words.body}</p>
           {!target && step.href ? (
             <Link
               data-sx-feature="shell_guide_overlay_link_open"

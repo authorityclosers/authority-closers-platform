@@ -49,6 +49,7 @@ import { OlderNotice } from "../shell/calm/older/older-notice";
 import { useCommandSource, type CommandSource } from "../ui/command-registry";
 
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
+import { useIPhoneApp } from "../in-app-client";
 import { settingsPath } from "../settings/settings-sections";
 import {
   leavingOverlay,
@@ -740,6 +741,7 @@ export function LeadsRoute({
   } | null>(null);
   // The account menu's "Phone app" row lands here (only while the download
   // is on); the Leads header no longer carries it (owner, 18 Oct).
+  const iPhone = useIPhoneApp();
   const [apps, setApps] = useState<boolean>(
     () => ANDROID_DOWNLOAD_READY && params.get("app") === "1",
   );
@@ -3111,7 +3113,8 @@ export function LeadsRoute({
             }}
           />
         ) : null}
-        {apps ? (
+        {/* The Android app's download: never in the iPhone app. */}
+        {apps && !iPhone ? (
           <PhoneAppDialog
             key={`apps-${rounds.apps}`}
             open={apps}

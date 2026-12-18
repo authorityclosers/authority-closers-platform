@@ -52,6 +52,8 @@ export type Notice = Readonly<{
   tone: NoticeTone;
   title: string;
   message?: string;
+  /** How long ago it happened, on a new lead's card ("5h ago"); "now" without. */
+  when?: string;
   /** A request reference the AC team can trace; shown short, copied in full. */
   reference?: string;
   /** "retry" by default; "open" for a way to another app or site; "none". */
@@ -330,6 +332,7 @@ function fromAlert(alert: AppAlert): Notice {
     tone: alert.emphasis === "urgent" ? "due" : "work",
     title: alert.title,
     message: alert.message,
+    when: alert.when,
     action: action
       ? {
           label: action.label,
@@ -1144,7 +1147,7 @@ function LeadIsland({
       <span className={styles.islandText}>
         <span className={styles.islandEyebrow}>
           {what}
-          <span className={styles.islandWhen}>now</span>
+          <span className={styles.islandWhen}>{notice.when ?? "now"}</span>
         </span>
         <strong className={styles.islandName}>{name}</strong>
         {rest || notice.message ? (

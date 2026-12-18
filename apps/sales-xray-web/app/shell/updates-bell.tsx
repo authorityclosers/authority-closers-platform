@@ -19,6 +19,7 @@ import {
   BadgeCheck,
   Bell,
   BellRing,
+  BrainCircuit,
   CheckCheck,
   FileCheck2,
   PauseCircle,
@@ -108,6 +109,14 @@ const KINDS: Record<
     button: "Open",
     verb: "Open lead",
     filter: "leads",
+  },
+  founders_brain: {
+    icon: BrainCircuit,
+    tone: "brain",
+    chip: "Ask Dipak",
+    button: "Read",
+    verb: "Read the answers",
+    filter: "other",
   },
   updates: {
     icon: Sparkles,

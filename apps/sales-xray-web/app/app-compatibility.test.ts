@@ -34,6 +34,15 @@ describe("app compatibility", () => {
     );
     expect(updateState("Android SalesXrayApp/1.10.0", config)).toBeNull();
   });
+  it("compares the iPhone app with the iPhone versions only", () => {
+    const ua = "iPhone SalesXrayApp/1.1.0";
+    expect(updateState(ua, config, "ios")).toBeNull();
+    const ios = {
+      ...config,
+      min_app_version: { ...config.min_app_version, ios: "1.2.0" },
+    };
+    expect(updateState(ua, ios, "ios")).toBe("required");
+  });
   it("leaves browsers and malformed app markers alone", () => {
     for (const ua of [
       "Mozilla/5.0 Android Chrome/140",

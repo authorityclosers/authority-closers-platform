@@ -14,6 +14,8 @@ from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ac_platform.ask_dipak.founders_brain_notice import DEDUPE as BRAIN_KEY
+from ac_platform.ask_dipak.founders_brain_notice import KIND as BRAIN_KIND
 from ac_platform.conversation_intelligence.internal_tester import InternalTesterPolicy
 from ac_platform.kernel.authz import ActorContext
 from ac_platform.lead_desk import bell
@@ -76,6 +78,11 @@ def shown_here(tenant_id: UUID | None) -> Any:
             Notification.tenant_id == tenant_id,
         ),
         or_(Notification.kind.not_in(bell.KINDS), Notification.tenant_id == tenant_id),
+        # The Founders Brain's news is its own workspace's (ask_dipak.founders_brain_notice).
+        or_(
+            ~Notification.dedupe_key.startswith(BRAIN_KEY),
+            Notification.tenant_id == tenant_id,
+        ),
     )
 
 
@@ -324,7 +331,7 @@ class ProductUpdatesReading:
             entries.append(
                 {
                     "id": str(event.id),
-                    "kind": event.kind,
+                    "kind": (BRAIN_KIND if event.dedupe_key.startswith(BRAIN_KEY) else event.kind),
                     "title": title,
                     "body": REMINDER_BODY if day else event.body,
                     "href": None if event.id in stale else href,

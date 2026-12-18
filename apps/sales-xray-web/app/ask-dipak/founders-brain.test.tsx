@@ -9,8 +9,12 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { notify } from "../notice-center";
 import { ChatMessage } from "./chat-message";
 import { FoundersBrainRow, FoundersBrainScreen } from "./founders-brain";
+import type { Recognition } from "./use-dictation";
+
+vi.mock("../notice-center", () => ({ notify: vi.fn() }));
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -199,6 +203,94 @@ it("asks one at a time, saves, skips, and pauses after a few", async () => {
   // An answered question opens with its answer, ready to change.
   await click("When did you start the company?");
   expect(host.querySelector("textarea")?.value).toBe("In 2019.");
+});
+
+it("takes a spoken answer for review, and saves only on Save", async () => {
+  const heard: Recognition[] = [];
+  class Speech {
+    lang = "";
+    continuous = false;
+    interimResults = false;
+    onresult: Recognition["onresult"] = null;
+    onerror: Recognition["onerror"] = null;
+    onend: Recognition["onend"] = null;
+    start = vi.fn();
+    stop = vi.fn();
+    abort = vi.fn();
+    constructor() {
+      heard.push(this);
+    }
+  }
+  vi.stubGlobal("SpeechRecognition", Speech);
+  window.localStorage.clear();
+  const notices = vi.mocked(notify);
+  notices.mockClear();
+  await act(async () => root.render(<FoundersBrainScreen back={() => {}} />));
+  await click("Continue with question 2");
+  const language = host.querySelector("select")!;
+  await act(async () => {
+    language.value = "mr-IN";
+    language.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await type("It began in Pune.");
+  await click("Speak");
+  expect(heard[0].lang).toBe("mr-IN");
+  expect(host.textContent).toContain("Listening…");
+  // What is being said isn't in the box yet, so nothing can save over it.
+  expect(button("Save and next")!.disabled).toBe(true);
+  expect(button("Skip for now")!.disabled).toBe(true);
+  await click("Stop");
+  expect(heard[0].stop).toHaveBeenCalledOnce();
+  await act(async () => {
+    heard[0].onresult?.({ results: [[{ transcript: "A friend lost leads" }]] });
+    heard[0].onend?.();
+  });
+  expect(host.querySelector("textarea")!.value).toBe(
+    "It began in Pune. A friend lost leads",
+  );
+  expect(writes).toEqual([]);
+  // A refused microphone keeps the words.
+  await click("Speak");
+  await act(async () => heard[1].onerror?.());
+  expect(notices).toHaveBeenCalledOnce();
+  expect(host.querySelector("textarea")!.value).toContain("A friend lost");
+  await click("Save and next");
+  expect(writes).toEqual([
+    {
+      path: "/answers/q002",
+      body: { text: "It began in Pune. A friend lost leads" },
+    },
+  ]);
+  // The next question keeps the language, and leaving it lets the mic go.
+  expect(host.querySelector("select")!.value).toBe("mr-IN");
+  await click("Speak");
+  await click("All questions");
+  expect(heard[2].abort).toHaveBeenCalledOnce();
+});
+
+it("keeps typing only where speech isn't supported", async () => {
+  await act(async () => root.render(<FoundersBrainScreen back={() => {}} />));
+  await click("Continue with question 2");
+  expect(host.querySelector("textarea")).not.toBeNull();
+  expect(button("Speak")).toBeUndefined();
+  expect(host.querySelector("select")).toBeNull();
+});
+
+it("lets a seller read the founder's answers, and change nothing", async () => {
+  // The bell's "Founders Brain updated" brings the whole team here.
+  state.can_edit = false;
+  await act(async () => root.render(<FoundersBrainScreen back={() => {}} />));
+  expect(host.querySelector("h1")?.textContent).toBe("Your founder’s answers");
+  expect(host.textContent).toContain("When did you start the company?");
+  expect(host.textContent).toContain("In 2019.");
+  expect(host.textContent).not.toContain("What gave you the idea?");
+  expect(host.textContent).not.toContain("isn’t on");
+  expect(host.querySelector("textarea")).toBeNull();
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  state.answers = {};
+  await act(async () => root.render(<FoundersBrainScreen back={() => {}} />));
+  expect(host.textContent).toContain("No answers yet.");
 });
 
 it("says so, and offers nothing, where the brain is off", async () => {

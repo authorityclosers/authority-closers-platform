@@ -13,6 +13,8 @@ import { Check, Clock, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
+import { IPHONE_APP_LINE } from "../apps/iphone";
+import { useIPhoneApp } from "../in-app-client";
 import { BrandMark } from "../shell/brand-lockup";
 import { COPY, withEmail } from "./testers-copy";
 import {
@@ -293,15 +295,17 @@ function Body({
 
 export function TestersPage({ initial = "checking" }: { initial?: Read }) {
   const [read, setRead] = useState<Read>(initial);
+  // The test is the Android app's: the iPhone app offers none of it.
+  const iPhone = useIPhoneApp();
 
   useEffect(() => {
-    if (initial !== "checking") return;
+    if (initial !== "checking" || iPhone) return;
     const controller = new AbortController();
     void readTesterMe(controller.signal).then((answer) => {
       if (!controller.signal.aborted) setRead(answer);
     });
     return () => controller.abort();
-  }, [initial]);
+  }, [initial, iPhone]);
 
   return (
     <main className={styles.page}>
@@ -312,12 +316,21 @@ export function TestersPage({ initial = "checking" }: { initial?: Read }) {
         </span>
       </header>
       <div className={styles.middle}>
-        <section className={styles.hero}>
-          <span className={styles.eyebrow}>Early access · Android</span>
-          <h1>{COPY.title}</h1>
-          <p>{COPY.lead}</p>
-        </section>
-        <Body read={read} onJoined={setRead} />
+        {iPhone ? (
+          <section className={styles.hero}>
+            <h1>Sales XRay on your iPhone</h1>
+            <p>{IPHONE_APP_LINE}</p>
+          </section>
+        ) : (
+          <>
+            <section className={styles.hero}>
+              <span className={styles.eyebrow}>Early access · Android</span>
+              <h1>{COPY.title}</h1>
+              <p>{COPY.lead}</p>
+            </section>
+            <Body read={read} onJoined={setRead} />
+          </>
+        )}
       </div>
       <footer className={styles.footer}>
         <span>{COPY.footer}</span>

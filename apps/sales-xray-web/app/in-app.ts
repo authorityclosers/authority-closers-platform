@@ -82,6 +82,15 @@ export function isIPhoneApp(
 }
 
 /**
+ * Words the iPhone app never shows: App Store 2.3.10 allows no other phone
+ * platform or store in the app. For text the server sends (release notes, the
+ * update message), which may speak of the Android app.
+ */
+export function namesAndroid(text: string): boolean {
+  return /\bandroid\b|\bplay store\b|\bgoogle play\b|\bAPKs?\b/i.test(text);
+}
+
+/**
  * The phone's own font size never resizes the app (owner, 18 Dec 2026: "the
  * phone's font must never resize what we decided here"; "Report a bug" fell to
  * a second line on some phones). Type is in rem, so the root stays at the

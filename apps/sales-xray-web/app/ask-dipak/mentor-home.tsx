@@ -4,7 +4,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../ds";
 import { DsScope } from "../ds/scope";
 import { notify } from "../notice-center";
+import { useAiConsent } from "./ai-consent";
 import { MentorComposer } from "./mentor-composer";
+import { useWorkspaceAccess } from "../workspace-access";
 import { retryLesson, useLesson } from "./lessons";
 import { questionById, questionLabel, searchQuestions } from "./library";
 import { setActive } from "./coaching-client";
@@ -259,6 +261,7 @@ export function MentorHome({
     };
   }, []);
   const [question, setQuestion] = useState("");
+  const [draft, setDraft] = useState("");
   const [selected, setSelected] = useState<string | null>(
     initialLesson ?? null,
   );
@@ -288,6 +291,7 @@ export function MentorHome({
   }, [aiAnswer]);
   const generation = useRef(0);
   const sending = useRef(false);
+  const consent = useAiConsent(useWorkspaceAccess()?.context?.personId ?? "");
   const aiRequest = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -312,6 +316,8 @@ export function MentorHome({
   }, []);
   const send = async (text: string) => {
     if (sending.current) return;
+    if (aiMode && aiAvailable && consent.hold(() => void send(text))) return;
+    setDraft("");
     setAiAnswer(null);
     if (aiMode && aiAvailable) {
       sending.current = true;
@@ -484,7 +490,13 @@ export function MentorHome({
             </Button>
           )}
         </div>
-        <MentorComposer onSend={(text) => void send(text)} busy={aiBusy} />
+        <MentorComposer
+          value={draft}
+          onChange={setDraft}
+          onSend={(text) => void send(text)}
+          busy={aiBusy}
+        />
+        {consent.sheet}
       </section>
     </DsScope>
   );

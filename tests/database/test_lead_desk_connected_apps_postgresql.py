@@ -10,6 +10,7 @@ Meta:
 Members can't see or run any of it.
 """
 
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -442,7 +443,10 @@ def test_connected_apps_health_and_real_tests(
                     "done",
                     "skipped",
                 ]
-                assert checked["steps"][1]["words"].endswith("UTC")  # when it arrived
+                # When it arrived, in India time: "18 Dec, 8:46 pm".
+                assert re.fullmatch(
+                    r"\d{1,2} [A-Z][a-z]{2}, \d{1,2}:\d{2} [ap]m", checked["steps"][1]["words"]
+                )
                 # The last comment not taken, and why (Meta sent no "from").
                 assert checked["steps"][2]["label"] == "Last comment"
                 assert "Meta didn't say who wrote it" in checked["steps"][2]["words"]

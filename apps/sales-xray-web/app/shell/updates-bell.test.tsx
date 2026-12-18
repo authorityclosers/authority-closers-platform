@@ -316,3 +316,41 @@ it.each([
   expect(sheet().textContent).toContain(text);
   expect(trigger().textContent).toBe("");
 });
+
+// Dipak's ask, 18 Dec 2026: who answered how many, then which parts.
+it("shows a Founders Brain line whole, under Other, and opens the answers", async () => {
+  const brain: UpdateNotification = {
+    ...event,
+    id: "fictional-brain",
+    kind: "founders_brain",
+    title: "Founders Brain updated",
+    body: "Dipak answered 3 questions\nExplain the price · Discounts and objections",
+    href: "/ask-dipak?view=brain",
+    urgent: false,
+  };
+  const openEvent = vi.fn().mockResolvedValue(undefined);
+  await act(async () =>
+    root.render(
+      <UpdatesBell
+        notifications={[event, brain]}
+        unreadCount={2}
+        status="ready"
+        openNews={vi.fn()}
+        openEvent={openEvent}
+      />,
+    ),
+  );
+  await act(async () => trigger().click());
+  const row = rows().find((item) => item.dataset.tone === "brain")!;
+  expect(row.querySelector("strong")?.textContent).toBe(
+    "Founders Brain updated",
+  );
+  expect(row.querySelector("small")?.textContent).toBe(brain.body);
+  const other = [...sheet().querySelectorAll("button")].find(
+    (item) => item.textContent === "Other",
+  )!;
+  await act(async () => other.click());
+  expect(rows().map((item) => item.dataset.tone)).toEqual(["brain"]);
+  await act(async () => rows()[0].click());
+  expect(openEvent).toHaveBeenCalledExactlyOnceWith(brain);
+});

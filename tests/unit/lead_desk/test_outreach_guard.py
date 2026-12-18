@@ -184,7 +184,7 @@ def test_calls_are_shown_not_counted_unless_their_mode_warns() -> None:
     shown = check(Facts(touches=calls), channel="call")
     assert shown.verdict == "ok" and not outreach.would_count(shown)
     assert shown.counts.calls_week == 2
-    assert shown.words == "Touched today at 11:00 · 0 touches this week · 2 calls"
+    assert shown.words == "Touched today at 11:00 am · 2 calls"
     warn = Rules(modes={**outreach.DEFAULT_MODES, "call": ("warn", "warn")})
     counted = touch(NOON - timedelta(hours=1), channel="call")
     assert outreach.would_count(check(Facts(), channel="call", rules=warn))
@@ -215,7 +215,7 @@ def test_counter_words() -> None:
     assert outreach.counter_words(None, 0, 0, now) == "Not contacted yet"
     assert (
         outreach.counter_words(now - timedelta(minutes=30), 1, 0, now)
-        == "Touched today at 11:30 · 1 touch this week"
+        == "Touched today at 11:30 am · 1 touch this week"
     )
     assert (
         outreach.counter_words(now - timedelta(days=1), 3, 1, now)

@@ -10,6 +10,7 @@
 import { ChevronRight, FileText, Paperclip, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { useIPhoneApp } from "../in-app-client";
 import type { Captured } from "./advanced-telemetry";
 import styles from "./advanced-reporter.module.css";
 
@@ -310,6 +311,7 @@ function Row({ label, value }: { label: string; value: string | undefined }) {
 }
 
 export function CapturedSection({ captured }: { captured: Captured | null }) {
+  const iPhone = useIPhoneApp();
   if (!captured) {
     return (
       <section className={styles.section} aria-label="Captured for you">
@@ -349,7 +351,11 @@ export function CapturedSection({ captured }: { captured: Captured | null }) {
           <Row
             label="App"
             value={[
-              context.app.channel === "android" ? "Android app" : "Web",
+              context.app.channel === "android"
+                ? iPhone
+                  ? "iPhone app"
+                  : "Android app"
+                : "Web",
               context.app.release ? `release ${context.app.release}` : "",
               context.app.native_version
                 ? `app ${context.app.native_version}`

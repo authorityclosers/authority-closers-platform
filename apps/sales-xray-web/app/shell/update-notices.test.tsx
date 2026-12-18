@@ -101,6 +101,7 @@ beforeEach(() => {
   mocks.sounds = [];
   account += 1;
   window.sessionStorage.clear();
+  window.localStorage.clear();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -320,4 +321,28 @@ it("sounds each bell line as its library moment, and What's new not at all", asy
     bug_solved: "sx.new_message",
   });
   expect(LINE_SOUND.updates).toBeUndefined();
+});
+
+// Live app, 18 Dec 2026: a lead from 1:42 pm, already Closed / Lost, dropped in
+// as "New lead · now" on every second page. Each page load wrote the list of
+// shown banners afresh, so a load with nothing new emptied it.
+it("pops a line once on this device, however many pages load after it", async () => {
+  const key = `account-${account}`;
+  for (let load = 0; load < 4; load += 1) {
+    vi.resetModules();
+    const page = await import("./update-notices");
+    await act(async () =>
+      root.render(
+        <page.UpdateNotices
+          key={load}
+          updates={{ ...updates, notes: [], notifications: [event] }}
+          contextKey={key}
+          openNews={() => {}}
+          openEvent={() => {}}
+        />,
+      ),
+    );
+    expect(raised()).toHaveLength(1);
+  }
+  expect(raised()[0].when).toBe("1h ago");
 });

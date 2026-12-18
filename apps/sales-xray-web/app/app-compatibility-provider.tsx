@@ -15,6 +15,8 @@ import {
   updateState,
   validConfig,
 } from "./app-compatibility";
+import { isIPhoneApp, namesAndroid } from "./in-app";
+import { useIPhoneApp } from "./in-app-client";
 import { afterFirstPaint } from "./shell/after-first-paint";
 import { BrandMark } from "./shell/brand-lockup";
 import { Button } from "./ui/kit";
@@ -61,6 +63,9 @@ export function UpdateCard({
   message?: string | null;
   onLater: () => void;
 }) {
+  // The iPhone app updates from the App Store: no Google Play words or link.
+  const iPhone = useIPhoneApp();
+  const said = iPhone && message && namesAndroid(message) ? null : message;
   return (
     <main className={styles.screen}>
       <section className={styles.card} aria-labelledby="app-update-title">
@@ -71,19 +76,25 @@ export function UpdateCard({
         <h1 id="app-update-title">{withName(`Update ${NAME}`)}</h1>
         <p>
           {withName(
-            message ||
+            said ||
               (required
-                ? `Update the app to keep using ${NAME}.`
-                : "A newer version is ready. Update when you have a moment."),
+                ? iPhone
+                  ? `Update the app in the App Store to keep using ${NAME}.`
+                  : `Update the app to keep using ${NAME}.`
+                : iPhone
+                  ? "A newer version is in the App Store. Update when you have a moment."
+                  : "A newer version is ready. Update when you have a moment."),
           )}
         </p>
-        <a
-          data-sx-feature="shell_update_provider_open_google_play"
-          className={styles.update}
-          href={PLAY_LISTING}
-        >
-          Open Google Play
-        </a>
+        {iPhone ? null : (
+          <a
+            data-sx-feature="shell_update_provider_open_google_play"
+            className={styles.update}
+            href={PLAY_LISTING}
+          >
+            Open Google Play
+          </a>
+        )}
         {!required && (
           <Button
             data-sx-feature="shell_update_provider_not_now"
@@ -147,6 +158,10 @@ export function AppCompatibilityProvider({
     ? updateState(
         typeof navigator === "undefined" ? "" : navigator.userAgent,
         config,
+        typeof navigator !== "undefined" &&
+          isIPhoneApp(navigator.userAgent, window)
+          ? "ios"
+          : "android",
       )
     : null;
   const show = state === "required" || (state === "recommended" && !held);

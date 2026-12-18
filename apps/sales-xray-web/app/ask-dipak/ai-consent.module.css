@@ -1,0 +1,58 @@
+/* Ask Dipak's AI permission (iPhone app): plain words, three rows, two buttons. */
+.body {
+  display: grid;
+  gap: 14px;
+  color: var(--sx-ink-2);
+  font: 500 var(--sx-text-md) / var(--sx-leading-24) var(--lx-font-ui);
+}
+
+.body p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.sent {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sent li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--sx-ink);
+  font-weight: 600;
+}
+
+.sent svg {
+  flex: none;
+}
+
+.body a {
+  color: var(--sx-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  /* A thumb-sized tap without more room between the lines. */
+  display: inline-block;
+  margin-block: -10px;
+  padding-block: 10px;
+}
+
+.footer {
+  display: flex;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Phones: two even, thumb-sized buttons, as the other sheets have. */
+@media (max-width: 899px) {
+  .footer > button {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
+}

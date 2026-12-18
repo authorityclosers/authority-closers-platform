@@ -259,6 +259,38 @@ async def _claim(
             alert.task_ids.append(task.id)
 
 
+async def newer_lead(desk: LeadDesk, sent_at: datetime) -> bool:
+    """Whether a lead alert went to this person after ``sent_at``."""
+    # A lead alert that went to this person after the reminder reads these same plain words
+    # (a group of new leads, calls due): it keeps its own (Codex's reviews on release PR
+    # 848). The pass marks a lead it pushed (alerted_assigned_at, alerted_due_at): a new
+    # lead goes to those who see it (owners and admins see every lead), a call due only to
+    # the lead's owner.
+    found = await desk.db.scalar(
+        select(
+            exists().where(
+                desk._visible(),
+                or_(
+                    # The marker is the assignment it alerted (push.collect): a lead given
+                    # to someone since, and not pushed again, has an older one.
+                    and_(
+                        Lead.alerted_assigned_at
+                        == func.coalesce(Lead.assigned_at, Lead.created_at),
+                        Lead.alerted_assigned_at > sent_at,
+                    ),
+                    and_(
+                        Lead.owner_person_id == desk.viewer.person_id,
+                        Lead.alerted_due_at.is_not(None),
+                        Lead.alerted_due_at > sent_at,
+                        Lead.alerted_due_at <= desk.now,
+                    ),
+                ),
+            )
+        )
+    )
+    return bool(found)
+
+
 async def words(desk: LeadDesk) -> tuple[AlertText, datetime] | None:
     """The words of the personal task just reminded to this person ("Pay the office rent
     at 5:30 PM", its note and place) and when that reminder went. None when none is that
@@ -284,34 +316,7 @@ async def words(desk: LeadDesk) -> tuple[AlertText, datetime] | None:
     if found is None or found[1] is None:
         return None
     task, sent_at = found
-    # A lead alert that went to this person after the reminder reads these same plain words
-    # (a group of new leads, calls due): it keeps its own (Codex's reviews on release PR
-    # 848). The pass marks a lead it pushed (alerted_assigned_at, alerted_due_at): a new
-    # lead goes to those who see it (owners and admins see every lead), a call due only to
-    # the lead's owner.
-    newer_lead = await desk.db.scalar(
-        select(
-            exists().where(
-                desk._visible(),
-                or_(
-                    # The marker is the assignment it alerted (push.collect): a lead given
-                    # to someone since, and not pushed again, has an older one.
-                    and_(
-                        Lead.alerted_assigned_at
-                        == func.coalesce(Lead.assigned_at, Lead.created_at),
-                        Lead.alerted_assigned_at > sent_at,
-                    ),
-                    and_(
-                        Lead.owner_person_id == desk.viewer.person_id,
-                        Lead.alerted_due_at.is_not(None),
-                        Lead.alerted_due_at > sent_at,
-                        Lead.alerted_due_at <= desk.now,
-                    ),
-                ),
-            )
-        )
-    )
-    if newer_lead:
+    if await newer_lead(desk, sent_at):
         return None
     return (
         AlertText(

@@ -38,16 +38,10 @@ export function HelpMenu() {
           <li>Open saved calls to revisit completed reports.</li>
         </ul>
         <nav className={styles.links} aria-label="Legal and support">
-          <a
-            data-sx-feature="shell_help_menu_privacy"
-            href="https://app.authorityclosers.com/privacy"
-          >
+          <a data-sx-feature="shell_help_menu_privacy" href="/privacy">
             Privacy
           </a>
-          <a
-            data-sx-feature="shell_help_menu_terms"
-            href="https://app.authorityclosers.com/terms"
-          >
+          <a data-sx-feature="shell_help_menu_terms" href="/terms">
             Terms
           </a>
           <a

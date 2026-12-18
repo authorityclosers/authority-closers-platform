@@ -24,6 +24,7 @@ import { openCaptureSetup } from "../capture-setup/capture-setup-gate";
 import { openSetupStep } from "../capture-setup/permissions-gate";
 import own from "../capture-setup/capture-setup.module.css";
 import { named } from "../capture-setup/product-name";
+import { useIPhoneApp } from "../in-app-client";
 import { inPhoneApp, setupStatus } from "../leads/native-phone";
 import { Sheet } from "../ui/sheet";
 import { useWorkspaceAccess } from "../workspace-access";
@@ -161,7 +162,14 @@ function RecordingFixButton({
   mine: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const iPhone = useIPhoneApp();
   const phone = recording.phone ?? row.phone ?? "their phone";
+  const step =
+    recording.fix === "folder" && iPhone
+      ? "Choose the recordings folder when the phone asks."
+      : recording.fix
+        ? FIX_STEP[recording.fix]
+        : null;
   return (
     <>
       <button
@@ -182,7 +190,7 @@ function RecordingFixButton({
           <ol className={own.fixSteps}>
             <li>{`On ${phone}, open Sales XRay.`}</li>
             <li>Settings, Selling, Phone setup, then Set up.</li>
-            {recording.fix ? <li>{FIX_STEP[recording.fix]}</li> : null}
+            {step ? <li>{step}</li> : null}
           </ol>
           <p className={own.fixAfter}>
             This line reads Recording OK once a call&apos;s recording arrives.
