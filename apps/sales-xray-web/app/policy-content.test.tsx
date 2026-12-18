@@ -337,6 +337,8 @@ it("states what the iPhone app and Ask Dipak's AI do with data", () => {
   for (const words of [
     "<h2>iPhone app</h2>",
     "cannot read your phone's call log or the call recordings saved on your phone",
+    "The microphone check in company setup turns the microphone on for a moment to see that it works. Nothing is recorded or sent.",
+    "your iPhone asks for the camera",
     "Microsoft Clarity does not run in the iPhone app, and the app does not include Firebase Crashlytics.",
     "<h2>Ask Dipak's AI</h2>",
     "sends Google your question as text, earlier messages in the same chat, and the lessons by Dipak that match it",

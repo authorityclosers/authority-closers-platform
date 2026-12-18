@@ -280,7 +280,9 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
       // Info.plist, its packages and its plugins.
       title: "iPhone app",
       paragraphs: [
-        "The iPhone app asks for two permissions, only when you use a mic in it: the microphone, and Apple's speech recognition, which turns what you say into text for you to review. Sales XRay does not receive that audio, and nothing is sent until you tap Send or Save. A voice note you record for a bug report is sent as audio with that report.",
+        "The iPhone app asks for the microphone and for Apple's speech recognition only when you use a mic in it. Speech recognition turns what you say into text for you to review. Sales XRay does not receive that audio, and nothing is sent until you tap Send or Save. A voice note you record for a bug report is sent as audio with that report.",
+        "The microphone check in company setup turns the microphone on for a moment to see that it works. Nothing is recorded or sent.",
+        "If you choose to take a photo, for example for your profile, your iPhone asks for the camera. It reaches Sales XRay only if you choose to use that photo.",
         "The iPhone app cannot read your phone's call log or the call recordings saved on your phone. A recording reaches Sales XRay only when you choose the file and upload it.",
         "Microsoft Clarity does not run in the iPhone app, and the app does not include Firebase Crashlytics. The rest of Usage analytics, below, applies to it.",
       ],
