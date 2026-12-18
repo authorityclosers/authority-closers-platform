@@ -1,0 +1,650 @@
+"use client";
+
+/**
+ * Growth on a phone (owner, 18 Dec 2026, on the old one: "no design at all").
+ * Each number once, each with a picture of what it means:
+ * - SpeedDial: how soon a new lead gets its first call, fast to slow.
+ * - Funnel: calls flowing down to meetings, one stream of water.
+ * - Needs: what is slipping, an icon each.
+ * - Home's own seller cards, then talk time as faces in bubbles sized by share.
+ * - HourWave: when the calls happen.
+ * - SideGlass: Inbound and Cold, one glass parted where their calls part.
+ * Only real numbers; the computer keeps growth-visual.tsx.
+ */
+import {
+  AlarmClock,
+  AudioLines,
+  CalendarCheck,
+  Clock,
+  Crosshair,
+  Inbox,
+  MicOff,
+  Phone,
+  PhoneCall,
+  PhoneIncoming,
+  PhoneMissed,
+  PhoneOff,
+  Snowflake,
+  ThumbsUp,
+  UserRoundCheck,
+  type LucideIcon,
+} from "lucide-react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useId, type CSSProperties, type ReactNode } from "react";
+
+import { breakLength } from "../dashboard/home-today";
+import { leadsHref } from "../dashboard/seller-home";
+import { indiaToday, shiftDay } from "../dashboard/home-day";
+import { displayName } from "../display-name";
+import { SlideText } from "../report-library/call-parts";
+import { tick } from "../ui/haptics";
+import styles from "./growth-phone.module.css";
+import {
+  attention,
+  both,
+  busiest,
+  sellerCalls,
+  talkTime,
+  tileLinks,
+  useRhythm,
+  type GrowthPeriod,
+  type Rhythm,
+} from "./growth-visual";
+import type { Effort, SellerEffort, SideEffort } from "./performance-client";
+
+const number = new Intl.NumberFormat("en-IN");
+const n = (value: number) => number.format(value);
+const share = (part: number, whole: number) =>
+  whole > 0 ? `${Math.round((part / whole) * 100)}%` : null;
+const turn = (index: number) =>
+  ({ "--in": `${index * 55}ms` }) as CSSProperties;
+
+// The floor's cards and faces come from Home, loaded when Growth shows them.
+const SellerCards = dynamic(
+  () => import("../dashboard/team-floor").then((module) => module.SellerCards),
+  { loading: () => <div className={styles.cardsRoom} aria-hidden="true" /> },
+);
+const Face = dynamic(() =>
+  import("../dashboard/team-floor").then((module) => module.Face),
+);
+
+/* ---------- Speed ---------- */
+
+/** How far round the dial: 0 at once, 1 at two hours or more; the first
+ *  minutes matter most, so they take most of it. */
+export const speedTurn = (minutes: number) =>
+  Math.min(1, Math.log1p(Math.max(0, minutes)) / Math.log1p(120));
+
+const speedTone = (minutes: number) =>
+  minutes <= 15 ? "emerald" : minutes <= 60 ? "orange" : "rose";
+
+const ARC = "M14 96A86 86 0 0 1 186 96";
+
+function SpeedDial({ minutes }: { minutes: number | null }) {
+  const turned = minutes === null ? 0 : speedTurn(minutes);
+  return (
+    <section
+      className={styles.speed}
+      aria-label="Speed to new lead"
+      data-tone={minutes === null ? undefined : speedTone(minutes)}
+      style={{ "--turned": turned } as CSSProperties}
+    >
+      <svg viewBox="0 0 200 106" className={styles.dial} aria-hidden="true">
+        <path className={styles.dialTrack} d={ARC} />
+        {minutes === null ? null : (
+          <>
+            <path className={styles.dialDone} d={ARC} pathLength="1" />
+            <circle className={styles.bead} cx="14" cy="96" r="9" />
+          </>
+        )}
+      </svg>
+      {minutes === null ? (
+        <strong data-quiet="">No first call yet</strong>
+      ) : (
+        <strong>{breakLength(Math.round(minutes))}</strong>
+      )}
+      <span className={styles.dialFoot}>
+        <small>At once</small>
+        <span>New lead to first call</span>
+        <small>2 h+</small>
+      </span>
+    </section>
+  );
+}
+
+/* ---------- Funnel ---------- */
+
+type Step = {
+  key: string;
+  value: number;
+  words: string;
+  rate: string | null;
+  href: string;
+  Icon: LucideIcon;
+};
+
+const [ROW, MIDDLE] = [44, 56];
+
+/** Half the stream's width at a step: its area, not its width, follows the
+ *  count, so a small number still shows. */
+const half = (value: number, most: number) =>
+  3 + 51 * Math.sqrt(value / Math.max(1, most));
+
+/** One side of the stream, top to bottom, smooth through every step. */
+function bank(halves: readonly number[], side: 1 | -1): string {
+  const x = (index: number) => MIDDLE + side * halves[index]!;
+  const y = (index: number) => ROW * index + ROW / 2;
+  const turns = halves.slice(1).map((_, at) => {
+    const bend = (y(at) + y(at + 1)) / 2;
+    return `C${x(at)} ${bend} ${x(at + 1)} ${bend} ${x(at + 1)} ${y(at + 1)}`;
+  });
+  return `${x(0)} 0V${y(0)}${turns.join("")}V${ROW * halves.length}`;
+}
+
+/** Calls flowing down to meetings: one stream of water at the side, as wide at
+ *  each step as that step is; the counts stand beside it in their own columns
+ *  (owner, 18 Dec 2026: "all text going outside"). */
+function Stream({ steps }: { steps: readonly Step[] }) {
+  const paint = useId();
+  const most = Math.max(...steps.map((step) => step.value));
+  const halves = steps.map((step) => half(step.value, most));
+  const tall = ROW * steps.length;
+  const right = bank(halves, 1);
+  const left = bank(halves, -1);
+  // The left bank again, upwards, to close the water between the two.
+  const up = steps
+    .map((_, index) => steps.length - 1 - index)
+    .map((index, at) => {
+      const x = MIDDLE - halves[index]!;
+      const y = ROW * index + ROW / 2;
+      if (!at) return `L${x} ${tall}V${y}`;
+      const below = MIDDLE - halves[index + 1]!;
+      const bend = y + ROW / 2;
+      return `C${below} ${bend} ${x} ${bend} ${x} ${y}`;
+    })
+    .join("");
+  return (
+    <div className={styles.stream}>
+      <svg
+        viewBox={`0 0 ${MIDDLE * 2} ${tall}`}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id={paint} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" data-stop="shallow" />
+            <stop offset="1" data-stop="pooled" />
+          </linearGradient>
+        </defs>
+        <path d={`M${right}${up}V0Z`} fill={`url(#${paint})`} />
+        <path className={styles.bank} d={`M${left}`} />
+        <path className={styles.bank} d={`M${right}`} />
+      </svg>
+      {steps.map((step, index) => (
+        <Link
+          key={step.key}
+          data-sx-feature={`growth_funnel_${step.key}`}
+          href={step.href}
+          style={turn(index)}
+          onClick={() => tick()}
+        >
+          <strong>{n(step.value)}</strong>
+          <step.Icon size={18} strokeWidth={2} aria-hidden="true" />
+          <span>{step.words}</span>
+          {step.rate ? <em>{step.rate}</em> : null}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function Fact({
+  Icon,
+  value,
+  words,
+}: {
+  Icon: LucideIcon;
+  value: string;
+  words: string;
+}) {
+  return (
+    <span>
+      <Icon size={20} strokeWidth={1.9} aria-hidden="true" />
+      <span>
+        <b>{value}</b>
+        <small>{words}</small>
+      </span>
+    </span>
+  );
+}
+
+function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
+  const links = tileLinks(effort, null, day);
+  const calls = both(effort, "attempted");
+  const connected = both(effort, "connected");
+  const called = both(effort, "leads_attempted");
+  const talked = both(effort, "talk_seconds");
+  const steps: Step[] = [
+    {
+      key: "calls",
+      value: calls,
+      words: calls === 1 ? "call" : "calls",
+      rate: null,
+      href: links.attempted,
+      Icon: Phone,
+    },
+    {
+      key: "connected",
+      value: connected,
+      words: "connected",
+      rate: share(connected, calls),
+      href: links.connected,
+      Icon: PhoneCall,
+    },
+    {
+      key: "reached",
+      value: both(effort, "reached"),
+      words: "leads reached",
+      rate: null,
+      href: links.connected,
+      Icon: UserRoundCheck,
+    },
+    {
+      key: "interested",
+      value: both(effort, "interested"),
+      words: "interested",
+      rate: share(
+        effort.inbound.worked_interested + effort.cold.worked_interested,
+        called,
+      ),
+      href: links.interested,
+      Icon: ThumbsUp,
+    },
+    {
+      key: "meetings",
+      value: both(effort, "meetings"),
+      words: both(effort, "meetings") === 1 ? "meeting" : "meetings",
+      rate: null,
+      href: links.interested,
+      Icon: CalendarCheck,
+    },
+  ];
+  return (
+    <section className={styles.funnel} aria-label="From calls to meetings">
+      <Stream steps={steps} />
+      <div className={styles.facts}>
+        <Fact Icon={Clock} value={talkTime(talked)} words="talk time" />
+        <Fact
+          Icon={AudioLines}
+          value={talkTime(connected ? talked / connected : 0)}
+          words="a call"
+        />
+        <Fact
+          Icon={Crosshair}
+          value={
+            share(effort.cold.leads_attempted, effort.cold.eligible) ?? "0%"
+          }
+          words="cold called"
+        />
+      </div>
+    </section>
+  );
+}
+
+/* ---------- Needs attention ---------- */
+
+const NEEDS: Record<string, { words: string; Icon: LucideIcon }> = {
+  late: { words: "Late follow-ups", Icon: AlarmClock },
+  backlog: { words: "Not called yet", Icon: PhoneOff },
+  missed: { words: "Missed calls", Icon: PhoneMissed },
+  recordings: { words: "No recording", Icon: MicOff },
+};
+
+function needHref(key: string, effort: Effort): string {
+  const side = (pick: "late" | "backlog") =>
+    effort.cold[pick] > effort.inbound[pick] ? "cold" : "inbound";
+  if (key === "late")
+    return leadsHref(side("late"), { view: "follow_ups", when: "late" });
+  if (key === "backlog") return leadsHref(side("backlog"), { view: "to_call" });
+  if (key === "missed") return leadsHref("inbound", { view: "to_call" });
+  return "/analysis/calls";
+}
+
+function Needs({ effort, past }: { effort: Effort; past: boolean }) {
+  // Late and not called yet are how the leads stand now, not on a past day.
+  const rows = attention(effort).filter(
+    (row) => !past || (row.key !== "late" && row.key !== "backlog"),
+  );
+  if (!rows.length) return null;
+  return (
+    <section className={styles.needs} aria-label="Needs attention">
+      {rows.map((row) => {
+        const { words, Icon } = NEEDS[row.key] ?? {
+          words: row.label,
+          Icon: PhoneIncoming,
+        };
+        return (
+          <Link
+            key={row.key}
+            data-sx-feature={`growth_needs_${row.key}`}
+            href={needHref(row.key, effort)}
+            data-need={row.key}
+            onClick={() => tick()}
+          >
+            <span>
+              <Icon size={24} strokeWidth={1.9} aria-hidden="true" />
+              <strong>{n(row.value)}</strong>
+            </span>
+            <small>
+              <SlideText>{words}</SlideText>
+            </small>
+          </Link>
+        );
+      })}
+    </section>
+  );
+}
+
+/* ---------- Talk time ---------- */
+
+function TalkBubbles({ sellers }: { sellers: readonly SellerEffort[] }) {
+  const all = sellers
+    .map((seller) => ({ seller, seconds: both(seller, "talk_seconds") }))
+    .filter((row) => row.seconds > 0)
+    .sort((a, b) => b.seconds - a.seconds);
+  if (all.length < 2) return null;
+  const total = all.reduce((sum, row) => sum + row.seconds, 0);
+  const shown = all.slice(0, 4);
+  // Area follows the share, so twice the talk looks twice as big; the
+  // smallest still has room for its words.
+  const sizes = shown.map((row) =>
+    Math.max(0.74, Math.sqrt(row.seconds / shown[0]!.seconds)),
+  );
+  const row = sizes.reduce((sum, size) => sum + size, 0);
+  return (
+    <section className={styles.block} aria-labelledby="growth-talk">
+      <h2 id="growth-talk">Who did the talking</h2>
+      <ul className={styles.bubbles} aria-label="Talk time by seller">
+        {shown.map(({ seller, seconds }, index) => (
+          <li
+            key={seller.person_id}
+            data-place={index}
+            style={
+              {
+                ...turn(index),
+                "--part": sizes[index]! / row,
+              } as CSSProperties
+            }
+          >
+            <span className={styles.face} aria-hidden="true">
+              <Face seller={seller} />
+            </span>
+            <b>{share(seconds, total)}</b>
+            <small title={displayName(seller.name)}>
+              {displayName(seller.name).split(" ")[0]}
+            </small>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/* ---------- Inbound and Cold ---------- */
+
+/** The two lead types as one piece of glass, parted where their calls part. */
+export function SideGlass({ effort }: { effort: Effort }) {
+  const sides = [
+    {
+      key: "inbound",
+      name: "Inbound",
+      Icon: Inbox,
+      day: effort.inbound,
+    },
+    {
+      key: "cold",
+      name: "Cold",
+      Icon: Snowflake,
+      day: effort.cold,
+    },
+  ] as const;
+  const calls = effort.inbound.attempted + effort.cold.attempted;
+  // Each side as wide as its share of the calls, with room for its words.
+  const split = calls
+    ? Math.min(0.64, Math.max(0.36, effort.inbound.attempted / calls))
+    : 0.5;
+  const at = 328 * split;
+  const unknown = sides.some(({ day }) => day.unknown);
+  const rows: { words: string; of: (day: SideEffort) => ReactNode }[] = [
+    {
+      words: "Connected",
+      of: (day) => (
+        <>
+          {n(day.connected)}
+          {day.attempted ? (
+            <small> {share(day.connected, day.attempted)}</small>
+          ) : null}
+        </>
+      ),
+    },
+    { words: "Talk time", of: (day) => talkTime(day.talk_seconds) },
+    { words: "Leads reached", of: (day) => n(day.reached) },
+    ...(unknown
+      ? [
+          {
+            words: "Unknown outcomes",
+            of: (day: SideEffort) => n(day.unknown ?? 0),
+          },
+        ]
+      : []),
+  ];
+  return (
+    <section className={styles.block} aria-labelledby="growth-sides">
+      <h2 id="growth-sides">Inbound and Cold</h2>
+      <div
+        className={styles.sides}
+        style={{ "--split": `${split * 100}%` } as CSSProperties}
+      >
+        <svg viewBox="0 0 328 88" preserveAspectRatio="none" aria-hidden="true">
+          <path
+            data-side="inbound"
+            d={`M0 0H${at + 12}C${at + 12} 40 ${at - 18} 48 ${at - 18} 88H0Z`}
+          />
+          <path
+            data-side="cold"
+            d={`M${at + 18} 0H328V88H${at - 12}C${at - 12} 48 ${at + 18} 40 ${at + 18} 0Z`}
+          />
+        </svg>
+        {sides.map(({ key, name, Icon, day }) => (
+          <div key={key} data-side={key}>
+            <span>
+              <Icon size={22} strokeWidth={2} aria-hidden="true" />
+              <strong>{n(day.attempted)}</strong>
+            </span>
+            <small>{name} calls</small>
+          </div>
+        ))}
+      </div>
+      <dl className={styles.versus}>
+        {rows.map(({ words, of }) => (
+          <div key={words}>
+            <dd data-side="inbound">
+              <span className={styles.heard}>Inbound </span>
+              {of(effort.inbound)}
+            </dd>
+            <dt>{words}</dt>
+            <dd data-side="cold">
+              <span className={styles.heard}>Cold </span>
+              {of(effort.cold)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+/* ---------- Hours ---------- */
+
+const [WIDE, TALL, HEAD] = [328, 96, 22];
+
+/** A smooth line through the points that never dips below a value. */
+function curve(points: readonly (readonly [number, number])[]): string {
+  return points
+    .map(([x, y], index) => {
+      if (!index) return `M${x} ${y}`;
+      const [px, py] = points[index - 1]!;
+      const middle = (px + x) / 2;
+      return `C${middle} ${py} ${middle} ${y} ${x} ${y}`;
+    })
+    .join("");
+}
+
+function HourWave({
+  rhythm,
+  period,
+}: {
+  rhythm: Rhythm;
+  period: GrowthPeriod;
+}) {
+  const paint = useId();
+  const slots = rhythm.status === "ready" ? rhythm.slots : [];
+  const top = busiest(slots);
+  const most = Math.max(1, ...slots.map((slot) => slot.calls));
+  const x = (index: number) =>
+    slots.length < 2
+      ? WIDE / 2
+      : 16 + (index * (WIDE - 32)) / (slots.length - 1);
+  const y = (calls: number) => HEAD + (TALL - HEAD - 4) * (1 - calls / most);
+  const line = curve(
+    slots.map((slot, index) => [x(index), y(slot.calls)] as const),
+  );
+  const every = Math.max(1, Math.ceil(slots.length / 5));
+  const counted = slots.length <= 12;
+  let words: ReactNode = "No calls yet";
+  if (rhythm.status === "loading") words = " ";
+  else if (rhythm.status === "error") words = "This didn't load";
+  else if (top) words = `Busiest ${period === "1" ? "at" : "on"} ${top.label}`;
+  return (
+    <section className={styles.block} aria-labelledby="growth-hours">
+      <h2 id="growth-hours">{words}</h2>
+      <div
+        className={styles.wave}
+        role="img"
+        aria-label={slots
+          .map((slot) => `${slot.label}: ${n(slot.calls)}`)
+          .join(", ")}
+      >
+        {top ? (
+          <svg viewBox={`0 0 ${WIDE} ${TALL + 20}`} aria-hidden="true">
+            <defs>
+              <linearGradient id={paint} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" data-stop="crest" />
+                <stop offset="1" data-stop="deep" />
+              </linearGradient>
+            </defs>
+            <path
+              className={styles.water}
+              d={`${line}L${x(slots.length - 1)} ${TALL}L${x(0)} ${TALL}Z`}
+              fill={`url(#${paint})`}
+            />
+            <path className={styles.crest} d={line} pathLength="1" />
+            {slots.map((slot, index) => (
+              <g
+                key={slot.key}
+                data-top={slot.key === top.key ? "" : undefined}
+              >
+                {slot.calls > 0 && (counted || slot.key === top.key) ? (
+                  <text
+                    className={styles.count}
+                    x={x(index)}
+                    y={y(slot.calls) - 7}
+                  >
+                    {n(slot.calls)}
+                  </text>
+                ) : null}
+                {index % every === 0 ? (
+                  <text className={styles.hour} x={x(index)} y={TALL + 16}>
+                    {slot.short}
+                  </text>
+                ) : null}
+              </g>
+            ))}
+          </svg>
+        ) : null}
+      </div>
+      {rhythm.status === "ready" && rhythm.partial ? (
+        <p>Only the day&apos;s latest calls are counted here.</p>
+      ) : null}
+    </section>
+  );
+}
+
+/* ---------- The page ---------- */
+
+/** Both lead types as one, for Home's card (it shows one side). */
+function together(seller: SellerEffort): SellerEffort {
+  return {
+    ...seller,
+    inbound: {
+      ...seller.inbound,
+      attempted: both(seller, "attempted"),
+      connected: both(seller, "connected"),
+      talk_seconds: both(seller, "talk_seconds"),
+      interested: both(seller, "interested"),
+      meetings: both(seller, "meetings"),
+    },
+    cold: { ...seller.cold, attempted: 0 },
+  };
+}
+
+export function GrowthPhone({
+  effort,
+  period,
+  day = null,
+  onOpen,
+}: {
+  effort: Effort;
+  period: GrowthPeriod;
+  /** The chosen past day, or null for today. */
+  day?: string | null;
+  onOpen: (seller: SellerEffort) => void;
+}) {
+  const rhythm = useRhythm(
+    period,
+    effort.team,
+    !day ? "today" : day === shiftDay(indiaToday(), -1) ? "yesterday" : null,
+  );
+  const working = effort.sellers
+    .filter((seller) => sellerCalls(seller) > 0)
+    .sort((a, b) => sellerCalls(b) - sellerCalls(a));
+  return (
+    <>
+      <SpeedDial minutes={effort.inbound.first_call_minutes} />
+      <Funnel effort={effort} day={day} />
+      <Needs effort={effort} past={day !== null} />
+      {effort.team && working.length ? (
+        <>
+          <section className={styles.block} aria-labelledby="growth-sellers">
+            <h2 id="growth-sellers">Each seller</h2>
+            <SellerCards
+              sellers={working.map(together)}
+              label="Each seller's calls"
+              onOpen={(id) => {
+                const seller = working.find((item) => item.person_id === id);
+                if (seller) onOpen(seller);
+              }}
+            />
+          </section>
+          <TalkBubbles sellers={working} />
+        </>
+      ) : null}
+      {/* Calls by the hour are kept for today and yesterday only. */}
+      {rhythm.status === "ready" && !rhythm.slots.length ? null : (
+        <HourWave rhythm={rhythm} period={period} />
+      )}
+      <SideGlass effort={effort} />
+    </>
+  );
+}

@@ -288,3 +288,40 @@ it("shows the owner's outcomes unless told otherwise", async () => {
     ),
   ).toEqual([...TILE_SETS.outcomes]);
 });
+
+it("draws Growth's phone tiles on the wave of their days, two by two", async () => {
+  const draw = (performance: Performance | null, shape?: typeof week.daily) =>
+    act(async () =>
+      root.render(
+        <OutcomeTiles
+          period={7}
+          performance={performance}
+          failed={false}
+          layout="waves"
+          shape={shape}
+        />,
+      ),
+    );
+  await draw(null);
+  expect(
+    host.querySelector('[role="status"][aria-label="Loading sales"]')!.children,
+  ).toHaveLength(TILE_SETS.outcomes.length);
+  await draw(week);
+  const tiles = [...host.querySelectorAll("button[data-look]")];
+  expect(tiles).toHaveLength(TILE_SETS.outcomes.length);
+  const won = tiles.find((node) => node.textContent!.includes("Won"))!;
+  expect(won.querySelector("strong")!.textContent).toBe("6");
+  // Seven days, six bends, highest on the last day.
+  const crest = won.querySelector("[data-crest]")!.getAttribute("d")!;
+  expect(crest.match(/C/g)).toHaveLength(6);
+  expect(crest.endsWith(" 160 6")).toBe(true);
+  // No days at all: a flat line along the foot, never a broken path.
+  await draw({ ...week, daily: [] }, []);
+  expect(host.querySelector("[data-crest]")!.getAttribute("d")).toBe(
+    "M0 36C80 36 80 36 160 36",
+  );
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>("button[data-look]")!.click(),
+  );
+  expect(document.querySelector("dialog")).not.toBeNull();
+});

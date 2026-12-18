@@ -7,7 +7,7 @@
  */
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 
 import { Sheet } from "../ui/sheet";
 import { DAYS_BACK, indiaToday, shiftDay } from "./home-day";
@@ -34,11 +34,14 @@ const partsOf = (day: string) =>
 
 function Calendar({
   chosen,
+  calls,
   onPick,
 }: {
   chosen: string;
+  calls?: ReadonlyMap<string, number>;
   onPick: (day: string) => void;
 }) {
+  const most = Math.max(1, ...(calls?.values() ?? []));
   const today = indiaToday();
   const oldest = shiftDay(today, -DAYS_BACK);
   const [startYear, startMonth] = partsOf(chosen);
@@ -102,6 +105,7 @@ function Calendar({
           const date = index + 1;
           const day = keyOf(year, month, date);
           const out = day > today || day < oldest;
+          const made = calls?.get(day) ?? 0;
           return (
             <button
               data-sx-feature="home_day_day_open"
@@ -111,9 +115,13 @@ function Calendar({
               disabled={out}
               aria-pressed={day === chosen}
               data-today={day === today || undefined}
-              aria-label={FULL.format(
+              data-heat={made ? "" : undefined}
+              style={
+                made ? ({ "--heat": made / most } as CSSProperties) : undefined
+              }
+              aria-label={`${FULL.format(
                 new Date(Date.UTC(year, month - 1, date)),
-              )}
+              )}${made ? `, ${made} ${made === 1 ? "call" : "calls"}` : ""}`}
               onClick={() => onPick(day)}
             >
               {date}
@@ -129,12 +137,17 @@ export function DaySheet({
   open,
   onClose,
   day,
+  calls,
+  description = "Calls change to that day. Leads and tasks stay on today.",
   onPick,
 }: {
   open: boolean;
   onClose: () => void;
   /** The chosen past day, or null for today. */
   day: string | null;
+  /** Calls made each day, to tint the busier days (Growth). */
+  calls?: ReadonlyMap<string, number>;
+  description?: string;
   onPick: (next: string | null) => void;
 }) {
   const today = indiaToday();
@@ -160,7 +173,7 @@ export function DaySheet({
       open={open}
       onClose={onClose}
       title="Pick a day"
-      description="Calls change to that day. Leads and tasks stay on today."
+      description={description}
     >
       <div className={styles.quick}>
         <button
@@ -183,7 +196,12 @@ export function DaySheet({
         </button>
       </div>
       {/* Each opening starts on the chosen day's month. */}
-      <Calendar key={`${open}-${chosen}`} chosen={chosen} onPick={pick} />
+      <Calendar
+        key={`${open}-${chosen}`}
+        chosen={chosen}
+        calls={calls}
+        onPick={pick}
+      />
     </Sheet>
   );
 }

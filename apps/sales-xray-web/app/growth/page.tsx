@@ -13,7 +13,7 @@ import {
  *  are better"; "In 2026 we don't work with tables"). */
 export default function Page() {
   return (
-    <Suspense fallback={<PerformanceSkeleton title="Growth" />}>
+    <Suspense fallback={<PerformanceSkeleton title="Growth" visual />}>
       <PerformanceRoute title="Growth" visual />
     </Suspense>
   );
