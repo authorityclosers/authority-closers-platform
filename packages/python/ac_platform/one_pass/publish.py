@@ -390,6 +390,8 @@ def _save_deep(
         lead=lead.columns if lead else None,
         auto_filled=lead.auto_filled if lead else {},
         rejected=lead.rejected if lead else frozenset(),
+        team=engine.team_names(connection, call.tenant_id, {call.person_id}),
+        roles=published.roles,
     )
     started = engine.start_run(
         connection,

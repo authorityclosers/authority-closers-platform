@@ -207,6 +207,8 @@ def process_deep_call(
                     lead=lead.columns if lead else None,
                     auto_filled=lead.auto_filled if lead else {},
                     rejected=lead.rejected if lead else frozenset(),
+                    team=engine.team_names(connection, call.tenant_id, {call.person_id}),
+                    roles=roles,
                 )
                 finished = engine.finish_run(
                     connection,

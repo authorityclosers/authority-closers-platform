@@ -102,6 +102,10 @@ VALUE_SHAPES = """Value shapes by kind:
 - question: {"text": "...", "answered": true/false}"""
 
 
+SELLERS_NAME_RULE = (
+    "- The salesperson's own name is never the prospect's name, and a question such as\n"
+    '  "what is your name?" is not a name.\n'
+)
 ROLES = ("salesperson", "prospect", "other")
 
 
@@ -110,8 +114,13 @@ def build_prompt(
     *,
     types: Sequence[ObjectType],
     call_date: str,
+    sellers_name_rule: bool = True,
 ) -> tuple[str, str]:
-    """The extraction instruction (system) and the numbered transcript (user)."""
+    """The extraction instruction (system) and the numbered transcript (user).
+
+    ``sellers_name_rule`` is off only in the one-pass request (one_pass.analysis).
+    """
+    sellers_name = SELLERS_NAME_RULE if sellers_name_rule else ""
     system = f"""You extract facts from one sales phone call for a CRM.
 The call may be in Hindi, Marathi, English or a mix. Write every value in plain
 English, short, as a salesperson would note it. Write names of people, companies
@@ -126,7 +135,7 @@ Rules:
 - For "one" types give at most one fact; for "many" types one fact per distinct item.
 - The prospect is the customer; the salesperson is the seller. Also say which
   speaker id is the salesperson and which is the prospect.
-
+{sellers_name}
 Call date: {call_date}.
 
 Types:
