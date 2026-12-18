@@ -8,11 +8,16 @@
  * the next open question. Sellers then see the founder's answer first in Ask
  * Dipak, before Dipak's lesson. Off for every workspace until an operator turns
  * it on: with it off, or for a seller, the menu row draws nothing.
+ *
+ * An answer can be spoken (18 Dec 2026): Ask Dipak's own mic puts the words in
+ * the answer box to review, and nothing is saved until Save. Where speech isn't
+ * supported there is only typing.
  */
 
-import { BrainCircuit, Check, LoaderCircle } from "lucide-react";
+import { BrainCircuit, Check, LoaderCircle, Mic, Square } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { notify } from "../notice-center";
 import { Breadcrumb } from "./bits";
 import {
   MAX_ANSWER,
@@ -22,6 +27,7 @@ import {
   type Brain,
 } from "./founders-brain-client";
 import { go } from "./nav";
+import { useDictation } from "./use-dictation";
 import styles from "./founders-brain.module.css";
 
 type Editable = Extract<Brain, { enabled: true }>;
@@ -91,6 +97,23 @@ export function FoundersBrainScreen({ back }: { back: () => void }) {
   );
 }
 
+/** The language a founder speaks in, kept on this device between visits. */
+const VOICE_KEY = "sx.founders-brain.voice";
+const VOICES = [
+  ["hi-IN", "Hindi / Hinglish"],
+  ["en-IN", "English"],
+  ["mr-IN", "Marathi"],
+] as const;
+type Voice = (typeof VOICES)[number][0];
+function keptVoice(): Voice {
+  try {
+    const kept = window.localStorage.getItem(VOICE_KEY);
+    return VOICES.find(([key]) => key === kept)?.[0] ?? "hi-IN";
+  } catch {
+    return "hi-IN";
+  }
+}
+
 type At = { kind: "home" } | { kind: "ask"; id: string } | { kind: "rest" };
 
 function Interview({
@@ -103,6 +126,7 @@ function Interview({
   const [at, setAt] = useState<At>({ kind: "home" });
   // Questions saved or skipped in this sitting; a break after `per_sitting`.
   const [sitting, setSitting] = useState(0);
+  const [voice, setVoice] = useState<Voice>(keptVoice);
   const question =
     at.kind === "ask"
       ? brain.questions.find((item) => item.id === at.id)
@@ -149,6 +173,15 @@ function Interview({
       key={question.id}
       question={question}
       total={brain.total}
+      voice={voice}
+      onVoice={(next) => {
+        setVoice(next);
+        try {
+          window.localStorage.setItem(VOICE_KEY, next);
+        } catch {
+          // A private window keeps nothing; the choice holds for this visit.
+        }
+      }}
       onSaved={(next) => {
         onChange(next);
         advance(next);
@@ -282,11 +315,15 @@ function Rest({
 function Question({
   question,
   total,
+  voice,
+  onVoice,
   onSaved,
   onLater,
 }: {
   question: Editable["questions"][number];
   total: number;
+  voice: Voice;
+  onVoice: (next: Voice) => void;
   onSaved: (next: Brain) => void;
   onLater: () => void;
 }) {
@@ -296,6 +333,24 @@ function Question({
   const heading = useRef<HTMLHeadingElement>(null);
   const fieldId = useId();
   const hintId = useId();
+  const { supported, listening, toggle } = useDictation({
+    language: voice,
+    onWords: (words) => {
+      if (!words) return;
+      setError("");
+      setText((now) =>
+        [now.trim(), words].filter(Boolean).join(" ").slice(0, MAX_ANSWER),
+      );
+    },
+    onFail: () =>
+      notify({
+        id: "founders-brain-mic",
+        tone: "info",
+        title: "Please type your answer",
+        message:
+          "The microphone isn’t available, or access was declined. Your words are kept.",
+      }),
+  });
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, []);
@@ -315,6 +370,8 @@ function Question({
   };
 
   const save = () => {
+    // Words still being spoken aren't in the box yet.
+    if (listening) return;
     const answer = text.trim();
     if (!answer) {
       setError("Write your answer, or skip this question.");
@@ -353,25 +410,68 @@ function Question({
       <label className={styles.label} htmlFor={fieldId}>
         Your answer
       </label>
-      <textarea
-        id={fieldId}
-        className={styles.input}
-        rows={5}
-        maxLength={MAX_ANSWER}
-        value={text}
-        onChange={(event) => {
-          setText(event.target.value);
-          setError("");
-        }}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={hintId}
-      />
-      <p id={hintId} className={error ? styles.fieldError : styles.hint}>
+      <div className={styles.box} data-voice={supported || undefined}>
+        <textarea
+          id={fieldId}
+          className={styles.input}
+          rows={5}
+          maxLength={MAX_ANSWER}
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+            setError("");
+          }}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={hintId}
+        />
+        {supported ? (
+          <div className={styles.voice}>
+            <select
+              className={styles.voiceLanguage}
+              aria-label="Language you speak in"
+              value={voice}
+              disabled={busy || listening}
+              onChange={(event) => onVoice(event.target.value as Voice)}
+            >
+              {VOICES.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className={styles.mic}
+              aria-pressed={listening}
+              disabled={busy}
+              onClick={toggle}
+            >
+              {listening ? (
+                <Square size={16} aria-hidden="true" />
+              ) : (
+                <Mic size={18} aria-hidden="true" />
+              )}
+              {listening ? "Stop" : "Speak"}
+            </button>
+          </div>
+        ) : null}
+      </div>
+      <p
+        id={hintId}
+        className={error ? styles.fieldError : styles.hint}
+        role="status"
+      >
         {error ||
-          "A few lines is enough. Your sellers see this in Ask Dipak; you can change it later."}
+          (listening
+            ? "Listening… Pause or tap Stop, and your words appear here."
+            : "A few lines is enough. Your sellers see this in Ask Dipak; you can change it later.")}
       </p>
       <footer className={styles.actions}>
-        <button type="submit" className={styles.primary} disabled={busy}>
+        <button
+          type="submit"
+          className={styles.primary}
+          disabled={busy || listening}
+        >
           {busy ? (
             <LoaderCircle
               className={styles.spin}
@@ -384,7 +484,7 @@ function Question({
         <button
           type="button"
           className={styles.secondary}
-          disabled={busy}
+          disabled={busy || listening}
           onClick={() =>
             void (question.answer
               ? send(readBrain)
