@@ -299,6 +299,6 @@ function LeakagePhone({ shown }: { shown: Leakage }) {
 
 /** The amount keeps clear of its ring: "₹5,000" is already a step smaller. */
 export function ringSize(amount: string): "mid" | "long" | undefined {
-  if (amount.length > 7) return "long";
+  if (amount.length > 6) return "long";
   return amount.length > 5 ? "mid" : undefined;
 }
