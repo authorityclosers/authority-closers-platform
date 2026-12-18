@@ -183,6 +183,24 @@ function StatsNeedSpeakers() {
   );
 }
 
+/** In the title row once the numbers are there: opens the same speaker card, so
+    a wrong choice can be put right (owner, 19 Dec 2026: "Add it"). */
+function ChangeSpeakers() {
+  const open = useContext(SpeakerProfilesContext)?.openSpeakers;
+  return open ? (
+    <button
+      data-sx-feature="report_change_speakers"
+      type="button"
+      className={styles.changeSpeakers}
+      aria-label="Change speakers"
+      onClick={open}
+    >
+      <Pencil aria-hidden="true" />
+      Speakers
+    </button>
+  ) : null;
+}
+
 const CHOICES: Array<[CallOutcomeKind, OutcomeKind, string]> = [
   ["won", "won", "Won"],
   ["lost", "lost", "Lost"],
@@ -666,6 +684,7 @@ export function OverviewScore({
   applicable?: (suggestion: NoteSuggestion) => boolean;
 }) {
   const { score, stats } = view.overview;
+  const needSpeakers = !stats.talk || !stats.questions || !stats.longest;
   const scoring = scoringNote(view.scoring);
   const band = score ? scoreBand(score.value) : null;
   // A report settings version may hide scores; version 1 shows them.
@@ -783,6 +802,7 @@ export function OverviewScore({
             <i data-side="prospect" />
             Prospect
           </span>
+          {!needSpeakers && !view.illustrative ? <ChangeSpeakers /> : null}
         </div>
         <div className={styles.stats}>
           <StatCard
@@ -810,9 +830,7 @@ export function OverviewScore({
             missing="Not counted yet"
           />
         </div>
-        {!stats.talk || !stats.questions || !stats.longest ? (
-          <StatsNeedSpeakers />
-        ) : null}
+        {needSpeakers ? <StatsNeedSpeakers /> : null}
       </section>
 
       {/* What went well and what to fix, as two short cards (sx-redesign

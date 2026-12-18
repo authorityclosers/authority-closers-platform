@@ -317,7 +317,7 @@ it("shows the names and colours set on the call map", async () => {
     "Nandlal ji",
   ]);
   expect(names[1].style.getPropertyValue("--voice")).not.toBe("");
-  expect(container.textContent).toContain("Names come from the call map");
+  expect(container.textContent).toContain("tap Speakers");
   await act(async () =>
     container
       .querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!

@@ -517,7 +517,9 @@
 .detectedRoles {
   display: grid;
   grid-column: 1 / -1;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* Each word gets its own room: in four equal parts the chosen box covered
+     the end of "Salesperson" on a phone. */
+  grid-template-columns: repeat(4, auto);
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--lx-line-soft);

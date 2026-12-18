@@ -85,6 +85,18 @@ export function useXrayView(
       [...ids].every((id) => id && speakerMap.profiles[id]?.role)
     );
   }, [transcript, speakerMap, callId]);
+  const savedRoles = useMemo(
+    () =>
+      marked && speakerMap
+        ? Object.fromEntries(
+            Object.entries(speakerMap.profiles).map(([id, profile]) => [
+              id,
+              profile.role,
+            ]),
+          )
+        : undefined,
+    [marked, speakerMap],
+  );
   return useMemo(() => {
     if (illustration) return illustration;
     const story = model && model !== "unavailable" ? model : null;
@@ -105,6 +117,7 @@ export function useXrayView(
       transcript,
       seller,
       prospect,
+      savedRoles,
     );
     return {
       illustrative: false,
@@ -159,7 +172,16 @@ export function useXrayView(
         ...(api?.outcome ?? {}),
       },
     };
-  }, [illustration, model, transcript, seller, prospect, data.report, marked]);
+  }, [
+    illustration,
+    model,
+    transcript,
+    seller,
+    prospect,
+    data.report,
+    marked,
+    savedRoles,
+  ]);
 }
 
 type Stats = XrayView["overview"]["stats"];
