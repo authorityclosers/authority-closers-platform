@@ -44,6 +44,7 @@ from ac_platform.tenancy.roles import can
 
 _NAMESPACE = UUID("0d2f6f0e-9a43-4b57-8d0f-51c7b2f3a619")
 _LOCK: Final = 0x5358_4D47  # "SXMG": one set-up change at a time in a workspace
+SETUPS_PER_DAY: Final = 200
 CHANGED: Final = "ai_app.setup_changed"
 UNDONE: Final = "ai_app.setup_undone"
 _ORG_ONLY = (
@@ -75,7 +76,8 @@ class _ManyLeads(_Change):
         default=None,
         description="Which leads, instead of lead_ids: unassigned true for the ones nobody has, "
         "source (the list's name from leads_to_give), side, stage, tag, owner_id or import_id. "
-        "The first 1,000 that match are taken; the answer says how many remain.",
+        "The first 1,000 that match are taken; when more remain, the answer's next_after goes "
+        "in where.after with a new request_id.",
     )
     preview_sha: str | None = Field(
         default=None,
@@ -105,7 +107,7 @@ class GiveBody(_ManyLeads):
     )
     groups: dict[str, list[UUID]] = Field(
         default_factory=dict,
-        max_length=200,
+        max_length=100,
         description="For by_source or by_city: the source or city, and who gets its leads.",
     )
     move_given: bool = Field(
@@ -426,15 +428,21 @@ async def give_leads(reader: Reader, body: GiveBody) -> dict[str, Any]:
             raise ApiError(422, "groups", "Say who gets each source or city (groups).")
     elif not body.to:
         raise ApiError(422, "to", "Say who gets them (to): person_id from leads_to_give.")
+    if not body.preview and await _event(reader, CHANGED, _command(reader, body.request_id)):
+        raise ApiError(409, "request_reused", "That request_id was used for another change.")
     writes = await reader._writes()
     answer, _ = await reader._write(
         writes.share_out(
             ids,
             rule=how,
             people=list(dict.fromkeys(body.to)),
-            groups=body.groups,
+            # leads_to_give names a list without a label by its kind; sharing by its words.
+            groups={SOURCE_LABELS.get(name, name): who for name, who in body.groups.items()}
+            if how == "by_source"
+            else body.groups,
             spread_all=body.move_given,
             request_id=body.request_id,
+            asked=body.where.model_dump(mode="json", exclude_none=True) if body.where else None,
             preview=body.preview,
             preview_sha=body.preview_sha,
         )
@@ -445,8 +453,9 @@ async def give_leads(reader: Reader, body: GiveBody) -> dict[str, Any]:
             **answer,
             "matching": matching,
             "remaining": more,
-            "next": f"{more:,} more match. Give these first, then do the rest with a new "
-            "request_id.",
+            "next_after": str(ids[-1]),
+            "next": f"{more:,} more match. Give these first, then the rest: where.after with "
+            "this next_after, and a new request_id.",
         }
     return answer
 
@@ -473,6 +482,34 @@ async def _event(reader: Reader, action: str, command: UUID) -> AuditEvent | Non
     return found
 
 
+async def _room(reader: Reader) -> None:
+    """Set-up changes and tagged leads have a day's limit too, like an app's other changes."""
+    desk = reader._desk()
+    result = AuditEvent.payload["result"]
+    count, minute, tagged = (
+        await reader.session.execute(
+            select(
+                func.count(),
+                func.count().filter(AuditEvent.occurred_at >= desk.now - timedelta(minutes=1)),
+                func.coalesce(func.sum(result["changed"].as_integer()), 0),
+            ).where(
+                AuditEvent.tenant_id == reader.key.tenant_id,
+                AuditEvent.action == CHANGED,
+                AuditEvent.occurred_at >= desk.now - timedelta(hours=24),
+            )
+        )
+    ).one()
+    if minute >= write_policy.PER_MINUTE:
+        raise ApiError(429, "cap_reached", "Too many changes this minute. Wait a minute.")
+    if count >= SETUPS_PER_DAY or tagged >= write_policy.CONSENTED_PER_CONNECTION:
+        raise ApiError(
+            429,
+            "cap_reached",
+            "Apps changed as much here as they may in a day. Do the rest tomorrow, or in "
+            "Sales XRay.",
+        )
+
+
 async def _begin(reader: Reader, *, preview: bool) -> None:
     """One set-up change at a time, and none while the owner has paused apps."""
     if not preview:
@@ -490,10 +527,14 @@ async def _replayed(
 ) -> dict[str, Any] | None:
     seen = await _event(reader, CHANGED, command)
     if seen is None:
+        await _room(reader)
         return None
     if seen.payload.get("what") != what or seen.payload.get("intent") != intent:
         raise ApiError(409, "request_reused", "That request_id was used for another change.")
-    return {**seen.payload["result"], "replayed": True}
+    again = {**seen.payload["result"], "replayed": True}
+    if await _event(reader, UNDONE, command) is not None:
+        again |= {"undone": True, "next": "It was undone. Use a new request_id to do it again."}
+    return again
 
 
 async def _keep(
@@ -612,7 +653,15 @@ async def tag_leads(reader: Reader, body: TagBody) -> dict[str, Any]:
         "remove": remove,
         "new_tags": [name for name in add if name.casefold() not in here],
         "leads": len(ids),
-        **({"matching": matching, "remaining": matching - len(ids)} if matching > len(ids) else {}),
+        **(
+            {
+                "matching": matching,
+                "remaining": matching - len(ids),
+                "next_after": str(ids[-1]),
+            }
+            if matching > len(ids)
+            else {}
+        ),
     }
     if body.preview:
         return {"preview": True, **base, "preview_sha": sha}

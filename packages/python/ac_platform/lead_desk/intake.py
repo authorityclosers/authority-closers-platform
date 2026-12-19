@@ -481,9 +481,12 @@ class Intake:
         command: ImportCommand,
         *,
         report: list[tuple[str, UUID | None]] | None = None,
+        identity: frozenset[str] | None = None,
     ) -> ImportResult:
         """File the rows as leads. ``report``, when given, gets each row's outcome and lead
-        (or None), in order: what the API's import jobs tell their caller row by row."""
+        (or None), in order: what the API's import jobs tell their caller row by row.
+        ``identity``, when given, names the columns that make a row the same lead again
+        (an app's own extra columns may change between two uploads of one list)."""
         if command.refs and len(command.refs) != len(command.rows):
             raise DeskError(422, "Send one id per row, or none.")
         mapping = {
@@ -590,7 +593,11 @@ class Intake:
                     source_ref=(
                         f"ref:{command.refs[index]}"
                         if command.refs and command.refs[index]
-                        else content_ref(record)
+                        else content_ref(
+                            record
+                            if identity is None
+                            else {key: value for key, value in record.items() if key in identity}
+                        )
                     ),
                     mapping=mapping,
                     assign=way,

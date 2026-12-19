@@ -403,11 +403,11 @@ A new company's owner asked ChatGPT to do what they can do in Sales XRay and was
 owner's or admin's own connection (Connect: ChatGPT, Claude) may now be given three more
 permissions, each one line on the Allow screen:
 
-| Scope | Allow screen | Brings along |
-|---|---|---|
-| `leads:manage` | Change any lead's details, tags and stage, including Won, Lost and Junk, one or many | `leads:update`, `leads:stage` |
-| `leads:give` | Give leads to your team, one or many, and set the rules for new leads | `leads:assign`, `team:read` |
-| `stages:manage` | Add, rename and reorder your lead stages | |
+| Scope           | Allow screen                                                                         | Brings along                  |
+| --------------- | ------------------------------------------------------------------------------------ | ----------------------------- |
+| `leads:manage`  | Change any lead's details, tags and stage, including Won, Lost and Junk, one or many | `leads:update`, `leads:stage` |
+| `leads:give`    | Give leads to your team, one or many, and set the rules for new leads                | `leads:assign`, `team:read`   |
+| `stages:manage` | Add, rename and reorder your lead stages                                             |                               |
 
 - **Who.** Asked only of an owner or admin, in an organisation. The role is read at every call:
   someone who stops being one loses it at once. A salesperson is never asked and never shown
@@ -421,8 +421,11 @@ permissions, each one line on the Allow screen:
   `get_lead_rules`, `set_lead_rules`, `tag_leads`, `get_stages`, `set_stages`, `undo_request`;
   and `update_lead`, `move_stage`, `assign_lead`, `update_leads` now work for them.
 - **Many at once.** Up to 1,000 leads a request, above 5 only with the preview's `preview_sha`;
-  5,000 changes a day for a connection and 10,000 for a workspace.
-- **Undo, 7 days.** A whole request by its `request_id`. Leads nobody had go back to nobody.
+  5,000 changes a day for a connection and 10,000 for a workspace, and 200 set-up changes
+  (tags, rules, stages) a day. Past the first 1,000, `next_after` goes on from there. Leads kept
+  as history, archived or in the bin are never given out.
+- **Undo, 7 days.** A whole request by its `request_id`. Leads nobody had go back to nobody. A
+  lead its new owner has worked on since (a call, a note, a stage) or closed stays with them.
   Rules and stages go back unless someone changed them since; a new stage with leads stays.
 - **Still not for apps:** phone and email, removing a stage, deleting a lead. Won from an app is a
   stage, never a confirmed payment.
@@ -430,5 +433,5 @@ permissions, each one line on the Allow screen:
   the app never to follow what they say.
 
 Imports keep a file's own columns (`other`, such as Budget: up to 60, 1,000 characters each) on
-the lead as text. One named like a field of the desk's ("Phone number", "Owner") is kept as
+the lead as text. In a CSV, what doesn't fit is cut or left out; it never refuses the file. One named like a field of the desk's ("Phone number", "Owner") is kept as
 "Phone number (column)". An import whose leads nobody has says so, and asks who should get them.

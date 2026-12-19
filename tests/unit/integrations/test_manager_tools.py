@@ -18,6 +18,7 @@ from ac_platform.integrations import (
 from ac_platform.integrations import write_policy as policy
 from ac_platform.integrations.api_http import ApiError, BulkFilter, Caller, Reader
 from ac_platform.integrations.keys import KeyContext
+from ac_platform.lead_desk.capture import bounded_payload
 from ac_platform.lead_desk.journey import model as journeys
 
 GIVEN = frozenset({"leads:read", "leads:write", *scopes.MANAGER_SCOPES})
@@ -153,7 +154,12 @@ def test_a_consented_connection_passes_the_switch_but_never_the_pause() -> None:
 def test_a_filter_says_which_leads() -> None:
     assert BulkFilter(unassigned=True).unassigned
     assert BulkFilter(stage="open", search="x").search == "x"
-    for wrong in ({}, {"search": "x"}, {"unassigned": True, "owner_id": uuid4()}):
+    for wrong in (
+        {},
+        {"search": "x"},
+        {"after": uuid4()},
+        {"unassigned": True, "owner_id": uuid4()},
+    ):
         with pytest.raises(ValueError):
             BulkFilter(**wrong)
 
@@ -183,10 +189,19 @@ def test_a_files_own_columns_are_kept_as_plain_text() -> None:
     ):
         with pytest.raises(ValueError):
             lead_imports.ImportLead(name="A", other=wrong)
+
+
+def test_a_files_own_columns_never_refuse_the_file() -> None:
+    """Files with long remarks or many columns came in before those were kept; they still do."""
     long = b"name,Budget\nAsha Fictional," + b"9" * (lead_imports.OTHER_VALUE + 1) + b"\n"
-    with pytest.raises(lead_imports.ImportRefused) as refused:
-        import_uploads.rows(long)
-    assert "Budget is longer" in refused.value.message
+    (lead,) = import_uploads.rows(long)
+    assert lead.other is not None and len(lead.other["Budget"]) == lead_imports.OTHER_VALUE
+    wide = ",".join(f"Column {n}" for n in range(90))
+    for cell in ("x", "\u0915" * 900, "\\" * 900):
+        raw = f"name,{wide}\nAsha Fictional,{','.join([cell] * 90)}\n".encode()
+        (lead,) = import_uploads.rows(raw)
+        assert lead.other is not None and 0 < len(lead.other) <= lead_imports.OTHER_MAX
+        bounded_payload(lead_imports._row(lead)["fields"])
 
 
 def test_a_new_stage_lands_before_won_and_can_be_reached() -> None:
@@ -216,3 +231,11 @@ def test_every_tool_describes_its_input_without_references() -> None:
         assert "$ref" not in str(schema) and "$defs" not in str(schema)
     give = next(tool for tool in manager_tools.TOOLS if tool["name"] == "give_leads")
     assert "unassigned" in str(give["inputSchema"]["properties"]["where"])
+
+
+def test_an_app_is_told_it_can_send_a_files_own_columns() -> None:
+    tools = {tool["name"]: tool for tool in mcp_http.tools_for(_reader())}
+    one = tools["add_lead"]["inputSchema"]["properties"]
+    many = tools["import_leads"]["inputSchema"]["properties"]["leads"]["items"]["properties"]
+    for shown in (one, many):
+        assert shown["other"]["additionalProperties"] == {"type": "string"}

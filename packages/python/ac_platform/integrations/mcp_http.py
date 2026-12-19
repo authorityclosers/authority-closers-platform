@@ -290,17 +290,25 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "inputSchema": {
             "type": "object",
             "properties": {
-                name: {"type": "string"}
-                for name in (
-                    "name",
-                    "phone",
-                    "email",
-                    "company",
-                    "city",
-                    "interest",
-                    "note",
-                    "external_id",
-                )
+                **{
+                    name: {"type": "string"}
+                    for name in (
+                        "name",
+                        "phone",
+                        "email",
+                        "company",
+                        "city",
+                        "interest",
+                        "note",
+                        "external_id",
+                    )
+                },
+                "other": {
+                    "type": "object",
+                    "additionalProperties": {"type": "string"},
+                    "description": "Anything else known about them, such as Budget, each "
+                    "under its own name.",
+                },
             },
         },
         "annotations": {**_READS, "readOnlyHint": False, "idempotentHint": True},
@@ -328,25 +336,32 @@ TOOLS: tuple[dict[str, Any], ...] = (
                     "items": {
                         "type": "object",
                         "properties": {
-                            name: {"type": "string"}
-                            for name in (
-                                "name",
-                                "phone",
-                                "email",
-                                "company",
-                                "city",
-                                "language",
-                                "interest",
-                                "stage",
-                                "owner",
-                                "source",
-                                "external_id",
-                            )
+                            **{
+                                name: {"type": "string"}
+                                for name in (
+                                    "name",
+                                    "phone",
+                                    "email",
+                                    "company",
+                                    "city",
+                                    "language",
+                                    "interest",
+                                    "stage",
+                                    "owner",
+                                    "source",
+                                    "external_id",
+                                )
+                            },
+                            "other": {
+                                "type": "object",
+                                "additionalProperties": {"type": "string"},
+                            },
                         },
                     },
                     "description": "Each lead: at least a name, phone or email. stage is a "
                     "stage's name; owner a teammate's email or name; source the list it "
-                    "came from.",
+                    "came from; other the sheet's own columns, such as Budget, each under its "
+                    "own name.",
                 },
                 "name": {"type": "string", "description": "The import's name in the app."},
                 "side": {"type": "string", "enum": ["inbound", "cold"]},

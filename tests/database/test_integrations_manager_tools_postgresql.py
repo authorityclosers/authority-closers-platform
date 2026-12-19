@@ -6,6 +6,7 @@ and Claude do. Fictional rows only."""
 from __future__ import annotations
 
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 from uuid import UUID, uuid4
@@ -14,7 +15,7 @@ import httpx
 import pytest
 from sqlalchemy import func, select, update
 
-from ac_platform.integrations import lead_imports, scopes
+from ac_platform.integrations import lead_imports, manager_tools, scopes
 from ac_platform.integrations.models import IntegrationWrite
 from ac_platform.lead_desk.models import Lead, LeadEvent
 from ac_platform.tenancy.models import Membership
@@ -157,7 +158,15 @@ def test_an_owners_app_gives_out_tags_sets_rules_and_stages_and_takes_it_back(
                 again = await _tool(
                     server, bearer, "give_leads", **give, preview_sha=shown["preview_sha"]
                 )
-                assert again["replayed"] and again["given"] == 427
+                assert again["replayed"] and again["given"] == 427 and "undone" not in again
+                # The same request_id for other people, or for tags: refused, nothing moves.
+                await _tool(
+                    server,
+                    bearer,
+                    "give_leads",
+                    refused="request_reused",
+                    **{**give, "to": [mates[1]]},
+                )
                 async with setup.sessions() as db:
                     event = await db.scalar(
                         select(LeadEvent)
@@ -179,6 +188,8 @@ def test_an_owners_app_gives_out_tags_sets_rules_and_stages_and_takes_it_back(
                 undid = time.monotonic() - at
                 assert back["undone"] == 427, back
                 assert await _owned(setup) == {None: 439}
+                again = await _tool(server, bearer, "give_leads", **give)
+                assert again["replayed"] and again["undone"] == 427 and "next" in again
                 print(f"427 leads: given in {gave:.1f}s, undone in {undid:.1f}s")
                 assert gave < 30 and undid < 45
 
@@ -370,6 +381,173 @@ def test_an_owners_app_gives_out_tags_sets_rules_and_stages_and_takes_it_back(
                 assert {item["key"] for item in consent["scopes"]}.isdisjoint(scopes.MANAGER_SCOPES)
                 assert set(tokens["scope"].split()).isdisjoint(scopes.MANAGER_SCOPES)
                 assert await _owned(setup) == {None: 439}
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_a_hand_out_leaves_old_and_worked_leads_alone_and_goes_on_past_a_thousand(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            await _organisation(setup)
+            await _role(setup, "owner")
+            _install(setup, setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()}))
+            transport = httpx.ASGITransport(app=setup.app)
+            async with (
+                httpx.AsyncClient(transport=transport, base_url=ORIGIN) as person,
+                httpx.AsyncClient(transport=transport, base_url=ORIGIN, timeout=240) as server,
+            ):
+                person.cookies.set(setup.settings.session_cookie_name, setup.token)
+                client = await _register(server)
+                _, tokens, _ = await _connect(person, server, client, HOST_RETURN, ASK)
+                bearer = _bearer(tokens)
+                for start in range(0, 1200, 250):
+                    await _file(setup, server, bearer, start, min(250, 1200 - start), LIST)
+                mates = [
+                    str(
+                        (
+                            await seed(setup.engine, tenant_id=setup.state.tenant_id, role="member")
+                        ).person_id
+                    )
+                    for _ in range(2)
+                ]
+
+                async def give(request: str, refused: str | None = None, **what: Any) -> Any:
+                    args = {"request_id": request, "to": [mates[0]], **what}
+                    shown = await _tool(server, bearer, "give_leads", **args, preview=True)
+                    if refused is not None:
+                        args["refused"] = refused
+                    return await _tool(
+                        server, bearer, "give_leads", **args, preview_sha=shown["preview_sha"]
+                    )
+
+                # Everyone's, whoever has them: a thousand, then the rest by next_after.
+                first = await give("thousand-0001", where={"source": LIST})
+                assert first["given"] == 1000 and first["remaining"] == 200, first
+                rest = await give(
+                    "thousand-0002", where={"source": LIST, "after": first["next_after"]}
+                )
+                assert rest["given"] == 200 and "remaining" not in rest, rest
+                assert await _owned(setup) == {mates[0]: 1200}
+
+                # On to someone else, then back to the one who had them.
+                moved = await give("thousand-0003", where={"source": LIST}, to=[mates[1]])
+                assert moved["given"] == 1000
+                async with setup.sessions() as db, db.begin():
+                    ids = list(
+                        await db.scalars(
+                            select(Lead.id)
+                            .where(Lead.owner_person_id == UUID(mates[1]))
+                            .order_by(Lead.id)
+                            .limit(6)
+                        )
+                    )
+                    # One was called, one was won: they stay with whoever worked them.
+                    db.add(
+                        LeadEvent(
+                            id=uuid4(),
+                            tenant_id=setup.state.tenant_id,
+                            lead_id=ids[0],
+                            kind="call",
+                            actor_person_id=UUID(mates[1]),
+                            data={},
+                            created_at=datetime.now(UTC) + timedelta(minutes=1),
+                        )
+                    )
+                    await db.execute(update(Lead).where(Lead.id == ids[1]).values(stage="won"))
+                at = time.monotonic()
+                back = await _tool(server, bearer, "undo_request", request_id="thousand-0003")
+                print(f"1,000 leads undone in {time.monotonic() - at:.1f}s")
+                assert back["undone"] == 998 and len(back["kept"]) == 2, back
+                assert {item["code"] for item in back["kept"]} == {"changed_since"}
+                assert await _owned(setup) == {mates[0]: 1198, mates[1]: 2}
+
+                # History, archived and binned leads are never handed out, named or not.
+                now = datetime.now(UTC)
+                async with setup.sessions() as db, db.begin():
+                    for lead, values in (
+                        (ids[2], {"pipeline": "history"}),
+                        (ids[3], {"archived_at": now}),
+                        (ids[4], {"binned_at": now}),
+                    ):
+                        await db.execute(update(Lead).where(Lead.id == lead).values(**values))
+                for how, to in (("one_person", [mates[1]]), ("even", mates)):
+                    sent = await give(
+                        f"old-leads-{how}",
+                        lead_ids=[str(item) for item in ids[2:6]],
+                        how=how,
+                        to=to,
+                        move_given=True,
+                    )
+                    assert sent["left"]["not_found"] == 3, sent
+                async with setup.sessions() as db:
+                    owners = set(
+                        await db.scalars(select(Lead.owner_person_id).where(Lead.id.in_(ids[2:5])))
+                    )
+                assert owners == {UUID(mates[0])}
+
+                # A stage move and a hand-out may share a request_id; each is its own.
+                stages = (await _tool(server, bearer, "get_stages"))["stages"]
+                await _tool(
+                    server,
+                    bearer,
+                    "move_stage",
+                    lead_id=str(ids[5]),
+                    step=next(s["key"] for s in stages if s["counts_as"] == "interested"),
+                    reason="The owner said so",
+                    request_id="one-id-for-two",
+                )
+                await _tool(
+                    server,
+                    bearer,
+                    "give_leads",
+                    refused="request_reused",
+                    lead_ids=[str(ids[5])],
+                    to=[mates[1]],
+                    request_id="one-id-for-two",
+                )
+
+                # One lead's own columns over what a lead holds: said, not an error.
+                await _tool(
+                    server,
+                    bearer,
+                    "add_lead",
+                    refused="16 KB",
+                    name="Fictional Big",
+                    phone="+919876099001",
+                    other={f"Note {n}": "x" * 900 for n in range(30)},
+                )
+
+                # The same people again, with a remark changed: nobody twice.
+                for remark in ("first", "second"):
+                    job = await _tool(
+                        server,
+                        bearer,
+                        "import_leads",
+                        request_id=f"names-only-{remark}",
+                        leads=[{"name": "Fictional Nameonly", "other": {"Remark": remark}}],
+                    )
+                    while await lead_imports.process_next(setup.sessions, app_url=ORIGIN):
+                        pass
+                    job = await _tool(server, bearer, "get_lead_import", import_id=job["id"])
+                assert job["created"] == 0, job
+
+                # A day's set-up changes run out.
+                monkeypatch.setattr(manager_tools, "SETUPS_PER_DAY", 1)
+                for count, refused in (("1", None), ("2", "cap_reached")):
+                    await _tool(
+                        server,
+                        bearer,
+                        "tag_leads",
+                        **({"refused": refused} if refused else {}),
+                        lead_ids=[str(ids[5])],
+                        add=[f"Tag {count}"],
+                        request_id=f"tag-cap-000{count}",
+                    )
         finally:
             await setup.engine.dispose()
 

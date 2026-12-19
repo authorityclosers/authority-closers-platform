@@ -590,7 +590,9 @@ async def _file(
         start_row=part.first_row,
     )
     report: list[tuple[str, UUID | None]] = []
-    result = await Intake(desk, app_url=app_url).commit(command, report=report)
+    result = await Intake(desk, app_url=app_url).commit(
+        command, report=report, identity=frozenset(MAPPING.values())
+    )
     why = {skip.row: skip.reason for skip in result.skipped_rows}
     outcomes = []
     counts = {"created": 0, "updated": 0, "skipped": 0}

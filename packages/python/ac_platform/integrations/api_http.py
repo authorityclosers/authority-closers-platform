@@ -123,6 +123,7 @@ from ac_platform.integrations.models import IntegrationOAuthClient
 from ac_platform.integrations.scopes import CONSENT_GIVES, MANAGER_SCOPES
 from ac_platform.kernel.authz import ActorContext
 from ac_platform.lead_desk import duplicate_queue, tags
+from ac_platform.lead_desk.capture import CaptureError
 from ac_platform.lead_desk.contracts import (
     LeadPage,
     LeadRow,
@@ -255,10 +256,16 @@ class BulkFilter(BaseModel):
     tag: str | None = Field(default=None, min_length=1, max_length=32)
     owner_id: UUID | None = None
     import_id: UUID | None = None
+    after: UUID | None = Field(
+        default=None,
+        description="To go on past the first 1,000: the next_after of the last answer.",
+    )
 
     @model_validator(mode="after")
     def _says_which(self) -> BulkFilter:
-        if not self.model_dump(exclude_none=True, exclude={"search"}, exclude_defaults=True):
+        if not self.model_dump(
+            exclude_none=True, exclude={"search", "after"}, exclude_defaults=True
+        ):
             raise ValueError("Say which leads: a stage, unassigned, a side, a source or a tag.")
         if self.unassigned and self.owner_id is not None:
             raise ValueError("Choose leads nobody has, or one person's, not both.")
@@ -863,7 +870,8 @@ class Reader:
         )
 
     async def chosen(self, where: BulkFilter) -> tuple[list[UUID], int]:
-        """The leads a filter takes now, up to the bulk limit, and how many match in all."""
+        """The leads a filter takes now, up to the bulk limit, in the order of their ids (so
+        ``after`` goes on from the last one), and how many match from there on."""
         desk = self._desk()
         tag = None
         if where.tag is not None:
@@ -899,10 +907,14 @@ class Reader:
             raise ApiError(
                 422, "too_many", f"{page.total:,} leads match. Choose fewer: a source or a stage."
             )
-        return desk.frozen_ids[: write_policy.BULK_MAX], page.total
+        ids = sorted(desk.frozen_ids)
+        if where.after is not None:
+            ids = [item for item in ids if item > where.after]
+        return ids[: write_policy.BULK_MAX], len(ids)
 
     async def _filtered(self, chosen: BulkFilter) -> list[UUID]:
         """The leads a filter takes, up to the bulk limit: a stage's newest change first."""
+        self.require("leads:read")
         if chosen.stage is None or chosen.model_dump(
             exclude_none=True, exclude_defaults=True, exclude={"stage", "search"}
         ):
@@ -942,6 +954,11 @@ class Reader:
                     groups={},
                     spread_all=False,
                     request_id=body.request_id,
+                    asked=(
+                        body.filter.model_dump(mode="json", exclude_none=True)
+                        if body.filter is not None
+                        else None
+                    ),
                     preview=body.preview,
                     preview_sha=body.preview_sha,
                 )
@@ -1211,6 +1228,8 @@ class Reader:
                 source_label=app or f"API key {self.key.prefix}",
                 source_ref=f"api:{body.external_id}" if body.external_id else None,
             )
+        except CaptureError as error:
+            raise ApiError(422, "lead_size", str(error)) from None
         except DeskError as error:
             raise ApiError(error.status, "lead_desk", str(error)) from None
         if found is None:
