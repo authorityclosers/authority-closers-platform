@@ -42,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ac_platform.identity.models import Person
 from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk import notify_prefs, sla
+from ac_platform.lead_desk.call_marks import not_mistake
 from ac_platform.lead_desk.contracts import AlertText, Command, Model
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadDevice, LeadEvent
 from ac_platform.lead_desk.sides import on_side
@@ -237,6 +238,8 @@ async def over_limit(
                     LeadEvent.tenant_id == tenant_id,
                     LeadEvent.created_at >= now - LOOK_BACK,
                     LeadEvent.kind.in_(("call", "result")),
+                    # Calling them by mistake called nobody back.
+                    not_mistake(),
                     sla.counted(tenant_id),
                 )
                 .order_by(LeadEvent.created_at)

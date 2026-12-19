@@ -79,7 +79,8 @@ function asProspect(detail: LeadDetail): ProspectSummary {
  *  seller's own record, so the briefing goes by it; the numbers still count
  *  phone evidence only. A dial nobody answered isn't a talk. */
 export function lastTalkOf(events: readonly LeadEvent[]): LeadEvent | null {
-  for (const [index, event] of events.entries()) {
+  const counted = events.filter((event) => !event.mistake);
+  for (const [index, event] of counted.entries()) {
     if (
       event.kind === "call" &&
       (event.connected === true ||
@@ -90,7 +91,7 @@ export function lastTalkOf(events: readonly LeadEvent[]): LeadEvent | null {
     // Newest first: the call before a "We talked" is that talk.
     if (event.kind === "result" && event.connected && !event.answer_undone)
       return (
-        events.slice(index + 1).find((item) => item.kind === "call") ?? event
+        counted.slice(index + 1).find((item) => item.kind === "call") ?? event
       );
   }
   return null;

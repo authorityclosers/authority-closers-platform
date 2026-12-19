@@ -36,7 +36,10 @@ export function splitIdle(report: CallReport): {
   idle: CallReport["sellers"];
 } {
   const busy = (seller: CallReport["sellers"][number]) =>
-    seller.calls > 0 || seller.missed > 0 || seller.talk_seconds > 0;
+    seller.calls > 0 ||
+    seller.missed > 0 ||
+    seller.talk_seconds > 0 ||
+    (seller.mistakes ?? 0) > 0;
   return {
     active: report.sellers.filter(busy),
     idle: report.sellers.filter((seller) => !busy(seller)),
@@ -68,7 +71,15 @@ function dayLabel(day: string): string {
 /** One row per seller per day, for a spreadsheet. */
 export function callsCsv(report: CallReport): string {
   const rows: (string | number)[][] = [
-    ["Seller", "Date", "Calls", "Connected", "Talk minutes", "Missed calls"],
+    [
+      "Seller",
+      "Date",
+      "Calls",
+      "Connected",
+      "Talk minutes",
+      "Missed calls",
+      "Called by mistake",
+    ],
   ];
   for (const seller of report.sellers)
     for (const day of seller.days)
@@ -79,6 +90,7 @@ export function callsCsv(report: CallReport): string {
         day.connected,
         Math.round(day.talk_seconds / 60),
         day.missed,
+        day.mistakes ?? 0,
       ]);
   return `${csvRows(rows)}\n`;
 }
@@ -266,6 +278,9 @@ export function CallsReport({
                       {seller.calls} calls · {seller.connected} connected ·{" "}
                       {minutesLabel(seller.talk_seconds)} · {seller.missed}{" "}
                       missed
+                      {seller.mistakes
+                        ? ` · ${seller.mistakes} by mistake`
+                        : null}
                     </span>
                   </li>
                 ))}
@@ -286,6 +301,7 @@ export function CallsReport({
                       <th data-num>Connected</th>
                       <th data-num>Talk</th>
                       <th data-num>Missed</th>
+                      <th data-num>By mistake</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -311,6 +327,7 @@ export function CallsReport({
                             : "–"}
                         </td>
                         <td data-num>{seller.missed || "–"}</td>
+                        <td data-num>{seller.mistakes || "–"}</td>
                       </tr>
                     ))}
                   </tbody>

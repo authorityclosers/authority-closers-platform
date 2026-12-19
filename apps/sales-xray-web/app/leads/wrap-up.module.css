@@ -239,7 +239,8 @@
 .didntCall {
   width: 100%;
   min-height: 52px;
-  padding: 0 12px;
+  /* Two to a row: "Called by mistake" stays on one line at 360 px. */
+  padding: 0 4px;
   border: 1px solid var(--sx-line-strong);
   border-radius: var(--sx-radius-pill);
   background: var(--sx-surface);

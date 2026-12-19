@@ -33,6 +33,7 @@ from uuid import UUID
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ac_platform.lead_desk.call_marks import not_mistake
 from ac_platform.lead_desk.campaigns import campaign_key, label_sql
 from ac_platform.lead_desk.history import HISTORY
 from ac_platform.lead_desk.journey.engine import not_undone
@@ -494,6 +495,8 @@ async def pipeline_report(
                         LeadEvent.kind.in_(("stage", "result", "repeat", "call")),
                         # An answer its seller undid moved and spoke to nobody (ph1-40).
                         not_undone(),
+                        # Nor did a call made by mistake.
+                        not_mistake(),
                     )
                 )
             ).tuples()

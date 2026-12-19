@@ -128,8 +128,10 @@ import {
   localInputValue,
   logPhoneCall,
   confirmPhoneCall,
+  markCallMistake,
   movePipeline,
   setCallPrivacy,
+  undoCallMistake,
   minutesLabel,
   nextCallTime,
   peekPendingCall,
@@ -510,6 +512,48 @@ export function triesOf(detail: {
     detail.lead.attempts ?? 0,
     detail.lead.calls ?? 0,
     phoneTalks,
+  );
+}
+
+/** The seller's own newest call out that their phone logged, while nothing was said of it. */
+export function unansweredCall(
+  detail: { events: LeadDetail["events"] } | null,
+): { startedMs: number; appCallId?: string } | null {
+  const last = detail?.events.find(
+    (event) =>
+      (event.kind === "call" && !event.mistake) ||
+      (event.kind === "result" && !event.answer_undone),
+  );
+  if (
+    last?.kind !== "call" ||
+    last.via !== "phone" ||
+    last.direction !== "outgoing" ||
+    !last.can_hide ||
+    last.private
+  )
+    return null;
+  return {
+    startedMs: Date.parse(last.at),
+    ...(last.app_call_id ? { appCallId: last.app_call_id } : {}),
+  };
+}
+
+/** The history with ``call`` marked as made by mistake, before the server has said so. */
+export function withMistake(
+  events: LeadDetail["events"],
+  call: { startedMs: number; appCallId?: string } | null,
+): LeadDetail["events"] {
+  const at = events.findIndex(
+    (event) =>
+      event.kind === "call" &&
+      event.can_hide &&
+      (call?.appCallId
+        ? event.app_call_id === call.appCallId
+        : !!call && Date.parse(event.at) === call.startedMs),
+  );
+  return events.map((event, index) =>
+    // No Undo yet: there is nothing on the server to take back.
+    index === at ? { ...event, mistake: true, can_hide: false } : event,
   );
 }
 
@@ -995,6 +1039,8 @@ export function CallOutcome({
   upNext = null,
   ask = false,
   onSkip,
+  placed = null,
+  onMistake,
   onUndone,
   wrapUp = false,
 }: {
@@ -1018,6 +1064,12 @@ export function CallOutcome({
   onSaved: (next: LeadDetail) => void;
   /** "I didn't call": close the question, saving nothing (ph2-16). */
   onSkip?: () => void;
+  /** The call this phone placed, for "Called by mistake"; null when unsure there
+   *  was one ("I didn't call" is offered then). */
+  placed?: { startedMs: number; appCallId?: string } | null;
+  /** "Called by mistake" is saved: the lead as it is now (null: it waits on this
+   *  phone and goes by itself). */
+  onMistake?: (next: LeadDetail | null) => void;
   /** The saved answer's Undo went through: the lead as it is again. */
   onUndone?: (back: LeadDetail) => void;
 }) {
@@ -1707,6 +1759,94 @@ export function CallOutcome({
     }
   };
 
+  // "Called by mistake" (owner and Dipak, 19 Dec 2026): one tap, nothing more to
+  // fill. The call leaves the tries and counts; the lead stays as it was.
+  const mistake = placed && onMistake ? onMistake : null;
+  const sayMistake = async () => {
+    if (!mistake || saving || busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    setError(null);
+    const leadId = detail.lead.lead_id;
+    const name = detail.lead.name;
+    const notice = `mistake-${leadId}`;
+    const said = (message: string, undo?: () => void) =>
+      notify({
+        id: notice,
+        tone: "success",
+        title: "Called by mistake",
+        message,
+        timeout: undo ? 10000 : 6000,
+        action: undo ? { label: "Undo", run: undo } : undefined,
+      });
+    // A dial this phone still meant to log is this very call: the server logs it.
+    if (peekPendingCall()?.leadId === leadId) takePendingCall();
+    try {
+      const saved = await markCallMistake(leadId, placed);
+      const eventId = saved.events.find(
+        (event) => event.kind === "call" && event.mistake && event.can_hide,
+      )?.event_id;
+      buzz("done");
+      forgetKept();
+      said(
+        `${name} · not counted as a call`,
+        eventId
+          ? () =>
+              void undoCallMistake(eventId).then(
+                (back) => {
+                  onUndone?.(back);
+                  notify({
+                    id: notice,
+                    tone: "info",
+                    title: "Undone: it counts as a call",
+                    message: name,
+                    timeout: 6000,
+                  });
+                },
+                (failure: unknown) =>
+                  notify({
+                    id: notice,
+                    tone: "error",
+                    title: "Not undone",
+                    message:
+                      failure instanceof LeadsError
+                        ? failure.message
+                        : "Try again.",
+                  }),
+              )
+          : undefined,
+      );
+      mistake(saved);
+    } catch (failure) {
+      if (failure instanceof LeadsError && failure.kept) {
+        // It waits on this phone and goes by itself: nobody is held for it.
+        forgetKept();
+        said(failure.message);
+        mistake(null);
+        return;
+      }
+      setError(
+        failure instanceof LeadsError
+          ? failure.message
+          : "Not saved. Try again.",
+      );
+    } finally {
+      busy.current = false;
+      setSaving(false);
+    }
+  };
+  const mistakeButton = (className: string) => (
+    <button
+      type="button"
+      className={className}
+      data-sx-feature="wrap_up_mistake"
+      disabled={saving}
+      onClick={() => void sayMistake()}
+    >
+      Called by mistake
+    </button>
+  );
+
   // Save, or say what is still missing and light that step.
   const trySave = (after?: (next: LeadDetail) => void) => {
     if (valid) {
@@ -1841,7 +1981,8 @@ export function CallOutcome({
             ))}
           </div>
           {/* Two equal outline buttons under the answers (v1.93): the rarer
-              miss, and "I didn't call" as a real button. */}
+              miss, and "Called by mistake" (19 Dec 2026), or "I didn't call"
+              when no call is known. */}
           <div className={wrap.otherRow}>
             <button
               type="button"
@@ -1858,7 +1999,9 @@ export function CallOutcome({
             >
               Something else
             </button>
-            {onSkip ? (
+            {mistake ? (
+              mistakeButton(wrap.didntCall)
+            ) : onSkip ? (
               <button
                 type="button"
                 className={wrap.didntCall}
@@ -1928,7 +2071,9 @@ export function CallOutcome({
           </button>
         </div>
       )}
-      {!wrapUp && onSkip && talk === null ? (
+      {!wrapUp && mistake && talk === null ? (
+        mistakeButton(styles.skipLink)
+      ) : !wrapUp && onSkip && talk === null ? (
         <button type="button" className={styles.skipLink} onClick={skipCall}>
           I didn&apos;t call
         </button>
@@ -2005,6 +2150,11 @@ export function CallOutcome({
               onCustom={setCustom}
             />
           ) : null}
+          {/* The phone said it never connected, so the question opened here: a
+              call cut at once says so without going back a step. */}
+          {wrapUp && mistake && heard?.connected === false
+            ? mistakeButton(wrap.didntCall)
+            : null}
         </div>
       ) : null}
 
@@ -2825,6 +2975,8 @@ export function eventText(event: LeadEvent): {
           };
     }
     case "call":
+      if (event.mistake)
+        return { title: "Called by mistake", detail: `${who} · Not counted` };
       if (event.via === "dialler_recording")
         return {
           title: `${who} had a sales call${event.duration_seconds ? ` · ${minutesLabel(event.duration_seconds)}` : ""}`,
@@ -2999,7 +3151,8 @@ function UndoAppButton({
   );
 }
 
-/** Mark private (Salestrail's untracked call): the seller's own phone-logged call. */
+/** Mark private (Salestrail's untracked call): the seller's own phone-logged call; on one
+ *  called by mistake, its Undo. */
 function PrivacyButton({
   event,
   onChanged,
@@ -3015,7 +3168,11 @@ function PrivacyButton({
     setBusy(true);
     setProblem(null);
     try {
-      onChanged(await setCallPrivacy(eventId, !event.private));
+      onChanged(
+        await (event.mistake
+          ? undoCallMistake(eventId)
+          : setCallPrivacy(eventId, !event.private)),
+      );
     } catch (reason) {
       setProblem(
         reason instanceof LeadsError ? reason.message : "Not saved. Try again.",
@@ -3032,7 +3189,11 @@ function PrivacyButton({
         disabled={busy}
         onClick={() => void flip()}
       >
-        {event.private ? "Show to my team" : "Make private"}
+        {event.mistake
+          ? "Undo"
+          : event.private
+            ? "Show to my team"
+            : "Make private"}
       </button>
       {problem ? (
         <span className={styles.error} role="alert">
@@ -3077,6 +3238,7 @@ export function storyLines(
   // or the call has a transcript; a dial counts through "We talked" (results).
   const talkedCall = (event: (typeof detail.events)[number]) =>
     event.kind === "call" &&
+    !event.mistake &&
     (event.connected === true ||
       !!event.submission_id ||
       (!!event.via && (event.duration_seconds ?? 0) > 0));
@@ -3154,6 +3316,8 @@ export function historyDisc(event: LeadEvent): {
   const size = 14;
   switch (event.kind) {
     case "call":
+      if (event.mistake)
+        return { tone: "plain", icon: <PhoneOff size={size} /> };
       return event.direction === "missed" || event.direction === "rejected"
         ? { tone: "bad", icon: <PhoneMissed size={size} /> }
         : { tone: "accent", icon: <Phone size={size} /> };
@@ -3317,7 +3481,9 @@ export function History({
   const folded =
     shown !== undefined && items.length > shown && !all && asked < shown;
   const lines = folded ? items.slice(0, shown) : items;
-  const newestCall = events.findIndex((event) => event.kind === "call");
+  const newestCall = events.findIndex(
+    (event) => event.kind === "call" && !event.mistake,
+  );
   // Under a day header the time alone; without headers, the day too.
   const stamp = (at: string) =>
     days ? clockTime(at) : `${dayLabel(at)}, ${clockTime(at)}`;
@@ -3441,7 +3607,7 @@ export function History({
                   {event.touch ? (
                     <TouchLine touch={event.touch} actor={event.actor_name} />
                   ) : null}
-                  {event.kind === "call" ? (
+                  {event.kind === "call" && !event.mistake ? (
                     <AutoCaptureState
                       eventId={event.event_id}
                       connected={event.connected}
@@ -6703,6 +6869,17 @@ export function LeadSheet({
     },
   );
 
+  // The call "Called by mistake" is about: the one this phone holds the seller to, the
+  // one it just saw end, or the logged one the question opened for. "Log this", or back
+  // from the dialler with no call seen, is about no call the app knows: "I didn't call"
+  // stays there, and an older real call is never taken for a mistake.
+  const placed = mustAnswer
+    ? heldCall
+    : (asked ??
+      (pushedCall || (asking && backFrom !== leadId)
+        ? unansweredCall(detail)
+        : null));
+
   const outcomeEl = detail ? (
     <CallOutcome
       key={`${formKey}-${after?.heard?.startedMs ?? 0}`}
@@ -6727,6 +6904,24 @@ export function LeadSheet({
               if (queue && onNext && leadId) onNext(leadId);
             }
       }
+      placed={placed}
+      onMistake={(next) => {
+        // The lead stays open as it was: the seller came to read it first.
+        if (leadId && placed) void forgetCall(leadId, placed.appCallId);
+        if (leadId) answeredCallFor(holdAccount, leadId);
+        setBackFrom(null);
+        setLogging(null);
+        setLoggedFor(leadId);
+        if (asked) setAnswered(asked.startedMs);
+        if (next) update(next);
+        // Waiting for the internet: its line says so now, so it isn't asked about again.
+        else
+          setLoaded((current) =>
+            current?.lead.lead_id === leadId
+              ? { ...current, events: withMistake(current.events, placed) }
+              : current,
+          );
+      }}
       onSaved={(next) => {
         if (asked) void forgetCall(asked.leadId, asked.appCallId);
         if (leadId) answeredCallFor(holdAccount, leadId);
@@ -7270,6 +7465,15 @@ export function CallingLoop({
                   </p>
                 ) : null
               }
+              placed={phoneCall}
+              onMistake={(saved) => {
+                if (phoneCall)
+                  void forgetCall(phoneCall.leadId, phoneCall.appCallId);
+                setHeard(null);
+                setBackFrom(null);
+                if (saved) setDetail(saved);
+                onChanged();
+              }}
               onSaved={(saved) => {
                 if (phoneCall)
                   void forgetCall(phoneCall.leadId, phoneCall.appCallId);

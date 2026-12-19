@@ -7,7 +7,8 @@
  * the call go?" (four big answers and a real "I didn't call"), step 2 "What happens
  * next?" (CallOutcome, wrapUp), then "Saved" with the report on its way and "Call next
  * lead". The 19 Nov rules stay: while a call this phone placed waits for its answer
- * there is no way out but answering, and no "I didn't call" (lead-sheet.tsx).
+ * there is no way out but answering, and no "I didn't call" (lead-sheet.tsx); a call
+ * placed by accident is one of the answers, "Called by mistake" (19 Dec 2026).
  *
  * A phone shows it full screen; a computer shows it as a centred white card over the
  * page. v1.93 (22 Nov 2026): one back arrow, the frame's: on step 2 it goes back to

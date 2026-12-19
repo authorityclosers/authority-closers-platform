@@ -683,6 +683,9 @@ class LeadEventView(Model):
     event_id: UUID | None = None
     can_hide: bool = False
     private: bool = False
+    # "Called by mistake": on the history for everyone, counted nowhere but the Calls
+    # report's own column. Left out of the JSON while false.
+    mistake: bool = False
     # A call on My work and Calls, as Home counts it (owner and Dipak, 2 Nov 2026):
     # connected, not_connected, or unknown when the phone never said how a Call-button
     # dial went; and where its seconds came from: call_log (the phone's call history)
@@ -734,6 +737,8 @@ class LeadEventView(Model):
         out: dict[str, Any] = handler(self)
         if out.get("report") is None:
             out.pop("report", None)
+        if not out.get("mistake"):
+            out.pop("mistake", None)
         return out
 
 
@@ -1443,6 +1448,8 @@ class DayCalls(Model):
     connected: int
     talk_seconds: int
     missed: int
+    # "Called by mistake": never among ``calls``.
+    mistakes: int = 0
 
 
 class SellerCalls(Model):
@@ -1453,6 +1460,7 @@ class SellerCalls(Model):
     connected: int
     talk_seconds: int
     missed: int
+    mistakes: int = 0
 
 
 class CallReport(Model):
@@ -2279,7 +2287,18 @@ class CallPrivacy(Command):
     private: bool
     # "not_placed": the seller backed out of the dialler, so it was never a call (Redmi QA,
     # 13 Nov 2026: a back-out counted as Attempted on a phone without call history).
-    reason: Literal["not_placed"] | None = None
+    # "mistake": taking "Called by mistake" back (it is set by CallMistake).
+    reason: Literal["not_placed", "mistake"] | None = None
+
+
+class CallMistake(Command):
+    """Called by mistake, said after a call (owner and Dipak, 19 Dec 2026): the call just placed
+    to this lead was an accident. The phone names it when it can; the server finds it, or logs
+    it first when the phone's own report hasn't arrived, so one tap always ends the question."""
+
+    command_id: UUID
+    app_call_id: UUID | None = None
+    started_at: AwareDatetime | None = None
 
 
 class TakingLeads(Command):

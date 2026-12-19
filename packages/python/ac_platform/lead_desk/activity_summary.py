@@ -10,6 +10,7 @@ from pydantic import Field
 from sqlalchemy import Date, String, and_, cast, func, or_, select
 
 from ac_platform.identity.models import Person
+from ac_platform.lead_desk.call_marks import not_mistake
 from ac_platform.lead_desk.contracts import Model
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.history import worked
@@ -114,6 +115,8 @@ def activity_window(
             ),
         ),
         cast(LeadEvent.id, String).not_in(undone),
+        # A call made by mistake is nobody's work, its own seller's too.
+        not_mistake(),
         ~and_(
             LeadEvent.kind == "call",
             LeadEvent.data["for_call"].as_string().is_not(None),

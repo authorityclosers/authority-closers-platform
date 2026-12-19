@@ -33,6 +33,7 @@ from ac_platform.identity.models import Person
 from ac_platform.lead_desk import (
     allocation,
     bell,
+    call_marks,
     campaigns,
     choices,
     deletion,
@@ -51,6 +52,7 @@ from ac_platform.lead_desk import meetings as meeting_rows
 from ac_platform.lead_desk import tags as lead_tags
 from ac_platform.lead_desk import tasks as task_book
 from ac_platform.lead_desk.call_evidence import voicemail as heard_voicemail
+from ac_platform.lead_desk.call_marks import PRIVATE_CALL as PRIVATE_CALL
 from ac_platform.lead_desk.capture import (
     REFERENCE_KEYS,
     CaptureError,
@@ -79,6 +81,7 @@ from ac_platform.lead_desk.contracts import (
     BringBack,
     BulkDone,
     BulkLeads,
+    CallMistake,
     CallOutcome,
     CallOutcomes,
     CallOutcomesResult,
@@ -745,8 +748,6 @@ def break_view(gap: call_breaks.Gap) -> BreakView:
     )
 
 
-# The marker a seller adds when they hide a phone-logged call (kind "edited").
-PRIVATE_CALL = "private_call"
 # The marker a phone's call log adds beside a Call-button dial it matched later (kind
 # "edited"): the dial's id and the phone's own seconds. The dial itself never changes.
 TIMED_CALL = "timed_call"
@@ -1180,15 +1181,19 @@ class LeadDesk:
         evidence (call_answered, or a dial its phone timed), or a logged "We talked"."""
         rows = (
             await self.db.execute(
-                select(LeadEvent.kind, LeadEvent.data).where(
+                select(LeadEvent.id, LeadEvent.kind, LeadEvent.data).where(
                     LeadEvent.tenant_id == self.tenant_id,
                     LeadEvent.lead_id == lead_id,
                     LeadEvent.kind.in_(("call", "result", "edited")),
                 )
             )
         ).all()
-        for kind, data in rows:
+        # A call made by mistake reached nobody, though they picked up for a moment.
+        slips = await call_marks.mistakes(self.db, self.tenant_id, lead_ids=(lead_id,))
+        for event_id, kind, data in rows:
             found = data if isinstance(data, Mapping) else {}
+            if str(event_id) in slips or found.get(TIMED_CALL) in slips:
+                continue
             if kind == "call" and call_answered(found):
                 return True
             if kind == "result" and found.get("connected") is True:
@@ -2792,8 +2797,8 @@ class LeadDesk:
         window = activity_window(self, after, upto, person=person, team=team)
         joined = and_(Lead.id == LeadEvent.lead_id, Lead.tenant_id == LeadEvent.tenant_id)
         hidden = await self._private_calls(after)
-        # "Didn't call": never a call, for its seller too (Redmi QA, 13 Nov 2026).
-        never = await self._private_calls(after, not_placed=True)
+        # "Didn't call" and "Called by mistake": never a call, for its seller too.
+        never = await self._private_calls(after, only=call_marks.NO_CALL)
         aggregate = (
             select(
                 LeadEvent.kind,
@@ -2825,9 +2830,10 @@ class LeadDesk:
                 )
             ).all()
             if isinstance(data, dict)
-            and is_dial(data)
-            and event_id not in placed_ids
-            and (str(event_id) not in hidden or str(event_id) in never)
+            and (
+                str(event_id) in never
+                or (is_dial(data) and event_id not in placed_ids and str(event_id) not in hidden)
+            )
         }
         week_start = start - timedelta(days=6)
         for at in unplaced.values():
@@ -3099,8 +3105,11 @@ class LeadDesk:
         )
         # Each message, email and call line's outreach touch (v1.95, outreach.py).
         touches = await outreach.lines(self, events)
-        hidden = await self._private_calls(lead_id=lead.id)
-        never = await self._private_calls(lead_id=lead.id, not_placed=True)
+        said = await call_marks.read(self.db, self.tenant_id, lead_ids=(lead.id,))
+        # "Called by mistake" stays on the history for everyone who sees the lead.
+        mistaken = frozenset(call for call, what in said.items() if what == call_marks.MISTAKE)
+        hidden = frozenset(said) - mistaken
+        never = frozenset(call for call, what in said.items() if what == call_marks.NOT_PLACED)
         # Changes an AI app made and someone undid (docs/product/ai-writes.md).
         undone = frozenset(
             str(event.data[UNDO_OF])
@@ -3193,6 +3202,7 @@ class LeadDesk:
                     answers_undone=answers_undone,
                     touch=touches.get(event.id),
                     counted=tracked_data.get(event.id),
+                    mistaken=mistaken,
                 )
                 for event in events
                 if not (
@@ -3335,7 +3345,9 @@ class LeadDesk:
         answers_undone: frozenset[str] = frozenset(),
         counted: Mapping[str, Any] | None = None,
         touch: TouchView | None = None,
+        mistaken: frozenset[str] = frozenset(),
     ) -> LeadEventView:
+        mistake = event.kind == "call" and str(event.id) in mistaken
         phone_call = event.kind == "call" and event.data.get("via") in {
             "phone",
             "dialler_recording",
@@ -3399,7 +3411,10 @@ class LeadDesk:
             reason_label=REASON_LABELS.get(reason) if reason else None,
             # A call is connected when the one rule finds it (call_answered: talk seconds,
             # the phone's log, a recording), as Home counts it; otherwise what was saved.
-            connected=True
+            # One made by mistake is neither.
+            connected=None
+            if mistake
+            else True
             if event.kind == "call" and call_answered(call if call is not None else data)
             else (call if call is not None else data).get("connected")
             if isinstance((call if call is not None else data).get("connected"), bool)
@@ -3458,8 +3473,9 @@ class LeadDesk:
             if event.kind == "edited" and data.get("via") == CALL_FILL
             else None,
             event_id=event.id if event.kind == "call" else None,
-            can_hide=phone_call and event.actor_person_id == self.viewer.person_id,
+            can_hide=(phone_call or mistake) and event.actor_person_id == self.viewer.person_id,
             private=str(event.id) in hidden,
+            mistake=mistake,
             direction=data["direction"]
             if data.get("direction") in PHONE_DIRECTIONS
             else "outgoing"
@@ -7092,30 +7108,21 @@ class LeadDesk:
         since: datetime | None = None,
         *,
         lead_id: UUID | None = None,
-        not_placed: bool = False,
+        only: frozenset[str] | None = None,
     ) -> frozenset[str]:
-        """Ids of phone-logged calls their sellers marked private (the newest marker wins);
-        with ``not_placed``, only the dials their sellers said were never placed ("Didn't
-        call"), which leave the seller's own lists too, not only everyone else's.
+        """Ids of the calls their sellers took out of the counts (call_marks.py; the newest
+        marker wins): private, never placed or made by mistake. With ``only``, just those.
 
         A marker always comes after its call, so markers since ``since`` cover the
         calls since then.
         """
-        query = select(LeadEvent.data).where(
-            LeadEvent.tenant_id == self.tenant_id, LeadEvent.kind == "edited"
+        said = await call_marks.read(
+            self.db,
+            self.tenant_id,
+            since=since,
+            lead_ids=None if lead_id is None else (lead_id,),
         )
-        if since is not None:
-            query = query.where(LeadEvent.created_at >= since)
-        if lead_id is not None:
-            query = query.where(LeadEvent.lead_id == lead_id)
-        state: dict[str, bool] = {}
-        for data in (await self.db.scalars(query.order_by(LeadEvent.created_at))).all():
-            call = data.get(PRIVATE_CALL) if isinstance(data, dict) else None
-            if isinstance(call, str):
-                state[call] = data.get("private") is True and (
-                    not not_placed or data.get("reason") == "not_placed"
-                )
-        return frozenset(call for call, private in state.items() if private)
+        return frozenset(call for call, what in said.items() if only is None or what in only)
 
     async def set_call_privacy(self, event_id: UUID, command: CallPrivacy) -> LeadDetail:
         """The seller hides a call their phone logged from everyone else, or shows it again;
@@ -7148,32 +7155,218 @@ class LeadDesk:
                 or str(event.id) in await self._call_timings([event.id])
             ):
                 raise DeskError(409, "Your phone logged this call, so it was placed.")
+        elif command.reason == "mistake":
+            # It is set right after the call (call_mistake); here it is only taken back.
+            if command.private:
+                raise DeskError(422, "Say it on the call's own question.")
         elif event.data.get("via") not in {"phone", "dialler_recording"}:
             raise DeskError(404, "Only your own calls from your phone can be made private.")
         lead = await self._lead(event.lead_id, lock=True)
-        private_now = str(event.id) in await self._private_calls(
-            event.created_at, lead_id=event.lead_id
+        said = (await call_marks.read(self.db, self.tenant_id, lead_ids=(lead.id,))).get(
+            str(event.id)
         )
-        if private_now != command.private:
-            # A dial counted on the lead when it was logged (record_call), so it gives
-            # its count back as it leaves, and takes it again if shown.
-            if counted_phone_call(event.data) or is_dial(event.data):
-                lead.calls = max(0, lead.calls + (-1 if command.private else 1))
-            lead.updated_at = self.now
-            self._event(
+        if said == call_marks.MISTAKE and command.private:
+            # Counted per seller: it can be taken back, never tucked away.
+            raise DeskError(409, "This call is marked as called by mistake. Undo that first.")
+        if (said is not None) != command.private:
+            await self._mark_call(
                 lead,
-                "edited",
-                {
-                    "changed": [PRIVATE_CALL],
-                    PRIVATE_CALL: str(event.id),
-                    "private": command.private,
-                    **({"reason": command.reason} if command.reason else {}),
-                },
-                actor=self.viewer.person_id,
+                event,
+                (command.reason or call_marks.PRIVATE) if command.private else None,
+                undoing=said,
+                reason=command.reason,
                 command_id=command.command_id,
             )
-            await self.db.flush()
         return await self.detail(lead.id)
+
+    async def call_mistake(self, lead_id: UUID, command: CallMistake) -> LeadDetail:
+        """Called by mistake (owner and Dipak, 19 Dec 2026: a seller dialled a lead, cut it
+        at once to look at the lead first, and had only wrong answers to pick from). The
+        newest call this seller placed to the lead leaves the tries, counts and rates; the
+        lead's stage, follow-up and owner stay as they are. Its line stays on the history
+        and the Calls report counts it for its seller."""
+        seen = await self._command_seen(command.command_id)
+        if seen is not None:
+            return await self.detail(seen.lead_id)
+        lead = await self._lead(lead_id, lock=True)
+        event = await self._call_just_placed(lead, command)
+        if event is None:
+            # The phone's own report hasn't arrived: logged first, as a saved answer does.
+            await self.record_call(
+                lead.id,
+                command_id=command.app_call_id or uuid5(command.command_id, "call"),
+                submission_id=None,
+                simulated=False,
+                duration_seconds=0,
+                away=True,
+                tracked_started_at=command.started_at if command.app_call_id else None,
+            )
+            event = await self._call_just_placed(lead, command)
+        if event is None:
+            raise DeskError(409, "This call hasn't reached Sales XRay yet. Try again.")
+        said = (await call_marks.read(self.db, self.tenant_id, lead_ids=(lead.id,))).get(
+            str(event.id)
+        )
+        if said != call_marks.MISTAKE:
+            await self._mark_call(
+                lead,
+                event,
+                call_marks.MISTAKE,
+                undoing=said,
+                reason=call_marks.MISTAKE,
+                command_id=command.command_id,
+            )
+        return await self.detail(lead.id)
+
+    async def _call_just_placed(self, lead: Lead, command: CallMistake) -> LeadEvent | None:
+        """The viewer's own call to this lead that ``command`` means: the phone's id for it,
+        else the one logged nearest to when it started (a tap that waited for the internet
+        means its own call, not one made since), or their newest in the last three hours."""
+        mine = select(LeadEvent).where(
+            LeadEvent.tenant_id == self.tenant_id,
+            LeadEvent.lead_id == lead.id,
+            LeadEvent.actor_person_id == self.viewer.person_id,
+            LeadEvent.kind == "call",
+        )
+        if command.app_call_id is not None:
+            named: LeadEvent | None = await self.db.scalar(
+                mine.where(
+                    or_(
+                        LeadEvent.data["app_call_id"].as_string() == str(command.app_call_id),
+                        LeadEvent.command_id == command.app_call_id,
+                    )
+                )
+            )
+            return named
+        since = (
+            command.started_at - DIAL_MATCH
+            if command.started_at is not None
+            else self.now - timedelta(hours=3)
+        )
+        recent = await self.db.scalars(
+            mine.where(LeadEvent.created_at >= since)
+            .order_by(LeadEvent.created_at.desc(), LeadEvent.id.desc())
+            .limit(20)
+        )
+        slips = await call_marks.mistakes(self.db, self.tenant_id, lead_ids=(lead.id,))
+        calls = [
+            event
+            for event in recent.all()
+            if (is_dial(event.data) or event.data.get("via") == "phone")
+            and event.data.get("direction") in {None, "outgoing"}
+            and str(event.id) not in slips
+        ]
+        began = command.started_at
+        if began is not None:
+            return min(calls, key=lambda event: abs(event.created_at - began), default=None)
+        return calls[0] if calls else None
+
+    async def _mark_call(
+        self,
+        lead: Lead,
+        event: LeadEvent,
+        said: str | None,
+        *,
+        undoing: str | None,
+        reason: str | None,
+        command_id: UUID,
+    ) -> None:
+        """Adds the marker, and gives the lead back what the call counted for."""
+        # A dial counted on the lead when it was logged (record_call), so it gives
+        # its count back as it leaves, and takes it again if shown.
+        if (said is None) != (undoing is None) and (
+            counted_phone_call(event.data) or is_dial(event.data)
+        ):
+            lead.calls = max(0, lead.calls + (1 if said is None else -1))
+        contact: dict[str, str] = {}
+        if said == call_marks.MISTAKE:
+            contact = await self._uncontact(lead, event)
+            await outreach.call_counts(self, event.id, False)
+        elif undoing == call_marks.MISTAKE:
+            await self._recontact(lead, event)
+            await outreach.call_counts(self, event.id, True)
+        lead.updated_at = self.now
+        self._event(
+            lead,
+            "edited",
+            {
+                "changed": [PRIVATE_CALL],
+                PRIVATE_CALL: str(event.id),
+                "private": said is not None,
+                **({"reason": reason} if reason else {}),
+                **contact,
+            },
+            actor=self.viewer.person_id,
+            command_id=command_id,
+        )
+        await self.db.flush()
+
+    async def _uncontact(self, lead: Lead, event: LeadEvent) -> dict[str, str]:
+        """A call made by mistake reached nobody: the lead's first and last contact go back
+        to what its other history says. Returns what they were, for the Undo."""
+        from .call_evidence import call_started_at, project_events
+        from .journey.engine import not_undone
+
+        data = (await project_events(self.db, self.tenant_id, [event]))[event.id]
+        began = min(event.created_at, call_started_at(data, event.created_at)) - DIAL_MATCH
+        marked = set(await call_marks.read(self.db, self.tenant_id, lead_ids=(lead.id,)))
+        others = [
+            row
+            for row in (
+                await self.db.scalars(
+                    select(LeadEvent).where(
+                        LeadEvent.tenant_id == self.tenant_id,
+                        LeadEvent.lead_id == lead.id,
+                        LeadEvent.id != event.id,
+                        LeadEvent.kind.in_(("call", "result", "message", "email", "note")),
+                        LeadEvent.actor_person_id.is_not(None),
+                        not_undone(),
+                    )
+                )
+            ).all()
+            if str(row.id) not in marked
+            # Their own missed call is no contact (``reached``: a call out, or one taken).
+            and (row.kind != "call" or reached(row.kind, row.data))
+            and row.data.get("for_call") != str(event.id)
+            and not row.data.get("failed")
+            and (row.kind != "note" or row.actor_person_id == lead.owner_person_id)
+        ]
+        was: dict[str, str] = {}
+        if lead.first_contact_at is not None and lead.first_contact_at >= began:
+            was["first_contact_at"] = lead.first_contact_at.isoformat()
+            lead.first_contact_at = min(
+                (row.created_at for row in others if row.created_at >= began), default=None
+            )
+        if lead.last_contact_at is not None and lead.last_contact_at >= began:
+            was["last_contact_at"] = lead.last_contact_at.isoformat()
+            lead.last_contact_at = max(
+                (row.created_at for row in others if row.kind in {"call", "result"}), default=None
+            )
+        return was
+
+    async def _recontact(self, lead: Lead, event: LeadEvent) -> None:
+        """Its Undo: the contact the mistake took away is there again."""
+        was = await self.db.scalar(
+            select(LeadEvent.data)
+            .where(
+                LeadEvent.tenant_id == self.tenant_id,
+                LeadEvent.lead_id == lead.id,
+                LeadEvent.kind == "edited",
+                LeadEvent.data[PRIVATE_CALL].as_string() == str(event.id),
+                LeadEvent.data["reason"].as_string() == call_marks.MISTAKE,
+                LeadEvent.data["private"].as_boolean().is_(True),
+            )
+            .order_by(LeadEvent.created_at.desc())
+            .limit(1)
+        )
+        if not isinstance(was, dict):
+            return
+        if isinstance(first := was.get("first_contact_at"), str):
+            at = datetime.fromisoformat(first)
+            lead.first_contact_at = min(lead.first_contact_at or at, at)
+        if isinstance(last := was.get("last_contact_at"), str):
+            at = datetime.fromisoformat(last)
+            lead.last_contact_at = max(lead.last_contact_at or at, at)
 
     # ----- the phone setup checklist (UX study item 7) -----------------------------
 
@@ -7924,9 +8117,9 @@ class LeadDesk:
                 )
             )
         ).all()
-        empty = {"calls": 0, "connected": 0, "talk_seconds": 0, "missed": 0}
+        empty = {"calls": 0, "connected": 0, "talk_seconds": 0, "missed": 0, "mistakes": 0}
         tally: dict[UUID, dict[date, dict[str, int]]] = {}
-        hidden = await self._private_calls(begin)
+        said = await call_marks.read(self.db, self.tenant_id, since=begin)
         timed = await self._call_timings(
             [
                 event_id
@@ -7941,9 +8134,13 @@ class LeadDesk:
         )
         for event_id, actor, kind, data, at in rows:
             data = overlay(data, markers.get(str(event_id), ())) if isinstance(data, dict) else data
-            if not isinstance(data, dict) or str(event_id) in hidden:
+            what = said.get(str(event_id))
+            if not isinstance(data, dict) or what not in {None, call_marks.MISTAKE}:
                 continue
             cell = tally.setdefault(actor, {}).setdefault(at.astimezone(IST).date(), dict(empty))
+            if what == call_marks.MISTAKE:
+                cell["mistakes"] += 1
+                continue
             if kind == "result" or counted_phone_call(data):
                 cell["calls"] += 1
                 cell["connected"] += 1 if data.get("connected") else 0
@@ -7967,6 +8164,7 @@ class LeadDesk:
                     connected=sum(cell.connected for cell in cells),
                     talk_seconds=sum(cell.talk_seconds for cell in cells),
                     missed=sum(cell.missed for cell in cells),
+                    mistakes=sum(cell.mistakes for cell in cells),
                 )
             )
         sellers.sort(key=lambda seller: (-seller.calls, seller.name.lower()))
