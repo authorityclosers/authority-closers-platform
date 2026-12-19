@@ -403,7 +403,9 @@ def test_a_hand_out_leaves_old_and_worked_leads_alone_and_goes_on_past_a_thousan
             ):
                 person.cookies.set(setup.settings.session_cookie_name, setup.token)
                 client = await _register(server)
-                _, tokens, _ = await _connect(person, server, client, HOST_RETURN, ASK)
+                _, tokens, _ = await _connect(
+                    person, server, client, HOST_RETURN, f"{ASK} leads:tasks"
+                )
                 bearer = _bearer(tokens)
                 for start in range(0, 1200, 250):
                     await _file(setup, server, bearer, start, min(250, 1200 - start), LIST)
@@ -433,6 +435,29 @@ def test_a_hand_out_leaves_old_and_worked_leads_alone_and_goes_on_past_a_thousan
                 )
                 assert rest["given"] == 200 and "remaining" not in rest, rest
                 assert await _owned(setup) == {mates[0]: 1200}
+
+                # Two have a call back planned: it goes with the lead, which is no work.
+                async with setup.sessions() as db:
+                    planned = list(
+                        await db.scalars(
+                            select(Lead.id)
+                            .where(Lead.tenant_id == setup.state.tenant_id)
+                            .order_by(Lead.id)
+                            .offset(10)
+                            .limit(2)
+                        )
+                    )
+                due = datetime.now(UTC) + timedelta(days=2)
+                for n, lead in enumerate(planned):
+                    await _tool(
+                        server,
+                        bearer,
+                        "add_task",
+                        lead_id=str(lead),
+                        kind="call_back",
+                        due=due.isoformat(),
+                        request_id=f"planned-000{n}",
+                    )
 
                 # On to someone else, then back to the one who had them.
                 moved = await give("thousand-0003", where={"source": LIST}, to=[mates[1]])
@@ -465,6 +490,34 @@ def test_a_hand_out_leaves_old_and_worked_leads_alone_and_goes_on_past_a_thousan
                 assert back["undone"] == 998 and len(back["kept"]) == 2, back
                 assert {item["code"] for item in back["kept"]} == {"changed_since"}
                 assert await _owned(setup) == {mates[0]: 1198, mates[1]: 2}
+
+                # Two moves in a row go back one after the other.
+                await give("there-0001", lead_ids=[str(planned[0])], to=[mates[1]])
+                await give("there-0002", lead_ids=[str(planned[0])], to=[mates[0]])
+                for request in ("there-0002", "there-0001"):
+                    back = await _tool(server, bearer, "undo_request", request_id=request)
+                    assert back["undone"] == 1, back
+                # One request_id, one change.
+                await _tool(
+                    server,
+                    bearer,
+                    "tag_leads",
+                    refused="request_reused",
+                    lead_ids=[str(planned[0])],
+                    add=["Twice"],
+                    request_id="there-0001",
+                )
+                # The same through update_leads, past a thousand too.
+                many = await _tool(
+                    server,
+                    bearer,
+                    "update_leads",
+                    filter={"source": LIST},
+                    change={"assign": {"person_id": mates[0]}},
+                    request_id="many-0001",
+                    preview=True,
+                )
+                assert many["remaining"] == 200 and many["next_after"], many
 
                 # History, archived and binned leads are never handed out, named or not.
                 now = datetime.now(UTC)

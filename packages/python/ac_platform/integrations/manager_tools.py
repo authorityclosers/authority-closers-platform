@@ -523,10 +523,13 @@ async def _begin(reader: Reader, *, preview: bool) -> None:
 
 
 async def _replayed(
-    reader: Reader, what: str, command: UUID, intent: dict[str, Any]
+    reader: Reader, what: str, request_id: str, intent: dict[str, Any]
 ) -> dict[str, Any] | None:
+    command = _command(reader, request_id)
     seen = await _event(reader, CHANGED, command)
     if seen is None:
+        if await (await reader._writes()).used(request_id):
+            raise ApiError(409, "request_reused", "That request_id was used for another change.")
         await _room(reader)
         return None
     if seen.payload.get("what") != what or seen.payload.get("intent") != intent:
@@ -630,7 +633,7 @@ async def tag_leads(reader: Reader, body: TagBody) -> dict[str, Any]:
     intent = body.model_dump(mode="json", exclude={"preview", "preview_sha", "request_id"})
     await _begin(reader, preview=body.preview)
     if not body.preview:
-        seen = await _replayed(reader, "tags", command, intent)
+        seen = await _replayed(reader, "tags", body.request_id, intent)
         if seen is not None:
             return seen
     desk = reader._desk()
@@ -820,7 +823,7 @@ async def set_lead_rules(reader: Reader, body: RulesBody) -> dict[str, Any]:
     intent = body.model_dump(mode="json", exclude={"preview", "request_id"})
     await _begin(reader, preview=body.preview)
     if not body.preview:
-        seen = await _replayed(reader, "rules", command, intent)
+        seen = await _replayed(reader, "rules", body.request_id, intent)
         if seen is not None:
             return seen
     desk = reader._desk()
@@ -971,7 +974,7 @@ async def set_stages(reader: Reader, body: StagesBody) -> dict[str, Any]:
     intent = body.model_dump(mode="json", exclude={"preview", "request_id"})
     await _begin(reader, preview=body.preview)
     if not body.preview:
-        seen = await _replayed(reader, "stages", command, intent)
+        seen = await _replayed(reader, "stages", body.request_id, intent)
         if seen is not None:
             return seen
     desk = reader._desk()

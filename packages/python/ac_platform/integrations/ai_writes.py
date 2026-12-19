@@ -45,7 +45,7 @@ from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.history import worked
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent, LeadTask
-from ac_platform.lead_desk.store import LeadDesk
+from ac_platform.lead_desk.store import UNDO_OF, LeadDesk
 from ac_platform.lead_desk.tasks import TaskBook
 from ac_platform.lead_desk.team import distribute_leads
 from ac_platform.lead_desk.vocabulary import OPEN_STAGES
@@ -156,6 +156,10 @@ class AiWrites:
 
     def _command(self, request_id: str) -> UUID:
         return uuid5(_NAMESPACE, f"{self.door.via}:{self.door.door_id}:{request_id}")
+
+    async def used(self, request_id: str) -> bool:
+        """Whether a lead change here already has this request_id."""
+        return await self._replay(self._command(request_id)) is not None
 
     def _request(self, request_id: object) -> str:
         if not policy.request_ok(request_id):
@@ -774,21 +778,24 @@ class AiWrites:
             raise AiWriteError(error.status, "cannot_undo", str(error)) from None
 
     async def _worked_since(self, given: LeadEvent) -> bool:
-        """Whether a person did something with the lead after this hand-over."""
-        return (
-            await self.db.scalar(
-                select(LeadEvent.id)
-                .where(
+        """Whether someone did something with the lead after this hand-over: not its tasks
+        moving with it, an undo, or what the app did for whoever gave it."""
+        rows = (
+            await self.db.execute(
+                select(LeadEvent.kind, LeadEvent.actor_person_id, LeadEvent.data).where(
                     LeadEvent.tenant_id == self.tenant_id,
                     LeadEvent.lead_id == given.lead_id,
                     LeadEvent.created_at > given.created_at,
                     LeadEvent.kind.in_(WORK_KINDS),
                     LeadEvent.actor_person_id.is_not(None),
-                    LeadEvent.data["by_app"].as_string().is_(None),
                 )
-                .limit(1)
             )
-            is not None
+        ).all()
+        return any(
+            not (kind == "task" and data.get("action") == "reassigned")
+            and UNDO_OF not in data
+            and ("by_app" not in data or str(actor) == given.data.get("to"))
+            for kind, actor, data in rows
         )
 
     async def _mark_by_app(self, command_id: UUID, change_id: UUID) -> None:
@@ -1012,6 +1019,8 @@ class AiWrites:
         seen = await self._replay(command)
         if seen is not None:
             return await self._given_before(seen, command, intent, request)
+        if not ids:
+            raise AiWriteError(404, "no_leads", "No leads match that.")
         sent = len(ids)
         here = set(
             await self.db.scalars(

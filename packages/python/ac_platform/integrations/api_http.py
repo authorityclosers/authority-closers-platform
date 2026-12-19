@@ -936,17 +936,30 @@ class Reader:
             raise ApiError(422, "change", "The change is one stage move or one assign.")
         writes = await self._writes()
         ids = list(body.lead_ids) if body.lead_ids is not None else []
+        more: dict[str, Any] = {}
         if body.filter is not None:
-            ids = await self._filtered(body.filter)
-            if not ids:
-                raise ApiError(404, "no_leads", "No leads match that filter.")
-        if (
+            if writes.door.consented:
+                self.require("leads:read")
+                ids, matching = await self.chosen(body.filter)
+            else:
+                ids = await self._filtered(body.filter)
+                matching = len(ids)
+            if matching > len(ids):
+                more = {
+                    "matching": matching,
+                    "remaining": matching - len(ids),
+                    "next_after": str(ids[-1]),
+                }
+        giving = (
             change.assign is not None
             and change.assign.person_id is not None
             and "assign" in writes.door.consented
-        ):
+        )
+        if body.filter is not None and not ids and not giving:
+            raise ApiError(404, "no_leads", "No leads match that filter.")
+        if giving and change.assign is not None and change.assign.person_id is not None:
             # A connection gives them all in one pass (an AI app waits only so long).
-            return await self._write(
+            answer, status = await self._write(
                 writes.share_out(
                     ids,
                     rule="one_person",
@@ -963,13 +976,14 @@ class Reader:
                     preview_sha=body.preview_sha,
                 )
             )
+            return (answer if answer.get("replayed") else {**answer, **more}), status
         # As JSON (ids and times as text): the preview answers it and hashes it.
         spec = (
             {"stage": change.stage.model_dump(mode="json", exclude_none=True)}
             if change.stage is not None
             else {"assign": change.assign.model_dump(mode="json") if change.assign else {}}
         )
-        return await self._write(
+        answer, status = await self._write(
             writes.bulk(
                 ids,
                 spec,
@@ -978,6 +992,7 @@ class Reader:
                 preview_sha=body.preview_sha,
             )
         )
+        return {**answer, **more}, status
 
     async def undo_request(self, body: UndoRequestBody) -> dict[str, Any]:
         writes = await self._writes()
