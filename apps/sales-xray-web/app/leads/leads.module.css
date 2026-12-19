@@ -9840,6 +9840,14 @@ fieldset.form {
   min-width: 0;
 }
 
+/* The switch sits in a box that draws nothing (display: contents), so the row
+   has to size the switch itself: on a computer it was an 11 px strip and Cold
+   couldn't be reached (owner, 19 Dec 2026). */
+.sideRow > [data-sx-feature="leads_mode"] > * {
+  flex: 1;
+  min-width: 0;
+}
+
 /* "Updating…" takes no room (owner, live bench, 12 Dec 2026: "this is where
    updating comes and moves the entire layout"): a thin light that runs along
    the head's lower edge while the list refreshes, so Sort and the switch never
@@ -11205,11 +11213,6 @@ fieldset.form {
 @media (max-width: 899.98px) {
   .sideRow[data-direct-tabs] {
     gap: 6px;
-  }
-
-  .sideRow[data-direct-tabs] > [data-sx-feature="leads_mode"] > * {
-    flex: 1;
-    min-width: 0;
   }
 
   .sideRow[data-direct-tabs] > button,
