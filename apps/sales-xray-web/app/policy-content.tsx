@@ -30,7 +30,7 @@ const UPDATED: Record<PolicySlug, [string, string]> = {
   pricing: ["2026-10-03", "3 October 2026"],
   terms: ["2026-10-03", "3 October 2026"],
   // The iPhone app, and Google Gemini in Ask Dipak.
-  privacy: ["2026-12-18", "18 December 2026"],
+  privacy: ["2026-12-20", "20 December 2026"],
   refunds: ["2026-10-16", "16 October 2026"],
   delivery: ["2026-10-03", "3 October 2026"],
   contact: ["2026-10-16", "16 October 2026"],
@@ -259,6 +259,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
       bullets: [
         "Account details: name, email address, and mobile number.",
         "Your recordings, transcripts, and reports.",
+        "The leads a business keeps in Sales XRay: their name, phone number, email address, company, city, what they are interested in and any other details the business or its lead forms give, and what its team adds to them, such as the stage, notes, follow-ups, meetings and the deal amount.",
         "Usage and billing records, including plan, minutes, and orders.",
         "If you use Google sign-in, the Google account identifier and basic profile information needed to authenticate or link your identity. We do not receive your Google password. We keep your first and last name, language setting, Google Workspace email domain when supplied, and a small copy of your Google profile photo.",
         "Razorpay processes payment credentials entered in its hosted checkout. Sales XRay receives payment status and transaction references, not complete card credentials.",
@@ -302,6 +303,8 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
       bullets: [
         "Hosting and analysis service providers needed to operate Sales XRay. Before an analysis starts, the processing plan shows the analysis provider and purpose and asks you to accept that processing.",
         "Razorpay for payments made through its hosted checkout.",
+        // The owner agreed these words (20 Dec 2026): lead_desk/journey/providers.
+        "If a business connects an ad account (Meta, Google Ads, LinkedIn, TikTok or Microsoft Advertising) and switches on sending, we tell that platform when a lead reaches a stage: the stage or event name and the time, the lead's email address and phone number in scrambled (hashed) form, and the platform's own lead, click or browser ID if we have it. LinkedIn does not get the phone number. We may also send our own ID for the lead or event and, to Meta, the lead's country, both hashed. This can include leads the team typed in, not only leads from ads. We do not send names, notes, deal amounts or call details.",
         "Google (the Gemini API, provided by Google LLC), to draft replies to messages, only for a business that switches on AI replies. See AI replies to messages, below.",
         "Google (the Gemini API, provided by Google LLC), to write answers in Ask Dipak. See Ask Dipak's AI, below.",
         "Google (Firebase Crashlytics, provided by Google LLC), for crash reports from the Android app. From app version 1.0.26 they follow the usage analytics switch. See Usage analytics, below.",
