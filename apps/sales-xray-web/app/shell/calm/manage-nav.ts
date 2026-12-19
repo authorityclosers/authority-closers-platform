@@ -31,6 +31,8 @@ type Section = Omit<CalmItem, "readOnly"> & {
   edit: Capability[];
   /** May open it to read (shown with a Read only chip). */
   read?: Capability[];
+  /** Not in the phone apps (leads/payments-here.ts says why). */
+  notInApps?: true;
   /** Not shown yet (its page comes with S7b). */
   later?: true;
 };
@@ -139,6 +141,14 @@ export const MANAGE_SECTIONS: readonly Section[] = [
     later: true,
   },
   {
+    group: "leads",
+    key: "payments",
+    label: "Payments",
+    href: "/settings/payments",
+    edit: ["leads.manage"],
+    notInApps: true,
+  },
+  {
     group: "calls",
     key: "phones",
     label: "Recordings & phones",
@@ -221,6 +231,7 @@ export function manageNav(viewer: CalmViewer): ManageGroup[] {
       (section) =>
         section.group === key &&
         !section.later &&
+        !(section.notInApps && viewer.inApp) &&
         (has(section.edit) || has(section.read)),
     ).map(({ key: id, label: name, href, also, edit }) => ({
       key: id,

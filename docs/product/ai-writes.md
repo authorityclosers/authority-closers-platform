@@ -78,6 +78,11 @@ leads:read leads:write`.
 | 6   | **Add or update a lead** (name, company, city, interest, language; phone and email only through review) | Capture a lead met in a chat; fix a misspelt company.                     | Medium                              | Add on (live today), update off |
 | 7   | **Bulk import**                                                                                         | Paste a list from a spreadsheet into ChatGPT and send it over.            | High                                | Always through review           |
 
+**Payments (19 Dec 2026):** an app may report a payment (`add_payment`, `sx paid`)
+but never confirm one, choose its lead or change the Won rule; where the workspace
+asks for it, Won is refused with `payment_missing` until Razorpay or a manager
+confirms the money. See `docs/product/lead-desk/payments.md`.
+
 **Never offered to AI or API callers:** deleting leads, calls, notes or tasks;
 changing a lead's owner or the assignment rules; sending WhatsApp, email or
 other messages to a lead; changing pipelines, stages, team, billing or

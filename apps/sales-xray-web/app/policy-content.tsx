@@ -29,12 +29,12 @@ const TITLES: Record<PolicySlug, string> = {
 const UPDATED: Record<PolicySlug, [string, string]> = {
   pricing: ["2026-10-03", "3 October 2026"],
   terms: ["2026-10-03", "3 October 2026"],
-  // The iPhone app, and Google Gemini in Ask Dipak.
-  privacy: ["2026-12-18", "18 December 2026"],
+  // Payments a business records on its own leads.
+  privacy: ["2026-12-19", "19 December 2026"],
   refunds: ["2026-10-16", "16 October 2026"],
   delivery: ["2026-10-03", "3 October 2026"],
   contact: ["2026-10-16", "16 October 2026"],
-  "data-deletion": ["2026-10-23", "23 October 2026"],
+  "data-deletion": ["2026-12-19", "19 December 2026"],
 };
 
 type Section = {
@@ -88,6 +88,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
         "Recordings, transcripts and reports.",
         "Leads and what is stored with them, including lead-form answers, notes and call history.",
         "The stored connection to a Facebook Page.",
+        "When an organisation's workspace is deleted: the payments it recorded on its leads, and its stored connection to Razorpay.",
       ],
     },
     {
@@ -100,6 +101,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
       title: "What we keep",
       bullets: [
         "Invoices and payment records that tax law requires us to keep.",
+        "If a business recorded a payment you made to it: the amount, date, method, reference and any refund. We keep these so the business's accounts stay complete, until its workspace is deleted. We remove the link to your lead, and your phone number and email address wherever they match that lead, unless another of the business's leads has the same email address: then they stay until that lead is deleted too. The bank or Razorpay could still match the reference to you.",
         "Audit records that show a request was made and carried out.",
         "Backups and copies held by our service providers, which this request does not delete.",
       ],
@@ -262,6 +264,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
         "Usage and billing records, including plan, minutes, and orders.",
         "If you use Google sign-in, the Google account identifier and basic profile information needed to authenticate or link your identity. We do not receive your Google password. We keep your first and last name, language setting, Google Workspace email domain when supplied, and a small copy of your Google profile photo.",
         "Razorpay processes payment credentials entered in its hosted checkout. Sales XRay receives payment status and transaction references, not complete card credentials.",
+        "If a business records payments on its own leads, or connects its own Razorpay account to Sales XRay: the amount, date and method of each payment, the bank or Razorpay reference, any refund, and the payer's phone number and email address when Razorpay gives them. The business uses this to see which leads have paid. Sales XRay does not receive card or bank account details, and cannot take or move money through that connection.",
         "If a business connects its WhatsApp number, Facebook Page or Instagram account to Sales XRay: the messages people send that business there, and the business's replies.",
         "How you use the app and how fast it responds: screens, taps, response times, errors, page speed, the app version and the type of device and network, and masked replays and heatmaps of how pages are used. See Usage analytics, below.",
       ],

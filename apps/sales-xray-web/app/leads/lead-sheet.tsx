@@ -59,6 +59,7 @@ import {
   RefreshCw,
   UserCheck,
   type LucideIcon,
+  IndianRupee,
 } from "lucide-react";
 import Link from "next/link";
 import {
@@ -259,6 +260,8 @@ import {
   type SimulationStep,
 } from "./simulated-call";
 import { SuggestedStage, SuggestionHint } from "./journey/stage-suggestion";
+import { LeadPaymentsLine, LeadPaymentsSheet } from "./lead-payments";
+import { usePaymentsHere } from "./payments-here";
 import { amountOf, RUPEES } from "./pipeline/blocks";
 import { inr } from "../dashboard/revenue-client";
 import { MeetingCard } from "./pipeline/meeting-card";
@@ -4848,6 +4851,8 @@ export function LeadCard({
   const [reminding, setReminding] = useState(false);
   // Add task with this customer chosen, and Ask Dipak about them (items 84, 97).
   const [tasking, setTasking] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const paymentsHere = usePaymentsHere();
   const [asking, setAsking] = useState(false);
   // The actions beyond the row of four (lead page P5): an item closes More,
   // then opens its own sheet, so sheets never stack.
@@ -5662,11 +5667,22 @@ export function LeadCard({
           lead={lead}
           moves={detail.moves ?? []}
           initial={stageTarget}
+          payments={detail.payments}
           onClose={() => {
             setStaging(false);
             setStageTarget(null);
           }}
           onMoved={onChanged}
+        />
+      ) : null}
+      {paymentsHere ? (
+        <LeadPaymentsSheet
+          open={paying}
+          leadId={lead.lead_id}
+          canRecord={detail.can_edit}
+          confirms={me?.can_manage === true}
+          onClose={() => setPaying(false)}
+          onChanged={onChanged}
         />
       ) : null}
 
@@ -5780,6 +5796,12 @@ export function LeadCard({
           Call (spec §4, LP1). */}
       <SuggestedStage detail={detail} onChanged={onChanged} />
       <MeetingCard detail={detail} onChanged={onChanged} />
+      {paymentsHere ? (
+        <LeadPaymentsLine
+          payments={detail.payments}
+          onOpen={() => setPaying(true)}
+        />
+      ) : null}
       <LeadTasks detail={detail} onChanged={onChanged} />
       {idleLog && (!primarySlot || hidePrimary || formOpen) ? question : null}
       {detail.can_edit ? (
@@ -5806,6 +5828,19 @@ export function LeadCard({
               >
                 <ListPlus size={20} aria-hidden="true" />
                 Add task
+              </button>
+            </li>
+          ) : null}
+          {detail.can_edit && paymentsHere ? (
+            <li>
+              <button
+                type="button"
+                className={page.moreItem}
+                data-sx-feature="lead_payments_record"
+                onClick={() => afterMore(() => setPaying(true))}
+              >
+                <IndianRupee size={20} aria-hidden="true" />
+                Record payment
               </button>
             </li>
           ) : null}

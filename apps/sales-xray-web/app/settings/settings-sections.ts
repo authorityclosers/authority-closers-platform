@@ -22,6 +22,7 @@ import {
   Phone,
   Plug,
   CreditCard,
+  IndianRupee,
   Code,
   LifeBuoy,
   Link2,
@@ -57,6 +58,7 @@ export type SettingsSectionId =
   | "phones"
   | "team-sounds"
   | "sources"
+  | "payments"
   | "apps"
   | "ai-replies"
   | "notifications"
@@ -90,6 +92,8 @@ export type SettingsSection = {
   needs?: Capability;
   /** The organisation's own: listed only inside an organisation (its address still works). */
   org?: true;
+  /** Not in the phone apps (leads/payments-here.ts says why). */
+  notInApps?: true;
   /** Opens inside that section's screen, so it isn't listed on its own (its address still works). */
   within?: SettingsSectionId;
 };
@@ -130,6 +134,17 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     group: "Leads",
     needs: "leads.manage",
     org: true,
+  },
+  {
+    // Owner, 19 Dec 2026: a sale is a sale once the money is in.
+    id: "payments",
+    label: "Payments",
+    hint: "Razorpay, and when a lead is Won",
+    icon: IndianRupee,
+    group: "Leads",
+    needs: "leads.manage",
+    org: true,
+    notInApps: true,
   },
   {
     // Board 7's phone setup policy: each seller's phone, ready or what's missing.

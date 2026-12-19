@@ -26,6 +26,8 @@ export type CalmAreaKey =
 export type CalmViewer = {
   kind: "guest" | "personal" | "organisation" | "unknown";
   role: string | null;
+  /** Inside a phone app, which leaves some settings out. */
+  inApp?: boolean;
 };
 
 export type CalmArea = {
@@ -403,6 +405,7 @@ const MANAGE_SETTINGS = new Set([
   "stages",
   "keep-lists-fresh",
   "sources",
+  "payments",
   "phones",
   "call-ai",
   "team-sounds",

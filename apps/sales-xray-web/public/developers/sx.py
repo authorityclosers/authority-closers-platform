@@ -32,10 +32,21 @@ command-line argument, so it stays out of shell history and process lists).
     sx task LEAD_ID --kind call_back|whatsapp|email|send_file|meeting|other
             --due 2026-10-27T10:00:00+05:30 [--title T] [--note N] [--ends AT]
             [--remind MINUTES] [--request-id ID] [--preview]  # needs leads:tasks
-    sx stage LEAD_ID STEP --reason WHY [--reason-code CODE] [--next AT]
+    sx stage LEAD_ID STEP --reason WHY [--reason-code CODE] [--next AT] [--amount N]
             [--request-id ID] [--preview]     # needs leads:stage; STEP: a stage key
                                               # from `sx leads`; Won, Lost and Junk
-                                              # need a person; undone with `sx undo`
+                                              # need a person, or an owner's or admin's
+                                              # org key (Won with --amount, in rupees;
+                                              # where the workspace asks for it, only
+                                              # after a confirmed payment); undone with
+                                              # `sx undo`
+    sx payments [LEAD_ID | --view waiting|no-lead] [--offset N]
+                                              # has the money really arrived? a lead's
+                                              # payments, or the workspace's
+    sx paid LEAD_ID AMOUNT [--method upi|bank|cash|cheque|card|other] [--ref UTR]
+            [--at AT] [--note N] [--request-id ID]    # a lead says they paid (needs
+                                              # payments:write): waits for a person or
+                                              # Razorpay (--ref: the UTR or pay_... id)
     sx tasks [--view overdue|today|upcoming] [--person PERSON_ID]   # open tasks
     sx done TASK_ID [--request-id ID] [--preview]                   # needs leads:tasks
     sx snooze TASK_ID 15m|1h|evening|tomorrow|week [--request-id ID] [--preview]
@@ -109,7 +120,7 @@ from collections.abc import Callable
 from typing import Any
 
 DEFAULT_BASE = "https://api.salesxray.in/v1/api"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 TIMEOUT = 30
 UPLOAD_TIMEOUT = 900
 MAX_UPLOAD_BYTES = 100_000_000
@@ -273,6 +284,16 @@ class Client:
     def move_stage(self, lead_id: str, **fields: Any) -> Any:
         body = {k: v for k, v in fields.items() if v is not None}
         return self.call("POST", f"/leads/{urllib.parse.quote(lead_id, safe='')}/stage", body=body)
+
+    def payments(
+        self, lead_id: str | None = None, view: str | None = None, offset: int | None = None
+    ) -> Any:
+        return self.call("GET", "/payments", {"lead_id": lead_id, "view": view, "offset": offset})
+
+    def add_payment(self, lead_id: str, **fields: Any) -> Any:
+        body = {k: v for k, v in fields.items() if v is not None}
+        path = f"/leads/{urllib.parse.quote(lead_id, safe='')}/payments"
+        return self.call("POST", path, body=body)
 
     def changes(self, lead_id: str | None = None) -> Any:
         return self.call("GET", "/changes", {"lead_id": lead_id})
@@ -479,7 +500,8 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "move_stage",
         "description": "Moves one lead to another stage, with the reason. step is a stage "
-        "key from list_leads' stages; Won, Lost and Junk need a person. It can be undone "
+        "key from list_leads' stages; Won, Lost and Junk need a person or an owner's key (Won "
+        "with an amount, and a confirmed payment where the workspace asks). It can be undone "
         "for 7 days unless the lead moved again. Needs leads:stage.",
         "inputSchema": {
             "type": "object",
@@ -492,11 +514,48 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "description": "e.g. 2026-10-27T10:00:00+05:30",
                 },
+                "amount": {"type": "integer", "minimum": 1},
                 "expected_revision": {"type": "integer"},
                 "request_id": {"type": "string", "minLength": 8, "maxLength": 80},
                 "preview": {"type": "boolean"},
             },
             "required": ["lead_id", "step", "reason", "request_id"],
+        },
+    },
+    {
+        "name": "list_payments",
+        "description": "Whether a lead has really paid: its confirmed total and each payment. "
+        "Without a lead_id, the workspace's payments (view: all, waiting, no_lead). Only a "
+        "confirmed payment means the money arrived. Needs leads:read.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "lead_id": {"type": "string"},
+                "view": {"type": "string", "enum": ["all", "waiting", "no_lead"]},
+                "offset": {"type": "integer"},
+            },
+        },
+    },
+    {
+        "name": "add_payment",
+        "description": "Records that a lead says they paid, in rupees, with the bank's UTR if "
+        "known. It waits until a person or Razorpay confirms the money arrived. Needs "
+        "payments:write.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "lead_id": {"type": "string"},
+                "amount": {"type": "string", "description": "199 or 199.50"},
+                "method": {
+                    "type": "string",
+                    "enum": ["upi", "bank", "cash", "cheque", "card", "other"],
+                },
+                "reference": {"type": "string"},
+                "paid_at": {"type": "string"},
+                "note": {"type": "string"},
+                "request_id": {"type": "string", "minLength": 8, "maxLength": 80},
+            },
+            "required": ["lead_id", "amount", "request_id"],
         },
     },
     {
@@ -851,12 +910,22 @@ def _tool(client: Client, name: str, args: dict[str, Any]) -> Any:
             **{key: args.get(key) for key in fields},
         )
     if name == "move_stage":
-        moves = ("step", "reason", "reason_code", "next_action_at", "expected_revision")
+        moves = ("step", "reason", "reason_code", "next_action_at", "amount", "expected_revision")
         return client.move_stage(
             str(args["lead_id"]),
             request_id=str(args["request_id"]),
             preview=bool(args.get("preview", False)),
             **{key: args.get(key) for key in moves},
+        )
+    if name == "list_payments":
+        return client.payments(args.get("lead_id"), args.get("view"), args.get("offset"))
+    if name == "add_payment":
+        said = ("method", "reference", "paid_at", "note")
+        return client.add_payment(
+            str(args["lead_id"]),
+            amount=str(args["amount"]),
+            request_id=str(args["request_id"]),
+            **{key: args.get(key) for key in said},
         )
     if name == "import_leads":
         body = {
@@ -1123,7 +1192,18 @@ def _parser() -> argparse.ArgumentParser:
     stage.add_argument("--reason", required=True)
     for name in ("reason-code", "next", "request-id"):
         stage.add_argument(f"--{name}")
+    stage.add_argument("--amount", type=int, help="whole rupees, for Won")
     stage.add_argument("--preview", action="store_true")
+    money = commands.add_parser("payments")
+    money.add_argument("lead_id", nargs="?")
+    money.add_argument("--view", choices=["all", "waiting", "no-lead"])
+    money.add_argument("--offset", type=int)
+    paid = commands.add_parser("paid")
+    paid.add_argument("lead_id")
+    paid.add_argument("amount", help="rupees, e.g. 199 or 199.50")
+    paid.add_argument("--method", choices=["upi", "bank", "cash", "cheque", "card", "other"])
+    for name in ("ref", "at", "note", "request-id"):
+        paid.add_argument(f"--{name}")
     task_list = commands.add_parser("tasks")
     task_list.add_argument("--view", choices=["overdue", "today", "upcoming"])
     task_list.add_argument("--person")
@@ -1361,8 +1441,22 @@ def main(
                 reason=args.reason,
                 reason_code=args.reason_code,
                 next_action_at=args.next,
+                amount=args.amount,
                 request_id=args.request_id or _request_id(),
                 preview=args.preview,
+            )
+        elif args.command == "payments":
+            view = args.view.replace("-", "_") if args.view else None
+            out = client.payments(args.lead_id, view, args.offset)
+        elif args.command == "paid":
+            out = client.add_payment(
+                args.lead_id,
+                amount=args.amount,
+                method=args.method,
+                reference=args.ref,
+                paid_at=args.at,
+                note=args.note,
+                request_id=args.request_id or _request_id(),
             )
         elif args.command == "tasks":
             out = client.tasks(args.view, args.person)

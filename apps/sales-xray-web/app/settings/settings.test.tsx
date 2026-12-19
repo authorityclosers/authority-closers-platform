@@ -104,6 +104,7 @@ it("maps every section, and the old account sections, to an address of its own",
     ["Leads", "lead-rules"],
     ["Leads", "stages"],
     ["Leads", "sources"],
+    ["Leads", "payments"],
     ["Calls & phones", "phones"],
     ["Calls & phones", "call-ai"],
     ["Calls & phones", "team-sounds"],
@@ -227,7 +228,12 @@ it("opens a group's page with its sections, the way back and who it affects", as
     [...host.querySelectorAll("[data-hub] a")].map((link) =>
       link.getAttribute("href"),
     ),
-  ).toEqual(["/settings/lead-rules", "/settings/stages", "/settings/sources"]);
+  ).toEqual([
+    "/settings/lead-rules",
+    "/settings/stages",
+    "/settings/sources",
+    "/settings/payments",
+  ]);
   // Just me lists This phone too, with Privacy and Apps & devices.
   nav.pathname = "/settings/group/just-me";
   await act(async () =>

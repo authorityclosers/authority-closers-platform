@@ -133,6 +133,7 @@ from ac_platform.lead_desk.contracts import (
 )
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.journey import pipelines
+from ac_platform.lead_desk.payments import service as lead_payments
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
 from ac_platform.lead_desk.tasks import TaskBook
 from ac_platform.tenancy.models import Membership, Organisation, Tenant
@@ -208,6 +209,19 @@ class StageBody(BaseModel):
     preview: bool = False
     # Whole rupees, for a move to Won (an owner's or admin's organisation key).
     amount: int | None = Field(default=None, ge=1)
+
+
+class PaymentBody(BaseModel):
+    """An app says a lead paid; it waits until a person (or Razorpay) confirms it."""
+
+    model_config = ConfigDict(extra="forbid")
+    # Rupees, with paise if any.
+    amount: str = Field(pattern=r"^[0-9]{1,12}(\.[0-9]{1,2})?$")
+    method: Literal["upi", "bank", "cash", "cheque", "card", "other"] = "upi"
+    reference: str | None = Field(default=None, min_length=6, max_length=60)
+    paid_at: AwareDatetime | None = None
+    note: str | None = Field(default=None, min_length=1, max_length=500)
+    request_id: str = Field(min_length=8, max_length=80)
 
 
 class AssignBody(BaseModel):
@@ -854,6 +868,38 @@ class Reader:
                 request_id=body.request_id,
                 preview=body.preview,
                 amount=body.amount,
+            )
+        )
+
+    async def payments(
+        self, lead_id: UUID | None = None, view: str = "all", offset: int = 0
+    ) -> dict[str, Any]:
+        """A lead's payments and whether it is paid; or, for who manages leads, all of the
+        workspace's (``view``: all, waiting, no_lead)."""
+        self.require("leads:read")
+        if view not in ("all", "waiting", "no_lead"):
+            raise ApiError(422, "view", "view is all, waiting or no_lead.")
+        if offset < 0:
+            raise ApiError(422, "offset", "offset starts at 0.")
+        desk = self._desk()
+        try:
+            if lead_id is not None:
+                lead = await desk._lead(lead_id)
+                mine = await lead_payments.for_lead(desk, lead, app=True)
+                return {"lead_id": str(lead_id), **mine.model_dump(mode="json")}
+            page = await lead_payments.page(desk, view, offset)  # type: ignore[arg-type]
+        except DeskError as error:
+            raise ApiError(error.status, "lead_desk", str(error)) from None
+        result: dict[str, Any] = page.model_dump(mode="json", by_alias=True)
+        return result
+
+    async def add_payment(self, lead_id: UUID, body: PaymentBody) -> tuple[dict[str, Any], int]:
+        writes = await self._writes()
+        return await self._write(
+            writes.payment(
+                lead_id,
+                body.model_dump(exclude={"request_id"}),
+                request_id=body.request_id,
             )
         )
 
@@ -1635,6 +1681,19 @@ def install_integrations_api(application: FastAPI, ctx: RouteContext) -> None:
         async with open_reader(request) as reader:
             answer, status = await reader.move_stage(lead_id, body)
             return done(answer, 200 if status == 201 else status)
+
+    @router.get("/payments")
+    async def payments(
+        request: Request, lead_id: UUID | None = None, view: str = "all", offset: int = 0
+    ) -> JSONResponse:
+        async with open_reader(request) as reader:
+            return done(await reader.payments(lead_id, view, offset))
+
+    @router.post("/leads/{lead_id}/payments")
+    async def add_payment(lead_id: UUID, body: PaymentBody, request: Request) -> JSONResponse:
+        async with open_reader(request) as reader:
+            answer, status = await reader.add_payment(lead_id, body)
+            return done(answer, status)
 
     @router.post("/leads/{lead_id}/assign")
     async def assign_lead(lead_id: UUID, body: AssignBody, request: Request) -> JSONResponse:

@@ -573,6 +573,7 @@ async def _file(
         ),
         sandbox=sandbox,
     )
+    desk.from_app = True
     items = part.rows or []
     refs = tuple(item.get("ref") for item in items)
     options = job.options

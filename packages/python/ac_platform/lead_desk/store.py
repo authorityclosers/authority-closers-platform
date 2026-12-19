@@ -195,6 +195,7 @@ from ac_platform.lead_desk.models import (
     LeadRep,
     LeadSource,
 )
+from ac_platform.lead_desk.payments import rule as payment_rule
 from ac_platform.lead_desk.scheduler import OVERDUE_FROM as TASK_OVERDUE_FROM
 from ac_platform.lead_desk.sides import Side, is_cold, older_enquiry, on_side
 from ac_platform.lead_desk.vocabulary import (
@@ -923,6 +924,8 @@ class LeadDesk:
         self.sandbox = sandbox
         self.now = now or utcnow()
         self._sequence = 0
+        # An app's or an API key's import, not a person's (payments/rule.py asks).
+        self.from_app = False
         # Which leads the numbers count, read once per request (_counted_leads).
         self._counted: tuple[Any, ...] | None = None
         # Each pipeline's own stages, read once per request (lists build many rows).
@@ -3255,6 +3258,7 @@ class LeadDesk:
             worked_before=worked_before,
             undo_result=await self._undoable(lead),
             won_amount=await self._won_amount(lead),
+            payments=await payment_rule.line(self, lead),
             # Read by any member (v1.93.1): the next try after a call falls in them.
             work_hours=hours_view(work_hours.parse((await self.settings())[1]), self.now),
             outreach=await outreach.for_lead(self, lead),
@@ -3503,6 +3507,7 @@ class LeadDesk:
             change_id=change_id,
             can_undo=can_undo,
             answer_undone=event.kind == "result" and str(event.id) in answers_undone,
+            payment=data.get("payment") is True or data.get("source") == "payment",
             source_answers=self._source_fields(data.get("payload", {}))
             if event.kind == "repeat"
             else (),
@@ -4056,6 +4061,9 @@ class LeadDesk:
             if next_action_at is None:
                 gap = retry_after(nc_reason, max(1, lead.attempts))
                 next_action_at = self.now + gap if gap else None
+        if target is not None and target.kind == "won" and lead.stage != "won":
+            # The workspace may want the money confirmed first (payments/rule.py).
+            amount = await payment_rule.before_won(self, lead, amount, app=by_app is not None)
         given = transitions.Given(
             reason=outcome_reason,
             reason_note=reason_note,
@@ -5340,6 +5348,8 @@ class LeadDesk:
             meeting_id, starts = await self._meeting_for(
                 lead, move, command.meeting, note=command.remark
             )
+            if move.stage.kind == "won" and previous_stage != "won":
+                worth = await payment_rule.before_won(self, lead, worth, app=False)
             if starts is not None:
                 follow_now = starts
                 call["follow_up_at"] = starts.isoformat()

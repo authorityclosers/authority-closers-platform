@@ -45,6 +45,9 @@ from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.history import worked
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent, LeadTask
+from ac_platform.lead_desk.payments import rule as payment_rule
+from ac_platform.lead_desk.payments import service as payments
+from ac_platform.lead_desk.payments.contracts import RecordPayment
 from ac_platform.lead_desk.store import UNDO_OF, LeadDesk
 from ac_platform.lead_desk.tasks import TaskBook
 from ac_platform.lead_desk.team import distribute_leads
@@ -620,6 +623,12 @@ class AiWrites:
         current = journey.resolve(lead.stage, lead.step)
         if current is not None and current.key == target.key:
             raise AiWriteError(409, "no_change", "The lead is already at that stage.")
+        if target.kind == "won":
+            # Even an owner's key waits for the money where the workspace says so.
+            try:
+                amount = await payment_rule.before_won(self.desk, lead, amount, app=True)
+            except payment_rule.PaymentMissing as error:
+                raise AiWriteError(error.status, error.code, str(error)) from None
         if preview:
             return {
                 "preview": True,
@@ -664,6 +673,25 @@ class AiWrites:
             fields=sorted(fields),
         )
         return await self._answer(row)
+
+    async def payment(
+        self, lead_id: UUID, command: dict[str, Any], *, request_id: object
+    ) -> dict[str, Any]:
+        """An app says a lead paid. It waits for an owner, admin or manager (or for
+        Razorpay's own message with the same reference): no key confirms money."""
+        command_id = self._command(self._request(request_id))
+        seen = await payments.by_command(self.desk, command_id)
+        if seen is None:
+            await self._check("payment", lead_id)
+        row = await payments.record(
+            self.desk,
+            lead_id,
+            RecordPayment(command_id=command_id, **command),
+            app=self.door.label,
+            door=self.door.door_id,
+        )
+        [view] = await payments.views(self.desk, [row])
+        return {**view.model_dump(mode="json"), "replayed": seen is not None}
 
     async def assign(
         self,

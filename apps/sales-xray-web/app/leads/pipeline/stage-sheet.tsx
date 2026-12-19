@@ -28,6 +28,7 @@ import {
   type LeadDetail,
   type LeadRow,
 } from "../leads-client";
+import { usePaymentsHere } from "../payments-here";
 import {
   AmountBlock,
   amountOf,
@@ -58,6 +59,8 @@ export type StageSheetProps = {
   /** Filled from a suggestion: the sheet shows only Confirm when it is complete. */
   preset?: Partial<Draft>;
   via?: MoveInput["via"];
+  /** The lead's money: what Won was worth, or that Won waits for it. */
+  payments?: LeadDetail["payments"];
   onClose: () => void;
   onMoved: (detail: LeadDetail) => void;
 };
@@ -198,6 +201,7 @@ export function StageSheet({
   initial = null,
   preset,
   via = "sheet",
+  payments,
   onClose,
   onMoved,
 }: StageSheetProps) {
@@ -284,7 +288,15 @@ export function StageSheet({
         .filter((part) => part.moves.length),
     [moves],
   );
-  const lacking = move ? missing(move, draft) : [];
+  const paymentsHere = usePaymentsHere();
+  // The workspace's rule (Settings › Payments): no Won before the money.
+  const unpaid = (item: MoveOption) =>
+    item.group === "won" && payments?.won_locked === true;
+  const lacking = !move
+    ? []
+    : unpaid(move)
+      ? ["payment"]
+      : missing(move, draft);
   const asks = new Set(move ? [...move.needs, ...move.asks] : []);
   const set = (next: Partial<Draft>) => {
     setTouched(true);
@@ -366,7 +378,13 @@ export function StageSheet({
         <ArrowRight size={16} aria-hidden="true" />
         <strong>{move.label}</strong>
       </p>
-      {asks.has("amount") ? (
+      {unpaid(move) ? (
+        <p className={styles.finalLine}>
+          {paymentsHere
+            ? "Record the payment first, under More. Won opens once it is confirmed."
+            : "Won is locked on this lead. An owner, admin or manager can open it."}
+        </p>
+      ) : asks.has("amount") ? (
         <AmountBlock
           value={draft.amount}
           onChange={(amount) => set({ amount })}
@@ -457,11 +475,26 @@ export function StageSheet({
                         onClick={() => {
                           setTouched(true);
                           setTarget(item.step === target ? null : item.step);
+                          // What was paid is what it was worth, unless typed.
+                          const paid = Math.floor(
+                            (payments?.received_minor ?? 0) / 100,
+                          );
+                          if (
+                            paymentsHere &&
+                            item.group === "won" &&
+                            paid &&
+                            !draft.amount
+                          )
+                            set({ amount: String(paid) });
                         }}
                       >
                         <span className={styles.targetLabel}>{item.label}</span>
                         <span className={styles.targetHint}>
-                          {hintFor(item)}
+                          {unpaid(item)
+                            ? paymentsHere
+                              ? "Needs a confirmed payment"
+                              : "Locked on this lead"
+                            : hintFor(item)}
                         </span>
                         <span className={styles.targetDot} aria-hidden="true">
                           <StageGlyph

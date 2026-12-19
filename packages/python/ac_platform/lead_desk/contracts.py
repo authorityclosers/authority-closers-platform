@@ -726,6 +726,8 @@ class LeadEventView(Model):
     # An after-call answer its seller undid (store.undo_result): its line stays in the
     # story, and it counts nowhere else (phone QA ph2-37, 1 Nov 2026).
     answer_undone: bool = False
+    # A payment wrote this line (19 Dec 2026); the phone apps leave its words out.
+    payment: bool = False
     # A repeat enquiry that brought a Cold lead back to Inbound (teardown #23).
     to_inbound: bool = False
     # The outreach touch this line is (v1.95, outreach.py): who sent it, what, its delivery
@@ -1294,6 +1296,16 @@ class UndoResultView(Model):
     until: datetime
 
 
+class PaymentsLine(Model):
+    """A lead's money in one line (lead_desk/payments): confirmed, less refunds."""
+
+    received_minor: int
+    count: int
+    waiting: int
+    # This person can't mark it Won until (more) money is confirmed.
+    won_locked: bool
+
+
 class LeadDetail(Model):
     schema_: Literal["lead-desk/1"] = Field(SCHEMA, alias="schema")
     lead: LeadRow
@@ -1330,6 +1342,8 @@ class LeadDetail(Model):
     # A Won lead: what the deal was worth, the newest amount (a correction stands), whole
     # rupees; None while it is not Won or no amount was given (ph1-13, 1 Nov 2026).
     won_amount: int | None = None
+    # What it paid; None while it has no payment and Won doesn't wait for one.
+    payments: PaymentsLine | None = None
     # A seller may give this lead of theirs to a colleague, with a reason (the workspace's
     # "Sellers can reassign leads", owner, Wise Life, 19 Nov 2026); ``reps`` lists who.
     # Owners and admins use ``can_assign`` instead.

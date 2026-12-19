@@ -177,6 +177,9 @@ def validate(section: Any) -> dict[str, Any]:
         tier_scopes = set(scopes) - with_leads
         if "leads:write" in tier_scopes:
             tier_scopes |= with_leads
+        # So may this one (19 Dec 2026). It comes with moving leads, and only reports money.
+        if "leads:stage" in tier_scopes:
+            tier_scopes.add("payments:write")
         for flag in ("api_keys", "enforce_existing"):
             if not isinstance(raw[flag], bool):
                 raise TierSettingsError(f"{name}_{flag}")

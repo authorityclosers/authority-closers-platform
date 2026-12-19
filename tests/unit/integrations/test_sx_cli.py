@@ -99,6 +99,8 @@ def test_the_mcp_server_lists_and_calls_tools() -> None:
         "add_note",
         "add_task",
         "move_stage",
+        "list_payments",
+        "add_payment",
         "list_my_changes",
         "undo_change",
         "import_leads",
@@ -211,6 +213,40 @@ def test_a_stage_move_from_the_command_line_and_the_mcp_tool() -> None:
     sent = json.loads(fake.seen[1][3])
     assert sent["step"] == "follow_up" and sent["next_action_at"].startswith("2026-11-20")
     assert "reason_code" not in sent and "expected_revision" not in sent
+
+
+def test_payments_from_the_command_line_and_the_mcp_tools() -> None:
+    env = {"SX_API_KEY": KEY, "SX_API_BASE": "https://salesxray.example.test/v1/api"}
+    fake = Fake(
+        {
+            ("GET", "/payments"): (200, {"paid": False, "rows": []}),
+            ("POST", "/leads/l1/payments"): (201, {"status": "waiting"}),
+            ("POST", "/leads/l1/stage"): (200, {"status": "applied"}),
+        }
+    )
+    assert sx.main(["payments", "l1"], env, fake) == 0
+    assert fake.seen[0][1].endswith("/payments?lead_id=l1")
+    assert sx.main(["payments", "--view", "no-lead"], env, fake) == 0
+    assert fake.seen[1][1].endswith("/payments?view=no_lead")
+    paid = ["paid", "l1", "199.50", "--ref", "435100000001", "--request-id", "req-cli-0010"]
+    assert sx.main(paid, env, fake) == 0
+    assert json.loads(fake.seen[2][3]) == {
+        "amount": "199.50",
+        "reference": "435100000001",
+        "request_id": "req-cli-0010",
+    }
+    won = ["stage", "l1", "won", "--reason", "Paid", "--amount", "199"]
+    assert sx.main(won, env, fake) == 0
+    assert json.loads(fake.seen[3][3])["amount"] == 199
+    for name, arguments in (
+        ("list_payments", {"lead_id": "l1"}),
+        ("add_payment", {"lead_id": "l1", "amount": "199", "request_id": "req-mcp-0010"}),
+    ):
+        called = sx.handle(
+            client(fake),
+            {"id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}},
+        )
+        assert "isError" not in called["result"]
 
 
 def test_the_webhook_from_the_command_line() -> None:

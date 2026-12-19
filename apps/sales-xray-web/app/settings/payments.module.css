@@ -1,0 +1,139 @@
+/* Settings › Payments. Tokens only. */
+
+.page {
+  display: grid;
+  gap: 16px;
+}
+
+.body {
+  display: grid;
+  gap: 12px;
+  padding: 6px 16px 14px;
+}
+
+.rule {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.rule strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.note,
+.empty {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.empty {
+  padding: 4px 16px 18px;
+}
+
+.rupees {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 220px;
+  color: var(--sx-ink);
+}
+
+.rupees input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.offer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 16px 14px;
+}
+
+.offer p {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 4px 16px 16px;
+}
+
+.setup {
+  display: grid;
+  gap: 12px;
+  padding: 8px 16px 16px;
+}
+
+.steps {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding-left: 22px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.paste {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-fill);
+}
+
+.paste small {
+  grid-column: 1 / -1;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+.paste code,
+.events code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--sx-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.events {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.events code {
+  padding: 4px 8px;
+  border-radius: var(--sx-radius-sm);
+  background: var(--sx-fill);
+}
+
+.start {
+  justify-items: start;
+}
+
+.inset {
+  --pay-inset: 16px;
+}
+
+/* The panel is the card: the switch inside it has no box of its own. */
+.flat > div {
+  padding: 4px 16px 10px;
+  border: 0;
+  background: none;
+}

@@ -61,6 +61,7 @@ import {
 } from "./settings-sections";
 import { SetupHero, useSetup, type SetupFacts } from "./setup-checklist";
 import { ThemePills } from "./theme-pills";
+import { usePaymentsHere } from "../leads/payments-here";
 import { LayoutChoice } from "../shell/layout-choice/layout-choice";
 import styles from "./settings-hub.module.css";
 import shellStyles from "./settings-shell.module.css";
@@ -88,6 +89,7 @@ export function useVisibleGroups(): {
   // device polish, lane P: a seller saw the owner's sections for 30 s).
   const canHere = useCanHere();
   const inOrganisation = useInOrganisation();
+  const paymentsHere = usePaymentsHere();
   return SETTINGS_GROUPS.map((group) => ({
     group,
     sections: SETTINGS_SECTIONS.filter(
@@ -95,6 +97,7 @@ export function useVisibleGroups(): {
         item.group === group &&
         !item.within &&
         (!item.org || inOrganisation) &&
+        !(item.notInApps && !paymentsHere) &&
         (!item.needs || canHere(item.needs) === true),
     ),
   })).filter((entry) => entry.sections.length > 0);
