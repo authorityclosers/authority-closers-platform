@@ -591,3 +591,150 @@ describe("Undo keeps the answer's note", () => {
     );
   });
 });
+
+// SX-AFTERCALL (19 Dec 2026): the phone's call log measured the call while the
+// sheet was open, so "This call already has a measured result" refused the
+// answer and nothing saved. The answer for the call may fail; the Save never.
+describe("the phone measures the call while the sheet is open", () => {
+  const call = (id: string, confirmation: string): LeadDetail["events"][0] =>
+    ({
+      kind: "call",
+      at: "2026-12-19T12:51:21Z",
+      event_id: id,
+      app_call_id: `pin-${id}`,
+      confirmation,
+      connected: null,
+      duration_seconds: 0,
+    }) as LeadDetail["events"][0];
+  const opened = (events: LeadDetail["events"]): LeadDetail => ({
+    ...lead("interested"),
+    events,
+  });
+
+  function server(confirm: () => Response) {
+    const saved = {
+      ...lead("interested"),
+      lead: { ...lead("interested").lead, revision: 6 },
+    } as LeadDetail;
+    const fetchMock = vi.fn<typeof fetch>(async (url) =>
+      String(url).endsWith("/confirmation")
+        ? confirm()
+        : new Response(JSON.stringify(saved)),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const sent = (end: string) =>
+      fetchMock.mock.calls
+        .filter((item) => String(item[0]).endsWith(end))
+        .map((item) => ({
+          url: String(item[0]),
+          body: JSON.parse(String(item[1]?.body)),
+        }));
+    return { sent };
+  }
+
+  async function answer(detail: LeadDetail, onSaved: () => void) {
+    await act(async () =>
+      root.render(
+        <CallOutcome
+          detail={detail}
+          submitLabel="Save"
+          attention={false}
+          beforeSave={async () => detail}
+          onSaved={onSaved}
+        />,
+      ),
+    );
+  }
+
+  it("saves the result, stage and follow-up when the answer is refused", async () => {
+    const { sent } = server(
+      () =>
+        new Response(
+          JSON.stringify({
+            detail: "This call already has a measured result.",
+          }),
+          { status: 409 },
+        ),
+    );
+    const saved = vi.fn();
+    await answer(opened([call("call-1", "not_confirmed")]), saved);
+    await act(async () => tile("We talked").click());
+    await act(async () => tile("Interested").click());
+    await act(async () => tile("Save").click());
+    expect(sent("/confirmation")).toHaveLength(1);
+    const [save] = sent("/dispose");
+    // The sheet's own revision: the server lets the phone's writes through.
+    expect(save.body).toMatchObject({
+      connected: true,
+      stage: "interested",
+      expected_revision: 3,
+    });
+    expect(save.body.follow_up_at).toBeDefined();
+    expect(saved).toHaveBeenCalledTimes(1);
+    expect(host.textContent).not.toContain("measured result");
+  });
+
+  it("saves No answer too, and when the network drops the answer", async () => {
+    const { sent } = server(() => {
+      throw new TypeError("Failed to fetch");
+    });
+    const saved = vi.fn();
+    await answer(opened([call("call-1", "not_confirmed")]), saved);
+    await act(async () => tile("No answer").click());
+    await act(async () => tile("Save").click());
+    expect(sent("/dispose")[0]?.body).toMatchObject({
+      connected: false,
+      reason: "did_not_pick",
+    });
+    expect(saved).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers the second call to the same lead, not the first", async () => {
+    const fresh = {
+      ...lead("interested"),
+      lead: { ...lead("interested").lead, revision: 5 },
+    } as LeadDetail;
+    const { sent } = server(() => new Response(JSON.stringify(fresh)));
+    const saved = vi.fn();
+    await answer(
+      opened([call("call-2", "not_confirmed"), call("call-1", "call_log")]),
+      saved,
+    );
+    await act(async () => tile("We talked").click());
+    await act(async () => tile("Interested").click());
+    await act(async () => tile("Save").click());
+    expect(sent("/confirmation").map((item) => item.url)).toEqual([
+      expect.stringContaining("/calls/call-2/confirmation"),
+    ]);
+    // The confirmation hands back a newer lead (5): someone may have changed
+    // it meanwhile, so the save still goes on what the seller saw (3).
+    expect(sent("/dispose")[0]?.body.expected_revision).toBe(3);
+    expect(saved).toHaveBeenCalledTimes(1);
+  });
+
+  it("still says why when the save itself is refused", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (url) =>
+        String(url).endsWith("/confirmation")
+          ? new Response("{}", { status: 409 })
+          : new Response(
+              JSON.stringify({
+                detail:
+                  "This lead changed while you were on it. Check it and try again.",
+              }),
+              { status: 409 },
+            ),
+      ),
+    );
+    const saved = vi.fn();
+    await answer(opened([call("call-1", "not_confirmed")]), saved);
+    await act(async () => tile("We talked").click());
+    await act(async () => tile("Interested").click());
+    await act(async () => tile("Save").click());
+    expect(saved).not.toHaveBeenCalled();
+    expect(host.textContent).toContain(
+      "This lead changed while you were on it",
+    );
+  });
+});

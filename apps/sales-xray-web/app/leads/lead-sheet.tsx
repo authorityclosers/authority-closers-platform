@@ -1702,11 +1702,16 @@ export function CallOutcome({
           (!heard?.appCallId || event.app_call_id === heard.appCallId),
       );
       if (unconfirmed?.event_id) {
-        current = await confirmPhoneCall(
+        // A failed confirmation never stops the save (SX-AFTERCALL, 19 Dec
+        // 2026): the phone may have measured the call meanwhile, and its result
+        // stays. The answer always goes on the revision the sheet has, never
+        // the newer one the confirmation hands back: the server lets the
+        // phone's own writes through and still refuses over a person's change.
+        await confirmPhoneCall(
           current.lead.lead_id,
           unconfirmed.event_id,
           talk === "talked",
-        );
+        ).catch(() => undefined);
       }
       const saved = await dispose(current.lead, {
         connected: talk === "talked",

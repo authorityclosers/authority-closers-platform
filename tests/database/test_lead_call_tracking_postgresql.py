@@ -3,18 +3,21 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 from sqlalchemy import Engine, select, update
 
 from ac_platform.call_ai.capture_setup_http import install_capture_setup_http
 from ac_platform.http.routes import RouteContext
 from ac_platform.lead_desk.call_evidence import confirmation_rates
+from ac_platform.lead_desk.hours import IST
 from ac_platform.lead_desk.models import LeadEvent
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
@@ -254,5 +257,160 @@ def test_reassigned_pin_cannot_block_other_calls_in_batch(
             assert response.json()["timed"] == ["valid"]
             assert response.json()["tracked_ids"] == [row["app_call_id"]]
             assert (await here.detail(lead))["lead"]["calls"] == 1
+
+    run(exercise())
+
+
+def test_phone_evidence_while_the_sheet_is_open_never_blocks_save(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """SX-AFTERCALL (19 Dec 2026): the phone's call log measures the call between opening
+    the after-call sheet and Save. The seller's answer saves over it (result, stage and
+    follow-up), the phone's connected and talk time stay in the counts, and a second
+    call to the same lead goes the same way."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            now = datetime.now(UTC)
+            if (now - timedelta(minutes=10)).astimezone(IST).date() != now.astimezone(IST).date():
+                pytest.skip("the calls would be yesterday's, just after midnight")
+            lead = await here.add("Fictional Late Evidence", "98760 72005")
+            device = str(uuid4())
+            follow = (now + timedelta(days=1)).isoformat()
+
+            async def phone_log(pin: str, start: datetime, **row: Any) -> None:
+                sent = await here.client.post(
+                    f"{BASE}/phone-log",
+                    json={
+                        "device_id": device,
+                        "calls": [
+                            {
+                                "number": "9876072005",
+                                "started_at": start.isoformat(),
+                                "direction": "outgoing",
+                                "in_app": True,
+                                "app_call_id": pin,
+                                "lead_id": lead,
+                                **row,
+                            }
+                        ],
+                    },
+                    headers=WRITE,
+                )
+                assert sent.status_code == 200, sent.text
+
+            async def call_in_flight(seconds: int) -> tuple[str, dict[str, Any]]:
+                """A dial the phone can't measure yet, the sheet opened on it, then the
+                phone's call log measures it: the sheet still holds the old lead."""
+                pin, start = str(uuid4()), datetime.now(UTC) - timedelta(seconds=30)
+                await phone_log(
+                    pin,
+                    start,
+                    log_id=f"app-{pin}",
+                    duration_seconds=0,
+                    confirmation="not_confirmed",
+                )
+                opened = await here.detail(lead)
+                event = next(
+                    e["event_id"]
+                    for e in opened["events"]
+                    if e["kind"] == "call" and e.get("app_call_id") == pin
+                )
+                assert next(e for e in opened["events"] if e.get("event_id") == event)[
+                    "confirmation"
+                ] == ("not_confirmed")
+                await phone_log(
+                    pin,
+                    start,
+                    log_id=f"log-{pin}",
+                    duration_seconds=seconds,
+                    confirmation="call_log",
+                    ring_seconds=8,
+                )
+                return event, opened
+
+            async def save(
+                event: str, opened: dict[str, Any], talked: bool, **answer: Any
+            ) -> httpx.Response:
+                """Save on the sheet: the answer for the call, then the result, with the
+                revision the sheet opened with."""
+                said = await here.client.post(
+                    f"{BASE}/leads/{lead}/calls/{event}/confirmation",
+                    json={"command_id": str(uuid4()), "connected": talked},
+                    headers=WRITE,
+                )
+                assert said.status_code == 200, said.text
+                return await here.client.post(
+                    f"{BASE}/leads/{lead}/dispose",
+                    json={
+                        "command_id": str(uuid4()),
+                        "expected_revision": opened["lead"]["revision"],
+                        "connected": talked,
+                        **answer,
+                    },
+                    headers=WRITE,
+                )
+
+            # 1. The phone heard 375 s of talk; the seller says "No answer".
+            first, opened = await call_in_flight(375)
+            saved = await save(first, opened, False, reason="did_not_pick", follow_up_at=follow)
+            assert saved.status_code == 200, saved.text
+            lead_now = saved.json()["lead"]
+            assert lead_now["last_result"] == "did_not_pick"
+            assert lead_now["next_action_at"] is not None
+            call = next(e for e in saved.json()["events"] if e.get("event_id") == first)
+            assert call["confirmation"] == "call_log" and call["connected"] is True
+            assert call["duration_seconds"] == 375
+
+            # 2. The same lead again: the phone says nobody answered; the seller says
+            # "We talked" and picks Interested with a follow-up.
+            second, opened = await call_in_flight(0)
+            saved = await save(
+                second, opened, True, step="interested", follow_up_at=follow, remark="Call back"
+            )
+            assert saved.status_code == 200, saved.text
+            lead_now = saved.json()["lead"]
+            assert lead_now["step"] == "interested" and lead_now["next_action_at"] is not None
+            call = next(e for e in saved.json()["events"] if e.get("event_id") == second)
+            assert call["confirmation"] == "call_log" and call["connected"] is False
+
+            # The phone's word stays: no manual answer was written over either call.
+            async with here.setup.sessions() as db:
+                manual = (
+                    await db.scalars(
+                        select(LeadEvent.id).where(
+                            LeadEvent.tenant_id == here.tenant_id,
+                            LeadEvent.data["call_confirmation_for"]
+                            .as_string()
+                            .in_([first, second]),
+                        )
+                    )
+                ).all()
+            assert manual == []
+            numbers = (await here.client.get(BASE)).json()["numbers"]
+            assert numbers["calls"] == 2, numbers
+            assert numbers["connected"] == 1 and numbers["talk_seconds"] == 375, numbers
+            assert numbers["not_connected"] == 1, numbers
+
+            # Still refused: an unknown call, an answer id used for something else, and a
+            # Save over a person's change.
+            missing = await here.client.post(
+                f"{BASE}/leads/{lead}/calls/{uuid4()}/confirmation",
+                json={"command_id": str(uuid4()), "connected": True},
+                headers=WRITE,
+            )
+            assert missing.status_code == 404
+            used = json.loads(saved.request.content)["command_id"]
+            reused = await here.client.post(
+                f"{BASE}/leads/{lead}/calls/{second}/confirmation",
+                json={"command_id": used, "connected": True},
+                headers=WRITE,
+            )
+            assert reused.status_code == 409
+            third, opened = await call_in_flight(42)
+            moved = await here.move(lead, "lost", reason="price")
+            assert moved.is_success, moved.text
+            stale = await save(third, opened, True, step="interested", follow_up_at=follow)
+            assert stale.status_code == 409
 
     run(exercise())
