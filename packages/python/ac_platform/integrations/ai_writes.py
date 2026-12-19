@@ -173,8 +173,6 @@ class AiWrites:
         }
 
         async def count(*where: Any, requests: bool = False) -> int:
-            # One request's leads share its moment: a hand-out of 400 leads is one request,
-            # so it doesn't use up the minute, or the day for the team's other apps.
             what = func.count(func.distinct(IntegrationWrite.created_at)) if requests else None
             return int(
                 await self.db.scalar(
@@ -185,6 +183,16 @@ class AiWrites:
                 or 0
             )
 
+        today = (*base, IntegrationWrite.created_at >= day)
+        connected = IntegrationWrite.via == "connection"
+        if action in self.door.consented:
+            workspace = await count(*today)
+        else:
+            # One request of an owner's connected app may change hundreds of leads, all at
+            # its own moment. It is one change here, so it can't use up the day for the
+            # team's other apps and keys. Everything else counts lead by lead, as always.
+            workspace = await count(*today, ~connected)
+            workspace += await count(*today, connected, requests=True)
         return policy.Counts(
             connection=by_action,
             lead=await count(
@@ -193,9 +201,12 @@ class AiWrites:
                 IntegrationWrite.action == action,
                 IntegrationWrite.created_at >= day,
             ),
-            workspace=await count(*base, IntegrationWrite.created_at >= day, requests=True),
+            workspace=workspace,
             minute=await count(
-                *base, self._mine(), IntegrationWrite.created_at >= minute, requests=True
+                *base,
+                self._mine(),
+                IntegrationWrite.created_at >= minute,
+                requests=bool(self.door.consented),
             ),
         )
 
