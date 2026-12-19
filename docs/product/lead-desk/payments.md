@@ -74,3 +74,10 @@ short.
 
 Matching bank statements by UTR, making payment links, and alerts when a
 payment arrives.
+
+## Not in the phone apps yet
+
+Payments show on the website only (`app/leads/payments-here.ts`). In the iPhone
+and Android apps Settings has no Payments, a lead shows and records none, and the
+history leaves out what a payment wrote. Before they show there, the apps'
+privacy answers at Apple and Google Play must name this data.

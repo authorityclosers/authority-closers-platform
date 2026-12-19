@@ -204,7 +204,7 @@ function PlanSection({ billing }: { billing?: SettingsBillingProps }) {
   return <AccountSettings only={["billing"]} billing={billing} />;
 }
 
-/** Payments, or Settings itself in the iPhone app (leads/payments-here.ts). */
+/** Payments, or Settings itself in the phone apps (leads/payments-here.ts). */
 function PaymentsHere() {
   const here = usePaymentsHere();
   const router = useRouter();

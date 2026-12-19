@@ -92,8 +92,8 @@ export type SettingsSection = {
   needs?: Capability;
   /** The organisation's own: listed only inside an organisation (its address still works). */
   org?: true;
-  /** Not in the iPhone app (leads/payments-here.ts says why). */
-  notOnIPhone?: true;
+  /** Not in the phone apps (leads/payments-here.ts says why). */
+  notInApps?: true;
   /** Opens inside that section's screen, so it isn't listed on its own (its address still works). */
   within?: SettingsSectionId;
 };
@@ -144,7 +144,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     group: "Leads",
     needs: "leads.manage",
     org: true,
-    notOnIPhone: true,
+    notInApps: true,
   },
   {
     // Board 7's phone setup policy: each seller's phone, ready or what's missing.

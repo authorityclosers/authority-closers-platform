@@ -3,12 +3,14 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { iPhoneApp, replace } = vi.hoisted(() => ({
+const { inApp, iPhoneApp, replace } = vi.hoisted(() => ({
+  inApp: { value: false },
   iPhoneApp: { value: false },
   replace: vi.fn(),
 }));
 vi.mock("../in-app-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../in-app-client")>()),
+  useInApp: () => inApp.value,
   useIPhoneApp: () => iPhoneApp.value,
 }));
 vi.mock("next/navigation", async (importOriginal) => ({
@@ -32,6 +34,7 @@ import { withoutPaymentWords } from "./payments-here";
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
+  inApp.value = false;
   iPhoneApp.value = false;
   replace.mockReset();
   host = document.createElement("div");
@@ -52,8 +55,8 @@ const show = () =>
     ),
   );
 
-// Apple has no financial data in the app's App Privacy answers (19 Dec 2026).
-describe("payments and the iPhone app", () => {
+// Neither store's privacy answers for the apps name this data (19 Dec 2026).
+describe("payments and the phone apps", () => {
   it("shows the Payments page everywhere else", async () => {
     await show();
     expect(host.querySelector("h1")?.textContent).toBe("Payments");
@@ -61,19 +64,22 @@ describe("payments and the iPhone app", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it("opens Settings instead, and lists no Payments", async () => {
-    iPhoneApp.value = true;
+  it.each([
+    ["Android", inApp],
+    ["iPhone", iPhoneApp],
+  ])("opens Settings in the %s app, and lists no Payments", async (_, app) => {
+    app.value = true;
     await show();
     expect(host.textContent).not.toMatch(/payment|razorpay/i);
     expect(replace).toHaveBeenCalledWith("/settings");
   });
 
   it("leaves Payments out of the side panel there only", () => {
-    const names = (iPhone: boolean) =>
+    const names = (app: boolean) =>
       manageNav({
         kind: "organisation",
         role: "owner",
-        iPhoneApp: iPhone,
+        inApp: app,
       }).flatMap((group) => group.items.map((item) => item.label));
     expect(names(false)).toContain("Payments");
     expect(names(true)).not.toContain("Payments");
@@ -93,5 +99,17 @@ describe("payments and the iPhone app", () => {
       { kind: "note", note: "Call after six", payment: false },
     ]);
     expect(withoutPaymentWords([1], true)).toEqual([1]);
+  });
+
+  it("knows the Android app by the name it sends, and a phone browser without it", () => {
+    const lead = { events: [{ kind: "note", note: "₹199", payment: true }] };
+    const agent = vi.spyOn(navigator, "userAgent", "get");
+    agent.mockReturnValue("Mozilla/5.0 (Linux; Android 15) Chrome/141.0");
+    expect(withoutPaymentWords(lead)).toBe(lead);
+    agent.mockReturnValue(
+      "Mozilla/5.0 (Linux; Android 15) Chrome/141.0 SalesXrayApp/1.0",
+    );
+    expect(withoutPaymentWords(lead).events).toEqual([]);
+    agent.mockRestore();
   });
 });

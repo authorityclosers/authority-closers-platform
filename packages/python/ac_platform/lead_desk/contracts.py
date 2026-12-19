@@ -723,7 +723,7 @@ class LeadEventView(Model):
     # An after-call answer its seller undid (store.undo_result): its line stays in the
     # story, and it counts nowhere else (phone QA ph2-37, 1 Nov 2026).
     answer_undone: bool = False
-    # A payment wrote this line (19 Dec 2026); the iPhone app leaves its words out.
+    # A payment wrote this line (19 Dec 2026); the phone apps leave its words out.
     payment: bool = False
     # A repeat enquiry that brought a Cold lead back to Inbound (teardown #23).
     to_inbound: bool = False

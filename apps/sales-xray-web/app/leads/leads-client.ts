@@ -208,7 +208,7 @@ export type LeadEvent = {
     | "suggestion";
   /** An after-call answer its seller undid: it counts nowhere (ph2-37). */
   answer_undone?: boolean;
-  /** A payment wrote this line; the iPhone app leaves it out (payments-here.ts). */
+  /** A payment wrote this line; the phone apps leave it out (payments-here.ts). */
   payment?: boolean;
   /** A repeat enquiry that brought a Cold lead back to Inbound (teardown 23). */
   to_inbound?: boolean;

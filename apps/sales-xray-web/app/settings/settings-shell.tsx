@@ -17,7 +17,7 @@
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useIPhoneApp } from "../in-app-client";
+import { usePaymentsHere } from "../leads/payments-here";
 import { useEffect, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, LayoutGrid } from "lucide-react";
 
@@ -135,11 +135,11 @@ export function SectionList({
 
 export function SettingsShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const iPhone = useIPhoneApp();
+  const paymentsHere = usePaymentsHere();
   const asked = currentSection(pathname);
   // Its address opens Settings itself there (sections.tsx sends it on).
   const current =
-    asked && iPhone && sectionById(asked).notOnIPhone ? null : asked;
+    asked && !paymentsHere && sectionById(asked).notInApps ? null : asked;
   const group = current ? null : currentGroup(pathname);
   const section = current ? sectionById(current) : null;
   // A section your role can't use keeps its name, not its promise ("Your plan
