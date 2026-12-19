@@ -101,6 +101,17 @@ describe("payments and the phone apps", () => {
     expect(withoutPaymentWords([1], true)).toEqual([1]);
   });
 
+  it("leaves it out of Search and Activity there too", () => {
+    const paid = { event: { kind: "note", note: "₹199", payment: true } };
+    const said = { event: { kind: "note", note: "Call back", payment: false } };
+    expect(withoutPaymentWords({ notes: [paid, said] }, true)).toEqual({
+      notes: [said],
+    });
+    expect(
+      withoutPaymentWords({ items: [paid, said], next_before: null }, true),
+    ).toEqual({ items: [said], next_before: null });
+  });
+
   it("knows the Android app by the name it sends, and a phone browser without it", () => {
     const lead = { events: [{ kind: "note", note: "₹199", payment: true }] };
     const agent = vi.spyOn(navigator, "userAgent", "get");

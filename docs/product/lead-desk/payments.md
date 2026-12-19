@@ -79,5 +79,5 @@ payment arrives.
 
 Payments show on the website only (`app/leads/payments-here.ts`). In the iPhone
 and Android apps Settings has no Payments, a lead shows and records none, and the
-history leaves out what a payment wrote. Before they show there, the apps'
+history, Search and Activity leave out what a payment wrote. Before they show there, the apps'
 privacy answers at Apple and Google Play must name this data.

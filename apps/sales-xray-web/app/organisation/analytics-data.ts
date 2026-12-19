@@ -4,6 +4,7 @@ import type {
   LeadEvent,
 } from "../leads/leads-client";
 import { displayName } from "../display-name";
+import { withoutPaymentWords } from "../leads/payments-here";
 import { type OrgMember } from "./organisation-api";
 
 export const METRICS = [
@@ -178,7 +179,7 @@ export async function readActivityPage({
     headers: { accept: "application/json" },
   });
   if (!response.ok) throw new Error("Activity could not load");
-  return (await response.json()) as ActivityPage;
+  return withoutPaymentWords((await response.json()) as ActivityPage);
 }
 
 /** A day number as 2026-11-01. */

@@ -20,16 +20,31 @@ function inPhoneApp(): boolean {
   return looksLikeApp(agent, window) || isIPhoneApp(agent, window);
 }
 
-type Told = { payment?: boolean; kind?: string; note?: string | null };
+type Told = { payment?: unknown; kind?: unknown; event?: unknown };
 
-/** In the phone apps, a lead's history without what a payment wrote in it. */
+const told = (value: unknown): Told | null =>
+  value !== null && typeof value === "object" ? (value as Told) : null;
+
+/** A history note a payment wrote, by itself or as a row of Search or Activity. */
+function paymentNote(value: unknown): boolean {
+  const row = told(value);
+  const event = told(row?.event) ?? row;
+  return event?.payment === true && event.kind === "note";
+}
+
+function strip(value: unknown): unknown {
+  if (Array.isArray(value))
+    return value.filter((item) => !paymentNote(item)).map(strip);
+  const row = told(value);
+  if (!row) return value;
+  const kept = Object.fromEntries(
+    Object.entries(row).map(([key, item]) => [key, strip(item)]),
+  );
+  // A stage move a payment made keeps its place, without the payment's words.
+  return row.payment === true ? { ...kept, note: null } : kept;
+}
+
+/** In the phone apps, a Lead Desk answer without what a payment wrote in a history. */
 export function withoutPaymentWords<T>(value: T, inApp = inPhoneApp()): T {
-  const events = (value as { events?: unknown } | null)?.events;
-  if (!inApp || !Array.isArray(events)) return value;
-  return {
-    ...value,
-    events: (events as Told[])
-      .filter((event) => !(event.payment && event.kind === "note"))
-      .map((event) => (event.payment ? { ...event, note: null } : event)),
-  };
+  return inApp ? (strip(value) as T) : value;
 }

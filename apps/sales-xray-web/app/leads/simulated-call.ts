@@ -32,6 +32,7 @@ import {
   type ImportBatch,
 } from "../bulk-import-runner";
 import { commandId, LeadsError, type LeadDetail } from "./leads-client";
+import { withoutPaymentWords } from "./payments-here";
 
 export type SimulationPick = {
   sample_id: string;
@@ -82,7 +83,7 @@ async function json<T>(path: string, init: RequestInit = {}): Promise<T> {
       response.status,
     );
   }
-  return (await response.json()) as T;
+  return withoutPaymentWords((await response.json()) as T);
 }
 
 export function pickSimulation(leadId: string) {

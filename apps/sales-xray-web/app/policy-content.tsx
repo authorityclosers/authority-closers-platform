@@ -34,7 +34,7 @@ const UPDATED: Record<PolicySlug, [string, string]> = {
   refunds: ["2026-10-16", "16 October 2026"],
   delivery: ["2026-10-03", "3 October 2026"],
   contact: ["2026-10-16", "16 October 2026"],
-  "data-deletion": ["2026-10-23", "23 October 2026"],
+  "data-deletion": ["2026-12-19", "19 December 2026"],
 };
 
 type Section = {
@@ -100,6 +100,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
       title: "What we keep",
       bullets: [
         "Invoices and payment records that tax law requires us to keep.",
+        "If a business recorded a payment you made to it: the amount, date, method, reference and any refund, for that business's accounts. Your phone number, your email address and the link to your lead are removed from it.",
         "Audit records that show a request was made and carried out.",
         "Backups and copies held by our service providers, which this request does not delete.",
       ],
