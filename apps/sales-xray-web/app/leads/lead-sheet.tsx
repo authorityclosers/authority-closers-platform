@@ -8,7 +8,10 @@
  */
 
 import { appOrigin } from "../app-origin";
-import { usePhoneEvidenceRefresh } from "./use-phone-evidence-refresh";
+import {
+  notifyLeadEvidenceChanged,
+  usePhoneEvidenceRefresh,
+} from "./use-phone-evidence-refresh";
 import { AutoCaptureState } from "./auto-capture-state";
 import {
   UserRound,
@@ -1039,6 +1042,54 @@ function keptPicks(
   };
 }
 
+/** A refused after-call Save in plain words: what went wrong and what to do
+ *  next (SX-AFTERCALL, 19 Dec 2026). Null when nothing is wrong: an answer
+ *  kept on this phone goes by itself. */
+export function saveTrouble(failure: unknown): {
+  title: string;
+  message: string;
+  next: "reload" | "retry" | null;
+} | null {
+  if (!(failure instanceof LeadsError))
+    return {
+      title: "Not saved",
+      message: "Something went wrong. Your answer is still here: try again.",
+      next: "retry",
+    };
+  if (failure.kept) return null;
+  if (failure.status === 409)
+    return {
+      title: "Someone changed this lead",
+      message:
+        "Your answer is still here. Reload to see the latest, then Save.",
+      next: "reload",
+    };
+  if (failure.status === 422)
+    return {
+      title: "Not saved yet",
+      message: failure.message,
+      next: /reload/i.test(failure.message) ? "reload" : null,
+    };
+  if (failure.status === 403)
+    return {
+      title: "You can't save this call",
+      message: `${failure.message} Ask your manager.`,
+      next: null,
+    };
+  if (failure.status === 404)
+    return {
+      title: "This lead is gone",
+      message:
+        "It was deleted or taken off your desk, so this answer can't be saved.",
+      next: null,
+    };
+  return {
+    title: "Not saved",
+    message: `${failure.message} Your answer is still here: try again.`,
+    next: "retry",
+  };
+}
+
 export function CallOutcome({
   detail,
   submitLabel,
@@ -1713,6 +1764,56 @@ export function CallOutcome({
       live = false;
     };
   }, [arrived, kept]);
+  // A Save the server refused for a real reason (SX-AFTERCALL, 19 Dec 2026):
+  // a card in plain words with the next step, and a buzz, not only the red
+  // line. The picks and the note stay as they are.
+  const [latest, setLatest] = useState<LeadDetail | null>(null);
+  const saveAgain = useRef<(after?: (next: LeadDetail) => void) => void>(
+    () => undefined,
+  );
+  const leadNow = detail.lead.lead_id;
+  const reload = () => {
+    void readLead(leadNow).then(
+      (fresh) => {
+        setLatest(fresh);
+        setError(null);
+        // The open lead shows it too, with this answer left as it is.
+        notifyLeadEvidenceChanged(leadNow);
+        notify({
+          id: `outcome-${leadNow}`,
+          tone: "info",
+          title: "This is the latest",
+          message: "Your answer is still here. Check it, then Save.",
+          timeout: 6000,
+        });
+      },
+      () =>
+        notify({
+          id: `outcome-${leadNow}`,
+          tone: "error",
+          title: "The latest didn't load",
+          message: "Check your internet, then try again.",
+          action: { label: "Try again", run: reload },
+        }),
+    );
+  };
+  const tellTrouble = (failure: unknown, after: (next: LeadDetail) => void) => {
+    const said = saveTrouble(failure);
+    if (!said) return;
+    haptic("error");
+    notify({
+      id: `outcome-${leadNow}`,
+      tone: "error",
+      title: said.title,
+      message: said.message,
+      action:
+        said.next === "reload"
+          ? { label: "Reload", run: reload }
+          : said.next === "retry"
+            ? { label: "Try again", run: () => saveAgain.current(after) }
+            : undefined,
+    });
+  };
   // `quick`: an answer given in one tap (No answer), sent as it is; refused
   // or kept on the phone, its fallback opens step 2 with that answer in it.
   const submit = async (
@@ -1727,6 +1828,9 @@ export function CallOutcome({
     let current: LeadDetail | null = null;
     try {
       current = await beforeSave();
+      // Reloaded after "Someone changed this lead": saves on the latest.
+      if (latest && latest.lead.revision > current.lead.revision)
+        current = latest;
       const unconfirmed = current.events.find(
         (event) =>
           event.kind === "call" &&
@@ -1795,6 +1899,7 @@ export function CallOutcome({
           ? failure.message
           : "Not saved. Try again.",
       );
+      tellTrouble(failure, after);
     } finally {
       busy.current = false;
       setSaving(false);
@@ -1966,6 +2071,10 @@ export function CallOutcome({
       behavior: "smooth",
     });
   };
+  // "Try again" on the card saves what the sheet holds then, not at the error.
+  useEffect(() => {
+    saveAgain.current = trySave;
+  });
 
   return (
     <section

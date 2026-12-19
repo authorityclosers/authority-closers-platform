@@ -11,13 +11,19 @@ vi.mock("../notice-center", async (load) => ({
     notices.shown.push(notice),
 }));
 
+const felt = vi.hoisted(() => ({ kinds: [] as string[] }));
+vi.mock("../ui/haptics", async (load) => ({
+  ...(await load<typeof import("../ui/haptics")>()),
+  haptic: (kind: string) => felt.kinds.push(kind),
+}));
+
 import {
   replayWrites,
   resetWrites,
   setWriteIdentity,
 } from "../sync/write-queue";
-import { CallOutcome, stageAfterTalk } from "./lead-sheet";
-import type { LeadDetail, Stage } from "./leads-client";
+import { CallOutcome, saveTrouble, stageAfterTalk } from "./lead-sheet";
+import { LeadsError, type LeadDetail, type Stage } from "./leads-client";
 import { missedReason, type NativeCall } from "./native-phone";
 
 (
@@ -736,5 +742,163 @@ describe("the phone measures the call while the sheet is open", () => {
     expect(host.textContent).toContain(
       "This lead changed while you were on it",
     );
+  });
+});
+
+// SX-AFTERCALL part 2: a Save still refused says so in a card, in plain
+// words, with what to do next and a buzz; nothing the seller filled is lost.
+describe("a Save the server refuses", () => {
+  type Card = {
+    tone: string;
+    title: string;
+    message?: string;
+    action?: { label: string; run: () => void };
+  };
+  const cards = () => notices.shown as unknown as Card[];
+  const refused = (status: number, detail: string) =>
+    new Response(JSON.stringify({ detail }), { status });
+
+  async function fill(detail: LeadDetail) {
+    await act(async () =>
+      root.render(
+        <CallOutcome
+          detail={detail}
+          submitLabel="Save"
+          attention={false}
+          beforeSave={async () => detail}
+          onSaved={() => undefined}
+        />,
+      ),
+    );
+    await act(async () => tile("We talked").click());
+    await act(async () => tile("Interested").click());
+    const note = host.querySelector("textarea")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      )!.set!.call(note, "Wants the weekend batch");
+      note.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+
+  beforeEach(() => {
+    notices.shown.length = 0;
+    felt.kinds.length = 0;
+  });
+
+  it("says someone changed the lead, reloads it and saves on the latest", async () => {
+    const latest = {
+      ...lead("interested"),
+      lead: { ...lead("interested").lead, revision: 7 },
+    } as LeadDetail;
+    let saves = 0;
+    const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
+      if (String(url).endsWith("/dispose"))
+        return (saves += 1) === 1
+          ? refused(
+              409,
+              "This lead changed while you were on it. Check it and try again.",
+            )
+          : new Response(JSON.stringify(latest));
+      if (!init?.method || init.method === "GET")
+        return new Response(JSON.stringify(latest));
+      return new Response(JSON.stringify(latest));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await fill(lead("new"));
+    await act(async () => tile("Save").click());
+    const card = cards().at(-1)!;
+    expect(card).toMatchObject({
+      tone: "error",
+      title: "Someone changed this lead",
+    });
+    expect(card.message).toContain("Your answer is still here");
+    expect(card.action?.label).toBe("Reload");
+    expect(felt.kinds).toEqual(["error"]);
+    // The red line stays as well.
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "changed while you were on it",
+    );
+    await act(async () => card.action?.run());
+    expect(cards().at(-1)?.title).toBe("This is the latest");
+    // Nothing the seller filled is lost.
+    expect(host.querySelector("textarea")?.value).toBe(
+      "Wants the weekend batch",
+    );
+    expect(tile("Interested").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => tile("Save").click());
+    const sends = fetchMock.mock.calls.filter((item) =>
+      String(item[0]).endsWith("/dispose"),
+    );
+    expect(sends).toHaveLength(2);
+    const body = JSON.parse(String(sends[1][1]?.body));
+    expect(body).toMatchObject({
+      expected_revision: 7,
+      remark: "Wants the weekend batch",
+      stage: "interested",
+    });
+  });
+
+  it("says what to fix when the answer itself is refused", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () =>
+        refused(422, "Pick a follow-up time that's still ahead."),
+      ),
+    );
+    await fill(lead("new"));
+    await act(async () => tile("Save").click());
+    expect(cards().at(-1)).toMatchObject({
+      tone: "error",
+      title: "Not saved yet",
+      message: "Pick a follow-up time that's still ahead.",
+    });
+    expect(cards().at(-1)?.action).toBeUndefined();
+    expect(felt.kinds).toEqual(["error"]);
+  });
+
+  it("stays quiet when the phone keeps it to send later", async () => {
+    setWriteIdentity("seller-1");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
+    );
+    await fill(lead("new"));
+    await act(async () => tile("Save").click());
+    expect(host.textContent).toContain("Not sent yet");
+    expect(cards().some((card) => card.tone === "error")).toBe(false);
+    expect(felt.kinds).toEqual([]);
+    resetWrites();
+    window.localStorage.clear();
+  });
+
+  it("words every refusal plainly, with a next step", () => {
+    expect(saveTrouble(new LeadsError("Kept", 0, true))).toBeNull();
+    expect(
+      saveTrouble(
+        new LeadsError(
+          "Only the lead's owner or a manager can record this call.",
+          403,
+        ),
+      ),
+    ).toMatchObject({ title: "You can't save this call", next: null });
+    expect(saveTrouble(new LeadsError("Gone", 404))?.title).toBe(
+      "This lead is gone",
+    );
+    expect(
+      saveTrouble(
+        new LeadsError(
+          "That stage changed. Reload the lead and try again.",
+          422,
+        ),
+      )?.next,
+    ).toBe("reload");
+    expect(saveTrouble(new Error("boom"))).toMatchObject({
+      title: "Not saved",
+      next: "retry",
+    });
   });
 });
