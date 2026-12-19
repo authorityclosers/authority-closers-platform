@@ -706,8 +706,9 @@ describe("the phone measures the call while the sheet is open", () => {
     expect(sent("/confirmation").map((item) => item.url)).toEqual([
       expect.stringContaining("/calls/call-2/confirmation"),
     ]);
-    // A confirmation that went through hands back the lead as it is now.
-    expect(sent("/dispose")[0]?.body.expected_revision).toBe(5);
+    // The confirmation hands back a newer lead (5): someone may have changed
+    // it meanwhile, so the save still goes on what the seller saw (3).
+    expect(sent("/dispose")[0]?.body.expected_revision).toBe(3);
     expect(saved).toHaveBeenCalledTimes(1);
   });
 
