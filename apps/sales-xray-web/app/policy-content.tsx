@@ -88,6 +88,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
         "Recordings, transcripts and reports.",
         "Leads and what is stored with them, including lead-form answers, notes and call history.",
         "The stored connection to a Facebook Page.",
+        "When an organisation's workspace is deleted: the payments it recorded on its leads, and its stored connection to Razorpay.",
       ],
     },
     {
@@ -100,7 +101,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
       title: "What we keep",
       bullets: [
         "Invoices and payment records that tax law requires us to keep.",
-        "If a business recorded a payment you made to it: the amount, date, method, reference and any refund, for that business's accounts. Your phone number, your email address and the link to your lead are removed from it.",
+        "If a business recorded a payment you made to it: the amount, date, method, reference and any refund. We keep these so the business's accounts stay complete, until its workspace is deleted. Your phone number, your email address and the link to your lead are removed, but the bank or Razorpay could still match the reference to you.",
         "Audit records that show a request was made and carried out.",
         "Backups and copies held by our service providers, which this request does not delete.",
       ],

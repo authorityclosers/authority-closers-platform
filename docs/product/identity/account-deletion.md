@@ -59,11 +59,15 @@ The request arrives in the admin@ inbox. Follow AGENTS.md, OWNER-APPROVED DELETI
    - the person's recordings and reports;
    - their leads;
    - any organisation that closes with the account (`organisations_closing` in the audit
-     event).
+     event), with its leads' payments (`lead_desk_payments`) and its Razorpay connections
+     (`lead_desk_payment_accounts`).
 2. The owner answers "approve delete: …".
 3. Take a production snapshot.
 4. Delete through the app's own paths. For example, recordings use the conversation deletion
    request and leads use the lead delete.
+   The lead delete keeps a lead's payments, without the person. /data-deletion promises they
+   go when the organisation's workspace is deleted, and the app has no path for that: use a
+   `scripts/data-changes/` script for that organisation's rows in those two tables.
 5. Finish the identity side with `AsyncIdentityApplication.begin_deletion_processing`, then
    `complete_deletion`. This requires the `identity_deletion_process` permission. It:
    - erases the Sales X-Ray profile;

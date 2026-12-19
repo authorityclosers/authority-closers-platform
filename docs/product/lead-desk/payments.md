@@ -81,3 +81,11 @@ Payments show on the website only (`app/leads/payments-here.ts`). In the iPhone
 and Android apps Settings has no Payments, a lead shows and records none, and the
 history, Search and Activity leave out what a payment wrote. Before they show there, the apps'
 privacy answers at Apple and Google Play must name this data.
+
+## When something is deleted
+
+Deleting a lead keeps its payments for the business's accounts, without the
+payer's phone, email, the note and the link to the lead. The reference stays, so
+the bank or Razorpay could still say who paid. Deleting a whole workspace deletes
+its payments and Razorpay connections too
+([account deletion](../identity/account-deletion.md)).
