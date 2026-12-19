@@ -101,7 +101,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
       title: "What we keep",
       bullets: [
         "Invoices and payment records that tax law requires us to keep.",
-        "If a business recorded a payment you made to it: the amount, date, method, reference and any refund. We keep these so the business's accounts stay complete, until its workspace is deleted. Your phone number, your email address and the link to your lead are removed, but the bank or Razorpay could still match the reference to you.",
+        "If a business recorded a payment you made to it: the amount, date, method, reference and any refund. We keep these so the business's accounts stay complete, until its workspace is deleted. We remove the link to your lead, and your phone number and email address wherever they match that lead, unless another of the business's leads has the same email address: then they stay until that lead is deleted too. The bank or Razorpay could still match the reference to you.",
         "Audit records that show a request was made and carried out.",
         "Backups and copies held by our service providers, which this request does not delete.",
       ],

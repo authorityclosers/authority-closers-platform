@@ -3,6 +3,7 @@
  * or a person confirmed, what still waits for a check, and the workspace's rule
  * for when Won needs a confirmed payment.
  */
+import { inPhoneApp } from "../leads/payments-here";
 
 const API = "/v1/lead-desk/payments";
 
@@ -79,6 +80,9 @@ async function ask<T>(
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
+  // No payment leaves the phone apps, whatever screen asks: their App Privacy and
+  // Data safety answers name no such data yet (leads/payments-here.ts).
+  if (inPhoneApp()) throw new PaymentsError("Open Payments on the website.");
   const response = await fetch(`${API}${path}`, {
     method,
     credentials: "same-origin",

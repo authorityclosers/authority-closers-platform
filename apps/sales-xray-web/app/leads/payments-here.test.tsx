@@ -112,6 +112,19 @@ describe("payments and the phone apps", () => {
     ).toEqual({ items: [said], next_before: null });
   });
 
+  it("tells the apps whether Won is open, never what was paid", () => {
+    const payments = {
+      received_minor: 19900,
+      count: 1,
+      waiting: 1,
+      won_locked: true,
+    };
+    expect(withoutPaymentWords({ payments }, false)).toEqual({ payments });
+    expect(withoutPaymentWords({ payments }, true)).toEqual({
+      payments: { received_minor: 0, count: 0, waiting: 0, won_locked: true },
+    });
+  });
+
   it("knows the Android app by the name it sends, and a phone browser without it", () => {
     const lead = { events: [{ kind: "note", note: "₹199", payment: true }] };
     const agent = vi.spyOn(navigator, "userAgent", "get");

@@ -6,7 +6,7 @@
  * name no such data yet; they change before payments show there (the App Store and
  * Play Console sessions do that).
  */
-import { isIPhoneApp, looksLikeApp } from "../in-app";
+import { IN_APP_ATTRIBUTE, isIPhoneApp, looksLikeApp } from "../in-app";
 import { useInApp, useIPhoneApp } from "../in-app-client";
 
 export function usePaymentsHere(): boolean {
@@ -14,8 +14,10 @@ export function usePaymentsHere(): boolean {
   return !useIPhoneApp() && !inApp;
 }
 
-function inPhoneApp(): boolean {
-  if (typeof navigator === "undefined") return false;
+/** In either phone app now, outside React. */
+export function inPhoneApp(): boolean {
+  if (typeof window === "undefined") return false;
+  if (document.documentElement.hasAttribute(IN_APP_ATTRIBUTE)) return true;
   const agent = navigator.userAgent;
   return looksLikeApp(agent, window) || isIPhoneApp(agent, window);
 }
@@ -40,11 +42,14 @@ function strip(value: unknown): unknown {
   const kept = Object.fromEntries(
     Object.entries(row).map(([key, item]) => [key, strip(item)]),
   );
+  // A lead's money in one line: the apps learn only whether Won is open.
+  if ("won_locked" in row && "received_minor" in row)
+    return { ...kept, received_minor: 0, count: 0, waiting: 0 };
   // A stage move a payment made keeps its place, without the payment's words.
   return row.payment === true ? { ...kept, note: null } : kept;
 }
 
-/** In the phone apps, a Lead Desk answer without what a payment wrote in a history. */
+/** In the phone apps, a Lead Desk answer without a payment's words or amounts. */
 export function withoutPaymentWords<T>(value: T, inApp = inPhoneApp()): T {
   return inApp ? (strip(value) as T) : value;
 }

@@ -29,7 +29,7 @@ from datetime import datetime
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import case, delete, func, select, update
+from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.audit.models import AuditEvent
@@ -117,6 +117,48 @@ async def done_before(db: AsyncSession, tenant_id: UUID, command_id: UUID) -> Au
     return event
 
 
+async def _forget_payers(db: AsyncSession, tenant_id: UUID, lead_ids: Sequence[UUID]) -> int:
+    """Payments without a lead that carry these leads' phone or email lose both.
+
+    Someone may pay before they are a lead, or share an email with one, so such a payment
+    waits without a lead and the lead's own rows never name it. An email that another lead
+    still has stays: that payment may be theirs.
+    """
+    leads = (
+        await db.execute(
+            select(Lead.phone, func.lower(Lead.email)).where(
+                Lead.tenant_id == tenant_id, Lead.id.in_(lead_ids)
+            )
+        )
+    ).all()
+    phones = {phone for phone, _ in leads if phone}
+    emails = {email for _, email in leads if email}
+    if emails:
+        emails -= set(
+            await db.scalars(
+                select(func.lower(Lead.email)).where(
+                    Lead.tenant_id == tenant_id,
+                    func.lower(Lead.email).in_(emails),
+                    Lead.id.not_in(lead_ids),
+                )
+            )
+        )
+    if not phones and not emails:
+        return 0
+    return _count(
+        await db.execute(
+            update(LeadPayment)
+            .where(
+                LeadPayment.tenant_id == tenant_id,
+                LeadPayment.lead_id.is_(None),
+                or_(LeadPayment.payer_phone.in_(phones), LeadPayment.payer_email.in_(emails)),
+            )
+            .values(payer_phone=None, payer_email=None)
+            .execution_options(**_QUIET)
+        )
+    )
+
+
 async def remove(
     db: AsyncSession, tenant_id: UUID, lead_ids: Sequence[UUID], now: datetime
 ) -> Removal:
@@ -182,7 +224,8 @@ async def remove(
                 )
                 .execution_options(**_QUIET)
             )
-        ),
+        )
+        + await _forget_payers(db, tenant_id, ids),
         "ai_replies": _count(
             await db.execute(
                 update(LeadAiReply)

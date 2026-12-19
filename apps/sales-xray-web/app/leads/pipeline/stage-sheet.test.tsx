@@ -16,6 +16,12 @@ vi.mock("../lead-moves", async (original) => ({
   noteLeadMoved: vi.fn(),
 }));
 
+const paymentsHere = vi.hoisted(() => ({ value: true }));
+vi.mock("../payments-here", async (original) => ({
+  ...(await original<typeof import("../payments-here")>()),
+  usePaymentsHere: () => paymentsHere.value,
+}));
+
 import { resetBackCloseForTests } from "../../ui/back-close";
 import { noteLeadMoved } from "../lead-moves";
 
@@ -354,6 +360,51 @@ it("asks a Won deal's amount and sends it in whole rupees", async () => {
   await act(async () => save.click());
   const move = sent.find((item) => item.url.endsWith("/stage"));
   expect(move?.body).toMatchObject({ step: "won", amount: 150000 });
+});
+
+// Payments show on the website only (19 Dec 2026, payments-here.ts).
+it.each([
+  ["the website", true],
+  ["the phone apps", false],
+])("on %s, Won says what it should about payments", async (_, here) => {
+  paymentsHere.value = here;
+  try {
+    const won = option("won", "Closed / Won", "won", ["amount"]);
+    // Its own lead: the sheet keeps a lead's draft from one opening to the next.
+    const lead = {
+      ...LEAD,
+      lead_id: LEAD.lead_id.replace(/1$/, here ? "8" : "9"),
+    };
+    const sheet = (won_locked: boolean) => (
+      <StageSheet
+        open
+        lead={lead}
+        moves={[won]}
+        payments={{ received_minor: 19900, count: 1, waiting: 0, won_locked }}
+        onClose={() => {}}
+        onMoved={() => {}}
+      />
+    );
+    const pick = () =>
+      document.querySelector<HTMLButtonElement>("button[aria-pressed]")!;
+    act(() => root.render(sheet(true)));
+    act(() => pick().click());
+    const words = document.body.textContent ?? "";
+    if (here) expect(words).toContain("Needs a confirmed payment");
+    else {
+      expect(words).toContain("Won is locked on this lead");
+      expect(words).not.toMatch(/payment|paid|₹199/i);
+    }
+    act(() => pick().click());
+    act(() => root.render(sheet(false)));
+    act(() => pick().click());
+    const amount = document.querySelector<HTMLInputElement>(
+      'input[inputmode="decimal"]',
+    )!;
+    expect(amount.value).toBe(here ? "199" : "");
+  } finally {
+    paymentsHere.value = true;
+  }
 });
 
 // The robot, 9 Nov 2026 (karan at 360, 5395d517, 42e464f2, 676122ea): what

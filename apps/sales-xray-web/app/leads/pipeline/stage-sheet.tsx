@@ -382,7 +382,7 @@ export function StageSheet({
         <p className={styles.finalLine}>
           {paymentsHere
             ? "Record the payment first, under More. Won opens once it is confirmed."
-            : "Won opens once an owner, admin or manager confirms the payment."}
+            : "Won is locked on this lead. An owner, admin or manager can open it."}
         </p>
       ) : asks.has("amount") ? (
         <AmountBlock
@@ -479,14 +479,21 @@ export function StageSheet({
                           const paid = Math.floor(
                             (payments?.received_minor ?? 0) / 100,
                           );
-                          if (item.group === "won" && paid && !draft.amount)
+                          if (
+                            paymentsHere &&
+                            item.group === "won" &&
+                            paid &&
+                            !draft.amount
+                          )
                             set({ amount: String(paid) });
                         }}
                       >
                         <span className={styles.targetLabel}>{item.label}</span>
                         <span className={styles.targetHint}>
                           {unpaid(item)
-                            ? "Needs a confirmed payment"
+                            ? paymentsHere
+                              ? "Needs a confirmed payment"
+                              : "Locked on this lead"
                             : hintFor(item)}
                         </span>
                         <span className={styles.targetDot} aria-hidden="true">

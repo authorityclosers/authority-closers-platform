@@ -29,6 +29,7 @@ from ac_platform.http.routes import RouteContext
 from ac_platform.integrations import lead_imports
 from ac_platform.integrations.api_http import install_integrations_api
 from ac_platform.integrations.http import install_integrations_http
+from ac_platform.lead_desk import deletion
 from ac_platform.lead_desk.journey.http import install_journey_http
 from ac_platform.lead_desk.models import Lead, LeadDealAmount
 from ac_platform.lead_desk.payments.http import install as install_payments
@@ -453,5 +454,61 @@ def test_razorpay_proves_what_an_app_said_and_tests_never_count(
                 json={"amount": "999", "reference": "435100000011", "request_id": "req-paid-11"},
             )
             assert wrong.status_code == 409
+
+    run(exercise())
+
+
+def test_deleting_a_lead_forgets_who_paid_even_where_no_lead_was_found(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: Any
+) -> None:
+    async def exercise() -> None:
+        async with _world(postgres_harness, tmp_path, monkeypatch) as here:
+            account = await here.connect()
+            # They paid first and became leads later, so each payment still has no lead.
+            await here.hook(account, id="pay_Early1", contact="+919876500011")
+            await here.hook(account, id="pay_Early2", email="Meera@Fictional.example")
+            await here.hook(account, id="pay_Other1", contact="+919876500099")
+            await here.hook(
+                account, id="pay_Shared1", contact="+919876500098", email="family@fictional.example"
+            )
+            ravi = await here.lead(
+                "Ravi Fictional", phone="+919876500011", email="family@fictional.example"
+            )
+            meera = await here.lead("Meera Fictional", email="meera@fictional.example")
+            asha = await here.lead(
+                "Asha Fictional", phone="+919876500013", email="Family@fictional.example"
+            )
+            await here.hook(
+                account, id="pay_Linked1", notes={"lead_id": ravi}, contact="+919876500012"
+            )
+
+            async def remove(*leads: str) -> int:
+                async with here.setup.sessions() as db, db.begin():
+                    tenant = (await db.get(Lead, UUID(leads[0]))).tenant_id
+                    ids = [UUID(lead) for lead in leads]
+                    gone = await deletion.remove(db, tenant, ids, datetime.now(UTC))
+                    return gone.emptied["payments"]
+
+            async def payers() -> dict[str, tuple[str | None, str | None]]:
+                async with here.setup.sessions() as db:
+                    rows = (await db.scalars(select(LeadPayment))).all()
+                    assert all(row.amount_minor == 19900 for row in rows)  # the money stays
+                    return {
+                        str(row.provider_payment_id): (row.payer_phone, row.payer_email)
+                        for row in rows
+                    }
+
+            assert await remove(ravi, meera) == 3
+            left = await payers()
+            assert left["pay_Early1"] == left["pay_Early2"] == left["pay_Linked1"] == (None, None)
+            # Someone else's stays; so does one whose email another lead still has, until that
+            # lead goes too.
+            assert left["pay_Other1"] == ("+919876500099", None)
+            assert left["pay_Shared1"] == ("+919876500098", "family@fictional.example")
+            assert await remove(asha) == 1
+            assert (await payers())["pay_Shared1"] == (None, None)
+            # The same event again never brings the person back.
+            await here.hook(account, id="pay_Early1", contact="+919876500011")
+            assert (await payers())["pay_Early1"] == (None, None)
 
     run(exercise())
