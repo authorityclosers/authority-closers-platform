@@ -309,6 +309,8 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
       bullets: [
         "Hosting and analysis service providers needed to operate Sales XRay. Before an analysis starts, the processing plan shows the analysis provider and purpose and asks you to accept that processing.",
         "Razorpay for payments made through its hosted checkout.",
+        // The owner agreed these words (20 Dec 2026): lead_desk/journey/providers.
+        "If a business connects an ad account (Meta, Google Ads, LinkedIn, TikTok or Microsoft Advertising) and switches on sending, we tell that platform when a lead reaches a stage: the stage or event name and the time, the lead's email address and phone number in scrambled (hashed) form, and the platform's own lead, click or browser ID if we have it. LinkedIn does not get the phone number. We may also send our own ID for the lead or event and, to Meta, the lead's country, both hashed. This can include leads the team typed in, not only leads from ads. We do not send names, notes, deal amounts or call details.",
         "Google (the Gemini API, provided by Google LLC), to draft replies to messages, only for a business that switches on AI replies. See AI replies to messages, below.",
         "Google (the Gemini API, provided by Google LLC), to write answers in Ask Dipak. See Ask Dipak's AI, below.",
         "Google (Firebase Crashlytics, provided by Google LLC), for crash reports from the Android app. From app version 1.0.26 they follow the usage analytics switch. See Usage analytics, below.",

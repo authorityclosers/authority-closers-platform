@@ -131,6 +131,18 @@ it("names the leads a business keeps, and what its team adds to them", () => {
   );
 });
 
+// What lead_desk/journey/providers sends; a new platform or field changes this line too.
+it("says what a connected ad account is told about leads", () => {
+  const markup = renderToStaticMarkup(<PolicyPage slug="privacy" />);
+  expect(markup).toContain(
+    "(Meta, Google Ads, LinkedIn, TikTok or Microsoft Advertising) and switches on sending",
+  );
+  expect(markup).toContain("LinkedIn does not get the phone number.");
+  expect(markup).toContain(
+    "We do not send names, notes, deal amounts or call details.",
+  );
+});
+
 // Fails on purpose until the release gives the day it ships (sx-ship, 20 Dec 2026).
 it.each(["privacy", "data-deletion"] as const)(
   "gives the %s page a real date",
