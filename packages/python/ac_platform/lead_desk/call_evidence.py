@@ -222,6 +222,8 @@ async def ingest(desk: LeadDesk, device: UUID, call: PhoneLogCall) -> tuple[Phon
         raise DeskError(409, "This call id belongs to another call.")
     data = values(call)
     if event is None:
+        from .store import CALL_REVISION
+
         lead.calls += 1
         lead.revision += 1
         lead.updated_at = desk.now
@@ -236,6 +238,8 @@ async def ingest(desk: LeadDesk, device: UUID, call: PhoneLogCall) -> tuple[Phon
                 "device_id": str(device),
                 "app_call_id": str(call.app_call_id),
                 **data,
+                # The phone's own write: an after-call sheet open on the lead still saves.
+                CALL_REVISION: lead.revision,
             },
             actor=desk.viewer.person_id,
             command_id=call.app_call_id,
@@ -271,22 +275,37 @@ async def append_evidence(
     device: UUID,
     data: dict[str, Any],
 ) -> None:
+    from .store import CALL_REVISION
+
     # Each distinct reading is immutable; a lost reply reuses its marker.
     digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
     key = uuid5(NAMESPACE, f"{desk.tenant_id}:{event_id}:{device}:{digest}")
     if await desk._command_seen(key) is None:
         lead.revision += 1
         lead.updated_at = desk.now
+        # Marked as the phone's write, so the after-call Save made over it still goes
+        # (``LeadDesk._only_call_writes``; SX-AFTERCALL, 19 Dec 2026).
         desk._event(
             lead,
             "edited",
-            {"changed": ["call_evidence"], EVIDENCE: str(event_id), **data},
+            {
+                "changed": ["call_evidence"],
+                EVIDENCE: str(event_id),
+                **data,
+                CALL_REVISION: lead.revision,
+            },
             actor=desk.viewer.person_id,
             command_id=key,
         )
 
 
 async def confirm(desk: LeadDesk, lead_id: UUID, event_id: UUID, command: CallConfirmation) -> None:
+    """The seller's "We talked" or "No answer" for a call the phone couldn't measure.
+
+    A call the phone measured meanwhile (its call log came in while the after-call sheet
+    was open) keeps the phone's result: nothing is written and nothing is refused, so the
+    seller's Save goes on (SX-AFTERCALL, 19 Dec 2026: "This call already has a measured
+    result" stopped the result, stage and follow-up from saving)."""
     from .errors import DeskError
 
     lead = await desk._lead(lead_id, lock=True)
@@ -310,7 +329,7 @@ async def confirm(desk: LeadDesk, lead_id: UUID, event_id: UUID, command: CallCo
     markers = await evidence_for(desk.db, desk.tenant_id, [event.id])
     current = overlay(event.data, markers.get(str(event.id), ()))
     if current.get("confirmation") not in {"not_confirmed", "manual"}:
-        raise DeskError(409, "This call already has a measured result.")
+        return  # The phone's result stays.
     desk._event(
         lead,
         "edited",
