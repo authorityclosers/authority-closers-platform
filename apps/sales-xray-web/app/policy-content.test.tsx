@@ -121,7 +121,7 @@ it("names Google (Gemini) for AI-drafted replies, and what is never sent", () =>
   );
   // Dated 28 Oct 2026: a new version naming Microsoft Clarity (usage analytics notice v3).
   // Before it, 27 Oct 2026: what a connected AI assistant can read (the owner approved it).
-  expect(markup).toContain('dateTime="2026-12-18"');
+  expect(markup).toContain('dateTime="2026-12-20"');
 });
 
 it("names Microsoft Clarity: masked replays and heatmaps, only while usage analytics is on", () => {
@@ -345,4 +345,24 @@ it("states what the iPhone app and Ask Dipak's AI do with data", () => {
     "asks for your permission before your first message goes to Google",
   ])
     expect(html).toContain(words);
+});
+
+it("names the leads a business keeps, and what its team adds to them", () => {
+  const markup = renderToStaticMarkup(<PolicyPage slug="privacy" />);
+  expect(markup).toContain("The leads a business keeps in Sales XRay");
+  expect(markup).toContain(
+    "such as the stage, notes, follow-ups, meetings and the deal amount",
+  );
+});
+
+// What lead_desk/journey/providers sends; a new platform or field changes this line too.
+it("says what a connected ad account is told about leads", () => {
+  const markup = renderToStaticMarkup(<PolicyPage slug="privacy" />);
+  expect(markup).toContain(
+    "(Meta, Google Ads, LinkedIn, TikTok or Microsoft Advertising) and switches on sending",
+  );
+  expect(markup).toContain("LinkedIn does not get the phone number.");
+  expect(markup).toContain(
+    "We do not send names, notes, deal amounts or call details.",
+  );
 });
