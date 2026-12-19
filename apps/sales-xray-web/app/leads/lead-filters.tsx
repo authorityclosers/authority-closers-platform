@@ -27,6 +27,7 @@ import {
   Link2,
   Megaphone,
   Package,
+  Target,
   SlidersHorizontal,
   Tag,
   UserRound,
@@ -59,6 +60,7 @@ import styles from "./leads.module.css";
 import { rangeWords } from "./arrived-pick";
 
 export const SOURCE_FILTERS = {
+  interest: "Interested in",
   catalogue: "Catalogue item",
   campaign: "Campaign",
   ad_set: "Ad set",
@@ -991,6 +993,7 @@ function FilterIndex({
           />
         </IndexRow>
         <IndexRow icon={<Tag />}>{index.tag}</IndexRow>
+        <IndexRow icon={<Target />}>{sourcePick("interest")}</IndexRow>
         <IndexRow icon={<Package />}>{sourcePick("catalogue")}</IndexRow>
         {pipes.length > 1 ? (
           <IndexRow icon={<GitFork />}>

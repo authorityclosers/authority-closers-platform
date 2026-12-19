@@ -373,6 +373,7 @@ function moreFrom(params: { get: (key: string) => string | null }): ListMore {
   return {
     ...Object.fromEntries(
       [
+        "interest",
         "catalogue",
         "campaign",
         "ad_set",

@@ -140,7 +140,11 @@ describe("the after-call sheet (UX study item 6)", () => {
     await act(async () => tile("We talked").click());
     expect(tile("Interested").getAttribute("aria-pressed")).toBe("true");
     await act(async () => tile("Save").click());
-    const body = JSON.parse(fetchMock.mock.calls[0][1]?.body as string);
+    // The save, not the read of "Interested in" values before it.
+    const sent = fetchMock.mock.calls.find((call) =>
+      String(call[0]).endsWith("/dispose"),
+    );
+    const body = JSON.parse(sent?.[1]?.body as string);
     expect(body).toMatchObject({ connected: true, stage: "interested" });
   });
 
@@ -166,8 +170,13 @@ describe("the after-call sheet (UX study item 6)", () => {
     expect(hint()?.textContent).toBe("Pick what happens next to save");
     const save = tile("Save");
     expect(save.disabled).toBe(false);
+    // Nothing is saved: the only read is the "Interested in" values.
+    const saves = () =>
+      fetchMock.mock.calls.filter(
+        (call) => !String(call[0]).endsWith("/leads/interests"),
+      );
     await act(async () => save.click());
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(saves()).toHaveLength(0);
     expect(hint()?.getAttribute("data-nudged")).toBe("true");
     // The missing step lights up, and again on the next tap.
     const step = () => host.querySelector("[data-nudge]");
@@ -175,7 +184,7 @@ describe("the after-call sheet (UX study item 6)", () => {
     expect(step()?.textContent).toContain("What happens next?");
     await act(async () => save.click());
     expect(step()?.getAttribute("data-nudge")).toBe("even");
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(saves()).toHaveLength(0);
   });
 
   it("pre-fills No network when the phone had none", async () => {
@@ -900,5 +909,83 @@ describe("a Save the server refuses", () => {
       title: "Not saved",
       next: "retry",
     });
+  });
+});
+
+// SX-AFTERCALL part 3: "Interested in" picked with the same Save, optional.
+describe("Interested in on the after-call question", () => {
+  function server() {
+    const fetchMock = vi.fn<typeof fetch>(async (url) =>
+      String(url).endsWith("/leads/interests")
+        ? new Response(
+            JSON.stringify({
+              values: ["Fictional Course A", "Fictional Course B"],
+            }),
+          )
+        : new Response(JSON.stringify(lead("interested"))),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return () =>
+      fetchMock.mock.calls
+        .filter((item) => String(item[0]).endsWith("/dispose"))
+        .map((item) => JSON.parse(String(item[1]?.body)));
+  }
+
+  it("offers the company's values after We talked and saves the pick", async () => {
+    const saves = server();
+    await show(lead("new"));
+    expect(host.textContent).not.toContain("Interested in");
+    await act(async () => tile("We talked").click());
+    await act(async () => tile("Interested").click());
+    expect(host.textContent).toContain("Interested in (optional)");
+    await act(async () => tile("Fictional Course B").click());
+    await act(async () => tile("Save").click());
+    expect(saves()[0]).toMatchObject({ interest: "Fictional Course B" });
+  });
+
+  it("never holds up Save, and sends nothing when none is picked", async () => {
+    const saves = server();
+    await show(lead("new"));
+    await act(async () => tile("We talked").click());
+    await act(async () => tile("Interested").click());
+    await act(async () => tile("Save").click());
+    expect(saves()).toHaveLength(1);
+    expect(saves()[0].interest).toBeUndefined();
+  });
+
+  it("takes one typed under Other", async () => {
+    const saves = server();
+    await show(lead("new"));
+    await act(async () => tile("We talked").click());
+    await act(async () => tile("Interested").click());
+    await act(async () => tile("Other").click());
+    const box = host.querySelector<HTMLInputElement>(
+      'input[aria-label="Interested in"]',
+    )!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(box, "Fictional Weekend Batch");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => tile("Save").click());
+    expect(saves()[0]).toMatchObject({ interest: "Fictional Weekend Batch" });
+  });
+
+  it("leaves the lead's own value alone unless another is picked", async () => {
+    const saves = server();
+    const known = {
+      ...lead("new"),
+      lead: { ...lead("new").lead, interest: "Fictional Course A" },
+    } as LeadDetail;
+    await show(known);
+    await act(async () => tile("We talked").click());
+    await act(async () => tile("Interested").click());
+    expect(tile("Fictional Course A").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    await act(async () => tile("Save").click());
+    expect(saves()[0].interest).toBeUndefined();
   });
 });

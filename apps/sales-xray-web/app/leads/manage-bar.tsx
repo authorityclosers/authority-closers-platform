@@ -107,6 +107,7 @@ export function filterOf(ask: {
   put("since", more.since);
   put("until", more.until);
   put("tag", more.tag);
+  put("interest", more.interest);
   put("catalogue", more.catalogue);
   put("campaign", more.campaign);
   put("ad_set", more.ad_set);

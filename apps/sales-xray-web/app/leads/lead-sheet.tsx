@@ -8,6 +8,7 @@
  */
 
 import { appOrigin } from "../app-origin";
+import { InterestPick } from "./interest-pick";
 import {
   notifyLeadEvidenceChanged,
   usePhoneEvidenceRefresh,
@@ -140,6 +141,7 @@ import {
   nextCallTime,
   peekPendingCall,
   readLead,
+  readInterests,
   undoAppChange,
   readNext,
   rememberCall,
@@ -1167,6 +1169,23 @@ export function CallOutcome({
     restored?.closeReason ?? null,
   );
   const [closeNote, setCloseNote] = useState(restored?.closeNote ?? "");
+  // "Interested in" (SX-AFTERCALL): the lead's own until another is picked.
+  const [interest, setInterest] = useState<string | null>(
+    restored?.interest !== undefined
+      ? restored.interest
+      : (detail.lead.interest ?? null),
+  );
+  const [interestOther, setInterestOther] = useState(
+    restored?.interestOther ?? false,
+  );
+  const [interests, setInterests] = useState<string[]>([]);
+  const talked = talk === "talked";
+  useEffect(() => {
+    if (!talked) return;
+    const controller = new AbortController();
+    readInterests(controller.signal).then(setInterests, () => undefined);
+    return () => controller.abort();
+  }, [talked]);
   const [reason, setReason] = useState<string | null>(
     restored?.reason !== undefined
       ? restored.reason
@@ -1332,6 +1351,8 @@ export function CallOutcome({
           meeting,
           deal,
           note,
+          interest,
+          interestOther,
           leadStage,
           leadStep,
         },
@@ -1363,6 +1384,8 @@ export function CallOutcome({
     meeting,
     deal,
     note,
+    interest,
+    interestOther,
     leadStage,
     leadStep,
   ]);
@@ -1410,6 +1433,9 @@ export function CallOutcome({
       if (found.meeting !== undefined)
         setMeeting(found.meeting as MeetingDraft);
       if (found.deal !== undefined) setDeal(found.deal);
+      if (found.interest !== undefined) setInterest(found.interest);
+      if (found.interestOther !== undefined)
+        setInterestOther(found.interestOther);
       if (found.note && !readDraft(draftKey)) setNoteState(found.note);
     };
     window.addEventListener(ANSWER_STATE_EVENT, take);
@@ -1882,6 +1908,12 @@ export function CallOutcome({
               : undefined,
           remark: note.trim() || undefined,
           deal_value: worth !== null ? String(worth) : deal.trim() || undefined,
+          interest:
+            talk === "talked" &&
+            interest?.trim() &&
+            interest.trim() !== (current.lead.interest ?? "")
+              ? interest.trim()
+              : undefined,
         },
       );
       setKept(null);
@@ -2595,6 +2627,16 @@ export function CallOutcome({
               This closes the lead. It reopens if they get in touch again.
             </p>
           ) : null}
+          <InterestPick
+            values={interests}
+            current={detail.lead.interest ?? null}
+            value={interest}
+            other={interestOther}
+            onChange={(value, other) => {
+              setInterest(value);
+              setInterestOther(other);
+            }}
+          />
           {/* The wrap-up asks only what Save needs: an optional deal value
               waits for the lead's stage sheet (v1.93, board 1 option B). */}
           {(stage === "interested" && !wrapUp) || stage === "won" ? (

@@ -568,6 +568,15 @@ function answers(now: number, path: string): unknown {
       by_days: { 14: 586, 30: 412, 60: 224, 90: 93 },
       can_edit: true,
     };
+  // "Interested in": the organisation's most used values (SX-AFTERCALL).
+  if (bare === "/v1/lead-desk/leads/interests")
+    return { values: ["2 BHK", "Site visit", "Plot", "Office space", "Villa"] };
+  if (bare === "/v1/lead-desk/leads/source-options")
+    return {
+      interest: ["2 BHK", "Site visit", "Plot", "Office space", "Villa"].map(
+        (value) => ({ value, label: value }),
+      ),
+    };
   if (bare === "/v1/lead-desk/me")
     return {
       person_id: OWNER,

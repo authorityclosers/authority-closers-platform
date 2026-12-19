@@ -625,6 +625,13 @@ class CallRow(NamedTuple):
 SIDES: tuple[Side, Side] = ("inbound", "cold")
 
 
+def interest_key(column: Any) -> Any:
+    """SQL for ``allocation.key``: lower case, hyphens as spaces, single spaces."""
+    return func.btrim(
+        func.regexp_replace(func.replace(func.lower(column), "-", " "), r"\s+", " ", "g")
+    )
+
+
 def search_needle(search: str) -> str:
     """What a search matches anywhere in a name, company or city: its words with one space
     between them (persona QA, 31 Oct 2026: "prasad  pandey" found nothing)."""
@@ -2369,6 +2376,7 @@ class LeadDesk:
         form: str | None = None,
         page: str | None = None,
         import_batch: UUID | None = None,
+        interest: str | None = None,
         freeze: int | None = None,
     ) -> LeadPage:
         """One page of leads. ``freeze``: a bulk change's selection instead (bulk_jobs.py):
@@ -2507,6 +2515,8 @@ class LeadDesk:
             if len(digits) >= 4:
                 terms.append(Lead.phone.like(f"%{digits}%"))
             where.append(or_(*terms))
+        if interest is not None and interest.strip():
+            where.append(interest_key(Lead.interest) == allocation.key(interest))
         where.extend(
             self._list_filters(
                 source=source,
@@ -5361,6 +5371,12 @@ class LeadDesk:
             lead.next_action_note = command.remark
         lead.last_contact_at = self.now
         lead.first_contact_at = lead.first_contact_at or self.now
+        # What the person wants, picked with the answer (SX-AFTERCALL, 19 Dec 2026); the
+        # answer's Undo puts the old one back.
+        interest = " ".join((command.interest or "").split()) or None
+        if interest is not None and interest != lead.interest:
+            before["interest"] = lead.interest
+            lead.interest = interest
         call = {
             "connected": command.connected,
             "stage": lead.stage,
@@ -5374,6 +5390,7 @@ class LeadDesk:
             "deal_value": command.deal_value,
             "was_due": was_due,
             "before": before,
+            **({"interest": lead.interest} if "interest" in before else {}),
         }
         if move is not None:
             # The call moved the lead: the same record, one history line (the result).
@@ -5551,6 +5568,8 @@ class LeadDesk:
         lead.next_action_note = before.get("next_action_note")
         lead.last_result = before.get("last_result")
         lead.outcome_reason = before.get("outcome_reason")
+        if "interest" in before:
+            lead.interest = before["interest"]
         lead.revision += 1
         lead.updated_at = self.now
         journey = await self._labels(journeys.pipeline_of(lead))
@@ -7972,6 +7991,22 @@ class LeadDesk:
         journey = await self._labels()
         rows = await self._lead_traits(days)
         return choices.view(rows, days=days, industry=journey.industry)
+
+    async def interest_choices(self) -> choices.Interests:
+        """The company's own most used "Interested in" values, for anyone in the workspace:
+        the after-call quick pick and the Leads filter (SX-AFTERCALL, 19 Dec 2026)."""
+        rows = await self.db.execute(
+            select(Lead.interest, func.count())
+            .where(
+                Lead.tenant_id == self.tenant_id,
+                true() if self.sandbox else Lead.test_data.is_(False),
+                Lead.merged_into_id.is_(None),
+                Lead.binned_at.is_(None),
+                Lead.interest.is_not(None),
+            )
+            .group_by(Lead.interest)
+        )
+        return choices.interests([(value, count) for value, count in rows.all()])
 
     async def choices_fit(self, command: choices.FitCommand) -> choices.FitView:
         """How many of last month's leads a seller profile would take on its rules."""
