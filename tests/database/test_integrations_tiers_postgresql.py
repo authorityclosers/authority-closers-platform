@@ -223,7 +223,15 @@ def test_with_writes_on_connect_offers_the_plans_lead_writes(
             _install(setup, setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()}))
             tenant = str(setup.state.tenant_id)
             reading = {"calls:read", "leads:read", "reports:read"}
-            writes = {"leads:notes", "leads:tasks", "leads:write", "workspace:setup"}
+            writes = {
+                "leads:notes",
+                "leads:tasks",
+                "leads:write",
+                "workspace:setup",
+                "leads:manage",
+                "leads:give",
+                "stages:manage",
+            }
             ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
             transport = httpx.ASGITransport(app=setup.app)
             async with (
@@ -256,7 +264,7 @@ def test_with_writes_on_connect_offers_the_plans_lead_writes(
                 assert bare.status_code == 401
                 assert (
                     'scope="calls:read reports:read leads:read leads:write leads:notes '
-                    'leads:tasks workspace:setup"'
+                    'leads:tasks workspace:setup leads:manage leads:give stages:manage"'
                 ) in bare.headers["www-authenticate"]
                 seen, tokens, _ = await _connect(person, server, app, APP_RETURN, None)
                 assert set(tokens["scope"].split()) == reading | writes

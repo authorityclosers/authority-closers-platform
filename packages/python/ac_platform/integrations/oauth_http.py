@@ -86,7 +86,9 @@ WRITE_SCOPES = "leads:write leads:notes leads:tasks"
 def connect_scopes(platform: tiers.Platform) -> str:
     """The scopes a host gets when it asks for none, and that MCP's challenge names."""
     if platform.advertise_writes:
-        return f"{DEFAULT_SCOPES} {WRITE_SCOPES} {scopes.WORKSPACE_SETUP}"
+        # The owner's and admin's own (the Allow screen leaves them out for anyone else).
+        managing = " ".join((scopes.WORKSPACE_SETUP, *scopes.MANAGER_SCOPES))
+        return f"{DEFAULT_SCOPES} {WRITE_SCOPES} {managing}"
     return DEFAULT_SCOPES
 
 
@@ -103,6 +105,7 @@ MCP_SCOPES = (
     "coaching:read",
     "coaching:write",
     scopes.WORKSPACE_SETUP,
+    *scopes.MANAGER_SCOPES,
 )
 RESOURCES = ("/v1/mcp", "/v1/api")
 DISCOVERY = {"Cache-Control": "public, max-age=300", "Access-Control-Allow-Origin": "*"}
@@ -196,7 +199,7 @@ def server_metadata(base: str) -> dict[str, Any]:
         "code_challenge_methods_supported": ["S256"],
         "token_endpoint_auth_methods_supported": methods,
         "revocation_endpoint_auth_methods_supported": methods,
-        "scopes_supported": [*scopes.SCOPES, scopes.WORKSPACE_SETUP],
+        "scopes_supported": [*scopes.SCOPES, scopes.WORKSPACE_SETUP, *scopes.MANAGER_SCOPES],
         "service_documentation": f"{base}/developers",
     }
 
@@ -346,16 +349,17 @@ def install_oauth_http(application: FastAPI, ctx: RouteContext) -> None:
         auth: Any, actor: Any, workspace: dict[str, Any], chosen: list[str], *, personal_app: bool
     ) -> tuple[list[str], list[dict[str, Any]]]:
         """The asked-for scopes the workspace's plan includes, and the ones it doesn't."""
-        if scopes.WORKSPACE_SETUP in chosen and (
+        managing = {scopes.WORKSPACE_SETUP, *scopes.MANAGER_SCOPES}
+        if managing.intersection(chosen) and (
             not personal_app
             or workspace["kind"] != "organisation"
             or not can(workspace["role"], "org.manage")
         ):
-            chosen = [scope for scope in chosen if scope != scopes.WORKSPACE_SETUP]
+            chosen = [scope for scope in chosen if scope not in managing]
             if not chosen:
                 raise HTTPException(
                     403,
-                    "Connect in an organisation as its owner or admin to set it up.",
+                    "Connect in an organisation as its owner or admin to let an app manage it.",
                     headers=PRIVATE,
                 )
         platform = await tiers.read_platform(auth.database)

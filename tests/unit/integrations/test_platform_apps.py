@@ -519,7 +519,11 @@ def test_server_metadata_describes_connect() -> None:
     assert meta["authorization_endpoint"] == "https://salesxray.example.test/connect"
     assert meta["registration_endpoint"] == "https://salesxray.example.test/v1/oauth/register"
     assert meta["code_challenge_methods_supported"] == ["S256"]
-    assert meta["scopes_supported"] == [*scopes.SCOPES, "workspace:setup"]
+    assert meta["scopes_supported"] == [
+        *scopes.SCOPES,
+        "workspace:setup",
+        *scopes.MANAGER_SCOPES,
+    ]
 
 
 def test_protected_resource_metadata_names_connect_and_the_tools_scopes() -> None:
@@ -543,7 +547,11 @@ def _ts_list(source: str, name: str) -> list[str]:
 
 def test_the_web_discovery_documents_list_the_same_scopes() -> None:
     source = (ROOT / "apps/sales-xray-web/app/oauth-discovery.ts").read_text(encoding="utf-8")
-    assert _ts_list(source, "SCOPES") == [*scopes.SCOPES, scopes.WORKSPACE_SETUP]
+    assert _ts_list(source, "SCOPES") == [
+        *scopes.SCOPES,
+        scopes.WORKSPACE_SETUP,
+        *scopes.MANAGER_SCOPES,
+    ]
     assert _ts_list(source, "MCP_SCOPES") == list(MCP_SCOPES)
 
 

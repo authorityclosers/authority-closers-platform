@@ -31,6 +31,7 @@ from pydantic import ValidationError
 
 from ac_platform.integrations.lead_imports import (
     MAX_ROWS,
+    OTHER_NAME,
     Door,
     ImportLead,
     ImportRefused,
@@ -147,8 +148,8 @@ def read(seal_key: bytes, token: str, now: datetime) -> Upload:
 
 def rows(raw: bytes) -> list[ImportLead]:
     """The leads in a CSV whose first row names its columns (``COLUMNS``); a blank row is
-    left out, an unknown column is ignored, and a cell too long for its field refuses the
-    file with that row's number."""
+    left out, any other column is kept on the lead under its own heading, and a cell too
+    long for its field refuses the file with that row's number."""
     if len(raw) > MAX_BYTES:
         raise ImportRefused(413, "upload_size", "Send a CSV of up to 4 MB.")
     try:
@@ -167,23 +168,38 @@ def rows(raw: bytes) -> list[ImportLead]:
         raise ImportRefused(
             422, "upload_columns", "Name a column name, phone or email in the first row."
         )
+    headings = [" ".join(cell.split())[:OTHER_NAME] for cell in header]
     found: list[ImportLead] = []
     for number, cells in enumerate(reader, start=2):
-        values: dict[str, str] = {}
-        for name, cell in zip(fields, cells, strict=False):
-            if name is not None and cell.strip() and name not in values:
-                values[name] = cell.strip()
+        values: dict[str, Any] = {}
+        other: dict[str, str] = {}
+        for place, (name, cell) in enumerate(zip(fields, cells, strict=False), start=1):
+            text = cell.strip()
+            if not text:
+                continue
+            if name is not None and name not in values:
+                values[name] = text
+            elif name is None or values[name] != text:
+                # A second phone column, or the business's own (Budget): kept as it is named.
+                label = headings[place - 1] or f"Column {place}"
+                other[label if label not in other else f"{label[:70]} ({place})"] = text
         if not values:
             continue
+        if other:
+            values["other"] = other
         if len(found) >= MAX_ROWS:
             raise ImportRefused(413, "upload_rows", f"Send up to {MAX_ROWS:,} leads in one file.")
         try:
             found.append(ImportLead(**values))
         except ValidationError as error:
-            where = ".".join(str(part) for part in error.errors()[0].get("loc", ()))
-            raise ImportRefused(
-                422, "upload_row", f"Row {number}: {where or 'a cell'} is too long or not valid."
-            ) from None
+            first = error.errors()[0]
+            where = ".".join(str(part) for part in first.get("loc", ()))
+            why = (
+                first["msg"].removeprefix("Value error, ")
+                if where.startswith("other")
+                else f"{where or 'a cell'} is too long or not valid."
+            )
+            raise ImportRefused(422, "upload_row", f"Row {number}: {why}") from None
     if not found:
         raise ImportRefused(422, "upload_empty", "The CSV has no leads under its headings.")
     return found

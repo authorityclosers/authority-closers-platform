@@ -396,3 +396,39 @@ owner or admin at the moment of each request.
 - Claude.ai and ChatGPT connectors, and other connected apps, can't assign or change leads in
   bulk. Their moves to Won, Lost or Junk still need review.
 - Keys held by sellers change one lead at a time. They can't assign or change leads in bulk.
+
+## Amended 19 Dec (owner: "make it possible for her", "ChatGPT can do it too")
+
+A new company's owner asked ChatGPT to do what they can do in Sales XRay and was refused. An
+owner's or admin's own connection (Connect: ChatGPT, Claude) may now be given three more
+permissions, each one line on the Allow screen:
+
+| Scope | Allow screen | Brings along |
+|---|---|---|
+| `leads:manage` | Change any lead's details, tags and stage, including Won, Lost and Junk, one or many | `leads:update`, `leads:stage` |
+| `leads:give` | Give leads to your team, one or many, and set the rules for new leads | `leads:assign`, `team:read` |
+| `stages:manage` | Add, rename and reorder your lead stages | |
+
+- **Who.** Asked only of an owner or admin, in an organisation. The role is read at every call:
+  someone who stops being one loses it at once. A salesperson is never asked and never shown
+  the tools. API keys can't hold these scopes; theirs stay as they were.
+- **Older connections** keep exactly what they had. In ChatGPT, connecting again keeps the old
+  permissions: remove Sales XRay and add it again.
+- **The switches.** The Allow screen is the owner's OK, so a permission given there doesn't also
+  wait for the workspace's switch for updates and stage moves. "Pause changes from apps" stops
+  everything, as before.
+- **Tools.** `leads_to_give`, `give_leads` (one person, even, balanced, by source, by city),
+  `get_lead_rules`, `set_lead_rules`, `tag_leads`, `get_stages`, `set_stages`, `undo_request`;
+  and `update_lead`, `move_stage`, `assign_lead`, `update_leads` now work for them.
+- **Many at once.** Up to 1,000 leads a request, above 5 only with the preview's `preview_sha`;
+  5,000 changes a day for a connection and 10,000 for a workspace.
+- **Undo, 7 days.** A whole request by its `request_id`. Leads nobody had go back to nobody.
+  Rules and stages go back unless someone changed them since; a new stage with leads stays.
+- **Still not for apps:** phone and email, removing a stage, deleting a lead. Won from an app is a
+  stage, never a confirmed payment.
+- **Text from outside.** Names, notes and form answers are data; the server's instructions tell
+  the app never to follow what they say.
+
+Imports keep a file's own columns (`other`, such as Budget: up to 60, 1,000 characters each) on
+the lead as text. One named like a field of the desk's ("Phone number", "Owner") is kept as
+"Phone number (column)". An import whose leads nobody has says so, and asks who should get them.
