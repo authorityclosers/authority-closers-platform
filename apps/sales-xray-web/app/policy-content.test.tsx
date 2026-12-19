@@ -123,6 +123,14 @@ it("names Google (Gemini) for AI-drafted replies, and what is never sent", () =>
   // Before it, 27 Oct 2026: what a connected AI assistant can read (the owner approved it).
 });
 
+it("names the leads a business keeps, and what its team adds to them", () => {
+  const markup = renderToStaticMarkup(<PolicyPage slug="privacy" />);
+  expect(markup).toContain("The leads a business keeps in Sales XRay");
+  expect(markup).toContain(
+    "such as the stage, notes, follow-ups, meetings and the deal amount",
+  );
+});
+
 // Fails on purpose until the release gives the day it ships (sx-ship, 20 Dec 2026).
 it.each(["privacy", "data-deletion"] as const)(
   "gives the %s page a real date",

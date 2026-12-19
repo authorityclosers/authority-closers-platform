@@ -264,6 +264,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
       bullets: [
         "Account details: name, email address, and mobile number.",
         "Your recordings, transcripts, and reports.",
+        "The leads a business keeps in Sales XRay: their name, phone number, email address, company, city, what they are interested in and any other details the business or its lead forms give, and what its team adds to them, such as the stage, notes, follow-ups, meetings and the deal amount.",
         "Usage and billing records, including plan, minutes, and orders.",
         "If you use Google sign-in, the Google account identifier and basic profile information needed to authenticate or link your identity. We do not receive your Google password. We keep your first and last name, language setting, Google Workspace email domain when supplied, and a small copy of your Google profile photo.",
         "Razorpay processes payment credentials entered in its hosted checkout. Sales XRay receives payment status and transaction references, not complete card credentials.",
