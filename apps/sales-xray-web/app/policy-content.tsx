@@ -25,16 +25,19 @@ const TITLES: Record<PolicySlug, string> = {
   "data-deletion": "Data deletion",
 };
 
+// The day this ships, set when the release enters CI (policy-content.test.tsx stops it before).
+const TO_BE_SET: [string, string] = ["", "Date to be set"];
+
 // Each page's own "Last updated" date.
 const UPDATED: Record<PolicySlug, [string, string]> = {
   pricing: ["2026-10-03", "3 October 2026"],
   terms: ["2026-10-03", "3 October 2026"],
   // Payments a business records on its own leads.
-  privacy: ["2026-12-19", "19 December 2026"],
+  privacy: TO_BE_SET,
   refunds: ["2026-10-16", "16 October 2026"],
   delivery: ["2026-10-03", "3 October 2026"],
   contact: ["2026-10-16", "16 October 2026"],
-  "data-deletion": ["2026-12-19", "19 December 2026"],
+  "data-deletion": TO_BE_SET,
 };
 
 type Section = {

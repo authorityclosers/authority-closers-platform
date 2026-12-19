@@ -128,7 +128,8 @@ def test_a_consented_connection_passes_the_switch_but_never_the_pause() -> None:
     settings = dict(policy.SWITCH_DEFAULTS)
     quiet = policy.Counts(connection={}, lead=0, workspace=0, minute=0)
     for action, scope in policy.SCOPES.items():
-        if action in ("note", "task"):
+        # A reported payment has no switch: it only waits for Razorpay or a manager.
+        if action in ("note", "task", "payment"):
             continue
         given = frozenset({scope})
         refused = policy.decide(action, scopes=given, settings=settings, counts=quiet)

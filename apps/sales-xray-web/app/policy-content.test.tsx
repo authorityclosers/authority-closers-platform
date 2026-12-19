@@ -121,8 +121,17 @@ it("names Google (Gemini) for AI-drafted replies, and what is never sent", () =>
   );
   // Dated 28 Oct 2026: a new version naming Microsoft Clarity (usage analytics notice v3).
   // Before it, 27 Oct 2026: what a connected AI assistant can read (the owner approved it).
-  expect(markup).toContain('dateTime="2026-12-19"');
 });
+
+// Fails on purpose until the release gives the day it ships (sx-ship, 20 Dec 2026).
+it.each(["privacy", "data-deletion"] as const)(
+  "gives the %s page a real date",
+  (slug) => {
+    const markup = renderToStaticMarkup(<PolicyPage slug={slug} />);
+    expect(markup).not.toContain("Date to be set");
+    expect(markup).toMatch(/dateTime="20\d\d-\d\d-\d\d"/);
+  },
+);
 
 it("names Microsoft Clarity: masked replays and heatmaps, only while usage analytics is on", () => {
   const markup = renderToStaticMarkup(<PolicyPage slug="privacy" />);
@@ -291,7 +300,6 @@ it("explains how to delete data, including leads from Meta lead forms", () => {
   expect(page).toContain("admin@authorityclosers.com");
   expect(page).toContain("Facebook or Instagram lead forms");
   expect(page).toContain("What we keep");
-  expect(page).toContain('dateTime="2026-12-19"');
   // Google Play, 23 Oct 2026: the in-app way first, then the email.
   expect(page).toContain(
     "open Settings, then Security, then Delete account, and type DELETE to confirm",
