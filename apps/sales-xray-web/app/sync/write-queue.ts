@@ -339,6 +339,8 @@ export function writeLabel(method: string, url: string): string | null {
     if (/\/leads\/[^/]+\/stage$/.test(path)) return "A stage change";
     if (/\/leads\/[^/]+\/follow-up$/.test(path)) return "A follow-up";
     if (/\/leads\/[^/]+\/calls\/phone$/.test(path)) return "A logged call";
+    if (/\/leads\/[^/]+\/calls\/mistake$/.test(path))
+      return "A call made by mistake";
     if (/\/leads\/[^/]+\/messages$/.test(path)) return "A message note";
     if (/\/leads\/[^/]+\/reopen$/.test(path)) return "A reopened lead";
     if (/\/leads\/[^/]+\/meetings$/.test(path)) return "A meeting";

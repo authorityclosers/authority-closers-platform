@@ -2272,6 +2272,20 @@ __all__ = [
 ]
 
 
+async def call_counts(desk: LeadDesk, event_id: UUID, counts: bool) -> None:
+    """A call made by mistake is no touch; its Undo makes it one again."""
+    for touch in (
+        await desk.db.scalars(
+            select(LeadTouch).where(
+                LeadTouch.tenant_id == desk.tenant_id, LeadTouch.event_id == event_id
+            )
+        )
+    ).all():
+        touch.status = "sent" if counts else "expired"
+        touch.counted = counts and bool(touch.guard.get("counts"))
+        touch.updated_at = desk.now
+
+
 async def phone_calls(desk: LeadDesk, dialled: Sequence[tuple[Lead, LeadEvent]]) -> int:
     """The calls out a seller's phone logged by itself, as touches (one per line; a phone log
     can carry thousands of rows, so the guard is not read per call: calls are shown, and

@@ -260,6 +260,8 @@ export type LeadEvent = {
   event_id?: string | null;
   can_hide?: boolean;
   private?: boolean;
+  /** "Called by mistake": on the history for everyone, counted as no call. */
+  mistake?: boolean;
   task_action?: string | null;
   /** A stage move (Lead OS): how, from where, by whom or what, and why. */
   action?: "move" | "close" | "reopen" | "reclassify" | string | null;
@@ -2360,11 +2362,14 @@ export type CallReport = {
       connected: number;
       talk_seconds: number;
       missed: number;
+      /** "Called by mistake": never among `calls`. */
+      mistakes?: number;
     }[];
     calls: number;
     connected: number;
     talk_seconds: number;
     missed: number;
+    mistakes?: number;
   }[];
 };
 
@@ -2404,6 +2409,38 @@ export function undoDialNotPlaced(eventId: string, command = commandId()) {
   return request<LeadDetail>(
     `/calls/${encodeURIComponent(eventId)}/private`,
     json("POST", { command_id: command, private: false, reason: "not_placed" }),
+  );
+}
+
+// The last call this phone sent to its lead's history, while it is on its way.
+let callOnItsWay: Promise<void> = Promise.resolve();
+
+/** "Called by mistake" (owner and Dipak, 19 Dec 2026): the call just placed was an
+ *  accident. It leaves the tries and counts; the lead stays as it was, and the line
+ *  stays on its history. The server finds the call, or logs it first. */
+export async function markCallMistake(
+  leadId: string,
+  call: { startedMs: number; appCallId?: string } | null,
+  command = commandId(),
+) {
+  // A call with no phone id is known by its time: it is logged before it is marked,
+  // or the same call would be there twice.
+  if (!call?.appCallId) await callOnItsWay;
+  return request<LeadDetail>(
+    `/leads/${encodeURIComponent(leadId)}/calls/mistake`,
+    json("POST", {
+      command_id: command,
+      ...(call ? { started_at: new Date(call.startedMs).toISOString() } : {}),
+      ...(call?.appCallId ? { app_call_id: call.appCallId } : {}),
+    }),
+  );
+}
+
+/** Its Undo: the call counts, and waits for its answer, again. */
+export function undoCallMistake(eventId: string, command = commandId()) {
+  return request<LeadDetail>(
+    `/calls/${encodeURIComponent(eventId)}/private`,
+    json("POST", { command_id: command, private: false, reason: "mistake" }),
   );
 }
 
@@ -2948,6 +2985,7 @@ export function isNewestCall(
   for (const event of events)
     if (
       event.kind === "call" &&
+      !event.mistake &&
       (!newest || Date.parse(event.at) > Date.parse(newest.at))
     )
       newest = event;
@@ -2968,7 +3006,7 @@ export function logPhoneCall(
   command = commandId(),
   trackedStartedMs?: number,
 ) {
-  return request<LeadDetail>(
+  const sent = request<LeadDetail>(
     `/leads/${encodeURIComponent(leadId)}/calls/phone`,
     json("POST", {
       command_id: command,
@@ -2982,6 +3020,11 @@ export function logPhoneCall(
           }),
     }),
   );
+  callOnItsWay = sent.then(
+    () => undefined,
+    () => undefined,
+  );
+  return sent;
 }
 
 /** Saves a manual answer only for a call whose phone result is not confirmed. */

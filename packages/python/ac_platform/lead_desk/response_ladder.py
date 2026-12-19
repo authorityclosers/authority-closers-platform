@@ -18,7 +18,7 @@ from pydantic import Field, model_validator
 from sqlalchemy import exists, or_, select
 
 from ac_platform.audit.service import AuditRepository
-from ac_platform.lead_desk import allocation, hours, leave
+from ac_platform.lead_desk import allocation, call_marks, hours, leave
 from ac_platform.lead_desk.contracts import AlertText, Command, Model, TaskCommand
 from ac_platform.lead_desk.contracts import SlaSignal as Signal
 from ac_platform.lead_desk.errors import DeskError
@@ -246,7 +246,10 @@ async def histories(
         markers = await evidence_for(
             db, tenant, [event.id for event in events if event.kind == "call"]
         )
+        wrong = await call_marks.mistakes(db, tenant, lead_ids=[lead.id for lead in leads])
         for event in events:
+            if str(event.id) in wrong:
+                continue  # Called by mistake: nobody reached for the lead (19 Dec 2026).
             out[event.lead_id].append(
                 HistoryEvent(
                     id=event.id,

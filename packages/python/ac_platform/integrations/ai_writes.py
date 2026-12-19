@@ -18,16 +18,18 @@ import hashlib
 import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Final, Literal
 from uuid import UUID, uuid4, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
+from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import AuditRepository
 from ac_platform.integrations import write_policy as policy
 from ac_platform.integrations.models import IntegrationWrite
 from ac_platform.lead_desk.contracts import (
+    DistributeLeads,
     LeadEdit,
     NoteCommand,
     Reassign,
@@ -40,15 +42,34 @@ from ac_platform.lead_desk.contracts import (
     TaskSnoozeChoice,
 )
 from ac_platform.lead_desk.errors import DeskError
+from ac_platform.lead_desk.history import worked
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent, LeadTask
-from ac_platform.lead_desk.store import LeadDesk
+from ac_platform.lead_desk.store import UNDO_OF, LeadDesk
 from ac_platform.lead_desk.tasks import TaskBook
+from ac_platform.lead_desk.team import distribute_leads
+from ac_platform.lead_desk.vocabulary import OPEN_STAGES
 
 # Command ids for app changes: the same request from the same connection is the same
 # command, so a retry does nothing twice.
 _NAMESPACE = UUID("6f0c8a52-3d1e-4b8e-9a7c-2d5b1e0f4a91")
 Via = Literal["connection", "key", "app"]
+ShareRule = Literal["one_person", "even", "balanced", "by_source", "by_city"]
+
+
+# A lead's history lines that are someone working it, not only whose it is.
+WORK_KINDS: Final = (
+    "call",
+    "result",
+    "message",
+    "stage",
+    "meeting",
+    "email",
+    "note",
+    "scheduled",
+    "task",
+    "edited",
+)
 
 
 class AiWritesSettings(BaseModel):
@@ -85,6 +106,14 @@ class Door:
     # An organisation's API key held by an owner or admin, checked live (ai-writes.md,
     # "Amended 15 Nov"): it acts as the owner, may assign and change leads in bulk.
     manager_key: bool = False
+    # The actions an owner or admin allowed this connection on its Allow screen, while they
+    # are still one ("Amended 19 Dec"): update, stage, assign.
+    consented: frozenset[str] = frozenset()
+
+    def manages(self, action: str) -> bool:
+        """Whether it does this as the owner or admin it acts for: in bulk too, and a stage
+        move may close a lead."""
+        return self.manager_key or action in self.consented
 
     @property
     def is_app(self) -> bool:
@@ -128,6 +157,10 @@ class AiWrites:
     def _command(self, request_id: str) -> UUID:
         return uuid5(_NAMESPACE, f"{self.door.via}:{self.door.door_id}:{request_id}")
 
+    async def used(self, request_id: str) -> bool:
+        """Whether a lead change here already has this request_id."""
+        return await self._replay(self._command(request_id)) is not None
+
     def _request(self, request_id: object) -> str:
         if not policy.request_ok(request_id):
             raise AiWriteError(
@@ -159,14 +192,27 @@ class AiWrites:
             ).all()
         }
 
-        async def count(*where: Any) -> int:
+        async def count(*where: Any, requests: bool = False) -> int:
+            what = func.count(func.distinct(IntegrationWrite.created_at)) if requests else None
             return int(
                 await self.db.scalar(
-                    select(func.count()).select_from(IntegrationWrite).where(*where)
+                    select(func.count() if what is None else what)
+                    .select_from(IntegrationWrite)
+                    .where(*where)
                 )
                 or 0
             )
 
+        today = (*base, IntegrationWrite.created_at >= day)
+        connected = IntegrationWrite.via == "connection"
+        if action in self.door.consented:
+            workspace = await count(*today)
+        else:
+            # One request of an owner's connected app may change hundreds of leads, all at
+            # its own moment. It is one change here, so it can't use up the day for the
+            # team's other apps and keys. Everything else counts lead by lead, as always.
+            workspace = await count(*today, ~connected)
+            workspace += await count(*today, connected, requests=True)
         return policy.Counts(
             connection=by_action,
             lead=await count(
@@ -175,8 +221,13 @@ class AiWrites:
                 IntegrationWrite.action == action,
                 IntegrationWrite.created_at >= day,
             ),
-            workspace=await count(*base, IntegrationWrite.created_at >= day),
-            minute=await count(*base, self._mine(), IntegrationWrite.created_at >= minute),
+            workspace=workspace,
+            minute=await count(
+                *base,
+                self._mine(),
+                IntegrationWrite.created_at >= minute,
+                requests=bool(self.door.consented),
+            ),
         )
 
     async def settings(self) -> tuple[int, dict[str, bool]]:
@@ -186,7 +237,7 @@ class AiWrites:
     async def _check(self, action: str, lead_id: UUID) -> None:
         _, switch = await self.settings()
         # One lead of a manager's bulk change previews instead of counting (write_policy).
-        bulk = self._in_bulk and self.door.manager_key
+        bulk = self._in_bulk and self.door.manages(action)
         _refuse(
             policy.decide(
                 action,
@@ -194,6 +245,7 @@ class AiWrites:
                 settings=switch,
                 counts=None if bulk else await self._counts(action, lead_id),
                 manager_key=self.door.manager_key,
+                consented=action in self.door.consented,
             )
         )
 
@@ -206,7 +258,7 @@ class AiWrites:
         )
         return found
 
-    async def _record(
+    def _row(
         self,
         change_id: UUID,
         *,
@@ -215,11 +267,11 @@ class AiWrites:
         request_id: str | None,
         command_id: UUID,
         event_id: UUID | None,
-        task_id: UUID | None,
         fields: list[str],
+        task_id: UUID | None = None,
         undoes: IntegrationWrite | None = None,
     ) -> IntegrationWrite:
-        row = IntegrationWrite(
+        return IntegrationWrite(
             id=change_id,
             tenant_id=self.tenant_id,
             person_id=self.person_id,
@@ -238,6 +290,31 @@ class AiWrites:
             fields=fields,
             undoes_id=undoes.id if undoes is not None else None,
             created_at=self.now,
+        )
+
+    async def _record(
+        self,
+        change_id: UUID,
+        *,
+        action: str,
+        lead_id: UUID,
+        request_id: str | None,
+        command_id: UUID,
+        event_id: UUID | None,
+        task_id: UUID | None,
+        fields: list[str],
+        undoes: IntegrationWrite | None = None,
+    ) -> IntegrationWrite:
+        row = self._row(
+            change_id,
+            action=action,
+            lead_id=lead_id,
+            request_id=request_id,
+            command_id=command_id,
+            event_id=event_id,
+            task_id=task_id,
+            fields=fields,
+            undoes=undoes,
         )
         self.db.add(row)
         await self.db.flush()
@@ -530,12 +607,12 @@ class AiWrites:
         if target is None:
             keys = ", ".join(stage.key for stage in journey.board())
             raise AiWriteError(422, "stage_unknown", f"step is one of {keys}.")
-        if target.kind in policy.REVIEW_STAGES and not self.door.manager_key:
+        if target.kind in policy.REVIEW_STAGES and not self.door.manages("stage"):
             raise AiWriteError(
                 422,
                 "needs_review",
-                "Moves to Won, Lost or Junk from apps need a person's review, which isn't open"
-                " yet. Add a note or a task instead.",
+                "Moves to Won, Lost or Junk from this connection wait for a person."
+                f" Add a note or a task instead. {policy.RECONNECT}",
             )
         revision = lead.revision if expected_revision is None else expected_revision
         if revision != lead.revision:
@@ -632,6 +709,7 @@ class AiWrites:
             lead_id,
             Reassign(command_id=command_id, expected_revision=revision, person_id=person_id),
         )
+        await self._mark_by_app(command_id, change_id)
         row = await self._record(
             change_id,
             action="assign",
@@ -656,10 +734,35 @@ class AiWrites:
                 "changed_since",
                 "Someone gave this lead to someone else since. Change it in Sales XRay instead.",
             )
-        if not isinstance(before, str):
-            raise AiWriteError(
-                409, "cannot_undo", "This lead had no owner before; give it to someone instead."
+        if not isinstance(before, str) or row.via == "connection":
+            # Whoever has it may have worked it since: then it is theirs (19 Dec 2026).
+            if lead.stage not in OPEN_STAGES or await self._worked_since(event):
+                raise AiWriteError(
+                    409,
+                    "changed_since",
+                    "The person who got this lead has worked on it since, so it stays with them.",
+                )
+            back = UUID(before) if isinstance(before, str) else None
+            if back is not None:
+                try:
+                    await self.desk._require_seller(back)
+                except DeskError as error:
+                    raise AiWriteError(error.status, "cannot_undo", str(error)) from None
+            # Nobody had it: it waits for an owner again.
+            lead = await self.desk._lead(row.lead_id, lock=True)
+            if str(lead.owner_person_id) != given:
+                raise AiWriteError(409, "changed_since", "This lead moved just now. Look again.")
+            await self.desk._set_owner(
+                lead,
+                back,
+                f"Taken back: undone from {self.door.label}"[:300],
+                "manual",
+                actor=self.person_id,
+                kind="reassigned",
+                command_id=uuid5(command_id, "give-back"),
             )
+            await self.db.flush()
+            return
         try:
             await self.desk.reassign(
                 row.lead_id,
@@ -674,7 +777,79 @@ class AiWrites:
         except DeskError as error:
             raise AiWriteError(error.status, "cannot_undo", str(error)) from None
 
-    # ----- many leads at once (an owner's or admin's organisation key) -------------
+    async def _worked_since(self, given: LeadEvent) -> bool:
+        """Whether someone did something with the lead after this hand-over: not its tasks
+        moving with it, an undo, or what the app did for whoever gave it."""
+        rows = (
+            await self.db.execute(
+                select(LeadEvent.kind, LeadEvent.actor_person_id, LeadEvent.data).where(
+                    LeadEvent.tenant_id == self.tenant_id,
+                    LeadEvent.lead_id == given.lead_id,
+                    LeadEvent.created_at > given.created_at,
+                    LeadEvent.kind.in_(WORK_KINDS),
+                    LeadEvent.actor_person_id.is_not(None),
+                )
+            )
+        ).all()
+        return any(
+            not (kind == "task" and data.get("action") == "reassigned")
+            and UNDO_OF not in data
+            and ("by_app" not in data or str(actor) == given.data.get("to"))
+            for kind, actor, data in rows
+        )
+
+    async def _mark_by_app(self, command_id: UUID, change_id: UUID) -> None:
+        """The hand-over's history line says which app made it, and offers its undo."""
+        event = await self.db.scalar(
+            select(LeadEvent).where(
+                LeadEvent.tenant_id == self.tenant_id, LeadEvent.command_id == command_id
+            )
+        )
+        if event is not None:
+            event.data = {**event.data, "by_app": self._by_app(change_id)}
+
+    # ----- many leads at once (an owner's or admin's organisation key, or their app) ----
+
+    async def _bulk_allowed(self, kind: str, leads: int, *, preview: bool) -> None:
+        """The owner's pause and switches, and for a connection its day's caps, over a
+        change to this many leads."""
+        _, switch = await self.settings()
+        _refuse(
+            policy.decide(
+                kind,
+                scopes=self.door.scopes,
+                settings=switch,
+                counts=None,
+                manager_key=self.door.manager_key,
+                consented=kind in self.door.consented,
+            )
+        )
+        if preview or kind not in self.door.consented:
+            return
+        day = self.now - timedelta(hours=24)
+        base = (
+            IntegrationWrite.tenant_id == self.tenant_id,
+            IntegrationWrite.action != "undo",
+            IntegrationWrite.created_at >= day,
+        )
+        mine, everyone = (
+            await self.db.execute(
+                select(
+                    func.count().filter(self._mine(), IntegrationWrite.action == kind),
+                    func.count(),
+                ).where(*base)
+            )
+        ).one()
+        if (
+            mine + leads > policy.CONSENTED_PER_CONNECTION
+            or everyone + leads > policy.CONSENTED_PER_WORKSPACE
+        ):
+            raise AiWriteError(
+                429,
+                "cap_reached",
+                f"That would pass the day's limit of {policy.CONSENTED_PER_CONNECTION:,} "
+                "changes from one app. Do the rest tomorrow, or in Sales XRay.",
+            )
 
     @staticmethod
     def _each(request: str, lead_id: UUID) -> str:
@@ -706,26 +881,22 @@ class AiWrites:
         Each lead is its own change in the ledger (undone one by one, or all of this
         request together), and a lead that can't change is said, never hidden."""
         request = self._request(request_id)
-        if not self.door.manager_key:
+        kind = next(iter(change)) if len(change) == 1 else ""
+        if not (self.door.manager_key or self.door.manages(kind)):
             raise AiWriteError(
                 403,
                 "managers_only",
-                "Many leads at once come with an organisation's API key held by an owner or admin.",
+                "Many leads at once come with an owner's or admin's OK: their organisation's "
+                f"API key, or an app they let do it. {policy.RECONNECT}",
             )
         ids = list(dict.fromkeys(lead_ids))
         if not 1 <= len(ids) <= policy.BULK_MAX:
             raise AiWriteError(
                 422, "lead_count", f"Send 1 to {policy.BULK_MAX} leads (or a stage filter)."
             )
-        kind = next(iter(change)) if len(change) == 1 else None
         if kind not in ("stage", "assign"):
             raise AiWriteError(422, "change", "The change is one stage move or one assign.")
-        _, switch = await self.settings()
-        _refuse(
-            policy.decide(
-                kind, scopes=self.door.scopes, settings=switch, counts=None, manager_key=True
-            )
-        )
+        await self._bulk_allowed(kind, len(ids), preview=preview)
         sha = self.bulk_sha(ids, change)
         if preview:
             found = (
@@ -808,6 +979,257 @@ class AiWrites:
             "via": self.door.label,
         }
 
+    async def share_out(
+        self,
+        lead_ids: list[UUID],
+        *,
+        rule: ShareRule,
+        people: list[UUID],
+        groups: dict[str, list[UUID]],
+        spread_all: bool,
+        request_id: object,
+        asked: dict[str, Any] | None = None,
+        preview: bool = False,
+        preview_sha: str | None = None,
+    ) -> dict[str, Any]:
+        """Give many leads out in one go ("Amended 19 Dec"): all to one person, or shared by
+        the app's own Give out leads rules (team.distribute_leads: evenly, to whoever has the
+        fewest, by source or by city). Only open leads move. The preview says how many each
+        person gets; above 5 leads it applies only with that preview's ``preview_sha``. Each
+        lead is its own change, undone one by one or all of the request together."""
+        request = self._request(request_id)
+        if not self.door.manages("assign"):
+            raise AiWriteError(
+                403,
+                "managers_only",
+                f"Only an owner or admin gives leads to people. {policy.RECONNECT}",
+            )
+        ids = list(dict.fromkeys(lead_ids))
+        if rule == "one_person" and len(people) != 1:
+            raise AiWriteError(422, "people", "Name the one person who gets them.")
+        command = self._command(request)
+        choice = {
+            "give": rule,
+            "people": [str(item) for item in people],
+            "groups": {key: [str(p) for p in value] for key, value in sorted(groups.items())},
+            "spread_all": spread_all,
+        }
+        # What was asked for, in the caller's own words: a filter takes other leads each time.
+        intent = self.bulk_sha([], {**choice, "leads": asked or sorted(map(str, ids))})
+        seen = await self._replay(command)
+        if seen is not None:
+            return await self._given_before(seen, command, intent, request)
+        if not ids:
+            raise AiWriteError(404, "no_leads", "No leads match that.")
+        sent = len(ids)
+        here = set(
+            await self.db.scalars(
+                select(Lead.id).where(Lead.tenant_id == self.tenant_id, Lead.id.in_(ids), worked())
+            )
+        )
+        # Old leads kept as history, archived ones and the bin are never handed out.
+        ids = [item for item in ids if item in here]
+        if not ids:
+            raise AiWriteError(404, "no_leads", "No open leads match that.")
+        if len(ids) > policy.BULK_MAX:
+            raise AiWriteError(422, "lead_count", f"Give out 1 to {policy.BULK_MAX} leads at once.")
+        await self._bulk_allowed("assign", len(ids), preview=preview)
+        sha = self.bulk_sha(ids, choice)
+        if not preview and len(ids) > policy.PREVIEW_ABOVE and preview_sha != sha:
+            raise AiWriteError(
+                409,
+                "preview_first",
+                f"Above {policy.PREVIEW_ABOVE} leads, preview first and send its preview_sha. "
+                "If you did, the leads or the choice changed: preview again.",
+            )
+        if rule == "one_person":
+            done, events = await self._give_one(ids, people[0], command, preview=preview)
+        else:
+            shared = await distribute_leads(
+                self.desk,
+                DistributeLeads(
+                    command_id=command,
+                    lead_ids=tuple(ids),
+                    rule=rule,
+                    sellers=tuple(people),
+                    groups={key: tuple(value) for key, value in groups.items()},
+                    spread_all=spread_all,
+                    preview=preview,
+                ),
+            )
+            done = {
+                "given": shared.moved,
+                "people": [
+                    {
+                        "person_id": str(item.person_id),
+                        "name": item.name,
+                        "leads": item.leads,
+                        "open_after": item.open_after,
+                    }
+                    for item in shared.given
+                ],
+                "left": shared.left,
+            }
+            wanted = [command, *(uuid5(command, str(item)) for item in ids)]
+            events = (
+                []
+                if preview
+                else list(
+                    await self.db.scalars(
+                        select(LeadEvent).where(
+                            LeadEvent.tenant_id == self.tenant_id,
+                            LeadEvent.command_id.in_(wanted),
+                        )
+                    )
+                )
+            )
+        if sent > len(ids):
+            left = dict(done["left"])
+            done["left"] = {**left, "not_found": left.get("not_found", 0) + sent - len(ids)}
+        answer = {"action": "give", "leads": sent, **done, "via": self.door.label}
+        if preview:
+            return {"preview": True, **answer, "preview_sha": sha}
+        for event in events:
+            change_id = uuid4()
+            event.data = {**event.data, "by_app": self._by_app(change_id)}
+            # Its own id, so a stage move with the same request_id can't be mistaken for it.
+            each = self._each(f"give|{request}", event.lead_id)
+            self.db.add(
+                self._row(
+                    change_id,
+                    action="assign",
+                    lead_id=event.lead_id,
+                    request_id=each,
+                    # The first line carries the request's own command, so a retry finds it.
+                    command_id=command if event.command_id == command else self._command(each),
+                    event_id=event.id,
+                    fields=["owner"],
+                )
+            )
+        await self.db.flush()
+        if events:
+            # One audit event for the request; each lead has its own history line.
+            await AuditRepository(self.db).append(
+                tenant_id=self.tenant_id,
+                actor_person_id=self.person_id,
+                actor_type={"connection": "ai_app", "key": "api_key", "app": "person"}[
+                    self.door.via
+                ],
+                action="integrations.leads_given",
+                resource_type="integration_write",
+                resource_id=str(command),
+                payload={
+                    "via": self.door.via,
+                    "door_id": str(self.door.door_id) if self.door.door_id else None,
+                    "rule": rule,
+                    "intent": intent,
+                    "leads": [str(event.lead_id) for event in events],
+                    "people": [str(item["person_id"]) for item in done["people"]],
+                },
+                now=self.now,
+            )
+        return {
+            **answer,
+            "request_id": request,
+            "undo_until": (self.now + policy.UNDO_WINDOW).isoformat(),
+        }
+
+    async def _given_before(
+        self, seen: IntegrationWrite, command: UUID, intent: str, request: str
+    ) -> dict[str, Any]:
+        """The answer to a hand-out sent again: what it did, and whether it was undone."""
+        kept = await self.db.scalar(
+            select(AuditEvent)
+            .where(
+                AuditEvent.tenant_id == self.tenant_id,
+                AuditEvent.action == "integrations.leads_given",
+                AuditEvent.resource_id == str(command),
+            )
+            .limit(1)
+        )
+        if kept is None or kept.payload.get("intent") != intent:
+            raise AiWriteError(
+                409, "request_reused", "That request_id was used for another change."
+            )
+        rows = select(IntegrationWrite.id).where(
+            IntegrationWrite.tenant_id == self.tenant_id,
+            self._mine(),
+            IntegrationWrite.action == "assign",
+            IntegrationWrite.created_at == seen.created_at,
+        )
+        undone = await self.db.scalar(
+            select(func.count())
+            .select_from(IntegrationWrite)
+            .where(
+                IntegrationWrite.tenant_id == self.tenant_id, IntegrationWrite.undoes_id.in_(rows)
+            )
+        )
+        return {
+            "action": "give",
+            "request_id": request,
+            "given": len(kept.payload["leads"]),
+            "replayed": True,
+            **(
+                {"undone": undone, "next": "It was taken back. Use a new request_id to give again."}
+                if undone
+                else {}
+            ),
+            "undo_until": (seen.created_at + policy.UNDO_WINDOW).isoformat(),
+            "via": seen.app_label,
+        }
+
+    async def _give_one(
+        self, ids: list[UUID], person_id: UUID, command: UUID, *, preview: bool
+    ) -> tuple[dict[str, Any], list[LeadEvent]]:
+        """Every open lead of these to one person, past their open-lead limit if need be (a
+        manager may, and it is said): what happened, and each hand-over's history line."""
+        await self.desk._require_seller(person_id)
+        query = select(Lead).where(Lead.tenant_id == self.tenant_id, Lead.id.in_(ids), worked())
+        if not preview:
+            query = query.order_by(Lead.id).with_for_update()
+        leads = list(await self.db.scalars(query))
+        moving = [
+            lead
+            for lead in leads
+            if lead.stage in OPEN_STAGES and lead.owner_person_id != person_id
+        ]
+        left = {
+            "closed": sum(lead.stage not in OPEN_STAGES for lead in leads),
+            "already_theirs": sum(
+                lead.stage in OPEN_STAGES and lead.owner_person_id == person_id for lead in leads
+            ),
+            "not_found": len(ids) - len(leads),
+        }
+        events = []
+        if not preview:
+            for index, lead in enumerate(moving):
+                events.append(
+                    await self.desk._set_owner(
+                        lead,
+                        person_id,
+                        f"Moved by {self.door.label}",
+                        "manual",
+                        actor=self.person_id,
+                        kind="reassigned",
+                        command_id=command if index == 0 else uuid5(command, str(lead.id)),
+                    )
+                )
+            await self.db.flush()
+        names = await self.desk._names([person_id])
+        done: dict[str, Any] = {
+            "given": len(moving),
+            "people": [
+                {
+                    "person_id": str(person_id),
+                    "name": names.get(person_id, "A teammate"),
+                    "leads": len(moving),
+                }
+            ],
+            "left": {reason: count for reason, count in left.items() if count},
+        }
+        beyond = [] if preview else await self.desk.over_limit([person_id])
+        return {**done, **({"over_limit": beyond} if beyond else {})}, events
+
     async def undo_request(self, request_id: object) -> dict[str, Any]:
         """Undo every change one bulk request made, each as its own undo; a lead someone
         changed since stays as it is and is said."""
@@ -828,11 +1250,14 @@ class AiWrites:
         # id), then one per lead: another change to the same lead from this key (another
         # request) must never stand in for it (Codex P2 on release PR 619).
         mine: list[IntegrationWrite] = []
-        seen: set[UUID] = set()
+        seen: set[tuple[UUID, str]] = set()
         for row in rows:
-            wanted = hashlib.sha256(self._each(request, row.lead_id).encode()).hexdigest()
-            if row.request_sha256 == wanted and row.lead_id not in seen:
-                seen.add(row.lead_id)
+            wanted = {
+                hashlib.sha256(self._each(words, row.lead_id).encode()).hexdigest()
+                for words in (request, *((f"give|{request}",) if row.action == "assign" else ()))
+            }
+            if row.request_sha256 in wanted and (row.lead_id, row.action) not in seen:
+                seen.add((row.lead_id, row.action))
                 mine.append(row)
         if not mine:
             raise AiWriteError(404, "change_missing", "No changes from that request to undo.")

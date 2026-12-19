@@ -87,7 +87,9 @@ def test_a_stage_move_goes_ahead_once_its_scope_and_switch_allow_it() -> None:
     )
     assert allowed == policy.ALLOW
     off = policy.decide("stage", scopes=frozenset({"leads:stage"}), settings=ON, counts=counts())
-    assert off.message == "An owner has turned off stage moves from apps in this workspace."
+    assert off.message.startswith(
+        "An owner has turned off stage moves from apps in this workspace."
+    )
 
 
 def test_only_an_owners_or_admins_organisation_key_assigns_and_skips_caps_in_bulk() -> None:

@@ -1492,7 +1492,14 @@ def test_calls_by_seller_by_day(postgres_harness: Any, tmp_path: Path) -> None:
                 # Each call on its India day: today's, or yesterday's in the first minutes
                 # after midnight there (wb-ci at 00:02 IST, 27 Oct 2026).
                 expected = {
-                    day: {"day": day, "calls": 0, "connected": 0, "talk_seconds": 0, "missed": 0}
+                    day: {
+                        "day": day,
+                        "calls": 0,
+                        "connected": 0,
+                        "talk_seconds": 0,
+                        "missed": 0,
+                        "mistakes": 0,
+                    }
                     for day in (query["start"], query["end"])
                 }
                 for _, ago, direction, seconds in calls:

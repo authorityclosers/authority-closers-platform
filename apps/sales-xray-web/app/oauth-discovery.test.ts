@@ -88,6 +88,9 @@ describe("OAuth discovery", () => {
       "coaching:read",
       "coaching:write",
       "workspace:setup",
+      "leads:manage",
+      "leads:give",
+      "stages:manage",
     ]);
     const resource = await resourceMetadata(
       at("salesxray.authorityclosers.com"),

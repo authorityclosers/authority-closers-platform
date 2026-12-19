@@ -5,6 +5,25 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 WORKSPACE_SETUP = "workspace:setup"
+# What an owner or admin lets their own connected app do across the team's leads (owner,
+# 19 Dec 2026; docs/product/ai-writes.md, "Amended 19 Dec"). Each is one line on the Allow
+# screen, asked only of an owner or admin, and their role is read again at every call.
+LEADS_MANAGE = "leads:manage"
+LEADS_GIVE = "leads:give"
+STAGES_MANAGE = "stages:manage"
+MANAGER_SCOPES: dict[str, str] = {
+    LEADS_MANAGE: (
+        "Change any lead's details, tags and stage, including Won, Lost and Junk, one or many"
+    ),
+    LEADS_GIVE: "Give leads to your team, one or many, and set the rules for new leads",
+    STAGES_MANAGE: "Add, rename and reorder your lead stages",
+}
+# The narrower scopes each brings along, so one line on the Allow screen is enough.
+CONSENT_GIVES: dict[str, frozenset[str]] = {
+    LEADS_MANAGE: frozenset({"leads:update", "leads:stage"}),
+    LEADS_GIVE: frozenset({"leads:assign", "team:read"}),
+    STAGES_MANAGE: frozenset(),
+}
 
 # Key -> the words the Integrations page shows.
 SCOPES: dict[str, str] = {
@@ -51,6 +70,7 @@ APP_SCOPES: dict[str, str] = {
     # Missions are a person's own (Ask Dipak, 14 Nov 2026).
     "coaching:write": "Save lessons, choose Next-call missions and answer them after calls",
     WORKSPACE_SETUP: "Set up your organisation's company details and lead rules",
+    **MANAGER_SCOPES,
 }
 
 

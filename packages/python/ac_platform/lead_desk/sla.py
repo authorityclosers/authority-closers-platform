@@ -33,8 +33,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ac_platform.conversation_intelligence.synthetic_import_models import (
     ConversationSandboxOrganisation,
 )
+from ac_platform.lead_desk import call_marks, leave
 from ac_platform.lead_desk import hours as work_hours
-from ac_platform.lead_desk import leave
 from ac_platform.lead_desk.history import worked
 from ac_platform.lead_desk.models import (
     Lead,
@@ -198,6 +198,9 @@ async def overdue(
             )
         )
     ).all()
+    # A call made by mistake reached nobody (19 Dec 2026).
+    wrong = await call_marks.mistakes(db, tenant_id, since=now - LOOK_BACK)
+    events = [event for event in events if str(event.id) not in wrong]
     return [
         clock
         for clock in clocks(events, hours)
@@ -360,9 +363,10 @@ async def settle(db: AsyncSession, *, now: datetime) -> int:
                 .order_by(LeadEvent.created_at)
             )
         ).all()
+        wrong = await call_marks.mistakes(db, breach.tenant_id, lead_ids=(breach.lead_id,))
         for event in events:
             data = event.data if isinstance(event.data, dict) else {}
-            if responded(event.kind, data, event.actor_person_id):
+            if str(event.id) not in wrong and responded(event.kind, data, event.actor_person_id):
                 breach.responded_at = event.created_at
                 settled += 1
                 break
@@ -427,6 +431,8 @@ async def report(
             )
         )
     ).all()
+    wrong = await call_marks.mistakes(db, tenant_id, since=start)
+    events = [event for event in events if str(event.id) not in wrong]
     owners = {
         lead_id: owner
         for lead_id, owner in (

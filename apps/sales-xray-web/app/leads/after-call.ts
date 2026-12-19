@@ -89,7 +89,10 @@ export function afterCall({
           : null,
     };
   // What happened last, and whether its answer is saved after it.
-  const newest = [...events].sort((a, b) => time(b) - time(a));
+  // A call made by mistake has its answer: it asks nothing more.
+  const newest = events
+    .filter((event) => !event.mistake)
+    .sort((a, b) => time(b) - time(a));
   const answered = (event: LeadEvent) =>
     newest.some((item) => item.kind === "result" && time(item) >= time(event));
   const fresh = (event: LeadEvent) => now - time(event) <= FRESH_MS;

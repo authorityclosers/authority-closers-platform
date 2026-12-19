@@ -91,12 +91,12 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, Final, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, FastAPI, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -115,12 +115,15 @@ from ac_platform.integrations import (
     sealed,
     tiers,
     webhooks,
+    write_policy,
 )
 from ac_platform.integrations.ai_writes import AiWriteError, AiWrites, Door
 from ac_platform.integrations.errors import IntegrationError
 from ac_platform.integrations.models import IntegrationOAuthClient
+from ac_platform.integrations.scopes import CONSENT_GIVES, MANAGER_SCOPES
 from ac_platform.kernel.authz import ActorContext
-from ac_platform.lead_desk import duplicate_queue
+from ac_platform.lead_desk import duplicate_queue, tags
+from ac_platform.lead_desk.capture import CaptureError
 from ac_platform.lead_desk.contracts import (
     LeadPage,
     LeadRow,
@@ -148,6 +151,8 @@ _NIL = UUID(int=0)
 # The desk's own kinds of stage, which callers from before the organisations' own stages
 # still filter by; a stage key of the organisation's comes first.
 KINDS = ("new", "not_connected", "follow_up", "interested", "won", "lost")
+# The most leads a filter may match; each change takes the first write_policy.BULK_MAX.
+FREEZE_MAX: Final = 10_000
 
 
 class ApiError(Exception):
@@ -239,11 +244,32 @@ class BulkChange(BaseModel):
 
 
 class BulkFilter(BaseModel):
-    """The leads a bulk change takes, by stage (a key from GET /leads's stages, or open)."""
+    """The leads a bulk change takes: by stage (a key from GET /leads's stages, or open), by
+    the list they came in on, their side, their tag, who has them, or that nobody does."""
 
     model_config = ConfigDict(extra="forbid")
-    stage: str = Field(min_length=1, max_length=40)
+    stage: str | None = Field(default=None, min_length=1, max_length=40)
     search: str | None = Field(default=None, max_length=120)
+    unassigned: bool = False
+    side: Literal["inbound", "cold"] | None = None
+    source: str | None = Field(default=None, min_length=1, max_length=120)
+    tag: str | None = Field(default=None, min_length=1, max_length=32)
+    owner_id: UUID | None = None
+    import_id: UUID | None = None
+    after: UUID | None = Field(
+        default=None,
+        description="To go on past the first 1,000: the next_after of the last answer.",
+    )
+
+    @model_validator(mode="after")
+    def _says_which(self) -> BulkFilter:
+        if not self.model_dump(
+            exclude_none=True, exclude={"search", "after"}, exclude_defaults=True
+        ):
+            raise ValueError("Say which leads: a stage, unassigned, a side, a source or a tag.")
+        if self.unassigned and self.owner_id is not None:
+            raise ValueError("Choose leads nobody has, or one person's, not both.")
+        return self
 
 
 class BulkBody(BaseModel):
@@ -312,6 +338,8 @@ class NewLeadBody(BaseModel):
     interest: str | None = Field(default=None, max_length=200)
     note: str | None = Field(default=None, max_length=2000)
     external_id: str | None = Field(default=None, min_length=1, max_length=120)
+    # Anything else known about them, such as Budget: kept on the lead under its own name.
+    other: lead_imports.OtherColumns | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -408,7 +436,7 @@ class Reader:
         return self.caller.key
 
     def require(self, scope: str) -> None:
-        if scope not in self.key.scopes:
+        if scope not in self.effective_scopes():
             raise ApiError(403, "scope_missing", f"This key does not have {scope}.")
         # A plan that no longer includes it (a downgrade) stops it; the key is kept.
         if self.tier.enforce_existing and not self.tier.allows(scope):
@@ -673,17 +701,53 @@ class Reader:
         )
         return role in {"owner", "admin"}
 
+    def consented(self) -> frozenset[str]:
+        """What an owner or admin let their own connected app do across the team's leads (its
+        Allow screen; scopes.MANAGER_SCOPES): none once they are no longer one, or the plan
+        no longer includes it (ai-writes.md, "Amended 19 Dec")."""
+        if (
+            self.caller.reach != "person"
+            or self.caller.personal_workspace
+            or not self.key.prefix.startswith("app ")
+            or not can(self.caller.role, "org.manage")
+        ):
+            return frozenset()
+        return frozenset(
+            scope
+            for scope in MANAGER_SCOPES
+            if scope in self.key.scopes
+            and (self.tier.allows(scope) or not self.tier.enforce_existing)
+        )
+
+    def effective_scopes(self) -> frozenset[str]:
+        """The connection's scopes with what those allow, for the tools it is shown; a
+        person who is no longer an owner or admin has none of them."""
+        given = self.consented()
+        return (self.key.scopes - frozenset(MANAGER_SCOPES)) | {
+            *given,
+            *(scope for item in given for scope in CONSENT_GIVES[item]),
+        }
+
     async def _writes(self) -> AiWrites:
         """Changes from this caller, behind the AI-write guardrails (ai-writes.md)."""
         self._refuse_read_only()
         desk = self._desk()
         name = await self.app_name()
         if name is not None:
+            # The history names the app, never its client id.
+            desk.viewer = replace(desk.viewer, name=name)
+            allowed = self.effective_scopes()
             door = Door(
                 via="connection",
                 door_id=self.key.key_id,
                 label=name,
-                scopes=self.key.scopes,
+                scopes=allowed,
+                consented=frozenset(
+                    action
+                    for item in self.consented()
+                    for action, scope in write_policy.SCOPES.items()
+                    if scope in CONSENT_GIVES[item]
+                ),
             )
         else:
             door = Door(
@@ -805,8 +869,56 @@ class Reader:
             )
         )
 
+    async def chosen(self, where: BulkFilter) -> tuple[list[UUID], int]:
+        """The leads a filter takes now, up to the bulk limit, in the order of their ids (so
+        ``after`` goes on from the last one), and how many match from there on."""
+        desk = self._desk()
+        tag = None
+        if where.tag is not None:
+            listed = await tags.listed(desk)
+            name = " ".join(where.tag.split()).casefold()
+            tag = next((t.tag_id for t in listed.tags if t.name.casefold() == name), None)
+            if tag is None:
+                raise ApiError(404, "tag_unknown", "No tag with that name here.")
+        stage, step = where.stage, None
+        if stage is not None and stage != "open":
+            keys = [item["key"] for item in await self.stages()]
+            if stage in keys:
+                stage, step = None, stage
+            elif stage not in KINDS:
+                raise ApiError(422, "stage_unknown", f"stage is one of open, {', '.join(keys)}.")
+        try:
+            page = await desk.leads(
+                scope="unassigned" if where.unassigned else "team",
+                stage=stage,
+                step=step,
+                search=where.search,
+                side=where.side,
+                source=where.source,
+                tag=tag,
+                owner=where.owner_id,
+                import_batch=where.import_id,
+                offset=0,
+                freeze=FREEZE_MAX,
+            )
+        except DeskError as error:
+            raise ApiError(error.status, "lead_desk", str(error)) from None
+        if page.total > FREEZE_MAX:
+            raise ApiError(
+                422, "too_many", f"{page.total:,} leads match. Choose fewer: a source or a stage."
+            )
+        ids = sorted(desk.frozen_ids)
+        if where.after is not None:
+            ids = [item for item in ids if item > where.after]
+        return ids[: write_policy.BULK_MAX], len(ids)
+
     async def _filtered(self, chosen: BulkFilter) -> list[UUID]:
-        """The leads a stage filter takes, newest change first, up to the bulk limit."""
+        """The leads a filter takes, up to the bulk limit: a stage's newest change first."""
+        self.require("leads:read")
+        if chosen.stage is None or chosen.model_dump(
+            exclude_none=True, exclude_defaults=True, exclude={"stage", "search"}
+        ):
+            return (await self.chosen(chosen))[0]
         found: list[UUID] = []
         offset: int | None = 0
         while offset is not None and len(found) < 1000:
@@ -824,17 +936,54 @@ class Reader:
             raise ApiError(422, "change", "The change is one stage move or one assign.")
         writes = await self._writes()
         ids = list(body.lead_ids) if body.lead_ids is not None else []
+        more: dict[str, Any] = {}
         if body.filter is not None:
-            ids = await self._filtered(body.filter)
-            if not ids:
-                raise ApiError(404, "no_leads", "No leads match that filter.")
+            if writes.door.consented:
+                self.require("leads:read")
+                ids, matching = await self.chosen(body.filter)
+            else:
+                ids = await self._filtered(body.filter)
+                matching = len(ids)
+            if matching > len(ids):
+                more = {
+                    "matching": matching,
+                    "remaining": matching - len(ids),
+                    "next_after": str(ids[-1]),
+                }
+        giving = (
+            change.assign is not None
+            and change.assign.person_id is not None
+            and "assign" in writes.door.consented
+        )
+        if body.filter is not None and not ids and not giving:
+            raise ApiError(404, "no_leads", "No leads match that filter.")
+        if giving and change.assign is not None and change.assign.person_id is not None:
+            # A connection gives them all in one pass (an AI app waits only so long).
+            answer, status = await self._write(
+                writes.share_out(
+                    ids,
+                    rule="one_person",
+                    people=[change.assign.person_id],
+                    groups={},
+                    spread_all=False,
+                    request_id=body.request_id,
+                    asked=(
+                        body.filter.model_dump(mode="json", exclude_none=True)
+                        if body.filter is not None
+                        else None
+                    ),
+                    preview=body.preview,
+                    preview_sha=body.preview_sha,
+                )
+            )
+            return (answer if answer.get("replayed") else {**answer, **more}), status
         # As JSON (ids and times as text): the preview answers it and hashes it.
         spec = (
             {"stage": change.stage.model_dump(mode="json", exclude_none=True)}
             if change.stage is not None
             else {"assign": change.assign.model_dump(mode="json") if change.assign else {}}
         )
-        return await self._write(
+        answer, status = await self._write(
             writes.bulk(
                 ids,
                 spec,
@@ -843,6 +992,7 @@ class Reader:
                 preview_sha=body.preview_sha,
             )
         )
+        return {**answer, **more}, status
 
     async def undo_request(self, body: UndoRequestBody) -> dict[str, Any]:
         writes = await self._writes()
@@ -1079,8 +1229,11 @@ class Reader:
     async def add_lead(self, body: NewLeadBody) -> tuple[dict[str, Any], int]:
         self.require("leads:write")
         record = {
-            name: value for name, value in body.model_dump(exclude={"external_id"}).items() if value
+            name: value
+            for name, value in body.model_dump(exclude={"external_id", "other"}).items()
+            if value
         }
+        record.update(lead_imports.other_fields(body.other))
         try:
             app = await self.app_name()
             found, outcome = await self._desk().ingest(
@@ -1090,6 +1243,8 @@ class Reader:
                 source_label=app or f"API key {self.key.prefix}",
                 source_ref=f"api:{body.external_id}" if body.external_id else None,
             )
+        except CaptureError as error:
+            raise ApiError(422, "lead_size", str(error)) from None
         except DeskError as error:
             raise ApiError(error.status, "lead_desk", str(error)) from None
         if found is None:

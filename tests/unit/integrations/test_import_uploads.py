@@ -66,6 +66,8 @@ def test_a_csvs_columns_are_read_as_people_write_them() -> None:
             "email": "asha@example.test",
             "external_id": "ext-1",
             "city": "Pune",
+            # A column without a field of its own is kept under its heading (19 Dec 2026).
+            "other": {"Notes": "ignored"},
         },
         {"name": "Ravi Fictional", "phone": "+919876000002", "external_id": "ext-2"},
     ]

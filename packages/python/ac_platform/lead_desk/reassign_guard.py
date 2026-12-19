@@ -43,6 +43,7 @@ from sqlalchemy.orm import aliased
 from sqlalchemy.sql.elements import ColumnElement
 
 from ac_platform.identity.models import Session as IdentitySession
+from ac_platform.lead_desk import call_marks
 from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk.models import Lead, LeadEvent
 
@@ -96,6 +97,7 @@ def not_contacted() -> ColumnElement[bool]:
             func.coalesce(data["via"].as_string(), "") != "phone",
             func.coalesce(data["duration_seconds"].as_float(), 0) >= CALL_SECONDS,
         ),
+        call_marks.not_mistake(event),
     )
     message = and_(
         event.kind == "message",

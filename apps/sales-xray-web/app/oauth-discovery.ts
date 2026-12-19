@@ -27,6 +27,9 @@ export const SCOPES = [
   "recordings:write",
   "webhooks:manage",
   "workspace:setup",
+  "leads:manage",
+  "leads:give",
+  "stages:manage",
 ] as const;
 
 /** What the MCP server's tools use; the resource metadata offers these (webhooks:manage is the CLI's). */
@@ -42,6 +45,9 @@ export const MCP_SCOPES = [
   "coaching:read",
   "coaching:write",
   "workspace:setup",
+  "leads:manage",
+  "leads:give",
+  "stages:manage",
 ] as const;
 
 const AUTH_METHODS = ["none", "client_secret_basic", "client_secret_post"];

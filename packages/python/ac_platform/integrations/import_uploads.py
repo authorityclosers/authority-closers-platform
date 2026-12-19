@@ -31,13 +31,19 @@ from pydantic import ValidationError
 
 from ac_platform.integrations.lead_imports import (
     MAX_ROWS,
+    OTHER_MAX,
+    OTHER_NAME,
+    OTHER_VALUE,
     Door,
     ImportLead,
     ImportRefused,
 )
+from ac_platform.integrations.write_policy import clean_text
 
 LIFETIME: Final = timedelta(minutes=15)
 MAX_BYTES: Final = 4 * 1024 * 1024
+# What a row's own columns may take of the 16 KB a lead holds (capture.MAX_PAYLOAD_BYTES).
+OTHER_BYTES: Final = 8 * 1024
 _PURPOSE: Final = b"sales-xray/lead-import-upload/v1"
 # A CSV's headings, as people write them, and the import field each fills.
 COLUMNS: Final[dict[str, str]] = {
@@ -147,8 +153,9 @@ def read(seal_key: bytes, token: str, now: datetime) -> Upload:
 
 def rows(raw: bytes) -> list[ImportLead]:
     """The leads in a CSV whose first row names its columns (``COLUMNS``); a blank row is
-    left out, an unknown column is ignored, and a cell too long for its field refuses the
-    file with that row's number."""
+    left out, and a cell too long for its field refuses the file with that row's number.
+    Any other column is kept on the lead under its own heading as far as there is room (60
+    columns, 1,000 characters each, 8 KB in all); it never refuses a file or a lead."""
     if len(raw) > MAX_BYTES:
         raise ImportRefused(413, "upload_size", "Send a CSV of up to 4 MB.")
     try:
@@ -167,23 +174,42 @@ def rows(raw: bytes) -> list[ImportLead]:
         raise ImportRefused(
             422, "upload_columns", "Name a column name, phone or email in the first row."
         )
+    headings = [" ".join(clean_text(cell).split())[:OTHER_NAME].strip() for cell in header]
     found: list[ImportLead] = []
     for number, cells in enumerate(reader, start=2):
-        values: dict[str, str] = {}
-        for name, cell in zip(fields, cells, strict=False):
-            if name is not None and cell.strip() and name not in values:
-                values[name] = cell.strip()
+        values: dict[str, Any] = {}
+        other: dict[str, str] = {}
+        room = OTHER_BYTES
+        for place, (name, cell) in enumerate(zip(fields, cells, strict=False), start=1):
+            text = cell.strip()
+            if not text:
+                continue
+            if name is not None and name not in values:
+                values[name] = text
+            elif name is None or values[name] != text:
+                # A second phone column, or the business's own (Budget): kept as it is named.
+                label = headings[place - 1] or f"Column {place}"
+                label = label if label not in other else f"{label[:70]} ({place})"
+                text = clean_text(text)
+                if len(text) > OTHER_VALUE:
+                    text = text[: OTHER_VALUE - 1] + "…"
+                size = len(json.dumps([label, text], ensure_ascii=False).encode()) + 16
+                if text and len(other) < OTHER_MAX and size <= room:
+                    other[label] = text
+                    room -= size
         if not values:
             continue
+        if other:
+            values["other"] = other
         if len(found) >= MAX_ROWS:
             raise ImportRefused(413, "upload_rows", f"Send up to {MAX_ROWS:,} leads in one file.")
         try:
             found.append(ImportLead(**values))
         except ValidationError as error:
-            where = ".".join(str(part) for part in error.errors()[0].get("loc", ()))
-            raise ImportRefused(
-                422, "upload_row", f"Row {number}: {where or 'a cell'} is too long or not valid."
-            ) from None
+            first = error.errors()[0]
+            where = ".".join(str(part) for part in first.get("loc", ()))
+            why = f"{where or 'a cell'} is too long or not valid."
+            raise ImportRefused(422, "upload_row", f"Row {number}: {why}") from None
     if not found:
         raise ImportRefused(422, "upload_empty", "The CSV has no leads under its headings.")
     return found

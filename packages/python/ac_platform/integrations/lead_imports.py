@@ -28,10 +28,10 @@ from collections.abc import Sequence
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final, Literal
+from typing import Annotated, Any, Final, Literal
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -40,6 +40,8 @@ from ac_platform.integrations.import_models import (
     IntegrationLeadImportChunk,
 )
 from ac_platform.integrations.models import IntegrationApiKey, IntegrationOAuthGrant
+from ac_platform.integrations.write_policy import clean_text
+from ac_platform.lead_desk import capture
 
 log = logging.getLogger(__name__)
 
@@ -66,6 +68,62 @@ MAPPING: Final[dict[str, str]] = {
         "source",
     )
 }
+# Names the desk reads as its own fields, or looks inside, in a record.
+_OWN: Final = frozenset(
+    {
+        *MAPPING,
+        "note",
+        "external_id",
+        *(alias for aliases in capture.ALIASES.values() for alias in aliases),
+        *capture.REFERENCE_KEYS,
+        "first_name",
+        "last_name",
+        "data",
+        "fields",
+        "field_data",
+        "lead",
+        "contact",
+        "answers",
+    }
+)
+
+
+# The file's or the caller's own columns (Budget, Campaign, Visit date…), each kept on the
+# lead under its own name (owner, 19 Dec 2026).
+OTHER_MAX: Final = 60
+OTHER_NAME: Final = 80
+OTHER_VALUE: Final = 1_000
+
+
+def _other(value: dict[str, str]) -> dict[str, str]:
+    if len(value) > OTHER_MAX:
+        raise ValueError(f"Send up to {OTHER_MAX} other columns.")
+    kept: dict[str, str] = {}
+    for name, cell in value.items():
+        label = " ".join(clean_text(name).split())
+        if not 0 < len(label) <= OTHER_NAME:
+            raise ValueError(f"Name each other column in 1 to {OTHER_NAME} characters.")
+        text = clean_text(cell)
+        if len(text) > OTHER_VALUE:
+            raise ValueError(f"{label} is longer than {OTHER_VALUE:,} characters.")
+        if text:
+            kept[label] = text
+    return kept
+
+
+OtherColumns = Annotated[dict[str, str], AfterValidator(_other)]
+
+
+def other_fields(other: dict[str, str] | None) -> dict[str, str]:
+    """The other columns as the lead keeps them: one named like a field of the desk's own
+    ("Stage", "owner") is never read as that field."""
+    found: dict[str, str] = {}
+    for name, value in (other or {}).items():
+        label = name.lstrip("_") or "column"
+        if capture.key(label) in _OWN:
+            label = f"{label} (column)"
+        found[label] = value
+    return found
 
 
 class ImportLead(BaseModel):
@@ -85,6 +143,7 @@ class ImportLead(BaseModel):
     owner: str | None = Field(default=None, max_length=320)
     source: str | None = Field(default=None, max_length=120)
     external_id: str | None = Field(default=None, min_length=1, max_length=120)
+    other: OtherColumns | None = None
 
 
 class ImportBody(BaseModel):
@@ -126,15 +185,21 @@ class Door:
 
 def request_digest(body: ImportBody) -> str:
     """The rows and choices, canonically: the same import gives the same digest."""
-    canonical = json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+    asked = body.model_dump(mode="json")
+    for lead in asked["leads"]:
+        # An import without other columns digests as it did before they were kept.
+        if lead.get("other") is None:
+            lead.pop("other", None)
+    canonical = json.dumps(asked, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _row(lead: ImportLead) -> dict[str, Any]:
-    fields = lead.model_dump(exclude={"external_id"})
+    fields = lead.model_dump(exclude={"external_id", "other"})
     return {
         "fields": {
-            name: value.strip() for name, value in fields.items() if value and value.strip()
+            **other_fields(lead.other),
+            **{name: value.strip() for name, value in fields.items() if value and value.strip()},
         },
         "ref": lead.external_id,
     }
@@ -255,6 +320,27 @@ def _status(chunks: Sequence[IntegrationLeadImportChunk]) -> str:
     return "partly_failed" if any(state == "failed" for state in states) else "done"
 
 
+async def _without_salesperson(session: AsyncSession, job: IntegrationLeadImport) -> int:
+    """This import's open leads that nobody has yet."""
+    from ac_platform.lead_desk.history import worked
+    from ac_platform.lead_desk.list_tools import source_clauses
+    from ac_platform.lead_desk.models import Lead
+    from ac_platform.lead_desk.vocabulary import OPEN_STAGES
+
+    return int(
+        await session.scalar(
+            select(func.count()).where(
+                Lead.tenant_id == job.tenant_id,
+                Lead.owner_person_id.is_(None),
+                Lead.stage.in_(OPEN_STAGES),
+                worked(),
+                *source_clauses({"import_batch": job.id}),
+            )
+        )
+        or 0
+    )
+
+
 async def view(session: AsyncSession, job: IntegrationLeadImport) -> dict[str, Any]:
     """Where an import stands: counts so far and what the Lead Desk said about it."""
     chunks = await _chunks(session, job.id)
@@ -281,6 +367,11 @@ async def view(session: AsyncSession, job: IntegrationLeadImport) -> dict[str, A
         owners += [item for item in result.get("unmatched_owners", []) if item not in owners]
         undo_until = max(filter(None, (undo_until, result.get("undo_until"))), default=None)
     status = _status(chunks)
+    waiting = (
+        await _without_salesperson(session, job)
+        if finished is not None and status not in ("queued", "running")
+        else 0
+    )
     return {
         "id": str(job.id),
         "name": job.name,
@@ -294,6 +385,14 @@ async def view(session: AsyncSession, job: IntegrationLeadImport) -> dict[str, A
         "unmatched_owners": owners[:10],
         # Undo import in the app, for owners and admins (lead_desk/imports.py).
         "undo_until": undo_until,
+        # Leads of this import nobody has yet: salespeople see only their own.
+        "no_salesperson": waiting,
+        "next_question": (
+            f"{waiting:,} of these leads have no salesperson yet, so your salespeople can't see "
+            "them. Who should get them?"
+            if waiting
+            else None
+        ),
         "created_at": job.created_at.isoformat(),
         "finished_at": finished.isoformat()
         if finished is not None and status not in ("queued", "running")
@@ -491,7 +590,9 @@ async def _file(
         start_row=part.first_row,
     )
     report: list[tuple[str, UUID | None]] = []
-    result = await Intake(desk, app_url=app_url).commit(command, report=report)
+    result = await Intake(desk, app_url=app_url).commit(
+        command, report=report, identity=frozenset(MAPPING.values())
+    )
     why = {skip.row: skip.reason for skip in result.skipped_rows}
     outcomes = []
     counts = {"created": 0, "updated": 0, "skipped": 0}

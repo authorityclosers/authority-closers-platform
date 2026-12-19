@@ -36,6 +36,7 @@ const REPORT: CallReport = {
           connected: 7,
           talk_seconds: 1830,
           missed: 1,
+          mistakes: 2,
         },
         {
           day: "2026-10-18",
@@ -49,6 +50,7 @@ const REPORT: CallReport = {
       connected: 7,
       talk_seconds: 1830,
       missed: 1,
+      mistakes: 2,
     },
   ],
 };
@@ -72,9 +74,9 @@ afterEach(async () => {
 
 it("makes a CSV with one row per seller per day", () => {
   expect(callsCsv(REPORT)).toBe(
-    '"Seller","Date","Calls","Connected","Talk minutes","Missed calls"\n' +
-      '"Asha ""AK"" Kulkarni, Pune","2026-10-17","12","7","31","1"\n' +
-      '"Asha ""AK"" Kulkarni, Pune","2026-10-18","0","0","0","0"\n',
+    '"Seller","Date","Calls","Connected","Talk minutes","Missed calls","Called by mistake"\n' +
+      '"Asha ""AK"" Kulkarni, Pune","2026-10-17","12","7","31","1","2"\n' +
+      '"Asha ""AK"" Kulkarni, Pune","2026-10-18","0","0","0","0","0"\n',
   );
   expect(dayValue(new Date(2026, 9, 8))).toBe("2026-10-08");
 });
@@ -254,13 +256,14 @@ it("reads the last seven days and shows a column per day", async () => {
   const end = new Date(`${url.searchParams.get("end")}T00:00:00`);
   expect(Math.round((end.getTime() - start.getTime()) / 86_400_000)).toBe(6);
   const table = host.querySelector('table[aria-label="Calls by seller"]')!;
-  expect(table.querySelectorAll("thead th")).toHaveLength(7);
+  expect(table.querySelectorAll("thead th")).toHaveLength(8);
   expect(table.textContent).toContain("Asha");
   expect(table.textContent).toContain("12");
   expect(host.textContent).toContain("CSV");
   const totals = host.querySelector('[aria-label="Calls by seller totals"]')!;
   expect(totals.querySelectorAll("li")).toHaveLength(1);
   expect(totals.textContent).toContain("12 calls · 7 connected");
+  expect(totals.textContent).toContain("· 2 by mistake");
 });
 
 it("names sellers without calls on one line instead of empty rows", () => {
@@ -270,6 +273,7 @@ it("names sellers without calls on one line instead of empty rows", () => {
     name,
     calls: 0,
     connected: 0,
+    mistakes: 0,
     talk_seconds: 0,
     missed: 0,
   });

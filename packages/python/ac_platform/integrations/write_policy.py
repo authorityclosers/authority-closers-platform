@@ -55,6 +55,11 @@ SWITCH_DEFAULTS: Final[dict[str, bool]] = {
     "update": False,
     "stage": False,
 }
+# What a refusal tells the person to do about it.
+RECONNECT: Final = (
+    "An owner or admin can allow it: remove Sales XRay from the app, add it again and allow "
+    "what it asks."
+)
 # A stage move from an app (ai-writes.md, section 8): never to Won, Lost or Junk, which
 # wait for a person's review.
 REVIEW_STAGES: Final[tuple[str, ...]] = ("won", "lost", "junk")
@@ -73,6 +78,10 @@ PER_CONNECTION: Final[dict[str, int]] = {
 }
 PER_LEAD: Final[dict[str, int]] = {"note": 20, "task": 20, "update": 20, "stage": 5, "assign": 5}
 PER_WORKSPACE: Final = 2_000
+# A connection an owner or admin let manage the team's leads ("Amended 19 Dec"): its own
+# caps, since one request may change up to BULK_MAX leads.
+CONSENTED_PER_CONNECTION: Final = 5_000
+CONSENTED_PER_WORKSPACE: Final = 10_000
 PER_MINUTE: Final = 30  # one connection, any action
 UNDO_WINDOW: Final = timedelta(days=APP_CHANGE_UNDO_DAYS)
 NOTE_LIMIT: Final = 1_000
@@ -119,13 +128,18 @@ def decide(
     settings: Mapping[str, bool],
     counts: Counts | None,
     manager_key: bool = False,
+    consented: bool = False,
 ) -> Decision:
     """Whether this change may go ahead now, and if not, why, in words a person can act on.
 
     ``manager_key``: an organisation's key held by an owner or admin ("Amended 15 Nov"),
     the only caller that assigns (no switch of its own; the owner's pause still stops it).
     ``counts`` None: one lead of such a key's bulk change, which previews instead of
-    counting against the caps; the switches still decide."""
+    counting against the caps; the switches still decide.
+
+    ``consented``: a connection whose owner or admin allowed this on its Allow screen
+    ("Amended 19 Dec"), their role read now: it acts as that person. Their OK stands in for
+    the workspace's per-action switch; the pause still stops it."""
     if action not in ACTIONS:
         return Decision(False, 422, "action", "Sales XRay doesn't take that change from apps.")
     scope = SCOPES[action]
@@ -134,7 +148,7 @@ def decide(
             False,
             403,
             "scope_missing",
-            f"This connection doesn't have {scope}. Reconnect it and allow that.",
+            f"This connection doesn't have {scope}. {RECONNECT}",
         )
     if settings.get("paused", False):
         return Decision(
@@ -144,39 +158,42 @@ def decide(
             "An owner has paused changes from apps in this workspace. Reading still works.",
         )
     if action == "assign":
-        if not manager_key:
+        if not (manager_key or consented):
             return Decision(
                 False,
                 403,
                 "managers_only",
-                "Only an organisation's API key held by an owner or admin gives leads to people.",
+                "Only an owner or admin gives leads to people: with their organisation's API key, "
+                f"or from an app they let do it. {RECONNECT}",
             )
-    elif not settings.get(action, False):
+    elif not consented and not settings.get(action, False):
         return Decision(
             False,
             403,
             "action_off",
-            f"An owner has turned off {WORDS[action]} from apps in this workspace.",
+            f"An owner has turned off {WORDS[action]} from apps in this workspace. {RECONNECT}",
         )
     if counts is None:
-        if not manager_key:
+        if not (manager_key or consented):
             raise ValueError("only a manager's bulk change goes without counts")
         return ALLOW
     if counts.minute >= PER_MINUTE:
         return Decision(False, 429, "cap_reached", "Too many changes this minute. Wait a minute.")
-    if counts.workspace >= PER_WORKSPACE:
+    in_workspace = CONSENTED_PER_WORKSPACE if consented else PER_WORKSPACE
+    in_connection = CONSENTED_PER_CONNECTION if consented else PER_CONNECTION[action]
+    if counts.workspace >= in_workspace:
         return Decision(
             False,
             429,
             "cap_reached",
-            f"This workspace took {PER_WORKSPACE} changes from apps in the last 24 hours.",
+            f"This workspace took {in_workspace} changes from apps in the last 24 hours.",
         )
-    if counts.connection.get(action, 0) >= PER_CONNECTION[action]:
+    if counts.connection.get(action, 0) >= in_connection:
         return Decision(
             False,
             429,
             "cap_reached",
-            f"This connection sent {PER_CONNECTION[action]} {WORDS[action]} in the last 24 hours.",
+            f"This connection sent {in_connection} {WORDS[action]} in the last 24 hours.",
         )
     if counts.lead >= PER_LEAD[action]:
         return Decision(
@@ -239,6 +256,9 @@ __all__ = [
     "PER_MINUTE",
     "PER_WORKSPACE",
     "BULK_MAX",
+    "CONSENTED_PER_CONNECTION",
+    "CONSENTED_PER_WORKSPACE",
+    "RECONNECT",
     "PREVIEW_ABOVE",
     "REASON_LIMIT",
     "REVIEW_FIELDS",

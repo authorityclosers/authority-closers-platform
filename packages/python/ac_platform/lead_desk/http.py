@@ -81,6 +81,7 @@ from ac_platform.lead_desk.contracts import (
     BulkLeads,
     BulkUndone,
     CallConfirmation,
+    CallMistake,
     CallOutcomes,
     CallOutcomesResult,
     CallPrivacy,
@@ -1577,6 +1578,17 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                     409, "These calls belong to another workspace or seller.", headers=PRIVATE
                 )
             return await lead_desk.fill_call_outcomes(command)
+
+    @router.post(
+        "/leads/{lead_id}/calls/mistake", response_model=LeadDetail, response_model_by_alias=True
+    )
+    async def call_mistake(
+        lead_id: UUID, command: CallMistake, request: Request, response: Response
+    ) -> LeadDetail:
+        """Called by mistake: the call just placed counts nowhere, the lead stays as it was."""
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return await lead_desk.call_mistake(lead_id, command)
 
     @router.post(
         "/calls/{event_id}/private", response_model=LeadDetail, response_model_by_alias=True

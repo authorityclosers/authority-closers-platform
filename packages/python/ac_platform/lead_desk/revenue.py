@@ -28,6 +28,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
+from ac_platform.lead_desk import call_marks
 from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk.contracts import (
     DealAmountCommand,
@@ -340,6 +341,7 @@ async def _counts(desk: LeadDesk, start: datetime, end: datetime) -> Counts:
                 LeadEvent.created_at >= start,
                 LeadEvent.created_at < end,
                 LeadEvent.actor_person_id.is_not(None),
+                call_marks.not_mistake(),
             )
             .limit(EVENT_ROWS)
         )
