@@ -1627,6 +1627,8 @@ class ImportResult(Model):
     # lead and changed none, with why: the result's "Download skipped rows" (teardown 5).
     updated: int = 0
     skipped_rows: tuple[ImportSkip, ...] = ()
+    # Rows that changed a lead already here but whose number stayed off it, and why.
+    phone_held: tuple[ImportSkip, ...] = ()
 
 
 class StageWord(Model):
@@ -1722,6 +1724,10 @@ class ImportUndone(Model):
     schema_: Literal["lead-desk/1"] = Field(SCHEMA, alias="schema")
     removed: int
     kept: tuple[ImportKept, ...]
+    # Leads already here the import changed: how many got their old details back (number
+    # too), and how many kept a detail someone changed since, left as it is.
+    restored: int = 0
+    left: int = 0
 
 
 class ImportView(Model):

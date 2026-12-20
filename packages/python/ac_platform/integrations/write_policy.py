@@ -65,7 +65,10 @@ RECONNECT: Final = (
 REVIEW_STAGES: Final[tuple[str, ...]] = ("won", "lost", "junk")
 REASON_LIMIT: Final = 500
 # A lead update (ai-writes.md, section 2): only these fields. Phone and email decide
-# duplicates and who a call matches, so they wait for the review queue (slice 2).
+# duplicates and who a call matches, so they wait for the review queue (slice 2). An import
+# through the API (lead_imports.py) keeps a lead's phone too: the row says "Phone needs a
+# person's review" (lead_desk/intake.py, PHONE_REVIEW). Its Fill blanks and Replace still
+# change the email (not yet held back here).
 UPDATE_FIELDS: Final[tuple[str, ...]] = ("name", "company", "city", "interest", "language")
 REVIEW_FIELDS: Final[tuple[str, ...]] = ("phone", "email")
 # Caps, in the last 24 hours unless said otherwise (ai-writes.md, section 5).
