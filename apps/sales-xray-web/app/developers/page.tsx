@@ -7,6 +7,7 @@ import { CodeBlock, CodeTabs } from "./code-block";
 import {
   API,
   API_HOST,
+  CLI,
   CONNECT_URL,
   ENDPOINTS,
   ERRORS,
@@ -503,15 +504,7 @@ export default function DevelopersPage() {
               from <code>SX_API_KEY</code>, never from an argument, so it stays
               out of your shell history. Output is JSON.
             </p>
-            <CodeBlock
-              label="Command line"
-              code={`export SX_API_KEY=sxk_live_...
-python3 sx.py me
-python3 sx.py calls
-python3 sx.py facts <call id>
-python3 sx.py leads --stage new
-python3 sx.py add-lead --name "Asha Rao" --phone +919800000000 --external-id crm-42`}
-            />
+            <CodeBlock label="Command line" code={CLI} />
           </Section>
 
           <Section id="handover" title="Hand-over">

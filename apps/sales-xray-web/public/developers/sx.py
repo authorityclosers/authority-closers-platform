@@ -28,6 +28,12 @@ command-line argument, so it stays out of shell history and process lists).
     sx lead LEAD_ID
     sx add-lead --name NAME [--phone P] [--email E] [--company C] [--city C]
                 [--interest I] [--note N] [--external-id ID]
+    sx edit-lead LEAD_ID [--name N] [--phone P] [--email E] [--company C] [--city C]
+            [--interest I] [--language L] [--apply --reason WHY] [--request-id ID]
+                                              # one lead's details (the admin action
+                                              # leads.edit): shows what would change;
+                                              # --apply changes it; an owner's or
+                                              # admin's key; "" clears a detail
     sx note LEAD_ID TEXT [--request-id ID] [--preview]       # needs leads:notes
     sx task LEAD_ID --kind call_back|whatsapp|email|send_file|meeting|other
             --due 2026-10-27T10:00:00+05:30 [--title T] [--note N] [--ends AT]
@@ -109,12 +115,14 @@ from collections.abc import Callable
 from typing import Any
 
 DEFAULT_BASE = "https://api.salesxray.in/v1/api"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 TIMEOUT = 30
 UPLOAD_TIMEOUT = 900
 MAX_UPLOAD_BYTES = 100_000_000
 # Where an uploaded call stops moving (GET /recordings/{id}).
 SETTLED = ("report_ready", "held", "failed", "expired")
+# The details sx edit-lead changes (the admin action leads.edit takes these).
+EDITABLE = ("name", "phone", "email", "company", "city", "interest", "language")
 
 
 class ApiError(Exception):
@@ -1104,6 +1112,15 @@ def _parser() -> argparse.ArgumentParser:
     add = commands.add_parser("add-lead")
     for name in ("name", "phone", "email", "company", "city", "interest", "note", "external-id"):
         add.add_argument(f"--{name}")
+    edit = commands.add_parser(
+        "edit-lead", help="change one lead's details (owner/admin key): previews, --apply changes"
+    )
+    edit.add_argument("lead_id")
+    for name in EDITABLE:
+        edit.add_argument(f"--{name}")
+    edit.add_argument("--apply", action="store_true")
+    edit.add_argument("--reason", default="")
+    edit.add_argument("--request-id", default="")
     note = commands.add_parser("note")
     note.add_argument("lead_id")
     note.add_argument("text")
@@ -1259,6 +1276,26 @@ def _admin(client: Client, args: argparse.Namespace) -> Any:
     )
 
 
+def edit_lead(client: Client, args: argparse.Namespace) -> Any:
+    """sx edit-lead: one lead's details through the admin action leads.edit, so the edit
+    screen's rules hold (a number on another lead is refused, with why). Without --apply it
+    shows what would change; --apply needs --reason. An owner's or admin's key."""
+    given = {name: getattr(args, name) for name in EDITABLE if getattr(args, name) is not None}
+    if not given:
+        raise ValueError("Give at least one of " + ", ".join(f"--{n}" for n in EDITABLE) + ".")
+    if args.apply and len(args.reason.strip()) < 3:
+        raise ValueError("--apply needs --reason: why, in 3 to 200 characters.")
+    return client.admin_action(
+        "leads.edit",
+        {
+            "input": {"lead_id": args.lead_id, **given},
+            "apply": args.apply,
+            "reason": args.reason,
+            "request_id": args.request_id or (str(uuid.uuid4()) if args.apply else ""),
+        },
+    )
+
+
 def _report(client: Client, args: argparse.Namespace) -> Any:
     if args.docx:
         document = client.report_docx(args.call_id)
@@ -1332,6 +1369,8 @@ def main(
             out = client.team()
         elif args.command == "admin":
             out = _admin(client, args)
+        elif args.command == "edit-lead":
+            out = edit_lead(client, args)
         elif args.command == "minutes":
             out = client.analysis_time(args.team)
         elif args.command == "leads":

@@ -44,6 +44,9 @@ it("documents every way to connect, generically", () => {
   expect(html).toContain("X-SX-Signature");
   expect(html).toContain("code_challenge_method=S256");
   expect(html).toContain('href="/developers/sx.py"');
+  // One lead's details from the command line (the admin action leads.edit).
+  expect(html).toContain("sx.py edit-lead &lt;lead id&gt; --phone");
+  expect(html).toContain("--apply --reason");
   expect(html).toContain("sxk_live_");
   expect(html).toContain('href="/settings/developers"');
   // The remote MCP server and apps that register themselves (0370eb5a).

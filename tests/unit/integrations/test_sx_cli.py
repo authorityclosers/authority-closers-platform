@@ -490,3 +490,57 @@ def test_upload_sends_a_sellers_call_and_waits_for_its_report(
     assert sx.main(["upload", str(audio), "--seller", "p1"], env, closed) == 1
     assert "api_uploads_off" in capsys.readouterr().err
     assert json.loads(closed.seen[0][3]) == {"seller_id": "p1", "file_name": "call.wav"}
+
+
+def test_edit_lead_previews_then_applies_through_the_admin_action(
+    capsys: pytest.CaptureFixture,
+) -> None:
+    env = {"SX_API_KEY": KEY, "SX_API_BASE": "https://salesxray.example.test/v1/api"}
+    preview = {"action": "leads.edit", "dry_run": True, "would_change": True}
+    fake = Fake({("POST", "/admin/actions/leads.edit"): (200, preview)})
+    edit = ["edit-lead", "l1", "--phone", "+919800000001", "--city", "Pune"]
+    # Without --apply: what would change, nothing changed.
+    assert sx.main(edit, env, fake) == 0
+    assert json.loads(capsys.readouterr().out) == preview
+    method, url, headers, data = fake.seen[0]
+    assert (method, url) == (
+        "POST",
+        "https://salesxray.example.test/v1/api/admin/actions/leads.edit",
+    )
+    assert headers["X-admin-channel"] == "cli"
+    assert json.loads(data) == {
+        "input": {"lead_id": "l1", "phone": "+919800000001", "city": "Pune"},
+        "apply": False,
+        "reason": "",
+        "request_id": "",
+    }
+    # --apply sends the reason and a request id; an empty value clears a detail.
+    applied = [*edit, "--company", "", "--apply", "--reason", "Number from the customer"]
+    assert sx.main(applied, env, fake) == 0
+    sent = json.loads(fake.seen[1][3])
+    assert sent["apply"] is True and sent["reason"] == "Number from the customer"
+    assert sent["request_id"] and sent["input"]["company"] == ""
+    assert sx.main([*applied, "--request-id", "req-cli-0009"], env, fake) == 0
+    assert json.loads(fake.seen[2][3])["request_id"] == "req-cli-0009"
+    capsys.readouterr()
+    # Nothing to change, or --apply without a reason: refused here, nothing sent.
+    assert sx.main(["edit-lead", "l1"], env, fake) == 2
+    assert sx.main([*edit, "--apply"], env, fake) == 2
+    assert len(fake.seen) == 3
+    assert "--reason" in capsys.readouterr().err
+    # The API's refusal (a number on another lead, a seller's key) is printed as it came.
+    refused = Fake(
+        {
+            ("POST", "/admin/actions/leads.edit"): (
+                409,
+                {
+                    "error": {
+                        "code": "refused",
+                        "message": "That number is already on another lead (Meera Demo).",
+                    }
+                },
+            )
+        }
+    )
+    assert sx.main(edit, env, refused) == 1
+    assert "already on another lead" in capsys.readouterr().err

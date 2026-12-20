@@ -11,7 +11,7 @@ from hashlib import sha256
 from hmac import digest
 from types import SimpleNamespace
 from typing import Any, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -246,6 +246,36 @@ def test_lead_admin_actions(postgres_harness, monkeypatch):  # noqa: F811
                     "leads.edit", {"lead_id": one["lead_id"], "city": "Pune"}, apply=True
                 )
                 assert edited["after"] == {"city": "Pune"}, edited
+                # Its number (sx edit-lead): a preview changes nothing, then it changes; a
+                # number another lead has is refused with whose it is (the edit screen's rule).
+                renumber = {"lead_id": one["lead_id"], "phone": "98000 00077"}
+                previewed = await call("leads.edit", renumber)
+                assert previewed["dry_run"] is True and previewed["would_change"] is True
+                with Session(postgres_harness.engine) as db:
+                    kept = db.scalar(select(Lead.phone).where(Lead.id == UUID(one["lead_id"])))
+                assert kept != "+919800000077"
+                phoned = await call("leads.edit", renumber, apply=True)
+                assert phoned["applied"] is True, phoned
+                with Session(postgres_harness.engine) as db:
+                    now_phone = db.scalar(select(Lead.phone).where(Lead.id == UUID(one["lead_id"])))
+                assert now_phone == "+919800000077"
+                other = next(n for n in range(3) if f"Lead {n}" != one["name"])
+                taken = await client.post(
+                    "/v1/platform/actions/leads.edit",
+                    json={
+                        "input": {
+                            "tenant_id": tenant,
+                            "lead_id": one["lead_id"],
+                            "phone": f"+9198000000{other:02d}",
+                        },
+                        "apply": True,
+                        "reason": REASON,
+                        "request_id": f"r{next(counter)}",
+                    },
+                    headers={"cookie": f"ac_session={BOSS_TOKEN}", "origin": ORIGIN},
+                )
+                assert taken.status_code == 409, taken.text
+                assert f"already on another lead (Lead {other})" in taken.text
                 noted = await call(
                     "leads.add_note",
                     {"lead_id": one["lead_id"], "note": "Site visit asked"},
