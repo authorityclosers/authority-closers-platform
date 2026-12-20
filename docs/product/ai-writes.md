@@ -435,3 +435,27 @@ permissions, each one line on the Allow screen:
 Imports keep a file's own columns (`other`, such as Budget: up to 60, 1,000 characters each) on
 the lead as text. In a CSV, what doesn't fit is cut or left out; it never refuses the file. One named like a field of the desk's ("Phone number", "Owner") is kept as
 "Phone number (column)". An import whose leads nobody has says so, and asks who should get them.
+
+## Amended 20 Dec (owner, 20 Dec 2026, 19:35: "Yes, allow it")
+
+An import through the API (`POST /v1/api/leads/imports`, MCP `import_leads`, `sx import-leads`)
+never asked these rules before: its Fill blanks and Replace could give a lead already here a
+number. Now the rule is written once, in `integrations/write_policy.py` (`REVIEW_FIELDS`,
+`import_fills_phone`):
+
+- **An organisation's API key** (made in Organisation → Integrations; the CLI uses one) may give
+  a lead already here a phone **only when its phone is empty**. Exactly these limits, for every
+  company that uses a key, and nothing wider:
+  - it never replaces a number a lead already has;
+  - it refuses a number another lead already has, as its main number or one of its more
+    numbers, and the row says whose;
+  - the lead's history names the key; the change is undone with the import's own Undo, for
+    48 hours, unless someone changed the number since.
+- **An AI app's connection** (Claude, ChatGPT and other Connect apps) never changes a lead's
+  phone by import, and neither does a key outside the limits above. The lead keeps its number,
+  its other details still change, and the row says "Phone needs a person's review" instead of a
+  quiet "updated".
+- **E-mail:** an import's Replace can still change a lead's e-mail today, by any key or app. This
+  is a known gap, not yet closed.
+- A person importing a file in the app is not an app: their Fill blanks and Replace follow the
+  edit screen's rules for the number (a lead's old number is kept among its more numbers).

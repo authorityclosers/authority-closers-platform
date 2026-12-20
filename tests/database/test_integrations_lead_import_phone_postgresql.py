@@ -1,13 +1,16 @@
-"""An import through the API keeps a lead's number (ai-writes.md, Guardrails: a phone change
-from an app or a key waits for a person), on PostgreSQL. Fill blanks and Replace still
-change the row's other details; the row says "Phone needs a person's review" instead of a
-quiet "updated", and the lead's history names the key. Fictional leads only."""
+"""A lead's number by import through the API, on PostgreSQL (ai-writes.md, "Amended 20 Dec";
+owner, 20 Dec 2026: "Yes, allow it"). An organisation's API key may give a lead already
+here a phone only when its phone is empty: never replacing one, never a number another lead
+has, the key named in the lead's history, undone with the import. An AI app's connection
+never changes it. Either way the row's other details still change, and a number that stayed
+off says "Phone needs a person's review" (or whose it is) instead of a quiet "updated".
+Fictional leads only."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -26,7 +29,7 @@ from ac_platform.lead_desk.models import Lead, LeadEvent
 from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_conversation_submission_http_postgresql import ORIGIN, _setup
-from tests.database.test_integrations_lead_imports_postgresql import _file_all, _key
+from tests.database.test_integrations_lead_imports_postgresql import WRITE, _file_all, _key
 from tests.database.test_lead_desk_postgresql import _organisation
 
 
@@ -48,7 +51,7 @@ async def _rows(app: httpx.AsyncClient, bearer: dict[str, str], job: str) -> lis
     return [(row["external_id"], row["outcome"], row["reason"]) for row in rows.json()["rows"]]
 
 
-def test_an_import_by_a_key_or_an_app_keeps_a_lead_s_number_and_says_why(
+def test_a_key_fills_an_empty_phone_only_and_an_app_never_changes_one(
     postgres_harness: Any, tmp_path: Path
 ) -> None:
     async def exercise() -> None:
@@ -78,6 +81,8 @@ def test_an_import_by_a_key_or_an_app_keeps_a_lead_s_number_and_says_why(
                                     "phone": "98760 75002",
                                     "external_id": "ext-b",
                                 },
+                                {"name": "Chitra App", "external_id": "ext-c"},
+                                {"name": "Dev Taken", "external_id": "ext-d"},
                             ]
                         },
                     )
@@ -90,16 +95,24 @@ def test_an_import_by_a_key_or_an_app_keeps_a_lead_s_number_and_says_why(
                         json={
                             "duplicates": "replace",
                             "leads": [
+                                # An empty phone: filled.
                                 {
                                     "name": "Asha Key",
                                     "phone": "98760 75001",
                                     "city": "Pune",
                                     "external_id": "ext-a",
                                 },
+                                # A number already there: never replaced by a key.
                                 {
                                     "name": "Ravi Key",
                                     "phone": "98760 75003",
                                     "external_id": "ext-b",
+                                },
+                                # Ravi's number: refused, with whose it is.
+                                {
+                                    "name": "Dev Taken",
+                                    "phone": "98760 75002",
+                                    "external_id": "ext-d",
                                 },
                             ],
                         },
@@ -108,35 +121,52 @@ def test_an_import_by_a_key_or_an_app_keeps_a_lead_s_number_and_says_why(
                     assert await _file_all(setup) == 1
                     job = second.json()["id"]
                     assert await _rows(app, bearer, job) == [
-                        ("ext-a", "updated", PHONE_REVIEW),
+                        ("ext-a", "updated", None),
                         ("ext-b", "skipped", PHONE_REVIEW),
+                        ("ext-d", "skipped", "That number is already on another lead (Ravi Key)."),
                     ]
-            asha = await _lead(setup, "ext-a")
-            assert (asha.phone, asha.city) == (None, "Pune")
-            assert (await _lead(setup, "ext-b")).phone == "+919876075002"
-            async with setup.sessions() as db:
-                line = await db.scalar(
-                    select(LeadEvent).where(
-                        LeadEvent.lead_id == asha.id, LeadEvent.kind == "edited"
+                asha = await _lead(setup, "ext-a")
+                assert (asha.phone, asha.city) == ("+919876075001", "Pune")
+                assert (await _lead(setup, "ext-b")).phone == "+919876075002"
+                assert (await _lead(setup, "ext-d")).phone is None
+                async with setup.sessions() as db:
+                    line = await db.scalar(
+                        select(LeadEvent).where(
+                            LeadEvent.lead_id == asha.id, LeadEvent.kind == "edited"
+                        )
                     )
-                )
-                assert line is not None
-                assert line.data["changed"] == ["city"]
-                assert line.data["by_app"]["label"].startswith("API key ")
+                    assert line is not None
+                    assert line.data["changed"] == ["phone", "city"]
+                    assert line.data["by_app"]["label"].startswith("API key ")
 
-            # An AI app's connection: the same, whatever it asks.
+                # The owner undoes the key's import in the app, within 48 hours.
+                undone = await page.post(
+                    f"/v1/lead-desk/imports/{job}/undo",
+                    headers=WRITE,
+                    json={"command_id": str(uuid4())},
+                )
+                assert undone.status_code == 200, undone.text
+                assert (undone.json()["removed"], undone.json()["restored"]) == (0, 1)
+                asha = await _lead(setup, "ext-a")
+                assert (asha.phone, asha.city) == (None, None)
+
+            # An AI app's connection never changes a phone, not even an empty one.
             async with setup.sessions() as db, db.begin():
                 made = await db.get(IntegrationLeadImport, UUID(job))
                 assert made is not None
-                chunk = IntegrationLeadImportChunk
-                part = chunk(
-                    id=UUID(int=1),
+                part = IntegrationLeadImportChunk(
+                    id=uuid4(),
                     import_id=made.id,
                     position=9,
                     first_row=0,
                     size=1,
                     state="pending",
-                    rows=[{"fields": {"name": "Ravi Key", "phone": "98760 75004"}, "ref": "ext-b"}],
+                    rows=[
+                        {
+                            "fields": {"name": "Chitra App", "phone": "98760 75004"},
+                            "ref": "ext-c",
+                        }
+                    ],
                     result=None,
                     attempts=0,
                     error=None,
@@ -149,7 +179,7 @@ def test_an_import_by_a_key_or_an_app_keeps_a_lead_s_number_and_says_why(
             assert [(row["outcome"], row["reason"]) for row in filed["rows"]] == [
                 ("skipped", PHONE_REVIEW)
             ]
-            assert (await _lead(setup, "ext-b")).phone == "+919876075002"
+            assert (await _lead(setup, "ext-c")).phone is None
         finally:
             await setup.engine.dispose()
 

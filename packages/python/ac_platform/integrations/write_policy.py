@@ -66,9 +66,9 @@ REVIEW_STAGES: Final[tuple[str, ...]] = ("won", "lost", "junk")
 REASON_LIMIT: Final = 500
 # A lead update (ai-writes.md, section 2): only these fields. Phone and email decide
 # duplicates and who a call matches, so they wait for the review queue (slice 2). An import
-# through the API (lead_imports.py) keeps a lead's phone too: the row says "Phone needs a
-# person's review" (lead_desk/intake.py, PHONE_REVIEW). Its Fill blanks and Replace still
-# change the email (not yet held back here).
+# through the API (lead_imports.py) keeps a lead's phone too, but for import_fills_phone;
+# the row says "Phone needs a person's review" (lead_desk/intake.py, PHONE_REVIEW). Its Fill
+# blanks and Replace still change the email (not yet held back here).
 UPDATE_FIELDS: Final[tuple[str, ...]] = ("name", "company", "city", "interest", "language")
 REVIEW_FIELDS: Final[tuple[str, ...]] = ("phone", "email")
 # Caps, in the last 24 hours unless said otherwise (ai-writes.md, section 5).
@@ -208,6 +208,15 @@ def decide(
     return ALLOW
 
 
+def import_fills_phone(via: str) -> bool:
+    """Whether an import through the API may give a lead already here a phone (ai-writes.md,
+    "Amended 20 Dec"; owner, 20 Dec 2026, 19:35: "Yes, allow it"). Only an organisation's API
+    key (the CLI uses one), never an AI app's connection; and then only an EMPTY phone, never
+    replacing one, never with a number another lead has, undone with the import for 48 hours
+    (lead_desk/intake.py, Intake._renumber)."""
+    return via == "key"
+
+
 def may_undo(
     *,
     person_id: UUID,
@@ -275,6 +284,7 @@ __all__ = [
     "Decision",
     "clean_text",
     "decide",
+    "import_fills_phone",
     "may_undo",
     "request_ok",
     "switch",

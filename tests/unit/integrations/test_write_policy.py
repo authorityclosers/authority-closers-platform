@@ -167,3 +167,10 @@ def test_stored_text_stays_inert() -> None:
 )
 def test_request_ids(value: object, ok: bool) -> None:
     assert policy.request_ok(value) is ok
+
+
+def test_only_an_organisation_key_may_fill_an_empty_phone_by_import() -> None:
+    # Owner, 20 Dec 2026 ("Yes, allow it"): a key, never an AI app's connection.
+    assert policy.import_fills_phone("key") is True
+    assert policy.import_fills_phone("connection") is False
+    assert "phone" in policy.REVIEW_FIELDS

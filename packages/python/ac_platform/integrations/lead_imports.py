@@ -40,7 +40,7 @@ from ac_platform.integrations.import_models import (
     IntegrationLeadImportChunk,
 )
 from ac_platform.integrations.models import IntegrationApiKey, IntegrationOAuthGrant
-from ac_platform.integrations.write_policy import clean_text
+from ac_platform.integrations.write_policy import clean_text, import_fills_phone
 from ac_platform.lead_desk import capture
 
 log = logging.getLogger(__name__)
@@ -594,8 +594,9 @@ async def _file(
         command,
         report=report,
         identity=frozenset(MAPPING.values()),
-        # Not a person in the app: a lead already here keeps its number (write_policy.py).
-        door=ImportDoor(label=job.label),
+        # Not a person in the app: a lead already here keeps its number, but an
+        # organisation's key may fill an empty one (write_policy.import_fills_phone).
+        door=ImportDoor(label=job.label, fills_phone=import_fills_phone(job.via)),
     )
     why = {skip.row: skip.reason for skip in result.skipped_rows}
     # Updated, but the row's number stayed off the lead: why.

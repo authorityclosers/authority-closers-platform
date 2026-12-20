@@ -308,9 +308,11 @@ NO_ROOM: Final = f"No room to keep the lead's old number: it has {MORE_NUMBERS +
 @dataclass(frozen=True, slots=True)
 class ImportDoor:
     """An import an AI app, an API key or the CLI sent (integrations/lead_imports.py), not
-    a person in the app: its name, for the lead's history."""
+    a person in the app: its name, for the lead's history, and whether it may give an
+    empty phone a number (write_policy.import_fills_phone: an organisation's key)."""
 
     label: str
+    fills_phone: bool = False
 
 
 def unreadable_number(found: Extracted) -> bool:
@@ -871,7 +873,8 @@ class Intake:
         2026: an import must be able to put a number on a lead that has none). Fill blanks
         gives an empty phone the number; Replace makes it the main number and keeps the old
         one among the lead's more numbers (store.place_number). Never a number another lead
-        has (store.number_taken). An app or key never changes it here: a person reviews.
+        has (store.number_taken). An app or key never changes one here, a person reviews;
+        an organisation's key may only give an empty phone a number (``fills_phone``).
 
         What it replaced and wrote, as (before, after); why it stayed off; or None when
         there was nothing to do."""
@@ -887,7 +890,7 @@ class Intake:
             if placed == "full":
                 return PHONE_REVIEW if door is not None else NO_ROOM
             return None
-        if door is not None:
+        if door is not None and not (door.fills_phone and lead.phone is None):
             return PHONE_REVIEW
         taken = await self.desk.number_taken(number, lead.id)
         if taken is not None:
