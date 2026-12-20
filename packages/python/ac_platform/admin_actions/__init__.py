@@ -3,6 +3,7 @@ organisation's own key (core.py has the full note; docs/ops/ADMIN-ACTIONS.md the
 
 # Importing a module registers its actions.
 import ac_platform.admin_actions.billing
+import ac_platform.admin_actions.call_ai
 import ac_platform.admin_actions.integrations
 import ac_platform.admin_actions.leads
 import ac_platform.admin_actions.people

@@ -40,7 +40,7 @@ from ac_platform.integrations.import_models import (
     IntegrationLeadImportChunk,
 )
 from ac_platform.integrations.models import IntegrationApiKey, IntegrationOAuthGrant
-from ac_platform.integrations.write_policy import clean_text
+from ac_platform.integrations.write_policy import clean_text, import_fills_phone
 from ac_platform.lead_desk import capture
 
 log = logging.getLogger(__name__)
@@ -553,7 +553,7 @@ async def _file(
         ConversationSandboxOrganisation,
     )
     from ac_platform.lead_desk.contracts import ImportCommand
-    from ac_platform.lead_desk.intake import Intake
+    from ac_platform.lead_desk.intake import ImportDoor, Intake
     from ac_platform.lead_desk.store import LeadDesk, Viewer
 
     sandbox = (
@@ -591,9 +591,16 @@ async def _file(
     )
     report: list[tuple[str, UUID | None]] = []
     result = await Intake(desk, app_url=app_url).commit(
-        command, report=report, identity=frozenset(MAPPING.values())
+        command,
+        report=report,
+        identity=frozenset(MAPPING.values()),
+        # Not a person in the app: a lead already here keeps its number, but an
+        # organisation's key may fill an empty one (write_policy.import_fills_phone).
+        door=ImportDoor(label=job.label, fills_phone=import_fills_phone(job.via)),
     )
     why = {skip.row: skip.reason for skip in result.skipped_rows}
+    # Updated, but the row's number stayed off the lead: why.
+    held = {skip.row: skip.reason for skip in result.phone_held}
     outcomes = []
     counts = {"created": 0, "updated": 0, "skipped": 0}
     for index, (outcome, lead_id) in enumerate(report):
@@ -603,7 +610,7 @@ async def _file(
             kind, reason = "created", None
         else:
             # Found already and changed by Fill blanks or Replace (the rest are skips).
-            kind, reason = "updated", None
+            kind, reason = "updated", held.get(index)
         counts[kind] += 1
         outcomes.append(
             {

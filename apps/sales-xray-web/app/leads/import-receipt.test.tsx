@@ -133,6 +133,6 @@ it("shows the receipt: who got them, what wasn't imported, and Undo", async () =
   );
   expect(div.textContent).toContain("Download rows not added (1, with reason)");
   expect(div.textContent).toContain(
-    "Removes the 2 new leads, never changes to leads already here. Available for 48 hours in Recent imports.",
+    "Removes the 2 new leads and puts back what it changed on leads already here. Available for 48 hours in Recent imports.",
   );
 });

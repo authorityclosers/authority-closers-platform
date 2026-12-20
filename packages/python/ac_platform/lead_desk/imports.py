@@ -9,17 +9,22 @@ A file import tags each lead it made: the lead's "captured" event carries the im
 - **Kept:** a lead someone already worked (a call, a note, a stage they moved it to, a
   task, a meeting, an enquiry again), with why. Being given out (the import's own
   assignment, or a manager's later) and the import's own stage are not work.
+- **Put back:** a lead already here that Fill blanks or Replace changed gets its old details
+  back (its number and more numbers too), each only while it still reads what the import
+  wrote; one someone changed since is left as it is, and counted (owner, 20 Dec 2026).
 - **Audit:** one audit event names who undid which import, with ids and counts; never a
   name, a number or a word. Audit history is never deleted.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import timedelta
 from typing import Any, Final
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import AuditRepository
@@ -54,6 +59,15 @@ WHY: Final = {
 
 def _tag() -> Any:
     return LeadEvent.data["import"].as_string()
+
+
+def _edit_tag() -> Any:
+    """The import whose Fill blanks or Replace wrote an "edited" line (intake._refresh)."""
+    return LeadEvent.data["import_edit"].as_string()
+
+
+# A lead's number and its more numbers go back together, or not at all.
+NUMBERS: Final = ("phone", "phone_numbers")
 
 
 class ImportBook:
@@ -140,18 +154,39 @@ class ImportBook:
                 )
             )
         ).all()
-        if not made:
+        # The lines its Fill blanks or Replace wrote on leads already here, newest first.
+        edits = (
+            await self.db.scalars(
+                select(LeadEvent)
+                .where(
+                    LeadEvent.tenant_id == self.tenant_id,
+                    LeadEvent.kind == "edited",
+                    _edit_tag() == str(import_id),
+                )
+                .order_by(LeadEvent.created_at.desc(), LeadEvent.id.desc())
+            )
+        ).all()
+        if not made and not edits:
             raise DeskError(404, "That import isn't here, or its leads are gone.")
-        if min(at for _, at in made) + UNDO_FOR <= self.desk.now:
+        first = min([at for _, at in made] + [event.created_at for event in edits])
+        if first + UNDO_FOR <= self.desk.now:
             raise DeskError(409, "An import can be undone for 48 hours. This one is older.")
-        found = await deletion.lock(self.db, self.tenant_id, [lead_id for lead_id, _ in made])
+        made_ids = {lead_id for lead_id, _ in made}
+        found = await deletion.lock(
+            self.db, self.tenant_id, [*made_ids, *(event.lead_id for event in edits)]
+        )
         # A twin request (a second tap, a retry) may have finished while this one waited.
         before = await self._done_before(command.command_id)
         if before is not None:
             return await self._answer(before)
-        worked = await self._worked(found)
-        kept = await self._kept([lead_id for lead_id in found if lead_id in worked], worked)
-        gone = [lead_id for lead_id in found if lead_id not in worked]
+        mine = [lead_id for lead_id in found if lead_id in made_ids]
+        worked = await self._worked(mine, import_id)
+        kept = await self._kept([lead_id for lead_id in mine if lead_id in worked], worked)
+        gone = [lead_id for lead_id in mine if lead_id not in worked]
+        restored, left = await self._put_back(
+            [event for event in edits if event.lead_id in found and event.lead_id not in gone],
+            command.command_id,
+        )
         removal = (
             await deletion.remove(self.db, self.tenant_id, gone, self.desk.now) if gone else None
         )
@@ -169,6 +204,10 @@ class ImportBook:
                 "lead_ids": [str(lead_id) for lead_id in gone],
                 "kept": len(kept),
                 "kept_ids": [str(item.lead_id) for item in kept],
+                "restored": len(restored),
+                "restored_ids": [str(lead_id) for lead_id in restored],
+                "left": len(left),
+                "left_ids": [str(lead_id) for lead_id in left],
                 "removed": removal.removed if removal else {},
                 "emptied": removal.emptied if removal else {},
                 "retired": removal.retired if removal else {},
@@ -176,15 +215,101 @@ class ImportBook:
             reason="Import undone in Leads after a confirm",
             now=self.desk.now,
         )
-        return ImportUndone(removed=len(gone), kept=kept)
+        return ImportUndone(removed=len(gone), kept=kept, restored=len(restored), left=len(left))
 
     async def _answer(self, before: AuditEvent) -> ImportUndone:
         """A retry's answer: the same counts, the kept leads read again by their ids."""
         ids = [UUID(value) for value in before.payload.get("kept_ids", ())]
+        import_id = UUID(str(before.payload["import_id"]))
         return ImportUndone(
             removed=int(before.payload.get("deleted", 0)),
-            kept=await self._kept(ids, await self._worked(ids)),
+            kept=await self._kept(ids, await self._worked(ids, import_id)),
+            restored=int(before.payload.get("restored", 0)),
+            left=int(before.payload.get("left", 0)),
         )
+
+    async def _put_back(
+        self, edits: Sequence[LeadEvent], command_id: UUID
+    ) -> tuple[list[UUID], list[UUID]]:
+        """What the import's Fill blanks or Replace wrote, put back, newest line first: each
+        detail only while the lead still has what the import wrote (the number and the more
+        numbers as one), so someone's later change is never undone. A line in the lead's
+        history says what came back. The leads that got anything back, and the leads with
+        something left as it is."""
+        restored: dict[UUID, None] = {}
+        left: dict[UUID, None] = {}
+        for event in edits:
+            data = event.data if isinstance(event.data, dict) else {}
+            wrote, was = data.get("after"), data.get("before")
+            if not isinstance(wrote, dict) or not isinstance(was, dict):
+                continue
+            lead = await self.db.scalar(
+                select(Lead)
+                .where(Lead.tenant_id == self.tenant_id, Lead.id == event.lead_id)
+                .execution_options(populate_existing=True)
+            )
+            if lead is None:
+                continue
+            back: dict[str, Any] = {}
+            now: dict[str, Any] = {}
+            numbers = {name: was.get(name) for name in NUMBERS if name in wrote}
+            if numbers:
+                current = {"phone": lead.phone, "phone_numbers": lead.payload.get("phone_numbers")}
+                if all(current[name] == wrote[name] for name in numbers) and await self._renumber(
+                    lead, numbers
+                ):
+                    now.update({name: wrote[name] for name in numbers})
+                    back.update(numbers)
+                else:
+                    left[lead.id] = None
+            for name, value in wrote.items():
+                if name in NUMBERS:
+                    continue
+                if getattr(lead, name) != value:
+                    left[lead.id] = None
+                    continue
+                now[name], back[name] = value, was.get(name)
+                setattr(lead, name, was.get(name))
+            if not back:
+                continue
+            restored[lead.id] = None
+            lead.revision += 1
+            lead.updated_at = self.desk.now
+            self.desk._event(
+                lead,
+                "edited",
+                {
+                    "changed": list(back),
+                    "source": "import_undo",
+                    "import_file": data.get("import_file"),
+                    "before": now,
+                    "after": back,
+                },
+                actor=self.desk.viewer.person_id,
+                command_id=uuid5(command_id, f"undo-edit:{event.id}"),
+            )
+        return list(restored), list(left)
+
+    async def _renumber(self, lead: Lead, numbers: dict[str, Any]) -> bool:
+        """The lead's old number (and more numbers) back. False when another lead took
+        that number since (the unique index): it is left as it is."""
+        await self.db.flush()
+        try:
+            async with self.db.begin_nested():
+                if "phone" in numbers:
+                    lead.phone = numbers["phone"]
+                if "phone_numbers" in numbers:
+                    payload = dict(lead.payload)
+                    if numbers["phone_numbers"] is None:
+                        payload.pop("phone_numbers", None)
+                    else:
+                        payload["phone_numbers"] = numbers["phone_numbers"]
+                    lead.payload = payload
+                await self.db.flush()
+        except IntegrityError:
+            await self.db.refresh(lead)
+            return False
+        return True
 
     async def _kept(self, lead_ids: list[UUID], worked: dict[UUID, str]) -> tuple[ImportKept, ...]:
         """The kept leads with their names, in the order given."""
@@ -212,13 +337,15 @@ class ImportBook:
         )
         return event
 
-    async def _worked(self, lead_ids: list[UUID]) -> dict[UUID, str]:
+    async def _worked(self, lead_ids: list[UUID], import_id: UUID) -> dict[UUID, str]:
         """The leads someone already worked, each with why."""
         if not lead_ids:
             return {}
         why: dict[UUID, str] = {}
         events = await self.db.execute(
-            select(LeadEvent.lead_id, LeadEvent.kind, LeadEvent.data["source"].as_string())
+            select(
+                LeadEvent.lead_id, LeadEvent.kind, LeadEvent.data["source"].as_string(), _edit_tag()
+            )
             .where(
                 LeadEvent.tenant_id == self.tenant_id,
                 LeadEvent.lead_id.in_(lead_ids),
@@ -226,9 +353,11 @@ class ImportBook:
             )
             .order_by(LeadEvent.created_at, LeadEvent.id)
         )
-        for lead_id, kind, source in events.tuples():
+        for lead_id, kind, source, edit in events.tuples():
             if kind == "stage" and source == "import":
                 continue  # the file said where it stands: the import's own move
+            if kind == "edited" and edit == str(import_id):
+                continue  # a later part of the same API import found it again
             why.setdefault(lead_id, WHY.get(kind, "Worked on"))
         for model, words in ((LeadTask, "Has a task"), (LeadMeeting, "Has a meeting")):
             for lead_id in await self.db.scalars(

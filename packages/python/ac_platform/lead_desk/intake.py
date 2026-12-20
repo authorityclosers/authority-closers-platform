@@ -12,6 +12,7 @@ import re
 import secrets
 from collections import Counter
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final
 from urllib.parse import parse_qs, urlsplit
@@ -19,6 +20,7 @@ from uuid import UUID, uuid4, uuid5
 
 import httpx
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from ac_platform.conversation_intelligence.synthetic_import_models import (
     ConversationSandboxOrganisation,
@@ -64,7 +66,15 @@ from ac_platform.lead_desk.history import HISTORY
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.journey import pipelines
 from ac_platform.lead_desk.models import Lead, LeadRep, LeadSource
-from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, content_ref
+from ac_platform.lead_desk.store import (
+    MORE_NUMBERS,
+    DeskError,
+    LeadDesk,
+    NumberPlaced,
+    Viewer,
+    content_ref,
+    place_number,
+)
 from ac_platform.tenancy.models import Membership
 
 MAX_FILE_BYTES: Final[int] = 900 * 1024
@@ -285,9 +295,24 @@ UNMATCHED_SHOWN: Final[int] = 10
 # The stages a bulk upload may start new leads in (section 5): the first, or Open Leads or
 # Interested when the file has real past talks.
 START_KINDS: Final[frozenset[str]] = frozenset({"new", "follow_up", "interested"})
-# The details Fill blanks and Replace take from a row for a lead already here; never the
-# phone, which is how the row found that lead (competitor teardown 5).
+# The details Fill blanks and Replace take from a row for a lead already here (competitor
+# teardown 5). The phone has its own rules (Intake._renumber): a row found by its own id
+# may bring the lead a number (owner, 20 Dec 2026).
 REFRESHED: Final[tuple[str, ...]] = ("name", "email", "company", "city", "language", "interest")
+# What a row says when an app or API key brought a lead already here a new number: phone
+# and email wait for a person (integrations/write_policy.py, REVIEW_FIELDS).
+PHONE_REVIEW: Final = "Phone needs a person's review"
+NO_ROOM: Final = f"No room to keep the lead's old number: it has {MORE_NUMBERS + 1} numbers"
+
+
+@dataclass(frozen=True, slots=True)
+class ImportDoor:
+    """An import an AI app, an API key or the CLI sent (integrations/lead_imports.py), not
+    a person in the app: its name, for the lead's history, and whether it may give an
+    empty phone a number (write_policy.import_fills_phone: an organisation's key)."""
+
+    label: str
+    fills_phone: bool = False
 
 
 def unreadable_number(found: Extracted) -> bool:
@@ -482,11 +507,13 @@ class Intake:
         *,
         report: list[tuple[str, UUID | None]] | None = None,
         identity: frozenset[str] | None = None,
+        door: ImportDoor | None = None,
     ) -> ImportResult:
         """File the rows as leads. ``report``, when given, gets each row's outcome and lead
         (or None), in order: what the API's import jobs tell their caller row by row.
         ``identity``, when given, names the columns that make a row the same lead again
-        (an app's own extra columns may change between two uploads of one list)."""
+        (an app's own extra columns may change between two uploads of one list).
+        ``door``: an app, API key or the CLI sent it, not a person in the app."""
         if command.refs and len(command.refs) != len(command.rows):
             raise DeskError(422, "Send one id per row, or none.")
         mapping = {
@@ -554,6 +581,7 @@ class Intake:
         # none, with why.
         used: set[UUID] = set()
         skips: list[ImportSkip] = []
+        held: list[ImportSkip] = []
         updated = 0
         label = (
             f"{command.source_name} export: {command.file_name}"
@@ -629,10 +657,29 @@ class Intake:
             if outcome != "created":
                 if command.duplicates == "skip":
                     skips.append(ImportSkip(row=index, reason="Already a lead"))
-                elif await self._refresh(lead, found, command, command.start_row + index):
+                    continue
+                # A number that stayed off the lead says why: beside "updated" when the row
+                # changed anything else, else as the row's skip.
+                changed, why_held = await self._refresh(
+                    lead,
+                    found,
+                    command,
+                    command.start_row + index,
+                    door,
+                    # Only a row found by its own id may bring another number: one found by
+                    # its number has the lead's own (or a lead's merged into it).
+                    number=found.phone if outcome == "known" else None,
+                )
+                if changed:
                     updated += 1
+                    if why_held:
+                        held.append(ImportSkip(row=index, reason=why_held))
                 else:
-                    skips.append(ImportSkip(row=index, reason="Already a lead with these details"))
+                    skips.append(
+                        ImportSkip(
+                            row=index, reason=why_held or "Already a lead with these details"
+                        )
+                    )
                 continue
             if person is not None:
                 owned += 1
@@ -741,6 +788,7 @@ class Intake:
                 "side": command.side,
                 "updated": updated,
                 "skipped_rows": tuple(skips),
+                "phone_held": tuple(held),
                 # Undo import, for owners and admins, for 48 hours (imports.py).
                 **(
                     {
@@ -754,11 +802,19 @@ class Intake:
         )
 
     async def _refresh(
-        self, lead: Lead, found: Extracted, command: ImportCommand, index: int
-    ) -> bool:
+        self,
+        lead: Lead,
+        found: Extracted,
+        command: ImportCommand,
+        index: int,
+        door: ImportDoor | None,
+        *,
+        number: str | None,
+    ) -> tuple[bool, str | None]:
         """Fill blanks or Replace on a lead already here (competitor teardown 5): only the
         row's filled cells count, so a blank cell never empties a detail. The change is in
-        the lead's history; Replace keeps what it replaced there. True when anything changed."""
+        the lead's history with what it replaced, which Undo import puts back (imports.py).
+        Whether anything changed, and why the row's number stayed off the lead (or None)."""
         lead = (
             await self.db.scalar(
                 select(Lead)
@@ -769,16 +825,25 @@ class Intake:
             or lead
         )
         replace = command.duplicates == "replace"
-        before: dict[str, str | None] = {}
+        before: dict[str, Any] = {}
+        after: dict[str, Any] = {}
+        why_held: str | None = None
+        if number is not None:
+            numbers = await self._renumber(lead, number, replace=replace, door=door)
+            if isinstance(numbers, str):
+                why_held = numbers
+            elif numbers is not None:
+                before.update(numbers[0])
+                after.update(numbers[1])
         for name in REFRESHED:
             value = found.get(name)
             now = getattr(lead, name)
             if value is None or value == now or (now is not None and not replace):
                 continue
-            before[name] = now
+            before[name], after[name] = now, value
             setattr(lead, name, value)
         if not before:
-            return False
+            return False, why_held
         lead.revision += 1
         lead.updated_at = self.desk.now
         self.desk._event(
@@ -788,12 +853,67 @@ class Intake:
                 "changed": list(before),
                 "source": "import",
                 "import_file": command.file_name[:120],
+                # This import, for its Undo: what it replaced and what it wrote.
+                "import_edit": str(command.command_id),
+                "before": before,
+                "after": after,
                 **({"replaced": before} if replace else {}),
+                # The app or key, by name, in the lead's history.
+                **({"by_app": {"label": door.label[:80]}} if door is not None else {}),
             },
             actor=self.desk.viewer.person_id,
             command_id=uuid5(command.command_id, f"import-edit:{index}"),
         )
-        return True
+        return True, why_held
+
+    async def _renumber(
+        self, lead: Lead, number: str, *, replace: bool, door: ImportDoor | None
+    ) -> tuple[dict[str, Any], dict[str, Any]] | str | None:
+        """The row's number on a lead already here, by the edit screen's rules (owner, 20 Dec
+        2026: an import must be able to put a number on a lead that has none). Fill blanks
+        gives an empty phone the number; Replace makes it the main number and keeps the old
+        one among the lead's more numbers (store.place_number). Never a number another lead
+        has (store.number_taken). An app or key never changes one here, a person reviews;
+        an organisation's key may only give an empty phone a number (``fills_phone``).
+
+        What it replaced and wrote, as (before, after); why it stayed off; or None when
+        there was nothing to do."""
+        _, config = await self.desk.settings()
+        placed = place_number(
+            lead.phone,
+            lead.payload,
+            number,
+            replace=replace,
+            default_country=str(config["default_country"]),
+        )
+        if not isinstance(placed, NumberPlaced):
+            if placed == "full":
+                return PHONE_REVIEW if door is not None else NO_ROOM
+            return None
+        if door is not None and not (door.fills_phone and lead.phone is None):
+            return PHONE_REVIEW
+        taken = await self.desk.number_taken(number, lead.id)
+        if taken is not None:
+            return taken
+        before: dict[str, Any] = {"phone": lead.phone}
+        after: dict[str, Any] = {"phone": placed.phone}
+        if placed.more_changed:
+            before["phone_numbers"] = lead.payload.get("phone_numbers")
+            after["phone_numbers"] = list(placed.more)
+        # The rest is written first, so the savepoint holds only the number.
+        await self.db.flush()
+        try:
+            async with self.db.begin_nested():
+                lead.phone = placed.phone
+                if placed.more_changed:
+                    lead.payload = {**lead.payload, "phone_numbers": list(placed.more)}
+                await self.db.flush()
+        except IntegrityError:
+            # Another import or an edit gave a lead this number since the check above.
+            await self.db.refresh(lead)
+            taken = await self.desk.number_taken(number, lead.id)
+            return taken or "That number is already on another lead."
+        return before, after
 
     async def _start(self, command: ImportCommand) -> str | None:
         """The stage new leads start in when the owner picked one past the first (section 5):

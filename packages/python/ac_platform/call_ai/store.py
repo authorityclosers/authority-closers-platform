@@ -27,6 +27,7 @@ from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ac_platform.audit.service import AuditRepository
 from ac_platform.call_ai import policy
 from ac_platform.call_ai.models import CallAiDecision, CallAiSettings
 
@@ -163,6 +164,72 @@ async def save(
     )
     await db.flush()
     return before, Settings(revision, checked)
+
+
+async def save_audited(
+    db: AsyncSession,
+    tenant_id: UUID,
+    config: dict[str, Any],
+    *,
+    expected_revision: int | None,
+    actor_person_id: UUID,
+    session_id: UUID | None,
+    action: str,
+    changed: dict[str, Any],
+    now: datetime,
+) -> tuple[Settings, Settings]:
+    """``save`` plus its audit event with old and new: the app's PUTs and the admin
+    actions (``admin_actions/call_ai.py``) both save this way."""
+    before, after = await save(
+        db,
+        tenant_id,
+        config,
+        expected_revision=expected_revision,
+        actor_person_id=actor_person_id,
+        now=now,
+    )
+    await AuditRepository(db).append(
+        tenant_id=tenant_id,
+        actor_person_id=actor_person_id,
+        session_id=session_id,
+        action=action,
+        resource_type="call_ai_settings",
+        resource_id=f"{tenant_id}:{after.revision}",
+        payload={
+            **changed,
+            "revision": after.revision,
+            "before": before.config,
+            "after": after.config,
+        },
+        now=now,
+    )
+    return before, after
+
+
+async def set_short_calls(
+    db: AsyncSession,
+    tenant_id: UUID,
+    choice: str,
+    *,
+    expected_revision: int | None,
+    actor_person_id: UUID,
+    session_id: UUID | None,
+    now: datetime,
+) -> tuple[Settings, Settings]:
+    """What a call under a minute with real dialogue gets (``policy.SHORT_CALL_CHOICES``):
+    a new revision and its audit event (PUT /short-calls and ``calls.set_short_calls``)."""
+    current = await read(db, tenant_id)
+    return await save_audited(
+        db,
+        tenant_id,
+        policy.with_short_calls(current.config, choice),
+        expected_revision=expected_revision,
+        actor_person_id=actor_person_id,
+        session_id=session_id,
+        action="sales_xray.call_ai.short_calls_changed",
+        changed={"short_calls": choice},
+        now=now,
+    )
 
 
 async def seller(db: AsyncSession, tenant_id: UUID, recording_id: UUID) -> UUID | None:

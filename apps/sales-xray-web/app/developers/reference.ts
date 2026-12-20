@@ -910,6 +910,18 @@ export const REMOTE_SETUPS: {
   },
 ];
 
+// The command line's examples (/developers#cli). edit-lead runs the admin action leads.edit:
+// a preview first, then --apply with a reason; an owner's or admin's key (20 Dec 2026).
+export const CLI = `export SX_API_KEY=sxk_live_...
+python3 sx.py me
+python3 sx.py calls
+python3 sx.py facts <call id>
+python3 sx.py leads --stage new
+python3 sx.py add-lead --name "Asha Rao" --phone +919800000000 --external-id crm-42
+python3 sx.py edit-lead <lead id> --phone +919800000001 --city Pune
+python3 sx.py edit-lead <lead id> --phone +919800000001 --city Pune \\
+  --apply --reason "Number from the customer"`;
+
 export const REGISTER = `curl ${HOST}/v1/oauth/register \\
   -H "Content-Type: application/json" \\
   -d '{"client_name": "Your App",

@@ -3380,12 +3380,14 @@
    "groups": [
     "A"
    ],
-   "admin_actions": [],
+   "admin_actions": [
+    "calls.read_call_ai"
+   ],
    "coverage": {
     "superadmin_before": "none",
-    "superadmin_now": "none",
+    "superadmin_now": "full",
     "org_key_before": false,
-    "org_key_now": false
+    "org_key_now": true
    }
   },
   {
@@ -3949,6 +3951,45 @@
     "superadmin_now": "none",
     "org_key_before": false,
     "org_key_now": false
+   }
+  },
+  {
+   "action_id": "calls.set_short_calls",
+   "area": "Calls & reports",
+   "title": "Set what calls under a minute get: the full report, or transcript and lead details",
+   "kind": "write",
+   "feature_ids": [
+    "F232",
+    "F425"
+   ],
+   "ui": "None: no screen sets it (owner, 11 Dec 2026 default report; Dipak, 20 Dec 2026 asked for hold)",
+   "session_routes": [
+    "PUT /v1/sales-xray/call-ai/short-calls"
+   ],
+   "api": [],
+   "mcp": [],
+   "sx_cli": [],
+   "admin_py": [],
+   "ac_admin": [],
+   "platform_routes": [],
+   "who_in_ui": "org owner/admin",
+   "superadmin_needed": true,
+   "org_admin_key_needed": true,
+   "destructive": false,
+   "slice": 4,
+   "gap": "No screen, API, MCP or CLI path before calls.set_short_calls.",
+   "notes": "call_ai/http.py set_short_calls and admin_actions/call_ai.py both save through call_ai/store.py set_short_calls (revision + audit sales_xray.call_ai.short_calls_changed); the rule is call_ai/policy.py hold_reason.",
+   "groups": [
+    "A"
+   ],
+   "admin_actions": [
+    "calls.set_short_calls"
+   ],
+   "coverage": {
+    "superadmin_before": "none",
+    "superadmin_now": "full",
+    "org_key_before": false,
+    "org_key_now": true
    }
   },
   {
@@ -19816,7 +19857,8 @@
    "route": "/analysis/calls/<id>",
    "maps_to": [
     "calls.read_analysis_status",
-    "calls.get_full_report"
+    "calls.get_full_report",
+    "calls.set_short_calls"
    ]
   },
   "F233": {
@@ -21601,7 +21643,8 @@
    "route": "/settings/call-ai",
    "maps_to": [
     "calls.read_call_ai_settings",
-    "calls.set_call_ai_level"
+    "calls.set_call_ai_level",
+    "calls.set_short_calls"
    ]
   },
   "F426": {

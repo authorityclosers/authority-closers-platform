@@ -448,6 +448,48 @@ def content_ref(record: Mapping[str, Any]) -> str:
     return "h:" + hashlib.sha256(encoded.encode()).hexdigest()[:40]
 
 
+# The numbers a lead keeps besides its main one (LeadEdit.phone_numbers).
+MORE_NUMBERS = 5
+
+
+class NumberPlaced(NamedTuple):
+    """A lead's numbers once a row's number is its main one: the main number, the more
+    numbers, and whether those changed (else the lead's payload stays as it is)."""
+
+    phone: str
+    more: tuple[str, ...]
+    more_changed: bool
+
+
+def place_number(
+    phone: str | None,
+    payload: Mapping[str, Any],
+    number: str,
+    *,
+    replace: bool,
+    default_country: str,
+) -> NumberPlaced | Literal["same", "kept", "full"]:
+    """A row's number as a lead's main number (an import's Fill blanks or Replace).
+
+    "same": it already is. "kept": Fill blanks, and the lead has another main number.
+    "full": Replace, and the old main number has no room among the lead's more numbers;
+    a number is never dropped. Else the old main number goes first among the more numbers
+    and the row's number leaves them, so no number is there twice."""
+    if number == phone:
+        return "same"
+    if phone is not None and not replace:
+        return "kept"
+    more = [
+        value
+        for value in contact_numbers(phone, payload, default_country=default_country)
+        if value != phone
+    ]
+    after = [*([phone] if phone else []), *(value for value in more if value != number)]
+    if len(after) > MORE_NUMBERS:
+        return "full"
+    return NumberPlaced(number, tuple(after), after != more)
+
+
 def first_call_minutes(created_at: datetime, first_contact_at: datetime | None) -> int | None:
     """Speed to lead: whole minutes from the lead arriving to its first call."""
     if first_contact_at is None:
@@ -5567,13 +5609,9 @@ class LeadDesk:
                     raise DeskError(
                         422, "Enter a phone number with 10 digits, or with its country code."
                     )
-                other = await self.db.scalar(
-                    select(Lead.name).where(
-                        Lead.tenant_id == self.tenant_id, Lead.phone == phone, Lead.id != lead.id
-                    )
-                )
-                if other is not None:
-                    raise DeskError(409, f"That number is already on another lead ({other}).")
+                taken = await self.number_taken(phone, lead.id)
+                if taken is not None:
+                    raise DeskError(409, taken)
                 updates["phone"] = phone
             else:
                 updates["phone"] = None
@@ -5618,6 +5656,44 @@ class LeadDesk:
         )
         await self.db.flush()
         return await self.detail(lead.id)
+
+    async def number_taken(self, phone: str, lead_id: UUID) -> str | None:
+        """Why this number can't be this lead's main number (the edit screen, and an
+        import's Fill blanks or Replace): another lead has it, as its main number or one of
+        its more numbers, the way a call finds its lead (number_candidates). That lead is
+        named only to someone who may see it. None: the number is free."""
+        _, config = await self.settings()
+        country = str(config["default_country"])
+        rows = (
+            await self.db.execute(
+                select(Lead.id, Lead.name, Lead.phone, Lead.payload)
+                .where(
+                    Lead.tenant_id == self.tenant_id,
+                    Lead.id != lead_id,
+                    number_candidates({phone}, default_country=country),
+                )
+                # A lead whose main number it is first.
+                .order_by(case((Lead.phone == phone, 0), else_=1), Lead.created_at)
+                .limit(50)
+            )
+        ).all()
+        other = next(
+            (
+                row
+                for row in rows
+                if phone in contact_numbers(row.phone, row.payload, default_country=country)
+            ),
+            None,
+        )
+        if other is None:
+            return None
+        seen = self.viewer.can_see_team or (
+            await self.db.scalar(select(Lead.id).where(Lead.id == other.id, self._visible()))
+            is not None
+        )
+        if not seen:
+            return "That number is already on another lead."
+        return f"That number is already on another lead ({other.name})."
 
     async def note(
         self, lead_id: UUID, command: NoteCommand, *, by_app: Mapping[str, Any] | None = None

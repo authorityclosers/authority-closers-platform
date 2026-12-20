@@ -65,6 +65,7 @@ ac-admin action run people.merge '{"keep_person_id": "<keep>", "merge_person_id"
 ac-admin action run people.merge '{"keep_person_id": "<keep>", "merge_person_id": "<duplicate>"}' --apply --reason "one person, two accounts" --snapshot-reference "<snapshot>"
 ac-admin action run people.link_email '{"person_id": "<person>", "email": "work@company.example"}' --apply --reason "confirmed with the person"
 ac-admin action run people.view_as '{"tenant_id": "<org>", "person_id": "<person>"}'   # owner only, audited
+ac-admin action run calls.set_short_calls '{"tenant_id": "<org>", "short_calls": "hold"}' --apply --reason "no report under a minute"   # report (default) or hold
 ```
 
 `people.merge` (superadmin) moves the duplicate's memberships, leads, tasks, meetings,

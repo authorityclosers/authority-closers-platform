@@ -145,7 +145,15 @@ def test_the_check_says_why_and_a_lead_already_here_changes_only_when_asked(
             )
             edits = [event.data for event in events if event.kind == "edited"]
             assert edits == [
-                {"changed": ["company"], "source": "import", "import_file": "list.csv"}
+                {
+                    "changed": ["company"],
+                    "source": "import",
+                    "import_file": "list.csv",
+                    # What Undo import puts back (owner, 20 Dec 2026).
+                    "import_edit": edits[0]["import_edit"],
+                    "before": {"company": None},
+                    "after": {"company": "Sample Traders"},
+                }
             ]
 
             # The same again changes nothing, and says so.
