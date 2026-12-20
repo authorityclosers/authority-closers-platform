@@ -297,8 +297,9 @@ export function BugReportSheet({
 }: {
   open: boolean;
   about: ReportAbout | null;
-  /** A picture the phone app took of the screen before the sheet opened. */
-  preset?: Blob | null;
+  /** A picture the phone app took of the screen before the sheet opened,
+   *  or its answer still on the way. */
+  preset?: Blob | Promise<Blob | null> | null;
   onClose: () => void;
   /** Whether this person may use the advanced reporter. */
   advanced?: AdvancedAccess;
@@ -391,10 +392,14 @@ export function BugReportSheet({
     }, 320);
     capturing.current = null;
     if (sensitive) return () => window.clearTimeout(focus);
-    // The phone app's own picture when it took one; otherwise a copy of the page.
+    // The phone app's own picture when it took one, also when it came after
+    // the sheet opened (it is of the screen before it); otherwise a copy of
+    // the page.
     const start = window.setTimeout(
       () => {
-        const taking = preset ? Promise.resolve(preset) : captureScreen();
+        const taking = preset
+          ? Promise.resolve(preset).then((shot) => shot ?? captureScreen())
+          : captureScreen();
         capturing.current = taking;
         void taking.then((blob) => {
           if (round !== opening.current) return;
@@ -1057,7 +1062,9 @@ export function BugReportHost() {
   const inApp = useInApp();
   const [open, setOpen] = useState(false);
   const [about, setAbout] = useState<ReportAbout | null>(null);
-  const [preset, setPreset] = useState<Blob | null>(null);
+  const [preset, setPreset] = useState<Blob | Promise<Blob | null> | null>(
+    null,
+  );
   const [access, setAccess] = useState<AdvancedAccess>("off");
   const [advanced, setAdvanced] = useState<AdvancedSeed | null>(null);
   useEffect(() => reporterMounted(), []);
@@ -1097,7 +1104,7 @@ export function BugReportHost() {
     const show = (event: Event) => {
       const detail = (event as CustomEvent<ReportAbout | null>).detail ?? null;
       const round = (latest += 1);
-      const reveal = (shot: Blob | null) => {
+      const reveal = (shot: Blob | Promise<Blob | null> | null) => {
         if (round !== latest) return;
         setAbout(detail);
         setPreset(shot);
@@ -1112,12 +1119,22 @@ export function BugReportHost() {
       const take = () => {
         // A picture is optional. Older phone bridges can take two seconds
         // to answer; reporting must still open over a menu straight away.
+        // A late picture is still of the screen as it was, phone bars and
+        // all, so the sheet keeps waiting for it (at most the bridge's 2 s)
+        // before it copies the page (Dipak, 20 Dec 2026: the copy came
+        // out cut short).
+        const asked = Promise.race([
+          askScreenshot().catch(() => null),
+          new Promise<null>((resolve) => {
+            window.setTimeout(() => resolve(null), 2_100);
+          }),
+        ]);
         let timer: ReturnType<typeof setTimeout>;
         const deadline = new Promise<null>((resolve) => {
           timer = setTimeout(() => resolve(null), 400);
         });
-        void Promise.race([askScreenshot(), deadline])
-          .then(reveal, () => reveal(null))
+        void Promise.race([asked, deadline])
+          .then((shot) => reveal(shot ?? asked))
           .finally(() => clearTimeout(timer));
       };
       // Asked from a sheet (You): the phone's picture waits until it has

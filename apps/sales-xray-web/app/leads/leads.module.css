@@ -7351,6 +7351,17 @@ fieldset.form {
   flex: none;
 }
 
+/* "Move to another pipeline" wraps in large text instead of pushing the
+   lead page wider than the phone (Dipak, 20 Dec 2026: the page slid
+   sideways and the tab bar and Call bar spread out). */
+.pipelineMove {
+  min-width: 0;
+  padding-block: 10px;
+  line-height: var(--sx-leading-20);
+  text-align: center;
+  white-space: normal;
+}
+
 /* One call action, kept in the sheet footer while the seller reads below. */
 .primaryDock {
   width: 100%;
