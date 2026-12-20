@@ -254,3 +254,38 @@ def test_the_short_call_choice_is_saved_with_the_levels() -> None:
         ).short_calls
         == "report"
     )
+
+
+def _dialogue(start_ms: int, end_ms: int) -> tuple[tuple[str, int, int], ...]:
+    """Both sides talking in turn, five seconds each, from ``start_ms`` to ``end_ms``."""
+    return tuple(
+        (f"speaker_{index % 2}", at, min(at + 5_000, end_ms))
+        for index, at in enumerate(range(start_ms, end_ms, 5_000))
+    )
+
+
+def test_with_hold_a_call_under_a_minute_gets_no_report_and_one_over_gets_it() -> None:
+    """Dipak, 20 Dec 2026: no report for calls under a minute. Length is the transcript's
+    ``duration_ms`` (the recorded audio's measured length), else its last segment's end."""
+    under = _transcript(59_000, *_dialogue(0, 58_500))
+    over = _transcript(61_000, *_dialogue(0, 60_500))
+    assert policy.two_way_dialogue(under) and policy.two_way_dialogue(over)
+    assert policy.hold_reason(under, "hold") == "short_call"
+    assert policy.hold_reason(over, "hold") is None
+    # The default still reports both.
+    assert policy.hold_reason(under, "report") is None
+    assert policy.hold_reason(over, "report") is None
+    # A minute exactly is not under a minute.
+    assert policy.hold_reason(_transcript(60_000, *_dialogue(0, 59_500)), "hold") is None
+    # No duration saved: the last segment's end decides.
+    assert policy.hold_reason({"segments": under["segments"]}, "hold") == "short_call"
+
+
+def test_ringing_counts_only_when_it_is_in_the_recording() -> None:
+    """55 s of talk after 70 s of ringing: the phone's own call log or talk time is never
+    read; the recording's length is. A recording made from the answer is held; one that
+    also holds the ringing is 125 s long and gets its report."""
+    from_answer = _transcript(55_000, *_dialogue(0, 55_000))
+    with_ringing = _transcript(125_000, *_dialogue(70_000, 125_000))
+    assert policy.hold_reason(from_answer, "hold") == "short_call"
+    assert policy.hold_reason(with_ringing, "hold") is None

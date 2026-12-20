@@ -33,7 +33,6 @@ from fastapi import APIRouter, FastAPI, Header, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from ac_platform.audit.service import AuditRepository
 from ac_platform.call_ai import auto_consent, policy, store
 from ac_platform.conversation_intelligence.sales_xray_tenants import SALES_XRAY_MEMBER_ROLES
 from ac_platform.http.auth import require_safe_origin
@@ -215,29 +214,16 @@ def install_call_ai_http(application: FastAPI, ctx: RouteContext) -> None:
         action: str,
         changed: dict[str, Any],
     ) -> dict[str, Any]:
-        now = datetime.now(UTC)
-        before, after = await store.save(
+        _, after = await store.save_audited(
             auth.database,
             tenant_id,
             config,
             expected_revision=expected,
             actor_person_id=person_id,
-            now=now,
-        )
-        await AuditRepository(auth.database).append(
-            tenant_id=tenant_id,
-            actor_person_id=person_id,
             session_id=auth.resolved.actor.session_id,
             action=action,
-            resource_type="call_ai_settings",
-            resource_id=f"{tenant_id}:{after.revision}",
-            payload={
-                **changed,
-                "revision": after.revision,
-                "before": before.config,
-                "after": after.config,
-            },
-            now=now,
+            changed=changed,
+            now=datetime.now(UTC),
         )
         return await view(auth, tenant_id, person_id, role, after)
 
@@ -365,17 +351,17 @@ def install_call_ai_http(application: FastAPI, ctx: RouteContext) -> None:
             person_id,
             role,
         ):
-            current = await store.read(auth.database, tenant_id)
-            return await saved(
-                auth,
+            # The same save as the admin action calls.set_short_calls.
+            _, after = await store.set_short_calls(
+                auth.database,
                 tenant_id,
-                person_id,
-                role,
-                command.expected_revision,
-                policy.with_short_calls(current.config, command.short_calls),
-                action="sales_xray.call_ai.short_calls_changed",
-                changed={"short_calls": command.short_calls},
+                command.short_calls,
+                expected_revision=command.expected_revision,
+                actor_person_id=person_id,
+                session_id=auth.resolved.actor.session_id,
+                now=datetime.now(UTC),
             )
+            return await view(auth, tenant_id, person_id, role, after)
 
     @router.put("/people/{member_id}")
     async def set_person(

@@ -21,8 +21,11 @@ import httpx
 import pytest
 from sqlalchemy import select, update
 
+from ac_platform.admin_actions import runner
+from ac_platform.admin_actions.core import ActionError, Caller
 from ac_platform.audit.models import AuditEvent
 from ac_platform.call_ai import policy as call_ai_policy
+from ac_platform.call_ai import store
 from ac_platform.call_ai.http import install_call_ai_http
 from ac_platform.call_ai.models import CallAiDecision, CallAiSettings
 from ac_platform.conversation_intelligence.acquisition_models import (
@@ -65,6 +68,20 @@ BASE = "/v1/sales-xray/call-ai"
 @pytest.fixture
 def postgres_harness() -> Any:
     yield from cast(Any, _postgres_harness).__wrapped__()
+
+
+def _admin_key(
+    setup: Any, scopes: frozenset[str] = frozenset({"team:read", "org:manage"})
+) -> Caller:
+    """The organisation's admin's own API key, as the admin actions see it."""
+    return Caller(
+        person_id=setup.state.person_id,
+        tier="org_admin",
+        channel="cli",
+        tenant_id=setup.state.tenant_id,
+        key_prefix="sxk_test_abcd",
+        scopes=scopes,
+    )
 
 
 def _install(setup: Any) -> None:
@@ -302,19 +319,28 @@ def test_owners_and_admins_choose_what_short_calls_get_and_levels_keep_it(
     run(exercise())
 
 
-@pytest.mark.parametrize("why", ["data_only", "short_call"])
+@pytest.mark.parametrize("why", ["data_only", "short_call", "held_dialogue"])
 def test_a_stopped_call_keeps_its_transcript_and_an_admin_gets_its_full_report(
     postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, why: str
 ) -> None:
     """Data only (the seller's level) and a short call (owner, 21 Oct 2026: under a minute
-    or no conversation, in every organisation) stop after the transcript the same way."""
+    or no conversation, in every organisation) stop after the transcript the same way. With
+    the organisation's short calls on hold (Dipak, 20 Dec 2026), a call under a minute where
+    both sides talk stops there too, and Get full report still gives its report."""
     monkeypatch.setattr(RetryPolicy, "delay_for_attempt", lambda *a, **k: timedelta(microseconds=1))
-    if why == "short_call":
+    if why != "data_only":
         # The test environment keeps the rule off for its fixture calls; this test turns it on.
         monkeypatch.setattr(call_ai_policy, "SHORT_RULE_OFF", frozenset())
+    if why == "held_dialogue":
+        # The fixture's 1-second transcript, read as a short call with real dialogue.
+        monkeypatch.setattr(call_ai_policy, "short_call_reason", lambda transcript: "short_call")
+        monkeypatch.setattr(call_ai_policy, "two_way_dialogue", lambda transcript: True)
     seller_level = "data_only" if why == "data_only" else "full"
-    code = "ai_data_only" if why == "data_only" else "ai_no_conversation"
-    reason = "level" if why == "data_only" else "no_conversation"
+    code, reason = {
+        "data_only": ("ai_data_only", "level"),
+        "short_call": ("ai_no_conversation", "no_conversation"),
+        "held_dialogue": ("ai_short_call", "short_call"),
+    }[why]
 
     async def exercise() -> None:
         setup = await _setup(postgres_harness, tmp_path, gemini=True)
@@ -330,11 +356,28 @@ def test_a_stopped_call_keeps_its_transcript_and_an_admin_gets_its_full_report(
                         id=uuid4(),
                         tenant_id=tenant,
                         revision=1,
-                        config={"default": "full", "people": {str(seller.person_id): seller_level}},
+                        config={
+                            "default": "full",
+                            "people": {str(seller.person_id): seller_level},
+                        },
                         created_by_person_id=setup.state.person_id,
                         created_at=datetime.now(UTC),
                     )
                 )
+            if why == "held_dialogue":
+                # Set as sx-ship will: the admin action, run by the organisation's admin key.
+                runner.LIMITS.reset()
+                async with setup.sessions() as db, db.begin():
+                    held = await runner.run(
+                        db,
+                        _admin_key(setup),
+                        "calls.set_short_calls",
+                        {"short_calls": "hold"},
+                        apply=True,
+                        reason="Fictional request: no report under a minute",
+                        request_id="hold-short-calls",
+                    )
+                assert held["after"]["short_calls"] == "hold"
             broker = ReportingBroker(_wav_one_second_48k())
             worker = ConversationInferenceWorker(
                 setup.sessions, setup.runtime.storage, broker, authority=setup.authority
@@ -688,6 +731,165 @@ def test_a_full_call_labels_its_speakers_before_the_report(
                     ("system", None)
                 ]
                 assert events[0].payload == {"new_revision": 1, "basis": "strong_cue"}
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_the_admin_actions_read_and_set_short_calls_as_the_app_does(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """Dipak, 20 Dec 2026: no report for calls under a minute, set for one organisation by
+    its own owner's or admin's key, or by the platform. ``calls.set_short_calls`` saves as
+    PUT /short-calls does (a new revision and the same audit event), adds the admin run's
+    own audit row, replays a repeated request, does nothing when nothing changes, and is
+    undone once; the app reads what it set."""
+    reason = "Fictional request: no report under a minute"
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            await _organisation(setup)  # the signed-in person is an admin here
+            _install(setup)
+            runner.LIMITS.reset()
+            tenant, admin = setup.state.tenant_id, setup.state.person_id
+            key = _admin_key(setup)
+            async with setup.sessions() as db, db.begin():
+                seen = await runner.run(db, key, "calls.read_call_ai", {})
+                assert seen["result"] == {
+                    "revision": None,
+                    "default": "full",
+                    "people": {},
+                    "short_calls": "report",
+                }
+                # A key without org:manage reads but cannot set, and no key reaches
+                # another organisation.
+                reader = _admin_key(setup, frozenset({"team:read"}))
+                with pytest.raises(ActionError) as refused:
+                    await runner.run(db, reader, "calls.set_short_calls", {"short_calls": "hold"})
+                assert refused.value.code == "unknown_action"
+                with pytest.raises(ActionError) as other:
+                    await runner.run(
+                        db,
+                        key,
+                        "calls.set_short_calls",
+                        {"tenant_id": str(uuid4()), "short_calls": "hold"},
+                    )
+                assert other.value.code == "other_organisation"
+                with pytest.raises(ActionError) as unknown:
+                    await runner.run(db, key, "calls.set_short_calls", {"short_calls": "never"})
+                assert unknown.value.code == "invalid_input"
+                # A dry run shows the change and makes none.
+                dry = await runner.run(db, key, "calls.set_short_calls", {"short_calls": "hold"})
+                assert (dry["dry_run"], dry["would_change"]) == (True, True)
+                assert (dry["before"]["short_calls"], dry["after"]["short_calls"]) == (
+                    "report",
+                    "hold",
+                )
+            async with setup.sessions() as db:
+                assert await db.scalar(select(CallAiSettings.id)) is None
+            async with setup.sessions() as db, db.begin():
+                applied = await runner.run(
+                    db,
+                    key,
+                    "calls.set_short_calls",
+                    {"short_calls": "hold"},
+                    apply=True,
+                    reason=reason,
+                    request_id="short-calls-1",
+                )
+            assert applied["applied"] is True
+            assert (applied["after"]["revision"], applied["after"]["short_calls"]) == (1, "hold")
+            assert applied["undo"] == {
+                "action": "calls.set_short_calls",
+                "input": {"tenant_id": str(tenant), "short_calls": "report"},
+            }
+            async with setup.sessions() as db, db.begin():
+                again = await runner.run(
+                    db,
+                    key,
+                    "calls.set_short_calls",
+                    {"short_calls": "hold"},
+                    apply=True,
+                    reason=reason,
+                    request_id="short-calls-1",
+                )
+                assert again["replayed"] is True
+                same = await runner.run(
+                    db,
+                    key,
+                    "calls.set_short_calls",
+                    {"short_calls": "hold"},
+                    apply=True,
+                    reason=reason,
+                    request_id="short-calls-2",
+                )
+                assert (same["applied"], same["undo"]) == (False, None)
+                # The platform reaches the organisation by its id.
+                operator = Caller(person_id=admin, tier="operator", channel="api")
+                read = await runner.run(
+                    db, operator, "calls.read_call_ai", {"tenant_id": str(tenant)}
+                )
+                assert (read["result"]["revision"], read["result"]["short_calls"]) == (1, "hold")
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+                body = (await client.get(BASE)).json()
+                assert (body["revision"], body["short_calls"]) == (1, "hold")
+            async with setup.sessions() as db, db.begin():
+                undone = await runner.run(
+                    db,
+                    key,
+                    "admin.undo",
+                    {"run_id": applied["run_id"]},
+                    apply=True,
+                    reason=reason,
+                    request_id="undo-1",
+                )
+                assert (undone["after"]["revision"], undone["after"]["short_calls"]) == (
+                    2,
+                    "report",
+                )
+                # A run is undone once: asking again replays that answer.
+                twice = await runner.run(
+                    db,
+                    key,
+                    "admin.undo",
+                    {"run_id": applied["run_id"]},
+                    apply=True,
+                    reason=reason,
+                    request_id="undo-2",
+                )
+                assert twice["replayed"] is True
+                assert (await store.read(db, tenant)).revision == 2
+            async with setup.sessions() as db:
+                changed = (
+                    await db.scalars(
+                        select(AuditEvent)
+                        .where(AuditEvent.action == "sales_xray.call_ai.short_calls_changed")
+                        .order_by(AuditEvent.sequence_no)
+                    )
+                ).all()
+                assert [event.payload["short_calls"] for event in changed] == ["hold", "report"]
+                assert all(event.actor_person_id == admin for event in changed)
+                assert "short_calls" not in changed[0].payload["before"]
+                assert changed[0].payload["after"]["short_calls"] == "hold"
+                runs = (
+                    await db.scalars(
+                        select(AuditEvent)
+                        .where(AuditEvent.action == runner.APPLIED)
+                        .order_by(AuditEvent.sequence_no)
+                    )
+                ).all()
+                assert [event.payload["action"] for event in runs] == [
+                    "calls.set_short_calls",
+                    "calls.set_short_calls",
+                    "admin.undo",
+                ]
+                assert runs[0].payload["channel"] == "cli"
+                assert runs[0].payload["tenant_id"] == str(tenant)
         finally:
             await setup.engine.dispose()
 
