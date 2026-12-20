@@ -118,7 +118,13 @@
     display: block;
     min-height: 100dvh;
     box-sizing: border-box;
-    overflow: visible;
+    /* Nothing scrolls sideways (owner, 11 Oct), as in the shell: the page
+       lies outside it (lead-page-frame.tsx), and on Android a line wider
+       than the phone widened the whole window, the fixed bars with it
+       (Dipak, 20 Dec 2026). Clip, not hidden: the window still scrolls the
+       page, and the Back bar stays stuck. */
+    overflow-x: clip;
+    overflow-y: visible;
     padding-bottom: calc(
       var(--lead-dock-h, 140px) + var(--lx-bottom-nav-h, 0px) +
         env(safe-area-inset-bottom, 0px)

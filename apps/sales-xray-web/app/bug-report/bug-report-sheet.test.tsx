@@ -717,6 +717,46 @@ it("in the phone app, falls back to copying the page when the phone takes no pic
   expect(document.querySelector("dialog img")).not.toBeNull();
 });
 
+it("in the phone app, a picture that comes after the sheet opened is still the phone's", async () => {
+  // Dipak, 20 Dec 2026: a slow phone answered after 400 ms, and the page
+  // copy, cut short and without the phone's bars, went instead.
+  phone.app = true;
+  let answer: (value: Blob | null) => void = () => {};
+  askScreenshot.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+  );
+  captureScreen.mockResolvedValue(null);
+  await act(async () => openBugReport());
+  await pause(600); // the sheet opens without waiting longer
+  expect(document.querySelector("dialog")?.open).toBe(true);
+  await act(async () =>
+    answer(new Blob([new Uint8Array([9, 9])], { type: "image/jpeg" })),
+  );
+  await pause(60);
+  expect(captureScreen).not.toHaveBeenCalled();
+  expect(document.querySelector("dialog img")?.getAttribute("alt")).toContain(
+    "Picture of the screen",
+  );
+});
+
+it("in the phone app, copies the page once the phone has not answered in 2.1 s", async () => {
+  phone.app = true;
+  askScreenshot.mockImplementation(() => new Promise(() => {}));
+  captureScreen.mockResolvedValue(
+    new Blob([new Uint8Array([1])], { type: "image/webp" }),
+  );
+  await act(async () => openBugReport());
+  await pause(1500);
+  expect(document.querySelector("dialog")?.open).toBe(true);
+  expect(captureScreen).not.toHaveBeenCalled();
+  await pause(900);
+  expect(captureScreen).toHaveBeenCalledTimes(1);
+  expect(document.querySelector("dialog img")).not.toBeNull();
+});
+
 it("opens over a menu even when the phone screenshot bridge never answers", async () => {
   phone.app = true;
   const menu = document.createElement("div");

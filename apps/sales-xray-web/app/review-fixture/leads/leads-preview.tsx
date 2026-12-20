@@ -29,6 +29,8 @@
  * `?tab=all&stage=open&q=nagpurx` shows an empty list's "Clear filters".
  * `&tap=share` opens ⋯ → Share out leads (owner bug #55); `&unassigned=12` has
  * twelve open leads wait with no owner (one unless set), `&unassigned=0` none.
+ * `&assign=1` gives an opened lead two people to hand it to, so its page shows
+ * Reassign (with `&pipelines=2`, Move to another pipeline too).
  */
 
 import type { LeadRow } from "../../leads/leads-client";
@@ -213,6 +215,16 @@ function hubChat(now: number) {
 const longPath = () =>
   typeof window !== "undefined" &&
   new URLSearchParams(window.location.search).get("path") === "long";
+
+/** `&assign=1`: the lead page as its owner sees it, with Reassign (Dipak, 20 Dec 2026). */
+const assignOn = () =>
+  typeof window !== "undefined" &&
+  new URLSearchParams(window.location.search).get("assign") === "1";
+
+const ASSIGNABLE = [
+  { person_id: SELLER, name: "nisha example", open_leads: 38, available: true },
+  { person_id: SECOND, name: "rahul example", open_leads: 21, available: true },
+];
 
 const LONG_PATH = [
   ["Unworked", "new"],
@@ -790,7 +802,7 @@ function answers(now: number, path: string): unknown {
       ],
       can_edit: true,
       can_assign: true,
-      reps: [],
+      reps: assignOn() ? ASSIGNABLE : [],
       call_mode: "phone",
       ...(longPath() ? { moves: longMoves() } : {}),
       first_call_minutes: null,

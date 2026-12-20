@@ -472,8 +472,8 @@ function breakable(label: string): ReactNode {
 }
 
 /** On a touch screen, true while a field is being typed into: the call bar
- *  steps aside for the keyboard (ph2-20, 1 Nov 2026). */
-function useTyping(): boolean {
+ *  steps aside for the keyboard (ph2-20, 1 Nov 2026). Exported for tests. */
+export function useTyping(): boolean {
   const [typing, setTyping] = useState(false);
   useEffect(() => {
     if (!window.matchMedia?.("(pointer: coarse)").matches) return;
@@ -482,9 +482,17 @@ function useTyping(): boolean {
       (target instanceof HTMLInputElement &&
         !["checkbox", "radio", "button", "submit"].includes(target.type)) ||
       (target instanceof HTMLElement && target.isContentEditable);
-    const onIn = (event: FocusEvent) => setTyping(editable(event.target));
-    const onOut = (event: FocusEvent) =>
-      setTyping(editable(event.relatedTarget));
+    // The bug reporter's own box doesn't count: its picture shows the page
+    // as it was at the shake, Call bar and all (Dipak, 20 Dec 2026).
+    const reporter = (target: EventTarget | null) =>
+      target instanceof Element && !!target.closest("[data-bug-reporter]");
+    const onIn = (event: FocusEvent) => {
+      if (!reporter(event.target)) setTyping(editable(event.target));
+    };
+    const onOut = (event: FocusEvent) => {
+      if (!reporter(event.relatedTarget))
+        setTyping(editable(event.relatedTarget));
+    };
     document.addEventListener("focusin", onIn);
     document.addEventListener("focusout", onOut);
     return () => {
@@ -6591,7 +6599,7 @@ function PipelinePanel({
         <>
           <button
             type="button"
-            className={styles.ownerAction}
+            className={`${styles.ownerAction} ${styles.pipelineMove}`}
             aria-haspopup="dialog"
             disabled={busy}
             onClick={() => setMoving(true)}
