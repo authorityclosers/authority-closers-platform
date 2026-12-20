@@ -4,8 +4,8 @@
  * The receipt after Import (owner's pick I4-B, 17 Nov 2026: "perfect"; study 01 §5 S4).
  * It replaces the last step in place: a check, "9 leads imported", where the file came
  * from, who got how many, the stage, then "3 rows not imported" with why and the rows
- * as a file, and Undo this import, saying exactly what Undo removes (only the new leads,
- * never changes to leads already here).
+ * as a file, and Undo this import, saying exactly what Undo does (removes the new leads,
+ * puts back what it changed on leads already here, 20 Dec 2026).
  */
 
 import { Check, Copy, Info, Layers, UserRound, UsersRound } from "lucide-react";
@@ -144,9 +144,9 @@ export function ImportReceipt({
         <div className={styles.undo}>
           <UndoImportButton importId={result.import_id} onUndone={onUndone} />
           <p className={styles.muted}>
-            Removes the {created} new {created === 1 ? "lead" : "leads"}, never
-            changes to leads already here. Available for 48 hours in Recent
-            imports.
+            Removes the {created} new {created === 1 ? "lead" : "leads"} and
+            puts back what it changed on leads already here. Available for 48
+            hours in Recent imports.
           </p>
         </div>
       ) : null}
