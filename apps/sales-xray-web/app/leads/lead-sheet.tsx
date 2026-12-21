@@ -143,6 +143,7 @@ import {
   when,
   type CallTime,
   type Desk,
+  type Disposition,
   type LeadDetail,
   type LeadEvent,
   type LeadRow,
@@ -1439,6 +1440,8 @@ export function CallOutcome({
       },
     );
   const [saving, setSaving] = useState(false);
+  // The one-tap No answer on its way: its tile says so (saveNoAnswer).
+  const [quickSaving, setQuickSaving] = useState(false);
   const backShown = wrapUp && talk !== null && !saving;
   useEffect(() => {
     if (!wrapBack) return;
@@ -1536,9 +1539,12 @@ export function CallOutcome({
   // A Won deal says what it was worth (revenue targets, owner meeting 28 Oct 2026).
   const worth = amountOf(deal);
   const needsAmount = talk === "talked" && stage === "won" && worth === null;
+  // A call that didn't connect needs only why (Dipak for Kavita's sellers, 22
+  // Dec 2026): its next try is optional; with none chosen, the desk picks it
+  // and the line under the time says when.
   const valid =
     talk === "missed"
-      ? reason !== null && (retry === null || at !== null)
+      ? reason !== null
       : talk === "talked" &&
         stage !== null &&
         (!needsTime || at !== null) &&
@@ -1551,9 +1557,7 @@ export function CallOutcome({
   const missing = valid
     ? null
     : talk === "missed"
-      ? reason === null
-        ? "Pick what happened to save"
-        : "Pick when to try again to save"
+      ? "Pick what happened to save"
       : stage === null
         ? "Pick what happens next to save"
         : wantsMeeting && !meetingReady(meeting)
@@ -1695,10 +1699,16 @@ export function CallOutcome({
       live = false;
     };
   }, [arrived, kept]);
-  const submit = async (after: (next: LeadDetail) => void = onSaved) => {
-    if (!valid || saving || busy.current) return;
+  // `quick`: an answer given in one tap (No answer), sent as it is; refused
+  // or kept on the phone, its fallback opens step 2 with that answer in it.
+  const submit = async (
+    after: (next: LeadDetail) => void = onSaved,
+    quick?: { answer: Disposition; fallback: () => void },
+  ) => {
+    if ((!quick && !valid) || saving || busy.current) return;
     busy.current = true;
     setSaving(true);
+    setQuickSaving(!!quick);
     setError(null);
     let current: LeadDetail | null = null;
     try {
@@ -1722,37 +1732,40 @@ export function CallOutcome({
           talk === "talked",
         ).catch(() => undefined);
       }
-      const saved = await dispose(current.lead, {
-        connected: talk === "talked",
-        reason: talk === "missed" ? (reason ?? undefined) : undefined,
-        stage: talk === "talked" ? (stage ?? undefined) : undefined,
-        step: talk === "talked" ? (step ?? undefined) : undefined,
-        outcome_reason: wantsReason
-          ? (closeReason ?? undefined)
-          : stillOpen && openReason
-            ? openReason
-            : undefined,
-        reason_note:
-          wantsReason && closeReason === "other"
-            ? closeNote.trim() || undefined
-            : undefined,
-        meeting:
-          wantsMeeting && meetingAt && meeting.mode
-            ? {
-                starts_at: meetingAt.toISOString(),
-                mode: meeting.mode,
-                link: meeting.link.trim() || undefined,
-                location: meeting.location.trim() || undefined,
-              }
-            : undefined,
-        follow_up_at: at
-          ? (timeNow() ?? at).toISOString()
-          : meetingAt
-            ? meetingAt.toISOString()
-            : undefined,
-        remark: note.trim() || undefined,
-        deal_value: worth !== null ? String(worth) : deal.trim() || undefined,
-      });
+      const saved = await dispose(
+        current.lead,
+        quick?.answer ?? {
+          connected: talk === "talked",
+          reason: talk === "missed" ? (reason ?? undefined) : undefined,
+          stage: talk === "talked" ? (stage ?? undefined) : undefined,
+          step: talk === "talked" ? (step ?? undefined) : undefined,
+          outcome_reason: wantsReason
+            ? (closeReason ?? undefined)
+            : stillOpen && openReason
+              ? openReason
+              : undefined,
+          reason_note:
+            wantsReason && closeReason === "other"
+              ? closeNote.trim() || undefined
+              : undefined,
+          meeting:
+            wantsMeeting && meetingAt && meeting.mode
+              ? {
+                  starts_at: meetingAt.toISOString(),
+                  mode: meeting.mode,
+                  link: meeting.link.trim() || undefined,
+                  location: meeting.location.trim() || undefined,
+                }
+              : undefined,
+          follow_up_at: at
+            ? (timeNow() ?? at).toISOString()
+            : meetingAt
+              ? meetingAt.toISOString()
+              : undefined,
+          remark: note.trim() || undefined,
+          deal_value: worth !== null ? String(worth) : deal.trim() || undefined,
+        },
+      );
       setKept(null);
       finish(saved, current.lead, after);
     } catch (failure) {
@@ -1762,6 +1775,7 @@ export function CallOutcome({
         // The write queue holds the answer itself now (sync/write-queue.ts).
         forgetKept();
       }
+      quick?.fallback();
       setError(
         failure instanceof LeadsError
           ? failure.message
@@ -1770,7 +1784,69 @@ export function CallOutcome({
     } finally {
       busy.current = false;
       setSaving(false);
+      setQuickSaving(false);
     }
+  };
+  // "No answer" in one tap (Dipak for Kavita's sellers, 22 Dec 2026: about
+  // nine calls in ten end so): saved at once, no step 2 and no time to pick.
+  // The next try is the one step 2 would have chosen, in the working day; the
+  // notice says when, with Undo. A note typed for this call goes with it.
+  const saveNoAnswer = (reasonKey: string) => {
+    const chosen = daytimeRetry(
+      detail.lead.attempts ?? 0,
+      new Date(),
+      teamHours,
+    );
+    const nextTry = timeOf(chosen.pick, chosen.custom, teamHours);
+    void submit(undefined, {
+      answer: {
+        connected: false,
+        reason: reasonKey,
+        follow_up_at: nextTry?.toISOString(),
+        remark: note.trim() || undefined,
+      },
+      fallback: () => {
+        setTalk("missed");
+        setQuick(true);
+        setReason(reasonKey);
+        setStage(null);
+        setStep(null);
+        setCustom(chosen.custom);
+        setRetry(chosen.pick);
+      },
+    });
+  };
+  // The one-tap save as of the latest render, called from the tap (as
+  // backLatest and finishLatest are).
+  const noAnswerLatest = useRef(saveNoAnswer);
+  useEffect(() => {
+    noAnswerLatest.current = saveNoAnswer;
+  });
+  // One of the wrap-up's four answers tapped.
+  const tapAnswer = (answer: (typeof WRAP_ANSWERS)[number]) => {
+    if (answer.key === "talked") {
+      setTalk("talked");
+      setReason(null);
+      setRetry(null);
+      // The likely next step and its time, chosen already: Save is ready.
+      talkedInHours();
+      if (firstNext) chooseNext(firstNext, false);
+      else setStage((current) => current ?? lastStage);
+      return;
+    }
+    if (answer.key === "no_answer") {
+      noAnswerLatest.current(answer.reason);
+      return;
+    }
+    setTalk("missed");
+    setQuick(true);
+    setReason(answer.reason);
+    setStage(null);
+    setStep(null);
+    // The next try is set in the same tap, in the working day (v1.93); a
+    // wrong number has none.
+    if (NO_RETRY.has(answer.reason)) setRetry(null);
+    else retryInHours();
   };
 
   // "Called by mistake" (owner and Dipak, 19 Dec 2026): one tap, nothing more to
@@ -1868,13 +1944,7 @@ export function CallOutcome({
       return;
     }
     flow.blocked(
-      talk === "missed"
-        ? reason === null
-          ? "reason"
-          : "next"
-        : stage === null
-          ? "stage"
-          : "next",
+      talk === "missed" ? "reason" : stage === null ? "stage" : "next",
     );
     setNudges((count) => count + 1);
     stepRef.current?.scrollIntoView?.({
@@ -1966,31 +2036,18 @@ export function CallOutcome({
                 className={wrap.tile}
                 data-tone={answer.tone}
                 data-sx-feature={`wrap_up_${answer.key}`}
-                onClick={() => {
-                  if (answer.key === "talked") {
-                    setTalk("talked");
-                    setReason(null);
-                    setRetry(null);
-                    // The likely next step and its time, chosen already:
-                    // Save is ready.
-                    talkedInHours();
-                    if (firstNext) chooseNext(firstNext, false);
-                    else setStage((current) => current ?? lastStage);
-                    return;
-                  }
-                  setTalk("missed");
-                  setQuick(true);
-                  setReason(answer.reason);
-                  setStage(null);
-                  setStep(null);
-                  // The next try is set in the same tap, in the working day
-                  // (v1.93); a wrong number has none.
-                  if (NO_RETRY.has(answer.reason)) setRetry(null);
-                  else retryInHours();
-                }}
+                disabled={saving}
+                aria-busy={
+                  quickSaving && answer.key === "no_answer" ? true : undefined
+                }
+                onClick={() => tapAnswer(answer)}
               >
                 <answer.icon size={28} aria-hidden="true" />
-                <span>{answer.label}</span>
+                <span>
+                  {quickSaving && answer.key === "no_answer"
+                    ? "Saving…"
+                    : answer.label}
+                </span>
               </button>
             ))}
           </div>
@@ -2139,6 +2196,10 @@ export function CallOutcome({
               onPick={setRetry}
               onCustom={setCustom}
             />
+          ) : null}
+          {/* The time is optional: none chosen, the desk picks the next try. */}
+          {wrapUp && reason && !NO_RETRY.has(reason) && at === null ? (
+            <p className={wrap.timeNote}>{autoRetry}</p>
           ) : null}
           {!wrapUp && reason && retry === null ? (
             <p className={styles.retryLine}>
