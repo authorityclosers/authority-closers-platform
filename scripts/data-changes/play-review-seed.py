@@ -50,7 +50,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid5
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from ac_platform.identity.models import Person
@@ -368,9 +368,23 @@ async def seed(db: AsyncSession, target: Target, now: datetime, report: Report) 
     """Adds the leads, logs the calls and records the answers (inside the caller's transaction)."""
     me = await viewer(db, target)
     existing = await _seeded(db, target.tenant_id)
+    if existing and len(existing) != len(LEADS):
+        raise Refused(
+            f"Only {len(existing)} of the {len(LEADS)} sample leads are here: run undo first."
+        )
     clashes = await _clashes(db, target.tenant_id, set(existing.values()))
     if clashes:
         raise Refused(f"Sample numbers already on other leads here: {clashes}. Nothing written.")
+    if existing:
+        # Already seeded: replay at the first run's clock, so every call's id (its start time is
+        # part of it) and every answer is the same one again and nothing new is written.
+        first = await db.scalar(
+            select(func.min(Lead.created_at)).where(Lead.id.in_(list(existing.values())))
+        )
+        assert first is not None
+        now = first + timedelta(minutes=LEADS_ADDED_MINUTES_AGO)
+        report.at = now.isoformat()
+        report.notes.append("already seeded: replayed at the first run's time, nothing new")
     before_row = await db.get(LeadDeskSettings, target.tenant_id)
     before = _phone_entries(before_row, str(target.person_id))
     before = {

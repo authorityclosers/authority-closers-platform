@@ -7,16 +7,18 @@ import importlib.util
 import json
 import sys
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import Engine, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ac_platform.lead_desk.contracts import DeleteLeads
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent
+from ac_platform.lead_desk.store import LeadDesk
 from ac_platform.tenancy.models import Tenant
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run, seed
@@ -183,7 +185,12 @@ def test_dry_run_apply_again_and_undo(postgres_harness: Any, tmp_path: Path) -> 
             ]
             assert {event.get("confirmation") for event in shown} == {"call_log"}
 
-            again = await tool.run_mode(here.setup.sessions, "apply", me, now)
+            # Again, two hours later: the same leads, calls and answers, nothing new.
+            again = await tool.run_mode(here.setup.sessions, "apply", me, now + timedelta(hours=2))
+            assert "already seeded: replayed at the first run's time, nothing new" in again.notes
+            assert [call["event_id"] for call in again.calls] == [
+                call["event_id"] for call in done.calls
+            ]
             assert all(lead["already"] for lead in again.leads)
             assert [lead["lead_id"] for lead in again.leads] == [
                 lead["lead_id"] for lead in done.leads
@@ -209,6 +216,29 @@ def test_dry_run_apply_again_and_undo(postgres_harness: Any, tmp_path: Path) -> 
             assert (await tool.run_mode(here.setup.sessions, "undo", me, now)).removed[
                 "deleted"
             ] == 0
+
+    run(exercise())
+
+
+def test_half_seeded_workspace_is_refused_and_undo_still_cleans(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            now = datetime.now(UTC)
+            me = await target(here)
+            done = await tool.run_mode(here.setup.sessions, "apply", me, now)
+            gone = UUID(done.leads[0]["lead_id"])
+            async with here.setup.sessions() as db, db.begin():
+                admin = await tool.viewer(db, me)
+                await LeadDesk(db, admin, now=now).delete_leads(
+                    DeleteLeads(command_id=uuid4(), lead_ids=(gone,))
+                )
+            with pytest.raises(tool.Refused, match="run undo first"):
+                await tool.run_mode(here.setup.sessions, "apply", me, now)
+            assert (await tool.run_mode(here.setup.sessions, "undo", me, now)).removed[
+                "deleted"
+            ] == 7
 
     run(exercise())
 
