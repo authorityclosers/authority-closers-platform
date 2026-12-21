@@ -145,7 +145,9 @@ describe("the phone step's words (#164)", () => {
     const words = phoneStepWords(true, noCallLog);
     expect(words.title).toBe("Add recordings yourself");
     expect(words.play).toBeNull();
-    expect(`${words.title} ${words.line}`).not.toMatch(/Google Play|Update|call history|call log/i);
+    expect(`${words.title} ${words.line}`).not.toMatch(
+      /Google Play|Update|call history|call log/i,
+    );
   });
 
   it("an app really too old still says update; the web says finish on the phone", () => {
