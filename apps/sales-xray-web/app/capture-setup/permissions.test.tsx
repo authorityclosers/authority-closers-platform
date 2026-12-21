@@ -251,14 +251,15 @@ describe("permissionItems", () => {
   });
 
   it("never locks anyone out over what this build can't ask for", () => {
-    // Today's Google Play build: no call history yet, no contacts, older apps no folder picker.
+    // The Google Play build without call history (apps -PsxNoCallLog, 21 Dec 2026), on an older Android:
+    // no call history, no contacts, no folder picker.
     const play = status(
       { calls: true, notifications: true },
       { callLogSupported: false, folderPickSupported: false, store: "play" },
     );
-    // Contacts, which no released build declares yet, isn't shown (phone QA on v1.36).
+    // Contacts, which no released build declares yet, isn't shown (phone QA on v1.36); nor is a Call log row
+    // on a build that has no call history.
     expect(states(play)).toEqual({
-      callLog: "later",
       phone: "granted",
       notifications: "granted",
       recordings: "update",

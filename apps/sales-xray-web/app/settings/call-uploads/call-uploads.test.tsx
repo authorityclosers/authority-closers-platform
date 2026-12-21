@@ -93,6 +93,11 @@ describe("call uploads rules", () => {
     );
     expect(headline("iphone", null, null, NOW).action).toBe("upload");
     expect(headline("web", null, null, NOW).action).toBe("open_app");
+    // The Google Play build without call history (apps -PsxNoCallLog): in the app, add recordings by hand.
+    const noCallLog = headline("android", status({ supported: false }), setup("folder"), NOW);
+    expect(noCallLog.action).toBe("upload");
+    expect(noCallLog.title).toBe("Add each call's recording yourself");
+    expect(`${noCallLog.title} ${noCallLog.line}`).not.toMatch(/call history|call log|Android app/i);
     const google = headline("android", status(), setup("private"), NOW);
     expect(google.tone).toBe("blocked");
     expect(google.line).toContain("Phone by Google");

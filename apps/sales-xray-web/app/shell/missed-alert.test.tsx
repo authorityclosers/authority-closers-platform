@@ -148,7 +148,7 @@ it("a refused ask moves on instead of sticking, and the end says alerts are stil
   await show([line()]);
   await tap("Turn on alerts");
   await tap("Skip for now");
-  expect(host.textContent).toContain("Phone and call log");
+  expect(host.textContent).toContain("Phone and calls");
   await tap("Allow phone and calls");
   expect(host.textContent).toContain("Music and audio");
   await tap("Skip for now");

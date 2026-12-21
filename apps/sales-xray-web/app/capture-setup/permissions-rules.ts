@@ -15,8 +15,9 @@
  * recordings folder on builds without the folder picker says "Update Sales
  * X-Ray"; contacts, which no released build declares yet (apps PR #18), isn't
  * shown until a build can ask (phone QA on v1.36, 3 Nov 2026: "Update" on the
- * newest build); call history in the Google Play build waits for Google's
- * approval and says so.
+ * newest build). A build without call history (the Google Play build since
+ * 21 Dec 2026, apps -PsxNoCallLog: Google refused the declaration) has no Call
+ * log row at all: nothing on the phone reads or mentions call history.
  */
 
 import type { AutoAnalysisState } from "../settings/auto-analysis-client";
@@ -197,7 +198,11 @@ export function permissionItems(
           : "needed"
         : "update",
     }),
-  ].filter((row) => row.key !== "contacts" || has(status, "contacts"));
+  ].filter(
+    (row) =>
+      (row.key !== "contacts" || has(status, "contacts")) &&
+      (row.key !== "callLog" || status.callLogSupported),
+  );
   if (!organisation) return items;
   items.push(
     item({

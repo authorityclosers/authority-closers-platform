@@ -1359,6 +1359,14 @@ export function phoneStepWords(
       line: "This phone's Android version is too old for Sales XRay to read call recordings. Calls are still logged.",
       play: null,
     };
+  // The Google Play build without call history (apps -PsxNoCallLog, 21 Dec
+  // 2026): no update brings automatic uploads; recordings are added by hand.
+  if (status.callLogSupported === false)
+    return {
+      title: "Add recordings yourself",
+      line: "This version of Sales XRay doesn't send calls by itself. After each call, add its recording when Sales XRay asks.",
+      play: null,
+    };
   return {
     title: "Update Sales XRay",
     line: "This version can't upload calls by itself. Update it from Google Play, then open it again.",

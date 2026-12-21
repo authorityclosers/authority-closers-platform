@@ -266,7 +266,10 @@ export function CaptureHealthView({
           </Button>
         </div>
       ) : null}
-      {!status?.on || !consentOn ? (
+      {/* A phone app without automatic uploads (the Google Play build without
+          call history, apps -PsxNoCallLog) has no such row: recordings are added
+          by hand there. */}
+      {status?.supported !== false && (!status?.on || !consentOn) ? (
         <div className={styles.check}>
           <span>
             <strong>Automatic uploads</strong>

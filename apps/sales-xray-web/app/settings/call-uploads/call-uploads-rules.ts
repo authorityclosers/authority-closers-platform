@@ -125,6 +125,15 @@ export function headline(
       line: "Apple lets no app read call recordings. Save the call's recording to Files, then upload it here; it reaches the lead and is analysed.",
       action: "upload",
     };
+  // The Google Play build without call history (apps -PsxNoCallLog, 21 Dec
+  // 2026) sends no call by itself: each recording is added by hand.
+  if (where === "android" && status?.supported === false)
+    return {
+      tone: "blocked",
+      title: "Add each call's recording yourself",
+      line: "This version of Sales XRay doesn't send calls by itself. After a call, add its recording when Sales XRay asks, or tap Upload a call.",
+      action: "upload",
+    };
   if (where === "web" || !status?.supported)
     return {
       tone: "blocked",

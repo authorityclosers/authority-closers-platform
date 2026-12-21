@@ -135,6 +135,19 @@ describe("the phone step's words (#164)", () => {
     expect(words.line).not.toMatch(/Google Play/);
   });
 
+  it("the Play build without call history adds recordings by hand, never told to update", () => {
+    const noCallLog = parseSetup({
+      checks: {},
+      version: "1.0.218",
+      folderPickSupported: true,
+      callLogSupported: false,
+    });
+    const words = phoneStepWords(true, noCallLog);
+    expect(words.title).toBe("Add recordings yourself");
+    expect(words.play).toBeNull();
+    expect(`${words.title} ${words.line}`).not.toMatch(/Google Play|Update|call history|call log/i);
+  });
+
   it("an app really too old still says update; the web says finish on the phone", () => {
     expect(phoneStepWords(true, playStatus).title).toBe("Update Sales XRay");
     expect(phoneStepWords(false, null).title).toBe("Now finish on your phone");

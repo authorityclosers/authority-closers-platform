@@ -103,7 +103,7 @@ export const STEP_WORDS: Record<
     button: "Allow notifications",
   },
   phone: {
-    title: "Phone and call log",
+    title: "Phone and calls",
     why: "So the calls you make are matched to the lead.",
     button: "Allow phone and calls",
   },

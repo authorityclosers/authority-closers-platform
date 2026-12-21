@@ -389,7 +389,7 @@ export function OldCallsSheet({
           <section className={styles.hero} aria-live="polite">
             <h2>Looking for your old calls</h2>
             <ol className={styles.scanSteps}>
-              <li>Your call history: lead calls with no recording</li>
+              <li>Your lead calls with no recording</li>
               <li>Your recordings folder: the last {LOOK_BACK_DAYS} days</li>
               <li>Matching each call to its recording…</li>
             </ol>
