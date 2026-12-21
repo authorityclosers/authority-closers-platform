@@ -255,6 +255,8 @@ it("names pages by their templates, never their ids, and bands reads and screens
     "/organisation/people/[personId]",
   );
   expect(routeTemplate("/login")).toBe("/login");
+  expect(routeTemplate("/login/password/")).toBe("/login/password");
+  expect(screenOf("/login/password")).toBe("signin");
   expect(routeTemplate("/settings/group/some_group")).toBe(
     "/settings/group/[group]",
   );
