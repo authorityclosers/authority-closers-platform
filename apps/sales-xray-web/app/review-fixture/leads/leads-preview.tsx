@@ -211,7 +211,8 @@ function hubChat(now: number) {
 
 /** `?path=long`: a seven-step path with longer names (Shivam's review, 17 Nov
  *  2026: the strip drew "Unworked" into "Follow-up" at 360 px), the lead's moves
- *  to every step, Lost and Junk with their reasons (wb_overlap.mjs). */
+ *  to every step, Lost and Junk with their reasons (wb_overlap.mjs), and the
+ *  after-call's own stages the same (SX-KAVITA-1222: Used most). */
 const longPath = () =>
   typeof window !== "undefined" &&
   new URLSearchParams(window.location.search).get("path") === "long";
@@ -811,14 +812,33 @@ function answers(now: number, path: string): unknown {
         tasksOn() && row.lead_id === all[0].lead_id
           ? fixtureTasks(Date.now(), "overdue").tasks
           : [],
-      stage_choices: (
-        [
-          ["step_2", "Call back", "follow_up", "You spoke to them"],
-          ["step_3", "Site visit booked", "interested", "A visit is booked"],
-          ["step_4", "Booked", "won", "They bought"],
-          ["step_5", "Not interested", "lost", "They won't buy"],
-        ] as const
-      ).map(([key, label, kind, meaning]) => ({ key, label, kind, meaning })),
+      stage_choices: longPath()
+        ? LONG_PATH.slice(1)
+            .map(([label, kind], index) => ({
+              key: `long_${index + 1}`,
+              label,
+              kind,
+              meaning: "",
+            }))
+            .filter((item) => item.kind !== "junk")
+        : (
+            [
+              ["step_2", "Call back", "follow_up", "You spoke to them"],
+              [
+                "step_3",
+                "Site visit booked",
+                "interested",
+                "A visit is booked",
+              ],
+              ["step_4", "Booked", "won", "They bought"],
+              ["step_5", "Not interested", "lost", "They won't buy"],
+            ] as const
+          ).map(([key, label, kind, meaning]) => ({
+            key,
+            label,
+            kind,
+            meaning,
+          })),
     };
   if (path === "/v1/lead-desk/pipelines" && twoPipelines())
     return {

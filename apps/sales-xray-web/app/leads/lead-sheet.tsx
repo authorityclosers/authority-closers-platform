@@ -99,6 +99,7 @@ import {
   readAnswerState,
   type AnswerPicks,
 } from "./after-call-draft";
+import { noteStageUsed, usedMost } from "./used-stages";
 import { haptic } from "../ui/haptics";
 import { isPlaying, playSound } from "../sounds/player";
 import { playsFor } from "../sounds/prefs";
@@ -1494,10 +1495,6 @@ export function CallOutcome({
   // Whose call this is, in the question itself (the name may be above the fold).
   const first = detail.lead.name.split(" ")[0];
 
-  // The wrap-up's stage list stays open while the chosen stage is none of the
-  // set's (the lead's own stage kept, or one picked from the list).
-  const stageKept = wrapUp && stage !== null && nextId === null;
-  const showStages = !wrapUp || !nexts.length || allStages || stageKept;
   // Behind Change stage: only the stages none of the set's tiles is (v1.93
   // judge round 2: "Interested" showed twice, both lit).
   const otherStages = wrapUp
@@ -1511,6 +1508,21 @@ export function CallOutcome({
           ),
       )
     : [];
+  // This seller's most used stages of those, in sight under the set
+  // (SX-KAVITA-1222: "Finding stages takes too long"); Change stage keeps the
+  // full list as it was. Read as the question opens, so it never reshuffles.
+  const [used] = useState(() =>
+    usedMost(
+      keepIdentity,
+      otherStages.map((item) => ({ ...item, kind: item.key })),
+    ),
+  );
+  const usedPicked = used.some((item) => !!step && item.step === step);
+  // The wrap-up's stage list stays open while the chosen stage is none of the
+  // set's (the lead's own stage kept, or one picked from the list), unless it
+  // is one of the most used, in sight already.
+  const stageKept = wrapUp && stage !== null && nextId === null && !usedPicked;
+  const showStages = !wrapUp || !nexts.length || allStages || stageKept;
   const closes = stage === "won" || stage === "lost";
   // What the picked stage's move needs, by the server's rules.
   const chosenMove =
@@ -1657,6 +1669,8 @@ export function CallOutcome({
           }
         : undefined,
     });
+    // The stage this seller chose, for their most used (used-stages.ts).
+    if (talk === "talked") noteStageUsed(keepIdentity, step, stage);
     after(saved);
     // Reviews engine (owner, 23 Oct 2026): asks later, when nothing is in the way.
     askFeedback("call_outcome");
@@ -2266,6 +2280,35 @@ export function CallOutcome({
           {/* Send details is a message: its counter first (v1.95). */}
           {wrapUp && nextId === "send-details" && detail.outreach ? (
             <OutreachLine guard={detail.outreach} />
+          ) : null}
+          {wrapUp && used.length ? (
+            <div className={wrap.stages}>
+              <span className={wrap.timeLabel} id={`${id}-used`}>
+                Used most
+              </span>
+              <div
+                className={wrap.stageChips}
+                role="group"
+                aria-labelledby={`${id}-used`}
+              >
+                {used.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={wrap.stage}
+                    data-sx-feature="wrap_up_used_stage"
+                    aria-pressed={nextId === null && step === item.step}
+                    onClick={() => {
+                      setStage(item.key);
+                      setStep(item.step ?? null);
+                      setNextId(null);
+                    }}
+                  >
+                    {breakable(item.label)}
+                  </button>
+                ))}
+              </div>
+            </div>
           ) : null}
           {wrapUp && nexts.length && otherStages.length && !stageKept ? (
             <button
