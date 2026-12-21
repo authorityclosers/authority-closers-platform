@@ -485,6 +485,49 @@
   overflow-wrap: anywhere;
 }
 
+/* An existing account's way in, under the lead line so it is seen on arrival at
+   phone width (Play review, 21 Dec 2026); before, a small footer link below the fold. */
+.passwordWay {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  margin: -8px 0 14px;
+  padding: 0 14px;
+  border: 1px solid var(--lx-line);
+  border-radius: var(--lx-radius-md);
+  background: var(--lx-surface);
+  color: var(--lx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--lx-dur-quick) var(--lx-ease-quick),
+    background var(--lx-dur-quick) var(--lx-ease-quick);
+}
+.passwordWay span {
+  flex: 1;
+  min-width: 0;
+}
+.passwordWay svg {
+  flex: none;
+  color: var(--lx-teal);
+}
+.passwordWay:hover:not(:disabled) {
+  border-color: var(--lx-teal-edge);
+  background: var(--lx-teal-tint);
+}
+.passwordWay:focus-visible {
+  outline: 2px solid var(--lx-teal);
+  outline-offset: 2px;
+}
+.passwordWay:disabled {
+  cursor: default;
+}
+
 /* Consent comes first. The buttons below never grey out: pressing one before
    the box is ticked points at the box (data-nudge) and says why. */
 .consent {
@@ -792,21 +835,6 @@
   justify-items: center;
   gap: 2px;
   margin-top: 14px;
-}
-.password {
-  min-height: 44px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--lx-radius-pill);
-  background: transparent;
-  color: var(--lx-ink-3);
-  font-size: var(--sx-text-xs);
-  font-weight: 650;
-  transition: background var(--lx-dur-quick) var(--lx-ease-quick);
-}
-.password:hover:not(:disabled) {
-  background: var(--lx-sunken);
-  color: var(--lx-ink);
 }
 .footnote {
   margin: 4px auto 0;

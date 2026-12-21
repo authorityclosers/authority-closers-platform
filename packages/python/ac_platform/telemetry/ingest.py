@@ -74,6 +74,7 @@ SALES_XRAY_ROUTE_TEMPLATES: tuple[str, ...] = (
     "/chats",
     "/ask-dipak",
     "/login",
+    "/login/password",
     "/auth/complete",
     "/reports",
     "/performance",
