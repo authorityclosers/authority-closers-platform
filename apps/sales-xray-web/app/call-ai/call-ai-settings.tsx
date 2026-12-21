@@ -2,8 +2,9 @@
 
 /**
  * Settings → AI on calls: the organisation's default level for every seller's
- * recorded calls, and who has their own. Owners and admins choose; everyone
- * else sees what applies to their calls. Errors are corner cards.
+ * recorded calls, who has their own, and whether calls under a minute get a
+ * report. Owners and admins choose; everyone else sees what applies to their
+ * calls. Errors are corner cards.
  */
 
 import {
@@ -11,12 +12,13 @@ import {
   CircleOff,
   FileText,
   Sparkles,
+  Timer,
   Users,
   WandSparkles,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { notify } from "../notice-center";
 import { Initials } from "../organisation/family";
@@ -28,14 +30,19 @@ import {
   PhoneSlot,
 } from "../settings/phone-rows";
 import { useDesk } from "../ui/desk";
+import { trackControlChange } from "../telemetry-controls";
+import { haptic, tick } from "../ui/haptics";
 import { Badge, Button, Empty, Panel, Skeleton } from "../ui/kit";
+import switchStyles from "../ui/state-switch.module.css";
 import {
   CallAiError,
   LEVEL_NAMES,
   readCallAi,
   saveCallAiDefault,
+  saveShortCalls,
   type CallAiLevel,
   type CallAiSettings,
+  type ShortCalls,
 } from "./call-ai-client";
 import styles from "./call-ai.module.css";
 
@@ -110,6 +117,96 @@ function LevelMark({ level }: { level: CallAiLevel }) {
     <span className={styles.mark} data-level={level} aria-hidden="true">
       <Icon size={18} />
     </span>
+  );
+}
+
+/**
+ * Report for calls under a minute (Dipak, 20 Dec 2026): on is a full report
+ * (`report`, the default), off holds them (`hold`). It saves on the tap with
+ * the settings' revision; the knob moves at once and goes back if the save
+ * fails. The words under it grow downward only, so the knob never moves.
+ */
+function ShortCallsSwitch({
+  settings,
+  onSaved,
+}: {
+  settings: CallAiSettings;
+  onSaved: (next: CallAiSettings) => void;
+}) {
+  const [pending, setPending] = useState<ShortCalls | null>(null);
+  const noteId = useId();
+  const on = (pending ?? settings.short_calls) === "report";
+  const label = "Report for calls under a minute";
+
+  const flip = async () => {
+    // A tap while the last one saves changes nothing.
+    if (pending !== null) return;
+    tick();
+    const next: ShortCalls = on ? "hold" : "report";
+    setPending(next);
+    try {
+      const saved = await saveShortCalls(settings.revision, next);
+      onSaved(saved);
+      haptic("success");
+      trackControlChange(
+        "call_ai_short_calls",
+        "toggle",
+        next === "report" ? "on" : "off",
+      );
+      notify({
+        id: "call-ai-short-calls",
+        tone: "success",
+        title: "Saved",
+        message:
+          saved.short_calls === "report"
+            ? "New calls under a minute get the full report."
+            : "New calls under a minute keep the transcript and lead details.",
+      });
+    } catch (reason) {
+      haptic("error");
+      notify({
+        id: "call-ai-short-calls",
+        tone: "error",
+        title: "Not saved",
+        message:
+          reason instanceof CallAiError
+            ? reason.message
+            : "Not saved. Try again.",
+      });
+    } finally {
+      setPending(null);
+    }
+  };
+
+  return (
+    <div className={styles.short} data-on={on ? "" : undefined}>
+      <span className={styles.mark} aria-hidden="true">
+        <Timer size={18} />
+      </span>
+      <span className={styles.shortText}>
+        <strong>{label}</strong>
+        <small id={noteId}>
+          Recordings are still kept.
+          {on
+            ? null
+            : " Transcript and lead details stay; Get full report on tap."}
+        </small>
+      </span>
+      <button
+        data-sx-feature="call_ai_short_calls"
+        data-sx-kind="managed"
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={label}
+        aria-describedby={noteId}
+        aria-busy={pending !== null || undefined}
+        className={switchStyles.switch}
+        onClick={() => void flip()}
+      >
+        <span aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 
@@ -238,14 +335,10 @@ export function CallAiSettingsSection() {
           </PhoneRows>
         )}
         {settings.can_edit && selected !== settings.default ? actions : null}
-        {hasShortCalls(settings) ? (
+        {settings.can_edit ? (
           <PhoneRows name="Short calls">
             <PhoneSlot>
-              <ShortCallsSwitch
-                settings={settings}
-                busy={saving}
-                onSaved={setSettings}
-              />
+              <ShortCallsSwitch settings={settings} onSaved={setSettings} />
             </PhoneSlot>
           </PhoneRows>
         ) : null}
@@ -317,6 +410,11 @@ export function CallAiSettingsSection() {
             </p>
           )}
         </div>
+        {/* Owners and admins only, as the levels above; the server refuses
+            anyone else. */}
+        {settings.can_edit ? (
+          <ShortCallsSwitch settings={settings} onSaved={setSettings} />
+        ) : null}
       </Panel>
 
       <Panel

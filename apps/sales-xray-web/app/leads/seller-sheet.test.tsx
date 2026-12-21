@@ -48,6 +48,7 @@ const callAi: CallAiSettings = {
     { id: "auto", name: "Auto", hint: "Sales XRay picks per call." },
     { id: "full", name: "Full", hint: "The full report on every call." },
   ],
+  short_calls: "report",
   can_edit: true,
 };
 

@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Progress } from "../acquisition-client";
+import { notify } from "../notice-center";
 import { ProcessingStatusCopy } from "../processing-status-copy";
 import {
   plan,
@@ -150,8 +151,111 @@ it("shows a seller only what applies to their own calls", async () => {
   );
   await act(async () => root.render(<CallAiSettingsSection />));
   expect(host.querySelector('input[type="radio"]')).toBeNull();
+  // The short-call switch is for owners and admins only.
+  expect(shortSwitch()).toBeNull();
+  expect(host.textContent).not.toContain("Report for calls under a minute");
   expect(host.textContent).toContain("Your calls: Data only");
   expect(host.textContent).toContain("Set for you by an owner or admin");
+});
+
+const shortSwitch = () =>
+  host.querySelector<HTMLButtonElement>(
+    'button[role="switch"][aria-label="Report for calls under a minute"]',
+  );
+
+it("reads what short calls get, the full report unless held", () => {
+  expect(parseCallAi(settings()).short_calls).toBe("report");
+  expect(parseCallAi(settings({ short_calls: "hold" })).short_calls).toBe(
+    "hold",
+  );
+  expect(parseCallAi(settings({ short_calls: "never" })).short_calls).toBe(
+    "report",
+  );
+});
+
+it("lets an owner or admin turn the report for calls under a minute off and on", async () => {
+  let current = settings({ short_calls: "report" });
+  const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
+    if (init?.method === "PUT") {
+      const body = JSON.parse(init.body as string) as { short_calls: string };
+      current = settings({
+        revision: (current.revision as number) + 1,
+        short_calls: body.short_calls,
+      });
+    }
+    return new Response(JSON.stringify(current));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  await act(async () => root.render(<CallAiSettingsSection />));
+  const toggle = shortSwitch()!;
+  // It starts as the organisation's choice: a full report, so on.
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  const note = document.getElementById(
+    toggle.getAttribute("aria-describedby")!,
+  )!;
+  expect(note.textContent).toBe("Recordings are still kept.");
+
+  await act(async () => toggle.click());
+  const [url, init] = fetchMock.mock.calls[1];
+  expect(String(url)).toBe("/v1/sales-xray/call-ai/short-calls");
+  expect(init?.method).toBe("PUT");
+  expect(JSON.parse(init?.body as string)).toEqual({
+    expected_revision: 3,
+    short_calls: "hold",
+  });
+  expect(shortSwitch()!.getAttribute("aria-checked")).toBe("false");
+  expect(note.textContent).toBe(
+    "Recordings are still kept. Transcript and lead details stay; Get full report on tap.",
+  );
+
+  // Back on, with the revision the last save returned.
+  await act(async () => shortSwitch()!.click());
+  expect(JSON.parse(fetchMock.mock.calls[2][1]?.body as string)).toEqual({
+    expected_revision: 4,
+    short_calls: "report",
+  });
+  expect(shortSwitch()!.getAttribute("aria-checked")).toBe("true");
+  expect(note.textContent).toBe("Recordings are still kept.");
+});
+
+it("shows the switch off when short calls are held", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(
+      async () =>
+        new Response(JSON.stringify(settings({ short_calls: "hold" }))),
+    ),
+  );
+  await act(async () => root.render(<CallAiSettingsSection />));
+  expect(shortSwitch()!.getAttribute("aria-checked")).toBe("false");
+  expect(host.textContent).toContain("Get full report on tap.");
+});
+
+it("puts the switch back and says why when someone else saved first", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (_url, init) =>
+      init?.method === "PUT"
+        ? new Response(
+            JSON.stringify({
+              detail: "Someone changed these settings. Open them again.",
+            }),
+            { status: 409 },
+          )
+        : new Response(JSON.stringify(settings())),
+    ),
+  );
+  await act(async () => root.render(<CallAiSettingsSection />));
+  await act(async () => shortSwitch()!.click());
+  expect(shortSwitch()!.getAttribute("aria-checked")).toBe("true");
+  expect(host.textContent).toContain("Recordings are still kept.");
+  expect(host.textContent).not.toContain("Get full report on tap.");
+  expect(vi.mocked(notify)).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      tone: "error",
+      message: "Someone changed these settings. Open them again.",
+    }),
+  );
 });
 
 const stopped = (

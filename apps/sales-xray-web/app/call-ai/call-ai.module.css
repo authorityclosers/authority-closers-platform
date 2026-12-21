@@ -225,6 +225,51 @@
   opacity: 1;
 }
 
+/*
+ * Report for calls under a minute: one row at the card's foot, its mark like
+ * a level's (tinted when on), the app's switch at its end. Top-aligned, so
+ * the longer words when off grow downward and the knob never moves; the
+ * mark, the first two lines and the knob share one centre line (22 px).
+ */
+.short {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  /* 16 px each side: the knob ends where Save default does. */
+  padding: 12px 16px;
+  border-top: 1px solid var(--sx-line);
+}
+
+.short .mark {
+  margin-top: 4px;
+}
+
+.short[data-on] .mark {
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+}
+
+.shortText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 3px;
+}
+
+.shortText strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.shortText small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
 .people {
   display: grid;
   margin: 0;
