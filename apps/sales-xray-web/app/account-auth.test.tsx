@@ -1829,3 +1829,54 @@ describe("inside the iPhone app", () => {
     }
   });
 });
+
+it("shows the password way on arrival, above the consent box and the providers (Play review, 21 Dec 2026)", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url.includes("/config")) return Response.json(config);
+      throw new Error(`Unexpected ${url}`);
+    }),
+  );
+  await act(async () => root.render(<AccountAuth onAuthenticated={vi.fn()} />));
+  await flush();
+  const ways = host.querySelectorAll(
+    '[data-sx-feature="signin_account_auth_use_my_existing_password"]',
+  );
+  expect(ways).toHaveLength(1);
+  const way = ways[0];
+  const consent = host.querySelector(
+    '[data-sx-feature="signin_account_auth_consent"]',
+  )!;
+  const google = host.querySelector(
+    '[data-sx-feature="signin_provider_continue"]',
+  )!;
+  const send = host.querySelector(
+    '[data-sx-feature="signin_email_send_code"]',
+  )!;
+  for (const later of [consent, google, send])
+    expect(
+      way.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  // It needs no consent tick: an existing account signs in with its password.
+  await click("Use my existing password");
+  expect(host.querySelector("#account-password")).not.toBeNull();
+});
+
+it("opens on the password form when asked to (startWith)", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url.includes("/config")) return Response.json(config);
+      throw new Error(`Unexpected ${url}`);
+    }),
+  );
+  await act(async () =>
+    root.render(<AccountAuth startWith="password" onAuthenticated={vi.fn()} />),
+  );
+  await flush();
+  expect(host.querySelector("#account-password")).not.toBeNull();
+  await click("Other sign-in options");
+  expect(host.querySelector("#account-email")).not.toBeNull();
+  expect(host.querySelector("#account-password")).toBeNull();
+});

@@ -7,7 +7,13 @@
  * comes back to the page the person was on. Motion is decoration only and
  * stops for reduced motion. No prices.
  */
-import { ArrowRight, AudioLines, ListChecks, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  AudioLines,
+  KeyRound,
+  ListChecks,
+  Sparkles,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { CSSProperties } from "react";
@@ -29,10 +35,13 @@ const POINTS = [
 ] as const;
 
 /** The sign-in address that brings the person back to ``path``. */
-export function signInHref(path: string | null): string {
+export function signInHref(
+  path: string | null,
+  page: "/login" | "/login/password" = "/login",
+): string {
   const next =
     path && path.startsWith("/") && !path.startsWith("/login") ? path : null;
-  return next ? `/login?next=${encodeURIComponent(next)}` : "/login";
+  return next ? `${page}?next=${encodeURIComponent(next)}` : page;
 }
 
 export function SignedOutWelcome({
@@ -88,6 +97,15 @@ export function SignedOutWelcome({
         >
           Sign in
           <ArrowRight size={18} aria-hidden="true" />
+        </Link>
+        {/* Straight to the password form (Play review, 21 Dec 2026). */}
+        <Link
+          data-sx-feature="shell_signed_out_welcome_use_my_existing_password"
+          className={styles.password}
+          href={signInHref(pathname, "/login/password")}
+        >
+          <KeyRound size={18} aria-hidden="true" />
+          Use my existing password
         </Link>
         {guestHref ? (
           <Link

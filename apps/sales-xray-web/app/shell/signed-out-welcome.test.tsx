@@ -59,7 +59,10 @@ it("uses the app's own sign-in when it has one", async () => {
   const links = [...host.querySelectorAll("a")];
   await act(async () => links[0].click());
   expect(requestAccountSignIn).toHaveBeenCalledOnce();
-  expect(links[1].getAttribute("href")).toBe("/analysis/new");
+  const guest = links.find((a) =>
+    a.textContent?.includes("without an account"),
+  );
+  expect(guest?.getAttribute("href")).toBe("/analysis/new");
 });
 
 it("fits above the phone tab bar: compact rows, a 44 px guest link, no wave on short screens", () => {
@@ -85,4 +88,39 @@ it("never sends sign-in back to sign-in or off the site", () => {
   expect(signInHref("/analysis/calls/1?view=coaching")).toBe(
     "/login?next=%2Fanalysis%2Fcalls%2F1%3Fview%3Dcoaching",
   );
+});
+
+it("goes straight to the password form in one tap (Play review, 21 Dec 2026)", async () => {
+  await act(async () =>
+    root.render(
+      <SignedOutWelcome title="T" text="t" guestHref="/analysis/new" />,
+    ),
+  );
+  const links = [...host.querySelectorAll("a")];
+  const password = links.find((a) =>
+    a.textContent?.includes("Use my existing password"),
+  );
+  expect(password?.getAttribute("href")).toBe("/login/password?next=%2Fleads");
+  // Right under Sign in, above the guest path.
+  expect(links.map((a) => a.textContent?.trim())).toEqual([
+    "Sign in",
+    "Use my existing password",
+    "Or analyse a call without an account",
+  ]);
+  expect(signInHref("/login/password", "/login/password")).toBe(
+    "/login/password",
+  );
+  // A short phone drops the three points so the ways in sit above the tab bar.
+  const css = readFileSync(
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      "signed-out-welcome.module.css",
+    ),
+    "utf8",
+  );
+  const short = css.slice(
+    css.indexOf("@media (max-width: 899.98px) and (max-height: 760px)"),
+  );
+  const block = short.slice(0, short.indexOf("@media", 1));
+  expect(block).toMatch(/\.points \{\s*display: none;/);
 });

@@ -9,6 +9,7 @@ import {
   EyeOff,
   FileAudio,
   FileText,
+  KeyRound,
   LoaderCircle,
   Mail,
   ShieldCheck,
@@ -363,6 +364,7 @@ export function AccountAuth({
   onCancel,
   previewState,
   reviewProvider,
+  startWith = "email",
 }: {
   selectedFile?: { name: string; size: number } | null;
   onAuthenticated: () => void;
@@ -371,6 +373,9 @@ export function AccountAuth({
   /** Review fixtures only (never in production): a provider press goes here,
    * not to Google, Apple or Facebook (/review-fixture/sign-in). */
   reviewProvider?: (provider: SignInProvider) => void;
+  /** "password": open on the password form (/login/password, the welcome's
+   * "Use my existing password"). */
+  startWith?: "email" | "password";
 }) {
   const preview = process.env.NODE_ENV !== "production" && !!previewState;
   const reviewSignIn =
@@ -391,7 +396,7 @@ export function AccountAuth({
   const [step, setStep] = useState<"email" | "code" | "password" | "confirmed">(
     previewState === "auth.code"
       ? "code"
-      : previewState === "auth.password"
+      : previewState === "auth.password" || startWith === "password"
         ? "password"
         : "email",
   );
@@ -1291,6 +1296,24 @@ export function AccountAuth({
           </p>
           <h1 id="account-auth-heading">{heading}</h1>
           <p className={styles.lead}>{lead}</p>
+          {/* An existing account's way in, seen on arrival (Play review, 21 Dec
+              2026: it sat below the fold, under the providers and the code form). */}
+          {displayedStep === "email" && !unavailable ? (
+            <button
+              data-sx-feature="signin_account_auth_use_my_existing_password"
+              type="button"
+              className={styles.passwordWay}
+              disabled={pending || preview || !interactive}
+              onClick={() => {
+                setStep("password");
+                setError("");
+              }}
+            >
+              <KeyRound size={18} aria-hidden="true" />
+              <span>Use my existing password</span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
+          ) : null}
           {displayedStep === "confirmed" ? (
             <div className={styles.confirmed}>
               <span className={styles.confirmedMark}>
@@ -1771,20 +1794,6 @@ export function AccountAuth({
             </div>
           )}
           <div className={styles.cardFoot}>
-            {displayedStep === "email" && !unavailable && (
-              <button
-                data-sx-feature="signin_account_auth_use_my_existing_password"
-                type="button"
-                className={styles.password}
-                disabled={pending || preview || !interactive}
-                onClick={() => {
-                  setStep("password");
-                  setError("");
-                }}
-              >
-                Use my existing password
-              </button>
-            )}
             <p className={styles.footnote}>
               <svg
                 className={styles.footnoteIcon}
