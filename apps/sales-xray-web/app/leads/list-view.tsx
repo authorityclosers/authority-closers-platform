@@ -40,7 +40,12 @@ import { cachedLeadPage, readFirstLeads } from "./list-cache";
 import { firstPageFor, type ServerLeads } from "./leads-seed";
 import { notify } from "../notice-center";
 import { useRowKeys } from "../ui/row-keys";
-import { withoutRepeats } from "./page-merge";
+import {
+  pagesOnScreen,
+  refreshedRows,
+  rowsOnScreen,
+  withoutRepeats,
+} from "./page-merge";
 import { useBackClose } from "../ui/back-close";
 import { useListLoadWatch } from "./load-watch";
 import { triedLately } from "./call-round";
@@ -889,10 +894,11 @@ export function ListView({
     ? dayCounts(groupRows, complete, page?.total ?? null, dayTotals)
     : null;
 
-  const loadedWindow = useRef({ question, count: rows.length });
+  // What is loaded now, for a quiet refresh to keep (the effect below).
+  const loadedWindow = useRef({ question, rows: read, page });
   useEffect(() => {
-    loadedWindow.current = { question, count: rows.length };
-  }, [question, rows.length]);
+    loadedWindow.current = { question, rows: read, page };
+  }, [question, read, page]);
   useEffect(() => {
     const controller = new AbortController();
     const asked = Date.now();
@@ -905,27 +911,41 @@ export function ListView({
       pipeline,
       more: JSON.parse(moreKey) as ListMore | null,
     };
-    const keep =
-      loadedWindow.current.question === question
-        ? loadedWindow.current.count
-        : 0;
+    const before =
+      loadedWindow.current.question === question ? loadedWindow.current : null;
     readFirstLeads(cacheIdentity, parameters, controller.signal)
       .then(async (first) => {
         if (controller.signal.aborted) return;
-        // A minute refresh must not throw away the pages already scrolled.
-        // Keep them usable while the same loaded window is revalidated.
+        // A minute refresh keeps the pages already scrolled and reads only the
+        // first page (new leads, the counts) and the pages on screen; the rest
+        // stay as they were read.
+        const size = first.next_offset;
+        const more = before && size !== null && before.rows.length > size;
         let next = first;
         let fresh = withoutRepeats([], first.leads);
-        while (
-          fresh.length < Math.min(keep, first.total) &&
-          next.next_offset !== null
-        ) {
-          next = await readLeads(
-            { ...parameters, offset: next.next_offset },
-            controller.signal,
-          );
-          if (controller.signal.aborted) return;
-          fresh = withoutRepeats(fresh, next.leads);
+        if (more) {
+          const at = (list.current ?? days.current)?.getBoundingClientRect();
+          const parts = new Map([[0, first.leads]]);
+          for (const part of pagesOnScreen(
+            rowsOnScreen(at, before.rows.length, window.innerHeight),
+            size,
+          )) {
+            const again = await readLeads(
+              { ...parameters, offset: part * size },
+              controller.signal,
+            );
+            if (controller.signal.aborted) return;
+            parts.set(part, again.leads);
+          }
+          fresh = refreshedRows(before.rows, size, parts);
+          // The next page starts where this list ended, less the leads that
+          // left it, so none is passed over.
+          const end = before.page?.next_offset ?? null;
+          const left = Math.min(0, first.total - (before.page?.total ?? 0));
+          next = {
+            ...first,
+            next_offset: end === null ? null : Math.max(size, end + left),
+          };
         }
         setLoaded({ key, question, page: next, rows: fresh, at: asked });
         if (first.stage_counts && stage !== TEST)

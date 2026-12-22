@@ -256,6 +256,11 @@ it("keeps scrolled pages visible until a background refresh replaces the same wi
       .click(),
   );
   expect(host.querySelectorAll("[data-lead-row]")).toHaveLength(2);
+  // Both rows are on the screen: a refresh reads the first page and the pages
+  // on screen, no others (page-merge.ts).
+  const place = vi
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 100, 360, 300));
   let finish!: (page: {
     leads: LeadRow[];
     total: number;
@@ -272,6 +277,7 @@ it("keeps scrolled pages visible until a background refresh replaces the same wi
     }),
   );
   await act(async () => root.render(view(1)));
+  place.mockRestore();
   expect(host.querySelectorAll("[data-lead-row]")).toHaveLength(2);
   expect(host.textContent).toContain("Sample Lead");
   expect(host.querySelector('[aria-label="Lead sync"]')?.textContent).toBe(
