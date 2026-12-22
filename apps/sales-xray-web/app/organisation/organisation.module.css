@@ -2403,8 +2403,7 @@
 
 @media (hover: hover) {
   .teamRow:hover .memberLink {
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    color: var(--sx-primary-ink);
   }
 }
 

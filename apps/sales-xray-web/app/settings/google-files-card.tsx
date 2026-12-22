@@ -9,6 +9,7 @@
  */
 
 import { AlertTriangle, ExternalLink, FolderOpen, PlugZap } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useId, useState } from "react";
 
 import { notify } from "../notice-center";
@@ -34,9 +35,8 @@ type Loaded = { state: "loading" } | { state: "hidden" } | GoogleFiles;
 /** What the card says under its name. */
 export function googleFilesWords(files: GoogleFiles): string {
   // Agrees with Leads (phone personas ph1-23, 1 Nov 2026): a Sheet's link works
-  // today; picking from Drive and keeping a copy wait for this card.
-  if (!files.configured)
-    return "Picking a Sheet from your Google Drive and keeping a copy of your leads there: coming soon. Today, add a Sheet by its link in Leads, Lead sources, Google Sheet.";
+  // today, so the card opens that; picking from Drive waits for the server.
+  if (!files.configured) return "New rows in your Sheet come in as leads.";
   if (!files.connected)
     return "Import leads from a Sheet you pick, and keep a copy of new leads in a Sheet of your own. Sales XRay sees only the files you pick.";
   return [
@@ -134,8 +134,8 @@ export function GoogleFilesCard() {
   const problem = copy?.on ? copy.problem : null;
   // What a click anywhere on the card opens (IA-fix, 11 Dec 2026: a card like
   // the apps beside it, with their hover, opened only from its buttons):
-  // Connect, else the Sheet, else the Drive folder; nothing while it asks
-  // about disconnecting, and nothing when it's coming soon.
+  // Connect, else the Sheet, else the Drive folder, or Lead sources where
+  // Google isn't set up; nothing while it asks about disconnecting.
   const sheet = Boolean(copy?.on && copy.url);
   const opens = !leaving;
   return (
@@ -155,26 +155,29 @@ export function GoogleFilesCard() {
       aria-labelledby={titleId}
     >
       <div className={styles.cardHead}>
-        <BrandTile brands={["googlesheets", "googledrive"]} size={40} />
+        <BrandTile
+          brands={
+            files.configured
+              ? ["googlesheets", "googledrive"]
+              : ["googlesheets"]
+          }
+          size={40}
+        />
         <div className={styles.cardTitle}>
-          <h3 id={titleId}>Google Sheets and Drive</h3>
-          <Badge
-            tone={
-              !files.configured || !files.connected
-                ? "neutral"
-                : problem
-                  ? "warn"
-                  : "good"
-            }
-          >
-            {!files.configured
-              ? "Coming soon"
-              : !files.connected
+          <h3 id={titleId}>
+            {files.configured ? "Google Sheets and Drive" : "Google Sheets"}
+          </h3>
+          {files.configured ? (
+            <Badge
+              tone={!files.connected ? "neutral" : problem ? "warn" : "good"}
+            >
+              {!files.connected
                 ? "Not connected"
                 : problem
                   ? "Needs attention"
                   : "Connected"}
-          </Badge>
+            </Badge>
+          ) : null}
         </div>
       </div>
       <p className={styles.words}>{googleFilesWords(files)}</p>
@@ -208,7 +211,17 @@ export function GoogleFilesCard() {
         </p>
       ) : null}
       <div className={styles.actions}>
-        {!files.configured ? null : !files.connected ? (
+        {!files.configured ? (
+          <Link
+            data-sx-feature="settings_google_files_card_add_sheet"
+            href="/settings/sources"
+            className={styles.linkButton}
+            data-variant="tinted"
+            data-card-main=""
+          >
+            Add a Sheet
+          </Link>
+        ) : !files.connected ? (
           <a
             data-sx-feature="settings_google_files_card_connect"
             href={GOOGLE_FILES_CONNECT}

@@ -468,14 +468,13 @@ it("manages an app in a sheet: its connections, disconnect on a second press, an
   sheet = host.querySelector("dialog")!;
   // Lead ads are a guided setup; its Pages come from the health read when
   // /meta/status can't be read. Pages, forms and older leads are managed in
-  // one place, Leads setup → Sources (owner, 2 Nov 2026): the sheet sends
-  // there, and switches nothing itself.
+  // one place, Lead sources (owner, 2 Nov 2026): the sheet sends there, by the
+  // name that screen has now, and switches nothing itself.
   expect(sheet.textContent).toContain("1 Page bringing leads");
-  expect(sheet.querySelector('a[href="/settings/sources"]')).not.toBeNull();
-  expect(
-    sheet.querySelector('a[href="/organisation?tab=leads&part=sources"]')
-      ?.textContent,
-  ).toBe("Open Leads setup → Sources");
+  expect(sheet.querySelector('a[href="/settings/sources"]')?.textContent).toBe(
+    "Pages and forms",
+  );
+  expect(sheet.textContent).not.toContain("Leads setup");
   expect(sheet.textContent).not.toContain("Switch off");
   expect(calls.some((call) => call.key.startsWith("POST"))).toBe(false);
 });
@@ -529,7 +528,7 @@ it("sets lead ads up step by step, with no Meta approval box (owner #254)", asyn
   expect(sheet.querySelector('[aria-label="Meta approval"]')).toBeNull();
   expect(sheet.textContent).not.toContain("Waiting for Meta’s approval");
   expect(sheet.textContent).not.toContain("Approved by Meta");
-  // Connect, the Pages that bring leads (in Leads setup → Sources), and the
+  // Connect, the Pages that bring leads (in Lead sources), and the
   // test lead last and optional; older leads only when asked, there.
   const steps = [...sheet.querySelectorAll("ol > li")];
   expect(steps.map((step) => step.getAttribute("data-state"))).toEqual([
