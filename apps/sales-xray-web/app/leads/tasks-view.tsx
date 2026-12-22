@@ -42,7 +42,12 @@ import {
   type TaskSnoozeChoice,
 } from "./leads-client";
 import { BUCKETS, SNOOZES, dueWords, kindOf } from "./task-words";
-import { tasksChanged, useTasksChanged, useTasksFresh } from "./tasks-changed";
+import {
+  changedElsewhere,
+  tasksChanged,
+  useTasksChanged,
+  useTasksFresh,
+} from "./tasks-changed";
 import styles from "./tasks-page.module.css";
 import sheet from "./tasks.module.css";
 
@@ -202,11 +207,26 @@ export function TasksView({
     };
   };
 
+  /** The server left the task as it is: somebody got to it first. Its row is
+   *  back and the lists read again: still open, it shows as it is now. */
+  const elsewhere = (heading: string, after: ListedTask, back: () => void) => {
+    back();
+    notify({
+      id: `task-change-${after.task_id}`,
+      tone: "info",
+      title: heading,
+      message: changedElsewhere(after),
+    });
+    reload();
+  };
+
   const done = async (task: ListedTask) => {
     tick();
     const back = leave(task);
     try {
       const after = await taskAction(task, "done");
+      if (after.status !== "done")
+        return elsewhere("Not marked done", after, back);
       notify({
         id: `task-done-${task.task_id}`,
         tone: "success",
@@ -240,6 +260,9 @@ export function TasksView({
     hide(task, true);
     try {
       const after = await snoozeTask(task, choice);
+      // A move the server made counts one more, whatever the time it gave.
+      if (after.status !== "open" || after.snoozes <= task.snoozes)
+        return elsewhere("Not moved", after, () => hide(task, false));
       notify({
         id: `task-later-${task.task_id}`,
         tone: "success",

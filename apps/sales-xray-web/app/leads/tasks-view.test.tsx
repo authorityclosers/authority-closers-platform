@@ -432,6 +432,7 @@ it("moves a task later from the sheet", async () => {
   calls.snooze.mockResolvedValue(
     task("t1", {
       starts_at: new Date(2026, 9, 24, 18, 0).toISOString(),
+      snoozes: 1,
       revision: 2,
     }),
   );
@@ -448,6 +449,52 @@ it("moves a task later from the sheet", async () => {
   );
   expect(calls.notify.mock.calls.at(-1)?.[0].title).toMatch(/^Moved to /);
 });
+
+// Changed on the computer since this page was read: the server answers with the
+// task as it stands, not done and not moved.
+it("says a task was changed elsewhere instead of done, and has its row back", async () => {
+  const renamed = task("t1", { title: "Call Asha at noon", revision: 2 });
+  calls.action.mockResolvedValue(renamed);
+  await show();
+  answer({ today: { tasks: [renamed], counts: { today: 1 } } });
+  await act(async () => button("Done: Call back Asha Fictional")!.click());
+  await leaves();
+  expect(calls.notify).toHaveBeenCalledTimes(1);
+  const notice = calls.notify.mock.calls[0][0];
+  expect([notice.title, notice.message]).toEqual([
+    "Not marked done",
+    "This task was changed elsewhere.",
+  ]);
+  expect(notice.action).toBeUndefined();
+  expect(calls.read).toHaveBeenCalledTimes(6);
+  expect(button("Done: Call Asha at noon")!.disabled).toBe(false);
+});
+
+it.each([
+  ["changed", { starts_at: new Date(2026, 9, 25, 10, 0).toISOString() }],
+  ["finished", { status: "done" }],
+] as const)(
+  "says a task was %s elsewhere instead of moved",
+  async (word, now) => {
+    const after = task("t1", { ...now, revision: 2 });
+    calls.snooze.mockResolvedValue(after);
+    await show();
+    answer({
+      upcoming: { tasks: word === "changed" ? [after] : [], counts: {} },
+    });
+    await act(async () => button("Later: Call back Asha Fictional")!.click());
+    await act(async () => button("1 hour")!.click());
+    expect(calls.notify).toHaveBeenCalledTimes(1);
+    const notice = calls.notify.mock.calls[0][0];
+    expect([notice.title, notice.message]).toEqual([
+      "Not moved",
+      `This task was ${word} elsewhere.`,
+    ]);
+    expect(calls.read).toHaveBeenCalledTimes(6);
+    // Still open, its row is there at its new time; finished, it is not.
+    expect(!!button("Done: Call back Asha Fictional")).toBe(word === "changed");
+  },
+);
 
 it("says so when there is no task at all", async () => {
   answer({});

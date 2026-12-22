@@ -21,15 +21,8 @@ import {
 } from "./leads-client";
 import { changeTask, type TaskEdit } from "./task-client";
 import { TASK_KINDS, dueWords, localInput, quickTimes } from "./task-words";
-import { tasksChanged } from "./tasks-changed";
+import { changedElsewhere, tasksChanged } from "./tasks-changed";
 import styles from "./tasks-page.module.css";
-
-/** What happened to a task in the meantime, by how it stands now. */
-const MEANWHILE: Record<ListedTask["status"], string> = {
-  open: "changed",
-  done: "finished",
-  cancelled: "removed",
-};
 
 /** What the form changed, and nothing else. */
 export function editOf(
@@ -90,7 +83,7 @@ export function EditTaskSheet({
       id: `task-change-${task.task_id}`,
       tone: "info",
       title: heading,
-      message: `This task was ${MEANWHILE[after.status]} elsewhere.`,
+      message: changedElsewhere(after),
     });
 
   const save = async () => {

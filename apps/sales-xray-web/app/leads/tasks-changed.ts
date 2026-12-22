@@ -10,6 +10,19 @@
 
 import { useEffect, useRef } from "react";
 
+import type { ListedTask } from "./leads-client";
+
+/** What happened to a task in the meantime, by how it stands now. */
+const MEANWHILE: Record<ListedTask["status"], string> = {
+  open: "changed",
+  done: "finished",
+  cancelled: "removed",
+};
+
+/** Why the server left a task as it is: somebody got to it first. */
+export const changedElsewhere = (after: Pick<ListedTask, "status">): string =>
+  `This task was ${MEANWHILE[after.status]} elsewhere.`;
+
 export const TASKS_CHANGED_EVENT = "sx:tasks-changed";
 
 /** Tell the task lists on screen to read again. */
