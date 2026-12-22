@@ -73,7 +73,7 @@
   overflow-wrap: anywhere;
 }
 .feedback {
-  border-inline-start: 3px solid var(--sx-accent);
+  border-color: color-mix(in oklab, var(--sx-accent) 40%, var(--sx-line));
   line-height: var(--sx-leading-24);
 }
 .option {

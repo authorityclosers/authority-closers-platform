@@ -30,7 +30,7 @@ from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ac_platform.lead_desk import push
+from ac_platform.lead_desk import outbound, push
 from ac_platform.lead_desk.ai_replies import admin_settings, service
 from ac_platform.lead_desk.models import Lead, LeadAiReply, LeadSocialAccount
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
@@ -276,7 +276,7 @@ async def run(
         await asyncio.wait_for(stop.wait(), timeout=first_delay)
     fcm_cfg = push.config()
     fcm = push.Fcm(fcm_cfg) if fcm_cfg is not None else None
-    async with httpx.AsyncClient(timeout=15) as client:
+    async with httpx.AsyncClient(timeout=15, verify=await outbound.trusted()) as client:
         while not stop.is_set():
             try:
                 await tick(sessions, client, fcm, now=datetime.now(UTC))

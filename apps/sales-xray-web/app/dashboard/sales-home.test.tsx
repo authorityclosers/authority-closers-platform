@@ -249,19 +249,25 @@ const page = (total: number) => ({
   owner_counts: {},
 });
 
-/** The side's three counts, each the total of the list its card opens. */
+/** The lead type's four counts, each the total of the list its card opens;
+ *  both types together are asked for by naming none. */
 const counts = (
-  side: "inbound" | "cold",
+  side: "all" | "inbound" | "cold",
   fresh: number,
   open: number,
   unowned: number,
-) => ({
-  [`/v1/lead-desk/leads?scope=team&side=${side}&view=to_call&step=new`]:
-    page(fresh),
-  [`/v1/lead-desk/leads?scope=team&side=${side}&view=all&step=open_leads`]:
-    page(open),
-  [`/v1/lead-desk/leads?scope=unassigned&side=${side}`]: page(unowned),
-});
+  late = 0,
+) => {
+  const only = side === "all" ? "" : `&side=${side}`;
+  return {
+    [`/v1/lead-desk/leads?scope=team&side=${side === "cold" ? "cold" : "inbound"}&view=to_call&step=new`]:
+      page(fresh),
+    [`/v1/lead-desk/leads?scope=team${only}&view=all&step=open_leads`]:
+      page(open),
+    [`/v1/lead-desk/leads?scope=unassigned${only}`]: page(unowned),
+    [`/v1/lead-desk/leads?scope=team${only}&due=late`]: page(late),
+  };
+};
 
 const LEADS = ["new", "open", "late", "unowned"];
 const figures = () => {
@@ -282,18 +288,63 @@ const figures = () => {
 
 // Owner and Dipak, 31 Oct 2026: the team's floor, one lead type at a time,
 // counts not shares, today's calls, what needs the owner, each seller's day.
-it("gives an owner the team's floor, one side at a time", async () => {
+it("keeps every part of Home apart from the others, before and after Team | Me", async () => {
+  const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
   answer({
     "/v1/lead-desk": owner(desk([])),
-    "/v1/lead-desk/reports/performance*": performance(),
     "/v1/lead-desk/team": team({ new: 4, not_connected: 3, won: 3 }),
     "/v1/lead-desk/performance/sellers*": effort(true),
-    ...counts("inbound", 4, 7, 2),
-    ...counts("cold", 9, 11, 0),
+    ...counts("all", 4, 18, 2, 9),
+  });
+  await mount(true);
+  for (const name of ["Me", "Team", "Me"]) {
+    const option = [...host.querySelectorAll('[role="radio"]')].find(
+      (radio) => radio.textContent?.trim() === name,
+    ) as HTMLElement | undefined;
+    expect(option).toBeTruthy();
+    await act(async () => option?.click());
+  }
+  const twice = said.mock.calls.filter(([message]) =>
+    String(message).includes("same key"),
+  );
+  said.mockRestore();
+  expect(twice).toEqual([]);
+});
+
+it("gives an owner both lead types first, then either one alone", async () => {
+  answer({
+    "/v1/lead-desk": owner(desk([])),
+    "/v1/lead-desk/team": team({ new: 4, not_connected: 3, won: 3 }),
+    "/v1/lead-desk/performance/sellers*": effort(true),
+    "/v1/lead-desk/tasks?view=today": { tasks: [], counts: {} },
+    "/v1/lead-desk/tasks?view=overdue": { tasks: [], counts: {} },
+    ...counts("all", 4, 18, 2, 9),
+    ...counts("inbound", 4, 7, 2, 6),
+    ...counts("cold", 9, 11, 0, 3),
   });
   await mount(true);
   await act(async () => Promise.resolve());
   await act(async () => Promise.resolve());
+  const chosen = () =>
+    host.querySelector('[aria-label="Lead type"] [aria-checked=true]')
+      ?.textContent;
+  const pick = async (word: string) => {
+    const radio = Array.from(host.querySelectorAll("[role=radio]")).find(
+      (one) => one.textContent === word,
+    ) as HTMLElement;
+    await act(async () => radio.click());
+    await act(async () => Promise.resolve());
+    await act(async () => Promise.resolve());
+  };
+  const links = () =>
+    ["new", "open", "late", "unowned"].map((key) =>
+      host.querySelector(`a[data-figure=${key}]`)?.getAttribute("href"),
+    );
+  const jobs = () =>
+    Array.from(
+      host.querySelectorAll('[data-look="todo"] [data-need]'),
+      (need) => need.getAttribute("data-need"),
+    );
   expect(host.querySelector("h2")?.textContent).toBe("Today");
   // Revenue at risk, an estimate (Dipak call, 18 Dec 2026): 3 not connected
   // × 5 per 100 × ₹1 lakh.
@@ -304,43 +355,42 @@ it("gives an owner the team's floor, one side at a time", async () => {
     leak?.querySelector('[data-leak="not_connected"] strong')?.textContent,
   ).toBe("3");
   expect(leak?.textContent).toContain("₹15,000");
+  // Both types together: each number is its list's own total, the late ones
+  // too (9, never the desk's own count of 1 + 3).
+  expect(chosen()).toBe("All");
   expect(figures().slice(0, 4)).toEqual([
     ["new", "4", true],
-    ["open", "7", false],
-    ["late", "1", true],
+    ["open", "18", false],
+    ["late", "9", true],
     ["unowned", "2", true],
   ]);
-  expect(
-    ["new", "open", "late", "unowned"].map((key) =>
-      host.querySelector(`a[data-figure=${key}]`)?.getAttribute("href"),
-    ),
-  ).toEqual([
+  expect(links()).toEqual([
     "/leads?view=to_call&step=new",
-    "/leads?view=all&step=open_leads",
-    "/leads?tab=all&due=late",
-    "/leads?tab=all&stage=open&who=unassigned",
+    "/leads?view=all&step=open_leads&side=all",
+    "/leads?tab=all&due=late&side=all",
+    "/leads?tab=all&stage=open&who=unassigned&side=all",
   ]);
-  // Today's calls on Inbound, and the first call's speed.
   expect(
     figures()
       .slice(4, 8)
       .map(([key, value]) => [key, value]),
   ).toEqual([
-    ["tried", "12"],
-    ["connected", "6"],
-    ["not_connected", "6"],
+    ["tried", "17"],
+    ["connected", "7"],
+    ["not_connected", "10"],
     ["talk", "25 min"],
   ]);
-  // Speed, Inbound against Cold and the period's outcomes live on Growth
-  // now (owner, 11 Dec 2026: Home is what to do now).
+  // Speed and the period's outcomes live on Growth (owner, 11 Dec 2026: Home
+  // is what to do now).
   expect(host.querySelector("[data-figure=first_call]")).toBeNull();
   // Needs you now, worst first; a missing recording is not a missed call.
+  expect(jobs()).toEqual(["late", "fresh", "unowned", "gaps", "recordings"]);
+  // Calls with no recording opens those calls, not every connected one.
   expect(
-    Array.from(
-      host.querySelectorAll('[data-look="todo"] [data-need]'),
-      (need) => need.getAttribute("data-need"),
+    host.querySelector(
+      'a[href="/analysis/calls?day=today&team=1&outcome=no_recording"]',
     ),
-  ).toEqual(["late", "fresh", "unowned", "gaps", "recordings"]);
+  ).not.toBeNull();
   // Each seller's card: the unexplained hour-long gap as its chip (owner's
   // pick B, 11 Dec 2026).
   const seller = host.querySelector('[aria-label="Each seller today"] a');
@@ -348,9 +398,13 @@ it("gives an owner the team's floor, one side at a time", async () => {
   expect(seller?.querySelector("[data-gap]")?.textContent).toBe(
     "Longest gap 1 h 15 min",
   );
-  // How sales are going moved to Growth.
+  // How sales are going moved to Growth, and its report is not read here.
   expect(host.textContent).not.toContain("How sales are going");
   expect(host.querySelector("[data-tile]")).toBeNull();
+  const asked = vi.mocked(fetch).mock.calls.map(([input]) => String(input));
+  expect(asked.filter((path) => path.includes("reports/performance"))).toEqual(
+    [],
+  );
   // Recent calls left Home (Dipak's handoff).
   expect(host.querySelector('[aria-label="Recent"]')).toBeNull();
   const buttons = Array.from(
@@ -359,24 +413,35 @@ it("gives an owner the team's floor, one side at a time", async () => {
   );
   expect(buttons).toContain("Controls");
   expect(buttons).toContain("Me");
+  // The team's size comes from the day's own read.
   expect(
     host.querySelector('a[href="/organisation?tab=team"]')?.textContent,
-  ).toContain("Your team");
+  ).toBe("1Your team");
   expect(host.querySelector('a[href="/reports"]')).not.toBeNull();
-  // The owner's own tasks and follow-ups sit beside the team's (Dipak: owners
-  // have their tasks too), with Add task at the card's foot.
-  expect(
-    Array.from(host.querySelectorAll("h2"), (title) => title.textContent),
-  ).toEqual(expect.arrayContaining(["My tasks", "My follow-ups"]));
+  // The owner's own work, none today: one line with Add task, no empty cards.
+  const own = host.querySelector('[aria-label="My tasks"]');
+  expect(own?.textContent).toContain("No tasks or follow-ups today");
   expect(buttons).toContain("Add task");
+  expect(host.querySelector("[data-clear-tile]")).toBeNull();
+
+  // Inbound alone.
+  await pick("Inbound");
+  expect(window.location.search).toBe("?side=inbound");
+  expect(figures().slice(0, 4)).toEqual([
+    ["new", "4", true],
+    ["open", "7", false],
+    ["late", "6", true],
+    ["unowned", "2", true],
+  ]);
+  expect(links()).toEqual([
+    "/leads?view=to_call&step=new",
+    "/leads?view=all&step=open_leads",
+    "/leads?tab=all&due=late",
+    "/leads?tab=all&stage=open&who=unassigned",
+  ]);
 
   // Cold: Unworked, never mixed with Inbound.
-  const cold = Array.from(host.querySelectorAll("[role=radio]")).find((radio) =>
-    radio.textContent?.includes("Cold"),
-  ) as HTMLElement;
-  await act(async () => cold.click());
-  await act(async () => Promise.resolve());
-  await act(async () => Promise.resolve());
+  await pick("Cold");
   expect(window.location.search).toBe("?side=cold");
   expect(figures().slice(0, 4)).toEqual([
     ["new", "9", true],
@@ -390,12 +455,48 @@ it("gives an owner the team's floor, one side at a time", async () => {
   expect(host.querySelector("a[data-figure=new]")?.getAttribute("href")).toBe(
     "/leads?view=to_call&step=new&side=cold",
   );
-  expect(
-    Array.from(
-      host.querySelectorAll('[data-look="todo"] [data-need]'),
-      (need) => need.getAttribute("data-need"),
-    ),
-  ).toEqual(["late", "gaps", "recordings"]);
+  expect(jobs()).toEqual(["late", "gaps", "recordings"]);
+  await pick("All");
+  expect(window.location.search).toBe("");
+});
+
+// 22 Dec 2026: the ring at nought and a row of noughts said nothing; and an
+// empty side said "All clear" while the other still had leads.
+it("says a day has no calls in one line, and never calls one side all clear while the other has leads", async () => {
+  const quiet = effort(false);
+  answer({
+    "/v1/lead-desk": owner(desk([])),
+    "/v1/lead-desk/performance/sellers*": {
+      ...quiet,
+      cold: day({ eligible: 11 }),
+    },
+    ...counts("all", 0, 11, 0),
+    ...counts("inbound", 0, 0, 0),
+    ...counts("cold", 0, 11, 0),
+  });
+  await mount(true);
+  await act(async () => Promise.resolve());
+  await act(async () => Promise.resolve());
+  expect(host.textContent).toContain("No calls yet today");
+  expect(host.querySelector("[data-deck]")).toBeNull();
+  expect(host.querySelector('a[href="/leads?view=to_call&side=all"]')).not.toBe(
+    null,
+  );
+  expect(host.textContent).toContain("Nothing waiting");
+  expect(host.textContent).not.toContain("All clear");
+  const inbound = Array.from(host.querySelectorAll("[role=radio]")).find(
+    (radio) => radio.textContent === "Inbound",
+  ) as HTMLElement;
+  await act(async () => inbound.click());
+  await act(async () => Promise.resolve());
+  await act(async () => Promise.resolve());
+  expect(host.textContent).toContain("Nothing waiting on Inbound");
+  expect(host.textContent).not.toContain("All clear");
+  const other = Array.from(host.querySelectorAll("button")).find(
+    (button) => button.textContent === "See Cold",
+  )!;
+  await act(async () => other.click());
+  expect(window.location.search).toBe("?side=cold");
 });
 
 // Owner, 18 Dec 2026: on a phone Revenue at risk opens each side's
@@ -418,7 +519,7 @@ it.each([
     "/v1/lead-desk/reports/performance*": performance(),
     "/v1/lead-desk/team": team({ new: 4, not_connected: 3, won: 3 }),
     "/v1/lead-desk/performance/sellers*": effort(true),
-    ...counts("inbound", 4, 7, 2),
+    ...counts("all", 4, 7, 2),
     [list("inbound")]: page(2),
     [list("cold")]: page(1),
   });
@@ -468,8 +569,7 @@ it("gives the New layout on a computer four number boxes and a seller table", as
       "/v1/lead-desk/reports/performance*": performance(),
       "/v1/lead-desk/team": team({ new: 4, not_connected: 3, won: 3 }),
       "/v1/lead-desk/performance/sellers*": effort(true),
-      ...counts("inbound", 4, 7, 2),
-      ...counts("cold", 9, 11, 0),
+      ...counts("all", 4, 18, 2),
     });
     await mount(true);
     for (let tick = 0; tick < 6; tick += 1)
@@ -480,9 +580,9 @@ it("gives the New layout on a computer four number boxes and a seller table", as
         tile.querySelector("b")?.textContent,
       ]),
     ).toEqual([
-      ["connected", "6"],
-      ["tried", "12"],
-      ["not_connected", "6"],
+      ["connected", "7"],
+      ["tried", "17"],
+      ["not_connected", "10"],
       ["talk", "25 min"],
     ]);
     // No swipe deck on a computer: the seller table instead.
@@ -565,9 +665,9 @@ it("opens each lead card's stage as the server found it by meaning", async () =>
     "/v1/lead-desk/performance/sellers*": effort(false),
     "/v1/lead-desk/leads?scope=team&side=inbound&view=to_call&step=enquiry":
       page(2),
-    "/v1/lead-desk/leads?scope=team&side=inbound&view=all&step=contacted":
-      page(5),
-    "/v1/lead-desk/leads?scope=unassigned&side=inbound": page(0),
+    "/v1/lead-desk/leads?scope=team&view=all&step=contacted": page(5),
+    "/v1/lead-desk/leads?scope=unassigned": page(0),
+    "/v1/lead-desk/leads?scope=team&due=late": page(0),
   });
   await mount(true);
   await act(async () => Promise.resolve());
@@ -582,7 +682,7 @@ it("opens each lead card's stage as the server found it by meaning", async () =>
     ),
   ).toEqual([
     "/leads?view=to_call&step=enquiry",
-    "/leads?view=all&step=contacted",
+    "/leads?view=all&step=contacted&side=all",
   ]);
 });
 
@@ -594,7 +694,8 @@ it("leaves out Open leads where the organisation has no such stage", async () =>
     "/v1/lead-desk/performance/sellers*": effort(false),
     "/v1/lead-desk/leads?scope=team&side=inbound&view=to_call&step=enquiry":
       page(2),
-    "/v1/lead-desk/leads?scope=unassigned&side=inbound": page(0),
+    "/v1/lead-desk/leads?scope=unassigned": page(0),
+    "/v1/lead-desk/leads?scope=team&due=late": page(0),
   });
   await mount(true);
   await act(async () => Promise.resolve());
@@ -605,16 +706,20 @@ it("leaves out Open leads where the organisation has no such stage", async () =>
   expect(asked.some((path) => path.includes("open_leads"))).toBe(false);
 });
 
-// QA robot 331fa263 (1 Nov 2026): offline, Home said nothing. It says so
-// calmly, keeps the numbers it had, and reads again once back online.
-it("says it is offline, keeps what it had, and reads again when back", async () => {
+// Offline, every screen has one line of its own (shell/offline-watch.tsx).
+// Home adds no second one, keeps the numbers it had, and reads again once back.
+it("keeps what it had offline without a line of its own, and reads again when back", async () => {
   answer({
     "/v1/lead-desk": owner(desk([])),
     "/v1/lead-desk/reports/performance*": performance(),
     "/v1/lead-desk/team": team({ new: 4 }),
     "/v1/lead-desk/performance/sellers*": effort(true),
-    ...counts("inbound", 4, 7, 2),
+    ...counts("all", 4, 7, 2),
   });
+  const corner = document.createElement("div");
+  document.body.append(corner);
+  const cornerRoot = createRoot(corner);
+  await act(async () => cornerRoot.render(<NoticeCenter />));
   await mount(true);
   await act(async () => Promise.resolve());
   await act(async () => Promise.resolve());
@@ -627,9 +732,7 @@ it("says it is offline, keeps what it had, and reads again when back", async () 
     await act(async () => {
       window.dispatchEvent(new Event("offline"));
     });
-    expect(host.textContent).toContain(
-      "You're offline. Showing what was saved.",
-    );
+    expect(document.body.textContent).not.toContain("offline");
     expect(figures()[0]).toEqual(["new", "4", true]);
     const asked = vi.mocked(fetch).mock.calls.length;
     online = true;
@@ -637,48 +740,7 @@ it("says it is offline, keeps what it had, and reads again when back", async () 
       window.dispatchEvent(new Event("online"));
     });
     await act(async () => Promise.resolve());
-    expect(host.textContent).not.toContain("You're offline");
     expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(asked);
-  } finally {
-    delete (navigator as { onLine?: boolean }).onLine;
-  }
-});
-
-// ux-audit (9 Nov 2026): in the page's flow, the offline line moved Home 28 to
-// 40 px as it came and went. It is a corner card, over the page, so Home stays.
-it("says it is offline in the corner, over the page, not in Home's flow", async () => {
-  answer({
-    "/v1/lead-desk": owner(desk([])),
-    "/v1/lead-desk/reports/performance*": performance(),
-    "/v1/lead-desk/team": team({ new: 4 }),
-    "/v1/lead-desk/performance/sellers*": effort(true),
-    ...counts("inbound", 4, 7, 2),
-  });
-  const corner = document.createElement("div");
-  document.body.append(corner);
-  const cornerRoot = createRoot(corner);
-  await act(async () => cornerRoot.render(<NoticeCenter />));
-  await mount(true);
-  let online = false;
-  Object.defineProperty(navigator, "onLine", {
-    configurable: true,
-    get: () => online,
-  });
-  try {
-    await act(async () => {
-      window.dispatchEvent(new Event("offline"));
-    });
-    expect(document.querySelector("[data-corner-own]")?.textContent).toBe(
-      "You're offline. Showing what was saved.",
-    );
-    expect(host.querySelector("[data-home]")?.textContent).not.toContain(
-      "You're offline",
-    );
-    online = true;
-    await act(async () => {
-      window.dispatchEvent(new Event("online"));
-    });
-    expect(document.querySelector("[data-corner-own]")?.textContent).toBe("");
   } finally {
     delete (navigator as { onLine?: boolean }).onLine;
     await act(async () => cornerRoot.unmount());
@@ -694,7 +756,7 @@ it("shows the side's leads and calls beside the ring", async () => {
     "/v1/lead-desk/reports/performance*": performance(),
     "/v1/lead-desk/team": team({ new: 4 }),
     "/v1/lead-desk/performance/sellers*": effort(true),
-    ...counts("inbound", 4, 7, 2),
+    ...counts("all", 4, 7, 2),
   });
   await mount(true);
   const rows = [...host.querySelectorAll("[data-row]")].map((row) =>
@@ -712,7 +774,7 @@ it("opens an owner's Home on Team, whatever was chosen on an earlier visit", asy
     "/v1/lead-desk/reports/performance*": performance(),
     "/v1/lead-desk/team": team({ new: 4 }),
     "/v1/lead-desk/performance/sellers*": effort(true),
-    ...counts("inbound", 4, 7, 2),
+    ...counts("all", 4, 7, 2),
   });
   await mount(true);
   await act(async () => Promise.resolve());
@@ -735,7 +797,7 @@ it("can be pulled down to read everything again", async () => {
     "/v1/lead-desk/reports/performance*": performance(),
     "/v1/lead-desk/team": team({ new: 4 }),
     "/v1/lead-desk/performance/sellers*": effort(true),
-    ...counts("inbound", 4, 7, 2),
+    ...counts("all", 4, 7, 2),
   });
   await mount(true);
   const mark = host.querySelector('[data-home] > [aria-hidden="true"]');
@@ -752,14 +814,16 @@ it("keeps every figure calm when nothing waits", async () => {
     }),
     "/v1/lead-desk/team": team({ not_connected: 1, won: 9 }),
     "/v1/lead-desk/performance/sellers*": effort(false),
-    ...counts("inbound", 0, 1, 0),
+    ...counts("all", 0, 1, 0),
   });
   await mount(true);
   await act(async () => Promise.resolve());
   await act(async () => Promise.resolve());
   expect(figures().filter(([, , red]) => red)).toEqual([]);
   expect(host.querySelector("[data-need]")).toBeNull();
-  expect(host.textContent).toContain("Nothing waiting. All clear.");
+  // One lead is still open: nothing waits, and it is not "all clear".
+  expect(host.textContent).toContain("Nothing waiting");
+  expect(host.textContent).not.toContain("All clear");
 });
 
 it("switches an owner between Team and Me in one tap", async () => {
@@ -922,6 +986,41 @@ it("starts a new organisation's owner with Add your team", async () => {
   await mount(true);
   await act(async () => Promise.resolve());
   expect(host.textContent).toContain("Add your team");
+});
+
+// 22 Dec 2026: counted only once the desk had answered, a new company saw the
+// team's page first and its first steps a moment later.
+it("counts the team's leads beside the desk, so a new company opens on its first steps", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const asked: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input) => {
+      const path = String(input);
+      asked.push(path);
+      if (path === "/v1/lead-desk/team")
+        return new Response(JSON.stringify(team({})));
+      if (path.startsWith("/v1/lead-desk/performance/sellers"))
+        return new Response(JSON.stringify(effort(false)));
+      if (path !== "/v1/lead-desk") return new Response("{}", { status: 404 });
+      await held;
+      return new Response(JSON.stringify(owner(empty())));
+    }),
+  );
+  await mount(true);
+  expect(asked).toContain("/v1/lead-desk/team");
+  // The day has answered and has no calls: the page keeps its outline, for a
+  // new company's page is another one.
+  expect(
+    asked.some((path) => path.startsWith("/v1/lead-desk/performance/sellers")),
+  ).toBe(true);
+  expect(host.textContent).not.toContain("No calls yet today");
+  await act(async () => release());
+  await vi.waitFor(() => expect(host.textContent).toContain("Add your team"));
+  expect(asked.filter((path) => path === "/v1/lead-desk/team")).toHaveLength(1);
 });
 
 it("keeps the team's Home for an owner whose sellers have leads", async () => {

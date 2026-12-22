@@ -30,7 +30,14 @@ export function ReportsSkeleton() {
   const desk = useDesk();
   const day = useDayCalls() && !desk;
   return (
-    <div className={styles.page} aria-busy="true" data-reports-loading="">
+    <div
+      className={styles.page}
+      aria-busy="true"
+      data-reports-loading=""
+      // The page's own marks: a phone's shell shows no title row over it, so
+      // nothing moves up when the calls arrive.
+      data-reports-calls={day ? "day" : undefined}
+    >
       <h1 className={styles.srOnly}>{CALLS_PAGE_NAME}</h1>
       {day ? (
         <>
@@ -64,6 +71,7 @@ export function GhostHero() {
       className={styles.ghostHero}
       aria-busy="true"
       aria-label="Loading calls"
+      data-calls-hero="loading"
     >
       <span className={styles.ghostCount}>
         <i />
@@ -71,6 +79,7 @@ export function GhostHero() {
       </span>
       <i className={styles.ghostChip} />
       <i className={styles.ghostCta} />
+      <i className={styles.ghostLimit} />
       <span className={styles.ghostTiles}>
         {Array.from({ length: 5 }, (_, index) => (
           <i key={index} />

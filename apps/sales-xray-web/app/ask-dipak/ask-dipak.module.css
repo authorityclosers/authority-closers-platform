@@ -692,8 +692,9 @@
 
 .cue {
   margin: 0;
-  padding-left: 12px;
-  border-left: 3px solid var(--xr-green-mark);
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--xr-green-mark) 14%, var(--sx-surface));
   color: var(--sx-ink);
   font-size: var(--sx-text-sm);
   font-weight: 600;
@@ -2171,8 +2172,6 @@
 }
 
 .part .deep .pull {
-  padding-left: 12px;
-  border-left: 3px solid var(--ad-accent);
   color: var(--ad-accent);
   font-size: var(--sx-text-xl);
   font-weight: 600;
@@ -2185,8 +2184,7 @@
   align-items: flex-start;
   gap: 12px;
   margin-top: 20px;
-  padding: 16px 16px 16px;
-  border-left: 6px solid var(--sx-tone-action);
+  padding: 16px;
   border-radius: 20px;
   background: var(--ad-memory);
 }
@@ -2481,8 +2479,7 @@
 /* Report 226: each real situation its own moment, by what it is about. */
 .situation {
   gap: 12px;
-  padding: 12px 12px 8px 16px;
-  border-left: 4px solid var(--ad-tone);
+  padding: 12px 12px 8px;
   background: linear-gradient(
     180deg,
     color-mix(in oklab, var(--ad-tone-soft) 70%, var(--sx-tile-fill)),
@@ -2755,7 +2752,6 @@
   }
 
   .railCard:first-child {
-    border-left: 4px solid var(--sx-tone-action);
     background: var(--ad-memory);
   }
 

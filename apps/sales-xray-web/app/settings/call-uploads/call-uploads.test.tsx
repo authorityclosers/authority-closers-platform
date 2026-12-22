@@ -16,6 +16,11 @@ const phone = vi.hoisted(() => ({
   items: [] as AutoCaptureItem[],
   retryOne: vi.fn(async () => null),
   setupCalls: [] as Array<[boolean, boolean]>,
+  setupFails: "" as string,
+  openStep: vi.fn(),
+}));
+vi.mock("../../capture-setup/permissions-gate", () => ({
+  openSetupStep: phone.openStep,
 }));
 vi.mock("../../leads/native-phone", () => ({
   inPhoneApp: () => phone.inApp,
@@ -26,13 +31,12 @@ vi.mock("../../leads/native-phone", () => ({
   autoCaptureRetryOne: phone.retryOne,
   autoCaptureSetup: async (on: boolean, wifi: boolean) => {
     phone.setupCalls.push([on, wifi]);
+    if (phone.setupFails) throw new Error(phone.setupFails);
     return { ...(phone.status as AutoCaptureStatus), on, wifiOnly: wifi };
   },
-  askNotifications: async () => null,
   onPhoneSignal: () => () => undefined,
   pickRecordingsFolder: async () => null,
   recorderOpen: async () => true,
-  setupOpen: async () => true,
 }));
 vi.mock("../auto-analysis-sheet", () => ({
   AutoAnalysisSheet: ({ open }: { open: boolean }) =>
@@ -42,10 +46,14 @@ vi.mock("../auto-analysis-sheet", () => ({
 import { CallUploads } from "./call-uploads";
 import {
   agoText,
+  callLine,
   canRetry,
   counts,
   folderLine,
   headline,
+  holdWords,
+  unrecordedLine,
+  rowTap,
 } from "./call-uploads-rules";
 
 (
@@ -156,6 +164,102 @@ describe("call uploads rules", () => {
     expect(agoText(NOW - 26 * 3_600_000, NOW)).toBe("yesterday");
   });
 
+  it("says it uploads by itself only with the switch, notices, call history and recordings all there", () => {
+    const ready = { notices: true, callLogMatch: true, recordings: true };
+    const say = (
+      extra: Partial<AutoCaptureStatus>,
+      checks?: Record<string, boolean>,
+    ) =>
+      headline(
+        "android",
+        status({ ...ready, ...extra }),
+        { ...setup("folder"), checks: checks ?? {} },
+        NOW,
+      );
+    expect(say({}).title).toBe("Uploading by itself");
+    expect(say({ notices: false }).action).toBe("notices");
+    expect(say({ callLogMatch: false }).action).toBe("calls");
+    expect(say({ recordings: false }).action).toBe("folder");
+    // The app's own word for what it lacks.
+    expect(say({ health: "calls" }).action).toBe("calls");
+    expect(say({ health: "notices" }).action).toBe("notices");
+    // Older apps say nothing about these: the phone's checklist does.
+    const older = { notices: undefined, recordings: undefined };
+    expect(say(older, { notifications: false }).action).toBe("notices");
+    expect(say(older, { recordings: false }).action).toBe("folder");
+    expect(say(older, { notifications: true, recordings: true }).tone).toBe(
+      "ok",
+    );
+    for (const gap of [
+      { notices: false },
+      { callLogMatch: false },
+      { recordings: false },
+    ])
+      expect(say(gap).tone).toBe("attention");
+    // The switch is off: that is said first, whatever else is missing.
+    expect(say({ on: false, health: "off", recordings: false }).action).toBe(
+      "turn_on",
+    );
+    expect(say({ on: false, health: "signed_out" }).line).toContain(
+      "signed out",
+    );
+  });
+
+  it("an app build without call history offers the upload by hand, never a permission it can't ask for", () => {
+    const say = (
+      extra: Partial<AutoCaptureStatus>,
+      kind: "folder" | "private" = "folder",
+      recording = "on",
+    ) =>
+      headline(
+        "android",
+        status({ callLogMatch: false, callLogSupported: false, ...extra }),
+        setup(kind, recording),
+        NOW,
+      );
+    for (const extra of [
+      {},
+      { on: false, health: "off" },
+      { health: "calls" },
+      // What such a build says of itself.
+      { supported: false, on: false, callLogSupported: undefined },
+      { supported: false, on: false, health: "off" },
+    ]) {
+      expect(say(extra).title).toBe(
+        "This version of the app can't send calls by itself",
+      );
+      expect(say(extra).action).toBe("upload");
+      expect(say(extra).tone).toBe("blocked");
+    }
+    // Turning recording on would not make calls upload by themselves here.
+    expect(say({}, "folder", "off").action).toBe("upload");
+    // Google's Phone app: sharing the recording works in every build.
+    expect(say({}, "private").action).toBe("share_help");
+    expect(say({ supported: false }, "private").action).toBe("share_help");
+    // A build that has call history, and older apps that don't say, ask for it.
+    expect(say({ callLogSupported: true }).action).toBe("calls");
+    expect(say({ callLogSupported: undefined }).action).toBe("calls");
+  });
+
+  it("a recording the server did not take says why and has its own Upload", () => {
+    for (const hold of ["hours", "before_lead", "no_lead", "pick", "refused"]) {
+      const item = { eventId: "r", id: "9", state: "held", hold };
+      expect(holdWords(hold)).not.toBe("Didn't upload");
+      expect(rowTap(item)).toBe("Upload");
+      expect(canRetry(item)).toBe(false);
+    }
+    const old = { eventId: "o", id: "8", state: "held", hold: "expired" };
+    expect(rowTap(old)).toBeNull();
+    expect(holdWords("expired")).not.toMatch(/\d/);
+  });
+
+  it("a call from another day says which day", () => {
+    const at = (stamp: number) =>
+      callLine({ eventId: "a", state: "held", seconds: 360, stamp }, NOW);
+    expect(at(NOW - 3_600_000)).toBe("6 min call · 2:00 pm");
+    expect(at(NOW - 25 * 3_600_000)).toBe("6 min call · 24 Nov, 2:00 pm");
+  });
+
   it("figures add up to the rows: today's uploads (India day), waiting, failed", () => {
     const items: AutoCaptureItem[] = [
       { eventId: "a", id: "1", state: "analysing", uploadedAt: NOW - 60_000 },
@@ -198,6 +302,28 @@ describe("call uploads rules", () => {
   });
 });
 
+describe("lead calls without a recording", () => {
+  const line = (calls: number, incoming: number) =>
+    unrecordedLine(status({ unrecorded: { calls, incoming, days: 7 } }));
+
+  it("counts calls made and taken, and says how many came in", () => {
+    expect(line(5, 3)).toBe(
+      "5 lead calls in 7 days have no recording, 3 of them incoming",
+    );
+    expect(line(5, 0)).toBe("5 lead calls in 7 days have no recording");
+    expect(line(2, 2)).toBe(
+      "2 lead calls in 7 days have no recording, all incoming",
+    );
+    expect(line(1, 1)).toBe("1 lead call in 7 days has no recording, incoming");
+  });
+
+  it("says nothing when every call has one, or when the app doesn't count them", () => {
+    expect(line(0, 0)).toBeNull();
+    expect(unrecordedLine(status())).toBeNull();
+    expect(unrecordedLine(null)).toBeNull();
+  });
+});
+
 describe("<CallUploads>", () => {
   let root: Root;
   let host: HTMLDivElement;
@@ -208,6 +334,8 @@ describe("<CallUploads>", () => {
     root = createRoot(host);
     phone.inApp = true;
     phone.setupCalls = [];
+    phone.setupFails = "";
+    phone.openStep.mockClear();
     phone.retryOne.mockClear();
   });
   afterEach(() => {
@@ -258,7 +386,13 @@ describe("<CallUploads>", () => {
     expect(host.textContent).toContain(
       "Last call uploaded 4 min ago · Rohan Deshmukh",
     );
-    expect(host.textContent).toContain("Call with Sanjay Patil didn't upload");
+    const failed = host.querySelector("[aria-label='Not uploaded']");
+    expect(failed?.textContent).toContain("Sanjay Patil");
+    const lines = [...(failed?.querySelectorAll("small") ?? [])];
+    expect(lines.map((line) => line.textContent)).toEqual([
+      "Didn't upload",
+      expect.stringMatching(/^6 min call/),
+    ]);
     expect(host.textContent).toContain("Uploads in 0:42");
     const retry = [...host.querySelectorAll("button")].find(
       (b) => b.textContent === "Retry",
@@ -266,6 +400,70 @@ describe("<CallUploads>", () => {
     expect(retry).toBeTruthy();
     await act(async () => retry?.click());
     expect(phone.retryOne).toHaveBeenCalledWith("2");
+    // One failed call has its own Retry: a second button for "all" would do the same.
+    expect(host.textContent).not.toContain("Try all again");
+  });
+
+  it("says how many lead calls have no recording, incoming ones too", async () => {
+    phone.status = status({
+      unrecorded: { calls: 5, incoming: 3, days: 7 },
+    });
+    phone.setup = setup("folder");
+    phone.items = [];
+    await render();
+    expect(host.textContent).toContain(
+      "5 lead calls in 7 days have no recording, 3 of them incoming",
+    );
+  });
+
+  it("a refused recording uploads on the seller's tap", async () => {
+    phone.status = status();
+    phone.setup = setup("folder");
+    phone.items = [
+      {
+        eventId: "",
+        id: "7",
+        state: "held",
+        hold: "no_lead",
+        leadId: "lead-7",
+        leadName: "Meera Kulkarni",
+        stamp: NOW - 3_600_000,
+        seconds: 45,
+      },
+    ];
+    await render();
+    expect(host.textContent).toContain(
+      "No owner, or two leads share this number",
+    );
+    expect(host.textContent).toContain("45 sec call");
+    const upload = [...host.querySelectorAll("button")].find(
+      (b) => b.textContent === "Upload",
+    );
+    await act(async () => upload?.click());
+    expect(phone.retryOne).toHaveBeenCalledWith("7");
+  });
+
+  it("a missing permission opens its own setup screen, also when turning on fails for it", async () => {
+    phone.status = status({ callLogMatch: false });
+    phone.setup = setup("folder");
+    phone.items = [];
+    await render();
+    expect(host.textContent).not.toContain("Uploading by itself");
+    const tap = (label: string) =>
+      act(async () =>
+        [...host.querySelectorAll("button")]
+          .find((b) => b.textContent === label)
+          ?.click(),
+      );
+    await tap("Allow call history");
+    expect(phone.openStep).toHaveBeenLastCalledWith("call_log");
+    act(() => root.unmount());
+    root = createRoot(host);
+    phone.status = status({ on: false, health: "off", notices: false });
+    phone.setupFails = "capture_setup_failed";
+    await render();
+    await tap("Turn uploads on");
+    expect(phone.openStep).toHaveBeenLastCalledWith("alerts");
   });
 
   it("stopped by new terms: Read and agree opens the consent sheet", async () => {

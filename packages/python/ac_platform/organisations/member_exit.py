@@ -1,14 +1,12 @@
 """What ends with a membership (team audit B15 and B15b, 8 Dec 2026).
 
-Removing someone from an organisation ended only their membership row. Their open
-leads stayed on their name, so nobody worked them, and every API key they had made
-kept working: an organisation API key acts as the owner, whoever made it. Now the
-removal, in the same transaction:
+A removal, in the same transaction:
 
 - revokes every live API key the person made in that organisation (a re-invite never
   brings one back: keys are made again, by someone who is a member);
-- ends the connections they gave platform apps in that organisation (apps acting as
-  them; an app registered by the organisation itself stays connected);
+- ends every app connection they gave in that organisation, whether the app acts as them
+  (a platform app) or is the organisation's own (22 Dec 2026): an owner or admin connects
+  the organisation's app again, and it then works with their role;
 - puts their open leads back in the unassigned pool, each through the lead desk's own
   owner change (``LeadDesk._set_owner``, the path every reassign takes), so the open
   tasks follow, the bell goes quiet and each lead keeps a history line. Won, lost and
@@ -28,7 +26,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.integrations.models import (
     IntegrationApiKey,
-    IntegrationOAuthClient,
     IntegrationOAuthGrant,
     IntegrationOAuthToken,
 )
@@ -83,19 +80,14 @@ async def revoke_member_keys(
 async def end_member_app_connections(
     database: AsyncSession, tenant_id: UUID, person_id: UUID, *, now: datetime
 ) -> tuple[UUID, ...]:
-    """End the platform apps' connections that act as ``person_id`` here, with their tokens."""
+    """End every app connection ``person_id`` gave here, with its tokens."""
     ids = tuple(
         await database.scalars(
             select(IntegrationOAuthGrant.id)
-            .join(
-                IntegrationOAuthClient,
-                IntegrationOAuthClient.client_id == IntegrationOAuthGrant.client_id,
-            )
             .where(
                 IntegrationOAuthGrant.tenant_id == tenant_id,
                 IntegrationOAuthGrant.person_id == person_id,
                 IntegrationOAuthGrant.revoked_at.is_(None),
-                IntegrationOAuthClient.tenant_id.is_(None),
             )
             .order_by(IntegrationOAuthGrant.created_at, IntegrationOAuthGrant.id)
         )

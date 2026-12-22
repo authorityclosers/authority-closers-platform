@@ -45,6 +45,11 @@ MAX_JSON_BYTES = 4 * 1024 * 1024
 # OpenAI's Flex tier may queue: ten minutes, then the default tier (luna-route-spec).
 OPENAI_FLEX_WINDOW_SECONDS = 600
 MAX_STREAM_SECONDS = 180
+# A text request the provider plainly refuses (busy, overloaded, its own error) is sent
+# again after these waits, or after the provider's own Retry-After when that is longer.
+REFUSED_STATUSES = frozenset({429, 500, 503})
+REFUSAL_WAITS_SECONDS = (2, 10)
+MAX_REFUSAL_WAIT_SECONDS = 60
 _CONNECTION_FAILED_BEFORE_SEND = "provider_connection_failed_before_send"
 _PROVIDER_REQUEST_ID = re.compile(r"^[!-~]{1,128}$", re.ASCII)
 _RETRY_AFTER_SECONDS = re.compile(r"^[0-9]{1,5}$", re.ASCII)
@@ -430,11 +435,70 @@ class BoundedProviders:
                 raise observed_failure from None
             if isinstance(error, ProviderError):
                 raise
-            if gemini_audio_request and isinstance(
+            if (gemini_audio_request or json_body is not None) and isinstance(
                 error, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
             ):
                 raise ProviderError(_CONNECTION_FAILED_BEFORE_SEND) from None
             raise ProviderError("provider_transport_or_response_failed") from None
+
+    def _refusal_wait(
+        self, error: ProviderError, reservation: Reservation, least: int
+    ) -> int | None:
+        """Seconds to wait before sending a request that did no work again, or None.
+
+        Only two outcomes prove that: the connection never opened, or the provider's own
+        complete error answer. A lost connection, a cut answer or a gateway's timeout may
+        hide finished work, so those are never sent again here: one request is paid once.
+        """
+        observed = error.failure_observation
+        if observed is None:
+            wait = least if str(error) == _CONNECTION_FAILED_BEFORE_SEND else None
+        elif (
+            observed.response_body_complete
+            and observed.http_status in REFUSED_STATUSES
+            and observed.diagnostic_category is None
+        ):
+            wait = max(least, observed.retry_after_seconds or 0)
+        else:
+            wait = None
+        expires_at = min(
+            reservation.quote.expires_at_epoch, reservation.permission.expires_at_epoch
+        )
+        if wait is None or wait > MAX_REFUSAL_WAIT_SECONDS or self._clock() + wait >= expires_at:
+            return None
+        return wait
+
+    def _post_text(
+        self,
+        provider: str,
+        model: str,
+        url: str,
+        *,
+        reservation: Reservation,
+        headers: dict[str, str],
+        json_body: dict[str, Any],
+        input_sha256: str,
+        deadline_seconds: int = MAX_STREAM_SECONDS,
+    ) -> ProviderResult:
+        """Send one text request; a request that was refused or never left is sent again."""
+        for least in (*REFUSAL_WAITS_SECONDS, None):
+            try:
+                return self._post(
+                    provider,
+                    model,
+                    url,
+                    reservation=reservation,
+                    headers=headers,
+                    json_body=json_body,
+                    input_sha256=input_sha256,
+                    deadline_seconds=deadline_seconds,
+                )
+            except ProviderError as error:
+                wait = None if least is None else self._refusal_wait(error, reservation, least)
+                if wait is None:
+                    raise
+                time.sleep(wait)
+        raise ProviderError("provider_transport_or_response_failed")
 
     def transcribe(
         self,
@@ -514,7 +578,9 @@ class BoundedProviders:
             return min(ceiling, self._monotonic() + seconds + flex_seconds)
 
         def with_duration(result: ProviderResult, duration: int) -> ProviderResult:
-            standard = not flex_seconds or result.usage.get(gemini_tiers.FALLBACK_USAGE)
+            standard = not result.usage.get(gemini_tiers.FLEX_USAGE) or result.usage.get(
+                gemini_tiers.FALLBACK_USAGE
+            )
             return replace(
                 result,
                 usage={
@@ -570,26 +636,34 @@ class BoundedProviders:
             return [result for _, result in results]
 
         discarded: list[tuple[int, ProviderResult]] = []
+
+        def with_discarded(result: ProviderResult) -> ProviderResult:
+            """One answer, with the usage of every other answer paid for on the way."""
+            usage = dict(result.usage)
+            for _, other in discarded:
+                for key, value in other.usage.items():
+                    usage[key] = usage.get(key, 0) + value
+            return replace(result, usage=usage)
+
+        results: list[ProviderResult] | None
         if len(plan) == 1:
             single = self._gemini_request(
                 reservation, model, speech, deadline=deadline(gemini_audio.DEADLINE_SECONDS)
             )
             split = gemini_audio.split_part(*plan[0])
-            if not gemini_audio.hit_token_limit(single.data) or len(split) == 1:
-                return single
             original = with_duration(single, plan[0][1])
-            results = send(split, recovery=True)
-            if results is None:
-                if not discarded:
-                    return original
-                # The original MAX_TOKENS envelope is still the validator input.
-                usage_with_siblings = dict(original.usage)
-                for _, result in discarded:
-                    for key, value in result.usage.items():
-                        usage_with_siblings[key] = usage_with_siblings.get(key, 0) + value
-                return replace(original, usage=usage_with_siblings)
-            discarded.append((0, original))
-            plan = split
+            if not gemini_audio.hit_token_limit(single.data) or len(split) == 1:
+                if not gemini_audio.unheard_ends(plan, [single.data]):
+                    # On the Flex route the receipt says which rate the audio went at.
+                    return original if flex_seconds else single
+                results = [original]
+            else:
+                results = send(split, recovery=True)
+                if results is None:
+                    # The original MAX_TOKENS envelope is still the validator input.
+                    return with_discarded(original)
+                discarded.append((0, original))
+                plan = split
         else:
             results = send(plan, recovery=False)
             assert results is not None
@@ -613,6 +687,47 @@ class BoundedProviders:
                         discarded.append((split[0][0], result))
                         final_results.extend(next(replacements) for _ in split)
                 plan, results = final_plan, final_results
+
+        plan, results = list(plan), list(results)
+        silent: set[int] = set()
+        for rounds_left in reversed(range(gemini_audio.TAIL_ROUNDS + 1)):
+            # Half a call is never the whole transcript: an end with sound in it and no
+            # words is heard again, alone. A silent one is left as it is.
+            ends = [
+                end
+                for end in gemini_audio.unheard_ends(plan, [result.data for result in results])
+                if end[1] not in silent
+                and gemini_audio.sound_ms(speech, end[1], end[2] - end[1])
+                >= gemini_audio.TAIL_SOUND_MS
+            ]
+            if not ends:
+                break
+            if not rounds_left:
+                raise ProviderError(gemini_audio.TRANSCRIPT_INCOMPLETE)
+            tails = [gemini_audio.tail_part(plan[index], start) for index, start, _ in ends]
+            answers = send(tails, recovery=False)
+            assert answers is not None
+            for (index, start, _), tail, answer in reversed(
+                list(zip(ends, tails, answers, strict=True))
+            ):
+                # Music or noise can make an answer repeat one line up to its limit. It says
+                # nothing about words, so a first answer that ended by itself stays.
+                repeats = gemini_audio.hit_token_limit(answer.data)
+                if repeats and gemini_audio.stopped_early(results[index].data):
+                    raise ProviderError(gemini_audio.TRANSCRIPT_INCOMPLETE)
+                if not repeats and gemini_audio.adds_words(
+                    results[index].data, answer.data, overlap_ms=start - tail[0]
+                ):
+                    if len(plan) >= gemini_audio.MAX_PARTS:
+                        raise ProviderError(gemini_audio.TRANSCRIPT_INCOMPLETE)
+                    plan[index] = (plan[index][0], start - plan[index][0])
+                    plan.insert(index + 1, tail)
+                    results.insert(index + 1, answer)
+                else:
+                    discarded.append((tail[0], answer))
+                    silent.add(start)
+        if len(results) == 1:
+            return with_discarded(results[0])
 
         parts: list[dict[str, Any]] = []
         preceding_end = gemini_audio.OVERLAP_MS
@@ -674,11 +789,14 @@ class BoundedProviders:
                 gemini_audio.URL.format(model=gemini_tiers.base_model(model)),
                 {"x-goog-api-key": key},
                 gemini_audio.request_body(
-                    part, fmt=gemini_audio.format_of(reservation.quote.recipe_revision)
+                    part,
+                    fmt=gemini_audio.format_of(reservation.quote.recipe_revision),
+                    audio_ms=gemini_audio.speech_ms(speech),
                 ),
                 deadline_seconds=gemini_audio.DEADLINE_SECONDS,
                 deadline=deadline,
                 retry_part=True,
+                worth_flex=gemini_audio.speech_ms(speech) >= gemini_tiers.FLEX_MIN_AUDIO_MS,
             )
         finally:
             if uploaded is not None:
@@ -695,6 +813,7 @@ class BoundedProviders:
         deadline_seconds: int,
         deadline: float | None = None,
         retry_part: bool = False,
+        worth_flex: bool = True,
     ) -> ProviderResult:
         """Send Gemini once and allow one bounded retry of a refused audio part."""
 
@@ -712,7 +831,7 @@ class BoundedProviders:
                 deadline=None if deadline is None else min(deadline, self._monotonic() + timeout),
             )
 
-        flex = gemini_tiers.is_flex(model)
+        flex = gemini_tiers.is_flex(model) and worth_flex
         try:
             result = post(flex=flex)
         except ProviderError as error:
@@ -883,7 +1002,7 @@ class BoundedProviders:
             )
         if provider == "openai" and openai_is_flex(model):
             return self._openai_flex_post(reservation, model, url, headers, body)
-        return self._post(
+        return self._post_text(
             provider,
             model,
             url,

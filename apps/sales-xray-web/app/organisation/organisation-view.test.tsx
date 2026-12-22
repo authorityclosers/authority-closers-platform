@@ -482,8 +482,19 @@ it("allows admins to add/remove members and revoke pending invites", async () =>
     `/organisation/people/${memberId}`,
   ]);
   await click("Invites (1)");
-  expect(button("More actions for new@example.com").disabled).toBe(false);
+  // An admin's invite is the owner's to send again or take back (roles.ts).
+  expect(button("More actions for new@example.com")).toBeUndefined();
   expect(links()).toEqual([`/organisation/people/${inviteId}`]);
+});
+it("lets an admin send again or take back a seller's invite", async () => {
+  org().role = "admin";
+  await render();
+  await click("Members");
+  await click("Invites (1)");
+  expect(await moreItems("new@example.com")).toEqual([
+    "Resend invite",
+    "Revoke invite",
+  ]);
 });
 it("uses the API role and shows members only their own row read-only", async () => {
   org().role = "member";
@@ -498,9 +509,20 @@ it("uses the API role and shows members only their own row read-only", async () 
   // Members see one quiet line instead of a form they cannot use.
   expect(host.querySelector('input[aria-label="Email to invite"]')).toBeNull();
   expect(host.textContent).toContain(
-    "Only owners and admins see everyone, add people or change roles.",
+    "You see only yourself here. Owners and admins add people and change roles.",
   );
   expect(button("More actions for Admin")).toBeUndefined();
+});
+it("tells a sales manager, who sees everyone, only who adds people and changes roles", async () => {
+  org().role = "manager";
+  await render();
+  await click("Members");
+  expect(host.textContent).toContain("dipak@example.com");
+  expect(host.textContent).toContain(
+    "Only owners and admins add people or change roles.",
+  );
+  expect(host.textContent).not.toContain("You see only yourself here");
+  expect(button("Invite people")).toBeUndefined();
 });
 it.each([
   [403, "Only the owner can change roles."],
@@ -593,6 +615,46 @@ it("lets everyone open their own profile from their row, and no one else's", asy
   expect(window.location.hash).toBe("#settings/profile");
   window.history.replaceState(null, "", "/organisation");
 });
+it("keeps your profile and your leave in your own row's menu, whatever your phone says", async () => {
+  const leave = (person_id: string, name: string) => ({
+    person_id,
+    name,
+    revision: 1,
+    status: "available",
+    state: "available",
+    starts_on: null,
+    ends_on: null,
+    reason: null,
+    assigned_leads: 2,
+    today: "2026-12-22",
+  });
+  routes["/v1/lead-desk/availability"] = {
+    people: [leave(ownerId, "Admin"), leave(memberId, "Dipak")],
+  };
+  routes["/v1/sales-xray/call-ai/capture-setup/team"] = {
+    schema: "sales-xray-capture-setup-team/1",
+    people: [
+      {
+        person_id: ownerId,
+        name: "Admin",
+        role: "owner",
+        state: "set_up",
+        at: null,
+        phone: "Redmi 13",
+      },
+    ],
+    missing_today: 0,
+  };
+  await render();
+  await click("Members");
+  await vi.waitFor(() => expect(host.textContent).toContain("Phone ready"));
+  await vi.waitFor(() => expect(host.textContent).toContain("2 open leads"));
+  expect(await moreItems("Admin")).toEqual([
+    "Edit your profile",
+    "Schedule leave",
+  ]);
+  expect(await moreItems("Dipak")).not.toContain("Edit your profile");
+});
 it("does not invent rows or usage when members cannot load", async () => {
   delete routes["/v1/organisation/members"];
   await render();
@@ -640,6 +702,43 @@ it("says on Team how many phones are ready, each person's phone in their row, an
   expect(
     host.querySelector('dialog[open], [role="dialog"]')?.textContent,
   ).toContain("Settings, Selling, Phone setup, then Set up.");
+});
+
+it("counts the same phones in Team's title and on its button", async () => {
+  const phone = (name: string, state: string, more: object = {}) => ({
+    person_id: name,
+    name,
+    role: "member",
+    state,
+    at: null,
+    phone: null,
+    ...more,
+  });
+  routes["/v1/sales-xray/call-ai/capture-setup/team"] = {
+    schema: "sales-xray-capture-setup-team/1",
+    people: [
+      phone("Asha", "set_up", { person_id: ownerId }),
+      phone("Dipak", "not_started"),
+      phone("Rohan", "phone_pending"),
+      // Set up once, and its calls are not logged now.
+      phone("Meera", "set_up", {
+        person_id: memberId,
+        call_log_off: "Redmi 13",
+      }),
+    ],
+    missing_today: 0,
+  };
+  await render();
+  await click("Members");
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain("3 phones need you"),
+  );
+  expect(host.textContent).toContain("1 of 4");
+  expect(button("Help 3 people set up")).toBeTruthy();
+  // Each row agrees: Meera's phone is not "Phone ready" while calls aren't logged.
+  expect(host.textContent?.split("Phone ready")).toHaveLength(2);
+  expect(host.textContent).toContain("Call logging off");
+  expect(host.textContent).not.toContain("Set up 2 more phones");
 });
 
 it("shows no promised Create/Join buttons on Personal and reads only your invitations", async () => {

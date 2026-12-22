@@ -133,13 +133,12 @@
   margin-left: auto;
 }
 
-/* The explanation, under the head: a quiet bubble with the section's edge. */
+/* The explanation, under the head: a quiet bubble in the section's colour. */
 .tip,
 .foldTip {
   margin: 0 14px 12px;
   padding: 10px 12px;
-  border-left: 3px solid var(--tone);
-  border-radius: 4px var(--sx-radius-md) var(--sx-radius-md) 4px;
+  border-radius: var(--sx-radius-md);
   background: color-mix(in oklab, var(--tone-soft) 60%, var(--sx-surface));
   color: var(--sx-ink-2);
   font-size: var(--sx-text-sm);
@@ -329,3 +328,17 @@
 }
 
 /* ---------- end of a phone's Settings ---------- */
+
+/* A phone: a section's name and its line stay whole; a button that has no
+   room beside them goes under. */
+@media (max-width: 899.98px) {
+  .head {
+    flex-wrap: wrap;
+  }
+
+  .title,
+  .summaryText small {
+    overflow: visible;
+    white-space: normal;
+  }
+}

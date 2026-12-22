@@ -1184,6 +1184,9 @@ class OrganisationService:
         invite = await self.session.get(OrganisationInvite, invite_id)
         if invite is None or invite.tenant_id != tenant_id or invite.status != "pending":
             raise ResourceNotFound("Pending invite not found.")
+        # Whoever takes an invite back must be allowed to give that role, as for sending it.
+        if acting not in {"owner", "operator"} and not may_manage(acting, invite.role):
+            raise AuthorizationDenied(_owner_only(invite.role))
         invite.status, invite.closed_at = "revoked", datetime.now(UTC)
         await self._audit(
             tenant_id,

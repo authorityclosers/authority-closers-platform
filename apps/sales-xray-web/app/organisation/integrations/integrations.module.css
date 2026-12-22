@@ -152,8 +152,7 @@
 
 .result {
   margin: 0;
-  padding: 8px 10px;
-  border-left: 3px solid var(--sx-accent);
+  padding: 8px 12px;
   border-radius: var(--sx-radius-sm);
   background: var(--sx-accent-soft);
   color: var(--sx-accent-ink);

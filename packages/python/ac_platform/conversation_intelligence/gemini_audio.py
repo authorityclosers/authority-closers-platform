@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -71,6 +72,11 @@ MS_PER_WORD: Final = 400  # when a segment comes back without a usable end
 # Real calls write 500-1,330 output tokens a minute (dev trial, 21 Oct 2026); a request
 # answers up to 60,000 (Flash-Lite's own limit is 65,536), so long calls go in parts.
 MAX_OUTPUT_TOKENS: Final = 60_000
+# Real answers write at most about 1,250 tokens a minute, and 1,060 for a call under a
+# minute (60 days, 22 Dec 2026). An answer far past that is repeating itself: it stops here,
+# and the audio goes in halves.
+MIN_OUTPUT_TOKENS: Final = 4_000
+OUTPUT_TOKENS_PER_MINUTE: Final = 3_500
 SINGLE_MAX_MS: Final = 10 * 60_000
 PART_MS: Final = 10 * 60_000
 OVERLAP_MS: Final = 30_000
@@ -78,6 +84,10 @@ MAX_PARTS: Final = 14
 PARALLEL: Final = MAX_PARTS
 ANSWER_TOO_LONG: Final = "gemini_audio_answer_too_long"
 BYTES_PER_SECOND: Final = 4_000  # 32 kbps
+# That MP3 is one 144-byte frame (MPEG-2 layer III, 32 kbps, 16 kHz) every 36 ms.
+FRAME_START: Final = b"\xff\xf3\x48"
+FRAME_BYTES: Final = 144
+FRAME_MS: Final = 36
 LEGACY_PARTS_SCHEMA: Final = "ac.sales-xray.gemini-audio-parts/1"
 PARTS_SCHEMA: Final = "ac.sales-xray.gemini-audio-parts/2"
 # base64 grows a third; a request stays under Gemini's 20 MB inline limit.
@@ -91,6 +101,16 @@ REQUEST_AUDIO_MS: Final = "geminiAudioDurationMs"
 STANDARD_AUDIO_MS: Final = "geminiStandardAudioDurationMs"
 TRANSCODE_SECONDS: Final = 300
 MAX_SEGMENTS: Final = 5_000
+# An answer whose words stop well before its audio does is heard again from there on: this
+# much of the end without words, or less when the answer says itself that it stopped early.
+TAIL_MIN_MS: Final = 20_000
+TAIL_SURE_MS: Final = 60_000
+TAIL_SHARE: Final = 0.15
+STOPPED_TAIL_MIN_MS: Final = 5_000
+# Less sound than this in the wordless end is a silent end: nothing is asked or paid.
+TAIL_SOUND_MS: Final = 3_000
+TAIL_ROUNDS: Final = 3
+TRANSCRIPT_INCOMPLETE: Final = "gemini_audio_transcript_incomplete"
 URL: Final = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 UPLOAD_URL: Final = "https://generativelanguage.googleapis.com/upload/v1beta/files"
 FILES_URL: Final = "https://generativelanguage.googleapis.com/v1beta/"
@@ -132,6 +152,8 @@ Write ONE line per speaker turn, nothing else, in exactly this form:
 - Never repeat a line you have already written. No JSON, no headings, no blank lines."""  # noqa: E501 - the measured prompt
 _CLOCK = re.compile(r"^\s*(?:(\d{1,2}):)?(\d{1,3}):(\d{1,2}(?:\.\d{1,3})?)\s*$")
 # One compact line: "[MM:SS] S1: words" (or "[H:MM:SS]"); the research harness's rule.
+_SILENCE_START = re.compile(r"silence_start: (-?\d+(?:\.\d+)?)")
+_SILENCE_DURATION = re.compile(r"silence_duration: (\d+(?:\.\d+)?)")
 _LINE = re.compile(r"^\s*\[(\d{1,3}):(\d{2})(?::(\d{2}))?\]\s*(S\d+|[A-Z])\s*:\s*(.+?)\s*$")
 
 
@@ -308,6 +330,25 @@ def speech_ms(speech: bytes) -> int:
     return round(len(speech) * 1000 / BYTES_PER_SECOND)
 
 
+def _frames_of(speech: bytes, offset_ms: int, length_ms: int) -> bytes | None:
+    """The frames of one stretch of ``speech_mp3``'s MP3, behind its own ID3v2 tag; None for
+    any other MP3. The same frames ffmpeg copies: from the one that holds ``offset_ms``."""
+    start = 0
+    if speech[:3] == b"ID3" and len(speech) > 10:
+        start = 10 + ((speech[6] << 21) | (speech[7] << 14) | (speech[8] << 7) | speech[9])
+    count, rest = divmod(len(speech) - start, FRAME_BYTES)
+    first = offset_ms // FRAME_MS
+    last = min(count, -(-(offset_ms + length_ms) // FRAME_MS))
+    if rest or first >= last:
+        return None
+    if any(
+        speech[at : at + len(FRAME_START)] != FRAME_START
+        for at in range(start, len(speech), FRAME_BYTES)
+    ):
+        return None
+    return speech[:start] + speech[start + first * FRAME_BYTES : start + last * FRAME_BYTES]
+
+
 def cut(
     speech: bytes,
     offset_ms: int,
@@ -316,10 +357,13 @@ def cut(
     ffmpeg: str | None = None,
     timeout: float = TRANSCODE_SECONDS,
 ) -> bytes:
-    """One part of the speech MP3, copied frame by frame (no second encode), stdin to
-    stdout like ``speech_mp3``. ``speech`` is always ``speech_mp3``'s own MP3, which a pipe
-    carries: ``-ss`` reads up to the part instead of seeking, and the part has the same
-    frames a file gave, only without the file's leading Info frame (17 Dec 2026)."""
+    """One part of the speech MP3, frame by frame (no second encode). ``speech`` is always
+    ``speech_mp3``'s own MP3: its frames are taken from it as they are, so a part is always
+    as long as it was asked (22 Dec 2026). ffmpeg copies the part of any other MP3, stdin to
+    stdout like ``speech_mp3``."""
+    frames = _frames_of(speech, offset_ms, length_ms)
+    if frames is not None:
+        return frames
     tool = ffmpeg or shutil.which("ffmpeg")
     if not tool:
         raise GeminiAudioError("gemini_audio_transcoder_unavailable")
@@ -348,6 +392,52 @@ def cut(
     return part
 
 
+def sound_ms(
+    speech: bytes,
+    offset_ms: int,
+    length_ms: int,
+    *,
+    ffmpeg: str | None = None,
+    timeout: float = TRANSCODE_SECONDS,
+) -> int:
+    """How much of a stretch of ``speech_mp3``'s MP3 is not silence; 0 when it cannot be
+    measured. A phone line's own hiss is under -45 dB."""
+    tool = ffmpeg or shutil.which("ffmpeg")
+    if not tool or timeout <= 0:
+        return 0
+    stretch = _frames_of(speech, offset_ms, length_ms)
+    where = ("-ss", f"{offset_ms / 1000:.3f}", "-t", f"{length_ms / 1000:.3f}")
+    argv = [
+        tool,
+        "-hide_banner",
+        "-nostats",
+        *(where if stretch is None else ()),
+        "-i",
+        _STDIN,
+        "-af",
+        "silencedetect=noise=-45dB:d=0.5",
+        "-f",
+        "null",
+        "-",
+    ]
+    try:
+        log = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            argv,
+            input=speech if stretch is None else stretch,
+            check=True,
+            capture_output=True,
+            timeout=timeout,
+            env={"PATH": "/usr/bin:/bin"},
+        ).stderr.decode("utf-8", "replace")
+    except (subprocess.SubprocessError, OSError):
+        return 0
+    starts = [float(value) for value in _SILENCE_START.findall(log)]
+    silent = [float(value) for value in _SILENCE_DURATION.findall(log)]
+    if len(starts) > len(silent):  # silent to the end
+        silent.append(max(0.0, length_ms / 1000 - starts[-1]))
+    return max(0, length_ms - round(sum(silent) * 1000))
+
+
 def audio_part(audio: bytes, *, file_uri: str | None = None) -> dict[str, Any]:
     if file_uri is not None:
         return {"file_data": {"mime_type": "audio/mpeg", "file_uri": file_uri}}
@@ -361,14 +451,23 @@ def format_of(recipe: str) -> TranscriptFormat:
     return "compact" if recipe == FORMAT_RECIPES["compact"] else "json"
 
 
+def output_tokens(audio_ms: int) -> int:
+    """The longest answer this much speech may write."""
+    by_length = math.ceil(audio_ms / 60_000 * OUTPUT_TOKENS_PER_MINUTE)
+    return min(MAX_OUTPUT_TOKENS, max(MIN_OUTPUT_TOKENS, by_length))
+
+
 def request_body(
-    part: Mapping[str, Any], *, fmt: TranscriptFormat = TRANSCRIPT_FORMAT
+    part: Mapping[str, Any],
+    *,
+    fmt: TranscriptFormat = TRANSCRIPT_FORMAT,
+    audio_ms: int | None = None,
 ) -> dict[str, Any]:
     """The research's prompt with its strict schema, or the compact prompt with none;
-    temperature 0, thinking low."""
+    temperature 0, thinking low; at most ``output_tokens`` for this much audio."""
     config: dict[str, Any] = {
         "candidateCount": 1,
-        "maxOutputTokens": MAX_OUTPUT_TOKENS,
+        "maxOutputTokens": MAX_OUTPUT_TOKENS if audio_ms is None else output_tokens(audio_ms),
         "temperature": 0.0,
     }
     if fmt == "json":
@@ -494,6 +593,75 @@ def _rows(answer: Mapping[str, Any], *, offset_ms: int = 0) -> list[dict[str, An
         )
     rows.sort(key=lambda row: row["start_ms"])
     return rows
+
+
+def _heard_to_ms(response: Mapping[str, Any]) -> int | None:
+    """Where an answer's last words end on its own audio's clock; None without words."""
+    try:
+        rows = _rows(answer_of(response))
+    except GeminiAudioError:
+        return None
+    return max(
+        (
+            max(row["end_ms"] or 0, row["start_ms"] + MS_PER_WORD * len(row["text"].split()))
+            for row in rows
+        ),
+        default=None,
+    )
+
+
+def stopped_early(response: Mapping[str, Any]) -> bool:
+    """The provider ended the answer itself, before the words did."""
+    candidates = response.get("candidates")
+    first = candidates[0] if isinstance(candidates, list) and candidates else None
+    return isinstance(first, Mapping) and first.get("finishReason") not in (None, "STOP")
+
+
+def unheard_ends(
+    plan: list[tuple[int, int]], responses: list[Mapping[str, Any]]
+) -> list[tuple[int, int, int]]:
+    """(part, from_ms, to_ms) on the call's clock for every part whose words stop well
+    before the audio it alone answers for: its own up to the middle of the next overlap."""
+    ends: list[tuple[int, int, int]] = []
+    for index, ((offset, length), response) in enumerate(zip(plan, responses, strict=True)):
+        heard = _heard_to_ms(response)
+        if heard is None:
+            continue
+        until = offset + length
+        if index + 1 < len(plan):
+            until -= max(0, until - plan[index + 1][0]) // 2
+        least = (
+            STOPPED_TAIL_MIN_MS
+            if stopped_early(response)
+            else min(TAIL_SURE_MS, max(TAIL_MIN_MS, round(length * TAIL_SHARE)))
+        )
+        start = offset + min(heard, length)
+        if until - start >= least:
+            ends.append((index, start, until))
+    return ends
+
+
+def tail_part(part: tuple[int, int], start_ms: int) -> tuple[int, int]:
+    """The audio to hear again: from up to 30 seconds before the words stop, so that the
+    speakers carry over, to the end of the part."""
+    offset, length = part
+    begin = start_ms - min(OVERLAP_MS, start_ms - offset)
+    return begin, offset + length - begin
+
+
+def adds_words(before: Mapping[str, Any], tail: Mapping[str, Any], *, overlap_ms: int) -> bool:
+    """Whether the end heard again has words the first answer does not. An answer can hold
+    every word and only run slow on its clock; its end then says nothing new."""
+    try:
+        after = [row for row in _rows(answer_of(tail)) if row["start_ms"] >= overlap_ms]
+    except GeminiAudioError:
+        return False
+    known = [_words(row["text"]) for row in _rows(answer_of(before))]
+    said = [words for row in after if len(words := _words(row["text"])) >= 3]
+    if not said:
+        return bool(after)
+    repeated = sum(any(len(words & other) >= 0.7 * len(words) for other in known) for words in said)
+    return repeated < 0.6 * len(said)
 
 
 def _words(text: str) -> set[str]:

@@ -171,7 +171,8 @@ def test_steps_are_priced_from_the_price_sheet() -> None:
     assert price("elevenlabs", "scribe_v2", None, 600_000) == 367
     # Gemini 3.8 Flash: 1,000 in x $0.75/M + 200 out x $3.75/M = $0.0015 = 15 paise.
     tokens = {"promptTokenCount": 1000, "candidatesTokenCount": 200}
-    assert price("gemini", "gemini-3.8-flash", tokens, 0) == 15
+    this_year = datetime(2026, 12, 22, tzinfo=UTC)
+    assert price("gemini", "gemini-3.8-flash", tokens, 0, at=this_year) == 15
     assert price("gemini", "unknown-model", tokens, 0) is None
 
     export = parse_export("staging", _document())

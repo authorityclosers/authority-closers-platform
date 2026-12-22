@@ -166,8 +166,8 @@ def test_whatsapp_files_sequences_broadcasts_and_numbers(
             async def loop(at: datetime) -> dict[str, int]:
                 async with setup.sessions() as db, db.begin():
                     joined = await campaigns.enrol(db, now=at)
-                    out = await campaigns.send_due(db, cfg, api, now=at, store=store)
-                    return {**out, "joined": joined}
+                out = await campaigns.send_due(setup.sessions, cfg, api, now=at, store=store)
+                return {**out, "joined": joined}
 
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN

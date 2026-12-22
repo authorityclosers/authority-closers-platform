@@ -36,6 +36,8 @@ import {
 import { createPortal } from "react-dom";
 
 import { arrivedAt, cameInAt, fullTime } from "./arrival";
+import { stageMilestone } from "./desk-view";
+import { StageGlyph } from "./journey/stage-glyph";
 import { LeadSignals } from "./lead-signals";
 import { displayName } from "../display-name";
 import { Avatar } from "../ui/kit";
@@ -258,13 +260,21 @@ function usePinnedEdge(pane: RefObject<HTMLElement | null>, on: boolean) {
   }, [pane, on]);
 }
 
+/** The pane's width counted at the 16 px text the columns are measured for: at
+ *  larger text the columns grow with their words (rem below), so fewer fit and
+ *  none is cut ("•• 32…" at 130%). */
 function usePaneWidth(pane: RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0);
   // Measured before the first paint, so a phone never sees the wide table.
   useLayoutEffect(() => {
     const node = pane.current;
     if (!node) return;
-    const read = () => setWidth(node.clientWidth);
+    const read = () => {
+      const text = parseFloat(
+        getComputedStyle(document.documentElement).fontSize,
+      );
+      setWidth(Math.round(node.clientWidth / (text > 0 ? text / 16 : 1)));
+    };
     read();
     if (typeof ResizeObserver !== "function") return;
     const observer = new ResizeObserver(read);
@@ -765,39 +775,47 @@ export function LeadsTable({
               <strong title={displayName(row.name)}>
                 {displayName(row.name)}
               </strong>
-              <LeadSignals lead={row} />
-              {statusUnderName ? (
-                <small>
-                  {sides ? sideStage(row, row.stage_label) : row.stage_label}
-                  {columns.includes("next") && row.next_action_at ? (
-                    <span data-late={row.overdue ? "" : undefined}>
-                      {` · ${when(row.next_action_at, now)}`}
-                    </span>
-                  ) : null}
-                </small>
-              ) : row.company || row.city || row.tags?.length ? (
-                <small data-tagged={row.tags?.length ? "" : undefined}>
-                  {row.tags?.length ? (
-                    <>
-                      {/* Tags (0165, v1.94): the place gives way, and one
+              {/* A computer keeps every row at two lines: how often they were
+                  tried and where they are share the second. */}
+              <span className={styles.nameUnder}>
+                <LeadSignals
+                  lead={row}
+                  // Last call says it already ("Did not pick · 2 calls").
+                  tries={!wide || !rowColumns.includes("last")}
+                />
+                {statusUnderName ? (
+                  <small>
+                    {sides ? sideStage(row, row.stage_label) : row.stage_label}
+                    {columns.includes("next") && row.next_action_at ? (
+                      <span data-late={row.overdue ? "" : undefined}>
+                        {` · ${when(row.next_action_at, now)}`}
+                      </span>
+                    ) : null}
+                  </small>
+                ) : row.company || row.city || row.tags?.length ? (
+                  <small data-tagged={row.tags?.length ? "" : undefined}>
+                    {row.tags?.length ? (
+                      <>
+                        {/* Tags (0165, v1.94): the place gives way, and one
                           chip and "+N" stay whole on this line. */}
-                      {row.company || row.city ? (
-                        <span className={styles.nameWhere}>
-                          {row.company ?? row.city}
-                        </span>
-                      ) : null}
-                      <TagChips
-                        tags={row.tags}
-                        max={1}
-                        inline={!!(row.company || row.city)}
-                        className={styles.nameTags}
-                      />
-                    </>
-                  ) : (
-                    (row.company ?? row.city)
-                  )}
-                </small>
-              ) : null}
+                        {row.company || row.city ? (
+                          <span className={styles.nameWhere}>
+                            {row.company ?? row.city}
+                          </span>
+                        ) : null}
+                        <TagChips
+                          tags={row.tags}
+                          max={1}
+                          inline={!!(row.company || row.city)}
+                          className={styles.nameTags}
+                        />
+                      </>
+                    ) : (
+                      (row.company ?? row.city)
+                    )}
+                  </small>
+                ) : null}
+              </span>
             </button>
             {/* A narrow row keeps its width for the name: rename on the lead page. */}
             {!fit && edits.can(row, "name") ? (
@@ -846,11 +864,14 @@ export function LeadsTable({
             className={styles.stage}
             title={sides ? sideStage(row, row.stage_label) : row.stage_label}
           >
+            {/* The stage's own mark, as on its card on a phone. */}
             {stageTone ? (
-              <span
-                className={styles.stageDot}
-                style={{ background: stageTone(row) }}
-                aria-hidden="true"
+              <StageGlyph
+                kind={row.stage}
+                milestone={stageMilestone(row.stage_label)}
+                color={stageTone(row)}
+                size={18}
+                className={styles.stageMark}
               />
             ) : null}
             <span className={styles.stageWord}>
@@ -1052,7 +1073,7 @@ export function LeadsTable({
         onBlur={(event) => rest(event.target)}
         style={
           fit
-            ? ({ "--key-width": `${fit.keyWidth}px` } as CSSProperties)
+            ? ({ "--key-width": `${fit.keyWidth / 16}rem` } as CSSProperties)
             : undefined
         }
       >
@@ -1092,7 +1113,9 @@ export function LeadsTable({
                   data-column={column}
                   style={
                     wide && wideWidth(column, fullPhone)
-                      ? { width: `${wideWidth(column, fullPhone)}px` }
+                      ? {
+                          width: `${(wideWidth(column, fullPhone) ?? 0) / 16}rem`,
+                        }
                       : undefined
                   }
                   aria-sort={

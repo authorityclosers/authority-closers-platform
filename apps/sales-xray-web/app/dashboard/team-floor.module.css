@@ -1,6 +1,10 @@
 /* The team's Home (owner and Dipak, 31 Oct 2026). Sections part by space and
    a title only; only cards have a surface. One column on a phone; from
    1024 px a fluid 12-column grid across the whole content area. */
+.room {
+  min-width: 0;
+}
+
 .floor {
   display: grid;
   gap: 24px;
@@ -36,6 +40,12 @@
   }
 
   .sellers {
+    order: 4;
+  }
+
+  /* Only quiet lines of yours (no task, no follow-up): they wait below the
+     team. */
+  .mineBlock:not(:has(> section:not([data-quiet]))) {
     order: 4;
   }
 
@@ -128,10 +138,26 @@
   font-size: var(--sx-text-sm);
 }
 
+/* The sellers' cards on their way: as tall as a card, and seen in the dark. */
 .loading {
-  min-height: 120px;
+  min-height: 168px;
   border-radius: 20px;
-  background: var(--sx-fill-soft);
+  background:
+    linear-gradient(
+        90deg,
+        transparent,
+        color-mix(in oklab, var(--sx-ink) 8%, transparent),
+        transparent
+      )
+      0 0 / 200% 100%,
+    color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  animation: lead-wait 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading {
+    animation: none;
+  }
 }
 
 /* Soft glass: the one surface on this screen. */
@@ -269,7 +295,7 @@ a.row:focus-visible {
   border-top: 1px solid var(--sx-hairline);
 }
 
-@media (max-width: 1023.98px) {
+@media (max-width: 899.98px) {
   .needs:not([data-open]) > li[data-extra] {
     display: none;
   }
@@ -394,7 +420,7 @@ a.row:focus-visible {
   box-shadow: var(--sx-focus-ring);
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .showMore {
     display: none;
   }
@@ -571,16 +597,13 @@ a.row:focus-visible {
 }
 
 .needsBlock {
-  animation-delay: 50ms;
+  animation-delay: 10ms;
 }
 
 .sellers,
-.splitBlock {
-  animation-delay: 100ms;
-}
-
+.splitBlock,
 .sales {
-  animation-delay: 150ms;
+  animation-delay: 20ms;
 }
 
 @keyframes block-in {
@@ -691,6 +714,7 @@ a.row:focus-visible {
 .ringText {
   position: absolute;
   inset: 0;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -698,8 +722,9 @@ a.row:focus-visible {
   text-align: center;
 }
 
+/* The share keeps inside its ring at any text size. */
 .ringText strong {
-  font-size: var(--sx-text-3xl);
+  font-size: min(var(--sx-text-3xl), 30cqi);
   font-weight: 800;
   line-height: var(--sx-leading-36);
   font-variant-numeric: tabular-nums;
@@ -958,22 +983,6 @@ a.row:focus-visible {
   white-space: nowrap;
 }
 
-.foot i {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-}
-
-/* Green means connected only: Not connected is a filled grey dot, Unknown a
-   hollow one. */
-.foot i[data-dot="off"] {
-  background: var(--sx-muted);
-}
-
-.foot i[data-dot="unknown"] {
-  box-shadow: inset 0 0 0 2px var(--sx-muted);
-}
-
 /* A value on its way: a quiet bar after 150 ms, pulsing gently. */
 .wait {
   display: inline-block;
@@ -1029,6 +1038,10 @@ a.row:focus-visible {
   min-width: 0;
 }
 
+.mineBlock:empty {
+  display: none;
+}
+
 /* Today's heading (owner's chosen Home, 01_Home.png, 14 Nov 2026): the word,
    a hairline, and when its numbers were read. */
 .todayTitle {
@@ -1061,15 +1074,6 @@ a.row:focus-visible {
 
 /* Each seller today (owner's chosen lower Home, 06 and 10, 14 Nov 2026): what
    it counts under the title; then one card, one repeated row per seller. */
-.sellersNote {
-  display: grid;
-  gap: 2px;
-  margin: -6px 0 0;
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-  font-weight: 500;
-}
-
 .sellerList {
   display: grid;
   margin: 0;
@@ -1372,10 +1376,6 @@ a.row:focus-visible {
   grid-template-columns: none;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
-}
-
-.foot i[data-dot="on"] {
-  background: var(--lx-home-primary);
 }
 
 /* owner 15 Nov: on a phone the time alone (the sync icon says updated), so Controls never covers it */
@@ -1767,7 +1767,7 @@ a.row:focus-visible {
     0 1px 1px color-mix(in oklab, var(--lx-film) 5%, transparent),
     0 4px 10px -2px color-mix(in oklab, var(--lx-film) 7%, transparent),
     0 16px 32px -18px color-mix(in oklab, var(--lx-film) 22%, transparent);
-  animation: tileRise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: tileRise 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .ringSide {
   background:
@@ -1787,7 +1787,7 @@ a.row:focus-visible {
       transparent 60%
     ),
     var(--sx-tile-fill);
-  animation-delay: 60ms;
+  animation-delay: 15ms;
 }
 .stats > .stat:nth-child(2) {
   border: 0.5px solid color-mix(in oklab, var(--sx-ink) 9%, transparent);
@@ -1802,7 +1802,7 @@ a.row:focus-visible {
       transparent 60%
     ),
     var(--sx-tile-fill);
-  animation-delay: 120ms;
+  animation-delay: 30ms;
 }
 .stats > .team {
   padding: 14px 14px 12px;
@@ -1813,7 +1813,7 @@ a.row:focus-visible {
       transparent 55%
     ),
     var(--sx-tile-fill);
-  animation-delay: 180ms;
+  animation-delay: 40ms;
 }
 @keyframes tileRise {
   from {
@@ -1957,16 +1957,13 @@ button.chip {
 .explainBar i + i {
   animation-delay: 120ms;
 }
-.explainBar i[data-k="on"],
-.explainRows i[data-k="on"] {
+.explainBar i[data-k="on"] {
   background: var(--lx-home-primary);
 }
-.explainBar i[data-k="off"],
-.explainRows i[data-k="off"] {
+.explainBar i[data-k="off"] {
   background: color-mix(in oklab, var(--sx-ink-2) 45%, transparent);
 }
-.explainBar i[data-k="unknown"],
-.explainRows i[data-k="unknown"] {
+.explainBar i[data-k="unknown"] {
   background: var(--sx-line);
 }
 @keyframes barGrow {
@@ -1987,21 +1984,20 @@ button.chip {
   border-bottom: 1px solid var(--sx-hairline);
 }
 .explainRows dt {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
   font-weight: 700;
-}
-.explainRows dt i {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
 }
 .explainRows dd {
   margin: 0;
   font-size: var(--sx-text-xl);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+/* The numbers wear the bar's colours, so its parts need no key. */
+.explainRows > [data-k="on"] dd {
+  color: var(--lx-home-emerald);
+}
+.explainRows > [data-k="unknown"] dd {
+  color: var(--sx-muted);
 }
 .explainRows dd small {
   margin-left: 8px;
@@ -2027,7 +2023,7 @@ button.chip {
   gap: 12px;
   min-height: 52px;
   border-bottom: 1px solid var(--sx-hairline);
-  animation: personIn 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: personIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .explainPeople li > span:nth-child(2) {
   flex: 1;
@@ -2119,7 +2115,7 @@ button.chip {
   overscroll-behavior: contain;
 }
 .explain[data-phase="in"] .explainScrim {
-  animation: scrimIn 360ms ease-out both;
+  animation: scrimIn 240ms ease-out both;
 }
 .explain[data-phase="in"] .explainSheet {
   animation: sheetIn 620ms cubic-bezier(0.18, 1.25, 0.32, 1) both;
@@ -2177,22 +2173,22 @@ button.chip {
   }
 }
 .explain[data-phase="in"] .explainSheet > * {
-  animation: rowIn 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: rowIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .explain[data-phase="in"] .explainSheet > *:nth-child(2) {
-  animation-delay: 90ms;
+  animation-delay: 15ms;
 }
 .explain[data-phase="in"] .explainSheet > *:nth-child(3) {
-  animation-delay: 130ms;
+  animation-delay: 25ms;
 }
 .explain[data-phase="in"] .explainSheet > *:nth-child(4) {
-  animation-delay: 170ms;
+  animation-delay: 35ms;
 }
 .explain[data-phase="in"] .explainSheet > *:nth-child(5) {
-  animation-delay: 210ms;
+  animation-delay: 45ms;
 }
 .explain[data-phase="in"] .explainSheet > *:nth-child(6) {
-  animation-delay: 250ms;
+  animation-delay: 55ms;
 }
 @keyframes rowIn {
   from {
@@ -2587,7 +2583,7 @@ button.chip {
 /* the explain sheet now rides the shared kit Sheet: its rows still fan in */
 .explainKit .explainPeople li,
 .explainKit .explainRows > div {
-  animation: personIn 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: personIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* A long name takes two lines, never an ellipsis (design-research check of 03). */
@@ -3498,33 +3494,72 @@ button.chip {
    follow-ups, and a way to their leads. */
 .notStarted {
   display: grid;
-  gap: 4px;
   margin-top: 4px;
-  padding: 14px 14px 8px;
+  padding: 6px 14px;
   border: 1px solid var(--sx-hairline);
   border-radius: 16px;
   background: var(--sx-elevated);
 }
 
-.notStarted > h3 {
+.notStartedHead {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 0 0 4px;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--sx-ink-2);
+  font: inherit;
   font-size: var(--sx-text-sm);
-  font-weight: 700;
+  font-weight: 600;
   line-height: var(--sx-leading-20);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.notStarted > h3 > span {
-  min-width: 22px;
-  padding: 0 7px;
-  border-radius: var(--sx-radius-pill);
-  background: var(--sx-fill);
-  color: var(--sx-ink-2);
-  font-size: var(--sx-text-xs);
-  line-height: var(--sx-leading-20);
-  text-align: center;
+.notStartedHead > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+.notStartedHead b {
+  color: var(--sx-ink);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.notStartedHead > svg {
+  flex: none;
+  color: var(--sx-muted);
+  transition: rotate 240ms var(--sx-ease-out);
+}
+
+.notStartedHead[aria-expanded="true"] > svg {
+  rotate: 180deg;
+}
+
+.notStartedFaces {
+  display: flex;
+  flex: none;
+}
+
+.notStarted .notStartedFaces .rowFace {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--sx-elevated);
+}
+
+.notStartedFaces .rowFace + .rowFace {
+  margin-left: -8px;
+}
+
+.notStarted > ul[hidden] {
+  display: none;
 }
 
 .notStarted > ul {
@@ -3532,6 +3567,10 @@ button.chip {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.notStarted li:first-child {
+  border-top: 1px solid var(--sx-hairline);
 }
 
 .notStarted li {
@@ -3592,28 +3631,9 @@ button.chip {
 }
 
 .notStartedGo:focus-visible,
-.notStartedMore:focus-visible {
+.notStartedHead:focus-visible {
   outline: none;
   box-shadow: var(--sx-focus-ring);
-}
-
-.notStartedMore {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 44px;
-  border: 0;
-  border-top: 1px solid var(--sx-hairline);
-  background: none;
-  color: var(--sx-ink-2);
-  font: inherit;
-  font-size: var(--sx-text-sm);
-  font-weight: 650;
-}
-
-.notStartedMore[aria-expanded="true"] > svg {
-  rotate: 180deg;
 }
 
 /* Under the deck: where this seller stands, with a step either way. */
@@ -3715,7 +3735,7 @@ button.chip {
     0 16px 32px -18px color-mix(in oklab, var(--sx-side) 45%, transparent);
   -webkit-backdrop-filter: blur(20px) saturate(1.8);
   backdrop-filter: blur(20px) saturate(1.8);
-  animation: tileRise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: tileRise 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 :global(:root[data-theme="dark"]) .hero[data-side][data-look="one"] {
@@ -3789,7 +3809,7 @@ button.chip {
 .hero[data-side][data-look="one"] .stats > .stat .statName {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   min-width: 0;
   color: var(--sx-muted);
   font-size: var(--sx-text-sm);
@@ -3843,7 +3863,15 @@ button.chip {
    the coming one rises from below on a soft spring. */
 .ringFlip > .ringSlide {
   transition:
-    opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1) 160ms,
+    transform 520ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+/* One is gone before the other shows: two numbers never sit over each other. */
+.ringFlip[data-show="a"] > .ringSlide + .ringSlide,
+.ringFlip[data-show="b"] > .ringSlide:first-child {
+  transition:
+    opacity 140ms linear,
     transform 520ms cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
@@ -4144,19 +4172,19 @@ button.chip {
 
 /* A panel coming to the front: its rows rise in, one after another. */
 .topTrack > li[data-on] :is([data-row], ul > li, [class*="figSplit"]) {
-  animation: deck-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: deck-rise 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .topTrack > li[data-on] :is([data-row], ul > li):nth-child(2) {
-  animation-delay: 60ms;
+  animation-delay: 15ms;
 }
 
 .topTrack > li[data-on] :is([data-row], ul > li):nth-child(3) {
-  animation-delay: 120ms;
+  animation-delay: 30ms;
 }
 
 .topTrack > li[data-on] :is([data-row], ul > li):nth-child(4) {
-  animation-delay: 180ms;
+  animation-delay: 45ms;
 }
 
 @keyframes deck-rise {
@@ -4166,8 +4194,8 @@ button.chip {
   }
 }
 
-/* Under the deck: a dot for each panel; the one in front opens into a pill
-   with its name. */
+/* Under the deck: each panel by its name; the one in front in a tinted pill
+   (22 Dec 2026: a dot said nothing about what was behind it). */
 .topDots {
   position: relative;
   display: flex;
@@ -4180,9 +4208,9 @@ button.chip {
 .topDots > button {
   display: grid;
   place-items: center;
-  min-width: 28px;
+  min-width: 44px;
   min-height: 44px;
-  padding: 0 4px;
+  padding: 0;
   border: 0;
   background: none;
   color: inherit;
@@ -4196,28 +4224,20 @@ button.chip {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  max-width: 8px;
-  height: 8px;
-  overflow: hidden;
+  min-height: 28px;
+  padding: 0 12px;
   border-radius: var(--sx-radius-pill);
-  background: color-mix(in oklab, var(--sx-ink) 22%, transparent);
-  color: transparent;
+  color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   font-weight: 700;
   line-height: var(--sx-leading-16);
   white-space: nowrap;
   transition:
-    max-width 460ms cubic-bezier(0.34, 1.3, 0.64, 1),
-    height 300ms var(--sx-ease-out),
-    padding 300ms var(--sx-ease-out),
     background-color 300ms var(--sx-ease-out),
     color 200ms var(--sx-ease-out);
 }
 
 .topDots > button[aria-selected="true"] > span {
-  max-width: 120px;
-  height: 28px;
-  padding: 0 12px;
   background: color-mix(in oklab, var(--lx-home-emerald) 16%, transparent);
   color: var(--lx-home-emerald);
 }
@@ -4442,6 +4462,7 @@ button.chip {
   grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px 12px;
+  box-sizing: border-box;
   min-height: 68px;
   padding: 12px 14px 12px 12px;
   border-radius: 18px;
@@ -5101,7 +5122,7 @@ button.chip {
   height: 48px;
   border-radius: 16px;
   background: color-mix(in oklab, var(--lx-home-primary) 14%, transparent);
-  color: var(--lx-home-primary);
+  color: var(--lx-home-emerald);
 }
 
 .noSellersWords {
@@ -5212,7 +5233,7 @@ button.chip {
    bar where the number goes (a dash once it gives up); zero, a quiet grey 0;
    red, tinted. */
 .leadStrip .leadChip {
-  grid-template-rows: 28px auto;
+  grid-template-rows: minmax(28px, auto) auto;
   align-content: start;
   padding-top: 12px;
 }
@@ -5221,7 +5242,7 @@ button.chip {
   display: grid;
   place-items: center;
   min-width: 28px;
-  height: 28px;
+  min-height: 28px;
 }
 
 .leadStrip .leadChip strong[data-wait] {
@@ -5340,27 +5361,102 @@ button.chip {
   }
 }
 
-@media (min-width: 1024px) {
-  /* Row one: Today and Calls across the whole width. Row two: each seller
-     (7 of 12) and the side column (5 of 12), so Needs you now is wide. */
-  :global(html[data-ui="calm"]) .main {
+/* The page follows the room it has, not the window (22 Dec 2026): beside the
+   side bars a 1,211 px window leaves Home about 820 px, and the sellers' table
+   ran under Needs you now. With less than 940 px of room every card takes the
+   full width: the numbers, what needs you, each seller, your own work. With
+   more, each seller and Needs you now sit side by side. */
+@media (min-width: 900px) {
+  :global(html[data-ui="calm"]) .room {
+    container: home-floor / inline-size;
+    min-width: 0;
+  }
+
+  :global(html[data-ui="calm"]) .floor {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  :global(html[data-ui="calm"]) .main,
+  :global(html[data-ui="calm"]) .side {
     display: contents;
   }
 
   :global(html[data-ui="calm"]) .today {
-    grid-column: 1 / -1;
-    grid-row: 1;
+    order: 1;
+  }
+
+  :global(html[data-ui="calm"]) .needsBlock {
+    order: 2;
   }
 
   :global(html[data-ui="calm"]) .sellers {
-    grid-column: 1 / span 7;
-    grid-row: 2;
-    align-self: start;
+    order: 3;
   }
 
-  :global(html[data-ui="calm"]) .side {
-    grid-column: 8 / -1;
-    grid-row: 2;
+  :global(html[data-ui="calm"]) .mineBlock {
+    display: grid;
+    order: 4;
+    align-items: stretch;
+    gap: 20px;
+  }
+}
+
+@container home-floor (min-width: 640px) {
+  :global(html[data-ui="calm"]) .mineBlock {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  :global(html[data-ui="calm"]) .mineBlock > :only-child {
+    grid-column: 1 / -1;
+  }
+
+  /* Needs you now at the page's full width: the first job across, the others
+     two to a row. */
+  :global(html[data-ui="calm"]) .needsCard[data-look="todo"] .needs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  :global(html[data-ui="calm"])
+    .needsCard[data-look="todo"]
+    .needs
+    > li:first-child {
+    grid-column: 1 / -1;
+  }
+
+  :global(html[data-ui="calm"]) .needsCard[data-look="todo"] .needs > li {
+    display: grid;
+  }
+
+  /* An odd one out takes the row: no empty half beside it. */
+  :global(html[data-ui="calm"])
+    .needsCard[data-look="todo"]
+    .needs
+    > li:last-child:nth-child(even) {
+    grid-column: 1 / -1;
+  }
+}
+
+@container home-floor (min-width: 940px) {
+  :global(html[data-ui="calm"]) .floor {
+    grid-template-columns: minmax(0, 7fr) minmax(360px, 5fr);
+  }
+
+  :global(html[data-ui="calm"]) .today,
+  :global(html[data-ui="calm"]) .mineBlock {
+    grid-column: 1 / -1;
+  }
+
+  :global(html[data-ui="calm"]) .sellers {
+    order: 2;
+  }
+
+  :global(html[data-ui="calm"]) .needsCard[data-look="todo"] .needs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :global(html[data-ui="calm"]) .needsCard[data-look="todo"] .needs > li {
+    grid-column: 1 / -1;
   }
 }
 
@@ -5559,33 +5655,23 @@ button.chip {
     }
   }
 
-  :global(html[data-ui="calm"]) .calmLegend {
+  :global(html[data-ui="calm"]) .calmUnknown {
     font: var(--sx-text-meta);
-    display: flex;
-    gap: 16px;
-    margin: -4px 0 0;
-    color: var(--sx-muted);
-    font-weight: 600;
-  }
-
-  :global(html[data-ui="calm"]) .calmLegend > * {
     display: inline-flex;
+    justify-self: end;
     align-items: center;
-    gap: 6px;
-    color: inherit;
+    gap: 2px;
+    min-height: 24px;
+    margin: -6px 0;
+    border-radius: var(--sx-radius-pill);
+    color: var(--lx-home-amber, var(--lx-warning));
+    font-weight: 700;
     text-decoration: none;
   }
 
-  :global(html[data-ui="calm"]) .calmLegend > *::before {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--part);
-    content: "";
-  }
-
-  :global(html[data-ui="calm"]) .calmLegend b {
-    color: var(--sx-ink);
+  :global(html[data-ui="calm"]) .calmUnknown:focus-visible {
+    outline: none;
+    box-shadow: var(--sx-focus-ring);
   }
 
   /* Each seller is a card like Needs you now beside it (owner, desktop
@@ -5633,6 +5719,17 @@ button.chip {
     margin: 0;
   }
 
+  /* The first paint has no icon and no second line yet: the name stands where
+     it will stand, on one line, instead of in the icon's column. */
+  :global(html[data-ui="calm"]) .sellers > .head:not(:has(> .calmIcon)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-left: 54px;
+  }
+
+  :global(html[data-ui="calm"]) .sellers > .head:not(:has(> .calmIcon)) > h2 {
+    align-self: start;
+  }
+
   :global(html[data-ui="calm"]) .calmIcon {
     display: grid;
     width: 40px;
@@ -5656,12 +5753,6 @@ button.chip {
   /* Each seller and Needs you now end on one line too: the row is as tall
      as the taller card, Needs you now stretches to it and keeps its lead
      counts at the foot. */
-  /* The aside's parts join the page grid: Needs you now beside each seller,
-     your own tasks and follow-ups below as one row of two equal cards. */
-  :global(html[data-ui="calm"]) .side {
-    display: contents;
-  }
-
   :global(html[data-ui="calm"]) .needsBlock,
   :global(html[data-ui="calm"]) .needsCard[data-look="todo"] {
     display: flex;
@@ -5700,6 +5791,7 @@ button.chip {
 
   :global(html[data-ui="calm"]) .calmTable th:first-child {
     width: 100%;
+    max-width: 0;
     padding-left: 16px;
     text-align: left;
   }
@@ -5736,6 +5828,8 @@ button.chip {
 
   :global(html[data-ui="calm"]) .calmWho strong {
     font: var(--sx-text-secondary);
+    flex: 1;
+    min-width: 0;
     font-weight: 700;
   }
 
@@ -5803,34 +5897,7 @@ button.chip {
   }
 }
 
-@media (min-width: 1024px) {
-  :global(html[data-ui="calm"]) .floor {
-    column-gap: 20px;
-    row-gap: 20px;
-  }
-
-  :global(html[data-ui="calm"]) .sellers,
-  :global(html[data-ui="calm"]) .sellers:is(*) {
-    grid-column: 1 / span 7;
-  }
-
-  :global(html[data-ui="calm"]) .side > .needsBlock {
-    grid-row: 2;
-    grid-column: 8 / -1;
-  }
-
-  :global(html[data-ui="calm"]) .sellers:is(*) {
-    grid-row: 2;
-  }
-
-  :global(html[data-ui="calm"]) .side > .mineBlock {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: stretch;
-    gap: 20px;
-  }
-
+@media (min-width: 900px) {
   /* The first job in Needs you now is one warm line (pick "Team callboard"):
      its count, what it is and its button, no big card. */
   :global(html[data-ui="calm"]) .needsCard[data-look="todo"] .need[data-first] {
@@ -5892,10 +5959,10 @@ button.chip {
   }
 }
 
-/* A narrower computer: Team | Me, Inbound | Cold and Controls share one row;
-   the read time steps aside so nothing runs into Cold Leads (owner, 15 Dec
-   2026). */
-@media (min-width: 900px) and (max-width: 1199px) {
+/* Less room: Team | Me, the lead type and Controls share one row; the read
+   time steps aside (owner, 15 Dec 2026), then the four numbers stand two by
+   two and the call mix leaves the table, whose counts say the same. */
+@container home-floor (max-width: 759.98px) {
   :global(html[data-ui="calm"]) .today > .head > .calmFresh {
     display: none;
   }
@@ -5905,11 +5972,34 @@ button.chip {
   }
 }
 
+@container home-floor (max-width: 639.98px) {
+  :global(html[data-ui="calm"]) .today > .head [role="radiogroup"] {
+    width: 236px;
+  }
+
+  :global(html[data-ui="calm"]) .calmNumbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 8px;
+  }
+
+  :global(html[data-ui="calm"]) .calmNumbers > li:nth-child(odd) {
+    border-left: 0;
+  }
+
+  :global(html[data-ui="calm"]) .calmNumbers > li:nth-child(odd) .calmTile {
+    margin-left: -10px;
+  }
+
+  :global(html[data-ui="calm"]) .calmTable :is(th, td):nth-child(2) {
+    display: none;
+  }
+}
+
 /* Needs you now in a narrow column (owner, 15 Dec 2026, MacBook Air: "not
    one thing is aligned", "Call them now hovers halfway over the words"):
    the first job is its count and name on one line with its button under
-   them, full width; every other job is icon, name and count on one line,
-   each name and note one line long. Nothing overlaps at any width. */
+   them, full width; every other job is icon, name and count, a long name on
+   a second line, never cut. Nothing overlaps at any width. */
 @media (min-width: 900px) {
   :global(html[data-ui="calm"]) .needsCard {
     container-type: inline-size;
@@ -5917,7 +6007,7 @@ button.chip {
 }
 
 @container (max-width: 380px) {
-  .needsCard[data-look="todo"] .need[data-first] {
+  :global(html[data-ui="calm"]) .needsCard[data-look="todo"] .need[data-first] {
     grid-template-areas:
       "count what"
       "go go";
@@ -5925,32 +6015,45 @@ button.chip {
     row-gap: 10px;
   }
 
-  .needsCard[data-look="todo"] .need[data-first] > .needGo {
+  :global(html[data-ui="calm"])
+    .needsCard[data-look="todo"]
+    .need[data-first]
+    > .needGo {
     justify-self: stretch;
     justify-content: center;
     position: static;
     transform: none;
   }
 
-  .needsCard[data-look="todo"] .need[data-first] .needTitle {
+  :global(html[data-ui="calm"])
+    .needsCard[data-look="todo"]
+    .need[data-first]
+    .needTitle {
     line-height: var(--sx-leading-20);
   }
 
-  .needsCard[data-look="todo"] .need:not([data-first]) {
+  :global(html[data-ui="calm"])
+    .needsCard[data-look="todo"]
+    .need:not([data-first]) {
     align-items: center;
     column-gap: 12px;
     grid-template-columns: 36px minmax(0, 1fr) auto;
   }
 
-  .needsCard[data-look="todo"] .need .needTitle,
-  .needsCard[data-look="todo"] .need .needWhat small {
+  :global(html[data-ui="calm"]) .needsCard[data-look="todo"] .need .needTitle,
+  :global(html[data-ui="calm"])
+    .needsCard[data-look="todo"]
+    .need
+    .needWhat
+    small {
     display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: break-word;
   }
 
-  .needsCard[data-look="todo"] .need:not([data-first]) > .needIcon {
+  :global(html[data-ui="calm"])
+    .needsCard[data-look="todo"]
+    .need:not([data-first])
+    > .needIcon {
     height: 36px;
     width: 36px;
   }
@@ -6167,6 +6270,16 @@ button.chip {
   .sellerWins > span[data-zero] b {
     color: var(--sx-muted);
   }
+
+  /* Large text: the three numbers keep to the card. */
+  .sellers[data-look="b"] .deckTrack .sellerCardStats b {
+    font-size: min(var(--sx-text-md), 7.2cqi);
+  }
+
+  .sellers[data-look="b"] .deckTrack .sellerCardStats b em,
+  .sellers[data-look="b"] .deckTrack .sellerCardStats small {
+    font-size: min(var(--sx-text-xs), 5.4cqi);
+  }
 }
 
 /* The narrowest phones: a smaller face, so the gap keeps clear of the wins. */
@@ -6202,4 +6315,133 @@ button.chip {
     width: 38px;
     height: 38px;
   }
+}
+
+/* A day with no calls on the lead type shown: one line and one thing to do. */
+.quietDay {
+  --sx-side: var(--lx-home-emerald);
+
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 68px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid transparent;
+  border-radius: 24px;
+  background:
+    linear-gradient(var(--sx-glass-fill), var(--sx-glass-fill)) padding-box,
+    linear-gradient(
+        160deg,
+        var(--sx-glass-rim-hi),
+        var(--sx-glass-rim-lo) 40%,
+        var(--sx-glass-rim-lo)
+      )
+      border-box;
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 1px 2px color-mix(in oklab, var(--lx-film) 6%, transparent);
+}
+
+.quietDay[data-side="cold"] {
+  --sx-side: var(--lx-home-sky);
+}
+
+.quietDayIcon {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--sx-side) 14%, transparent);
+  color: var(--sx-side);
+}
+
+.quietDayWords {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.quietDayWords b {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+}
+
+.quietDayWords small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+}
+
+.quietDayWords .updated {
+  justify-self: start;
+  padding-left: 0;
+  border-left: 0;
+}
+
+.quietDayGo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--sx-side) 14%, transparent);
+  color: var(--sx-side);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.quietDayGo:active {
+  transform: scale(0.97);
+}
+
+.quietDayGo:focus-visible,
+.needsClear > button:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* Nothing waiting, on a computer: the same one line as on a phone. */
+.needsClear {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  padding-inline: 2px;
+  color: var(--lx-home-emerald);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.needsClear > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+  margin-left: auto;
+  padding: 0 8px 0 12px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--lx-home-emerald) 12%, transparent);
+  color: inherit;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
 }

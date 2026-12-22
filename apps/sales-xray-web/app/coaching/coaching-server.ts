@@ -23,8 +23,7 @@ export async function loadServerCoaching(
   try {
     const incoming = await headers();
     // Full page loads only, as every server read (server-reads.ts).
-    const destination = incoming.get("sec-fetch-dest");
-    if (destination && destination !== "document") return null;
+    if (incoming.get("sec-fetch-dest") !== "document") return null;
     const host = incoming.get("host") ?? "";
     const cookie = incoming.get("cookie");
     if (!cookie || !/^[a-z0-9.-]+(?::[0-9]+)?$/i.test(host)) return null;

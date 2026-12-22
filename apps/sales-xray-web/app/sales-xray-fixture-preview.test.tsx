@@ -183,7 +183,7 @@ it("renders one or three local synthetic Files in the production stage without o
   ).not.toBeNull();
   expect(
     container.querySelectorAll('[aria-label="Added audio files"] li'),
-  ).toHaveLength(2);
+  ).toHaveLength(3);
   expect(container.textContent).toContain("3 files added");
   expect(container.textContent).toContain("Synthetic objection call.mp3");
   expect(

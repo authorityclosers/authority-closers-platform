@@ -264,20 +264,14 @@
   box-shadow: var(--sx-shadow-1);
 }
 
-/* Late: a red edge inside the card, so its text lines up with the others. */
-.card[data-late]::before {
-  position: absolute;
-  top: 8px;
-  bottom: 8px;
-  left: 0;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--sx-bad);
-  content: "";
+/* Late: the card's own edge in the same red as its chip, no stripe. */
+.card[data-late] {
+  border-color: color-mix(in srgb, var(--sx-bad) 34%, var(--sx-line));
 }
 
 .cardOpen {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   flex: 1;
   gap: 4px;
@@ -322,7 +316,7 @@
    the context wraps to a hidden second line, whole, and the time stays. */
 .cardMeta {
   display: flex;
-  height: 18px;
+  height: var(--sx-leading-20);
   min-width: 0;
   flex-flow: row-reverse wrap;
   justify-content: flex-end;

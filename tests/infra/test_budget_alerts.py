@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import importlib.machinery
 import importlib.util
 import json
@@ -76,6 +77,7 @@ def test_it_reads_the_store(tmp_path: Path, monkeypatch) -> None:
                     }
                 ],
                 "waiting_calls": 1,
+                "call_trouble": {"failed": 2, "stuck": 0, "no_scores": 1},
                 "budget_changes": [{"id": "c1", "ceiling_paise": 2_000_000}],
             }
         )
@@ -83,6 +85,7 @@ def test_it_reads_the_store(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(alerts, "STORE", tmp_path)
     figures = alerts.read_env("production")
     assert figures["share"] == 0.9 and figures["waiting"] == 1
+    assert figures["trouble"] == {"failed": 2, "stuck": 0, "no_scores": 1}
     assert figures["period"] == "monthly"
     assert [row["id"] for row in figures["changes"]] == ["c1"]
     assert alerts.read_env("staging") is None
@@ -112,3 +115,42 @@ def test_one_line_per_ceiling_or_period_change_none_for_a_cap_raise() -> None:
     assert alerts.change_line("production", cap_only) is None
     first = {**raised, "before_ceiling_paise": None}
     assert "the release amount → ₹20,000" in alerts.change_line("staging", first)
+
+
+def test_calls_that_need_a_look_get_one_task_and_at_most_one_line_an_hour() -> None:
+    alerts = _alerts()
+    start = dt.datetime(2026, 12, 22, 10, 0, tzinfo=dt.UTC)
+
+    def look(told: dict, minutes: int, **counts: int) -> tuple[dict, list[str], dict]:
+        trouble = {name: counts.get(name, 0) for name in alerts.TROUBLE}
+        return alerts.plan_trouble(
+            told, {"production": {"trouble": trouble}}, start + dt.timedelta(minutes=minutes)
+        )
+
+    nothing = {"create": [], "move": []}
+    assert look({}, 0) == (nothing, [], {})
+
+    plan, lines, told = look({}, 0, failed=2, no_scores=1)
+    assert [task["marker"] for task in plan["create"]] == ["ac-budget-alerts/production/calls"]
+    assert plan["move"] == []
+    assert lines == [
+        "Sales X-Ray calls need a look (production): 2 stopped before the report, "
+        "1 without coaching scores. Open: https://admin.authorityclosers.com/health?days=1"
+    ]
+
+    # The same calls, or more within the hour: no second line, no second task.
+    assert look(told, 5, failed=2, no_scores=1) == (nothing, [], told)
+    assert look(told, 30, failed=4) == (nothing, [], told)
+    # Still more after the hour: one line for all of them.
+    plan, lines, later = look(told, 60, failed=4, stuck=1)
+    assert plan == nothing and len(lines) == 1
+    assert "4 stopped before the report, 1 still running after 20 minutes" in lines[0]
+    # Fewer: counted down in silence, so the next one is news again.
+    plan, lines, fewer = look(later, 65, failed=1)
+    assert plan == nothing and lines == [] and fewer["production"]["calls"] == 1
+
+    plan, lines, told = look(fewer, 70)
+    assert lines == [] and told == {}
+    assert plan["move"] == [
+        {"marker": "ac-budget-alerts/production/calls", "note": "No call needs a look."}
+    ]

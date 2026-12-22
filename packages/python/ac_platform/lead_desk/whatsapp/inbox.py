@@ -21,7 +21,7 @@ Message text is the customer's own data: it lives only in
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
@@ -905,11 +905,14 @@ async def send(
     store: Any = None,
     campaign_id: UUID | None = None,
     campaign_step: int = 0,
+    before: Callable[[LeadWhatsAppMessage], Awaitable[None]] | None = None,
 ) -> LeadWhatsAppMessage:
     """Send one WhatsApp to a lead from one of the organisation's numbers. ``media_id`` is a
     file from the workspace's WhatsApp files (``store`` holds it): in the header of a
     template that has a file header, or on its own (with ``body`` as its caption) inside
-    the 24-hour window."""
+    the 24-hour window. ``before`` is called with the message, still "queued", right before
+    Meta is asked: a sender that works through a list commits there, so a message that left is
+    always on record (campaigns.py)."""
     from ac_platform.lead_desk.whatsapp import media as files
 
     parts = 0
@@ -1022,6 +1025,9 @@ async def send(
                 created_at=desk.now,
             )
         )
+
+    if before is not None:
+        await before(message)
 
     async def dispatch_guard() -> None:
         await dispatch.guard(
@@ -1550,6 +1556,20 @@ def auto_values(lead: Lead, business: str) -> list[str]:
     return [first_name(lead.name), business]
 
 
+Save = Callable[[], Awaitable[None]]
+
+
+def _saved_first(save: Save | None) -> Callable[[LeadWhatsAppMessage], Awaitable[None]] | None:
+    """``send``'s ``before``: the message is on record before it leaves."""
+    if save is None:
+        return None
+
+    async def before(_: LeadWhatsAppMessage) -> None:
+        await save()
+
+    return before
+
+
 async def first_replies(
     db: AsyncSession,
     cfg: cloud.WhatsAppConfig,
@@ -1557,11 +1577,14 @@ async def first_replies(
     *,
     now: datetime,
     store: Any = None,
+    save: Save | None = None,
 ) -> int:
     """An instant first reply to new ad leads who said yes to WhatsApp on their form, or
     to every new lead when a manager chose that (never one already in a WhatsApp chat, nor
     one who said no to WhatsApp). With a file chosen, it goes in the template's header, or,
-    for a template without one, right after it while the chat is open (they wrote first)."""
+    for a template without one, right after it while the chat is open (they wrote first).
+    ``save`` (the loop's commit) puts each message on record before it leaves and what came
+    of it after, so a restart in between never sends a lead a second first reply."""
     from ac_platform.lead_desk.whatsapp import media as files
 
     sent = 0
@@ -1608,6 +1631,15 @@ async def first_replies(
         for lead in leads:
             if not first_reply_fits(lead, now):
                 continue  # the same rule again, right before a message leaves
+            if save is not None and await db.scalar(
+                select(LeadWhatsAppMessage.id)
+                .where(
+                    LeadWhatsAppMessage.lead_id == lead.id,
+                    *([] if every else [LeadWhatsAppMessage.direction == "out"]),
+                )
+                .limit(1)
+            ):
+                continue  # someone wrote to them while the leads before were sent to
             if every:
                 if await said_no(db, lead):
                     continue
@@ -1639,12 +1671,15 @@ async def first_replies(
                     auto="first_reply",
                     media_id=file_id if header else None,
                     store=store,
+                    before=_saved_first(save),
                 )
             except DeskError as error:
                 # A file archived since, or a template changed at Meta: never a loop.
                 log.warning("whatsapp first reply to %s not sent: %s", lead.id, error)
                 continue
             sent += message.status == "sent"
+            if save is not None:
+                await save()
             if (
                 message.status == "sent"
                 and file_id is not None
@@ -1666,16 +1701,25 @@ async def first_replies(
                         auto="first_reply",
                         media_id=file_id,
                         store=store,
+                        before=_saved_first(save),
                     )
                 except DeskError as error:
                     log.warning("whatsapp first-reply file to %s not sent: %s", lead.id, error)
+                if save is not None:
+                    await save()
     return sent
 
 
 async def out_of_hours_replies(
-    db: AsyncSession, cfg: cloud.WhatsAppConfig, api: cloud.Cloud, *, now: datetime
+    db: AsyncSession,
+    cfg: cloud.WhatsAppConfig,
+    api: cloud.Cloud,
+    *,
+    now: datetime,
+    save: Save | None = None,
 ) -> int:
-    """A reply to messages that arrive outside work hours, at most once in 12 hours."""
+    """A reply to messages that arrive outside work hours, at most once in 12 hours.
+    ``save`` as for ``first_replies``."""
     from ac_platform.lead_desk.models import LeadDeskSettings
 
     sent = 0
@@ -1745,9 +1789,36 @@ async def out_of_hours_replies(
                 language=None,
                 values=[],
                 auto="out_of_hours",
+                before=_saved_first(save),
             )
             sent += reply.status == "sent"
+            if save is not None:
+                await save()
     return sent
+
+
+# A message whose sending a restart cut off: nobody knows whether it left, so it says so and
+# is never sent again by itself. Every message still "queued" after this long is one.
+IN_FLIGHT: Final[timedelta] = timedelta(minutes=5)
+INTERRUPTED: Final = "interrupted"
+NOT_CONFIRMED: Final = (
+    "Not confirmed: the app restarted while this was being sent. It may have reached them."
+)
+
+
+async def settle_interrupted(db: AsyncSession, now: datetime) -> int:
+    """Messages a restart cut off, marked "not confirmed"."""
+    done = await db.execute(
+        update(LeadWhatsAppMessage)
+        .where(
+            LeadWhatsAppMessage.direction == "out",
+            LeadWhatsAppMessage.status == "queued",
+            LeadWhatsAppMessage.created_at < now - IN_FLIGHT,
+        )
+        .values(status="failed", status_at=now, error_code=INTERRUPTED, error_title=NOT_CONFIRMED)
+        .returning(LeadWhatsAppMessage.id)
+    )
+    return len(done.all())
 
 
 _GONE = """

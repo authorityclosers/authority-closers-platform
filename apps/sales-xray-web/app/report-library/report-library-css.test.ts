@@ -93,3 +93,19 @@ describe("text and layout", () => {
     expect(css).toContain("@media (prefers-reduced-motion: reduce)");
   });
 });
+
+it("gives the day's ask about automatic reports a place for both answers", () => {
+  const ask = readFileSync(
+    join(process.cwd(), "app/capture-setup/recording-check.tsx"),
+    "utf8",
+  );
+  expect(ask).toContain('aria-label="Automatic analysis"');
+  const rules = css.split('section[aria-label="Automatic analysis"] p {');
+  // A phone: the words, then two equal answers. A computer: one row.
+  expect(rules[1]).toMatch(
+    /^\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/,
+  );
+  expect(rules[2]).toMatch(
+    /^\s*grid-template-columns:\s*minmax\(0, 1fr\) auto auto/,
+  );
+});

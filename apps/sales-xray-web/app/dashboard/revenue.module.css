@@ -528,7 +528,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .bar {
-    animation: revenue-rise 520ms var(--sx-ease-out) both;
+    animation: revenue-rise 280ms var(--sx-ease-out) both;
   }
 
   .fill::after {

@@ -256,6 +256,11 @@ it("keeps scrolled pages visible until a background refresh replaces the same wi
       .click(),
   );
   expect(host.querySelectorAll("[data-lead-row]")).toHaveLength(2);
+  // Both rows are on the screen: a refresh reads the first page and the pages
+  // on screen, no others (page-merge.ts).
+  const place = vi
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 100, 360, 300));
   let finish!: (page: {
     leads: LeadRow[];
     total: number;
@@ -272,6 +277,7 @@ it("keeps scrolled pages visible until a background refresh replaces the same wi
     }),
   );
   await act(async () => root.render(view(1)));
+  place.mockRestore();
   expect(host.querySelectorAll("[data-lead-row]")).toHaveLength(2);
   expect(host.textContent).toContain("Sample Lead");
   expect(host.querySelector('[aria-label="Lead sync"]')?.textContent).toBe(
@@ -288,4 +294,53 @@ it("keeps scrolled pages visible until a background refresh replaces the same wi
     expect.objectContaining({ offset: 1 }),
     expect.any(AbortSignal),
   );
+});
+
+it("on a computer the bar for the leads picked stands over the filters, so no row moves", async () => {
+  const slot = document.createElement("div");
+  document.body.append(slot);
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: /min-width/.test(query),
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  await act(async () =>
+    root.render(
+      <ListView
+        canManage
+        stage="all"
+        stageLabel="All leads"
+        scope="team"
+        query=""
+        version={0}
+        barSlot={slot}
+        onOpen={() => {}}
+      />,
+    ),
+  );
+  expect(slot.childElementCount).toBe(0);
+  // What stands above the table stays the same, so its rows don't move.
+  const above = () =>
+    host.querySelectorAll('[class*="listAux"], [class*="columnsBar"]');
+  const before = [...above()].map((item) => item.className);
+  expect(before).toHaveLength(1);
+  await act(async () =>
+    host
+      .querySelector<HTMLInputElement>('tbody input[type="checkbox"]')!
+      .click(),
+  );
+  expect([...above()].map((item) => item.className)).toEqual(before);
+  expect(
+    slot.querySelector('[role="toolbar"][aria-label="Selected leads"]'),
+  ).not.toBeNull();
+  expect(host.querySelector('[role="toolbar"]')).toBeNull();
+  // Clear gives the filters their place back.
+  await act(async () =>
+    [...slot.querySelectorAll("button")]
+      .find((item) => item.textContent === "Clear")!
+      .click(),
+  );
+  expect(slot.childElementCount).toBe(0);
+  slot.remove();
 });

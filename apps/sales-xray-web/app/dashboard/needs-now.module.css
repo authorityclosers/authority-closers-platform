@@ -7,8 +7,10 @@
 @media (max-width: 899.98px) {
   .card {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     min-width: 0;
+    container-type: inline-size;
     padding: 14px;
     border: 1px solid transparent;
     border-radius: 24px;
@@ -30,9 +32,10 @@
 
 .head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
   min-height: 24px;
   padding-inline: 2px;
 }
@@ -60,8 +63,14 @@
 .open {
   position: relative;
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
   color: var(--lx-home-emerald);
   font-size: var(--sx-text-sm);
   font-weight: 650;
@@ -214,6 +223,22 @@
   text-shadow: 0 1px 2px color-mix(in oklab, black 24%, transparent);
 }
 
+/* Large text: the job's name keeps whole words, so its picture gives way. */
+@container (max-width: 17rem) {
+  .mark {
+    display: none;
+  }
+
+  .strip {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 8px;
+  }
+
+  .rest .name {
+    font-size: min(var(--sx-text-xs), 4.6cqi);
+  }
+}
+
 /* The same glass in the app's green: the one thing to press. */
 .go {
   --tone: var(--lx-home-emerald);
@@ -303,16 +328,21 @@
   box-shadow: var(--sx-focus-ring);
 }
 
-.clear {
+/* Nothing waiting: the title's line says so, and that is the whole card. */
+.head .clear {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 8px;
-  min-height: 64px;
-  margin: 0;
+  min-width: 0;
   color: var(--lx-home-emerald);
   font-size: var(--sx-text-sm);
-  font-weight: 700;
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+  white-space: normal;
+}
+
+.head .clear > svg {
+  flex: none;
 }
 
 /* The same heights as the real strip and row, so nothing moves. */

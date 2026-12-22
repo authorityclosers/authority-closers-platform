@@ -31,6 +31,8 @@ from urllib.parse import quote, urlparse
 import httpx
 import structlog
 
+from ac_platform.lead_desk import outbound
+
 events = structlog.get_logger(__name__)
 
 STATUSES: Final[dict[str, str]] = {
@@ -286,7 +288,9 @@ class ExotelProvider:
         data: dict[str, str] | None = None,
         params: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        client = self._client or httpx.AsyncClient(timeout=self.timeout)
+        client = self._client or httpx.AsyncClient(
+            timeout=self.timeout, verify=await outbound.trusted()
+        )
         try:
             response = await client.request(
                 method,
@@ -361,7 +365,9 @@ class ExotelProvider:
             or parsed.port not in (None, 443)
         ):
             raise TelephonyError("That recording isn't from the calling service.", status=404)
-        client = self._client or httpx.AsyncClient(timeout=60, follow_redirects=False)
+        client = self._client or httpx.AsyncClient(
+            timeout=60, follow_redirects=False, verify=await outbound.trusted()
+        )
         try:
             for attempt in range(3):
                 try:

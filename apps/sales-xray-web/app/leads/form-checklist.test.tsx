@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import {
   FormChecklist,
   formMatches,
+  madeOn,
+  newestFirst,
   type ChecklistForm,
 } from "./form-checklist";
 
@@ -150,4 +152,34 @@ it("says so when there are no forms", async () => {
   await show({ forms: [] });
   expect(host.textContent).toContain("No forms to pick from yet.");
   expect(button("Select all").disabled).toBe(true);
+});
+
+it("puts the newest form first with the day it was made, and finds it by that day", async () => {
+  const forms: ChecklistForm[] = [
+    { id: "1", name: "Undated", status: "ACTIVE" },
+    { id: "2", name: "Older", status: "ACTIVE", createdAt: "2026-08-02" },
+    { id: "3", name: "Newer", status: "ACTIVE", createdAt: "2026-11-03" },
+  ];
+  expect(newestFirst(forms).map((form) => form.name)).toEqual([
+    "Newer",
+    "Older",
+    "Undated",
+  ]);
+  const now = new Date("2026-12-22T06:00:00Z");
+  expect(madeOn("2026-11-03", now)).toBe("3 Nov");
+  expect(madeOn("2025-11-03", now)).toBe("3 Nov 2025");
+  expect(madeOn(null, now)).toBe("");
+  expect(madeOn("not a day", now)).toBe("");
+
+  await show({ forms });
+  const names = () =>
+    [...host.querySelectorAll('input[type="checkbox"]')]
+      .map((box) => box.closest("label")?.textContent ?? "")
+      .filter((text) => /Newer|Older|Undated/.test(text));
+  expect(names()[0]).toContain("Newer");
+  expect(names()[0]).toContain("3 Nov");
+  expect(names()[2]).not.toContain("made");
+  await type("2 aug");
+  expect(names()).toHaveLength(1);
+  expect(names()[0]).toContain("Older");
 });

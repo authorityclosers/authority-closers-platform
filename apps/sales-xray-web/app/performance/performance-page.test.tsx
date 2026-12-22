@@ -108,8 +108,8 @@ it.each([false, true])(
       period!.compareDocumentPosition(coverage) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    const previous = [...host.querySelectorAll(visual ? "h3" : "h2")].find(
-      (h) => h.textContent === (visual ? "Needs attention" : "Team"),
+    const previous = [...host.querySelectorAll("h3")].find(
+      (h) => h.textContent === "Needs attention",
     )!;
     expect(previous).toBeDefined();
     expect(

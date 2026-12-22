@@ -234,6 +234,23 @@
   }
 }
 
+/* A narrow card on a computer (New analysis beside its guide): the call's name
+   keeps its room; its length waits on the call's own page. */
+@container recent (max-width: 560px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto auto 16px;
+    column-gap: 12px;
+  }
+
+  .list[data-owners] .row {
+    grid-template-columns: minmax(0, 1fr) 24px auto auto 16px;
+  }
+
+  .length {
+    display: none;
+  }
+}
+
 @media (max-width: 720px) {
   .row,
   .list[data-owners] .row {

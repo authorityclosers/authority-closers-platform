@@ -5,8 +5,9 @@ one read across them, grouped by day (India time), feature, who started it, prov
 and model:
 
 - call analysis: ``conversation_inference_tasks`` with the job's provider receipt
-  (C2 transcription by audio length, C4 facts and C5 report by tokens). A fixture
-  canary call is "Release checks", not call analysis.
+  (C2 transcription by its tokens on Gemini and by audio length on the older services,
+  C4 facts and C5 report by tokens). A fixture canary call is "Release checks", not call
+  analysis.
 - pointer review: ``conversation_pointer_reviews`` (tokens). Operator runs are bulk
   re-scores.
 - call data engine: ``call_data_runs`` (its own rupee estimate; a start without an
@@ -35,7 +36,13 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 
-from ac_platform.conversation_intelligence.admin_pricing import FX_USD_TO_INR, PRICING_SNAPSHOTS
+from ac_platform.conversation_intelligence import gemini_audio
+from ac_platform.conversation_intelligence.admin_pricing import (
+    FX_USD_TO_INR,
+    LISTENING_INPUT_USD_PER_MILLION,
+    LISTENING_OUTPUT_USD_PER_MILLION,
+    snapshot_on,
+)
 
 INDIA = ZoneInfo("Asia/Kolkata")
 OPEN_ATTEMPT_INR = Decimal(2)  # the call data engine's own count for a start with no outcome
@@ -78,8 +85,10 @@ SPEND_SQL = text(
              coalesce(j.created_at, t.created_at) AS at,
              coalesce(j.provider_receipt ->> 'provider', '') AS provider,
              coalesce(j.provider_receipt ->> 'model', '') AS model,
-             CASE WHEN t.stage = 'C2' THEN 0 ELSE {_IN} END AS input_tokens,
-             CASE WHEN t.stage = 'C2' THEN 0 ELSE {_OUT} END AS output_tokens,
+             CASE WHEN t.stage <> 'C2' OR j.provider_receipt ->> 'provider' = 'gemini'
+                  THEN {_IN} ELSE 0 END AS input_tokens,
+             CASE WHEN t.stage <> 'C2' OR j.provider_receipt ->> 'provider' = 'gemini'
+                  THEN {_OUT} ELSE 0 END AS output_tokens,
              CASE WHEN t.stage = 'C2' THEN {_number("t.intent ->> 'duration_ms'")} ELSE 0 END
                AS audio_ms,
              NULL::numeric AS cost_inr
@@ -248,19 +257,30 @@ def _fx(snapshot: Any) -> Decimal:
 
 
 def price_inr(
-    provider: str, model: str, input_tokens: int, output_tokens: int, audio_ms: int
+    provider: str,
+    model: str,
+    input_tokens: int,
+    output_tokens: int,
+    audio_ms: int,
+    day: date | None = None,
 ) -> tuple[Decimal, bool]:
-    """List-price rupees for summed usage, and whether the model has a price.
+    """List-price rupees for usage summed over one India day (today when none is given), and
+    whether the model has a price. The listening step is priced by its own tokens.
 
     A Gemini model missing from the sheet is priced as Gemini 3.8 Flash, so an
     unknown model never reads as free."""
-    snapshot = PRICING_SNAPSHOTS.get((provider, model))
+    snapshot = snapshot_on(provider, model, day)
     if snapshot is None and provider == "gemini":
-        snapshot = PRICING_SNAPSHOTS[("gemini", "gemini-3.8-flash")]
+        snapshot = snapshot_on("gemini", "gemini-3.8-flash", day)
     if snapshot is None:
         return Decimal(0), input_tokens == 0 and output_tokens == 0 and audio_ms == 0
     fx = _fx(snapshot)
-    if snapshot.rate_basis == "per_hour" and snapshot.usd_per_hour is not None:
+    if (provider, model) == ("gemini", gemini_audio.MODEL) and input_tokens:
+        usd = (
+            Decimal(input_tokens) * LISTENING_INPUT_USD_PER_MILLION
+            + Decimal(output_tokens) * LISTENING_OUTPUT_USD_PER_MILLION
+        ) / Decimal(1_000_000)
+    elif snapshot.rate_basis == "per_hour" and snapshot.usd_per_hour is not None:
         usd = Decimal(audio_ms) / Decimal(3_600_000) * snapshot.usd_per_hour
     elif snapshot.rate_basis == "per_minute" and snapshot.usd_per_minute is not None:
         usd = Decimal(audio_ms) / Decimal(60_000) * snapshot.usd_per_minute
@@ -287,6 +307,7 @@ def rows_from(records: Iterable[Mapping[str, Any]]) -> list[SpendRow]:
                 int(record.get("uncosted_input_tokens", tokens_in) or 0),
                 int(record.get("uncosted_output_tokens", tokens_out) or 0),
                 int(record.get("uncosted_audio_ms", audio) or 0),
+                record["day"],
             )
             inr += Decimal(record["cost_inr"] or 0)
         rows.append(

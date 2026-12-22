@@ -177,7 +177,7 @@ export function AnalysisTimeSection() {
                 href="/settings/plan"
                 className={styles.link}
               >
-                Plan &amp; usage
+                Plan &amp; billing
               </Link>
               .
             </>

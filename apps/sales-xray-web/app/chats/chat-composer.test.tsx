@@ -98,8 +98,10 @@ async function show(can: string[], quote: ChatMessage | null = null) {
         sendReply={sendReply}
         quote={quote}
         onQuoteDone={() => {}}
+        inTurn={(send) => send()}
         onSent={() => {}}
         onPending={() => {}}
+        onGone={() => {}}
       />,
     ),
   );

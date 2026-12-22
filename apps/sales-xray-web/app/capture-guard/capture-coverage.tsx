@@ -9,7 +9,7 @@ import {
 import { CircleHelp, PhoneOff, RefreshCwOff } from "lucide-react";
 
 import { useOnPhone } from "../ui/desk";
-import { Panel } from "../ui/kit";
+import { Panel, SkeletonRow } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
 import { CAPTURE_SETUP_PATH } from "../capture-setup/capture-setup-client";
 import styles from "./capture-guard.module.css";
@@ -165,7 +165,8 @@ function OwnCoverage() {
   );
   const copy = COVERAGE_COPY[language];
   const phone = useOnPhone();
-  const [value, setValue] = useState<CaptureCoverage | null>(null);
+  // Undefined until the first answer; null when the counts can't be had.
+  const [value, setValue] = useState<CaptureCoverage | null>();
   useEffect(() => {
     const controller = new AbortController();
     const read = async () => {
@@ -178,9 +179,11 @@ function OwnCoverage() {
         const data = response.ok
           ? parseCaptureCoverage(await response.json())
           : null;
-        if (!controller.signal.aborted) setValue(data);
+        // Counts already shown stay when reading them again fails.
+        if (!controller.signal.aborted)
+          setValue((shown) => data ?? shown ?? null);
       } catch {
-        if (!controller.signal.aborted) setValue(null);
+        if (!controller.signal.aborted) setValue((shown) => shown ?? null);
       }
     };
     void read();
@@ -195,6 +198,12 @@ function OwnCoverage() {
       <div className={styles.content}>
         {value ? (
           <CaptureCoverageView value={value} language={language} compact />
+        ) : value === undefined ? (
+          <div role="status" aria-label={phone ? copy.short.title : copy.title}>
+            {Array.from({ length: 3 }, (_, index) => (
+              <SkeletonRow key={index} />
+            ))}
+          </div>
         ) : (
           <p className={styles.note}>{copy.unavailable}</p>
         )}

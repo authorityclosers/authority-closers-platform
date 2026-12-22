@@ -58,3 +58,46 @@ it("draws the phone header's loaded lines from the first paint", () => {
   expect(slot).toMatch(/width:\s*44px;/);
   expect(slot).toMatch(/height:\s*44px;/);
 });
+
+it("on a phone keeps the room for the + inside what scrolls, so no card is cut above a blank strip", () => {
+  const studio = css("acquisition-studio.module.css");
+  const phone = studio.slice(
+    studio.lastIndexOf("@media (max-width: 899.98px)"),
+  );
+  // The frame around it gives up its own room; the page's scroller has it.
+  expect(phone).toMatch(/:global\(main\):has\([\s\S]*?\{\s*padding-bottom: 0;/);
+  expect(phone).toMatch(
+    /:global\(\.studio-main\)\s*\{[^}]*padding-bottom:\s*max\(\s*76px,/,
+  );
+});
+
+it("keeps a recent call's name in a narrow card and leaves out its length", () => {
+  const recent = css("dashboard/recent-calls.module.css");
+  const narrow = recent.match(
+    /@container recent \(max-width: 560px\) \{[\s\S]*?\n\}/,
+  )?.[0];
+  expect(narrow).toMatch(/grid-template-columns: minmax\(0, 1fr\)/);
+  expect(narrow).toMatch(/\.length \{\s*display: none;/);
+});
+
+it("shows a chosen file's size, length and why it can't be sent whole at any text size", () => {
+  const facts = rule(
+    css("acquisition-file-stage.module.css"),
+    ".fileCopy small",
+  );
+  expect(facts).not.toMatch(/nowrap|ellipsis/);
+  expect(facts).toMatch(/overflow-wrap:\s*anywhere;/);
+});
+
+it("gives the second language its own line when its whole words don't fit beside English", () => {
+  const selected = '.app.app[data-stage="upload"][data-selected="true"]';
+  const studio = css("acquisition-studio.module.css");
+  expect(rule(studio, `${selected} .languagePair`)).toMatch(
+    /flex-wrap:\s*wrap;/,
+  );
+  // "No second language", its padding and its arrow take 196 px.
+  const basis = rule(studio, `${selected} .languagePicker`).match(
+    /flex:\s*1 1 ([\d.]+)rem;/,
+  );
+  expect(Number(basis?.[1]) * 16).toBeGreaterThanOrEqual(196);
+});

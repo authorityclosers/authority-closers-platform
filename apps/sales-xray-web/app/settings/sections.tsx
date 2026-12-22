@@ -8,7 +8,13 @@
 import Link from "next/link";
 import { EmailSettingsPanel } from "../email/email-settings";
 import type { ReactNode } from "react";
-import { Download, Palette, RefreshCw, Smartphone } from "lucide-react";
+import {
+  Download,
+  Monitor,
+  Palette,
+  RefreshCw,
+  Smartphone,
+} from "lucide-react";
 
 import {
   AccountSettings,
@@ -96,7 +102,11 @@ function Note({
   );
 }
 
-/** The app on this phone: from Google Play, or the download link. */
+/**
+ * The app on this phone: from Google Play, or the download link; and on a
+ * computer, its own window (Apps, /apps). That page offers the app file too,
+ * so the store apps don't link to it.
+ */
 function AppPanel() {
   // The Google Play app updates only through Play: no APK link there (Play policy).
   const apkLinks = useApkLinksAllowed();
@@ -149,6 +159,16 @@ function AppPanel() {
             value="From Google Play"
           />
         )}
+        {apkLinks && !iPhone ? (
+          <PhoneLink
+            feature="settings_apps_open"
+            icon={Monitor}
+            tone="calls"
+            title="On your computer"
+            value="Install"
+            href="/apps"
+          />
+        ) : null}
         <PhoneAction
           feature="settings_sections_refresh_app_data"
           icon={RefreshCw}
@@ -160,7 +180,17 @@ function AppPanel() {
       </PhoneRows>
     );
   return (
-    <Panel title="Sales XRay on your phone">
+    <Panel title="Sales XRay on your devices">
+      {apkLinks && !iPhone ? (
+        <Note
+          icon={<Monitor size={18} />}
+          title="This computer"
+          href="/apps"
+          action="Install"
+        >
+          Its own window and icon, always the newest version.
+        </Note>
+      ) : null}
       {iPhone ? (
         <Note icon={<Smartphone size={18} />} title="iPhone app">
           {IPHONE_APP_LINE}

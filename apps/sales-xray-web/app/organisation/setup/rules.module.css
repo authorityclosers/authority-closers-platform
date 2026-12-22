@@ -367,8 +367,7 @@
 
 @media (hover: hover) {
   .moreItem summary:hover > span:nth-child(2) > span:first-child {
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    color: var(--sx-primary-ink);
   }
 }
 

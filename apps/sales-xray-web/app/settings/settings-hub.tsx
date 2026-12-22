@@ -5,11 +5,10 @@
  * and mobile are bad"; he loves the v1.90 Home look). Board pick C, "Summary
  * first", for both people who open it:
  *
- * - An owner, admin or manager: one hero with the setup ring, the next step
- *   and one green button; then a card for each company group under "For
- *   everyone" and one card under "Just me". Each card is a dark icon tile, the
- *   group's name and one short line; it opens the group's page, or the section
- *   itself when the group has only one.
+ * - An owner, admin or manager: one hero with the setup ring and a button for
+ *   every step left, the next one green; then every setting by its name with
+ *   what it is set to, one click away, in two columns on a computer
+ *   (settings-index.tsx, 22 Dec 2026: the cards that only opened a list went).
  * - A seller (or a personal workspace): one hero when call recording matters
  *   ("Call recording is on", a button only when something is wrong), who you
  *   are, then short rows: Just me, This phone, the company's few, Look (Light
@@ -18,11 +17,11 @@
  * Nothing here deletes anything; every section keeps its own address.
  */
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ChevronRight,
   LogOut,
   Moon,
-  Percent,
   PhoneCall,
   Sun,
   type LucideIcon,
@@ -44,14 +43,6 @@ import { useCanHere } from "../workspace-role";
 import { useDesk } from "../ui/desk";
 import { readAiApps } from "./ai-apps-client";
 import {
-  LEAD_SPLIT_HREF,
-  SPLIT_LINE_UNKNOWN,
-  useLeadSplitLine,
-} from "./lead-split-line";
-import {
-  GROUP_ICON,
-  GROUP_LINE,
-  GROUP_SLUG,
   SETTINGS_GROUPS,
   SETTINGS_SECTIONS,
   groupPageGroups,
@@ -64,7 +55,6 @@ import {
   SettingsIndex,
   SettingsIndexOutline,
 } from "./settings-index";
-import { SetupHero, useSetup, type SetupFacts } from "./setup-checklist";
 import { ThemePills } from "./theme-pills";
 import { LayoutChoice } from "../shell/layout-choice/layout-choice";
 import styles from "./settings-hub.module.css";
@@ -158,58 +148,6 @@ function HubOutline() {
   );
 }
 
-/**
- * Where a group's card goes: its one section, or its own page. On a computer
- * (`desk`) Connections opens Connected apps itself (IA-fix R1, 11 Dec 2026: a
- * new admin's Facebook and WhatsApp went Settings → Connections → a list →
- * Connected apps); its other sections stay in the Settings list beside it.
- * Phones keep the group's page (the phone UI is final).
- */
-export function groupHref(
-  group: SettingsGroup,
-  sections: readonly SettingsSection[],
-  desk = false,
-): string {
-  if (
-    desk &&
-    group === "Connections" &&
-    sections.some((section) => section.id === "apps")
-  )
-    return "/settings/apps";
-  return sections.length === 1 && !PERSONAL_GROUPS.includes(group)
-    ? `/settings/${sections[0].id}`
-    : `/settings/group/${GROUP_SLUG[group]}`;
-}
-
-/** One short line for a company card, from what the setup reads found. */
-export function groupLine(
-  group: SettingsGroup,
-  facts: SetupFacts | null,
-): string {
-  if (facts) {
-    if (group === "Team" && facts.people !== undefined) {
-      const people = `${facts.people} ${facts.people === 1 ? "person" : "people"}`;
-      return facts.invited ? `${people} · ${facts.invited} invited` : people;
-    }
-    if (group === "Calls & phones" && facts.phonesTotal !== undefined) {
-      return facts.phonesTotal === 0
-        ? "No sellers' phones yet"
-        : `Sellers' phones ${facts.phonesReady ?? 0} of ${facts.phonesTotal} ready`;
-    }
-    if (group === "Connections" && facts.appsConnected !== undefined) {
-      return facts.appsConnected === 0
-        ? "Nothing connected yet"
-        : `${facts.appsConnected} ${facts.appsConnected === 1 ? "app" : "apps"} connected`;
-    }
-    if (group === "Company" && facts.companyDone !== undefined) {
-      return facts.companyDone
-        ? "Logo and details added"
-        : "Add your logo and details";
-    }
-  }
-  return GROUP_LINE[group];
-}
-
 function IconTile({ icon: Icon, tone }: { icon: LucideIcon; tone?: "bad" }) {
   return (
     <span className={styles.tile} data-tone={tone} aria-hidden="true">
@@ -220,117 +158,6 @@ function IconTile({ icon: Icon, tone }: { icon: LucideIcon; tone?: "bad" }) {
 
 function Label({ children }: { children: ReactNode }) {
   return <h2 className={styles.label}>{children}</h2>;
-}
-
-/** A group's card on the owner's hub. */
-function GroupCard({
-  group,
-  sections,
-  line,
-}: {
-  group: SettingsGroup;
-  sections: readonly SettingsSection[];
-  line: string;
-}) {
-  const desk = useDesk();
-  return (
-    <Link
-      data-sx-feature="settings_hub_link_open"
-      href={groupHref(group, sections, desk)}
-      className={styles.card}
-      data-group={GROUP_SLUG[group]}
-    >
-      <IconTile icon={GROUP_ICON[group]} />
-      <span className={styles.text}>
-        <span className={styles.name}>{group}</span>
-        <span className={styles.line}>{line}</span>
-      </span>
-      <ChevronRight size={18} aria-hidden="true" className={styles.chevron} />
-    </Link>
-  );
-}
-
-/**
- * Who gets new leads, one tap from the hub (v1.94, owner 22 Nov 2026: "I
- * don't see on mobile or anywhere the settings for the ratio of leads"): how
- * new leads go now, opening the split itself. Only for whoever may manage
- * leads; never a seller.
- */
-function SplitCard() {
-  const allowed = useCanHere()("leads.manage") === true;
-  const line = useLeadSplitLine(allowed);
-  if (!allowed) return null;
-  return (
-    <section className={styles.block} aria-label="Who gets new leads">
-      <Link
-        href={LEAD_SPLIT_HREF}
-        className={styles.card}
-        data-split=""
-        data-sx-feature="settings_hub_split"
-      >
-        <IconTile icon={Percent} />
-        <span className={styles.text}>
-          <span className={styles.name}>Who gets new leads</span>
-          <span className={styles.line}>{line ?? SPLIT_LINE_UNKNOWN}</span>
-        </span>
-        <ChevronRight size={18} aria-hidden="true" className={styles.chevron} />
-      </Link>
-    </section>
-  );
-}
-
-/** The owner's hub: setup first, then the company's cards, then yours. */
-function OwnerHub() {
-  const setup = useSetup();
-  const groups = useVisibleGroups();
-  const company = groups.filter(
-    ({ group }) => !PERSONAL_GROUPS.includes(group),
-  );
-  const mine = groups.filter(({ group }) => PERSONAL_GROUPS.includes(group));
-  const mineSections = mine.flatMap(({ sections }) => sections);
-  const phoneSections =
-    mine.find(({ group }) => group === "This phone")?.sections ?? [];
-  return (
-    <>
-      <SetupHero setup={setup} />
-      <SplitCard />
-      {company.length > 0 ? (
-        <section className={styles.block} aria-label="For everyone">
-          <Label>For everyone</Label>
-          <div className={styles.grid}>
-            {company.map(({ group, sections }) => (
-              <GroupCard
-                key={group}
-                group={group}
-                sections={sections}
-                line={groupLine(group, setup?.facts ?? null)}
-              />
-            ))}
-          </div>
-        </section>
-      ) : null}
-      {mineSections.length > 0 ? (
-        <section className={styles.block} aria-label="Just me">
-          <Label>Just me</Label>
-          {/* Two cards, so a laptop's row is never a lone half (judge, 21 Nov 2026). */}
-          <div className={styles.grid}>
-            <GroupCard
-              group="Just me"
-              sections={mineSections}
-              line="Profile, sounds, sign-in"
-            />
-            {phoneSections.length > 0 ? (
-              <GroupCard
-                group="This phone"
-                sections={phoneSections}
-                line={GROUP_LINE["This phone"]}
-              />
-            ) : null}
-          </div>
-        </section>
-      ) : null}
-    </>
-  );
 }
 
 /** One short row: dark icon tile, bold name, a quiet value, chevron. */
@@ -654,7 +481,8 @@ function PersonalHub() {
       <Rows label="Just me" sections={mine} values={values}>
         <LayoutRow />
       </Rows>
-      <Rows label="This phone" sections={phone} values={values}>
+      {/* This page is a computer's: "This phone" would name the wrong one. */}
+      <Rows label="My devices" sections={phone} values={values}>
         <LookRow />
       </Rows>
       <Rows
@@ -670,15 +498,16 @@ function PersonalHub() {
 export function SettingsHub() {
   const kind = useHubKind();
   const desk = useDesk();
-  // A phone lists every setting itself, one tap each (settings-index.tsx).
-  if (!desk && kind !== "unknown") return <SettingsIndex kind={kind} />;
+  // Every setting itself, one tap each, with what it is set to
+  // (settings-index.tsx): on a phone for everyone, on a computer for whoever
+  // sets the company up.
+  if (kind === "owner" || (!desk && kind === "personal"))
+    return <SettingsIndex kind={kind} desk={desk} />;
   return (
     <div className={styles.hub} data-hub={kind}>
       {/* The top bar already says Settings: the heading is for readers. */}
       <h1 className={styles.readerOnly}>Settings</h1>
-      {kind === "owner" ? (
-        <OwnerHub />
-      ) : kind === "personal" ? (
+      {kind === "personal" ? (
         <PersonalHub />
       ) : (
         <>
@@ -690,6 +519,15 @@ export function SettingsHub() {
   );
 }
 
+/** A group with nothing in it for you (a shared link): the screen that has yours. */
+function Elsewhere({ group }: { group: SettingsGroup }) {
+  const router = useRouter();
+  const to =
+    group === "Calls & phones" ? "/settings/call-uploads" : "/settings";
+  useEffect(() => router.replace(to), [router, to]);
+  return <HubOutline />;
+}
+
 /**
  * A group's own page (/settings/group/<slug>): its sections as rows, each
  * with one line on what it is for. "Just me" lists "This phone" too, then
@@ -698,9 +536,12 @@ export function SettingsHub() {
 export function SettingsGroupView({ group }: { group: SettingsGroup }) {
   const groups = useVisibleGroups();
   const desk = useDesk();
+  const kind = useHubKind();
   const listed = (name: SettingsGroup) =>
     groups.find((entry) => entry.group === name)?.sections ?? [];
   const shown = groupPageGroups(group);
+  if (shown.every((name) => listed(name).length === 0))
+    return kind === "unknown" ? <HubOutline /> : <Elsewhere group={group} />;
   if (!desk)
     return (
       <SettingsGroupIndex

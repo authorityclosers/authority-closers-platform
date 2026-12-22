@@ -62,6 +62,7 @@ export function AttachSheet({
   onClose,
   detail,
   leadId,
+  leadName,
   onPick,
   onSent,
 }: {
@@ -69,6 +70,7 @@ export function AttachSheet({
   onClose: () => void;
   detail: ChatDetail;
   leadId: string;
+  leadName?: string | null;
   /** A file was chosen: it waits over the reply box until Send. */
   onPick: (picked: Picked) => void;
   onSent: (next: ChatDetail) => void;
@@ -168,6 +170,7 @@ export function AttachSheet({
           <TemplateComposer
             detail={detail}
             leadId={leadId}
+            leadName={leadName}
             onSent={(next) => {
               close();
               onSent(next);

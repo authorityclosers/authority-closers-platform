@@ -28,6 +28,7 @@ from typing import Any, Final
 
 import httpx
 
+from ac_platform.lead_desk import outbound
 from ac_platform.lead_desk.connectors import meta
 
 GRAPH: Final[str] = "https://graph.facebook.com"
@@ -424,16 +425,18 @@ class Cloud:
     ) -> dict[str, Any]:
         url = f"{self.cfg.graph}/{path.lstrip('/')}"
         headers = {"Authorization": f"Bearer {token}"} if token else {}
-        client = self._client or httpx.AsyncClient(timeout=self.timeout)
         try:
-            response = await client.request(
-                method, url, params=params or None, json=json, headers=headers
+            response = await outbound.request(
+                self._client,
+                method,
+                url,
+                seconds=self.timeout,
+                params=params or None,
+                json=json,
+                headers=headers,
             )
         except httpx.HTTPError:
             raise WhatsAppError("WhatsApp didn't answer. Try again in a minute.") from None
-        finally:
-            if self._client is None:
-                await client.aclose()
         try:
             body = response.json()
         except ValueError:
@@ -630,7 +633,9 @@ class Cloud:
         self, phone_number_id: str, token: str, *, data: bytes, content_type: str, filename: str
     ) -> str:
         """Put one file at Meta for this number; Meta keeps it for 30 days."""
-        client = self._client or httpx.AsyncClient(timeout=max(self.timeout, 60))
+        client = self._client or httpx.AsyncClient(
+            timeout=max(self.timeout, 60), verify=await outbound.trusted()
+        )
         try:
             response = await client.post(
                 f"{self.cfg.graph}/{phone_number_id}/media",
@@ -740,7 +745,9 @@ class Cloud:
         session = str(started.get("id") or "")
         if not session.startswith("upload:"):
             raise WhatsAppError("WhatsApp didn't take the file. Try again.")
-        client = self._client or httpx.AsyncClient(timeout=max(self.timeout, 60))
+        client = self._client or httpx.AsyncClient(
+            timeout=max(self.timeout, 60), verify=await outbound.trusted()
+        )
         try:
             response = await client.post(
                 f"{self.cfg.graph}/{session}",

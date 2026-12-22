@@ -8,6 +8,7 @@ import {
   Languages,
   Link2,
   Pencil,
+  Play,
   Plus,
   ShieldCheck,
   Trash2,
@@ -52,6 +53,8 @@ export type ReportHeaderProps = {
   onRequestDeletion: () => void;
   /** Optional handler to open the full-screen transcript reader. */
   onOpenTranscript?: () => void;
+  /** Plays the call; a computer's header only (a phone starts it below). */
+  onPlay?: () => void;
   /** Server-confirmed owner call name (C1); null/absent on older servers. */
   label?: CallLabel | null;
   /** The lead this call belongs to (slice 7): its name links to its sheet in Leads. */
@@ -152,6 +155,7 @@ export function ReportHeader({
   onDownload,
   onRequestDeletion,
   onOpenTranscript,
+  onPlay,
   label = null,
   lead = null,
   fallbackTitle,
@@ -437,6 +441,17 @@ export function ReportHeader({
               Sign in to save
             </Link>
           )}
+          {onPlay ? (
+            <button
+              data-sx-feature="report_header_play_call"
+              type="button"
+              className={`${styles.reportAction} ${pinned.action} ${pinned.computerOnly}`}
+              onClick={onPlay}
+            >
+              <Play size={16} aria-hidden="true" />
+              Play call
+            </button>
+          ) : null}
           {onOpenTranscript ? (
             <button
               data-sx-feature="report_header_open_transcript_reader"

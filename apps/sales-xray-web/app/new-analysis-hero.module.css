@@ -25,12 +25,6 @@
   color: var(--sx-accent);
 }
 
-.subtitle {
-  margin: 0;
-  font-size: var(--sx-text-sm);
-  color: var(--lx-muted);
-}
-
 .footer {
   display: flex;
   flex-wrap: wrap;

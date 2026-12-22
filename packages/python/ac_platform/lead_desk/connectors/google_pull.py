@@ -137,13 +137,15 @@ async def pull_source(
         except google_ads.GoogleAdsError:
             result.skipped += 1
             continue
+        ref = str(record.get("lead_id") or "")[:200] or None
         _, outcome = await desk.ingest(
             record,
             source="webhook",
             source_label=source.label,
-            source_ref=str(record.get("lead_id") or "")[:200] or None,
+            source_ref=ref,
             actor=None,
             kind="google_ads",
+            once=ref,
         )
         key = outcome if outcome in _OUTCOMES else "skipped"
         setattr(result, key, getattr(result, key) + 1)

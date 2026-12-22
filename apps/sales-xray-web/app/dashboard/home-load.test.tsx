@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from "react";
+import { act, Activity } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -20,9 +20,9 @@ vi.mock("../notice-center", () => ({
   dismissNotice: (id: string) => mocks.dismissed.push(id),
 }));
 
-const { HomeLoadWatch, resetHomeReads, useHomeRead } = await import(
-  "./home-load"
-);
+const { HomeLoadWatch, homeKept, resetHomeReads, retryHome, useHomeRead } =
+  await import("./home-load");
+const { announceWorkspaceChange } = await import("../workspace-change");
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -89,4 +89,81 @@ it("keeps the last good answer, says so after 8 s, and reads again on Retry", as
   await act(async () => card.action!.run());
   expect(host.textContent).toBe("15");
   expect(mocks.dismissed).toContain("home-load");
+});
+
+// 22 Dec 2026: Home asked for the same thing twice when two of its parts
+// showed it.
+it("makes one request for two parts that show the same thing", async () => {
+  const signals: AbortSignal[] = [];
+  let land: (value: number) => void = () => undefined;
+  const read = vi.fn((signal: AbortSignal) => {
+    signals.push(signal);
+    return new Promise<number>((resolve) => {
+      land = resolve;
+    });
+  });
+  const Part = () => <p>{useHomeRead("shared", read).value ?? "…"}</p>;
+  await act(async () =>
+    root.render(
+      <>
+        <Part key="a" />
+        <Part key="b" />
+      </>,
+    ),
+  );
+  expect(read).toHaveBeenCalledTimes(1);
+  // One of them leaves: the other still gets its answer.
+  await act(async () => root.render(<Part key="b" />));
+  expect(signals[0].aborted).toBe(false);
+  await act(async () => land(7));
+  expect(host.textContent).toBe("7");
+  // The next round asks again, once.
+  await act(async () => retryHome());
+  expect(read).toHaveBeenCalledTimes(2);
+  // Nobody is left waiting for it: the request ends.
+  await act(async () => root.render(null));
+  expect(signals[1].aborted).toBe(true);
+});
+
+it("never shows one workspace's answer in another", async () => {
+  const lands: Array<(value: number) => void> = [];
+  const read = () =>
+    new Promise<number>((resolve) => {
+      lands.push(resolve);
+    });
+  const Part = () => <p>{useHomeRead("figure", read).value ?? "…"}</p>;
+  await act(async () => root.render(<Part />));
+  await act(async () => announceWorkspaceChange("arrived"));
+  expect(lands).toHaveLength(2);
+  await act(async () => lands[0](3));
+  expect(host.textContent).toBe("…");
+  expect(homeKept("figure")).toBeNull();
+  await act(async () => lands[1](8));
+  expect(host.textContent).toBe("8");
+});
+
+// 22 Dec 2026: Home stays mounted while another tab is open. Its wait had run
+// out on the first visit, so every return said "still loading" at once.
+it("waits its own 8 s on every return to a kept Home before it says a word", async () => {
+  answers = [async () => 12, () => new Promise<number>(() => undefined)];
+  const show = (mode: "visible" | "hidden") =>
+    act(async () =>
+      root.render(
+        <Activity mode={mode}>
+          <HomeLoadWatch />
+          <Figure />
+        </Activity>,
+      ),
+    );
+  await show("visible");
+  await act(async () => vi.advanceTimersByTime(9_000));
+  expect(mocks.notices).toHaveLength(0);
+  await show("hidden");
+  await show("visible");
+  expect(answers).toHaveLength(0);
+  await act(async () => vi.advanceTimersByTime(7_000));
+  expect(host.textContent).toBe("12");
+  expect(mocks.notices).toHaveLength(0);
+  await act(async () => vi.advanceTimersByTime(1_100));
+  expect(mocks.notices).toHaveLength(1);
 });

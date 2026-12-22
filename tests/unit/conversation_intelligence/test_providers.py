@@ -7,6 +7,7 @@ from dataclasses import replace
 import httpx
 import pytest
 
+from ac_platform.conversation_intelligence import providers
 from ac_platform.conversation_intelligence.checkpoints import SourceBinding, canonical
 from ac_platform.conversation_intelligence.entitlements import (
     ExecutionPermission,
@@ -526,6 +527,60 @@ def test_transport_failure_has_no_http_observation():
         client(handler).generate(grant(canonical(body())), body())
 
     assert caught.value.failure_observation is None
+
+
+def _openai_answers(monkeypatch, *answers):
+    """The waits taken and the requests sent for a text request answered in turn."""
+    waits, sent, turns = [], [], iter(answers)
+    monkeypatch.setattr(providers.time, "sleep", waits.append)
+
+    def handler(request):
+        sent.append(request)
+        answer = next(turns)
+        if isinstance(answer, type):
+            raise answer("synthetic")
+        if answer != 200:
+            return httpx.Response(answer, json={"error": {"message": "synthetic"}})
+        return httpx.Response(200, json={"output": [], "usage": {}})
+
+    request_body = prepare_openai_body(
+        {
+            "model": "gpt-6-luna",
+            "max_completion_tokens": 256,
+            "messages": [
+                {"role": "system", "content": OVERVIEW_MARKER + " synthetic"},
+                {"role": "user", "content": "Synthetic-only input"},
+            ],
+        },
+        task="coaching",
+    )
+    source = grant(canonical(request_body), provider="openai", model="gpt-6-luna")
+    return waits, sent, lambda: client(handler).generate(source, request_body)
+
+
+@pytest.mark.parametrize("refused", [429, 500, 503, httpx.ConnectError, httpx.ConnectTimeout])
+def test_a_refused_or_unsent_text_request_is_sent_again_by_itself(monkeypatch, refused):
+    waits, sent, send = _openai_answers(monkeypatch, refused, 200)
+    assert send().data == {"output": [], "usage": {}}
+    assert (waits, len(sent)) == ([2], 2)
+
+
+@pytest.mark.parametrize(
+    "answer", [502, 504, 520, 402, 400, httpx.ReadTimeout, httpx.RemoteProtocolError]
+)
+def test_a_text_request_that_may_have_been_answered_is_sent_once(monkeypatch, answer):
+    waits, sent, send = _openai_answers(monkeypatch, answer, 200)
+    with pytest.raises(ProviderError):
+        send()
+    assert (waits, len(sent)) == ([], 1)
+
+
+def test_a_text_request_refused_every_time_stops_with_the_last_refusal(monkeypatch):
+    waits, sent, send = _openai_answers(monkeypatch, 503, 429, 503, 200)
+    with pytest.raises(ProviderError, match="^provider_http_503$") as caught:
+        send()
+    assert (waits, len(sent)) == ([2, 10], 3)
+    assert caught.value.failure_observation is not None
 
 
 def test_response_bound():

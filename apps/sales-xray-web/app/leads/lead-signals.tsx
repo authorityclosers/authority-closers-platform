@@ -26,7 +26,14 @@ export function slaWords(
   };
 }
 
-export function LeadSignals({ lead }: { lead: LeadRow }) {
+export function LeadSignals({
+  lead,
+  tries = true,
+}: {
+  lead: LeadRow;
+  /** False where the calls are told beside it (the table's Last call). */
+  tries?: boolean;
+}) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!lead.sla || lead.sla.paused) return;
@@ -36,7 +43,7 @@ export function LeadSignals({ lead }: { lead: LeadRow }) {
   const sla = lead.sla ? slaWords(lead.sla, now) : null;
   if (
     !sla &&
-    !lead.calls &&
+    !(tries && lead.calls) &&
     !lead.re_enquiry_count &&
     lead.buyer_intent_score == null
   )
@@ -51,7 +58,7 @@ export function LeadSignals({ lead }: { lead: LeadRow }) {
           {sla.text}
         </span>
       ) : null}
-      {lead.calls > 0 ? (
+      {tries && lead.calls > 0 ? (
         <span data-signal={lead.connected_calls ? "called" : "tried"}>
           {lead.connected_calls ? (
             <PhoneCall size={13} className={styles.mark} aria-hidden="true" />

@@ -1,6 +1,21 @@
 from __future__ import annotations
 
-from ac_platform.conversation_intelligence.admin_pricing import estimate_provider_usage
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+
+import pytest
+
+from ac_platform.call_data import settings as call_data_settings
+from ac_platform.conversation_intelligence import gemini_audio
+from ac_platform.conversation_intelligence.admin_pricing import (
+    PRICING_SNAPSHOTS,
+    estimate_provider_usage,
+    snapshot_on,
+    tokens_inr,
+)
+from ac_platform.one_pass import pricing as one_pass_pricing
+
+BEFORE_2027 = date(2026, 12, 22)
 
 
 def test_gemini_estimate_uses_receipt_tokens_and_release_snapshot() -> None:
@@ -8,6 +23,7 @@ def test_gemini_estimate_uses_receipt_tokens_and_release_snapshot() -> None:
         "gemini",
         "gemini-3.8-flash",
         {"promptTokenCount": 100, "candidatesTokenCount": 20},
+        at=BEFORE_2027,
     )
 
     assert estimate["paise"] == 2
@@ -172,3 +188,82 @@ def test_openai_long_context_uses_long_rate_and_missing_counters_are_not_zero() 
     assert long_context["paise"] == 545
     assert missing_cache_detail["state"] == "usage_unavailable"
     assert malformed_cache_detail["state"] == "usage_invalid"
+
+
+# The last second of 2026 and the first of 2027, in India.
+NEW_YEAR = datetime(2026, 12, 31, 18, 30, tzinfo=UTC)
+LAST_SECOND = NEW_YEAR - timedelta(seconds=1)
+
+
+@pytest.mark.parametrize(
+    ("model", "at", "rates"),
+    [
+        ("gemini-3.8-flash", LAST_SECOND, ("0.75", "3.75")),
+        ("gemini-3.8-flash", NEW_YEAR, ("1.50", "7.50")),
+        ("gemini-3.8-flash:flex", LAST_SECOND, ("0.375", "1.875")),
+        ("gemini-3.8-flash:flex", NEW_YEAR, ("0.75", "3.75")),
+        # A price without a known change is the same on both sides.
+        ("gemini-3.1-pro-preview", NEW_YEAR, ("2", "12")),
+    ],
+)
+def test_a_price_follows_the_india_day_of_the_request(
+    model: str, at: datetime, rates: tuple[str, str]
+) -> None:
+    snapshot = snapshot_on("gemini", model, at)
+    assert snapshot is not None
+    assert (
+        snapshot.input_usd_per_million_tokens,
+        snapshot.output_usd_per_million_tokens,
+    ) == tuple(map(Decimal, rates))
+    # Approvals name the first entry, so it stays as it was sealed.
+    sealed = PRICING_SNAPSHOTS[("gemini", model)]
+    assert (snapshot.pricing_ref == sealed.pricing_ref) == (
+        at == LAST_SECOND or model == "gemini-3.1-pro-preview"
+    )
+
+
+def test_every_gemini_38_estimate_doubles_at_midnight_and_an_old_call_keeps_its_price() -> None:
+    usage = {"promptTokenCount": 100_000, "candidatesTokenCount": 10_000}
+    spent = one_pass_pricing.Usage(prompt=100_000, output=10_000)
+    model = "gemini-3.8-flash"
+
+    def everywhere(at: datetime) -> list[Decimal]:
+        estimate = estimate_provider_usage("gemini", model, usage, at=at)
+        return [
+            Decimal(estimate["paise"]) / 100,
+            tokens_inr("gemini", model, 100_000, 10_000, at=at),
+            call_data_settings.cost_inr(model, 100_000, 10_000, at=at),
+            one_pass_pricing.cost_inr(model, spent, tier="standard", at=at),
+            one_pass_pricing.cost_inr(model, spent, tier="flex", at=at) * 2,
+        ]
+
+    assert everywhere(LAST_SECOND) == [Decimal("11.25")] * 5
+    assert everywhere(NEW_YEAR) == [Decimal("22.50")] * 5
+
+
+def test_a_listening_step_costs_what_its_own_tokens_cost() -> None:
+    minutes = 5 * 60_000
+    usage = {"promptTokenCount": 8_000, "candidatesTokenCount": 5_000, "thoughtsTokenCount": 100}
+
+    def paise(model: str, extra: dict[str, int] | None = None, **options: bool) -> int:
+        estimate = estimate_provider_usage(
+            "gemini", model, {**usage, **(extra or {})}, duration_ms=minutes, **options
+        )
+        assert estimate["state"] == "available"
+        assert estimate["pricing_snapshot"]["model"] == model
+        return int(estimate["paise"])
+
+    # 8,000 in at $0.50 and 5,100 out at $1.50 a million: $0.01165 at Rs 100.
+    assert paise(gemini_audio.MODEL) == 117
+    # What is not yet asked for is planned at the approved rate a minute.
+    assert paise(gemini_audio.MODEL, planning=True) == 150
+    flex = gemini_audio.MODEL + ":flex"
+    assert paise(flex) == 59  # half of every rate
+    asked = {gemini_audio.REQUEST_AUDIO_MS: minutes}
+    assert paise(flex, {**asked, gemini_audio.STANDARD_AUDIO_MS: minutes}) == 117
+    assert paise(flex, {**asked, gemini_audio.STANDARD_AUDIO_MS: minutes // 2}) == 88
+
+
+def test_a_listening_step_without_token_counts_keeps_the_rate_a_minute() -> None:
+    estimate = estimate_provider_usage("gemini", gemini_audio.MODEL, None, duration_ms=60_000)
+    assert (estimate["paise"], estimate["state"]) == (30, "available")

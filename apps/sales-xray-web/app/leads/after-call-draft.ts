@@ -111,11 +111,12 @@ export function parsePicks(raw: unknown): AnswerPicks {
     "openReason",
     "leadStage",
     "leadStep",
+    "interest",
   ] as const)
     if (key in value && textOrNull(value[key])) picks[key] = value[key];
   for (const key of ["next", "custom", "closeNote", "deal", "note"] as const)
     if (text(value[key])) picks[key] = value[key];
-  for (const key of ["quick", "allStages"] as const)
+  for (const key of ["quick", "allStages", "interestOther"] as const)
     if (typeof value[key] === "boolean") picks[key] = value[key];
   const meeting = value.meeting as Record<string, unknown> | null | undefined;
   if (

@@ -1,6 +1,6 @@
 """Attempt lineage is bounded and source/input/effect evidence cannot drift."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -19,10 +19,12 @@ from ac_platform.conversation_intelligence.safe_stage_retry import (
     excused_c2_attempts,
     predecessor_id,
     require_retry_predecessor,
+    retried_attempts,
     sent_nothing,
 )
 from ac_platform.outbox.models import Job
 from tests.database.test_conversation_postgresql import run
+from tests.unit.conversation_intelligence.test_provider_failure_observation import _observation
 
 
 def fixture():
@@ -136,14 +138,15 @@ def test_retries_require_reconciled_job_without_a_returned_receipt(field, value)
     ("provider", "validation_state", "failure_code", "code", "allowed"),
     [
         ("gemini", "provider_returned", "validation", gemini_audio.ANSWER_TOO_LONG, True),
-        ("gemini", "provider_returned", "validation", "gemini_audio_transcript_invalid", False),
+        ("gemini", "provider_returned", "validation", "gemini_audio_transcript_invalid", True),
+        ("elevenlabs", "provider_returned", "validation", "scribe_transcript_invalid", True),
+        ("openai", "provider_returned", "validation", "openai_response_invalid", True),
+        # The answer is ours already: it is recovered, not asked for again.
         ("gemini", "provider_returned", "storage", gemini_audio.ANSWER_TOO_LONG, False),
         ("gemini", "validated", "validation", gemini_audio.ANSWER_TOO_LONG, False),
-        ("elevenlabs", "provider_returned", "validation", "scribe_transcript_invalid", False),
-        ("openai", "provider_returned", "validation", "openai_response_invalid", False),
     ],
 )
-def test_owner_retry_accepts_only_gemini_audio_token_limit_receipts(
+def test_try_again_follows_any_answer_our_check_refused(
     provider, validation_state, failure_code, code, allowed
 ):
     recording, db, add, jobs = fixture()
@@ -410,13 +413,146 @@ def test_owner_retry_accepts_a_transcode_failure_that_sent_nothing():
     db.scalar.return_value = None
     db.scalars.return_value = SimpleNamespace(all=list)
     assert run(require_retry_predecessor(db, recording, task.run_id, now=datetime.now(UTC))) is task
+
+
+def _lost(jobs, task):
+    """The request left and the connection dropped before any answer."""
+    job = jobs[task.job_id]
+    job.dispatch_started_at = datetime.now(UTC)
+    job.provider_idempotency_key = f"conversation:provider:{task.run_id}"
+    job.attempt_count, job.max_attempts, job.recovery_generation = 1, 3, 1
     job.failure_detail = {
-        "stage": "C2",
-        "failure_code": "conversation_provider_dispatch_failed",
+        "stage": task.stage,
+        "failure_code": "conversation_provider_transport_or_response_failed",
         "code": None,
     }
-    with pytest.raises(ConversationConflict, match="needs checking"):
+    task.state = "uncertain"
+    return job
+
+
+@pytest.mark.parametrize("stage", ["C2", "C4", "C5"])
+def test_try_again_works_after_a_lost_connection_at_every_step(stage):
+    recording, db, add, jobs = fixture()
+    db.scalar.return_value = None
+    first = add(stage=stage)
+    _lost(jobs, first)
+    now = datetime.now(UTC)
+    assert run(require_retry_predecessor(db, recording, first.run_id, now=now)) is first
+    second = add(first, stage=stage)
+    _lost(jobs, second)
+    assert run(require_retry_predecessor(db, recording, second.run_id, now=now)) is second
+    # The step's third request is its last, whatever became of it.
+    third = add(second, stage=stage)
+    _lost(jobs, third)
+    with pytest.raises(ConversationConflict, match="retry limit"):
+        run(require_retry_predecessor(db, recording, third.run_id, now=now))
+
+
+@pytest.mark.parametrize("field", ["lease_token", "leased_until"])
+def test_try_again_waits_while_the_first_request_is_still_running(field):
+    recording, db, add, jobs = fixture()
+    db.scalar.return_value = None
+    task = add(stage="C5")
+    job = _lost(jobs, task)
+    setattr(job, field, uuid4() if field == "lease_token" else datetime.now(UTC))
+    with pytest.raises(ConversationConflict, match="reconciliation"):
         run(require_retry_predecessor(db, recording, task.run_id, now=datetime.now(UTC)))
+
+
+def _refused(job, task, *, state, not_before=None, job_id=None):
+    """The saved evidence of one HTTP refusal, and what was decided about it."""
+    observed = SimpleNamespace(
+        id=uuid4(),
+        event_hash="e" * 64,
+        payload={
+            "schema": "ac.sales_xray.provider_failure_evidence/1",
+            "job_id": str(job_id or job.id),
+            "attempt_count": 1,
+            "recovery_generation": 1,
+            "dispatch_started_at": job.dispatch_started_at.isoformat(),
+            "failure_observation": _observation(
+                reservation_id=str(task.run_id), attempt_id=job.provider_idempotency_key
+            ).as_dict(),
+        },
+    )
+    assessed = SimpleNamespace(
+        payload={
+            "schema": "ac.sales_xray.provider_retry_assessment/1",
+            "job_id": str(job.id),
+            "failure_event_id": str(observed.id),
+            "failure_event_hash": observed.event_hash,
+            "claim_count": 1,
+            "claim_limit": 3,
+            "recovery_generation": 1,
+            "assessment": {
+                "state": state,
+                "not_before": None if not_before is None else not_before.isoformat(),
+                "dispatch_authorized": False,
+            },
+        }
+    )
+    return observed, assessed
+
+
+def test_try_again_keeps_the_wait_a_refusal_asked_for():
+    recording, db, add, jobs = fixture()
+    task = add(stage="C4")
+    job = _lost(jobs, task)
+    ready = datetime.now(UTC) + timedelta(seconds=12)
+    evidence = _refused(job, task, state="transport_retry_eligible", not_before=ready)
+    for now, allowed in ((ready - timedelta(seconds=1), False), (ready, True)):
+        db.scalar.side_effect = list(evidence)
+        retry = require_retry_predecessor(db, recording, task.run_id, now=now)
+        if allowed:
+            assert run(retry) is task
+        else:
+            with pytest.raises(ConversationConflict, match="waiting before"):
+                run(retry)
+
+
+@pytest.mark.parametrize("state", ["reconciliation_required", "non_retryable"])
+def test_try_again_works_after_a_gateway_page_or_an_account_out_of_credit(state):
+    recording, db, add, jobs = fixture()
+    task = add(stage="C4")
+    db.scalar.side_effect = list(_refused(_lost(jobs, task), task, state=state))
+    assert run(require_retry_predecessor(db, recording, task.run_id, now=datetime.now(UTC))) is task
+
+
+def test_try_again_refuses_another_requests_evidence():
+    recording, db, add, jobs = fixture()
+    task = add(stage="C4")
+    evidence = _refused(_lost(jobs, task), task, state="non_retryable", job_id=uuid4())
+    db.scalar.side_effect = list(evidence)
+    with pytest.raises(ConversationConflict, match="fenced"):
+        run(require_retry_predecessor(db, recording, task.run_id, now=datetime.now(UTC)))
+
+
+def test_the_attempts_a_retry_replaces_leave_the_steps_one_request_free():
+    recording, db, add, _ = fixture()
+    first = add(stage="C4")
+    second = add(first, stage="C4")
+    replaced = {str(first.run_id), str(second.run_id)}
+    retry = {"replicate": f"retry:{second.run_id}"}
+    assert run(retried_attempts(db, recording, retry)) == replaced
+    assert run(retried_attempts(db, recording, {"replicate": ""})) == frozenset()
+    # A third earlier attempt, or another call's, is never set aside.
+    third = add(second, stage="C4")
+    with pytest.raises(ConversationConflict, match="safely retryable"):
+        run(retried_attempts(db, recording, {"replicate": f"retry:{third.run_id}"}))
+    first.recording_id = uuid4()
+    with pytest.raises(ConversationConflict, match="safely retryable"):
+        run(retried_attempts(db, recording, retry))
+
+
+def test_a_lost_first_listening_request_leaves_the_allowance_free_only_for_its_own_retry():
+    recording, db, reservation, _, _ = allowance_fixture(
+        failure_code="conversation_provider_transport_or_response_failed"
+    )
+    assert excused(recording, db, reservation) == 0
+    assert (
+        run(excused_c2_attempts(db, recording, [reservation], retried={reservation.reservation_id}))
+        == 1
+    )
 
 
 def test_job_model_carries_every_field_the_excuse_reads():

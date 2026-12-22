@@ -86,7 +86,7 @@ def test_outside_senders_log_touches_through_the_api(postgres_harness: Any, tmp_
             other_key, other_key_id = await _key(setup, tenant, admin, ["outreach:write"])
             reader_key, _ = await _key(setup, tenant, admin, ["leads:read"])
             # Another workspace, with its own key and its own "sx-engage".
-            stranger = await seed(setup.engine)
+            stranger = await seed(setup.engine, role="owner")
             async with setup.sessions() as db, db.begin():
                 db.add(
                     Organisation(

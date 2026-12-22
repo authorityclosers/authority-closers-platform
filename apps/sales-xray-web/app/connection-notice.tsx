@@ -41,7 +41,7 @@ export function ConnectionNotice({
   }, [failures, onRetry, seconds]);
 
   return (
-    <aside className={styles.card} aria-live="polite">
+    <aside className={styles.card} data-connection-card="" aria-live="polite">
       <span className={styles.icon} aria-hidden="true">
         <CloudOff size={17} />
       </span>

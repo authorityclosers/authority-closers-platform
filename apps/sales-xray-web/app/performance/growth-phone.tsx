@@ -12,18 +12,14 @@
  * Only real numbers; the computer keeps growth-visual.tsx.
  */
 import {
-  AlarmClock,
   AudioLines,
   CalendarCheck,
+  ChevronDown,
   Clock,
   Crosshair,
   Inbox,
-  MicOff,
   Phone,
   PhoneCall,
-  PhoneIncoming,
-  PhoneMissed,
-  PhoneOff,
   Snowflake,
   ThumbsUp,
   UserRoundCheck,
@@ -31,11 +27,12 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useId, type CSSProperties, type ReactNode } from "react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 
 import { breakLength } from "../dashboard/home-today";
 import { leadsHref } from "../dashboard/seller-home";
 import { indiaToday, shiftDay } from "../dashboard/home-day";
+import { talkOrDash } from "../dashboard/talk-time";
 import { displayName } from "../display-name";
 import { SlideText } from "../report-library/call-parts";
 import { tick } from "../ui/haptics";
@@ -44,6 +41,8 @@ import {
   attention,
   both,
   busiest,
+  needHref,
+  NEEDS,
   sellerCalls,
   talkTime,
   tileLinks,
@@ -52,9 +51,9 @@ import {
   type Rhythm,
 } from "./growth-visual";
 import type { Effort, SellerEffort, SideEffort } from "./performance-client";
+import { shortCount } from "./short-count";
 
-const number = new Intl.NumberFormat("en-IN");
-const n = (value: number) => number.format(value);
+const n = shortCount;
 const share = (part: number, whole: number) =>
   whole > 0 ? `${Math.round((part / whole) * 100)}%` : null;
 const turn = (index: number) =>
@@ -81,8 +80,16 @@ const speedTone = (minutes: number) =>
 
 const ARC = "M14 96A86 86 0 0 1 186 96";
 
-function SpeedDial({ minutes }: { minutes: number | null }) {
+function SpeedDial({
+  minutes,
+  past,
+}: {
+  minutes: number | null;
+  /** A chosen past day: its first call will not come any more. */
+  past: boolean;
+}) {
   const turned = minutes === null ? 0 : speedTurn(minutes);
+  const words = minutes === null ? "" : breakLength(Math.round(minutes));
   return (
     <section
       className={styles.speed}
@@ -100,9 +107,12 @@ function SpeedDial({ minutes }: { minutes: number | null }) {
         )}
       </svg>
       {minutes === null ? (
-        <strong data-quiet="">No first call yet</strong>
+        <strong data-quiet="">
+          {past ? "No first call" : "No first call yet"}
+        </strong>
       ) : (
-        <strong>{breakLength(Math.round(minutes))}</strong>
+        // "1 h 20 min" keeps inside the arc.
+        <strong data-long={words.length > 7 ? "" : undefined}>{words}</strong>
       )}
       <span className={styles.dialFoot}>
         <small>At once</small>
@@ -238,7 +248,7 @@ function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
       key: "connected",
       value: connected,
       words: "connected",
-      rate: share(connected, calls),
+      rate: share(connected, known(effort.inbound) + known(effort.cold)),
       href: links.connected,
       Icon: PhoneCall,
     },
@@ -294,41 +304,21 @@ function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
 
 /* ---------- Needs attention ---------- */
 
-const NEEDS: Record<string, { words: string; Icon: LucideIcon }> = {
-  late: { words: "Late follow-ups", Icon: AlarmClock },
-  backlog: { words: "Not called yet", Icon: PhoneOff },
-  missed: { words: "Missed calls", Icon: PhoneMissed },
-  recordings: { words: "No recording", Icon: MicOff },
-};
-
-function needHref(key: string, effort: Effort): string {
-  const side = (pick: "late" | "backlog") =>
-    effort.cold[pick] > effort.inbound[pick] ? "cold" : "inbound";
-  if (key === "late")
-    return leadsHref(side("late"), { view: "follow_ups", when: "late" });
-  if (key === "backlog") return leadsHref(side("backlog"), { view: "to_call" });
-  if (key === "missed") return leadsHref("inbound", { view: "to_call" });
-  return "/analysis/calls";
-}
-
-function Needs({ effort, past }: { effort: Effort; past: boolean }) {
+function Needs({ effort, day }: { effort: Effort; day: string | null }) {
   // Late and not called yet are how the leads stand now, not on a past day.
   const rows = attention(effort).filter(
-    (row) => !past || (row.key !== "late" && row.key !== "backlog"),
+    (row) => !day || (row.key !== "late" && row.key !== "backlog"),
   );
   if (!rows.length) return null;
   return (
     <section className={styles.needs} aria-label="Needs attention">
       {rows.map((row) => {
-        const { words, Icon } = NEEDS[row.key] ?? {
-          words: row.label,
-          Icon: PhoneIncoming,
-        };
+        const { words, Icon } = NEEDS[row.key];
         return (
           <Link
             key={row.key}
             data-sx-feature={`growth_needs_${row.key}`}
-            href={needHref(row.key, effort)}
+            href={needHref(row.key, effort, { day })}
             data-need={row.key}
             onClick={() => tick()}
           >
@@ -337,7 +327,11 @@ function Needs({ effort, past }: { effort: Effort; past: boolean }) {
               <strong>{n(row.value)}</strong>
             </span>
             <small>
-              <SlideText>{words}</SlideText>
+              <SlideText>
+                {row.key === "recordings" && effort.days !== 1
+                  ? `${words} today`
+                  : words}
+              </SlideText>
             </small>
           </Link>
         );
@@ -382,7 +376,7 @@ function TalkBubbles({ sellers }: { sellers: readonly SellerEffort[] }) {
             </span>
             <b>{share(seconds, total)}</b>
             <small title={displayName(seller.name)}>
-              {displayName(seller.name).split(" ")[0]}
+              <SlideText>{displayName(seller.name).split(" ")[0]}</SlideText>
             </small>
           </li>
         ))}
@@ -393,8 +387,187 @@ function TalkBubbles({ sellers }: { sellers: readonly SellerEffort[] }) {
 
 /* ---------- Inbound and Cold ---------- */
 
-/** The two lead types as one piece of glass, parted where their calls part. */
-export function SideGlass({ effort }: { effort: Effort }) {
+/** One side's number in a row: its words, how full its wing is (0 to 1), and
+ *  the list it counts. */
+type Cell = { value: ReactNode; full: number; href?: string } | null;
+type Pair = { words: string; inbound: Cell; cold: Cell };
+
+/** Both sides' numbers on one scale: the larger fills its wing. */
+function pair(
+  words: string,
+  effort: Effort,
+  of: (day: SideEffort) => number,
+  {
+    show = n,
+    href,
+  }: {
+    show?: (value: number, day: SideEffort) => ReactNode;
+    href?: (side: "inbound" | "cold") => string;
+  } = {},
+): Pair {
+  const [left, right] = [of(effort.inbound), of(effort.cold)];
+  const most = Math.max(1, left, right);
+  return {
+    words,
+    inbound: {
+      value: show(left, effort.inbound),
+      full: left / most,
+      href: left && href ? href("inbound") : undefined,
+    },
+    cold: {
+      value: show(right, effort.cold),
+      full: right / most,
+      href: right && href ? href("cold") : undefined,
+    },
+  };
+}
+
+/** "49 24%": a count with its share small beside it. */
+const withShare = (part: number, whole: number, count = part) => (
+  <>
+    {n(count)}
+    {whole ? <small> {share(part, whole)}</small> : null}
+  </>
+);
+
+/** Calls whose outcome the phone told us: a share is of these alone. */
+const known = (day: SideEffort) => day.attempted - (day.unknown ?? 0);
+
+/** How the calls went, side by side; always on screen. */
+function callPairs(effort: Effort): Pair[] {
+  const unknown = effort.inbound.unknown || effort.cold.unknown;
+  return [
+    pair("Connected", effort, (day) => day.connected, {
+      show: (value, day) => withShare(value, known(day)),
+    }),
+    pair("Talk time", effort, (day) => day.talk_seconds, {
+      show: (value, day) =>
+        talkOrDash(value, day.talk_estimated_seconds, talkTime),
+    }),
+    pair("Leads reached", effort, (day) => day.reached),
+    ...(unknown
+      ? [pair("Unknown outcomes", effort, (day) => day.unknown ?? 0)]
+      : []),
+  ];
+}
+
+/** What the calls led to and what is still waiting: Performance's other
+ *  numbers, one tap away on Growth and open on Performance. A number still
+ *  zero on both sides is named once, under the rows. */
+function morePairs(effort: Effort, past: boolean) {
+  const leads = (query: Record<string, string>) => (side: "inbound" | "cold") =>
+    leadsHref(side, query);
+  const all: { row: Pair; of: (day: SideEffort) => number }[] = [
+    {
+      row: pair("Leads called", effort, (day) => day.leads_attempted, {
+        show: (value, day) => withShare(value, day.eligible),
+      }),
+      of: (day: SideEffort) => day.leads_attempted,
+    },
+    {
+      row: pair("Interested", effort, (day) => day.interested, {
+        show: (value, day) =>
+          withShare(day.worked_interested, day.leads_attempted, value),
+        href: leads({ tab: "all", stage: "interested" }),
+      }),
+      of: (day: SideEffort) => day.interested,
+    },
+    {
+      row: pair("Meetings", effort, (day) => day.meetings),
+      of: (day: SideEffort) => day.meetings,
+    },
+    {
+      row: pair("Won", effort, (day) => day.won, {
+        href: leads({ tab: "all", stage: "won" }),
+      }),
+      of: (day: SideEffort) => day.won,
+    },
+    {
+      row: pair("Missed calls", effort, (day) => day.missed_calls),
+      of: (day: SideEffort) => day.missed_calls,
+    },
+    {
+      row: pair("Not called back", effort, (day) => day.not_called_back),
+      of: (day: SideEffort) => day.not_called_back,
+    },
+    // Late and not called yet are how the leads stand now, not on a past day.
+    ...(past
+      ? []
+      : [
+          {
+            row: {
+              ...pair("Late follow-ups", effort, (day) => day.late, {
+                href: leads({ view: "follow_ups", when: "late" }),
+              }),
+              // A Cold list has no promised time to be late against.
+              ...(effort.cold.late ? {} : { cold: null }),
+            },
+            of: (day: SideEffort) => day.late,
+          },
+          {
+            row: pair("Not called yet", effort, (day) => day.backlog, {
+              href: leads({ view: "to_call" }),
+            }),
+            of: (day: SideEffort) => day.backlog,
+          },
+        ]),
+  ];
+  const rows = all.map(({ row, of }) => ({
+    row,
+    zero: !of(effort.inbound) && !of(effort.cold),
+  }));
+  return {
+    rows: rows.filter(({ zero }) => !zero).map(({ row }) => row),
+    zeros: rows.filter(({ zero }) => zero).map(({ row }) => row.words),
+  };
+}
+
+function Wings({ rows }: { rows: readonly Pair[] }) {
+  const cell = (side: "inbound" | "cold", at: Cell) => (
+    <dd
+      data-side={side}
+      style={{ "--full": at?.full ?? 0 } as CSSProperties}
+      data-none={at?.full ? undefined : ""}
+    >
+      <span className={styles.heard}>
+        {side === "inbound" ? "Inbound " : "Cold "}
+      </span>
+      {at?.href ? (
+        <Link href={at.href} onClick={() => tick()}>
+          {at.value}
+        </Link>
+      ) : (
+        (at?.value ?? "–")
+      )}
+    </dd>
+  );
+  return (
+    <dl className={styles.versus}>
+      {rows.map(({ words, inbound, cold }) => (
+        <div key={words}>
+          {cell("inbound", inbound)}
+          <dt>{words}</dt>
+          {cell("cold", cold)}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** The two lead types as one piece of glass, parted where their calls part;
+ *  under it each number as two wings, the larger one full. */
+export function SideGlass({
+  effort,
+  open = false,
+  past = false,
+}: {
+  effort: Effort;
+  /** Every number from the start (Performance), not one tap away. */
+  open?: boolean;
+  /** A chosen past day: how the leads stand now is left out. */
+  past?: boolean;
+}) {
+  const [all, setAll] = useState(open);
   const sides = [
     {
       key: "inbound",
@@ -415,30 +588,7 @@ export function SideGlass({ effort }: { effort: Effort }) {
     ? Math.min(0.64, Math.max(0.36, effort.inbound.attempted / calls))
     : 0.5;
   const at = 328 * split;
-  const unknown = sides.some(({ day }) => day.unknown);
-  const rows: { words: string; of: (day: SideEffort) => ReactNode }[] = [
-    {
-      words: "Connected",
-      of: (day) => (
-        <>
-          {n(day.connected)}
-          {day.attempted ? (
-            <small> {share(day.connected, day.attempted)}</small>
-          ) : null}
-        </>
-      ),
-    },
-    { words: "Talk time", of: (day) => talkTime(day.talk_seconds) },
-    { words: "Leads reached", of: (day) => n(day.reached) },
-    ...(unknown
-      ? [
-          {
-            words: "Unknown outcomes",
-            of: (day: SideEffort) => n(day.unknown ?? 0),
-          },
-        ]
-      : []),
-  ];
+  const more = morePairs(effort, past);
   return (
     <section className={styles.block} aria-labelledby="growth-sides">
       <h2 id="growth-sides">Inbound and Cold</h2>
@@ -466,21 +616,31 @@ export function SideGlass({ effort }: { effort: Effort }) {
           </div>
         ))}
       </div>
-      <dl className={styles.versus}>
-        {rows.map(({ words, of }) => (
-          <div key={words}>
-            <dd data-side="inbound">
-              <span className={styles.heard}>Inbound </span>
-              {of(effort.inbound)}
-            </dd>
-            <dt>{words}</dt>
-            <dd data-side="cold">
-              <span className={styles.heard}>Cold </span>
-              {of(effort.cold)}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <Wings rows={callPairs(effort)} />
+      {all ? (
+        <>
+          {more.rows.length ? <Wings rows={more.rows} /> : null}
+          {more.zeros.length ? (
+            <p className={styles.zeros}>
+              <b>0</b> {more.zeros.join(" · ")}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <button
+          data-sx-feature="growth_sides_every_number"
+          type="button"
+          className={styles.every}
+          aria-expanded="false"
+          onClick={() => {
+            tick();
+            setAll(true);
+          }}
+        >
+          Every number
+          <ChevronDown size={18} strokeWidth={2.4} aria-hidden="true" />
+        </button>
+      )}
     </section>
   );
 }
@@ -501,12 +661,23 @@ function curve(points: readonly (readonly [number, number])[]): string {
     .join("");
 }
 
+const STILL = curve([
+  [16, 86],
+  [90, 58],
+  [164, 34],
+  [238, 60],
+  [312, 86],
+]);
+
 function HourWave({
   rhythm,
   period,
+  past,
 }: {
   rhythm: Rhythm;
   period: GrowthPeriod;
+  /** A chosen past day. */
+  past: boolean;
 }) {
   const paint = useId();
   const slots = rhythm.status === "ready" ? rhythm.slots : [];
@@ -522,9 +693,10 @@ function HourWave({
   );
   const every = Math.max(1, Math.ceil(slots.length / 5));
   const counted = slots.length <= 12;
-  let words: ReactNode = "No calls yet";
-  if (rhythm.status === "loading") words = " ";
-  else if (rhythm.status === "error") words = "This didn't load";
+  const name = period === "1" ? "Calls by hour" : "Calls by day";
+  let words = past ? "No calls" : "No calls yet";
+  if (rhythm.status === "loading") words = name;
+  else if (rhythm.status === "error") words = `${name} didn't load`;
   else if (top) words = `Busiest ${period === "1" ? "at" : "on"} ${top.label}`;
   return (
     <section className={styles.block} aria-labelledby="growth-hours">
@@ -532,10 +704,21 @@ function HourWave({
       <div
         className={styles.wave}
         role="img"
-        aria-label={slots
-          .map((slot) => `${slot.label}: ${n(slot.calls)}`)
-          .join(", ")}
+        aria-busy={rhythm.status === "loading" || undefined}
+        aria-label={
+          slots.map((slot) => `${slot.label}: ${n(slot.calls)}`).join(", ") ||
+          name
+        }
       >
+        {rhythm.status === "loading" ? (
+          <svg
+            className={styles.still}
+            viewBox={`0 0 ${WIDE} ${TALL + 20}`}
+            aria-hidden="true"
+          >
+            <path d={`${STILL}L312 ${TALL}L16 ${TALL}Z`} />
+          </svg>
+        ) : null}
         {top ? (
           <svg viewBox={`0 0 ${WIDE} ${TALL + 20}`} aria-hidden="true">
             <defs>
@@ -603,12 +786,18 @@ export function GrowthPhone({
   effort,
   period,
   day = null,
+  every = false,
+  sellersAction = null,
   onOpen,
 }: {
   effort: Effort;
   period: GrowthPeriod;
   /** The chosen past day, or null for today. */
   day?: string | null;
+  /** Every number open from the start: Performance. */
+  every?: boolean;
+  /** Beside "Each seller": Performance's export. */
+  sellersAction?: ReactNode;
   onOpen: (seller: SellerEffort) => void;
 }) {
   const rhythm = useRhythm(
@@ -619,20 +808,35 @@ export function GrowthPhone({
   const working = effort.sellers
     .filter((seller) => sellerCalls(seller) > 0)
     .sort((a, b) => sellerCalls(b) - sellerCalls(a));
+  // Performance has everyone, those without a call last; Growth who called.
+  const cards = every
+    ? [...working, ...effort.sellers.filter((seller) => !sellerCalls(seller))]
+    : working;
   return (
     <>
-      <SpeedDial minutes={effort.inbound.first_call_minutes} />
+      <SpeedDial
+        minutes={effort.inbound.first_call_minutes}
+        past={day !== null}
+      />
       <Funnel effort={effort} day={day} />
-      <Needs effort={effort} past={day !== null} />
-      {effort.team && working.length ? (
+      <Needs effort={effort} day={day} />
+      {effort.team && cards.length ? (
         <>
           <section className={styles.block} aria-labelledby="growth-sellers">
-            <h2 id="growth-sellers">Each seller</h2>
+            {sellersAction ? (
+              <div className={styles.titled}>
+                <h2 id="growth-sellers">Each seller</h2>
+                {sellersAction}
+              </div>
+            ) : (
+              <h2 id="growth-sellers">Each seller</h2>
+            )}
             <SellerCards
-              sellers={working.map(together)}
+              sellers={cards.map(together)}
               label="Each seller's calls"
+              past={day !== null}
               onOpen={(id) => {
-                const seller = working.find((item) => item.person_id === id);
+                const seller = cards.find((item) => item.person_id === id);
                 if (seller) onOpen(seller);
               }}
             />
@@ -642,9 +846,14 @@ export function GrowthPhone({
       ) : null}
       {/* Calls by the hour are kept for today and yesterday only. */}
       {rhythm.status === "ready" && !rhythm.slots.length ? null : (
-        <HourWave rhythm={rhythm} period={period} />
+        <HourWave rhythm={rhythm} period={period} past={day !== null} />
       )}
-      <SideGlass effort={effort} />
+      <SideGlass
+        key={every ? "every" : "some"}
+        effort={effort}
+        open={every}
+        past={day !== null}
+      />
     </>
   );
 }

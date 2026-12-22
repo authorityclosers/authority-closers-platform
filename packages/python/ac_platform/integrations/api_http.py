@@ -70,9 +70,11 @@ Base address: ``https://<sales x-ray host>/v1/api``.
   (team:read, team:manage, leads:archive, leads:assign; integrations/admin_api.py)
 
 Who sees what:
-- An API key, or a token from an app an organisation connected, sees what an
-  organisation owner sees: every call the library shows (retention, deletion and test
-  calls apply), every lead.
+- An API key, or a token from an app an organisation connected, works with the role that
+  the person who made or connected it holds right now, read on every request. While they
+  run the organisation (owner or admin) it sees what they see: every call the library shows
+  (retention, deletion and test calls apply), every lead. With any other role it acts as
+  that person, as a platform app does; once they leave, it stops.
 - A token from a platform app a person connected for themself (for example Pulse)
   acts as that person and sees what they see in Sales XRay: their own calls and
   leads, or their team's when they are an owner or admin. The membership is checked
@@ -348,12 +350,17 @@ class Caller:
 
     key: keys.KeyContext
     reach: Literal["organisation", "person"]
-    role: str | None  # the person's live role (person reach); None in a Personal workspace
+    role: str | None  # the role its person holds right now; None in a Personal workspace
     personal_workspace: bool = False
 
     @property
     def sees_team(self) -> bool:
         return self.reach == "organisation" or can(self.role, "team.view")
+
+    @property
+    def desk_role(self) -> str:
+        """The Lead Desk role this caller works with: its person's role right now."""
+        return self.role or ("owner" if self.reach == "organisation" else "member")
 
 
 def _authenticate(
@@ -455,11 +462,10 @@ class Reader:
             raise ApiError(
                 403, "organisation_only", "Leads are kept in organisations, not Personal."
             )
-        role = "owner" if self.caller.reach == "organisation" else (self.caller.role or "member")
         viewer = Viewer(
             person_id=self.key.acting_person_id,
             tenant_id=self.key.tenant_id,
-            role=role,
+            role=self.caller.desk_role,
             name=self.key.prefix,
         )
         return LeadDesk(self.session, viewer)
@@ -1213,7 +1219,7 @@ class Reader:
 
     async def import_door(self) -> lead_imports.Door:
         """Who an import is from: this key or app connection, acting as its person, with the
-        Lead Desk role it reaches (an organisation's key acts as its owner)."""
+        Lead Desk role that person holds now."""
         self.require("leads:write")
         self._desk()  # leads are kept in organisations, not Personal
         name = await self.app_name()
@@ -1222,7 +1228,7 @@ class Reader:
             door_id=self.key.key_id,
             tenant_id=self.key.tenant_id,
             acting_person_id=self.key.acting_person_id,
-            role="owner" if self.caller.reach == "organisation" else (self.caller.role or "member"),
+            role=self.caller.desk_role,
             label=name or f"API key {self.key.prefix}",
         )
 
@@ -1263,49 +1269,50 @@ def _hook_words(code: str) -> str:
     return _HOOK_WORDS.get(code, f"Sales XRay couldn't do that with the webhook ({code}).")
 
 
+async def caller_for(
+    session: AsyncSession, key: keys.KeyContext, *, personal: bool, settings: Any
+) -> Caller:
+    """How far this key or token reaches, from the role its person holds right now.
+
+    A key or connection keeps no role of its own (22 Dec 2026). An organisation's API key, or
+    the organisation's own app, works for the whole organisation while the person who made or
+    connected it is an owner or admin. With any other role it acts as that person, as a
+    platform app does (``personal``), and a new role counts from the next request. Without an
+    active membership it stops.
+    """
+    if personal and key.tenant_id == settings.public_learner_tenant_id:
+        return Caller(key=key, reach="person", role=None, personal_workspace=True)
+    role = await session.scalar(
+        select(Membership.role).where(
+            Membership.tenant_id == key.tenant_id,
+            Membership.person_id == key.acting_person_id,
+            Membership.status == "active",
+            Membership.ended_at.is_(None),
+        )
+    )
+    if role is None or (personal and key.tenant_id == settings.operations_tenant_id):
+        if personal:
+            words = "This person no longer has access to that workspace."
+        elif key.prefix.startswith("app "):
+            words = (
+                "The person who connected this app is no longer in this workspace. "
+                "Ask an owner or admin to connect it again."
+            )
+        else:
+            words = (
+                "The person who made this API key is no longer in this workspace. "
+                "Ask an owner or admin for a new key."
+            )
+        raise ApiError(403, "access_ended", words)
+    if not personal and can(role, "org.manage"):
+        return Caller(key=key, reach="organisation", role=role)
+    return Caller(key=key, reach="person", role=role if role in ORG_ROLES else "member")
+
+
 def make_opener(ctx: RouteContext) -> Any:
     """``open(request)``: check the bearer key or token and yield a ``Reader``."""
     settings = ctx.settings
     limiter = InMemoryTokenBucketLimiter()
-
-    async def caller_for(session: AsyncSession, key: keys.KeyContext, personal: bool) -> Caller:
-        if not personal:
-            # An API key acts for the whole organisation, but only while the person who
-            # made it is still a member (team audit B15b, 8 Dec 2026): removal revokes
-            # their keys, and this also stops a key made by someone removed earlier.
-            if key.prefix.startswith("sxk_") and (
-                await session.scalar(
-                    select(Membership.person_id).where(
-                        Membership.tenant_id == key.tenant_id,
-                        Membership.person_id == key.acting_person_id,
-                        Membership.status == "active",
-                        Membership.ended_at.is_(None),
-                    )
-                )
-                is None
-            ):
-                raise ApiError(
-                    403,
-                    "access_ended",
-                    "The person who made this API key is no longer in this workspace. "
-                    "Ask an owner or admin for a new key.",
-                )
-            return Caller(key=key, reach="organisation", role="owner")
-        if key.tenant_id == settings.public_learner_tenant_id:
-            return Caller(key=key, reach="person", role=None, personal_workspace=True)
-        role = await session.scalar(
-            select(Membership.role).where(
-                Membership.tenant_id == key.tenant_id,
-                Membership.person_id == key.acting_person_id,
-                Membership.status == "active",
-                Membership.ended_at.is_(None),
-            )
-        )
-        if role is None or key.tenant_id == settings.operations_tenant_id:
-            raise ApiError(
-                403, "access_ended", "This person no longer has access to that workspace."
-            )
-        return Caller(key=key, reach="person", role=role if role in ORG_ROLES else "member")
 
     @asynccontextmanager
     async def open_reader(request: Request) -> AsyncIterator[Reader]:
@@ -1326,7 +1333,7 @@ def make_opener(ctx: RouteContext) -> Any:
             if found is None:
                 raise ApiError(401, "key_invalid", "This API key is wrong, expired or revoked.")
             key, personal = found
-            caller = await caller_for(session, key, personal)
+            caller = await caller_for(session, key, personal=personal, settings=settings)
             if (
                 not caller.personal_workspace
                 and await session.scalar(

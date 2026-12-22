@@ -3,7 +3,7 @@
 automatic).
 
 Every 10 minutes each active sheet source is read again and filed through the same
-``Intake.file_sheet`` as "Sync": rows seen before read as "known", so nothing doubles.
+``Intake.file_sheet`` as "Sync": a row handled before changes nothing (sheet_rows.py).
 Google is asked before anything is locked (it can be slow). The source is then locked with
 SKIP LOCKED and checked again, so two API processes never file it twice. A sheet that
 can't be read keeps the reason on its source ("problem", shown on its card) and is tried
@@ -18,10 +18,14 @@ from typing import Any
 
 from sqlalchemy import select
 
+from ac_platform.lead_desk.sheet_rows import MORE
+
 SYNC_EVERY = 600  # seconds between reads of one sheet
 
 
 def _due(config: Any, now: datetime) -> bool:
+    if isinstance(config, dict) and config.get(MORE):
+        return True  # a long sheet's first passes: the next rows come in a minute later
     synced = (config or {}).get("synced_at") if isinstance(config, dict) else None
     return not isinstance(synced, (int, float)) or now.timestamp() - synced >= SYNC_EVERY
 
@@ -86,5 +90,6 @@ async def sync_due(
                 **(source.config or {}),
                 "synced_at": now.timestamp(),
                 "problem": problem,
+                MORE: False,
             }
     return made

@@ -185,3 +185,13 @@ it("sets Ask Dipak in one self-hosted family for Hindi and English (owner's pick
   }
   expect(rule(".root")).toMatch(/font-family:\s*"Ask Dipak Mukta"/);
 });
+
+it("keeps every word of a Mentor tile's title at the title's size", () => {
+  const chat = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "chat.module.css"),
+    "utf8",
+  );
+  // Only the line under a title is small and quiet, never a word inside it.
+  expect(chat).toMatch(/\.mentorTopicWords > span \{[^}]*--sx-text-xs/);
+  expect(chat).not.toMatch(/\.mentorTopicWords span/);
+});

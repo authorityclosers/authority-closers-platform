@@ -9,6 +9,7 @@
  */
 import { controlChoiceValue } from "../../ui/kit";
 import { Check, PhoneOff } from "lucide-react";
+import { useEffect, useRef } from "react";
 import type { WorkHours } from "../../leads/leads-client";
 import { PhoneLine } from "../../settings/phone-rows";
 import { useDesk } from "../../ui/desk";
@@ -186,13 +187,20 @@ export function WorkHoursCard({
   current,
   onChange,
   disabled = false,
+  asked = false,
 }: {
   draft: HoursDraft;
   current: WorkHours | null | undefined;
   onChange: (draft: HoursDraft) => void;
   disabled?: boolean;
+  /** The link that led here was about this card: it comes into view. */
+  asked?: boolean;
 }) {
   const desk = useDesk();
+  const here = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (asked) here.current?.scrollIntoView?.({ block: "center" });
+  }, [asked]);
   const set = (part: Partial<HoursDraft>) => onChange({ ...draft, ...part });
   const problem = hoursProblem(draft);
   const status = current?.days?.length
@@ -202,6 +210,7 @@ export function WorkHoursCard({
     : null;
   return (
     <section
+      ref={here}
       className={card.card}
       aria-labelledby="work-hours-title"
       data-card=""

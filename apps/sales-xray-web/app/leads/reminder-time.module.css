@@ -16,10 +16,12 @@
 }
 
 /* Four across on a phone: In 1 · 2 · 5 · 15 min, In 30 min · 1 hour ·
-   Tomorrow morning, then Pick date & time on its own line. */
+   Tomorrow morning, then Pick date & time on its own line. A chip is never
+   narrower than its words: with large text three stand in a row, not four with
+   their words broken over two lines. */
 .grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   max-width: 560px;
 }
@@ -28,10 +30,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 1 1 calc(25% - 6px);
   gap: 6px;
-  min-width: 0;
+  min-width: max-content;
   min-height: 44px;
-  padding: 0 6px;
+  padding: 0 4px;
   border: var(--sx-well-edge);
   border-radius: var(--sx-radius-pill);
   background: var(--sx-well-fill);
@@ -41,16 +44,17 @@
   font-weight: 650;
   line-height: var(--sx-leading-16);
   text-align: center;
+  white-space: nowrap;
   cursor: pointer;
   transition: transform var(--sx-dur-instant, 90ms) var(--sx-ease-out, ease);
 }
 
 .chip[data-wide] {
-  grid-column: span 2;
+  flex-basis: calc(50% - 4px);
 }
 
 .chip[data-full] {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
 }
 
 .chip > svg {
@@ -93,17 +97,23 @@
   box-shadow: var(--sx-focus-ring);
 }
 
+/* Side by side; with large text one under the other, never a cut date. */
 .inputs {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   max-width: 560px;
 }
 
 .field {
   display: grid;
+  flex: 1 1 0;
   gap: 4px;
-  min-width: 0;
+  min-width: max-content;
+}
+
+.field:first-child {
+  flex-grow: 1.2;
 }
 
 .field > span {

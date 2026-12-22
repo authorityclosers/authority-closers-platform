@@ -25,7 +25,7 @@ vi.mock("../shell/profile-store", () => ({
 }));
 
 import { CHARACTERS_PATH, resetCharactersForTests } from "./characters";
-import { ChooseFaceOnce } from "./choose-face-once";
+import { ChooseFaceLine } from "./choose-face-once";
 import { FACE_LATER_KEY } from "./choose-face";
 
 const PERSON = "0000000a-0000-4000-8000-000000000000";
@@ -87,7 +87,7 @@ afterEach(async () => {
 });
 
 async function show() {
-  await act(async () => root.render(<ChooseFaceOnce />));
+  await act(async () => root.render(<ChooseFaceLine />));
   await act(async () => {
     for (let i = 0; i < 6; i++) await Promise.resolve();
   });
@@ -113,8 +113,44 @@ const button = (label: string) =>
     (item) => item.textContent === label,
   )!;
 
-it("asks someone with no photo once, with people's faces only", async () => {
+const line = () => host.querySelector('section[aria-label="Choose your face"]');
+const openIt = () => act(async () => button("Choose your face").click());
+
+/** Home opened here on another day already. */
+const cameBefore = () =>
+  window.localStorage.setItem(
+    `${FACE_LATER_KEY}:${PERSON}`,
+    String(Date.now() - 1),
+  );
+
+it("lets a new person see Home first and asks from the next day", async () => {
   await show();
+  expect(line()).toBeNull();
+  // Home opened again the same day: still not asked.
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await show();
+  expect(line()).toBeNull();
+  // The next day it asks.
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 24 * 3600 * 1000);
+  try {
+    await show();
+    expect(line()).not.toBeNull();
+    // One line, never a sheet over the page.
+    expect(asked()).toBe(false);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+it("asks someone with no photo in one line, and opens people's faces from it", async () => {
+  cameBefore();
+  await show();
+  expect(line()).not.toBeNull();
+  expect(asked()).toBe(false);
+  await openIt();
   expect(asked()).toBe(true);
   expect(faces()).toEqual(["Short hair", "Hijab"]);
 
@@ -132,14 +168,18 @@ it("asks someone with no photo once, with people's faces only", async () => {
     expect.objectContaining({ title: "Face saved" }),
   );
   expect(asked()).toBe(false);
+  expect(line()).toBeNull();
 });
 
 it("Later puts it off on this device for 7 days", async () => {
   const before = Date.now();
+  cameBefore();
   await show();
+  await openIt();
   await act(async () => button("Later").click());
   await settle();
   expect(asked()).toBe(false);
+  expect(line()).toBeNull();
   expect(sent).toEqual([]);
   const until = Number(
     window.localStorage.getItem(`${FACE_LATER_KEY}:${PERSON}`),
@@ -150,7 +190,19 @@ it("Later puts it off on this device for 7 days", async () => {
   await act(async () => root.unmount());
   root = createRoot(host);
   await show();
-  expect(asked()).toBe(false);
+  expect(line()).toBeNull();
+});
+
+it("puts it off from the line's own cross too", async () => {
+  cameBefore();
+  await show();
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="Later"]')!.click(),
+  );
+  expect(line()).toBeNull();
+  expect(
+    Number(window.localStorage.getItem(`${FACE_LATER_KEY}:${PERSON}`)),
+  ).toBeGreaterThan(Date.now());
 });
 
 it("never asks anyone with a photo or a chosen character", async () => {
@@ -162,14 +214,16 @@ it("never asks anyone with a photo or a chosen character", async () => {
       character: "fox",
     },
   ]) {
+    cameBefore();
     state.profile = { ...bare, ...over };
     await show();
-    expect(asked()).toBe(false);
+    expect(line()).toBeNull();
   }
 });
 
 it("asks nothing when the server doesn't report photos and characters", async () => {
+  cameBefore();
   state.profile = { name: "Anjali" };
   await show();
-  expect(asked()).toBe(false);
+  expect(line()).toBeNull();
 });

@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { EARLY_CONVERSATION_KEY } from "../early-reads";
 import { PREFETCH_PLACES, prefetchPlace } from "./route-prefetch";
+import { TAB_PLACES } from "./tab-places";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -10,16 +11,27 @@ afterEach(() => {
   delete (window as { __sxEarly?: unknown }).__sxEarly;
 });
 
-it("prefetches the tab places, the busiest first", () => {
+it("prefetches the five tabs first, the busiest at the front, then the places under them", () => {
   expect(PREFETCH_PLACES).toEqual([
     "/leads",
-    "/analysis/calls",
     "/dashboard",
+    "/analysis/calls",
+    "/growth",
+    "/ask-dipak",
     "/chats",
     "/analysis/new",
-    "/prospects",
-    "/coaching",
   ]);
+  expect(new Set(PREFETCH_PLACES.slice(0, 5))).toEqual(new Set(TAB_PLACES));
+});
+
+it("brings a tab's whole page before the tap, other places their outline", () => {
+  const router = { prefetch: vi.fn() };
+  prefetchPlace(router, "/growth");
+  expect(router.prefetch).toHaveBeenLastCalledWith("/growth", {
+    kind: "full",
+  });
+  prefetchPlace(router, "/organisation");
+  expect(router.prefetch).toHaveBeenLastCalledWith("/organisation");
 });
 
 it("asks for a place once while Next still holds it, and never the page on screen", () => {

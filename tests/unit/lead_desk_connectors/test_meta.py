@@ -334,21 +334,35 @@ def test_forms_lists_every_form_archived_ones_too() -> None:
             "DELETED",
             "DRAFT",
         ]
-        assert "leads_count" in request.url.params["fields"]
+        assert "leads_count,created_time" in request.url.params["fields"]
         if request.url.params.get("after") == "c1":
             return httpx.Response(200, json={"data": [{"id": "F2", "status": "ARCHIVED"}]})
         return httpx.Response(
             200,
             json={
-                "data": [{"id": "F1", "name": "Enquiry", "status": "ACTIVE", "leads_count": 42}],
+                "data": [
+                    {
+                        "id": "F1",
+                        "name": "Enquiry",
+                        "status": "ACTIVE",
+                        "leads_count": 42,
+                        "created_time": "2026-12-01T10:00:00+0530",
+                    }
+                ],
                 "paging": {"cursors": {"after": "c1"}, "next": "https://graph.facebook.com/n"},
             },
         )
 
     forms = asyncio.run(_graph(handler).forms("111", "t"))
     assert forms == [
-        {"id": "F1", "name": "Enquiry", "status": "ACTIVE", "leads": 42},
-        {"id": "F2", "name": "F2", "status": "ARCHIVED", "leads": None},
+        {
+            "id": "F1",
+            "name": "Enquiry",
+            "status": "ACTIVE",
+            "leads": 42,
+            "created_at": "2026-12-01T04:30:00+00:00",
+        },
+        {"id": "F2", "name": "F2", "status": "ARCHIVED", "leads": None, "created_at": None},
     ]
 
 

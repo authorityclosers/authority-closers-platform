@@ -27,6 +27,7 @@ import {
   type SkipReason,
   type Workspace,
 } from "./review-client";
+import { SlideText } from "../report-library/call-parts";
 import styles from "./review.module.css";
 
 const SPEEDS = [1, 1.25, 1.5];
@@ -326,7 +327,9 @@ export function ReportFlow({
           >
             <ArrowLeft size={16} aria-hidden="true" />
           </button>
-          <span className={styles.callName}>{name}</span>
+          <span className={styles.callName}>
+            <SlideText>{name}</SlideText>
+          </span>
           <span className={styles.pill} data-tone="accent">
             Report
           </span>

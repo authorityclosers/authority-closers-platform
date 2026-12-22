@@ -9,15 +9,25 @@ Disposable loopback PostgreSQL; no provider credentials or network calls.
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
+from ac_platform.call_ai.policy import FAILURE_CODES
+from ac_platform.conversation_intelligence.brain4_models import ConversationBrain4Job
 from ac_platform.conversation_intelligence.cost_metrics import SCHEMA, parse_export, price
-from ac_platform.conversation_intelligence.models import ConversationRecording
+from ac_platform.conversation_intelligence.models import (
+    ConversationProcessingPlan,
+    ConversationRecording,
+)
+from ac_platform.conversation_intelligence.processing_plan import (
+    BUDGET_WAIT_CODE,
+    NEEDS_ACCEPTANCE_CODE,
+)
 from ac_platform.usage_people.pseudonyms import ensure_key, names_for, pseudonym
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_conversation_worker_postgresql import (  # type: ignore[attr-defined]
@@ -33,6 +43,16 @@ def postgres_harness() -> Any:
     yield from _postgres_harness.__wrapped__()  # type: ignore[attr-defined]
 
 
+async def _export_now(engine: Any) -> dict[str, Any]:
+    async with engine.connect() as connection, connection.begin():
+        await connection.exec_driver_sql("SET TRANSACTION READ ONLY")
+        await connection.exec_driver_sql("SET LOCAL ac.metrics_environment = 'staging'")
+        await connection.exec_driver_sql("SET LOCAL ac.metrics_days = '30'")
+        result = await connection.exec_driver_sql(EXPORT_SQL.read_text(encoding="utf-8"))
+        raw = result.scalar_one()
+    return raw if isinstance(raw, dict) else json.loads(raw)
+
+
 def test_export_reads_a_real_step_and_its_open_hold_read_only(
     postgres_harness: Any, tmp_path: Path
 ) -> None:
@@ -41,18 +61,9 @@ def test_export_reads_a_real_step_and_its_open_hold_read_only(
             postgres_harness, tmp_path, max_cost_paise=2_000
         )
 
-        async def export_now() -> dict[str, Any]:
-            async with engine.connect() as connection, connection.begin():
-                await connection.exec_driver_sql("SET TRANSACTION READ ONLY")
-                await connection.exec_driver_sql("SET LOCAL ac.metrics_environment = 'staging'")
-                await connection.exec_driver_sql("SET LOCAL ac.metrics_days = '30'")
-                result = await connection.exec_driver_sql(EXPORT_SQL.read_text(encoding="utf-8"))
-                raw = result.scalar_one()
-            return raw if isinstance(raw, dict) else json.loads(raw)
-
         try:
             # Before this environment has a pseudonym key: no person, and never a name.
-            before = await export_now()
+            before = await _export_now(engine)
             assert [call["person"] for call in before["calls"]] == [None]
             assert all(set(row) == {"id", "kind"} for row in before["companies"])
             now = datetime.now(UTC)
@@ -65,7 +76,7 @@ def test_export_reads_a_real_step_and_its_open_hold_read_only(
                         )
                     )
                 ).scalar_one()
-            document = await export_now()
+            document = await _export_now(engine)
             async with engine.begin() as connection:
                 named = await connection.run_sync(
                     lambda sync: names_for(sync, [document["calls"][0]["person"]], now)
@@ -96,7 +107,122 @@ def test_export_reads_a_real_step_and_its_open_hold_read_only(
         (hold,) = [row for row in document["holds"] if row["state"] == "uncertain"]
         assert hold["ref"] == "provider-cost-reconciliation" and hold["held_paise"] == 2_000
         assert reservation_id  # the same hold the settlement test settles
-        text = json.dumps(document)
-        assert prepared.data.hex()[:32] not in text  # no audio, only numbers and labels
+        written = json.dumps(document)
+        assert prepared.data.hex()[:32] not in written  # no audio, only numbers and labels
+
+    run(exercise())
+
+
+def test_export_counts_the_calls_that_need_a_look(postgres_harness: Any, tmp_path: Path) -> None:
+    """What ac-budget-alerts tells the owner: counts of calls, never which ones."""
+
+    async def exercise() -> None:
+        engine, sessions, prepared, _ = await _uncertain_hold(
+            postgres_harness, tmp_path, max_cost_paise=2_000
+        )
+        now = datetime.now(UTC)
+        first, second = uuid4(), uuid4()
+
+        def plan(identifier: UUID, state: str, **values: Any) -> ConversationProcessingPlan:
+            return ConversationProcessingPlan(
+                id=identifier,
+                tenant_id=prepared.state.tenant_id,
+                person_id=prepared.state.person_id,
+                session_id=prepared.state.session_id,
+                recording_id=prepared.recording_id,
+                generation=1,
+                manifest={},
+                plan_sha256="a" * 64,
+                state=state,
+                expires_at=now + timedelta(hours=20),
+                next_check_at=now,
+                **values,
+            )
+
+        async def counts() -> tuple[int, int, int]:
+            found = (await _export_now(engine))["call_trouble"]
+            assert set(found) == {"failed", "stuck", "no_scores"}
+            return found["failed"], found["stuck"], found["no_scores"]
+
+        async def held_with(identifier: UUID, code: str) -> None:
+            async with sessions() as db, db.begin():
+                row = await db.get(ConversationProcessingPlan, identifier)
+                row.progress = {"failure_code": code}
+
+        try:
+            assert await counts() == (0, 0, 0)
+            async with sessions() as db, db.begin():
+                accepted = await db.scalar(
+                    text(
+                        "INSERT INTO conversation_commands (id, tenant_id, person_id, key, action,"
+                        " intent_sha256, result_id, audit_event_id, created_at)"
+                        " SELECT gen_random_uuid(), tenant_id, person_id, 'accepted-earlier',"
+                        " action, intent_sha256, result_id, audit_event_id,"
+                        " now() - interval '30 minutes' FROM conversation_commands LIMIT 1"
+                        " RETURNING id"
+                    )
+                )
+                db.add(
+                    plan(
+                        first,
+                        "held",
+                        progress={"failure_code": "stage_failed"},
+                        created_at=now - timedelta(hours=2),
+                    )
+                )
+            assert await counts() == (1, 0, 0)
+            # Held on purpose, or waiting for its person's tap: nothing is wrong.
+            for code in (*FAILURE_CODES, NEEDS_ACCEPTANCE_CODE, "account_profile_required"):
+                await held_with(first, code)
+                assert await counts() == (0, 0, 0), code
+            await held_with(first, "stage_uncertain")
+            assert await counts() == (1, 0, 0)
+
+            # Started again: the first plan is over, and the second runs for too long.
+            async with sessions() as db, db.begin():
+                db.add(
+                    plan(
+                        second,
+                        "active",
+                        progress={},
+                        acceptance_command_id=accepted,
+                        created_at=now - timedelta(minutes=30),
+                    )
+                )
+            assert await counts() == (0, 1, 0)
+            await held_with(second, BUDGET_WAIT_CODE)
+            assert await counts() == (0, 0, 0)
+            assert (await _export_now(engine))["waiting_calls"] == 1
+
+            async with sessions() as db, db.begin():
+                db.add(
+                    ConversationBrain4Job(
+                        recording_id=prepared.recording_id,
+                        transcript_revision="r1",
+                        trigger="auto",
+                        state="retrying",
+                        attempts=4,
+                        queued_at=now - timedelta(hours=1),
+                        reason="provider_http_503",
+                    )
+                )
+            assert await counts() == (0, 0, 1)
+
+            async def job_is(**values: Any) -> None:
+                async with sessions() as db, db.begin():
+                    job = await db.get(ConversationBrain4Job, (prepared.recording_id, "r1"))
+                    for name, value in values.items():
+                        setattr(job, name, value)
+
+            # A release check's own call, or one that may no longer be read, waits on purpose.
+            for reason in ("excluded_from_provider", "permission_inactive", "account_inactive"):
+                await job_is(reason=reason)
+                assert await counts() == (0, 0, 0), reason
+            await job_is(reason="dispatch_unknown")
+            assert await counts() == (0, 0, 1)
+            await job_is(state="saved")
+            assert await counts() == (0, 0, 0)
+        finally:
+            await engine.dispose()
 
     run(exercise())

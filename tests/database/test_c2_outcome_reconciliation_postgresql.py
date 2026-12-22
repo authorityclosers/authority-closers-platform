@@ -56,7 +56,7 @@ def postgres_harness() -> Any:
     yield from _postgres_harness.__wrapped__()
 
 
-def test_exact_confirmation_unlocks_fresh_owner_retry_without_replaying_or_charging(
+def test_an_exact_confirmation_is_kept_and_try_again_neither_replays_nor_charges(
     postgres_harness: Any, tmp_path: Path
 ) -> None:
     async def exercise() -> None:
@@ -102,8 +102,6 @@ def test_exact_confirmation_unlocks_fresh_owner_retry_without_replaying_or_charg
                 before = (await client.get(path)).json()
                 assert (before["run_state"], before["minute_state"]) == ("failed", "released")
                 headers = {"Origin": ORIGIN, "Idempotency-Key": "outcome:retry"}
-                refused = await client.post(path + "/retry", headers=headers)
-                assert refused.status_code == 409
                 async with setup.sessions() as db:
                     task = await db.scalar(
                         select(ConversationInferenceTask).where(
@@ -162,7 +160,6 @@ def test_exact_confirmation_unlocks_fresh_owner_retry_without_replaying_or_charg
                         await record(proof.model_copy(update=changes), apply=True)
                 preview = await record()
                 assert preview["applied"] is False and preview["event_id"] is None
-                assert (await client.post(path + "/retry", headers=headers)).status_code == 409
                 applied = await record(apply=True)
                 replay = await record(apply=True)
                 assert applied["event_id"] == replay["event_id"]

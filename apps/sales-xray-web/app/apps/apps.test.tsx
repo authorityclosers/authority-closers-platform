@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { AppsView } from "./apps-view";
+import { APP_STORE_URL } from "./iphone";
 import {
   ANDROID_APK_URL,
   formatSize,
@@ -124,16 +125,47 @@ it("offers one big Android download with a QR code, the file's facts and three s
   ).not.toBeNull();
 });
 
-it("shows Windows, Mac and Chrome as coming soon, with SmartScreen help ready", async () => {
+it("offers the iPhone app on the App Store, first to someone on an iPhone", async () => {
+  const regions = () =>
+    [...host.querySelectorAll("section[aria-label]")].map((section) =>
+      section.getAttribute("aria-label"),
+    );
+  const code = () =>
+    [...host.querySelectorAll("svg title")].some(
+      (title) => title.textContent === "Scan with your iPhone's camera",
+    );
+
   await act(async () => root.render(<AppsView android={UNKNOWN_RELEASE} />));
-  for (const key of ["windows", "mac", "chrome"]) {
+  const link = host.querySelector(`a[href="${APP_STORE_URL}"]`);
+  expect(link?.textContent).toBe("Get it on the App Store");
+  expect(code()).toBe(true);
+  expect(regions().indexOf("iPhone")).toBeGreaterThan(
+    regions().indexOf("Android"),
+  );
+
+  await act(async () => root.unmount());
+  vi.stubGlobal("navigator", {
+    ...navigator,
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile/15E148 Safari/604.1",
+    maxTouchPoints: 5,
+  });
+  root = createRoot(host);
+  await act(async () => root.render(<AppsView android={UNKNOWN_RELEASE} />));
+  expect(regions().filter((name) => name === "iPhone")).toHaveLength(1);
+  expect(regions().indexOf("iPhone")).toBeLessThan(
+    regions().indexOf("Android"),
+  );
+  expect(code()).toBe(false);
+});
+
+it("shows the meeting recorder and Chrome as coming soon", async () => {
+  await act(async () => root.render(<AppsView android={UNKNOWN_RELEASE} />));
+  for (const key of ["meetings", "chrome"]) {
     expect(
       host.querySelector(`[data-platform="${key}"]`)?.textContent,
     ).toContain("Coming soon");
   }
-  expect(
-    host.querySelector('[aria-label^="Windows protected your PC"]'),
-  ).not.toBeNull();
   // Without release details the button still downloads the newest APK.
   expect(host.textContent).toContain("Newest build");
   expect((host.querySelector("a[download]") as HTMLAnchorElement).href).toBe(

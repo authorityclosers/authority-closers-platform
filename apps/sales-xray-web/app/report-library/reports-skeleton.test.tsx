@@ -53,6 +53,8 @@ it("draws the whole page's outline on Calls", async () => {
   await load("/analysis/calls");
   expect(hero()).not.toBeNull();
   expect(ghosts()).toBe(5);
+  // The shell shows no title row over Calls on a phone: nor over its outline.
+  expect(host.querySelector("[data-calls-hero]")).not.toBeNull();
 });
 
 it.each([
@@ -62,6 +64,7 @@ it.each([
   await load(address);
   expect(hero()).toBeNull();
   expect(ghosts()).toBe(8);
+  expect(host.querySelector('[data-reports-calls="day"]')).not.toBeNull();
 });
 
 it("keeps the whole page's outline for a day the list doesn't have, and on a computer", async () => {

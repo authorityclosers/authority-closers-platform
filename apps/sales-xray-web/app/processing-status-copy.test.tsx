@@ -76,8 +76,8 @@ it.each([
     needsAttention: true,
     progress: { ...running, failure_code: `conversation_${code}` },
   });
-  expect(container.textContent).toMatch(
-    /The call overview needs|The report needs/,
+  expect(container.textContent).toContain(
+    "The report didn't pass our checks, so it isn't shown. Your recording is saved.",
   );
   expect(container.textContent).not.toContain(code);
 });
@@ -95,10 +95,60 @@ it("shows a terminal failure and safe retry after the server releases minutes", 
       retry_available: true,
     },
   });
-  expect(container.querySelector("h3")?.textContent).toBe("Analysis failed");
-  expect(container.textContent).toContain("Your minutes have been released");
+  expect(container.querySelector("h3")?.textContent).toBe(
+    "This call wasn't analysed",
+  );
+  expect(container.textContent).toContain("your minutes are back");
   expect(container.querySelector("button")?.textContent).toBe("Try again");
   expect(container.textContent).not.toContain("Analysis paused");
+});
+
+it.each([
+  [
+    { local_state: "failed", stages: [] as Progress["stages"] },
+    "We couldn't open this recording.",
+  ],
+  [
+    { failure_code: "processing_coordinator_timeout" },
+    "It took too long this time.",
+  ],
+  [
+    { failure_code: "conversation_provider_execution_unresolved" },
+    "The AI service didn't finish this call.",
+  ],
+  [{ failure_code: "stage_uncertain" }, "It stopped part-way."],
+  [
+    { failure_code: "conversation_gemini_audio_transcript_incomplete" },
+    "We could only hear part of this call.",
+  ],
+  [{ failure_code: "stage_failed" }, "Something went wrong on our side."],
+] as const)("says why a call has no report: %j", async (failed, reason) => {
+  await render({
+    submissionId,
+    needsAttention: true,
+    progress: {
+      ...running,
+      recording_id: recordingId,
+      run_state: "failed",
+      minute_state: "released",
+      retry_available: true,
+      ...failed,
+    },
+  });
+  expect(container.textContent).toContain(reason);
+  expect(container.querySelector("button")?.textContent).toBe("Try again");
+});
+
+it("never says a recording didn't open once a step of it is done", async () => {
+  await render({
+    submissionId,
+    needsAttention: true,
+    progress: { ...running, recording_id: recordingId, local_state: "failed" },
+  });
+  expect(container.textContent).toContain(
+    "It stopped part-way. Your recording is saved.",
+  );
+  expect(container.textContent).not.toContain("couldn't open");
 });
 
 it("asks for one tap, with no price or time limit, when a plan needs the person's OK again", async () => {
@@ -127,7 +177,7 @@ it("asks for one tap, with no price or time limit, when a plan needs the person'
   }
 });
 
-it("drops the caps label when quiet (the progress screen), keeping the status", async () => {
+it("says the status in plain words, with no caps label over it", async () => {
   for (const progress of [
     {
       ...running,
@@ -139,7 +189,7 @@ it("drops the caps label when quiet (the progress screen), keeping the status", 
     { ...running, run_state: "working" as const },
     running,
   ]) {
-    await render({ submissionId, needsAttention: true, progress, quiet: true });
+    await render({ submissionId, needsAttention: true, progress });
     expect(container.textContent).not.toMatch(
       /LAST CONFIRMED STATUS|STATUS NEEDS ATTENTION|SAVED WORK/,
     );
@@ -159,8 +209,13 @@ it.each(["queued", "working", "retrying", "done"] as const)(
         has_report: state === "done",
       },
     });
-    expect(container.querySelector("h3")?.textContent.toLowerCase()).toBe(
-      state,
+    expect(container.querySelector("h3")?.textContent).toBe(
+      {
+        queued: "Starting soon",
+        working: "Analysing your call",
+        retrying: "Trying again",
+        done: "Your report is ready",
+      }[state],
     );
     expect(container.querySelector("button")).toBeNull();
   },
@@ -173,10 +228,10 @@ it("waits one minute, preserving the real stage title without a failure or perce
   await advance(1);
   expect(delayed()).toBe("true");
   expect(container.querySelector("h3")?.textContent).toBe(defaults.title);
-  expect(container.textContent).toContain("No new stage update yet");
+  expect(container.textContent).toContain("Still working");
   expect(container.textContent).not.toMatch(/failed|paused|\d+%/i);
   expect(container.textContent).toContain(
-    "does not tell us how much work remains",
+    "Longer calls take a few minutes more",
   );
 });
 
@@ -259,17 +314,17 @@ it("keeps one stable explanation throughout a long wait, without a cycling timer
   await render();
   const before = container.querySelector("h3")?.textContent;
   await advance(8_000);
-  expect(container.textContent).toContain("source moments");
+  expect(container.textContent).toContain("Finding what was said");
   await advance(7_200_000);
   expect(container.querySelector("h3")?.textContent).toBe(before);
-  expect(container.textContent).toContain("No new stage update yet");
+  expect(container.textContent).toContain("Still working");
   expect(vi.getTimerCount()).toBe(0);
 });
 
 it.each([
-  ["C2", "Turning your recording"],
-  ["C4", "source moments"],
-  ["C5", "Bringing your takeaways"],
+  ["C2", "Listening to the call"],
+  ["C4", "Finding what was said"],
+  ["C5", "Writing your report"],
 ])("explains %s only when its latest row is running", async (stage, copy) => {
   await render({
     progress: { ...running, stages: [{ stage, state: "running" }] },
@@ -313,7 +368,7 @@ it.each(["refreshProblem", "waitingForApproval"] as const)(
   async (reason) => {
     await render({ [reason]: true });
     await advance(7_200_000);
-    expect(container.textContent).not.toContain("No new stage update yet");
+    expect(container.textContent).not.toContain("Still working");
     expect(container.textContent).not.toMatch(
       /failed|remaining seconds|percent/i,
     );
@@ -377,10 +432,10 @@ it("shows no Get full report on a call with no conversation (a voicemail)", asyn
     progress: stoppedCall("no_conversation", true),
   });
   expect(container.querySelector("h3")?.textContent).toBe(
-    "Short call: transcript and lead details",
+    "Almost no conversation, no report",
   );
   expect(container.textContent).toContain(
-    "Almost no conversation: its transcript and lead details are saved.",
+    "Its transcript and lead details are saved.",
   );
   expect(fullReportButton()).toBeUndefined();
   expect(container.querySelector("button")).toBeNull();

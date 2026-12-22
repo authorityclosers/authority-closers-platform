@@ -33,7 +33,7 @@
 }
 
 .link {
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 .people {
@@ -63,6 +63,6 @@
 
 .used {
   flex: none;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
   font: var(--sx-text-meta);
 }

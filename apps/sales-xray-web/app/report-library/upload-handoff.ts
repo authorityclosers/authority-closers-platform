@@ -6,17 +6,17 @@
  * one navigation: a reload drops it.
  */
 
-let handed: File | null = null;
+let handed: readonly File[] = [];
 
-export function handOverRecording(file: File): void {
-  handed = file;
+export function handOverRecording(...files: File[]): void {
+  handed = files;
 }
 
-/** The recording waiting for New analysis, once: taking it clears it. */
-export function takeHandedRecording(): File | null {
-  const file = handed;
-  handed = null;
-  return file;
+/** The recordings waiting for New analysis, once: taking them clears them. */
+export function takeHandedRecordings(): File[] {
+  const files = [...handed];
+  handed = [];
+  return files;
 }
 
 /** Every audio file the server takes (conversation_intelligence/contracts

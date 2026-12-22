@@ -1,19 +1,20 @@
 "use client";
 
 /**
- * Performance (Leads redesign, section 6; owner and Dipak, 30 Oct 2026): one
- * page from Home's Performance button, on the Performance engine. For each
- * seller: the work done, what was missed and the breaks taken. Inbound and
- * Cold leads are measured apart (Dipak's table): a 1,000-contact upload must
- * not change an Inbound number. A seller's red flags show without opening
- * their card. Owners and admins see the team and every seller; a seller
- * their own.
+ * Growth and Performance, one page on the Performance engine (Leads redesign,
+ * section 6; owner and Dipak, 30 Oct 2026): pictures first, any day on a
+ * phone. Performance is the same page with every number open, the sellers'
+ * export and, on a computer, the sellers side by side. Inbound and Cold leads
+ * are measured apart: a 1,000-contact upload must not change an Inbound
+ * number. Owners and admins see the team and, in a sheet, every seller with
+ * what needs an eye first; a seller sees their own.
  */
 
 import { useEffect, useState } from "react";
 
-import { useHomeDay } from "../dashboard/home-day";
+import { dayName, useHomeDay } from "../dashboard/home-day";
 import { BreakRow, breakLength } from "../dashboard/home-today";
+import { inr } from "../dashboard/revenue-client";
 import { useOnPhone } from "../ui/desk";
 import { Segmented, SkeletonRow } from "../ui/kit";
 import { SectionBoundary } from "../ui/section-boundary";
@@ -22,7 +23,6 @@ import {
   type Effort,
   type EffortDays,
   type SellerEffort,
-  type SideEffort,
 } from "./performance-client";
 import {
   DayRhythm,
@@ -33,10 +33,10 @@ import {
 } from "./growth-visual";
 import { GrowthOutcomes, GrowthReach, GrowthSides } from "./growth-more";
 import { GrowthDays } from "./growth-days";
-import { GrowthPhone } from "./growth-phone";
+import { GrowthPhone, SideGlass } from "./growth-phone";
 import { RevenueSplit } from "./revenue-split";
 import { SellerDay } from "./seller-day";
-import { SellerTable } from "./seller-table";
+import { ExportSellers, SellerTable } from "./seller-table";
 import styles from "./performance.module.css";
 import { talkOrDash } from "../dashboard/talk-time";
 
@@ -66,102 +66,6 @@ const CLOCK = new Intl.DateTimeFormat("en-US", {
   minute: "2-digit",
   timeZone: "Asia/Kolkata",
 });
-
-/** One row of Dipak's table: what it measures, then Inbound and Cold. */
-export type Measure = { label: string; inbound: string; cold: string };
-
-const row = (
-  label: string,
-  inbound: SideEffort,
-  cold: SideEffort,
-  pick: (side: SideEffort) => string,
-): Measure => ({ label, inbound: pick(inbound), cold: pick(cold) });
-
-/** The work done, Inbound and Cold apart. */
-export function measures(inbound: SideEffort, cold: SideEffort): Measure[] {
-  return [
-    row("Calls attempted", inbound, cold, (side) => String(side.attempted)),
-    // Of the calls whose outcome the phone told us (owner and Dipak, 2 Nov 2026).
-    row("Connection rate", inbound, cold, (side) =>
-      percent(side.connected, side.attempted - (side.unknown ?? 0)),
-    ),
-    row("Talk time", inbound, cold, (side) =>
-      talkOrDash(side.talk_seconds, side.talk_estimated_seconds, talk),
-    ),
-    row("Leads reached", inbound, cold, (side) => String(side.reached)),
-    row("Contact coverage", inbound, cold, (side) =>
-      percent(side.leads_attempted, side.eligible),
-    ),
-    row("To Interested", inbound, cold, (side) => String(side.interested)),
-    row("Meetings booked", inbound, cold, (side) => String(side.meetings)),
-    row("Won", inbound, cold, (side) => String(side.won)),
-    row("Worked → Interested", inbound, cold, (side) =>
-      percent(side.worked_interested, side.leads_attempted),
-    ),
-    {
-      label: "First call in",
-      inbound:
-        inbound.first_call_minutes === null
-          ? "–"
-          : breakLength(inbound.first_call_minutes),
-      cold: "Not measured",
-    },
-  ];
-}
-
-/** A seller's card leads with these; the other work numbers fold under them. */
-const HEADLINE = new Set([
-  "Calls attempted",
-  "Connection rate",
-  "Talk time",
-  "Meetings booked",
-  "Won",
-]);
-
-/** What was missed, Inbound and Cold apart. */
-export function missed(inbound: SideEffort, cold: SideEffort): Measure[] {
-  return [
-    {
-      label: "Late now (follow-up time passed)",
-      inbound: String(inbound.late),
-      cold: "–",
-    },
-    row("Missed calls", inbound, cold, (side) => String(side.missed_calls)),
-    row("Not called back", inbound, cold, (side) =>
-      String(side.not_called_back),
-    ),
-    row("Not called yet", inbound, cold, (side) => String(side.backlog)),
-  ];
-}
-
-function MeasureTable({ rows, label }: { rows: Measure[]; label: string }) {
-  return (
-    <table className={styles.table} aria-label={label}>
-      <thead>
-        <tr>
-          <th scope="col">
-            <span className={styles.hidden}>Measure</span>
-          </th>
-          <th scope="col" data-side="inbound">
-            Inbound
-          </th>
-          <th scope="col" data-side="cold">
-            Cold
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((item) => (
-          <tr key={item.label}>
-            <th scope="row">{item.label}</th>
-            <td>{item.inbound}</td>
-            <td>{item.cold}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
 
 /** "45 calls · 42% connected · 1 h 20 min talk". */
 export function sellerLine(seller: SellerEffort): string {
@@ -204,25 +108,63 @@ export function flags(seller: SellerEffort): string[] {
   ].filter(Boolean);
 }
 
-function SellerCard({
+/** A seller's day between calls: first and last call, and the longest gaps. */
+function Breaks({
   seller,
-  own,
-  open = own,
-  visual = false,
+  day,
 }: {
   seller: SellerEffort;
-  own: boolean;
-  open?: boolean;
-  /** Growth's look: the seller's tiles, not tables (owner, 10 Nov 2026). */
-  visual?: boolean;
+  /** A chosen past day, or null for today. */
+  day: string | null;
+}) {
+  return (
+    <>
+      {seller.first_call_at && seller.last_call_at ? (
+        <p className={styles.line}>
+          {`${day ? dayName(day) : "Today"}: first call ${CLOCK.format(new Date(seller.first_call_at))}, last call ends ${CLOCK.format(new Date(seller.last_call_at))}`}
+        </p>
+      ) : null}
+      {/* A break is time between calls: none before the first call. */}
+      {!(seller.inbound.attempted + seller.cold.attempted) ? (
+        <p className={styles.quiet}>{day ? "No calls." : "No calls yet."}</p>
+      ) : seller.breaks.length ? (
+        <ol className={styles.breaks} aria-label="3 longest breaks">
+          {seller.breaks.map((gap) => (
+            <BreakRow key={gap.start} gap={gap} />
+          ))}
+        </ol>
+      ) : (
+        <p className={styles.quiet}>No breaks between calls.</p>
+      )}
+      <p className={styles.line}>
+        {`Between calls, outside set breaks: ${breakLength(seller.unplanned_break_minutes)}`}
+      </p>
+    </>
+  );
+}
+
+/** One seller: what needs an eye first, their work as tiles, follow-ups and
+ *  wins, every number Inbound against Cold, and the breaks between calls. */
+function SellerCard({
+  seller,
+  days,
+  day,
+  every,
+}: {
+  seller: SellerEffort;
+  /** The period on screen, so a tile opens the calls it counts. */
+  days: number;
+  /** A chosen past day. */
+  day: string | null;
+  /** Every number, Inbound against Cold (Performance). */
+  every: boolean;
 }) {
   const red = flags(seller);
-  const name = own ? "Your" : `${seller.name}'s`;
-  const work = measures(seller.inbound, seller.cold);
+  const effort = sellerEffort(seller, days);
   return (
-    <details className={styles.seller} open={open}>
+    <details className={styles.seller} open>
       <summary data-sx-feature="performance_seller_card_expand">
-        <strong>{own ? "You" : seller.name}</strong>
+        <strong>{seller.name}</strong>
         <span>{sellerLine(seller)}</span>
         {red.length ? (
           <ul className={styles.flags} aria-label="Needs attention">
@@ -232,85 +174,43 @@ function SellerCard({
           </ul>
         ) : null}
       </summary>
-      {/* The day's headline numbers; the rest one tap away. Overdue tasks and
-          calls without a recording are the chips above, said once (simplify
-          pass, owner approved 2 Nov 2026). */}
-      {visual ? (
-        // A seller's day on Growth: their own tiles and what needs attention,
-        // no tables (owner, 10 Nov 2026: "In 2026 we don't work with tables").
-        <PulseTiles effort={sellerEffort(seller)} title="Work done" />
-      ) : null}
-      {visual ? null : (
-        <section className={styles.part}>
-          <h3>Work done</h3>
-          <MeasureTable
-            rows={work.filter((item) => HEADLINE.has(item.label))}
-            label={`${name} work, Inbound and Cold`}
-          />
-          <details className={styles.more}>
-            <summary data-sx-feature="performance_seller_card_more_numbers">
-              More numbers
-            </summary>
-            <MeasureTable
-              rows={work.filter((item) => !HEADLINE.has(item.label))}
-              label={`${name} other numbers, Inbound and Cold`}
-            />
-          </details>
-        </section>
-      )}
-      {visual ? null : (
-        <section className={styles.part}>
-          <h3>Missed</h3>
-          <MeasureTable
-            rows={missed(seller.inbound, seller.cold)}
-            label={`${name} missed work, Inbound and Cold`}
-          />
-        </section>
-      )}
+      <PulseTiles effort={effort} title="Work done" day={day} />
+      <dl className={styles.pairs}>
+        <div>
+          <dt>Follow-ups done</dt>
+          <dd>{seller.follow_ups_done ?? 0}</dd>
+        </div>
+        <div>
+          <dt>Won</dt>
+          <dd>{inr(seller.won_amount ?? 0)}</dd>
+        </div>
+      </dl>
+      {every ? <SideGlass effort={effort} open past={day !== null} /> : null}
       <section className={styles.part}>
         <h3>Breaks</h3>
-        {seller.first_call_at && seller.last_call_at ? (
-          <p className={styles.line}>
-            {`Today: first call ${CLOCK.format(new Date(seller.first_call_at))}, last call ends ${CLOCK.format(new Date(seller.last_call_at))}`}
-          </p>
-        ) : null}
-        {/* A break is time between calls: none before the first call. */}
-        {!(seller.inbound.attempted + seller.cold.attempted) ? (
-          <p className={styles.quiet}>No calls yet.</p>
-        ) : seller.breaks.length ? (
-          <ol className={styles.breaks} aria-label="3 longest breaks">
-            {seller.breaks.map((gap) => (
-              <BreakRow key={gap.start} gap={gap} />
-            ))}
-          </ol>
-        ) : (
-          <p className={styles.quiet}>No breaks between calls.</p>
-        )}
-        <p className={styles.line}>
-          {`Between calls, outside set breaks: ${breakLength(seller.unplanned_break_minutes)}`}
-        </p>
+        <Breaks seller={seller} day={day} />
       </section>
     </details>
   );
 }
 
+/** `of` names the period and day an answer is for: another one's numbers never
+ *  stand under this one's name. */
 type State =
   | { status: "loading" }
-  | { status: "error" }
-  | { status: "ready"; effort: Effort };
+  | { status: "error"; of: string }
+  | { status: "ready"; of: string; effort: Effort };
 
 /**
- * The view's shape while its numbers load: a card about a screen tall where
- * the numbers will be (and the period switch's room, before the page has
- * it), so nothing moves when they arrive (robot 2ac64000, 3 Nov 2026).
+ * The view's shape while its numbers load: about a screen tall where the
+ * numbers will be (and the period switch's room, before the page has it), so
+ * nothing moves when they arrive (robot 2ac64000, 3 Nov 2026). On a phone: the
+ * seven days, the dial, then the counts.
  */
 export function PerformanceLoading({
   withPeriod = false,
-  visual = false,
 }: {
   withPeriod?: boolean;
-  /** Growth, whose phone page has no title row. */
-  visual?: boolean;
 }) {
   const card = (
     <section
@@ -325,8 +225,12 @@ export function PerformanceLoading({
     </section>
   );
   return withPeriod ? (
-    <div className={styles.page} data-growth-page={visual ? "" : undefined}>
-      <div className={styles.periodRoom} aria-hidden="true" />
+    <div className={styles.page} data-growth-page="">
+      <div className={styles.periodRoom} aria-hidden="true">
+        {Array.from({ length: 7 }, (_, index) => (
+          <i key={index} />
+        ))}
+      </div>
       {card}
     </div>
   ) : (
@@ -337,21 +241,28 @@ export function PerformanceLoading({
 export function PerformanceView({
   visual = false,
 }: {
-  /** Growth's look: tiles and the day rhythm in place of the tables (owner's
-   *  pick, 10 Nov 2026: "G4 and G1 are better"). Performance keeps its tables. */
+  /** Growth. Performance is the same page with every number open, the sellers
+   *  side by side and their export (owner, 10 Nov 2026: "In 2026 we don't work
+   *  with tables"). */
   visual?: boolean;
 } = {}) {
   const [period, setPeriod] = useState<Period>("1");
-  const [state, setState] = useState<State>({ status: "loading" });
+  const [answer, setState] = useState<State>({ status: "loading" });
   // Try again: the same period read once more.
   const [attempt, setAttempt] = useState(0);
   const [opened, setOpened] = useState<SellerEffort | null>(null);
   const chosen = PERIODS.find((item) => item.key === period) ?? PERIODS[0];
-  const phone = useOnPhone() && visual;
-  // A phone's Growth can show any one past day (owner, 18 Dec 2026).
+  const phone = useOnPhone();
+  // A phone can show any one past day (owner, 18 Dec 2026).
   const [pickedDay, pickDay] = useHomeDay();
   const day = phone && period === "1" ? pickedDay : null;
-  // The last numbers, kept on screen while another day is read on a phone.
+  const of = `${period} ${day ?? ""}`;
+  // The day can change without a tap here: Back, or coming back to this tab.
+  const state: State =
+    answer.status !== "loading" && answer.of !== of
+      ? { status: "loading" }
+      : answer;
+  // The last numbers, on screen on a phone while another day is read.
   const [last, setLast] = useState<Effort | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -364,16 +275,21 @@ export function PerformanceView({
     ).then(
       (effort) => {
         setLast(effort);
-        setState({ status: "ready", effort });
+        setState({ status: "ready", of, effort });
       },
       (reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError")
           return;
-        setState({ status: "error" });
+        // Numbers already on screen stay when reading them again fails.
+        setState((now) =>
+          now.status === "ready" && now.of === of
+            ? now
+            : { status: "error", of },
+        );
       },
     );
     return () => controller.abort();
-  }, [period, attempt, day]);
+  }, [period, attempt, day, of]);
 
   const effort =
     state.status === "ready"
@@ -395,7 +311,7 @@ export function PerformanceView({
     seller.breaks.some((gap) => gap.approximate),
   );
   return (
-    <div className={styles.page} data-growth-page={visual ? "" : undefined}>
+    <div className={styles.page} data-growth-page="">
       {phone ? (
         <GrowthDays
           period={period}
@@ -425,7 +341,7 @@ export function PerformanceView({
         <PerformanceLoading />
       ) : state.status === "error" || !effort ? (
         <p className={styles.quiet} role="alert">
-          Performance didn&apos;t load.{" "}
+          {visual ? "Growth" : "Performance"} didn&apos;t load.{" "}
           <button
             data-sx-feature="performance_main_try_again"
             type="button"
@@ -440,8 +356,6 @@ export function PerformanceView({
         </p>
       ) : (
         <>
-          {/* Growth: tiles and the day rhythm, the team's or a seller's own
-              (owner, 10 Nov 2026: "In 2026 we don't work with tables"). */}
           {phone ? (
             <div
               className={styles.phone}
@@ -451,12 +365,21 @@ export function PerformanceView({
                 effort={effort}
                 period={period}
                 day={day}
+                every={!visual}
+                sellersAction={
+                  visual ? null : (
+                    <ExportSellers
+                      sellers={effort.sellers}
+                      file={`performance-${day ?? chosen.file}.csv`}
+                    />
+                  )
+                }
                 onOpen={setOpened}
               />
               {/* Sales are kept by period, not by one past day. */}
               {day ? null : <GrowthOutcomes days={chosen.days} waves />}
             </div>
-          ) : visual ? (
+          ) : (
             <>
               <SpeedTile effort={effort} />
               <GrowthReach effort={effort} label={chosen.label} />
@@ -467,69 +390,70 @@ export function PerformanceView({
                   <DayRhythm key={view} effort={effort} period={period} />
                 ),
               )}
-            </>
-          ) : null}
-          {visual && !phone ? (
-            <>
-              <GrowthSides effort={effort} label={chosen.label} />
+              {visual ? (
+                <GrowthSides effort={effort} label={chosen.label} />
+              ) : (
+                <section className={styles.card}>
+                  <SideGlass effort={effort} open />
+                </section>
+              )}
               <GrowthOutcomes days={chosen.days} />
             </>
+          )}
+          {!visual && effort.team && effort.sellers.length && !phone ? (
+            // One row a seller, for owners and managers (teardown #18).
+            <SellerTable
+              sellers={effort.sellers}
+              file={`performance-${chosen.file}.csv`}
+              onOpen={setOpened}
+            />
           ) : null}
-          {effort.team && !visual ? (
-            <section className={styles.card} aria-labelledby="team-title">
-              <h2 id="team-title">Team</h2>
-              <MeasureTable
-                rows={measures(effort.inbound, effort.cold)}
-                label="The team's work, Inbound and Cold"
-              />
-              <MeasureTable
-                rows={missed(effort.inbound, effort.cold)}
-                label="The team's missed work, Inbound and Cold"
-              />
-              <p
-                className={styles.line}
-                data-red={effort.missing_recordings ? "" : undefined}
-              >
-                {`${count(effort.missing_recordings, "call", "calls")} without a recording today`}
-              </p>
-            </section>
-          ) : null}
+          {/* A seller's own: the flags, follow-ups and breaks an owner finds in
+              their sheet. */}
+          {!visual && !effort.team
+            ? effort.sellers.map((seller) => (
+                <section
+                  key={seller.person_id}
+                  className={styles.card}
+                  aria-label="Your breaks"
+                >
+                  <h2>Breaks</h2>
+                  <Breaks seller={seller} day={day} />
+                  <dl className={styles.pairs}>
+                    <div>
+                      <dt>Follow-ups done</dt>
+                      <dd>{seller.follow_ups_done ?? 0}</dd>
+                    </div>
+                    <div>
+                      <dt>Overdue tasks</dt>
+                      <dd data-red={seller.tasks_late > 0 || undefined}>
+                        {seller.tasks_late}
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
+              ))
+            : null}
           {effort.team ? (
             effort.sellers.length ? (
-              <>
-                {/* One row a seller, for owners and managers (teardown #18). */}
-                {visual ? null : (
-                  <SellerTable
-                    sellers={effort.sellers}
-                    file={`performance-${chosen.file}.csv`}
-                    onOpen={setOpened}
+              <SellerDay
+                key={opened?.person_id ?? "none"}
+                seller={opened}
+                onClose={() => setOpened(null)}
+              >
+                {opened ? (
+                  <SellerCard
+                    seller={opened}
+                    days={effort.days}
+                    day={day}
+                    every={!visual}
                   />
-                )}
-                <SellerDay
-                  key={opened?.person_id ?? "none"}
-                  seller={opened}
-                  onClose={() => setOpened(null)}
-                >
-                  {opened ? (
-                    <SellerCard
-                      seller={opened}
-                      own={false}
-                      open
-                      visual={visual}
-                    />
-                  ) : null}
-                </SellerDay>
-              </>
+                ) : null}
+              </SellerDay>
             ) : (
               <p className={styles.quiet}>No sellers yet.</p>
             )
-          ) : visual ? null : (
-            <section className={styles.list} aria-label="Sellers">
-              {effort.sellers.map((seller) => (
-                <SellerCard key={seller.person_id} seller={seller} own />
-              ))}
-            </section>
-          )}
+          ) : null}
           {/* Revenue by side and by seller, once a deal is won (7 days). */}
           {period === "7" ? (
             <SectionBoundary name="Revenue" resetKey={period}>
