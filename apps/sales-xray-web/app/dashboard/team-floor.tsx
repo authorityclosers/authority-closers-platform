@@ -83,6 +83,7 @@ import { Count, FigureCard, minutes, share, type More } from "./metric-pager";
 import { leadsHref } from "./seller-home";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderNotice } from "../shell/calm/older/older-notice";
+import { shortCount } from "../performance/short-count";
 import { NeedsNow, clearWords } from "./needs-now";
 import { useHomeRead } from "./home-load";
 import { dayName, useHomeDay } from "./home-day";
@@ -186,8 +187,10 @@ function useSideCounts(
   );
 }
 
+/** A number keeps its place in a circle and beside its name: whole to 9,999,
+ *  then "45K" and "1.3 L", as on Performance. */
 const count = (value: number | undefined | null) =>
-  value === undefined || value === null ? null : String(value);
+  value === undefined || value === null ? null : shortCount(value);
 
 /** Leads opens on Inbound: a link names any other lead type. */
 const listSide = (side: FloorSide) =>
@@ -366,7 +369,7 @@ function pages(
         ? {
             key: "known",
             label: "Outcome known",
-            value: String(day.attempted - unknown),
+            value: shortCount(day.attempted - unknown),
             note: `${day.connected} connected · ${day.attempted - unknown - day.connected} not`,
             href: `${calls}&outcome=known`,
             help: "Calls whose outcome the phone told us today, and how many connected",
@@ -385,7 +388,7 @@ function pages(
       {
         key: "not_connected",
         label: "Not connected",
-        value: day ? String(day.attempted - day.connected - unknown) : null,
+        value: day ? shortCount(day.attempted - day.connected - unknown) : null,
         href: `${calls}&outcome=not_connected`,
         help: "Calls nobody answered today",
       },
@@ -1544,7 +1547,7 @@ function NeedRow({
         {look.why ? <small>{look.why}</small> : null}
       </span>
       <span className={styles.needCount}>
-        <strong>{need.count.toLocaleString("en-IN")}</strong>
+        <strong>{shortCount(need.count)}</strong>
         {/* The count and a round arrow on one line, centred on the row
             (owner, live bench, 11 Dec 2026: "3" over "Call ›" sat out of
             line); the verb stays for screen readers. */}
@@ -2072,7 +2075,7 @@ function FloorHero({
                   <strong>
                     {day ? (
                       <Count
-                        value={String(day.connected)}
+                        value={shortCount(day.connected)}
                         reveal={!past}
                         context={countFor}
                       />
@@ -2131,7 +2134,7 @@ function FloorHero({
               name: "Calls",
               value: day ? (
                 <Count
-                  value={String(day.attempted)}
+                  value={shortCount(day.attempted)}
                   reveal={!past}
                   context={countFor}
                 />

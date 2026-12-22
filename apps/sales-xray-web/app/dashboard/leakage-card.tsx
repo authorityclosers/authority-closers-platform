@@ -25,6 +25,7 @@ import { inr, readRevenueTargets } from "./revenue-client";
 import { LeakageDesk } from "./leakage-desk";
 import { RiskFire } from "./risk-fire";
 import { leadsHref } from "./seller-home";
+import { shortCount } from "../performance/short-count";
 import styles from "./leakage-card.module.css";
 
 /** Dipak's rule: 5 wins in every 100 calls (18 Dec 2026, 04:30 IST). */
@@ -186,8 +187,6 @@ function RiskRing({
   );
 }
 
-const many = (count: number) => count.toLocaleString("en-IN");
-
 export function LeakageCard() {
   const team = useHomeRead("team:stages", (signal) => readTeam(signal));
   const targets = useHomeRead("revenue:targets", (signal) =>
@@ -252,7 +251,7 @@ function LeakagePhone({ shown }: { shown: Leakage }) {
         <div className={styles.money} data-ignite="">
           <RiskRing amount={inr(shown.atRisk)} split={sides.value} />
           <p data-leak="not_connected">
-            <strong>{many(shown.notConnected)}</strong> not connected
+            <strong>{shortCount(shown.notConnected)}</strong> not connected
           </p>
         </div>
         {open ? (
@@ -267,13 +266,15 @@ function LeakagePhone({ shown }: { shown: Leakage }) {
                   view: "all",
                   step: "not_connected",
                 })}
-                aria-label={`${side.count === null ? "" : `${many(side.count)} `}${side.label} leads not connected`}
+                aria-label={`${side.count === null ? "" : `${shortCount(side.count)} `}${side.label} leads not connected`}
               >
                 <span className={styles.wayIcon} aria-hidden="true">
                   <side.Icon size={18} strokeWidth={2.2} />
                 </span>
                 <span className={styles.wayWords}>
-                  <b>{side.count === null ? "\u00a0" : many(side.count)}</b>
+                  <b>
+                    {side.count === null ? "\u00a0" : shortCount(side.count)}
+                  </b>
                   <span>{side.label}</span>
                 </span>
                 <ChevronRight size={16} strokeWidth={2.4} aria-hidden="true" />
@@ -290,7 +291,7 @@ function LeakagePhone({ shown }: { shown: Leakage }) {
         {figures.map((figure) => (
           <li key={figure.key} data-leak={figure.key}>
             {figure.icon}
-            <strong>{many(figure.value)}</strong>
+            <strong>{shortCount(figure.value)}</strong>
             <span>{figure.label}</span>
           </li>
         ))}

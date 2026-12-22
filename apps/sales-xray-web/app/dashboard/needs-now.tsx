@@ -27,6 +27,7 @@ import type { ReactNode } from "react";
 
 import type { Side } from "../ui/side-selector";
 import { SIDE_WORD, type FloorSide } from "./home-side";
+import { shortCount } from "../performance/short-count";
 import styles from "./needs-now.module.css";
 
 export type NeedJob = {
@@ -99,8 +100,6 @@ const look = (job: NeedJob) =>
     short: job.label,
     verb: "Open",
   };
-
-const many = (count: number) => count.toLocaleString("en-IN");
 
 /** Nothing waiting, in words: "All clear" only when no lead is open either;
  *  with one lead type shown and the other still open, which one is clear
@@ -201,7 +200,7 @@ export function NeedsNow({
               <head.Icon size={26} strokeWidth={2} />
             </span>
             <span className={styles.title}>{head.title}</span>
-            <strong>{many(first.count)}</strong>
+            <strong>{shortCount(first.count)}</strong>
             <span className={`${styles.go} ${styles.glass}`}>
               <head.Act size={18} strokeWidth={2.2} aria-hidden="true" />
               {head.verb}
@@ -221,7 +220,7 @@ export function NeedsNow({
                     >
                       <span className={styles.figure}>
                         <Icon size={22} strokeWidth={2} aria-hidden="true" />
-                        <strong>{many(job.count)}</strong>
+                        <strong>{shortCount(job.count)}</strong>
                       </span>
                       <span className={styles.name}>{short}</span>
                     </Link>

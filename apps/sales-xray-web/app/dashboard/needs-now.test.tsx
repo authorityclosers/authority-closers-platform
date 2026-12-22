@@ -165,3 +165,17 @@ it("is a phone's alone: a computer keeps its own list and never shows both", () 
     /@media \(max-width: 899\.98px\) \{\s*\.needsBlock > \.needsCard\[data-look="todo"\] \{\s*display: none;/,
   );
 });
+
+// Phone reports, 14 Dec 2026: a big number ran out of its place.
+it("writes a big number the short way: whole to 9,999, then K and L", async () => {
+  await draw({
+    jobs: [
+      { ...jobs[0], count: 9999 },
+      { ...jobs[1], count: 45_120 },
+      { ...jobs[2], count: 130_400 },
+    ],
+  });
+  expect(
+    needs().map((job) => job.querySelector("strong")?.textContent),
+  ).toEqual(["9,999", "45.1K", "1.3 L"]);
+});
