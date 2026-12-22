@@ -571,6 +571,7 @@ function LibraryBody({
           value={tab === "reports" ? "reports" : "calls"}
           calls={countWords(load, load.rows.length)}
           reports={countWords(load, ready)}
+          loading={load.status === "loading" && load.rows.length === 0}
           onChange={(next) => showTab(next === "reports" ? "reports" : "all")}
         />
         <div className={styles.tools}>
@@ -780,7 +781,8 @@ export function callsCsv(rows: readonly ReportRow[], origin: string): string {
 function exportCalls(rows: readonly ReportRow[]) {
   const days = rows.map((row) => row.day).sort();
   const url = URL.createObjectURL(
-    new Blob([callsCsv(rows, window.location.origin)], {
+    // The mark at the front lets Excel read Hindi names as they are written.
+    new Blob(["\ufeff", callsCsv(rows, window.location.origin)], {
       type: "text/csv;charset=utf-8",
     }),
   );
@@ -792,12 +794,12 @@ function exportCalls(rows: readonly ReportRow[]) {
 }
 
 /** How many, as said on screen: "100+" while older calls are still loading,
- *  and nothing when the calls didn't load at all. */
+ *  and nothing until there are calls to count or when they didn't load. */
 export function countWords(
   load: Pick<Load, "status" | "rows" | "complete">,
   count: number,
 ): string | null {
-  if (load.status === "error" && load.rows.length === 0) return null;
+  if (load.status !== "ready" && load.rows.length === 0) return null;
   const words = count.toLocaleString("en-IN");
   return load.status === "ready" && !load.complete ? `${words}+` : words;
 }
@@ -1055,12 +1057,15 @@ function ListSwitch({
   value,
   calls,
   reports,
+  loading,
   onChange,
 }: {
   value: "calls" | "reports";
   /** Null when the calls didn't load: no number rather than a wrong 0. */
   calls: string | null;
   reports: string | null;
+  /** The counts are on their way: their room is kept. */
+  loading: boolean;
   onChange: (next: "calls" | "reports") => void;
 }) {
   const options = [
@@ -1107,9 +1112,11 @@ function ListSwitch({
                 <Icon size={16} strokeWidth={2.5} />
               </span>
               {label}
-              {count === null ? null : (
+              {count !== null ? (
                 <span className={styles.switchCount}>{count}</span>
-              )}
+              ) : loading ? (
+                <i className={styles.switchWait} aria-hidden="true" />
+              ) : null}
             </button>
           );
         })}

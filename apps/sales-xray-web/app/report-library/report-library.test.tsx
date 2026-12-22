@@ -462,6 +462,8 @@ describe("Calls page", () => {
   it("never says how many calls there are when they did not load", () => {
     const load = { rows: [], complete: false };
     expect(countWords({ ...load, status: "error" }, 0)).toBeNull();
+    // Nor while they are on their way: no "Calls 0" that then jumps to 269.
+    expect(countWords({ ...load, status: "loading" }, 0)).toBeNull();
     expect(countWords({ ...load, status: "ready" }, 100)).toBe("100+");
     expect(
       countWords({ rows: [], complete: true, status: "ready" }, 1240),
@@ -485,6 +487,10 @@ describe("Calls page", () => {
     await click($('[data-sx-feature="calls_export"]'));
     press.mockRestore();
     url.mockRestore();
+    // Excel reads Hindi names as written only with the mark at the front.
+    expect(
+      [...new Uint8Array(await saved[0]!.arrayBuffer())].slice(0, 3),
+    ).toEqual([0xef, 0xbb, 0xbf]);
     const lines = (await saved[0]!.text()).split("\n");
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain('"Rohit Example"');
