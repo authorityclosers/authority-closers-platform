@@ -2577,61 +2577,55 @@
   }
 }
 
-/* A day's heading on a phone: the day on the left, that day's calls as
+/* A day's heading: the day on the left, that day's calls as
    small bars and "6 calls · 22 min" on the right (owner, live bench,
    16 Dec 2026). The bars rise once when the day first scrolls into view. */
+.dayHeadRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding-inline-end: 6px;
+}
+
 .dayStrip {
-  display: none;
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 10px;
 }
 
-@media (max-width: 899.98px) {
-  .dayHeadRow {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    min-width: 0;
-    padding-inline-end: 6px;
-  }
-
-  .dayStrip {
-    display: inline-flex;
-    flex: none;
-    align-items: baseline;
-    gap: 10px;
-  }
-
-  .dayBars {
-    display: inline-flex;
-    align-self: center;
-    align-items: flex-end;
-    gap: 3px;
-    height: 18px;
-  }
-
-  .dayBars > i {
-    width: 4px;
-    height: calc(var(--bar) * 18px);
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--sx-tone-calls) 34%, transparent);
-    transform-origin: 50% 100%;
-  }
-
-  .dayBars > i[data-top] {
-    background: var(--sx-tone-calls);
-  }
-
-  .dayWords {
-    color: var(--sx-ink-2);
-    font-size: var(--sx-text-sm);
-    font-weight: 600;
-    line-height: var(--sx-leading-20);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
+.dayBars {
+  display: inline-flex;
+  align-self: center;
+  align-items: flex-end;
+  gap: 3px;
+  height: 18px;
 }
 
-@media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+.dayBars > i {
+  width: 4px;
+  height: calc(var(--bar) * 18px);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sx-tone-calls) 34%, transparent);
+  transform-origin: 50% 100%;
+}
+
+.dayBars > i[data-top] {
+  background: var(--sx-tone-calls);
+}
+
+.dayWords {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
   .dayStrip:not([data-seen]) .dayBars > i {
     transform: scaleY(0.2);
   }
@@ -3004,5 +2998,57 @@
   93%,
   100% {
     transform: translateX(0);
+  }
+}
+
+/* The day's ask ("1 call today could have had a coaching report") has two
+   answers, where the line it is built on has one: the words stand in full,
+   both answers side by side under them, and beside them on a computer. */
+.page section[aria-label="Automatic analysis"] {
+  padding: 12px 14px 10px;
+}
+
+.page section[aria-label="Automatic analysis"] p::before {
+  content: none;
+}
+
+.page section[aria-label="Automatic analysis"] :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--sx-radius-pill);
+  color: var(--sx-ink-2);
+  font-weight: 650;
+  text-align: center;
+  text-decoration: none;
+}
+
+.page section[aria-label="Automatic analysis"] :is(a, button[data-fix]) {
+  background: color-mix(in srgb, var(--sx-accent) 14%, transparent);
+  color: var(--sx-primary-ink);
+}
+
+@media (max-width: 899.98px) {
+  .page section[aria-label="Automatic analysis"] p {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .page section[aria-label="Automatic analysis"] p > span:first-child {
+    grid-column: 1 / -1;
+    text-align: center;
+  }
+}
+
+@media (min-width: 900px) {
+  .page section[aria-label="Automatic analysis"] {
+    padding: 6px 8px 6px 18px;
+  }
+
+  .page section[aria-label="Automatic analysis"] p {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 8px;
   }
 }
