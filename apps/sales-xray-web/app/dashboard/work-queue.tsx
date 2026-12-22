@@ -211,6 +211,9 @@ export function WorkQueue() {
   const stale = tab === "fresh" ? queue.stale : [];
   const empty =
     !leads.length && !tasks.length && !visits.length && !stale.length;
+  // Nothing in any list: on a phone the parts above have said so already.
+  if (!wide && empty && Object.values(queue.counts).every((n) => !n))
+    return null;
   const selected = (next: Tab) => {
     const url = new URL(window.location.href);
     url.searchParams.set("queue", next);
@@ -225,18 +228,19 @@ export function WorkQueue() {
     <AppCard
       title="Work queue"
       logo={logo}
-      summary="Your calls, follow-ups and visits, ready to work through."
+      action={
+        <button
+          data-sx-feature="home_work_queue_refresh"
+          type="button"
+          className={styles.refresh}
+          onClick={refresh}
+          disabled={busy}
+        >
+          <RefreshCw size={16} aria-hidden="true" />
+          {busy ? "Refreshing…" : "Refresh"}
+        </button>
+      }
     >
-      <button
-        data-sx-feature="home_work_queue_refresh"
-        type="button"
-        className={styles.refresh}
-        onClick={refresh}
-        disabled={busy}
-      >
-        <RefreshCw size={16} aria-hidden="true" />
-        {busy ? "Refreshing…" : "Refresh"}
-      </button>
       <div
         ref={tabStrip}
         role="tablist"

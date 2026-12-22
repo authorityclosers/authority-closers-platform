@@ -170,6 +170,7 @@ let root: Root;
 let host: HTMLDivElement;
 let calls: { path: string; method: string; body?: string }[];
 let doneFails = false;
+let noNextLead = false;
 let emptyToday = false;
 let lateBrochure = false;
 let noFollowUps = false;
@@ -196,7 +197,11 @@ function answer(sides: {
                 ...desk,
                 sides: {
                   ...desk.sides,
-                  inbound: { ...desk.sides.inbound, upcoming: [] },
+                  inbound: {
+                    ...desk.sides.inbound,
+                    upcoming: [],
+                    ...(noNextLead ? { next_lead: null } : {}),
+                  },
                 },
               }
             : desk,
@@ -560,6 +565,17 @@ it("brings a task from Tasks' Overdue into Today's list, Late, and ticks it done
         item.path.endsWith("-00000000001/done") && item.method === "POST",
     ),
   ).toBe(true);
+});
+
+it("offers a next call only when a lead is waiting for one", async () => {
+  emptyToday = true;
+  noFollowUps = true;
+  noNextLead = true;
+  answer({ inbound: { leads: 40 }, cold: { imported: 0 } });
+  await mount();
+  noNextLead = false;
+  expect(tasksBlock()?.textContent).toContain("All clear");
+  expect(host.textContent).not.toContain("Call your next lead");
 });
 
 it("says All clear with the next call when nothing is left, and no helper lines", async () => {

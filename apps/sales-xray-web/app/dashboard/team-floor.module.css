@@ -701,6 +701,7 @@ a.row:focus-visible {
 .ringText {
   position: absolute;
   inset: 0;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -708,8 +709,9 @@ a.row:focus-visible {
   text-align: center;
 }
 
+/* The share keeps inside its ring at any text size. */
 .ringText strong {
-  font-size: var(--sx-text-3xl);
+  font-size: min(var(--sx-text-3xl), 30cqi);
   font-weight: 800;
   line-height: var(--sx-leading-36);
   font-variant-numeric: tabular-nums;

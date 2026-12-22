@@ -2923,3 +2923,29 @@ a.nextName:active::after,
   inset: -4px;
   content: "";
 }
+
+/* Nothing left today on a phone: one quiet line with its next step at the
+   right, so the real work below moves up (22 Dec 2026). */
+@media (max-width: 899.98px) {
+  .allClear[data-clear-tile] {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    justify-items: start;
+    gap: 12px;
+    padding: 8px 10px 8px 12px;
+    text-align: left;
+  }
+
+  .allClear[data-clear-tile]:has(> a) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .allClear[data-clear-tile] .clearArt {
+    width: 32px;
+    height: 32px;
+  }
+
+  .allClear[data-clear-tile] .clearArt > i {
+    display: none;
+  }
+}

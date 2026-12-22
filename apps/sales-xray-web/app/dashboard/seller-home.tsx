@@ -1774,7 +1774,8 @@ export function TodaysList({
             Loading tasks…
           </p>
         ) : (
-          <AllClear side={side} />
+          // A next call is offered only when a lead is waiting for one.
+          <AllClear side={side} call={Boolean(own?.next_lead)} />
         )
       }
       after={
