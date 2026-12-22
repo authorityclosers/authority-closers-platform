@@ -4,13 +4,15 @@
  * the browser's own history (Next's router keeps its search params in step),
  * so changing screens fetches nothing.
  *
- * The breadcrumbs follow the spec's Flow F: a lesson goes back to the page it
- * was opened from; a category to Explore by topic; a featured topic, Search
- * and Saved lessons to Ask Dipak's home. When that page is the one before in
- * this visit, Back is the browser's back, so the history never loops.
+ * Back returns to the page a screen was opened from, as the phone's own Back
+ * and every other page of the app do, so the history never loops. A screen
+ * opened from outside leads one step up: a topic to All lessons, the rest to
+ * Ask Dipak's home.
  */
 
 import { useSyncExternalStore } from "react";
+
+import { cameFromTheApp } from "../shell/step-back";
 
 export const ASK_PATH = "/ask-dipak";
 
@@ -78,22 +80,22 @@ export function viewHref(view: AskView): string {
   }
 }
 
-/** Where a screen's breadcrumb leads (spec Flow F); a lesson goes back. */
-export function parentOf(view: AskView): AskView | "previous" {
-  switch (view.kind) {
-    case "lesson":
-      return "previous";
-    case "category":
-      return { kind: "topics" };
-    default:
-      return HOME;
-  }
-}
+/** One step up, for a screen with nothing behind it (a link, a notification). */
+export const parentOf = (view: AskView): AskView =>
+  view.kind === "category" ? { kind: "topics" } : HOME;
 
 export type Move = "load" | "push" | "replace" | "pop";
 
 /** This visit's screens, oldest first, to tell a Back from a new screen. */
 let trail: string[] = [];
+const trailListeners = new Set<() => void>();
+const trailMoved = () => trailListeners.forEach((listener) => listener());
+function subscribeTrail(listener: () => void) {
+  trailListeners.add(listener);
+  return () => {
+    trailListeners.delete(listener);
+  };
+}
 let pending: { href: string; move: "push" | "replace" | "restart" } | null =
   null;
 /** How far each screen was scrolled when the seller left it. */
@@ -128,6 +130,7 @@ export function startTrail(href: string) {
   trail = [href];
   pending = null;
   setWords("");
+  trailMoved();
 }
 
 /**
@@ -136,6 +139,11 @@ export function startTrail(href: string) {
  * or back to where it was.
  */
 export function arrive(href: string): Move {
+  const move = stepTo(href);
+  trailMoved();
+  return move;
+}
+function stepTo(href: string): Move {
   if (pending && pending.href === href) {
     const { move } = pending;
     pending = null;
@@ -194,15 +202,28 @@ export function replace(view: AskView) {
   window.history.replaceState(null, "", href);
 }
 
-/** A breadcrumb: the page before, if that is where it leads; else that page. */
+const viewOf = (href: string) =>
+  parseView(new URLSearchParams(href.split("?")[1]));
+
+/** The address Back returns to: the screen before in this visit, else one step
+ *  up; "" for a page of the app outside Ask Dipak. */
+const hrefBehind = (): string =>
+  trail.length > 1
+    ? trail[trail.length - 2]
+    : cameFromTheApp()
+      ? ""
+      : viewHref(parentOf(viewOf(trail[0] ?? ASK_PATH)));
+
+/** The screen Back returns to; null for a page outside Ask Dipak. */
+export function useBehind(): AskView | null {
+  const href = useSyncExternalStore(subscribeTrail, hrefBehind, () => ASK_PATH);
+  return href ? viewOf(href) : null;
+}
+
+/** Back: the page this one was opened from, here or elsewhere in the app. */
 export function goBack(view: AskView) {
-  const parent = parentOf(view);
-  const previous = trail.length >= 2 ? trail[trail.length - 2] : null;
-  if (previous && (parent === "previous" || previous === viewHref(parent))) {
-    window.history.back();
-    return;
-  }
-  replace(parent === "previous" ? HOME : parent);
+  if (trail.length > 1 || cameFromTheApp()) window.history.back();
+  else replace(parentOf(view));
 }
 
 /**

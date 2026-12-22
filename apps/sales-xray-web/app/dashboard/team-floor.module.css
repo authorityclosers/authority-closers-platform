@@ -5428,8 +5428,17 @@ button.chip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  :global(html[data-ui="calm"]) .mineBlock > :only-child {
+  /* Two cards side by side; one card, or a quiet line, takes the row. */
+  :global(html[data-ui="calm"])
+    .mineBlock:not(
+      :has(> section:not([data-quiet]) ~ section:not([data-quiet]))
+    )
+    > :not(dialog) {
     grid-column: 1 / -1;
+  }
+
+  :global(html[data-ui="calm"]) .mineBlock [class*="cardRows"] {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   }
 
   /* Needs you now at the page's full width: the first job across, the others

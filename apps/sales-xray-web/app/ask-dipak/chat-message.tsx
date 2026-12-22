@@ -19,24 +19,28 @@ import css from "./chat.module.css";
 const COPY = {
   en: {
     lesson: "Dipak's lesson",
+    open: "See the lesson",
     founder: "Founder's answer",
     diagnosis: "Understand your situation",
     hint: "No right or wrong answer. Pick the closest.",
   },
   hi: {
     lesson: "दीपक का पाठ",
+    open: "पाठ देखें",
     founder: "संस्थापक का जवाब",
     diagnosis: "आपकी स्थिति समझें",
     hint: "कोई सही या ग़लत जवाब नहीं। जो सबसे क़रीब लगे, वही चुनिए।",
   },
   mr: {
     lesson: "दीपक यांचा धडा",
+    open: "धडा पाहा",
     founder: "संस्थापकांचे उत्तर",
     diagnosis: "तुमची परिस्थिती समजून घेऊया",
     hint: "कोणतेही उत्तर बरोबर किंवा चूक नाही. सर्वात जवळचा पर्याय निवडा.",
   },
   hinglish: {
     lesson: "Dipak ka lesson",
+    open: "Lesson dekhein",
     founder: "Founder ka jawab",
     diagnosis: "Aapki situation samjhein",
     hint: "Koi sahi ya galat jawab nahi. Jo sabse kareeb lage, woh chuniye.",
@@ -106,9 +110,7 @@ export function ChatMessage({
           ) : (
             <>
               <BookOpen size={16} aria-hidden="true" />
-              <span>
-                {copy.lesson} · {message.lesson_id ?? ""}
-              </span>
+              <span>{copy.lesson}</span>
             </>
           )}
         </p>
@@ -194,7 +196,7 @@ export function ChatMessage({
             onClick={() => go({ kind: "lesson", id: message.lesson_id! })}
           >
             <BookOpen size={15} aria-hidden="true" />
-            See full lesson · optional practice
+            {copy.open}
           </button>
         </div>
       )}
@@ -205,7 +207,7 @@ export function ChatMessage({
           aria-label="Optional next questions"
         >
           {mode === "mentor" && (
-            <p className={css.suggestionLabel}>You could also ask · Optional</p>
+            <p className={css.suggestionLabel}>You could also ask</p>
           )}
           {message.suggestions?.map((suggestion, index) => (
             <button

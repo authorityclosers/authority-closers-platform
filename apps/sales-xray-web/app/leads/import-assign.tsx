@@ -101,7 +101,7 @@ export function summaryLines({
           <strong>{fresh}</strong> new {fresh === 1 ? "lead" : "leads"}
         </>
       ),
-      sub: side === "cold" ? "Into Cold Leads" : "Into Inbound Leads",
+      sub: side === "cold" ? "Into Cold" : "Into Inbound",
     },
     {
       key: "who",

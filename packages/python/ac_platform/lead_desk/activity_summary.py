@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal
 from uuid import UUID
 
 from pydantic import Field
-from sqlalchemy import Date, String, and_, cast, func, or_, select
+from sqlalchemy import Date, String, Uuid, and_, case, cast, func, or_, select
 
 from ac_platform.identity.models import Person
 from ac_platform.lead_desk.call_marks import not_mistake
@@ -20,6 +20,9 @@ from ac_platform.tenancy.models import Membership
 
 if TYPE_CHECKING:
     from ac_platform.lead_desk.store import LeadDesk
+
+# An event's id as the history writes it.
+EVENT_ID: Final = "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
 
 
 class ActivityCounts(Model):
@@ -93,6 +96,10 @@ def activity_window(
         markers.c.data[UNDO_OF].as_string().is_not(None),
     )
     parent = LeadEvent.__table__.alias("activity_parent")
+    # The call a recording belongs to, as an id: its own index finds it at once. Compared
+    # as text, each recording read the company's whole history to find its one call.
+    named = LeadEvent.data["for_call"].as_string()
+    recorded_call = case((named.op("~")(EVENT_ID), cast(named, Uuid)), else_=None)
     return [
         LeadEvent.tenant_id == desk.tenant_id,
         *(() if team and person is None else (LeadEvent.actor_person_id == who,)),
@@ -119,12 +126,9 @@ def activity_window(
         not_mistake(),
         ~and_(
             LeadEvent.kind == "call",
-            LeadEvent.data["for_call"].as_string().is_not(None),
+            named.is_not(None),
             select(parent.c.id)
-            .where(
-                parent.c.tenant_id == LeadEvent.tenant_id,
-                cast(parent.c.id, String) == LeadEvent.data["for_call"].as_string(),
-            )
+            .where(parent.c.tenant_id == LeadEvent.tenant_id, parent.c.id == recorded_call)
             .exists(),
         ),
     ]

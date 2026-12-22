@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const router = vi.hoisted(() => ({ push: vi.fn(), back: vi.fn() }));
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("../shell/app-router", () => ({ useAppRouter: () => router }));
 vi.mock("next/link", () => ({
   default: ({
@@ -22,6 +22,8 @@ vi.mock("next/link", () => ({
 vi.mock("../notice-center", () => ({ notify: () => undefined }));
 
 import type { ActivityItem, LeadEvent } from "../leads/leads-client";
+import { headSaid } from "../shell/phone-head";
+import { STEP_KEY } from "../shell/step-back";
 import { callsFilter, PhoneCalls } from "./phone-calls";
 
 (
@@ -97,7 +99,8 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   router.push.mockClear();
-  router.back.mockClear();
+  router.replace.mockClear();
+  window.history.replaceState(null, "");
   asked = [];
   answer = (url) =>
     url.searchParams.get("before")
@@ -142,8 +145,9 @@ const open = async (
 const rows = () => [
   ...container.querySelectorAll<HTMLAnchorElement>("a[data-call-key]"),
 ];
-const back = () =>
-  container.querySelector<HTMLAnchorElement>('a[aria-label="Back"]');
+/** Back as the phone's bar has it, beside the list's name. */
+const back = () => headSaid()?.onBack;
+const dayLine = () => container.querySelector("h3")!.parentElement!.textContent;
 
 it("lists exactly the calls the number on Home counted, over every page", async () => {
   await open();
@@ -151,9 +155,7 @@ it("lists exactly the calls the number on Home counted, over every page", async 
   expect(new Set(rows().map((row) => row.dataset.callKey)).size).toBe(
     CONNECTED,
   );
-  expect(container.querySelector("header")?.textContent).toContain(
-    `${CONNECTED} calls`,
-  );
+  expect(dayLine()).toContain(`${CONNECTED} calls`);
   expect(container.querySelector("h2")?.textContent).toBe(
     "Today's calls · connected",
   );
@@ -168,9 +170,8 @@ it("gives no talk time when nobody talked, and writes times as 3:00 pm", async (
   await open(
     "/analysis/calls?day=today&team=1&side=inbound&outcome=not_connected",
   );
-  const head = container.querySelector("header")!.textContent;
-  expect(head).toContain("1 call");
-  expect(head).not.toContain("sec");
+  expect(dayLine()).toContain("1 call");
+  expect(dayLine()).not.toContain("sec");
   expect(container.querySelector("time")?.textContent).toMatch(
     /^\d{1,2}:\d{2}\s[ap]m$/,
   );
@@ -178,17 +179,24 @@ it("gives no talk time when nobody talked, and writes times as 3:00 pm", async (
 
 it("goes back to where it was opened from, or to Calls when opened by a link", async () => {
   await open();
-  const length = vi.spyOn(window.history, "length", "get");
-  length.mockReturnValue(3);
-  await act(async () => back()!.click());
-  expect(router.back).toHaveBeenCalledOnce();
-  length.mockReturnValue(1);
-  const stay = (event: Event) => event.preventDefault();
-  container.addEventListener("click", stay);
-  await act(async () => back()!.click());
-  container.removeEventListener("click", stay);
-  expect(router.back).toHaveBeenCalledOnce();
-  expect(back()!.getAttribute("href")).toBe("/analysis/calls");
+  const stepped = vi
+    .spyOn(window.history, "back")
+    .mockImplementation(() => undefined);
+  // The page before is another site's, or there is none.
+  await act(async () => back()!());
+  expect(stepped).not.toHaveBeenCalled();
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/analysis/calls");
+  // The page before is the app's own.
+  window.history.replaceState({ [STEP_KEY]: 2 }, "");
+  await act(async () => back()!());
+  expect(stepped).toHaveBeenCalledOnce();
+  expect(router.replace).toHaveBeenCalledOnce();
+  // One Back, in the bar where every page has it, and none in the page.
+  expect(headSaid()).toMatchObject({
+    title: "Today's calls · connected",
+    up: "/analysis/calls",
+  });
+  expect(container.querySelector('a[href="/analysis/calls"]')).toBeNull();
 });
 
 it("a seller's own day says You, and asks only for their own calls", async () => {
@@ -210,7 +218,7 @@ it.each([
   expect(container.querySelector("h2")?.textContent).toBe(
     "Today's calls · connected",
   );
-  expect(back()).not.toBeNull();
+  expect(back()).toBeTypeOf("function");
   expect(container.textContent).toContain("No calls here.");
 });
 
@@ -226,19 +234,100 @@ it("shows rows waiting on a slow network, then one way to try again", async () =
     ),
   );
   await open();
-  expect(back()).not.toBeNull();
+  expect(back()).toBeTypeOf("function");
   expect(container.textContent).not.toContain("No calls here.");
   await act(async () => fail());
   expect(container.querySelector("button")?.textContent).toBe("Try again");
-  expect(back()).not.toBeNull();
+  expect(back()).toBeTypeOf("function");
 });
 
-it("leaves a computer's list as it was", async () => {
+/** One day's calls on a computer: talked, no answer, and no recording. */
+const deskRows = () => [
+  ...container.querySelectorAll<HTMLElement>("article[data-call-key]"),
+];
+const seen = (row: HTMLElement) => {
+  const copy = row.cloneNode(true) as HTMLElement;
+  // The words a screen reader hears stand beside the ones on screen.
+  copy.querySelectorAll("a > span").forEach((hidden) => hidden.remove());
+  return copy.textContent ?? "";
+};
+
+it("a computer's list has Calls' own lines, and its bar the name and Back", async () => {
   width(1280);
-  await open();
-  expect(back()).toBeNull();
-  expect(container.querySelector("header")).toBeNull();
-  expect(
-    container.querySelector('a[href="/analysis/calls"]')?.textContent,
-  ).toContain("All calls");
+  answer = () =>
+    json({
+      items: [
+        connected[0],
+        item(
+          "quiet",
+          "inbound",
+          {},
+          {
+            id: null,
+            state: "no_recording",
+            eta_s: null,
+          },
+        ),
+        others[1],
+      ],
+      next_before: null,
+      counts: {},
+    });
+  await open("/analysis/calls?day=today&team=1&side=inbound");
+  expect(headSaid()).toMatchObject({
+    title: "Today's calls",
+    up: "/analysis/calls",
+  });
+  // The bar's Back is the only one, and no second way to the same page.
+  expect(container.querySelector('a[href="/analysis/calls"]')).toBeNull();
+  expect(container.textContent).not.toContain("All calls");
+  const [talked, quiet, missed] = deskRows();
+  expect(deskRows()).toHaveLength(3);
+  expect(seen(talked)).toContain("3 min 14 s · ");
+  expect(seen(talked)).toContain("Open report");
+  expect(seen(talked)).toContain("Meera");
+  expect(talked.querySelector("a")?.getAttribute("href")).toContain(REPORT);
+  expect(talked.querySelector("a")?.textContent).toContain(
+    "Meera called · 3:14",
+  );
+  // One small mark, as on a phone, not the same words down the whole day.
+  expect(quiet.querySelector('[title="No recording"] svg')).not.toBeNull();
+  expect(seen(missed)).toContain("no answer");
+  // Counted in the day's own line, as Calls counts a day.
+  expect(container.textContent).toContain("3 calls · 6 min");
+});
+
+it("a computer's day counts itself only once it is read to its end", async () => {
+  width(1280);
+  answer = () =>
+    json({
+      items: [connected[0]],
+      next_before: "2026-12-18T09:00:00Z",
+      counts: {},
+    });
+  await open("/analysis/calls?day=today&team=1&side=inbound");
+  expect(deskRows()).toHaveLength(1);
+  expect(container.textContent).not.toContain("1 call ·");
+  expect(container.textContent).toContain("Show more calls");
+});
+
+it("a computer's own phone calls are all there, day by day", async () => {
+  width(1280);
+  answer = () =>
+    json({
+      items: [
+        item("in", "inbound", { direction: "incoming" }),
+        ...connected.slice(1, 9),
+        item("before", "cold", { at: "2026-12-16T09:30:00Z" }),
+      ],
+      next_before: null,
+      counts: {},
+    });
+  await act(async () => root.render(<PhoneCalls />));
+  await act(async () => Promise.resolve());
+  expect(headSaid()?.title).toBe("Your phone calls");
+  expect(deskRows()).toHaveLength(10);
+  expect(seen(deskRows()[0])).toContain("They called");
+  expect(container.querySelectorAll("section section")).toHaveLength(2);
+  expect(container.querySelector('a[href="/leads?tab=work"]')).not.toBeNull();
 });

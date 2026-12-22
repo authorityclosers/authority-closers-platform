@@ -479,7 +479,10 @@ it("puts a chosen filter in the address and reads it", async () => {
   );
   expect(fetchMock).not.toHaveBeenCalled();
   expect(picker("Outcome")).not.toBeNull();
+  // The page's step in the app stays on it, so Back still goes one step back.
+  window.history.replaceState({ sxStep: 3 }, "");
   await pick("Outcome", "won");
+  expect(window.history.state).toEqual({ sxStep: 3 });
   expect(picker("Outcome")?.getAttribute("data-value")).toBe("won");
   expect(`${window.location.pathname}${window.location.search}`).toBe(
     "/organisation/insights?outcome=won",

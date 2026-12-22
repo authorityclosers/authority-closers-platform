@@ -198,7 +198,7 @@ export function InsightsView({
     if (fixture) return;
     const target = `${pathname}${addressQuery(filters, section)}`;
     if (`${window.location.pathname}${window.location.search}` !== target)
-      window.history.replaceState(null, "", target);
+      window.history.replaceState(window.history.state, "", target);
   }, [filters, fixture, pathname, section]);
 
   useEffect(() => {
@@ -252,7 +252,7 @@ export function InsightsView({
       setFilters(merged);
       if (!fixture)
         window.history.replaceState(
-          null,
+          window.history.state,
           "",
           `${pathname}${addressQuery(merged, section)}`,
         );

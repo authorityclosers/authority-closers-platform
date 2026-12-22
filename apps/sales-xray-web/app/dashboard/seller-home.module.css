@@ -2082,11 +2082,6 @@ a.nextName:active::after,
   line-height: var(--sx-leading-16);
 }
 
-.listLate {
-  color: var(--lx-danger);
-  font-weight: 800;
-}
-
 .homeCard[data-look="list"] .cardRows {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -2655,6 +2650,10 @@ a.nextName:active::after,
   color: var(--sx-ink);
   font-size: var(--sx-text-md);
   font-weight: 800;
+}
+
+.clearWords b[data-late] {
+  color: var(--lx-danger);
 }
 
 .clearWords small {

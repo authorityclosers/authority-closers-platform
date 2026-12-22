@@ -8,7 +8,7 @@
  * "Sent a WhatsApp · Tried calling"; the text itself is never stored.
  */
 
-import { MessageCircle, MessageSquareText, Send } from "lucide-react";
+import { MessageSquareText } from "lucide-react";
 import { createContext, useState } from "react";
 
 import { notify } from "../notice-center";
@@ -28,6 +28,7 @@ import {
 } from "./leads-client";
 import { isHeld, SendGuard, useOutreach } from "./outreach";
 import { buzz } from "./native-phone";
+import { WhatsAppGlyph } from "./whatsapp-glyph";
 import styles from "./message-sheet.module.css";
 
 // Kept as a re-export for existing composers; the list imports the small context.
@@ -108,8 +109,15 @@ export function MessageSheet({
   const first = ready.find((template) => template.key === preset) ?? ready[0];
   const [channel, setChannel] = useState<Channel>(initialChannel);
   const [picked, setPicked] = useState<string | null>(first?.key ?? null);
-  const [text, setText] = useState(() => fill(first));
   const chosen = templates.find((template) => template.key === picked);
+  // What the seller changed stays with its ready message: a look at another
+  // one and back keeps it. A tap on the picked one gives its own words back.
+  const [changed, setChanged] = useState<Record<string, string | undefined>>(
+    {},
+  );
+  const text = changed[picked ?? ""] ?? fill(chosen);
+  const write = (key: string | null, words?: string) =>
+    setChanged((now) => ({ ...now, [key ?? ""]: words }));
   const edited = !!chosen && text.trim() !== fill(chosen).trim();
   // The counter for this channel before the send (v1.95): read when it opens.
   const { guard, reload, checking } = useOutreach(
@@ -167,7 +175,7 @@ export function MessageSheet({
             data-channel="whatsapp"
             onClick={() => setChannel("whatsapp")}
           >
-            <MessageCircle size={16} aria-hidden="true" />
+            <WhatsAppGlyph size={18} />
             WhatsApp
           </button>
           <button
@@ -195,8 +203,8 @@ export function MessageSheet({
                   aria-pressed={picked === template.key}
                   title={template.label}
                   onClick={() => {
+                    if (picked === template.key) write(template.key);
                     setPicked(template.key);
-                    setText(fill(template));
                   }}
                 >
                   {template.label}
@@ -209,7 +217,7 @@ export function MessageSheet({
                 rows={5}
                 value={text}
                 maxLength={1000}
-                onChange={(event) => setText(event.target.value)}
+                onChange={(event) => write(picked, event.target.value)}
               />
             </label>
           </>
@@ -241,7 +249,11 @@ export function MessageSheet({
               sent();
             }}
           >
-            <Send size={18} aria-hidden="true" />
+            {channel === "whatsapp" ? (
+              <WhatsAppGlyph size={20} />
+            ) : (
+              <MessageSquareText size={18} aria-hidden="true" />
+            )}
             {checking
               ? "Checking…"
               : channel === "whatsapp"

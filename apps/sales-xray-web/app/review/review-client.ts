@@ -282,7 +282,7 @@ export class ReviewError extends Error {
 
 const FALLBACK: Record<number, string> = {
   401: "Sign in to review.",
-  403: "Review is open to gold reviewers.",
+  403: "Only reviewers can open this page.",
   404: "This review isn't available any more.",
   409: "This line changed elsewhere. Reload to see the latest.",
 };

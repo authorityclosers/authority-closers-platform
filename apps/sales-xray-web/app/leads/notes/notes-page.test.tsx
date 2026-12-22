@@ -74,7 +74,7 @@ it("asks to sign in when nobody is signed in", () => {
   expect(container.textContent).toContain("Sign in to see your notes");
 });
 
-it("opens the lead on Leads when a note is tapped", () => {
+it("opens the lead at its note, and its Back comes back to the notes", () => {
   calls.access = {
     authenticated: true,
     status: "ready",
@@ -85,6 +85,11 @@ it("opens the lead on Leads when a note is tapped", () => {
     "Notes",
   );
   act(() => container.querySelector("button")?.click());
-  expect(calls.handOver).toHaveBeenCalledWith("lead-7");
+  expect(calls.handOver).toHaveBeenCalledWith(
+    "lead-7",
+    false,
+    "2026-10-25T09:00:00Z",
+    true,
+  );
   expect(calls.push).toHaveBeenCalledWith("/leads");
 });

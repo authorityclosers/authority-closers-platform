@@ -648,15 +648,15 @@ export function AddLeadDialog({
         ) : null}
         <div className={styles.whoGets}>
           <span className={kitStyles.fieldLabel} aria-hidden="true">
-            Inbound or Cold
+            Lead type
           </span>
           <Segmented
-            label="Inbound or Cold"
+            label="Lead type"
             value={side}
             onChange={setSide}
             items={[
-              { key: "live", label: "Inbound Leads" },
-              { key: "cold", label: "Cold Leads" },
+              { key: "live", label: "Inbound" },
+              { key: "cold", label: "Cold" },
             ]}
           />
         </div>

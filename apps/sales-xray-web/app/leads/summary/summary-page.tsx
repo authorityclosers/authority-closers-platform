@@ -146,13 +146,31 @@ function Figure({ seller, column }: { seller: SummarySeller; column: Column }) {
   );
 }
 
+const BACK = { href: "/leads", label: "Leads" };
+
+/** The page's own shape while it is read: nothing moves when it is here. */
+function SummaryLoading() {
+  return (
+    <div className={styles.page} aria-busy="true">
+      <div className={styles.totals}>
+        {[0, 1, 2].map((index) => (
+          <Skeleton key={index} height={72} radius={18} />
+        ))}
+      </div>
+      <div className={styles.team}>
+        {Array.from({ length: 5 }, (_, index) => (
+          <SkeletonRow key={index} avatar={32} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function SummarySkeleton() {
   return (
     <AcquisitionShell authenticated={false} loading active="leads">
-      <PageHeader title="Today’s summary" titleInBar />
-      {Array.from({ length: 6 }, (_, index) => (
-        <SkeletonRow key={index} />
-      ))}
+      <PageHeader title="Today’s summary" titleInBar back={BACK} />
+      <SummaryLoading />
     </AcquisitionShell>
   );
 }
@@ -181,19 +199,7 @@ export function SummaryView() {
     );
     return () => controller.abort();
   }, [round]);
-  if (read.state === "loading")
-    return (
-      <div className={styles.page} aria-busy="true">
-        <div className={styles.totals}>
-          {[0, 1, 2].map((index) => (
-            <Skeleton key={index} height={72} radius={18} />
-          ))}
-        </div>
-        {Array.from({ length: 5 }, (_, index) => (
-          <SkeletonRow key={index} />
-        ))}
-      </div>
-    );
+  if (read.state === "loading") return <SummaryLoading />;
   if (read.state === "denied")
     return (
       <p className={listStyles.empty}>
@@ -257,7 +263,11 @@ export function SummaryView() {
                   data-idle={idle ? "" : undefined}
                 >
                   <span className={styles.who}>
-                    <Avatar name={seller.name} size={32} />
+                    <Avatar
+                      name={seller.name}
+                      photoUrl={`/v1/people/${encodeURIComponent(seller.person_id)}/photo`}
+                      size={32}
+                    />
                     <strong className={styles.name}>
                       {displayName(seller.name)}
                     </strong>
@@ -316,11 +326,7 @@ export function SummaryRoute() {
   }
   return (
     <AcquisitionShell authenticated active="leads">
-      <PageHeader
-        title="Today’s summary"
-        titleInBar
-        back={{ href: "/leads", label: "Leads" }}
-      />
+      <PageHeader title="Today’s summary" titleInBar back={BACK} />
       <SummaryView
         key={`${access.context?.personId}:${access.context?.tenantId}`}
       />

@@ -109,3 +109,10 @@ it("gives the day's ask about automatic reports a place for both answers", () =>
     /^\s*grid-template-columns:\s*minmax\(0, 1fr\) auto auto/,
   );
 });
+
+it("reads a seller's short name whole on a small phone with large text", () => {
+  expect(css).toMatch(/\.row \.chipOwner \{[^}]*container-type: inline-size;/);
+  expect(css).toMatch(
+    /@container \(max-width: 4rem\) \{\s*\.row \.ownerFace \{\s*display: none;/,
+  );
+});

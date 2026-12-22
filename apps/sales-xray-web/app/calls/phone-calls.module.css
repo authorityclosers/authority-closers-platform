@@ -69,21 +69,6 @@ button.all:disabled {
   cursor: default;
 }
 
-/* Seven days of calls, a heading for each day. */
-.dayGroup {
-  display: grid;
-  gap: 8px;
-}
-
-.dayGroup h3 {
-  margin: 0;
-  padding-inline: 4px;
-  font-family: var(--lx-font-display);
-  font-size: var(--sx-text-md);
-  font-weight: 750;
-  line-height: var(--sx-leading-24);
-}
-
 .retry {
   padding: 0;
   border: 0;

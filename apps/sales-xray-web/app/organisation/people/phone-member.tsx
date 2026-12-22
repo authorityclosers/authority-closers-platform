@@ -10,8 +10,9 @@ import { Ellipsis, Smartphone } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { displayName } from "../../display-name";
+import { SlideText } from "../../report-library/call-parts";
 import { Address } from "../../ui/address";
-import { PersonDisplayName } from "./person-display-name";
 import styles from "./phone-member.module.css";
 
 export function PhoneMember({
@@ -45,7 +46,8 @@ export function PhoneMember({
         // An invite: the email stands in for the name until they join.
         <Address value={name} />
       ) : (
-        <PersonDisplayName name={name} />
+        // The whole name, as on Sellers' phones: a long one slides to its end.
+        <SlideText>{displayName(name)}</SlideText>
       )}
       {you ? <small>(you)</small> : null}
     </>

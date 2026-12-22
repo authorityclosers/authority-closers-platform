@@ -1257,6 +1257,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `org_capture_setup_set_up_my_phone`                | `tap`                               | —                                                                        |
 | `org_capture_setup_set_up_phone`                   | `tap`                               | —                                                                        |
 | `org_capture_setup_steps_sheet`                    | `tap`, `open`, `close`              | —                                                                        |
+| `org_capture_setup_try_again`                      | `tap`                               | —                                                                        |
 | `org_capture_setup_turn_on_call_logging`           | `tap`                               | —                                                                        |
 | `org_capture_team_setup_sheet`                     | `tap`, `open`, `close`              | —                                                                        |
 | `org_company_details_add_logo`                     | `tap`                               | —                                                                        |

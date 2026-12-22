@@ -2286,6 +2286,15 @@
   .row .chipOwner {
     grid-area: seller;
     gap: 5px;
+    container-type: inline-size;
+  }
+
+  /* Large text on a small phone: the seller's name takes its two letters'
+     room, so a short one is read whole instead of sliding under them. */
+  @container (max-width: 4rem) {
+    .row .ownerFace {
+      display: none;
+    }
   }
 
   /* It grows with the phone's text, so its two letters stay inside it. */
@@ -2460,37 +2469,6 @@
   .ghostTiles {
     display: none;
   }
-}
-
-/* A number's calls, laid out by the page itself: Back and the day's name
-   first, then the recording card when this phone has one, then the calls. */
-.dayCalls,
-.dayCalls > section {
-  display: contents;
-}
-
-.dayCalls > section > * {
-  min-width: 0;
-}
-
-.dayCalls > section > header {
-  order: -1;
-}
-
-/* One day's calls as they load: the way back and the day's name. */
-.ghostHead {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  margin-inline-start: -2px;
-}
-
-.ghostHead > i {
-  width: 148px;
-  height: 18px;
-  border-radius: 9px;
-  background: color-mix(in oklab, var(--sx-ink) 9%, transparent);
 }
 
 .ghostSearch {
@@ -3180,28 +3158,11 @@
     min-height: 44px;
   }
 
-  /* Your week's calls and a number's: the page's whole width, and the same
-     quiet way back a report has. */
+  /* Your week's calls and a number's: the page's whole width. The bar has
+     their name and Back. */
   .page[data-reports-calls] {
     max-width: none;
     gap: 8px;
-  }
-
-  .page[data-reports-calls] > .back {
-    min-height: 32px;
-    justify-self: start;
-    gap: 6px;
-    margin-inline-start: -8px;
-    padding: 0 12px 0 6px;
-    border-radius: var(--sx-radius-pill);
-    color: var(--sx-ink-2);
-    font-size: var(--sx-text-sm);
-    font-weight: 650;
-  }
-
-  .page[data-reports-calls] > .back:hover {
-    background: var(--sx-fill);
-    color: var(--sx-ink);
   }
 
   /* Search, whose calls and Filters stay at hand under the bar while the

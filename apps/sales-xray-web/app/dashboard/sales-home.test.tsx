@@ -683,6 +683,96 @@ it("gives Me on a computer the Work inbox and no Call button", async () => {
   }
 });
 
+// Me on a computer, New layout: one day's work told once. The next lead stands
+// in the inbox also when the day's queue left it out, each number is the length
+// of the list it opens, and what is planned for tomorrow is no work for today.
+const sideDay = (extra: Record<string, unknown> = {}) => ({
+  counts: { new: 0, open_leads: 0, follow_ups_today: 0 },
+  numbers: desk([]).numbers,
+  numbers_week: desk([]).numbers,
+  numbers_month: desk([]).numbers,
+  to_call_today: { left: 0, called: 0 },
+  next_lead: null,
+  upcoming: [],
+  new_key: "new",
+  open_key: null,
+  ...extra,
+});
+
+async function mountMyDesk(inbound: Record<string, unknown>) {
+  const mine = {
+    ...desk([]),
+    sides: { inbound: sideDay(inbound), cold: sideDay() },
+  };
+  answer({
+    "/v1/lead-desk": mine,
+    "/v1/lead-desk?fresh=1": mine,
+    "/v1/lead-desk/sides?scope=mine": { inbound: true, cold: false },
+    "/v1/lead-desk/tasks?view=today": { tasks: [], counts: {} },
+    "/v1/lead-desk/tasks?view=overdue": { tasks: [], counts: {} },
+  });
+  await mount(false);
+  for (let tick = 0; tick < 8; tick += 1)
+    await act(async () => Promise.resolve());
+}
+
+const inboxTab = (word: string) =>
+  Array.from(
+    host.querySelectorAll<HTMLButtonElement>('[data-me-desk] [role="tab"]'),
+  ).find((tab) => tab.textContent?.startsWith(word))!;
+const inboxNames = () =>
+  Array.from(host.querySelectorAll("#me-inbox-panel li b"), (name) =>
+    name.textContent?.toLowerCase(),
+  );
+
+it("shows a seller's next lead in the Work inbox and counts the list it opens", async () => {
+  desktopUi.calm = true;
+  try {
+    await mountMyDesk({
+      counts: { new: 3, open_leads: 0, follow_ups_today: 0 },
+      next_lead: row("umesh sample"),
+    });
+    expect(inboxNames()).toEqual(["umesh sample"]);
+    expect(inboxTab("First calls").textContent).toBe("First calls3");
+    await act(async () => inboxTab("First calls").click());
+    expect(inboxNames()).toEqual(["umesh sample"]);
+    expect(host.querySelector("#me-inbox-panel")?.textContent).toContain(
+      "Showing 1 of 3",
+    );
+  } finally {
+    desktopUi.calm = false;
+  }
+});
+
+it("leaves tomorrow's follow-up out of Needs attention and draws no empty plan", async () => {
+  desktopUi.calm = true;
+  try {
+    const later = new Date(Date.now() + 2 * 24 * 3600_000).toISOString();
+    await mountMyDesk({
+      upcoming: [
+        row("lalit sample", {
+          stage: "follow_up",
+          stage_label: "Interested",
+          why: "Interested",
+          why_kind: "open",
+          next_action_at: later,
+        }),
+      ],
+    });
+    expect(inboxNames()).toEqual([]);
+    expect(inboxTab("Follow-ups").textContent).toBe("Follow-ups1");
+    await act(async () => inboxTab("Follow-ups").click());
+    expect(inboxNames()).toEqual(["lalit sample"]);
+    // Its time stands once in the row.
+    const line = host.querySelector("#me-inbox-panel li")!.textContent!;
+    expect(line.match(/:\d\d/g)).toHaveLength(1);
+    expect(host.textContent).not.toContain("Today's plan");
+    expect(host.textContent).toContain("No tasks today");
+  } finally {
+    desktopUi.calm = false;
+  }
+});
+
 it("opens each lead card's stage as the server found it by meaning", async () => {
   answer({
     "/v1/lead-desk": withStages("contacted"),

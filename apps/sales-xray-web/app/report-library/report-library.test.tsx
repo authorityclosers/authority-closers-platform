@@ -111,6 +111,7 @@ import {
   verdictLine,
   talkWords,
 } from "./report-library";
+import { STEP_KEY } from "../shell/step-back";
 import { forgetReports } from "./report-rows";
 
 (
@@ -222,13 +223,15 @@ function submission(fixture: Fixture) {
 let root: Root;
 let host: HTMLDivElement;
 
-/** The phone's list; a computer's has its own checks (desk-calls.test.tsx). */
-const onPhone = () =>
+const width = (px: number) =>
   (
     window as unknown as {
       happyDOM: { setViewport: (size: { width: number }) => void };
     }
-  ).happyDOM.setViewport({ width: 390 });
+  ).happyDOM.setViewport({ width: px });
+/** The phone's list; a computer's has its own checks (desk-calls.test.tsx). */
+const onPhone = () => width(390);
+const onComputer = () => width(1280);
 
 beforeEach(() => {
   vi.mocked(notify).mockClear();
@@ -535,9 +538,34 @@ describe("Calls page", () => {
     ]);
   });
 
-  it("shows Reports ready only from the address", async () => {
+  it("opens a link to the reports on the switch's Reports, with no second name for them", async () => {
     await open("/analysis/calls?tab=ready");
+    const chosen = () =>
+      $('[data-sx-feature="calls_list_switch"] [aria-checked="true"]');
+    expect(chosen()?.textContent).toMatch(/^Reports/);
+    expect($("[data-view-chip]")).toBeNull();
+    expect(host.textContent).not.toContain("Reports ready");
+    expect(all("[data-report-item]").length).toBeGreaterThan(0);
+    expect(all("[data-report-card]")).toHaveLength(0);
+    // The switch's own address is the link's, so a side list keeps its place.
+    await click($('[data-sx-value="calls"]'));
+    expect(window.location.search).toBe("");
+    await click($('[data-sx-value="reports"]'));
+    expect(window.location.search).toBe("?tab=ready");
+  });
+
+  it("names the reports on a computer, which has no switch, with a chip that clears them", async () => {
+    vi.unstubAllGlobals();
+    onComputer();
+    await open("/analysis/calls?tab=ready");
+    const chip = () => $('[data-view-chip="ready"]');
+    expect(chip()?.textContent).toBe("Reports");
     expect(cards()).toEqual([1, 2, 3, 4, 6].map(id));
+    expect(all("[data-report-item]")).toHaveLength(0);
+    await click(chip());
+    expect(chip()).toBeNull();
+    expect(cards()).toHaveLength(FIXTURES.length);
+    expect(window.location.search).toBe("");
   });
 
   it("groups the calls under their day, newest first", async () => {
@@ -662,6 +690,40 @@ describe("Calls page", () => {
     const end = all("[data-calls-end]");
     expect(end).toHaveLength(1);
     expect(end[0].textContent).toMatch(/^That.s every call\d+ calls? · /);
+    // Not under a search: those are only the calls that match it.
+    await type("rohit");
+    expect(cards()).toHaveLength(1);
+    expect(all("[data-calls-end]")).toHaveLength(0);
+  });
+
+  it("says how many reports came this week, never how many calls", async () => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-11-13T15:00:00Z"),
+    });
+    try {
+      const [ready, , , , waiting, old] = FIXTURES;
+      const list = (fixtures: Fixture[]) =>
+        api.acquisition.mockImplementation(async () => ({
+          submissions: fixtures.map(submission),
+          next_cursor: null,
+        }));
+      list([ready, { ...waiting, at: "2026-11-12T07:05:00Z" }, old]);
+      await open();
+      const hero = () => $("[data-calls-hero]")!.textContent;
+      expect(hero()).toContain("2 reports");
+      expect(hero()).toContain("+1 this week");
+      // A week without one says nothing, not "+0".
+      await act(async () => root.unmount());
+      root = createRoot(host);
+      forgetReports();
+      list([old]);
+      await open();
+      expect(hero()).toContain("1 report");
+      expect(hero()).not.toContain("this week");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("names the seller by first name on a call row", () => {
@@ -987,12 +1049,20 @@ describe("Analyse a call", () => {
     expect(router.replace).toHaveBeenCalledWith("/analysis/new");
   });
 
-  it("goes back to Calls", async () => {
+  it("goes back to where it was opened from, or to Calls when opened by a link", async () => {
+    const stepped = vi
+      .spyOn(window.history, "back")
+      .mockImplementation(() => undefined);
+    const back = () => $('button[aria-label="Back to Calls"]');
     await open("/analysis/calls?view=analyse");
-    await click($('button[aria-label="Back to Calls"]'));
-    expect(
-      router.back.mock.calls.length + router.replace.mock.calls.length,
-    ).toBe(1);
+    await click(back());
+    expect(stepped).not.toHaveBeenCalled();
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith("/analysis/calls");
+    window.history.replaceState({ [STEP_KEY]: 2 }, "");
+    await click(back());
+    expect(stepped).toHaveBeenCalledOnce();
+    expect(router.replace).toHaveBeenCalledOnce();
+    stepped.mockRestore();
   });
 });
 

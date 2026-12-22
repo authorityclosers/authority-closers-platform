@@ -67,6 +67,7 @@ import {
   markStep,
   resetStepsForTests,
 } from "../shell/step-back";
+import { OVERLAY_DEPTH_KEY } from "../ui/back-close";
 import { SettingsStack } from "./settings-stack";
 import { hasScreen, loadSections } from "./settings-screens";
 import {
@@ -210,6 +211,24 @@ it("opens a screen inside a section, and goes back to the section", async () => 
   expect(onTop()).toBe("/settings/apps");
   const up = moveTo(oneScreen("/settings/apps/whatsapp"), "/settings/apps");
   expect(up.motion?.kind).toBe("pop");
+});
+
+it("closes what is open on a setting before it leaves the setting", async () => {
+  width(false);
+  await open("/settings");
+  await tap('a[href="/settings/team"]');
+  // A sheet or a part of the page has its own step of Back (back-close.ts).
+  window.history.pushState(
+    { ...window.history.state, [OVERLAY_DEPTH_KEY]: 1 },
+    "",
+  );
+  const back = vi
+    .spyOn(window.history, "back")
+    .mockImplementation(() => undefined);
+  expect(await tap("a[data-settings-back]")).toBe(true);
+  expect(back).toHaveBeenCalledTimes(1);
+  expect(onTop()).toBe("/settings/team");
+  back.mockRestore();
 });
 
 it("leaves other links, and a computer, to the router", async () => {

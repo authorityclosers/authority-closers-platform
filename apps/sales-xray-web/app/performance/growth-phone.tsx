@@ -336,8 +336,9 @@ function Needs({ effort, day }: { effort: Effort; day: string | null }) {
             </span>
             <small>
               <SlideText>
+                {/* Always today's; the shorter word keeps the label whole. */}
                 {row.key === "recordings" && effort.days !== 1
-                  ? `${words} today`
+                  ? "Unrecorded today"
                   : words}
               </SlideText>
             </small>

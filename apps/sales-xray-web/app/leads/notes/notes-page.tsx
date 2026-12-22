@@ -11,18 +11,18 @@ import { useRouter } from "next/navigation";
 
 import { AcquisitionShell } from "../../acquisition-shell";
 import { SignedOutWelcome } from "../../shell/signed-out-welcome";
-import { PageHeader, SkeletonRow } from "../../ui/kit";
+import { PageHeader } from "../../ui/kit";
 import { useWorkspaceAccess } from "../../workspace-access";
 import { handOverLead } from "../lead-handoff";
-import { NotesView } from "../notes-view";
+import { NotesLoading, NotesView } from "../notes-view";
+
+const BACK = { href: "/leads", label: "Leads" };
 
 export function NotesSkeleton() {
   return (
     <AcquisitionShell authenticated={false} loading active="leads">
-      <PageHeader title="Notes" titleInBar />
-      {Array.from({ length: 6 }, (_, index) => (
-        <SkeletonRow key={index} />
-      ))}
+      <PageHeader title="Notes" titleInBar back={BACK} />
+      <NotesLoading />
     </AcquisitionShell>
   );
 }
@@ -53,15 +53,12 @@ export function NotesRoute() {
   }
   return (
     <AcquisitionShell authenticated active="leads">
-      <PageHeader
-        title="Notes"
-        titleInBar
-        back={{ href: "/leads", label: "Leads" }}
-      />
+      <PageHeader title="Notes" titleInBar back={BACK} />
       <NotesView
         key={`${access.context?.personId}:${access.context?.tenantId}`}
-        onOpen={(leadId) => {
-          handOverLead(leadId);
+        onOpen={(leadId, at) => {
+          // At the note itself, and its Back comes back to the notes.
+          handOverLead(leadId, false, at, true);
           router.push("/leads");
         }}
       />

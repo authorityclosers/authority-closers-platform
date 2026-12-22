@@ -10,7 +10,7 @@
  *   review (no report yet, and nothing working on it), with one green button
  *   that shows them. With none, it counts the reports ready and the button is
  *   Analyse a call.
- * - A switch: All, Needs review (N), Reports ready. Search and Filters (lead
+ * - A switch: Calls and Reports, each with its number. Search and Filters (lead
  *   type and a From–To calendar) work on every view; the filters show as
  *   chips, and nothing matching says so and clears everything in one tap.
  * - The calls, newest first, under Today, Yesterday and earlier days: the
@@ -103,6 +103,7 @@ import { useDisplayDates } from "../display-clock";
 import type { DisplayDates } from "../display-dates";
 import { notify } from "../notice-center";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
+import { stepBack } from "../shell/step-back";
 import { useTabAgain } from "../shell/tab-again";
 import { OVERLAY_DEPTH_KEY } from "../ui/back-close";
 import {
@@ -173,12 +174,6 @@ import {
 
 /** Rows shown at first, and added by each Show more. */
 export const PAGE_ROWS = 20;
-
-export const TABS: readonly (readonly [Tab, string])[] = [
-  ["all", "All"],
-  ["review", "Needs review"],
-  ["ready", "Reports ready"],
-];
 
 export { ReportsSkeleton };
 export {
@@ -445,13 +440,7 @@ function LibraryBody({
   };
 
   if (view === "analyse")
-    return (
-      <AnalyseScreen
-        onBack={() =>
-          window.history.length > 1 ? router.back() : router.replace(CALLS_PATH)
-        }
-      />
-    );
+    return <AnalyseScreen onBack={() => stepBack(CALLS_PATH, router)} />;
   if (view === "calls" || phoneFilter)
     return (
       <YourCalls
@@ -515,30 +504,31 @@ function LibraryBody({
       )}
       <RecordingHealthCard />
       <RecordingLine />
-      {/* No All / Needs review / Reports ready switch (owner, 15 Dec 2026:
-          "needs review should never be the main feature"): All is the list;
-          the hero's small link narrows it to calls that need a look, shown
-          here as one chip that clears it. */}
-      {tab === "review" || tab === "ready" ? (
+      {/* No All / Needs review switch (owner, 15 Dec 2026: "needs review
+          should never be the main feature"): All is the list; the hero's
+          small link narrows it to calls that need a look, shown here as one
+          chip that clears it. Reports is the other side of a phone's switch;
+          a computer has no switch, so its list says it with the same chip. */}
+      {tab === "review" || (desk && tab === "ready") ? (
         <div className={styles.viewChip}>
           <button
             type="button"
             onClick={() => showTab("all")}
             data-view-chip={tab}
-            aria-label={`Showing ${tab === "review" ? "calls that need a look" : "reports ready"}. Show all calls`}
+            aria-label={`Showing ${tab === "review" ? "calls that need a look" : "calls with a report"}. Show all calls`}
           >
-            {tab === "review" ? "Need a look" : "Reports ready"}
+            {tab === "review" ? "Need a look" : "Reports"}
             <X size={14} aria-hidden="true" />
           </button>
         </div>
       ) : null}
       <div className={styles.panel} id={`reports-panel-${tab}`}>
         <ListSwitch
-          value={tab === "reports" ? "reports" : "calls"}
+          value={tab === "ready" ? "reports" : "calls"}
           calls={countWords(load, load.rows.length)}
           reports={countWords(load, ready)}
           loading={load.status === "loading" && load.rows.length === 0}
-          onChange={(next) => showTab(next === "reports" ? "reports" : "all")}
+          onChange={(next) => showTab(next === "reports" ? "ready" : "all")}
         />
         <div className={styles.tools}>
           <label className={styles.search}>
@@ -654,7 +644,7 @@ function LibraryBody({
             </span>
           </p>
         ) : null}
-        {tab === "reports" && shown.length > 0 ? (
+        {tab === "ready" && !desk && shown.length > 0 ? (
           <ReportsList
             key={`${filters.query}:${filters.leadType}:${seller}:${filters.from}:${filters.to}`}
             rows={shown}
@@ -669,6 +659,7 @@ function LibraryBody({
             dates={dates}
             retry={retry}
             team={sellers.length > 1}
+            every={!narrowed && tab === "all"}
             empty={
               load.rows.length === 0 ? (
                 <div className={styles.firstTime} data-first-time="">
@@ -835,7 +826,8 @@ function CallsHero({
   // A computer opens on the calls: once there are some, the card is one line,
   // and the kinds of file it takes show only to a person with none yet.
   const slim = desk && total > 0;
-  const week = lastSevenDays(load.rows);
+  // Reports, as the number it stands beside: never the week's calls.
+  const week = lastSevenDays(load.rows.filter((row) => row.ready));
   const weekTotal = week.reduce((sum, day) => sum + day.count, 0);
   return (
     <section
@@ -889,7 +881,7 @@ function CallsHero({
       </div>
       {/* This week's count as one glass chip, no bars (owner, 15 Dec 2026:
           "the bars graphic is low effort"). */}
-      {total ? (
+      {weekTotal ? (
         <span className={styles.heroWeekChip}>
           <TrendingUp size={14} aria-hidden="true" />
           <b>+{weekTotal}</b> this week
@@ -923,8 +915,8 @@ function CallsHero({
   );
 }
 
-/** Calls on each of the last seven days, oldest first, today last: the
- * Calls card's small bars (owner, 15 Dec 2026: "better graphics"). */
+/** How many of these on each of the last seven days, oldest first, today
+ * last (owner, 15 Dec 2026: "better graphics"). */
 function lastSevenDays(
   rows: readonly ReportRow[],
 ): { key: string; count: number }[] {
@@ -957,6 +949,7 @@ function CallList({
   dates,
   retry,
   team,
+  every,
   empty,
   onOpen,
   onSave,
@@ -967,6 +960,8 @@ function CallList({
   retry: () => void;
   /** Several people's calls: a computer's row says whose each is. */
   team: boolean;
+  /** Every call is here: no search, filter or view leaves some out. */
+  every: boolean;
   empty: ReactNode;
   onOpen: (id: string) => void;
   onSave: (row: ReportRow) => void;
@@ -1042,7 +1037,7 @@ function CallList({
         >
           {moreWords(rows.length - limit, step)}
         </button>
-      ) : load.complete ? (
+      ) : load.complete && every ? (
         <CallsEnd rows={rows} />
       ) : null}
     </div>
@@ -1707,6 +1702,7 @@ function MoreLinks({
   organisation: boolean;
   onAnalyse: () => void;
 }) {
+  const desk = useDesk();
   return (
     <>
       {analyse || organisation ? (
@@ -1739,7 +1735,11 @@ function MoreLinks({
               </span>
               <span>
                 <b>Your phone calls</b>
-                <small>Calls and recordings on this phone, newest first</small>
+                <small>
+                  {desk
+                    ? "This week’s calls, newest first"
+                    : "Calls and recordings on this phone, newest first"}
+                </small>
               </span>
               <ChevronRight size={18} aria-hidden="true" />
             </Link>
@@ -1914,17 +1914,12 @@ function YourCalls({
   filter: ReturnType<typeof callsFilter>;
   identity: string;
 }) {
-  // A number's calls on a phone: its own head has the way back, and stands
-  // above the recording card (.dayCalls). A computer keeps its page.
-  const day = !useDesk() && Boolean(filter);
-  const calls = (
-    <SectionBoundary name="Your calls" resetKey={identity}>
-      <PhoneCalls key={identity} filter={filter} query={query} />
-    </SectionBoundary>
-  );
+  // A number's calls, and a computer's list: the bar has their name and Back.
+  const desk = useDesk();
+  const day = !desk && Boolean(filter);
   return (
     <div className={styles.page} data-reports-calls={day ? "day" : ""}>
-      {day ? null : (
+      {day || desk ? null : (
         <Link href={CALLS_PATH} className={styles.back}>
           <ChevronLeft size={20} aria-hidden="true" />
           Back to Calls
@@ -1932,7 +1927,9 @@ function YourCalls({
       )}
       <RecordingHealthCard />
       <RecordingLine />
-      {day ? <div className={styles.dayCalls}>{calls}</div> : calls}
+      <SectionBoundary name="Your calls" resetKey={identity}>
+        <PhoneCalls key={identity} filter={filter} query={query} />
+      </SectionBoundary>
     </div>
   );
 }

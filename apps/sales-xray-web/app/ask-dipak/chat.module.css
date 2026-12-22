@@ -721,33 +721,33 @@
   }
 }
 
+/* Back in a chat. Its word has a line of its own to fall to when the row is
+   full (large text on a narrow phone), so it shows whole or not at all, and
+   New chat keeps its place; a screen reader hears it either way. */
 .chat .header .homeBack {
   display: flex;
-  align-items: center;
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-content: flex-start;
   width: auto;
-  gap: 3px;
+  height: 44px;
+  overflow: hidden;
+  gap: 0 3px;
   padding-inline: 6px;
   font-size: var(--sx-text-sm);
   color: var(--sx-accent);
   font-weight: 600;
-  /* Never "Dipa / k" at large text (owner, 16 Dec 2026: "box overflow"). */
   white-space: nowrap;
   overflow-wrap: normal;
 }
-/* When the text is too large for the top bar (Dipak's Redmi at 130 %),
-   the back arrow stands alone; its name stays for screen readers. */
-.chat .header {
-  container: ask-head / inline-size;
+.chat .header .homeBack > * {
+  display: flex;
+  align-items: center;
+  height: 44px;
 }
-@container ask-head (max-width: 20em) {
-  .chat .header .homeBack > span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
+.header > .modeSwitch,
+.header > button:last-child {
+  flex: none;
 }
 .chat[data-chat-mode] .identity > span {
   display: none;

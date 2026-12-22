@@ -14,6 +14,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+import { takeHandedLead } from "../lead-handoff";
 import { AlertsView } from "./alerts-page";
 import { SummaryView, talk } from "../summary/summary-page";
 
@@ -32,6 +33,7 @@ afterEach(() => {
   host.remove();
   vi.unstubAllGlobals();
   push.mockClear();
+  window.history.replaceState(null, "");
 });
 
 const answer = (body: unknown, status = 200) =>
@@ -66,6 +68,53 @@ it("lists what an alert is about, and opens a lead on Leads", async () => {
   expect(row.textContent).toContain("Rohan Example · Called 28 Oct");
   act(() => row.click());
   expect(push).toHaveBeenCalledWith("/leads");
+  // The lead's Back comes back to this list.
+  expect(takeHandedLead()).toMatchObject({ leadId: "lead-1", back: true });
+});
+
+it("shows the list of an alert opened while another one is on screen", async () => {
+  const fetch = answer({ kind: "missed_call", title: "", items: [], more: 0 });
+  vi.stubGlobal("fetch", fetch);
+  await act(async () => root.render(<AlertsView initialKind="missed_call" />));
+  await act(async () => root.render(<AlertsView initialKind="first_call" />));
+  expect(fetch).toHaveBeenLastCalledWith(
+    "/v1/lead-desk/owner-alerts/list?kind=first_call",
+    expect.anything(),
+  );
+});
+
+it("comes back to the lead that was opened, not to the top", async () => {
+  const lead = (n: number) => ({
+    lead_id: `lead-${n}`,
+    person_id: null,
+    name: `sample ${n}`,
+    seller: null,
+    since: "2026-10-28T10:30:00Z",
+  });
+  const body = {
+    kind: "missed_call",
+    title: "Missed calls",
+    items: [1, 2, 3].map(lead),
+    more: 0,
+  };
+  vi.stubGlobal("fetch", answer(body));
+  const seen: (string | undefined)[] = [];
+  const shown = vi
+    .spyOn(HTMLElement.prototype, "scrollIntoView")
+    .mockImplementation(function (this: HTMLElement) {
+      seen.push(this.dataset.leftRow);
+    });
+  const open = () =>
+    act(async () => root.render(<AlertsView initialKind="missed_call" />));
+  await open();
+  expect(seen).toEqual([]);
+  act(() => host.querySelectorAll<HTMLButtonElement>("ul button")[2].click());
+  act(() => root.unmount());
+  root = createRoot(host);
+  vi.stubGlobal("fetch", answer(body));
+  await open();
+  expect(seen).toEqual(["lead-3"]);
+  shown.mockRestore();
 });
 
 it("says when nothing waits, and keeps sellers out", async () => {

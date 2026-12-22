@@ -5,6 +5,7 @@
 import type { MouseEvent, ReactNode } from "react";
 
 import { notify } from "../notice-center";
+import { usePhoneHead } from "../shell/phone-head";
 import styles from "./ask-dipak.module.css";
 import { AskIcon } from "./icons";
 import { viewHref, type AskView } from "./nav";
@@ -51,13 +52,27 @@ export function ScreenButton({
   );
 }
 
+/**
+ * An inner screen's way back. On a phone the top bar shows it with the
+ * screen's name, as on every other page of the app, so it takes no row of its
+ * own there; a computer keeps it above the page.
+ */
 export function Breadcrumb({
   onBack,
+  title,
   children,
 }: {
   onBack: () => void;
+  /** This screen's name, for the phone's bar. */
+  title: string;
   children: ReactNode;
 }) {
+  usePhoneHead({
+    title,
+    from: typeof children === "string" ? children : undefined,
+    feature: "askdipak_bits_back",
+    onBack,
+  });
   return (
     <button
       data-sx-feature="askdipak_bits_back"

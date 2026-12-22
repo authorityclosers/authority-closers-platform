@@ -147,6 +147,7 @@ afterEach(async () => {
   desktopUi.calm = false;
   await act(async () => root?.unmount());
   host?.remove();
+  window.history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
 });
 

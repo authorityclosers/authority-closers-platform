@@ -192,12 +192,18 @@ export function chipWords(guard: OutreachGuard): string | null {
   }
 }
 
+/** Where the lead is, not a limit: no hour makes it OK again. */
+const STAYS = new Set(["in_bin", "archived", "history", "test_data"]);
+
 /** Why, and when it is OK again ("3 touches in the last 7 days · OK again
- *  Mon 10:00 am"); a STOP is never OK again by waiting. */
+ *  Mon 10:00 am"); a STOP is never OK again by waiting. The hour goes with the
+ *  reason it ends ("Outside sending hours"), never with "Test data". */
 export function whyWords(guard: OutreachGuard): string | null {
   if (guard.verdict === "ok") return null;
+  const holding = guard.reasons.filter((item) => item.level === guard.verdict);
   const reason =
-    guard.reasons.find((item) => item.level === guard.verdict) ??
+    holding.find((item) => !STAYS.has(item.code)) ??
+    holding[0] ??
     guard.reasons[0];
   // The count is in the counter and the chip already: said once (v1.95 judge).
   const said =
@@ -208,6 +214,7 @@ export function whyWords(guard: OutreachGuard): string | null {
         : (reason?.words ?? null);
   const parts = [said];
   if (guard.opted_out) parts.push("nobody can send past a stop");
+  else if (reason && STAYS.has(reason.code)) return said;
   // A rest already says until when.
   else if (guard.next_ok_at && reason?.code !== "rest")
     parts.push(`OK again ${when(guard.next_ok_at)}`);

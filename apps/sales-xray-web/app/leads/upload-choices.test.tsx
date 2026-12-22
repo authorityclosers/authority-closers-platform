@@ -178,7 +178,7 @@ it("offers the first stage by its Cold name, Open Leads and Interested", async (
   ).toEqual(["Unworked", "Open Leads", "Interested"]);
   await tap("Open Leads");
   expect(seen().step).toBe("open_leads");
-  await tap("Inbound Leads");
+  await tap("Inbound");
   expect(seen().side).toBe("live");
   expect(group.textContent).toContain("New Lead");
 });

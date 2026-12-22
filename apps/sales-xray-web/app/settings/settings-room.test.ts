@@ -24,3 +24,13 @@ it("holds the profile's room while it loads", () => {
   expect(page.match(/styles\.ghost/g)?.length).toBeGreaterThanOrEqual(3);
   expect(css("profile-details.module.css")).toMatch(/\.ghost \{[^}]*height:/);
 });
+
+// With large text the three times of "Follow-up due" are wider than a small
+// phone: the last goes under the others, none is cut at the card's edge.
+it("keeps every follow-up time inside its card on a phone", () => {
+  const all = css("notification-prefs.module.css");
+  expect(all).toMatch(/\.chips \{[^}]*flex-wrap: wrap/);
+  const phone = all.slice(all.indexOf("@media (max-width: 899.98px)"));
+  expect(phone.match(/ \.chips \{[^}]*\}/)?.[0]).not.toMatch(/grid|nowrap/);
+  expect(phone.match(/ \.chip \{[^}]*\}/)?.[0]).toContain("flex: 1 1 auto");
+});

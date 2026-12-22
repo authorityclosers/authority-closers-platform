@@ -43,8 +43,8 @@ export function ImportReceipt({
   const into = history
     ? "Old leads"
     : result.side === "cold"
-      ? "Cold Leads"
-      : "Inbound Leads";
+      ? "Cold"
+      : "Inbound";
   return (
     <div className={styles.receipt} data-import-receipt="">
       <div className={styles.head}>

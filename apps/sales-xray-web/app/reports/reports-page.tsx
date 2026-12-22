@@ -12,7 +12,12 @@ import { useOverdue } from "../dashboard/overdue";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
 import { PageHeader } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
-import { ReportsHub, useReportsData, type ReportsData } from "./reports-hub";
+import {
+  MY_OVERDUE,
+  ReportsHub,
+  useReportsData,
+  type ReportsData,
+} from "./reports-hub";
 import styles from "./reports.module.css";
 
 const NOTHING_YET: ReportsData = {};
@@ -42,7 +47,7 @@ export function ReportsSkeleton() {
 function Hub() {
   const manager = useSalesRole() === "manager";
   const data = useReportsData(manager);
-  const overdue = useOverdue(manager);
+  const overdue = useOverdue(true, manager ? undefined : MY_OVERDUE);
   return <ReportsHub manager={manager} data={{ ...data, overdue }} />;
 }
 

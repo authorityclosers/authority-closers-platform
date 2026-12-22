@@ -171,15 +171,16 @@
 /* ---------- In a phone's Settings (owner, 18 Dec 2026) ---------- */
 
 @media (max-width: 899.98px) {
+  /* The three share the line, each a little wider than its words; only when
+     the words alone don't fit does the last go under it. None is cut. */
   :global([data-settings-layer]) .chips {
-    display: grid;
-    grid-template-columns: repeat(3, auto);
     margin-top: 0;
   }
 
   :global([data-settings-layer]) .chip {
+    flex: 1 1 auto;
     min-height: 36px;
-    padding: 0 8px;
+    padding: 0 4px;
     white-space: nowrap;
   }
 }

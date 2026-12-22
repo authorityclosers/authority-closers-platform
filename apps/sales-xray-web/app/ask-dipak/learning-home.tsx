@@ -22,9 +22,10 @@ import {
 import Link from "next/link";
 import { useState } from "react";
 import type { Mission } from "./coaching-client";
+import { yesLine } from "./copy";
 import { go } from "./nav";
 import { TopicIcon } from "./topic-icons";
-import { CATEGORIES, CATEGORY_LABELS } from "./library";
+import { CATEGORIES, CATEGORY_LABELS, QUESTIONS } from "./library";
 import { toneOfCategory } from "./tones";
 import ad from "./ask-dipak.module.css";
 import css from "./chat.module.css";
@@ -96,7 +97,8 @@ export function LearningHome({
   recent?: { id: string; title: string };
   onResume: (id: string) => void;
   onAsk: (text: string) => void;
-  challenge: boolean;
+  /** The lesson of today's challenge; null once it is put away. */
+  challenge: string | null;
   onDismissChallenge: () => void;
   onSaved: () => void;
   onAbout: () => void;
@@ -112,7 +114,7 @@ export function LearningHome({
         onClick={() => go({ kind: "search" })}
       >
         <Search size={20} aria-hidden="true" />
-        Search 150+ lessons
+        Search {QUESTIONS.length} lessons
       </button>
       {/* One clear next step: where the seller left off, then today's two
           minutes; everything else waits below. */}
@@ -141,7 +143,7 @@ export function LearningHome({
               <button
                 data-sx-feature="askdipak_learning_home_daily_2_minute_challenge"
                 type="button"
-                onClick={() => go({ kind: "lesson", id: "PB03" })}
+                onClick={() => go({ kind: "lesson", id: challenge })}
               >
                 <span className={css.mentorActionMark} aria-hidden="true">
                   <Zap size={20} />
@@ -195,9 +197,7 @@ export function LearningHome({
                   <span className={css.mentorPinWords}>
                     <strong>{skill.title}</strong>
                     <span>
-                      {skill.done_calls
-                        ? `Done the Dipak way on ${skill.done_calls} ${skill.done_calls === 1 ? "call" : "calls"}`
-                        : "Dipak asks after your next call"}
+                      {yesLine(skill) ?? "Dipak asks after your next call"}
                     </span>
                   </span>
                 </button>

@@ -115,7 +115,7 @@ it("shows the receipt: who got them, what wasn't imported, and Undo", async () =
     ),
   );
   expect(div.querySelector("h3")?.textContent).toBe("2 leads imported");
-  expect(div.textContent).toContain("From expo.csv · just now · in Cold Leads");
+  expect(div.textContent).toContain("From expo.csv · just now · in Cold");
   expect(
     [...div.querySelectorAll('[aria-label="Who got them"] li')].map(
       (line) => line.textContent,

@@ -81,8 +81,8 @@ export function UploadChoicesFields({
             value={value.side}
             onChange={(side) => onChange({ ...value, side })}
             items={[
-              { key: "cold", label: "Cold Leads" },
-              { key: "live", label: "Inbound Leads" },
+              { key: "cold", label: "Cold" },
+              { key: "live", label: "Inbound" },
               // Old leads kept as history (owner, 2 Nov 2026): owners and admins only.
               ...(canManage
                 ? [{ key: "history" as const, label: "Old leads" }]

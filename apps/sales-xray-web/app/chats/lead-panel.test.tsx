@@ -2,8 +2,12 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { takeHandedLead } from "../leads/lead-handoff";
 import type { LeadDetail } from "../leads/leads-client";
 import { LeadPanel } from "./lead-panel";
+
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 const LEAD = "11111111-1111-4111-8111-111111111111";
 let root: Root;
@@ -112,6 +116,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -136,6 +141,22 @@ it("shows who the lead is, one Call, where they came from and the notes", async 
   expect(call.textContent).toContain("Call");
 });
 
+it("opens the full lead so that its Back comes back to the chat", async () => {
+  await act(async () =>
+    root.render(<LeadPanel leadId={LEAD} onClose={() => undefined} />),
+  );
+  await settle();
+  await act(async () =>
+    host
+      .querySelector<HTMLAnchorElement>(
+        '[data-sx-feature="chats_lead_open_the_full_lead"]',
+      )!
+      .click(),
+  );
+  expect(takeHandedLead()).toMatchObject({ leadId: LEAD, back: true });
+  expect(push).toHaveBeenCalledWith("/leads");
+});
+
 it("adds a note and moves the lead to another seller", async () => {
   await act(async () =>
     root.render(<LeadPanel leadId={LEAD} onClose={() => undefined} />),
@@ -149,6 +170,15 @@ it("adds a note and moves the lead to another seller", async () => {
     )!.set!.call(box, "Visit on Saturday.");
     box.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  // Closed and opened again: the note waits, and the seller has a face.
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await act(async () =>
+    root.render(<LeadPanel leadId={LEAD} onClose={() => undefined} />),
+  );
+  await settle();
+  expect(host.querySelector("textarea")!.value).toBe("Visit on Saturday.");
+  expect(host.querySelector('img[src="/v1/people/p1/photo"]')).not.toBeNull();
   const save = [...host.querySelectorAll("button")].find(
     (button) => button.textContent === "Save note",
   )!;
@@ -176,9 +206,11 @@ it("adds a note and moves the lead to another seller", async () => {
     find.dispatchEvent(new Event("input", { bubbles: true }));
   });
   const picks = [...host.querySelectorAll("ul[aria-label='Sellers'] button")];
-  expect(picks.map((pick) => pick.querySelector("span")?.textContent)).toEqual([
-    "Karan Mehta",
-  ]);
+  expect(
+    picks.map(
+      (pick) => pick.querySelector("span:not([aria-hidden])")?.textContent,
+    ),
+  ).toEqual(["Karan Mehta"]);
   await act(async () => (picks[0] as HTMLButtonElement).click());
   await settle();
   expect(

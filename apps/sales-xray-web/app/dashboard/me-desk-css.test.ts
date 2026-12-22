@@ -20,3 +20,17 @@ it("shows only the cards of a pair, never a closed sheet beside them", () => {
   expect(shown.length).toBeGreaterThan(0);
   for (const selector of shown) expect(selector).toContain(":not(dialog)");
 });
+
+// A day with one card, or only the quiet "No tasks today": it takes the row.
+it.each(["me-desk", "team-floor"])(
+  "never leaves an empty half beside one card (%s)",
+  (file) => {
+    const sheet = readFileSync(
+      resolve(process.cwd(), `app/dashboard/${file}.module.css`),
+      "utf8",
+    ).replace(/\s+/g, " ");
+    expect(sheet).toMatch(
+      /\.(pair|mineBlock):not\( ?:has\(> section:not\(\[data-quiet\]\) ~ section:not\(\[data-quiet\]\)\) ?\) > [^{]*\{ grid-column: 1 \/ -1;/,
+    );
+  },
+);

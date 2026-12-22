@@ -39,6 +39,7 @@ import { flushSync } from "react-dom";
 
 import { startEarlyReads } from "../early-reads";
 import { STEP_KEY } from "../shell/step-back";
+import { OVERLAY_DEPTH_KEY } from "../ui/back-close";
 import { useDesk } from "../ui/desk";
 import { SettingsScreen, hasScreen, loadSections } from "./settings-screens";
 import {
@@ -66,6 +67,13 @@ const EDGE = 24;
 const FROM = "sxSettingsFrom";
 
 const here = () => window.location.pathname.replace(/\/$/, "") || "/";
+/** Something is open on this screen: Back closes that first. */
+const layerOpen = () =>
+  Number(
+    (window.history.state as Record<string, unknown> | null)?.[
+      OVERLAY_DEPTH_KEY
+    ],
+  ) > 0;
 const reducedMotion = () =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
@@ -403,6 +411,10 @@ export function SettingsStack({
   const back = useCallback(
     (up: string) => {
       if (live.current.motion?.kind === "pop") return;
+      if (layerOpen()) {
+        window.history.back();
+        return;
+      }
       const from = (window.history.state as Record<string, unknown> | null)?.[
         FROM
       ];
@@ -498,6 +510,7 @@ export function SettingsStack({
       FROM
     ];
     if (x > EDGE || !under || under.path !== from || reducedMotion()) return;
+    if (layerOpen()) return;
     touch.current = { x, y, last: x, at: event.timeStamp, speed: 0, on: false };
   };
 

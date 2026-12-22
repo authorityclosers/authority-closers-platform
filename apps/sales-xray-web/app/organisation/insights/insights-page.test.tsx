@@ -95,9 +95,9 @@ it("shows a Seller a calm line with a way back, and reads no Insights", async ()
     "Only owners and managers can see Insights",
   );
   const back = [...host.querySelectorAll<HTMLAnchorElement>("a")].find(
-    (link) => link.textContent === "Back to Organisation",
+    (link) => link.textContent === "Back to Results",
   );
-  expect(back?.getAttribute("href")).toBe("/organisation");
+  expect(back?.getAttribute("href")).toBe("/reports");
   expect(
     [
       ...host.querySelectorAll<HTMLAnchorElement>(
@@ -115,3 +115,30 @@ it("reads Insights for a Viewer, who sees the team", async () => {
   );
   expect(insightsReads().length).toBeGreaterThan(0);
 });
+
+it.each([
+  "/organisation/insights",
+  // As the phone apps have it.
+  "/organisation/insights/",
+])(
+  "comes back from a call on the filters and the view chosen there: %s",
+  async (place) => {
+    // The page starts again on what it first opened with; the address has more.
+    const asked = "?range=30d&outcome=won&view=calls";
+    const chosen = `/organisation/insights${asked}`;
+    window.history.replaceState({ sxStep: 4 }, "", `${place}${asked}`);
+    try {
+      await render("viewer");
+      expect(insightsReads().map(([url]) => String(url))).toEqual([
+        `${INSIGHTS_PATH}?range=30d&outcome=won`,
+        `${INSIGHTS_PATH}/calls?range=30d&outcome=won`,
+      ]);
+      expect(`${window.location.pathname}${window.location.search}`).toBe(
+        chosen,
+      );
+      expect(window.history.state).toEqual({ sxStep: 4 });
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  },
+);

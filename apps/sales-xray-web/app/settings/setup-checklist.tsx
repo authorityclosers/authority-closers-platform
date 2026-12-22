@@ -114,7 +114,7 @@ const LEAD_APPS: ReadonlySet<AppKey> = new Set([
 /** One read for each step, what it says about it and the cards' facts. */
 const PARTS: Record<
   SetupItem["key"],
-  (tenantId: string, signal?: AbortSignal) => Promise<Part>
+  (tenantId: string, signal?: AbortSignal, account?: string) => Promise<Part>
 > = {
   company: async (tenantId, signal) => {
     const value = await readOrganisationSettings(tenantId, signal);
@@ -177,8 +177,8 @@ const PARTS: Record<
       },
     };
   },
-  phones: async (_, signal) => {
-    const { people } = await readCaptureTeam(signal);
+  phones: async (_, signal, account) => {
+    const { people } = await readCaptureTeam(signal, account);
     const waiting = people.filter(phoneNeedsHelp);
     return {
       facts: {
@@ -210,6 +210,8 @@ export async function readSetupFacts(
   onPart?: (setup: Setup) => void,
   /** A part this person may not read (the seats, for a sales manager). */
   skip: readonly SetupItem["key"][] = [],
+  /** Whose reading it is: Sellers' phones then opens with it. */
+  account?: string,
 ): Promise<Setup> {
   const known: Part[] = [];
   const waiting = new Set(ORDER.filter((key) => !skip.includes(key)));
@@ -224,7 +226,7 @@ export async function readSetupFacts(
   await Promise.allSettled(
     [...waiting].map(async (key) => {
       try {
-        known.push(await PARTS[key](tenantId, signal));
+        known.push(await PARTS[key](tenantId, signal, account));
       } finally {
         waiting.delete(key);
         onPart?.(setup(false));
@@ -293,7 +295,9 @@ export function setupFor(
 export function useSetup(): Setup | null {
   const canHere = useCanHere();
   const org = useOrgName();
-  const tenantId = useWorkspaceAccess()?.context?.tenantId ?? null;
+  const context = useWorkspaceAccess()?.context;
+  const tenantId = context?.tenantId ?? null;
+  const account = context ? `${context.tenantId}:${context.personId}` : "";
   const manages =
     org !== null && tenantId !== null && canHere("leads.manage") === true;
   const company = canHere("org.manage") === true;
@@ -319,9 +323,10 @@ export function useSetup(): Setup | null {
       controller.signal,
       show,
       seats ? [] : ["team"],
+      account,
     ).then(show);
     return () => controller.abort();
-  }, [manages, seats, tenantId]);
+  }, [account, manages, seats, tenantId]);
   const here = manages && setup?.tenant === tenantId ? setup.value : null;
   return useMemo(
     () =>

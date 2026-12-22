@@ -85,6 +85,14 @@ const press = (dialog: HTMLElement, text: string) =>
     (button) => button.textContent?.trim() === text,
   )!;
 
+it("offers the lead's type in one word each: Inbound or Cold", async () => {
+  const { dialog } = await mount(true);
+  const type = dialog.querySelector('[aria-label="Lead type"]')!;
+  expect(
+    [...type.querySelectorAll("button")].map((choice) => choice.textContent),
+  ).toEqual(["Inbound", "Cold"]);
+});
+
 // The orchestrator's ease-of-use wave, 22 Oct 2026: no duplicate leads.
 it("says while a number is typed that it is already a lead, and opens it", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });

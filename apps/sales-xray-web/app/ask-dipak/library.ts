@@ -116,6 +116,15 @@ export const draftFor = (id: string): Lesson | null =>
 /** True while the question's lesson is a draft waiting for Dipak. */
 export const isDraft = (id: string): boolean => own(DRAFTS, id);
 
+/**
+ * The daily challenge's lesson: another one each day ("2026-12-22"). The step
+ * is longer than any topic, so the next day is about something else, and it
+ * shares no factor with the number of lessons, so all come before one repeats.
+ */
+export const lessonOfDay = (day: string): string =>
+  QUESTIONS[(Math.floor(Date.parse(day) / 86_400_000) * 37) % QUESTIONS.length]
+    .id;
+
 /** The words a question is shown with: its real-situation wording, if any. */
 export const questionLabel = (question: Question): string =>
   LABELS[question.id] ?? question.title;

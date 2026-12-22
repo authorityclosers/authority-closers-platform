@@ -11,7 +11,7 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { AcquisitionShell } from "../../acquisition-shell";
 import {
@@ -22,10 +22,19 @@ import {
   type AlertList,
 } from "../../dashboard/owner-alerts-client";
 import { displayName } from "../../display-name";
+import { SlideText } from "../../report-library/call-parts";
 import { SignedOutWelcome } from "../../shell/signed-out-welcome";
-import { PageHeader, Segmented, SkeletonRow } from "../../ui/kit";
+import { STEP_KEY } from "../../shell/step-back";
+import {
+  Avatar,
+  PageHeader,
+  Segmented,
+  Skeleton,
+  SkeletonRow,
+} from "../../ui/kit";
 import { useWorkspaceAccess } from "../../workspace-access";
 import { handOverLead } from "../lead-handoff";
+import { leaveAtRow, useBackAtRow } from "../notes/left-at";
 import styles from "./alerts.module.css";
 
 // One word each, so four fit one line at 360 px; the heading below says it in full.
@@ -74,13 +83,32 @@ const LINE: Record<AlertKind, string> = {
   seller_idle: "Last call",
 };
 
+const BACK = { href: "/leads", label: "Leads" };
+
+/** The list's own shape while it is read: nothing moves when it arrives. */
+function AlertsLoading() {
+  return (
+    <>
+      <span className={styles.title} aria-hidden="true">
+        <Skeleton width="60%" height={14} />
+      </span>
+      <div className={styles.list} aria-busy="true">
+        {Array.from({ length: 5 }, (_, index) => (
+          <SkeletonRow key={index} avatar={36} end={false} />
+        ))}
+      </div>
+    </>
+  );
+}
+
 export function AlertsSkeleton() {
   return (
     <AcquisitionShell authenticated={false} loading active="leads">
-      <PageHeader title="Alerts" titleInBar />
-      {Array.from({ length: 6 }, (_, index) => (
-        <SkeletonRow key={index} />
-      ))}
+      <PageHeader title="Alerts" titleInBar back={BACK} />
+      <div className={styles.page}>
+        <span className={styles.tabsGhost} aria-hidden="true" />
+        <AlertsLoading />
+      </div>
     </AcquisitionShell>
   );
 }
@@ -94,6 +122,12 @@ type Read =
 export function AlertsView({ initialKind }: { initialKind: AlertKind }) {
   const router = useRouter();
   const [kind, setKind] = useState<AlertKind>(initialKind);
+  // Another alert opened while this page shows: its own list, not the last one.
+  const [asking, setAsking] = useState(initialKind);
+  if (asking !== initialKind) {
+    setAsking(initialKind);
+    setKind(initialKind);
+  }
   const [round, setRound] = useState(0);
   // An answer belongs to the kind and try it was read for; any other shows
   // as loading, so a switch never shows the last kind's rows.
@@ -120,9 +154,16 @@ export function AlertsView({ initialKind }: { initialKind: AlertKind }) {
     );
     return () => controller.abort();
   }, [asked, kind]);
+  const list = useRef<HTMLUListElement>(null);
+  useBackAtRow(list, read.state === "ready" && read.list.items.length > 0);
   const choose = (next: AlertKind) => {
     setKind(next);
-    window.history.replaceState(null, "", `/leads/alerts?kind=${next}`);
+    // This page's place in the app's Back stays on its entry.
+    window.history.replaceState(
+      { [STEP_KEY]: window.history.state?.[STEP_KEY] },
+      "",
+      `/leads/alerts?kind=${next}`,
+    );
   };
   return (
     <div className={styles.page}>
@@ -133,11 +174,7 @@ export function AlertsView({ initialKind }: { initialKind: AlertKind }) {
         onChange={choose}
       />
       {read.state === "loading" ? (
-        <div aria-busy="true">
-          {Array.from({ length: 4 }, (_, index) => (
-            <SkeletonRow key={index} />
-          ))}
-        </div>
+        <AlertsLoading />
       ) : read.state === "denied" ? (
         <p className={styles.empty}>Only owners and admins see alerts.</p>
       ) : read.state === "failed" ? (
@@ -155,9 +192,10 @@ export function AlertsView({ initialKind }: { initialKind: AlertKind }) {
         <>
           <h2 className={styles.title}>{read.list.title}</h2>
           {read.list.items.length ? (
-            <ul className={styles.list}>
+            <ul className={styles.list} ref={list}>
               {read.list.items.map((item) => {
                 const name = displayName(item.name);
+                const key = item.lead_id ?? item.person_id ?? name;
                 const line = [
                   item.seller ? displayName(item.seller) : null,
                   `${LINE[kind]} ${sinceWords(item.since)}`,
@@ -166,20 +204,33 @@ export function AlertsView({ initialKind }: { initialKind: AlertKind }) {
                   .join(" · ");
                 const body = (
                   <>
+                    <Avatar
+                      name={name}
+                      photoUrl={
+                        item.person_id && !item.lead_id
+                          ? `/v1/people/${encodeURIComponent(item.person_id)}/photo`
+                          : undefined
+                      }
+                      size={36}
+                    />
                     <span className={styles.text}>
-                      <strong>{name}</strong>
+                      <strong>
+                        <SlideText>{name}</SlideText>
+                      </strong>
                       <small>{line}</small>
                     </span>
                     <ChevronRight size={16} aria-hidden="true" />
                   </>
                 );
                 return (
-                  <li key={item.lead_id ?? item.person_id ?? name}>
+                  <li key={key} data-left-row={key}>
                     {item.lead_id ? (
                       <button
                         type="button"
                         onClick={() => {
-                          handOverLead(item.lead_id!);
+                          // Its Back comes back here, to the next one.
+                          leaveAtRow(key);
+                          handOverLead(item.lead_id!, false, null, true);
                           router.push("/leads");
                         }}
                       >
@@ -188,6 +239,7 @@ export function AlertsView({ initialKind }: { initialKind: AlertKind }) {
                     ) : (
                       <Link
                         href={`/organisation/people/${encodeURIComponent(item.person_id ?? "")}`}
+                        onClick={() => leaveAtRow(key)}
                       >
                         {body}
                       </Link>
@@ -239,11 +291,7 @@ export function AlertsRoute() {
   }
   return (
     <AcquisitionShell authenticated active="leads">
-      <PageHeader
-        title="Alerts"
-        titleInBar
-        back={{ href: "/leads", label: "Leads" }}
-      />
+      <PageHeader title="Alerts" titleInBar back={BACK} />
       <AlertsView
         key={`${access.context?.personId}:${access.context?.tenantId}`}
         initialKind={kind}

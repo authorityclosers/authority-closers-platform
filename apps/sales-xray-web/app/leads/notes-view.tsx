@@ -8,12 +8,19 @@
  */
 
 import { NotebookPen, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { displayName } from "../display-name";
+import { displayName, shortName } from "../display-name";
 import { notify } from "../notice-center";
-import { Button, Empty, Skeleton } from "../ui/kit";
+import { SlideText } from "../report-library/call-parts";
+import { Avatar, Button, Empty, SkeletonRow } from "../ui/kit";
 import { LeadsError, ago, readNotes, type ActivityItem } from "./leads-client";
+import {
+  keepOnEntry,
+  leaveAtRow,
+  onEntry,
+  useBackAtRow,
+} from "./notes/left-at";
 import styles from "./notes.module.css";
 
 type Loaded = {
@@ -28,6 +35,35 @@ export function notesQuery(text: string): string {
   return words.length >= 2 ? words : "";
 }
 
+/** The list's own shape while it is read. */
+function NotesGhost() {
+  return (
+    <ol className={styles.list} aria-busy="true">
+      {Array.from({ length: 6 }, (_, index) => (
+        <li key={index} className={styles.ghost}>
+          <SkeletonRow avatar={36} lines={3} end={false} />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The page's own shape while it opens, so nothing moves when it is here. */
+export function NotesLoading() {
+  return (
+    <section className={styles.notes} aria-label="Notes">
+      <span className={styles.find} aria-hidden="true">
+        <Search size={16} />
+      </span>
+      <NotesGhost />
+    </section>
+  );
+}
+
+/** The words looked for, on this page's history entry. */
+const WORDS = "sxNotes";
+const never = () => () => undefined;
+
 export function NotesView({
   onOpen,
   now = () => new Date(),
@@ -40,10 +76,29 @@ export function NotesView({
   const [q, setQ] = useState("");
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [older, setOlder] = useState(false);
+  // Back from a lead finds the search as it was left (after the first render,
+  // so the server's page and this one are the same).
+  const hydrated = useSyncExternalStore(
+    never,
+    () => true,
+    () => false,
+  );
+  const [restored, setRestored] = useState(false);
+  if (hydrated && !restored) {
+    setRestored(true);
+    const words = onEntry(WORDS);
+    if (words) {
+      setText(words);
+      setQ(notesQuery(words));
+    }
+  }
 
   // A short pause after typing, so each letter is not a read.
   useEffect(() => {
-    const timer = window.setTimeout(() => setQ(notesQuery(text)), 300);
+    const timer = window.setTimeout(() => {
+      setQ(notesQuery(text));
+      keepOnEntry(WORDS, text);
+    }, 300);
     return () => window.clearTimeout(timer);
   }, [text]);
 
@@ -94,6 +149,8 @@ export function NotesView({
   };
 
   const items = shown?.items ?? [];
+  const list = useRef<HTMLOListElement>(null);
+  useBackAtRow(list, items.length > 0);
   return (
     <section className={styles.notes} aria-label="Notes">
       <label className={styles.find}>
@@ -109,14 +166,7 @@ export function NotesView({
         />
       </label>
       {!shown ? (
-        <ol className={styles.list} aria-busy="true">
-          {Array.from({ length: 6 }, (_, index) => (
-            <li key={index} className={styles.skeleton}>
-              <Skeleton width={32} height={32} />
-              <Skeleton width="60%" height={14} />
-            </li>
-          ))}
-        </ol>
+        <NotesGhost />
       ) : items.length === 0 ? (
         <Empty
           icon={NotebookPen}
@@ -128,34 +178,47 @@ export function NotesView({
           }
         />
       ) : (
-        <ol className={styles.list} aria-label="Notes, newest first">
+        <ol className={styles.list} aria-label="Notes, newest first" ref={list}>
           {items.map((item) => (
-            <li key={item.event_id}>
+            <li key={item.event_id} data-left-row={item.event_id}>
               <button
                 type="button"
                 className={styles.row}
                 data-lead-row=""
-                onClick={() => onOpen(item.lead_id, item.event.at)}
+                onClick={() => {
+                  leaveAtRow(item.event_id);
+                  onOpen(item.lead_id, item.event.at);
+                }}
               >
-                <span
-                  className={styles.icon}
-                  data-kind="note"
-                  aria-hidden="true"
-                >
-                  <NotebookPen size={16} />
-                </span>
+                <Avatar name={displayName(item.lead_name)} size={36} />
                 <span className={styles.text}>
-                  <strong>{displayName(item.lead_name)}</strong>
+                  <strong>
+                    <SlideText>{displayName(item.lead_name)}</SlideText>
+                  </strong>
                   <small>{item.event.note}</small>
-                  <span>
-                    {[
-                      item.event.actor_name
-                        ? displayName(item.event.actor_name)
-                        : null,
-                      item.stage_label,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+                  <span className={styles.by}>
+                    {item.event.actor_name ? (
+                      <Avatar
+                        name={displayName(item.event.actor_name)}
+                        photoUrl={
+                          item.event.actor_photo_url ??
+                          (item.event.actor_person_id
+                            ? `/v1/people/${encodeURIComponent(item.event.actor_person_id)}/photo`
+                            : undefined)
+                        }
+                        size={18}
+                      />
+                    ) : null}
+                    <span>
+                      {[
+                        item.event.actor_name
+                          ? shortName(item.event.actor_name)
+                          : null,
+                        item.stage_label,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                   </span>
                 </span>
                 <time dateTime={item.event.at}>

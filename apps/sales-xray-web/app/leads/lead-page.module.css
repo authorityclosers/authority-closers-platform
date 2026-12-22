@@ -220,7 +220,8 @@ div.stack {
      Gate: once the tag line joined its row, its 8 px reach above lay over the
      owner line, and its reach below over the stage row). */
   margin-block: 0 -4px;
-  padding: 14px 0;
+  /* The words on the middle line of the row, level with "+ Tag" beside them. */
+  padding: 12px 0 16px;
   border: 0;
   background: none;
   color: var(--sx-ink);
@@ -2261,7 +2262,7 @@ section.pane {
   }
 
   /* The stage marks keep a ring of the card's colour, so the line stops
-     short of each one; the current name a little lower. */
+     short of each one. */
   .stepper:has([data-glyph])
     .step:not([data-state="current"])
     .stepDot[data-glyph] {
@@ -2274,10 +2275,11 @@ section.pane {
       0 0 0 3.5px var(--stage-tone, var(--sx-primary-ink)),
       0 0 0 7px var(--sx-surface);
   }
+}
 
-  .stepper .step[data-state="current"] .stepLabel {
-    margin-top: 8px;
-  }
+/* The current step's name stands clear of its ring at every width. */
+.stepper .step[data-state="current"] .stepLabel {
+  margin-top: 8px;
 }
 
 /* See more / See less with life (owner, live bench, 12 Dec 2026: "crazy

@@ -112,8 +112,11 @@ import { can, mayManage, ROLE_HINT, ROLE_LABEL, rolesToGive } from "./roles";
 import styles from "./organisation.module.css";
 import { ReceiptActivitySection } from "./receipt-activity";
 import {
+  helpWords,
+  KeptHelp,
   phoneChip,
   needsAction,
+  setUpMine,
   SetupStepsSheet,
   useCaptureTeam,
 } from "./capture-setup-panel";
@@ -627,9 +630,13 @@ export function OrganisationView({
               />
             )}
 
-            {shows("members") && seesPhones && capture.team?.people.length ? (
+            {/* Its place is kept while the phones are read, so the people
+                under it don't move down when they answer. */}
+            {shows("members") &&
+            seesPhones &&
+            (capture.team ? capture.team.people.length : !capture.failed) ? (
               <SectionBoundary name="Phones ready">
-                <TeamHero rows={capture.team.people} />
+                <TeamHero rows={capture.team?.people ?? null} />
               </SectionBoundary>
             ) : null}
 
@@ -726,10 +733,26 @@ export function OrganisationView({
  * Team's one hero (sx-redesign board, pick 03 C): how many of the team's
  * phones are ready to record, and one button to help whoever isn't.
  */
-function TeamHero({ rows }: { rows: readonly CaptureTeamRow[] }) {
+function TeamHero({ rows }: { rows: readonly CaptureTeamRow[] | null }) {
+  const me = useWorkspaceAccess()?.context?.personId ?? null;
   const [helping, setHelping] = useState(false);
-  // One list for the count, the title and the button.
+  if (!rows)
+    return (
+      <div className={family.hero} aria-busy="true">
+        <Ring done={0} total={0} label="Checking phones">
+          <b>…</b>
+          <small>ready</small>
+        </Ring>
+        <div className={family.heroBody}>
+          <h2 className={family.heroTitle}>Checking phones…</h2>
+          <KeptHelp />
+        </div>
+      </div>
+    );
+  // One list for the count and the title; the button helps everyone else on
+  // it, and sets up my own phone when only mine is left (as on Sellers' phones).
   const waiting = rows.filter(needsAction);
+  const others = waiting.filter((row) => row.person_id !== me);
   const ready = rows.length - waiting.length;
   const first = (name: string) => name.trim().split(/\s+/)[0] || name;
   const many = waiting.length !== 1;
@@ -767,17 +790,15 @@ function TeamHero({ rows }: { rows: readonly CaptureTeamRow[] }) {
               data-sx-feature="org_organisation_helping"
               type="button"
               className={family.primary}
-              onClick={() => setHelping(true)}
+              onClick={() => (others.length ? setHelping(true) : setUpMine())}
             >
-              {waiting.length === 1
-                ? `Help ${first(waiting[0].name)} set up`
-                : `Help ${waiting.length} people set up`}
+              {others.length ? helpWords(others) : "Set up my phone"}
             </button>
           </div>
         ) : null}
       </div>
       <SetupStepsSheet
-        rows={waiting}
+        rows={others}
         open={helping}
         onClose={() => setHelping(false)}
       />

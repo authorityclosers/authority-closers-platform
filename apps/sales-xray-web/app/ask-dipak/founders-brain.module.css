@@ -38,6 +38,17 @@
   margin: 0;
 }
 
+/* On a phone the top bar has Back and the page's name (bits.tsx). */
+@media (max-width: 899.98px) {
+  .top {
+    justify-content: flex-end;
+  }
+
+  .top:not(:has(.allOpen)) {
+    display: none;
+  }
+}
+
 .allOpen {
   display: inline-flex;
   min-height: 44px;

@@ -3,12 +3,14 @@
 /**
  * A seller's day (competitor teardown #18, 1 Nov 2026): their calls and the
  * answers after them, in time order, with the breaks between them (red unless
- * the team set them), below their work and red flags. Today, from the work
- * list My work reads (/activity), for owners and managers.
+ * the team set them), below their work and red flags. The day on the page,
+ * from the work list My work reads (/activity: today and yesterday; an older
+ * day has its numbers alone), for owners and managers.
  */
 
 import { useEffect, useState, type ReactNode } from "react";
 
+import { indiaToday, shiftDay } from "../dashboard/home-day";
 import { BreakRow } from "../dashboard/home-today";
 import { deskRequest } from "../leads/leads-client";
 import { Sheet } from "../ui/sheet";
@@ -54,10 +56,16 @@ export function happened(event: DayItem["event"]): string {
 
 export function SellerDay({
   seller,
+  day = null,
+  when = null,
   onClose,
   children,
 }: {
   seller: SellerEffort | null;
+  /** The chosen past day; null is today. */
+  day?: string | null;
+  /** What the numbers are for when it isn't today: "Last 7 days". */
+  when?: string | null;
   onClose: () => void;
   /** Their work and red flags, above the day. */
   children?: ReactNode;
@@ -66,11 +74,17 @@ export function SellerDay({
   const [items, setItems] = useState<DayItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const person = seller?.person_id ?? null;
+  const today = indiaToday();
+  const listed = !day
+    ? "today"
+    : day === shiftDay(today, -1)
+      ? "yesterday"
+      : null;
   useEffect(() => {
-    if (!person) return;
+    if (!person || !listed) return;
     const controller = new AbortController();
     deskRequest<{ items?: DayItem[] }>(
-      `/activity?day=today&person=${encodeURIComponent(person)}`,
+      `/activity?day=${listed}&person=${encodeURIComponent(person)}`,
       { signal: controller.signal },
     ).then(
       (page) => setItems(Array.isArray(page.items) ? page.items : []),
@@ -79,14 +93,13 @@ export function SellerDay({
       },
     );
     return () => controller.abort();
-  }, [person]);
-  const today = DAY.format(new Date());
+  }, [person, listed]);
   const entries = [
     ...(items ?? [])
       .filter((item) => ["call", "result"].includes(item.event.kind))
       .map((item) => ({ at: item.event.at, item, gap: null })),
     ...(seller?.breaks ?? [])
-      .filter((gap) => DAY.format(new Date(gap.start)) === today)
+      .filter((gap) => DAY.format(new Date(gap.start)) === (day ?? today))
       .map((gap) => ({ at: gap.start, item: null, gap })),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   return (
@@ -94,12 +107,22 @@ export function SellerDay({
       data-sx-feature="performance_seller_day_today_sheet"
       open={seller !== null}
       onClose={onClose}
-      title={seller ? `${seller.name}'s day` : ""}
+      title={
+        !seller
+          ? ""
+          : when
+            ? `${seller.name} · ${when}`
+            : `${seller.name}'s day`
+      }
     >
       {children}
       {person ? <SellerPinned person={person} /> : null}
-      <h3 className={styles.dayTitle}>Today</h3>
-      {failed ? (
+      {listed ? (
+        <h3 className={styles.dayTitle}>
+          {listed === "today" ? "Today" : "Yesterday"}
+        </h3>
+      ) : null}
+      {!listed ? null : failed ? (
         <p className={styles.quiet} role="alert">
           Their day didn&apos;t load. Close this and try again.
         </p>
@@ -126,7 +149,9 @@ export function SellerDay({
           )}
         </ol>
       ) : (
-        <p className={styles.quiet}>No calls yet today.</p>
+        <p className={styles.quiet}>
+          {listed === "today" ? "No calls yet today." : "No calls."}
+        </p>
       )}
     </Sheet>
   );
