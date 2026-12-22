@@ -444,7 +444,6 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  container-type: inline-size;
 }
 
 .verdict {
@@ -457,7 +456,7 @@
   background: var(--sx-paper);
   color: var(--sx-ink);
   font: inherit;
-  font-size: min(var(--sx-text-md), 6cqi);
+  font-size: var(--sx-text-md);
   font-weight: 650;
   cursor: pointer;
   touch-action: manipulation;
@@ -465,7 +464,7 @@
 
 .verdict small {
   color: var(--sx-muted);
-  font-size: min(var(--sx-text-xs), 4.4cqi);
+  font-size: var(--sx-text-xs);
   font-weight: 500;
 }
 
