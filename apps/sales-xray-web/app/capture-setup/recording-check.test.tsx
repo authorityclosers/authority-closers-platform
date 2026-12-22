@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { act, Activity, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const opened = vi.hoisted(() => ({ steps: [] as Array<string | undefined> }));
@@ -274,6 +275,32 @@ it("is on the page from its first frame, from the day's count alone", async () =
   serve(2, 9, ITEMS, null, never);
   await act(async () => root.render(signedIn(<RecordingLine />)));
   expect(words()).toBe("2 calls today have no recording·Fix");
+});
+
+it("joins the page the server drew without a difference between the two", async () => {
+  serve(2, 4);
+  await act(async () => root.render(signedIn(<RecordingLine />)));
+  await act(async () => {});
+  expect(host.textContent).toContain("2 calls today have no recording");
+  // The server draws its page without knowing what this phone kept.
+  const kept = localStorage.getItem("sx.recordingLine.today")!;
+  localStorage.clear();
+  const page = document.createElement("div");
+  page.innerHTML = renderToString(signedIn(<RecordingLine />));
+  expect(page.textContent).toBe("");
+  localStorage.setItem("sx.recordingLine.today", kept);
+  document.body.append(page);
+  const different = vi.fn();
+  let taken: Root | undefined;
+  await act(async () => {
+    taken = hydrateRoot(page, signedIn(<RecordingLine />), {
+      onRecoverableError: different,
+    });
+  });
+  expect(different).not.toHaveBeenCalled();
+  expect(page.textContent).toContain("2 calls today have no recording");
+  await act(async () => taken?.unmount());
+  page.remove();
 });
 
 it("keeps a count for its own person and its own day", async () => {

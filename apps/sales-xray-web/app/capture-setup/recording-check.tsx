@@ -31,7 +31,7 @@
  */
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import {
   askOpen,
@@ -290,6 +290,18 @@ function keepToday(who: string, { missing, ask, on }: Said) {
   }
 }
 
+const nothingToWatch = () => () => undefined;
+
+/** False on the server and while its page is being taken over, true from then
+ *  on: the server cannot know what this device kept, so the kept line joins
+ *  right after, and the page is the same on both sides until it does. */
+const useOnDevice = () =>
+  useSyncExternalStore(
+    nothingToWatch,
+    () => true,
+    () => false,
+  );
+
 /** Calls and Reports: the seller's own calls without a recording, today or the bell's day. */
 export function RecordingLine() {
   const access = useWorkspaceAccess();
@@ -300,7 +312,8 @@ export function RecordingLine() {
       ? `${access.context.tenantId}:${access.context.personId}`
       : null;
   const [day] = useState(askedDay);
-  return who ? <OwnLine key={who} who={who} day={day} /> : null;
+  const onDevice = useOnDevice();
+  return who && onDevice ? <OwnLine key={who} who={who} day={day} /> : null;
 }
 
 /** One person's line. It opens with what this phone last heard today. */
