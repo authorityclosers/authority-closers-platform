@@ -16,7 +16,7 @@ import {
 } from "./report-filter";
 
 /** The switch: every call, the ones waiting on you, the ones with a report. */
-export type Tab = "all" | "review" | "ready" | "reports";
+export type Tab = "all" | "review" | "ready";
 
 /** The filters a list address carries (tab=all&q=…&type=…&seller=…&from=…&to=…). */
 export function filtersFromAddress(params: URLSearchParams): ReportQuery {
@@ -36,7 +36,9 @@ export function filtersFromAddress(params: URLSearchParams): ReportQuery {
 
 export function tabFromAddress(params: URLSearchParams): Tab {
   const tab = params.get("tab");
-  return tab === "review" || tab === "ready" || tab === "reports" ? tab : "all";
+  // Reports has one view and two addresses: the switch wrote "reports".
+  if (tab === "reports") return "ready";
+  return tab === "review" || tab === "ready" ? tab : "all";
 }
 
 /** The list's address for this view and these filters, other keys kept. */
@@ -64,8 +66,7 @@ export function listAddress(
 /** The rows a view holds, before search and filters. */
 export function rowsForTab(rows: readonly ReportRow[], tab: Tab): ReportRow[] {
   if (tab === "review") return rows.filter((row) => row.needsReview);
-  if (tab === "ready" || tab === "reports")
-    return rows.filter((row) => row.ready);
+  if (tab === "ready") return rows.filter((row) => row.ready);
   return [...rows];
 }
 

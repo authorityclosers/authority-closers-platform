@@ -288,8 +288,54 @@
 .pillText {
   overflow: hidden;
   min-width: 0;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pillText > span {
+  display: inline-block;
+}
+
+/* A long name slides to its end and back (shell/use-slide.ts). The left fade
+   covers only its own sliver of padding. */
+.pillText[data-sliding] {
+  margin-left: -4px;
+  padding-left: 4px;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 4px,
+    black calc(100% - 12px),
+    transparent
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pillText[data-sliding] > span {
+    animation: pill-name calc(var(--slide-time, 8s) * 0.5) ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pillText {
+    white-space: normal;
+  }
+}
+
+@keyframes pill-name {
+  0%,
+  14% {
+    transform: translateX(0);
+  }
+
+  54%,
+  76% {
+    transform: translateX(var(--slide-by, 0));
+  }
+
+  96%,
+  100% {
+    transform: translateX(0);
+  }
 }
 
 /* 44 px to tap, inside the pill's height as its open button is (QA robot,
@@ -332,8 +378,8 @@
   min-height: var(--sx-dock-held, 0px);
 }
 
-/* Never wider than the page: a long name ends in "…", the action and the X
-   stay in sight. */
+/* Never wider than the page: a long name slides, the action and the X stay in
+   sight. */
 .docked {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

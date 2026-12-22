@@ -899,6 +899,31 @@
   text-align: center;
 }
 
+/* The pencil takes no width of its own on a computer: it kept 36 px free
+   beside every name while hidden, so a name of 18 letters was cut in a column
+   measured for 22. It stands at the end of the second line, whose words make
+   room while it shows; the name above keeps the whole width. */
+@media (hover: hover) {
+  .wrap[data-wide-table]:not([data-fit]) .nameCell {
+    position: relative;
+  }
+
+  .wrap[data-wide-table]:not([data-fit]) .rename {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 24px;
+    height: 24px;
+  }
+
+  .wrap[data-wide-table]:not([data-fit])
+    :is(tr:hover .nameCell, .nameCell:has(.rename:focus-visible)):has(.rename)
+    .nameUnder {
+    box-sizing: border-box;
+    padding-inline-end: 28px;
+  }
+}
+
 .nameUnder {
   display: contents;
 }

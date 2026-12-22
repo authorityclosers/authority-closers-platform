@@ -80,6 +80,15 @@ export function markStep() {
   window.history.replaceState({ ...stateOf(), [STEP_KEY]: step }, "");
 }
 
+/** This page's step, by a name that outlives a refresh; null: it has none. */
+export function stepName(): string | null {
+  const { navigation } = window as Window & { navigation?: AppNavigation };
+  const key = navigation?.currentEntry?.key;
+  if (key) return key;
+  const own = stateOf()[STEP_KEY];
+  return typeof own === "number" ? String(own) : null;
+}
+
 /** Tests only: a new visit. */
 export function resetStepsForTests() {
   step = 0;

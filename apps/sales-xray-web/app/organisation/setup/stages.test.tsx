@@ -4,8 +4,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OrganisationStages } from "./stages";
+import editorStyles from "./stage-editor.module.css";
 import { notify } from "../../notice-center";
 import {
+  OVERLAY_DEPTH_KEY,
   OVERLAY_FORWARD_EVENT,
   resetBackCloseForTests,
 } from "../../ui/back-close";
@@ -155,6 +157,26 @@ it("says it is loading as a status, so the label has a role to carry it", async 
   const loader = host.querySelector('[aria-label="Loading lead stages"]');
   expect(loader?.getAttribute("role")).toBe("status");
   expect(loader?.getAttribute("aria-busy")).toBe("true");
+  // In the page's own shape: the preview's one row, then the list.
+  expect(loader?.classList.contains(editorStyles.editor)).toBe(true);
+  expect(
+    [...loader!.children].map((block) => (block as HTMLElement).style.height),
+  ).toEqual(["48px", "440px"]);
+});
+
+it("comes back from Ad platforms to the stages, not out of the page", async () => {
+  await render();
+  await tap("Ad platforms");
+  expect(host.textContent).toContain("Ad platform settings");
+  // The phone's Back lands on the entry under it.
+  expect(window.history.state?.[OVERLAY_DEPTH_KEY]).toBe(1);
+  await act(async () => {
+    window.history.replaceState({ [OVERLAY_DEPTH_KEY]: 0 }, "");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await settle();
+  expect(host.textContent).not.toContain("Ad platform settings");
+  expect(host.textContent).toContain("Enquiry");
 });
 
 it("keeps the screen to a title, one line, the preview and plain rows", async () => {
@@ -267,7 +289,13 @@ it("previews either side and names the first stage on Cold from More", async () 
   const preview = () =>
     host.querySelector('[aria-label^="What sellers see"]')!.textContent;
   expect(preview()).toContain("Enquiry");
-  await tap("Cold Leads");
+  // The row says its stage as Leads does: the stage's own icon, then its name.
+  expect(
+    host.querySelector(
+      '[aria-label^="What sellers see"] small [data-stage-mark]',
+    )?.nextElementSibling?.textContent,
+  ).toContain("Enquiry");
+  await tap("Cold");
   expect(preview()).toContain("Fresh list");
   expect(preview()).not.toContain("Enquiry");
   await tap("More for Enquiry");
@@ -530,6 +558,18 @@ it("hides Use recommended when the list is the recommended one", async () => {
   );
   await render();
   expect(button("Use recommended")).toBeUndefined();
+});
+
+it("starts the preview level with the list beside it on a computer", () => {
+  const css = readFileSync(
+    join(process.cwd(), "app/organisation/setup/stage-editor.module.css"),
+    "utf8",
+  );
+  // The page leaves this much over both; a lower stop pushed only the preview down.
+  const over = Number(css.match(/\n\.screen \{[^}]*padding: (\d+)px/)?.[1]);
+  const stop = Number(css.match(/\.previewPane \{[^}]*top: (\d+)px/)?.[1]);
+  expect(over).toBeGreaterThan(0);
+  expect(stop).toBeLessThanOrEqual(over);
 });
 
 it("puts the Cold Leads name under a stage's name when both don't fit", () => {

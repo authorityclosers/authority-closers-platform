@@ -756,7 +756,9 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
             expect(
                 report.get_by_role("heading", name="What to take into your next call.")
             ).to_be_visible()
-            expect(report.get_by_text("Not rated", exact=True)).to_be_visible()
+            # A computer says it once, in the sentence; the phone's short mark is
+            # not drawn from 900 px up.
+            expect(report.get_by_text("sales skills are not rated")).to_be_visible()
             checks.append(
                 "The saved historical call opens its source-bound report without a rating."
             )

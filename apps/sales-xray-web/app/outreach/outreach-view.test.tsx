@@ -154,6 +154,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  window.history.replaceState(null, "");
 });
 
 it("reads the filter from the address and names the period pill", () => {
@@ -206,6 +207,8 @@ it("shows the period's figures and each lead with what it received", async () =>
   const lead = host.querySelector("details")!;
   expect(lead.textContent).toContain("Asha Fictional");
   expect(lead.textContent).toContain("Added by Anjali Fictional");
+  // The seller's own photo stands before their name.
+  expect(lead.querySelector('img[src="/v1/people/p1/photo"]')).not.toBeNull();
   expect(
     lead.querySelector('ol[aria-label="What Asha received"]')?.children,
   ).toHaveLength(2);
@@ -277,10 +280,73 @@ it("filters by a tap on a figure, and gives every lead back by a second", async 
   expect(nav.replace.mock.calls[0][0]).toBe("/outreach?replied=replied");
   // The tapped figure answers at once.
   expect(figures()[1]).toEqual(["Replied", "2", "true"]);
+  // It counts calls and messages, so it lists those.
   await tap("Past a limit");
-  expect(nav.replace.mock.calls[1][0]).toBe("/outreach?over=true");
+  expect(nav.replace.mock.calls[1][0]).toBe("/outreach?view=touches&over=true");
   await tap("Past a limit");
   expect(nav.replace.mock.calls[2][0]).toBe("/outreach");
+});
+
+it("says No reply only of a lead that was sent something", async () => {
+  const [lead] = page().leads;
+  const quiet = { ...lead, replied: false };
+  api.read.mockResolvedValue(
+    page({
+      leads: [
+        { ...quiet, lead_id: "l2", name: "Ravi Sample" },
+        {
+          ...quiet,
+          lead_id: "l3",
+          name: "Meera Sample",
+          touches: 0,
+          last_touch_at: null,
+          received: [],
+        },
+      ],
+    }),
+  );
+  await act(async () => root.render(<OutreachView />));
+  await settle();
+  const [sent, added] = host.querySelectorAll("summary");
+  expect(sent.textContent).toContain("No reply");
+  expect(added.textContent).toContain("Not yet");
+  expect(added.textContent).not.toContain("No reply");
+});
+
+it("opens the leads a figure counts, also from By message", async () => {
+  nav.search = "view=touches";
+  api.read.mockResolvedValue(page());
+  await act(async () => root.render(<OutreachView />));
+  await settle();
+  await tap("No reply");
+  expect(nav.replace.mock.calls[0][0]).toBe("/outreach?replied=no_reply");
+});
+
+it("comes back from a lead to its row", async () => {
+  const [lead] = page().leads;
+  api.read.mockResolvedValue(
+    page({ leads: [lead, { ...lead, lead_id: "l2", name: "Ravi Sample" }] }),
+  );
+  const seen: (string | undefined)[] = [];
+  const shown = vi
+    .spyOn(HTMLElement.prototype, "scrollIntoView")
+    .mockImplementation(function (this: HTMLElement) {
+      seen.push(this.dataset.leftRow);
+    });
+  const open = async () => {
+    await act(async () => root.render(<OutreachView />));
+    await settle();
+  };
+  await open();
+  expect(seen).toEqual([]);
+  await act(async () =>
+    host.querySelector<HTMLAnchorElement>('a[href="/leads?lead=l2"]')!.click(),
+  );
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await open();
+  expect(seen).toEqual(["l2"]);
+  shown.mockRestore();
 });
 
 it("keeps the period's figures while one of them is the filter", async () => {

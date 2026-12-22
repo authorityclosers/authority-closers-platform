@@ -26,6 +26,7 @@ import {
   NextCall,
   TodayPerformance,
   followWhy,
+  hasOverdue,
 } from "./seller-home";
 import { takeHandedLead } from "../leads/lead-handoff";
 
@@ -182,6 +183,10 @@ let lateBrochure = false;
 let noFollowUps = false;
 /** Follow-ups due today that the desk does not send one by one. */
 let stillDue = 0;
+/** The desk's queue holds a follow-up planned days ago. */
+let lateQueue = false;
+/** What the Work queue's own read says is overdue; null: it doesn't load. */
+let queueOverdue: number | null = null;
 let lateOwn = false;
 
 function answer(sides: {
@@ -203,6 +208,15 @@ function answer(sides: {
           noFollowUps
             ? {
                 ...desk,
+                ...(lateQueue
+                  ? {
+                      queue: [
+                        row("waiting fictional", "21", {
+                          next_action_at: "2026-10-20T05:30:00Z",
+                        }),
+                      ],
+                    }
+                  : {}),
                 sides: {
                   ...desk.sides,
                   inbound: {
@@ -218,6 +232,20 @@ function answer(sides: {
               }
             : desk,
         );
+      if (path === "/v1/lead-desk/work-queue" && queueOverdue !== null)
+        return Response.json({
+          fresh: [],
+          stale: [],
+          hot: [],
+          due: [],
+          overdue: Array.from({ length: queueOverdue }, (_, at) =>
+            task(`2${at}`, `Call back Fictional ${at}`),
+          ),
+          upcoming: [],
+          visits: [],
+          counts: { overdue: queueOverdue },
+          generated_at: "2026-10-22T05:30:00Z",
+        });
       if (path === "/v1/lead-desk/sides?scope=mine")
         return Response.json(sides);
       if (path === "/v1/lead-desk/tasks?view=overdue")
@@ -328,6 +356,8 @@ beforeEach(() => {
   lateBrochure = false;
   noFollowUps = false;
   stillDue = 0;
+  lateQueue = false;
+  queueOverdue = null;
   lateOwn = false;
 });
 afterEach(async () => {
@@ -605,6 +635,63 @@ it("says All clear with the next call when nothing is left, and no helper lines"
   // Once: an empty Upcoming follow-ups says only All clear (ux-audit N9).
   expect(host.textContent?.split("Call your next lead")).toHaveLength(2);
   expect(host.textContent).not.toContain("Fresh enquiries from ads");
+});
+
+it("knows a lead type's follow-ups of earlier days, as its Overdue list does", () => {
+  const at = (days: number) =>
+    new Date(Date.now() + days * 86_400_000).toISOString();
+  const queue = [
+    row("old cold", "13", { next_action_at: at(-2), side: "cold" }),
+    row("never called", "14"),
+    row("coming", "15", { next_action_at: at(1) }),
+  ] as unknown as HomeDesk["queue"];
+  expect(hasOverdue(queue, "cold")).toBe(true);
+  expect(hasOverdue(queue, "inbound")).toBe(false);
+});
+
+it("never says All clear while a follow-up of an earlier day is open", async () => {
+  emptyToday = true;
+  noFollowUps = true;
+  lateQueue = true;
+  answer({ inbound: { leads: 40 }, cold: { imported: 0 } });
+  await mount();
+  const block = tasksBlock();
+  expect(block?.textContent).not.toContain("All clear");
+  expect(block?.textContent).toContain("Overdue follow-ups");
+  const open = block?.querySelector<HTMLAnchorElement>(
+    "a[href*='when=overdue']",
+  );
+  expect(open?.getAttribute("href")).toBe(
+    "/leads?view=follow_ups&when=overdue",
+  );
+  expect(open?.getAttribute("aria-label")).toBe("Open overdue follow-ups");
+});
+
+it("never says All clear over a Work queue with overdue ones, and opens them", async () => {
+  emptyToday = true;
+  noFollowUps = true;
+  queueOverdue = 4;
+  answer({ inbound: { leads: 40 }, cold: { imported: 0 } });
+  await mount();
+  const block = tasksBlock();
+  expect(host.textContent).toContain("Overdue (4)");
+  expect(block?.textContent).not.toContain("All clear");
+  expect(block?.textContent).toContain("4 overdue");
+  const open = block?.querySelector<HTMLAnchorElement>("a[href*='queue=']");
+  expect(open?.getAttribute("href")).toBe("/dashboard?queue=overdue");
+  await act(async () => open?.click());
+  const tab = document.getElementById("queue-tab-overdue");
+  expect(tab?.getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(tab);
+});
+
+it("says All clear when the Work queue has nothing overdue either", async () => {
+  emptyToday = true;
+  noFollowUps = true;
+  queueOverdue = 0;
+  answer({ inbound: { leads: 40 }, cold: { imported: 0 } });
+  await mount();
+  expect(tasksBlock()?.textContent).toContain("All clear");
 });
 
 it("never says All clear while follow-ups are due today", async () => {

@@ -31,6 +31,7 @@ const PAGE: ActivityPage = {
         kind: "result",
         at: "2026-10-24T11:00:00Z",
         actor_name: "meera fictional",
+        actor_person_id: "p1",
         note: "Try after 6 pm",
       } as LeadEvent,
     },
@@ -69,6 +70,7 @@ afterEach(() => {
   container.remove();
   vi.useRealTimers();
   vi.clearAllMocks();
+  window.history.replaceState(null, "");
 });
 
 async function show() {
@@ -91,7 +93,12 @@ it("lists what was written, newest first, with who wrote it, and opens the lead 
     "Asha Fictional",
   ]);
   expect(rows[0].textContent).toContain("Try after 6 pm");
-  expect(rows[0].textContent).toContain("Meera Fictional · Call back");
+  expect(rows[0].textContent).toContain("Meera F. · Call back");
+  expect(
+    rows[0].querySelector('img[src="/v1/people/p1/photo"]'),
+  ).not.toBeNull();
+  // The lead's face leads the row; the seller's stands before their name.
+  expect(rows[0].textContent).toMatch(/^RSRavi Sample/);
   await act(async () => (rows[1] as HTMLButtonElement).click());
   expect(opened).toEqual([["lead-1", "2026-10-24T09:00:00Z"]]);
 });
@@ -118,6 +125,50 @@ it("finds notes by a few words after a short pause, and says when none say them"
     expect.anything(),
   );
   expect(container.textContent).toContain("No notes say that");
+});
+
+it("comes back from a lead to the same search and the same note", async () => {
+  const seen: (string | undefined)[] = [];
+  const shown = vi
+    .spyOn(HTMLElement.prototype, "scrollIntoView")
+    .mockImplementation(function (this: HTMLElement) {
+      seen.push(this.dataset.leftRow);
+    });
+  await show();
+  const box = () =>
+    container.querySelector<HTMLInputElement>("input[type=search]")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set?.call(box(), "brochure");
+    box().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => {
+    vi.advanceTimersByTime(300);
+  });
+  await act(async () =>
+    container.querySelectorAll<HTMLButtonElement>("[data-lead-row]")[1].click(),
+  );
+  act(() => root.unmount());
+  root = createRoot(container);
+  calls.read.mockClear();
+  await show();
+  expect(box().value).toBe("brochure");
+  expect(calls.read).toHaveBeenLastCalledWith(
+    "brochure",
+    null,
+    expect.anything(),
+  );
+  expect(seen).toEqual(["e1"]);
+  // A new visit starts at the top, with nothing looked for.
+  act(() => root.unmount());
+  root = createRoot(container);
+  window.history.replaceState(null, "");
+  await show();
+  expect(box().value).toBe("");
+  expect(seen).toEqual(["e1"]);
+  shown.mockRestore();
 });
 
 it("looks for two letters at least", () => {

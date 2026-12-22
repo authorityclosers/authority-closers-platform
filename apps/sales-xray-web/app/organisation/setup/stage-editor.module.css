@@ -21,9 +21,10 @@
     gap: 24px;
   }
 
+  /* It stops where the page starts, so its card is level with the list's. */
   .previewPane {
     position: sticky;
-    top: 16px;
+    top: 8px;
     order: 0;
   }
 
@@ -225,14 +226,6 @@
   min-width: 0;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
-}
-
-.leadLines small i {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--stage);
 }
 
 .leadLines small span {

@@ -11,6 +11,7 @@ import { useState } from "react";
 
 import { notify } from "../notice-center";
 import { ActionSheet } from "./action-sheet";
+import page from "./lead-page.module.css";
 import {
   LeadsError,
   readLead,
@@ -21,10 +22,13 @@ import {
   type TaskView,
 } from "./leads-client";
 import { dueWords, kindOf, SNOOZES } from "./task-words";
+import { changedElsewhere, tasksChanged } from "./tasks-changed";
 import styles from "./tasks.module.css";
 
 /** How long a ticked task stays on the lead before it leaves the list. */
 const TICK_HOLD_MS = 600;
+/** The next few; See more opens the rest, which the heading counts. */
+const SHOWN = 3;
 
 export function LeadTasks({
   detail,
@@ -37,10 +41,36 @@ export function LeadTasks({
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [later, setLater] = useState<TaskView | null>(null);
+  const [all, setAll] = useState(false);
   // Ticked here and not yet gone: struck through, its check filled.
   const [ticked, setTicked] = useState<string[]>([]);
   const tasks = detail.tasks ?? [];
   if (tasks.length === 0) return null;
+
+  /** The lead as it is now, and every task list on screen with it. A read
+   *  that fails takes nothing back: the change itself was made. */
+  const reread = async () => {
+    tasksChanged();
+    try {
+      onChanged(await readLead(detail.lead.lead_id));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const untick = (task: TaskView) =>
+    setTicked((ids) => ids.filter((id) => id !== task.task_id));
+  /** The server left the task as it is: somebody got to it first. The lead
+   *  reads again, so the task shows as it is now. */
+  const elsewhere = async (heading: string, after: TaskView) => {
+    notify({
+      id: `lead-task-${after.task_id}`,
+      tone: "info",
+      title: heading,
+      message: changedElsewhere(after),
+    });
+    await reread();
+  };
 
   // Snooze, with the Tasks list's choices ("This evening" only before 5 PM).
   const snooze = async (task: TaskView, choice: TaskSnoozeChoice) => {
@@ -48,6 +78,9 @@ export function LeadTasks({
     setBusy(task.task_id);
     try {
       const after = await snoozeTask(task, choice);
+      // A move the server made counts one more, whatever the time it gave.
+      if (after.status !== "open" || after.snoozes <= task.snoozes)
+        return await elsewhere("Not moved", after);
       notify({
         id: `lead-task-${task.task_id}`,
         tone: "success",
@@ -55,7 +88,7 @@ export function LeadTasks({
         message: task.title,
         timeout: 4000,
       });
-      onChanged(await readLead(detail.lead.lead_id));
+      await reread();
     } catch (reason) {
       const kept = reason instanceof LeadsError && reason.kept;
       notify({
@@ -76,7 +109,7 @@ export function LeadTasks({
   const undo = async (task: TaskView) => {
     try {
       await taskAction(task, "undo");
-      setTicked((ids) => ids.filter((id) => id !== task.task_id));
+      untick(task);
       notify({
         id: `lead-task-${task.task_id}`,
         tone: "success",
@@ -84,13 +117,15 @@ export function LeadTasks({
         message: task.title,
         timeout: 3000,
       });
-      onChanged(await readLead(detail.lead.lead_id));
-    } catch {
+      await reread();
+    } catch (reason) {
+      const kept = reason instanceof LeadsError && reason.kept;
+      if (kept) untick(task);
       notify({
         id: `lead-task-${task.task_id}`,
-        tone: "error",
-        title: "Not undone",
-        message: "Try again.",
+        tone: kept ? "info" : "error",
+        title: kept ? "Back on your list" : "Not undone",
+        message: reason instanceof LeadsError ? reason.message : "Try again.",
       });
     }
   };
@@ -103,6 +138,10 @@ export function LeadTasks({
     setTicked((ids) => [...ids, task.task_id]);
     try {
       const saved = await taskAction(task, "done");
+      if (saved.status !== "done") {
+        untick(task);
+        return await elsewhere("Not marked done", saved);
+      }
       notify({
         id: `lead-task-${task.task_id}`,
         tone: "success",
@@ -112,10 +151,9 @@ export function LeadTasks({
         action: { label: "Undo", run: () => void undo(saved) },
       });
       await new Promise((resolve) => window.setTimeout(resolve, TICK_HOLD_MS));
-      onChanged(await readLead(detail.lead.lead_id));
-      setTicked((ids) => ids.filter((id) => id !== task.task_id));
+      if (await reread()) untick(task);
     } catch (reason) {
-      setTicked((ids) => ids.filter((id) => id !== task.task_id));
+      untick(task);
       const kept = reason instanceof LeadsError && reason.kept;
       notify({
         id: `lead-task-${task.task_id}`,
@@ -134,7 +172,7 @@ export function LeadTasks({
         {tasks.length === 1 ? "Open task" : `Open tasks (${tasks.length})`}
       </h3>
       <ol className={styles.list}>
-        {tasks.slice(0, 3).map((task) => {
+        {(all ? tasks : tasks.slice(0, SHOWN)).map((task) => {
           const kind = kindOf(task.kind);
           const Icon = kind.icon;
           return (
@@ -193,6 +231,16 @@ export function LeadTasks({
           );
         })}
       </ol>
+      {tasks.length > SHOWN ? (
+        <button
+          type="button"
+          className={page.textAction}
+          aria-expanded={all}
+          onClick={() => setAll((now) => !now)}
+        >
+          {all ? "See less" : "See more"}
+        </button>
+      ) : null}
       <ActionSheet
         open={!!later}
         title="Do it later"

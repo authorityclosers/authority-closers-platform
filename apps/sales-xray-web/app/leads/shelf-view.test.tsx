@@ -176,3 +176,22 @@ it("shows the Bin's tab only to owners and admins", async () => {
   await act(async () => buttons("Bin")[0]!.click());
   expect(shelves).toEqual(["bin"]);
 });
+
+it("says Archived didn't load, never that nothing is archived, and reads again", async () => {
+  calls.request.mockRejectedValueOnce(new Error("offline"));
+  await show("archived");
+  expect(container.textContent).toContain("Archived didn't load");
+  expect(container.textContent).not.toContain("Nothing archived");
+  await act(async () => buttons("Try again")[0]!.click());
+  expect(container.textContent).toContain("Kiran Test");
+  expect(container.textContent).not.toContain("didn't load");
+});
+
+it("keeps the rest of the list when the read after a restore fails", async () => {
+  await show("bin");
+  calls.request.mockRejectedValueOnce(new Error("offline"));
+  await act(async () => buttons("Restore")[0]!.click());
+  expect(container.textContent).not.toContain("Asha Fictional");
+  expect(container.textContent).toContain("Ravi Sample");
+  expect(container.textContent).not.toContain("The Bin is empty");
+});

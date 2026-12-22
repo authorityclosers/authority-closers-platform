@@ -35,6 +35,7 @@ import {
 import { installErrorRecorder, recordError } from "./bug-report/recent-errors";
 import { keepEndInView } from "./end-hold";
 import { SCREEN_SETTLED_EVENT } from "./shell/screen-transition";
+import { useSlide } from "./shell/use-slide";
 import {
   AlertHost,
   clearAlert,
@@ -409,6 +410,19 @@ const TUCK_MS = 420;
  *  screen, its 7 s starting over each time). */
 const floatedAt = new Map<string, number>();
 
+/** The pill's one line. A lead's name longer than the room slides to its end
+ *  and back, soon enough to be read before the pill goes. */
+function PillText({ words }: { words: string }) {
+  const room = useRef<HTMLSpanElement>(null);
+  const line = useRef<HTMLSpanElement>(null);
+  useSlide(room, line, words);
+  return (
+    <span ref={room} className={styles.pillText}>
+      <span ref={line}>{words}</span>
+    </span>
+  );
+}
+
 function NoticeCard({
   notice,
   leave,
@@ -577,7 +591,7 @@ function NoticeCard({
           }}
         >
           <Icon className={styles.icon} size={16} aria-hidden="true" />
-          <span className={styles.pillText}>{notice.title}</span>
+          <PillText words={notice.title} />
         </button>
         {/* A short-lived card's action stays too: its Undo is the point of
             it (ph2-36: Undo vanished once the card folded). */}

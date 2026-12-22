@@ -28,6 +28,7 @@ import { clearCallFacts } from "../call-facts";
 import { clearPromisesDone } from "../call-signals";
 import { clearSpeakerProfiles } from "../speaker-profiles";
 import type { ShellRecentCall } from "./shell-store";
+import { useSlide } from "./use-slide";
 import styles from "./recent-call-item.module.css";
 
 const UNTITLED = "Untitled call";
@@ -59,6 +60,25 @@ function Mark({ tone = "idle" }: { tone?: ShellRecentCall["tone"] }) {
       ) : (
         <Icon size={15} strokeWidth={1.75} />
       )}
+    </span>
+  );
+}
+
+/** Whose call it is, on one line. The row's icon already says it is a call, so
+ *  the narrow list drops "Call with"; a name still longer than its room slides
+ *  to its end and back. The tip keeps the call's whole name. */
+function Name({ call, whole }: { call: ShellRecentCall; whole: string }) {
+  const room = useRef<HTMLSpanElement>(null);
+  const words = useRef<HTMLSpanElement>(null);
+  const short = whole.replace(/^call with\s+(?=\S)/i, "");
+  useSlide(room, words, short);
+  return (
+    <span
+      ref={room}
+      className={styles.name}
+      data-unnamed={call.name === UNTITLED ? "" : undefined}
+    >
+      <span ref={words}>{short}</span>
     </span>
   );
 }
@@ -322,12 +342,7 @@ export function RecentCallItem({
           aria-current={current ? "page" : undefined}
         >
           <Mark tone={call.tone} />
-          <span
-            className={styles.name}
-            data-unnamed={call.name === UNTITLED ? "" : undefined}
-          >
-            {shown}
-          </span>
+          <Name call={call} whole={shown} />
           {call.status && <span className={styles.srOnly}>{call.status}</span>}
           {owner ? (
             <span

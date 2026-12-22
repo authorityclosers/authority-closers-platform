@@ -47,6 +47,7 @@ import {
 } from "./chat-state";
 import { reconciledState, recoveryCopy } from "./chat-recovery";
 import { COPY } from "./copy";
+import { lessonOfDay } from "./library";
 import { go, handedAsk, takeAsk } from "./nav";
 import css from "./chat.module.css";
 import styles from "./places.module.css";
@@ -790,7 +791,7 @@ export function ChatHome({
                 data-sx-feature="askdipak_chat_home_start"
                 type="button"
                 className={css.challengeGo}
-                onClick={() => go({ kind: "lesson", id: "PB03" })}
+                onClick={() => go({ kind: "lesson", id: lessonOfDay(today) })}
               >
                 Start
               </button>
@@ -868,7 +869,9 @@ export function ChatHome({
               recent={history[0]}
               onResume={(id) => void resume(id)}
               onAsk={(text) => void send(text)}
-              challenge={state.challengeDismissed !== today}
+              challenge={
+                state.challengeDismissed === today ? null : lessonOfDay(today)
+              }
               onDismissChallenge={() => update({ challengeDismissed: today })}
               onAbout={() => {
                 setMore(true);

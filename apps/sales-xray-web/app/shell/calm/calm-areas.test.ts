@@ -174,12 +174,12 @@ describe("the side panel's pages", () => {
     ).toBe("/?new=1");
   });
 
-  it("Ask Dipak: Chat, Lessons, Missions, Saved", () => {
+  it("Ask Dipak: each page by its own name; the first holds Chat and Lessons", () => {
     expect(rows("ask", PERSONAL)).toEqual([
-      "Chat",
-      "Lessons",
-      "Missions",
-      "Saved",
+      "Ask Dipak",
+      "All lessons",
+      "Pinned skills",
+      "My learning",
     ]);
   });
 

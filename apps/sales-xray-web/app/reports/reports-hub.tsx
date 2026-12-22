@@ -26,7 +26,12 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import { CALLS_PATH } from "../analysis-routes";
 import { readCallSummary, type CallSummary } from "../dashboard/dashboard-data";
-import { OVERDUE_HREF, type useOverdue } from "../dashboard/overdue";
+import {
+  OVERDUE_HREF,
+  type useOverdue,
+  type Whose,
+} from "../dashboard/overdue";
+import { TEAM_ROLES_HREF } from "../shell/sidebar-areas";
 import { readPerformance, type Performance } from "../leads/leads-client";
 import {
   readPipelineReport,
@@ -61,8 +66,9 @@ type ReportKey = keyof ReportsValues;
 type ReportFailure = { message: string; status: number | null };
 export type ReportsData = ReportsValues & {
   errors?: Partial<Record<ReportKey, ReportFailure>>;
-  /** The team's overdue follow-ups as Home counts them (dashboard/overdue.ts):
-   *  one number on every page. Null for a seller, whose own report says it. */
+  /** The late follow-ups as the list they open counts them
+   *  (dashboard/overdue.ts): the team's, or a seller's own. Null when that
+   *  count didn't come: no number then, never another one in its place. */
   overdue?: Overdue;
 };
 
@@ -95,6 +101,14 @@ const fact = (
   href,
 });
 
+/** A seller's own late follow-ups: Inbound's, as on their Growth (a Cold list
+ *  has no promised time to be late against). */
+export const MY_OVERDUE: Whose = { who: "mine", side: "inbound" };
+const MY_OVERDUE_HREF = "/leads?tab=all&due=late";
+
+/** The last 7 days on Growth, where these figures stand with the rest. */
+const WEEK_HREF = "/growth?period=7";
+
 /**
  * What stands out, most urgent first, at most three, from facts the server
  * counted (never an estimate): overdue leads, leads waiting past the
@@ -102,18 +116,17 @@ const fact = (
  * common reason for lost leads. Calls that need a look come last: a check of
  * the app's own work never leads the page.
  */
-export function standouts(data: ReportsData): Standout[] {
+export function standouts(data: ReportsData, manager = true): Standout[] {
   const out: Standout[] = [];
   const { calls, pipeline, performance, sla } = data;
-  const team = typeof data.overdue === "number" ? data.overdue : null;
-  const overdue = team ?? pipeline?.overdue ?? 0;
+  const overdue = typeof data.overdue === "number" ? data.overdue : 0;
   if (overdue)
     out.push(
       fact(
         "overdue",
         overdue,
         `${overdue === 1 ? "follow-up" : "follow-ups"} overdue`,
-        team === null ? "/leads?tab=tasks&tasks=overdue" : OVERDUE_HREF,
+        manager ? OVERDUE_HREF : MY_OVERDUE_HREF,
       ),
     );
   const late = sla?.settings.on ? (sla.late?.length ?? 0) : 0;
@@ -141,17 +154,18 @@ export function standouts(data: ReportsData): Standout[] {
           "connect",
           `${now}%`,
           `of calls connected, ${now > before ? "up" : "down"} from ${before}% the week before`,
-          "/dashboard?period=7",
+          WEEK_HREF,
         ),
       );
   }
+  // The same 30 days Analytics opens on.
   const lost = pipeline?.lost_moves[0];
   if (lost?.count)
     out.push(
       fact(
         "lost",
         lost.count,
-        `${lost.count === 1 ? "lead" : "leads"} lost this month: ${lost.label}`,
+        `${lost.count === 1 ? "lead" : "leads"} lost in 30 days: ${lost.label}`,
         "/leads?tab=numbers",
       ),
     );
@@ -274,7 +288,7 @@ function cards(data: ReportsData): Card[] {
       tone: "green",
       title: "How sales are going",
       line: data.errors?.performance?.message ?? salesLine(data.performance),
-      href: "/dashboard?period=7",
+      href: WEEK_HREF,
       team: true,
     },
     {
@@ -304,7 +318,7 @@ function cards(data: ReportsData): Card[] {
       tone: "slate",
       title: "Sellers",
       line: sellersLine(data.performance),
-      href: "/organisation",
+      href: TEAM_ROLES_HREF,
       team: true,
     },
   ];
@@ -489,8 +503,9 @@ export function ReportsHub({
     data.calls !== undefined &&
     data.pipeline !== undefined &&
     (!manager || (data.performance !== undefined && data.sla !== undefined));
-  const facts = standouts(data);
-  const failed = Object.keys(data.errors ?? {}).length > 0;
+  const facts = standouts(data, manager);
+  const failed =
+    Object.keys(data.errors ?? {}).length > 0 || data.overdue === null;
   return (
     <div className={styles.hub}>
       {desk ? null : (

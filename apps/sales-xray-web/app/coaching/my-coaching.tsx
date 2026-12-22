@@ -33,6 +33,7 @@ import {
   LessonPanel,
   MissionPanel,
   Pillar,
+  missionUnder,
   sameLine,
 } from "./coaching-ui";
 import {
@@ -313,7 +314,7 @@ function Story({
           reason={focus.selected_reason}
           evidenceAnchor={evidence.length ? "coaching-evidence" : undefined}
           lessonAnchor="coaching-better"
-          mission={mission.behavior}
+          mission={missionUnder(mission.behavior, focus.explanation)}
           missionAnchor="mission"
           take={dipakTake(coaching.media_clips)}
         >

@@ -4,7 +4,13 @@ import { controlChoiceValue } from "../ui/kit";
 import { ListChecks, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { displayName } from "../display-name";
 import { handOverLead } from "../leads/lead-handoff";
 import {
@@ -16,6 +22,7 @@ import {
 import { LeadSignals } from "../leads/lead-signals";
 import { AppCard, AppCardSkeleton, AppLogo } from "../leads/app-card";
 import { notify } from "../notice-center";
+import { tellQueueOverdue } from "./queue-overdue";
 import styles from "./work-queue.module.css";
 import { useWideHome } from "./wide-home";
 
@@ -99,6 +106,14 @@ export function WorkQueue() {
   const calm = useDesktopUi();
   const sequence = useRef(0);
   const tabStrip = useRef<HTMLDivElement>(null);
+  // Today's list above reads the same number, before the page is painted.
+  const overdue = queue
+    ? (queue.counts.overdue ?? 0)
+    : busy && !failed
+      ? "wait"
+      : null;
+  useLayoutEffect(() => tellQueueOverdue(overdue), [overdue]);
+  useLayoutEffect(() => () => tellQueueOverdue(null), []);
   useEffect(() => {
     const controller = new AbortController();
     let fetched = 0;

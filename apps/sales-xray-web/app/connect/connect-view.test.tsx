@@ -83,6 +83,8 @@ it("shows the app, the organisation and what it may do", async () => {
   expect(host.textContent).toContain("Fictional Solar Co");
   expect(host.textContent).toContain("Read leads");
   expect(host.textContent).toContain("partner.example.test");
+  // Where Apps with access stands today.
+  expect(host.textContent).toContain("Settings → Developers");
   const cancel = [...host.querySelectorAll("button")].find(
     (b) => b.textContent === "Cancel",
   );

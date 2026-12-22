@@ -335,11 +335,10 @@ function Needs({ effort, day }: { effort: Effort; day: string | null }) {
               <strong>{row.value === null ? "–" : n(row.value)}</strong>
             </span>
             <small>
-              <SlideText>
-                {row.key === "recordings" && effort.days !== 1
-                  ? `${words} today`
-                  : words}
-              </SlideText>
+              {/* Always today's; a long label takes a second line, whole. */}
+              {row.key === "recordings" && effort.days !== 1
+                ? "Unrecorded today"
+                : words}
             </small>
           </Link>
         );

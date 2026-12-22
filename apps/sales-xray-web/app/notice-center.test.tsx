@@ -1909,3 +1909,40 @@ it("says whether a card is up, so one setup card waits for another", async () =>
   expect(seen).toContain(true);
   expect(seen.at(-1)).toBe(false);
 });
+
+it("slides a lead's long name in a folded line, so all of it can be read", async () => {
+  const wide = vi
+    .spyOn(HTMLElement.prototype, "scrollWidth", "get")
+    .mockReturnValue(210);
+  const room = vi
+    .spyOn(HTMLElement.prototype, "clientWidth", "get")
+    .mockReturnValue(130);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  try {
+    await act(async () =>
+      notify({
+        id: "fictional",
+        tone: "lead",
+        title: "Venkatasubramanian Fictional is your lead now",
+        folded: true,
+      }),
+    );
+    const line = Array.from(host.querySelectorAll("span")).find(
+      (span) =>
+        span.textContent === "Venkatasubramanian Fictional is your lead now",
+    )!;
+    expect(line.dataset.sliding).toBe("");
+    expect(line.style.getPropertyValue("--slide-by")).toBe("-84px");
+  } finally {
+    wide.mockRestore();
+    room.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});

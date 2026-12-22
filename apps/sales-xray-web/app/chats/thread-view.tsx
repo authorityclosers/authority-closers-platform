@@ -47,6 +47,7 @@ import {
   sendReaction,
   sendText,
   TEAM_CHAT_LABEL,
+  threadKey,
   type ChatChannel,
   type ChatDetail,
   type ChatMessage,
@@ -679,6 +680,7 @@ export function ThreadView({
           detail={detail}
           leadId={leadId}
           leadName={name}
+          draftKey={`chat:${leadId ? threadKey(channel, leadId, detail.accountId) : thread.key}`}
           sendReply={sendReply}
           quote={quote}
           onQuoteDone={() => setQuote(null)}

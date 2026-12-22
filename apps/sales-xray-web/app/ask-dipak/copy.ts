@@ -29,11 +29,12 @@ export const COPY = {
   parts: "MCQ · Quick answer · Deep lesson",
   notice:
     "Choose a topic or describe your situation in search. Answers are curated from Dipak's lessons.",
-  allTitle: "Explore by topic",
-  allSub: "Pick the area you want to improve today.",
+  // One name wherever it is opened from: Lessons, the menu, a topic's Back.
+  allTitle: "All lessons",
   topicChip: "Explore topics",
   topicSub: "अपनी situation से जुड़ा सवाल चुनिए।",
   categorySub: "जो सवाल आज आपके काम का हो, उसे खोलिए।",
+  searchName: "Search",
   searchTitle: "क्या समझना चाहते हो?",
   searchSub: "अपनी sales situation या कोई topic search कीजिए।",
   noMatch: "अभी matching lesson नहीं मिला",
@@ -111,13 +112,10 @@ export const COPY = {
   checkinFailed: "Not saved. Check your internet, then try again.",
   checkinThanks: (tried: number) =>
     `Noted. Tried on ${tried} ${tried === 1 ? "call" : "calls"} so far.`,
-  triedOn: (tried: number) =>
-    `Tried on ${tried} ${tried === 1 ? "call" : "calls"} so far.`,
   // The lesson (owner's pick, 17 Nov 2026; redesign study §5 S3-S4). Our
   // screen words around his lesson, never shown as his.
   trackLabel: "Lesson parts",
   railLabel: "Keep in mind",
-  now: "अभी",
   pickHint: "कोई भी option चुनिए — हर एक पर Dipak की बात है।",
   // His answer waits for a pick (Dipak's report 228 note, 18 Nov 2026).
   gate: "पहले अपना option चुनिए। फिर Dipak का पूरा जवाब यहाँ खुलेगा।",
@@ -136,3 +134,19 @@ export const COPY = {
   missionFull:
     "5 skills पहले से pinned हैं। Pinned skills में एक हटाकर इसे pin करें।",
 } as const;
+
+/**
+ * How a pinned skill goes, in one wording wherever it shows: "Yes on 4 of 6
+ * calls". Null before a call was asked about; "Didn't come up" is no miss.
+ */
+export function yesLine(skill: {
+  done_calls: number;
+  partly_calls?: number;
+  not_done_calls: number;
+}): string | null {
+  const asked =
+    skill.done_calls + (skill.partly_calls ?? 0) + skill.not_done_calls;
+  return asked
+    ? `Yes on ${skill.done_calls} of ${asked} ${asked === 1 ? "call" : "calls"}`
+    : null;
+}

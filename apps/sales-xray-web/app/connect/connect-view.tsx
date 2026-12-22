@@ -280,7 +280,7 @@ export function ConnectView() {
             </ul>
             <NotIncluded items={view.consent.not_included} />
             <p className={styles.small}>
-              You can remove it any time in Organisation → Integrations.
+              You can remove it any time in Settings → Developers.
               {view.consent.returns_to ? (
                 <>
                   {" "}

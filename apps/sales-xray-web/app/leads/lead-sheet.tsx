@@ -3242,8 +3242,8 @@ function PhoneCallEvidence({ call }: { call: NativeCall }) {
 /**
  * When the lead came in, was added, last changed and given out (owner, 16 Nov
  * 2026: "when did this lead actually generate? ... without cluttering, add
- * these in icons"): each a date and time and how long ago. Owners and managers
- * see all four; a seller sees when it was received.
+ * these in icons"): each a date and time and how long ago, as far as they are
+ * known. Owners and managers see all four; a seller sees when it was received.
  */
 export function LeadTimeline({
   lead,
@@ -3290,6 +3290,10 @@ export function LeadTimeline({
         ]
       : []),
   ];
+  // A moment nobody recorded has no row: "Last updated —" says nothing.
+  const said = rows.filter(
+    ({ key, at }) => at || (key === "assigned" && !lead.owner_person_id),
+  );
   return (
     <section
       className={styles.timeline}
@@ -3301,7 +3305,7 @@ export function LeadTimeline({
         {meta ? <span className={page.cardMeta}>{meta}</span> : null}
       </div>
       <dl className={styles.timelineRows}>
-        {rows.map(({ key, icon: Icon, label, at }) => (
+        {said.map(({ key, icon: Icon, label, at }) => (
           <div key={key} data-timeline={key}>
             <Icon size={16} aria-hidden="true" />
             <dt>{label}</dt>
@@ -3312,11 +3316,7 @@ export function LeadTimeline({
                   <small>{ago(at, now)}</small>
                 </>
               ) : (
-                <small>
-                  {key === "assigned" && !lead.owner_person_id
-                    ? "Not assigned yet"
-                    : "—"}
-                </small>
+                <small>Not assigned yet</small>
               )}
             </dd>
           </div>
@@ -4664,7 +4664,7 @@ function RecordingUpload({
           another ? words.label : "Add another call’s recording",
           another
             ? words.sub
-            : "A call from another number, say. It’s saved as its own call with its own Report.",
+            : "Also from another number. It gets its own Report.",
         )}
         {linkUploaded}
       </section>
@@ -5964,6 +5964,9 @@ export function LeadCard({
   // With no call to answer, the question is "Called from another phone? Log
   // a call": it waits under the brief, the first screen being the lead's.
   const idleLog = isValidElement(outcome) && outcome.type === LogThis;
+  const logCall = idleLog
+    ? (outcome.props as Parameters<typeof LogThis>[0]).onOpen
+    : null;
   // The dock says what it holds, so its phone layout needs no :has() (Dipak's
   // Xiaomi, 18 Dec 2026: the Call pill still took three lines): "log" with
   // Log a call beside Call, "round" with Log a call in a calling round.
@@ -6242,17 +6245,26 @@ export function LeadCard({
               <button
                 type="button"
                 className={page.moreItem}
+                aria-disabled={!recording || undefined}
                 onClick={() =>
-                  afterMore(() => {
-                    // The recording's place is under the call history.
-                    window.requestAnimationFrame(() =>
-                      document
-                        .querySelector<HTMLElement>(
-                          '[aria-label="Call recording"]',
-                        )
-                        ?.scrollIntoView?.({ block: "center" }),
-                    );
-                  })
+                  recording
+                    ? // The recording's place is under the call history.
+                      afterMore(() => window.requestAnimationFrame(toRecording))
+                    : // A recording belongs to a call: with none on the lead
+                      // it has no place yet, so the call is logged first.
+                      notify({
+                        id: "why-recording",
+                        tone: "info",
+                        title: "Recording: log its call first",
+                        ...(logCall
+                          ? {
+                              action: {
+                                label: "Log a call",
+                                run: () => afterMore(logCall),
+                              },
+                            }
+                          : {}),
+                      })
                 }
               >
                 <Upload size={20} aria-hidden="true" />

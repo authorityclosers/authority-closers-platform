@@ -120,6 +120,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 

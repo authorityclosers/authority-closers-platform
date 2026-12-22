@@ -191,3 +191,43 @@ it("does not call it passed when they only asked again", () => {
   ).toBe(false);
   expect(followUpPassed(lead, [], now)).toBe(false);
 });
+
+it("keeps a changed message while another ready one is looked at", async () => {
+  await act(async () =>
+    root.render(
+      <MessageSheet
+        open
+        target={target}
+        templates={[
+          ...templates,
+          { key: "late", label: "Sorry", text: "Sorry {first_name}." },
+        ]}
+        myName="Ravi"
+        org="Example Co"
+        onClose={() => {}}
+      />,
+    ),
+  );
+  const box = () => document.querySelector("textarea")!;
+  const pick = (label: string) =>
+    act(async () =>
+      [...document.querySelectorAll("button")]
+        .find((button) => button.textContent === label)!
+        .click(),
+    );
+  const ready = box().value;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )?.set?.call(box(), "Call me at five");
+    box().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await pick("Sorry");
+  expect(box().value).toBe("Sorry Asha.");
+  await pick("Intro");
+  expect(box().value).toBe("Call me at five");
+  // A tap on the picked one gives its own words back.
+  await pick("Intro");
+  expect(box().value).toBe(ready);
+});

@@ -106,6 +106,52 @@ it("slides a name that is longer than the bar's room, and leaves one that fits a
   }
 });
 
+it("keeps a name only 5 px too long sliding when its room is measured again", async () => {
+  const wide = vi
+    .spyOn(HTMLElement.prototype, "scrollWidth", "get")
+    .mockReturnValue(177);
+  // The sliding mark pads the bar by 4 px, which clientWidth counts.
+  const room = vi
+    .spyOn(HTMLElement.prototype, "clientWidth", "get")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.dataset.sliding === undefined ? 172 : 176;
+    });
+  const sheet = document.createElement("style");
+  sheet.textContent = "[data-sliding] { padding-left: 4px; }";
+  document.head.append(sheet);
+  let again = () => {};
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(measure: () => void) {
+        again = measure;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const bar = () => host.querySelector<HTMLElement>("[data-phone-title]")!;
+  try {
+    await show(lead("/leads/shelf", <PageHeader title="Asha Fictional" />));
+    for (let round = 0; round < 3; round += 1) {
+      expect(bar().dataset.sliding).toBe("");
+      expect(bar().style.getPropertyValue("--slide-by")).toBe("-9px");
+      again();
+    }
+    // One that fits loses the mark and stays without it.
+    wide.mockReturnValue(172);
+    again();
+    expect(bar().dataset.sliding).toBeUndefined();
+    again();
+    expect(bar().dataset.sliding).toBeUndefined();
+  } finally {
+    wide.mockRestore();
+    room.mockRestore();
+    sheet.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("takes the page's own closer name and lets it go with the page", async () => {
   await show(
     lead(

@@ -278,14 +278,15 @@ export function calmPanel(
           title: "Ask Dipak",
           items: [
             {
+              // The page itself holds both, Chat and Lessons.
               key: "chat",
-              label: "Chat",
+              label: "Ask Dipak",
               href: "/ask-dipak",
               also: ["/ask-dipak?view=history", "/ask-dipak?view=search"],
             },
             {
               key: "lessons",
-              label: "Lessons",
+              label: "All lessons",
               href: "/ask-dipak?view=topics",
               also: [
                 "/ask-dipak?topic=*",
@@ -295,10 +296,14 @@ export function calmPanel(
             },
             {
               key: "missions",
-              label: "Missions",
+              label: "Pinned skills",
               href: "/ask-dipak?view=missions",
             },
-            { key: "saved", label: "Saved", href: "/ask-dipak?view=saved" },
+            {
+              key: "saved",
+              label: "My learning",
+              href: "/ask-dipak?view=saved",
+            },
           ],
         },
       ];

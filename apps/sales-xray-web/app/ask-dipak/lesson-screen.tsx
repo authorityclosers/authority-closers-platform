@@ -41,7 +41,7 @@ import {
   setActive,
   type Mission,
 } from "./coaching-client";
-import { COPY } from "./copy";
+import { COPY, yesLine } from "./copy";
 import { AskIcon } from "./icons";
 import { retryLesson, useLesson } from "./lessons";
 import {
@@ -300,6 +300,7 @@ function MissionCard({
 
   const count = missionCount(mission);
   const tried = record?.done_calls ?? 0;
+  const yes = record ? yesLine(record) : null;
   return (
     <div
       className={`${styles.missionCard} ${committed ? styles.missionOn : ""}`}
@@ -310,7 +311,7 @@ function MissionCard({
         <span
           className={styles.dots}
           role="img"
-          aria-label={COPY.triedOn(tried)}
+          aria-label={yes ?? COPY.missionAfter}
         >
           {Array.from({ length: count }, (_, index) => (
             <span key={index} data-filled={index < tried || undefined} />
@@ -326,7 +327,7 @@ function MissionCard({
             {COPY.missionOn}
           </p>
           <p className={styles.mutedNote}>
-            {tried ? COPY.triedOn(tried) : COPY.missionAfter} {COPY.checkinNote}
+            {yes ? `${yes}.` : COPY.missionAfter} {COPY.checkinNote}
           </p>
           {note ? (
             <p className={styles.mutedNote} role="alert">
@@ -402,7 +403,9 @@ export function LessonScreen({
   if (!question)
     return (
       <>
-        <Breadcrumb onBack={back}>{COPY.title}</Breadcrumb>
+        <Breadcrumb onBack={back} title={COPY.lessonsLabel}>
+          {COPY.title}
+        </Breadcrumb>
         <div className={styles.empty}>{COPY.notFound}</div>
       </>
     );
@@ -410,7 +413,7 @@ export function LessonScreen({
   const saved = progress.saved.has(id);
   const bar = (
     <div className={styles.lessonBar} ref={barRef}>
-      <Breadcrumb onBack={back}>
+      <Breadcrumb onBack={back} title={lessonChip(question)}>
         <span className={`${styles.chip} ${tone}`}>{lessonChip(question)}</span>
       </Breadcrumb>
       {lesson ? <Track parts={parts} at={at} /> : null}
@@ -426,39 +429,72 @@ export function LessonScreen({
       </button>
     </div>
   );
+  const draft = isDraft(id);
+  const title = (
+    <div className={`${styles.lessonTitle} ${tone}`}>
+      <div className={styles.lessonTitleWords}>
+        <h2 className={styles.pageTitle}>
+          {/* The homepage's wording if it has one, else his doc's, as served. */}
+          {questionLabel(question) !== question.title
+            ? questionLabel(question)
+            : (served.title ?? question.title)}
+        </h2>
+        <p className={styles.pageSub}>{COPY.parts}</p>
+        {draft ? (
+          <p className={styles.draftTag} data-draft="">
+            {COPY.draftTag}
+          </p>
+        ) : null}
+      </div>
+      <span className={styles.lessonArt}>
+        <TopicArt category={question.categoryId} size={44} />
+      </span>
+    </div>
+  );
+  // While it comes, the lesson's own shape: its line, its title, then the
+  // situation and its three choices, so nothing moves when the words arrive.
   if (!lesson)
     return (
       <>
         {bar}
-        <div className={styles.questionHero}>
-          <h2 className={styles.pageTitle}>{questionLabel(question)}</h2>
-          <p className={styles.pageSub}>{COPY.parts}</p>
-        </div>
-        {served.status === "failed" ? (
-          <div className={styles.panel} data-lesson-state="failed">
-            <p className={styles.copy}>{COPY.loadFailed}</p>
-            <button
-              data-sx-feature="askdipak_lesson_retry_lesson"
-              type="button"
-              className={`${styles.smallBtn} ${styles.primary}`}
-              onClick={() => void retryLesson(id)}
-            >
-              {COPY.retry}
-            </button>
-          </div>
-        ) : (
-          <div
-            className={styles.panel}
-            data-lesson-state="loading"
-            role="status"
-          >
-            <p className={styles.copy}>{COPY.loading}</p>
-          </div>
+        {served.status === "failed" ? null : (
+          <p className={styles.nowLine} role="status">
+            {COPY.loading}
+          </p>
         )}
+        <div className={`${styles.lessonGrid} ${tone}`}>
+          <div className={styles.outline} />
+          <div className={styles.lessonBody}>
+            {title}
+            {served.status === "failed" ? (
+              <div className={styles.panel} data-lesson-state="failed">
+                <p className={styles.copy}>{COPY.loadFailed}</p>
+                <button
+                  data-sx-feature="askdipak_lesson_retry_lesson"
+                  type="button"
+                  className={`${styles.smallBtn} ${styles.primary}`}
+                  onClick={() => void retryLesson(id)}
+                >
+                  {COPY.retry}
+                </button>
+              </div>
+            ) : (
+              <div
+                className={styles.mineSkeleton}
+                data-lesson-state="loading"
+                aria-hidden="true"
+              >
+                <span />
+                <span />
+                <span />
+                <span />
+              </div>
+            )}
+          </div>
+        </div>
       </>
     );
 
-  const draft = isDraft(id);
   const committed = progress.missions.has(id);
   const related = lesson.next
     .map((code) => questionById(code))
@@ -477,7 +513,7 @@ export function LessonScreen({
     <>
       {bar}
       <p className={styles.nowLine} aria-live="polite">
-        {`${COPY.now}: ${PART_LABEL[parts[at] ?? "quick"]} · ${at + 1} of ${parts.length}`}
+        {`${PART_LABEL[parts[at] ?? "quick"]} · ${at + 1} of ${parts.length}`}
       </p>
       <div className={`${styles.lessonGrid} ${tone}`}>
         <nav className={styles.outline} aria-label={COPY.trackLabel}>
@@ -498,25 +534,7 @@ export function LessonScreen({
           ))}
         </nav>
         <div className={styles.lessonBody} ref={bodyRef}>
-          <div className={`${styles.lessonTitle} ${tone}`}>
-            <div className={styles.lessonTitleWords}>
-              <h2 className={styles.pageTitle}>
-                {/* The homepage's wording if it has one, else his doc's, as served. */}
-                {questionLabel(question) !== question.title
-                  ? questionLabel(question)
-                  : (served.title ?? question.title)}
-              </h2>
-              <p className={styles.pageSub}>{COPY.parts}</p>
-              {draft ? (
-                <p className={styles.draftTag} data-draft="">
-                  {COPY.draftTag}
-                </p>
-              ) : null}
-            </div>
-            <span className={styles.lessonArt}>
-              <TopicArt category={question.categoryId} size={44} />
-            </span>
-          </div>
+          {title}
 
           <Section part="turn">
             <div className={styles.partHead}>

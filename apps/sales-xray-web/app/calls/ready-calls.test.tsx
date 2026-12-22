@@ -82,6 +82,12 @@ let reads: string[];
 let hidden = false;
 
 beforeEach(() => {
+  // A phone's chips; a computer's words are in day-calls.test.tsx.
+  (
+    window as unknown as {
+      happyDOM: { setViewport: (size: { width: number }) => void };
+    }
+  ).happyDOM.setViewport({ width: 390 });
   vi.useFakeTimers({ shouldAdvanceTime: false });
   container = document.createElement("div");
   document.body.append(container);

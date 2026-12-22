@@ -109,3 +109,12 @@ it("gives the day's ask about automatic reports a place for both answers", () =>
     /^\s*grid-template-columns:\s*minmax\(0, 1fr\) auto auto/,
   );
 });
+
+it("reads a seller's short name whole on a small phone with large text", () => {
+  // The list decides, not each row's own field: every row alike.
+  expect(css).not.toMatch(/\.chipOwner \{[^}]*container/);
+  expect(css).toMatch(/\.list \{\s*container: calls-list \/ inline-size;/);
+  expect(css).toMatch(
+    /@container calls-list \(max-width: calc\(194px \+ 7\.6rem\)\) \{\s*\.chipOwner \.ownerFace \{\s*display: none;/,
+  );
+});

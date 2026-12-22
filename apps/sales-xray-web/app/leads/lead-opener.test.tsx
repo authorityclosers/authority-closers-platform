@@ -53,3 +53,13 @@ it("names the calls page as the lead's Back while it opened it", async () => {
   await act(async () => setLeadOpener(null));
   expect(back()).toBe("Back to Leads");
 });
+
+it("names Notes, Alerts and a chat as the lead's Back, and not Leads itself", () => {
+  const name = (path: string) => openerAt(path)?.name;
+  expect(name("/leads/notes")).toBe("Notes");
+  expect(name("/leads/alerts")).toBe("Alerts");
+  expect(name("/chats")).toBe("Chats");
+  expect(name("/chats/thread-1")).toBe("Chats");
+  expect(name("/leads")).toBeUndefined();
+  expect(name("/leads/summary")).toBeUndefined();
+});

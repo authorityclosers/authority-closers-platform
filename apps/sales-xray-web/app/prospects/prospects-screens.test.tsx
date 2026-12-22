@@ -479,6 +479,87 @@ describe("ProspectsListView", () => {
     );
   });
 
+  /** The list as it answers, and a word typed into its search. */
+  const showList = () =>
+    act(async () =>
+      root.render(
+        <WorkspaceAccessContext.Provider value={mockAccess}>
+          <ProspectsListView />
+        </WorkspaceAccessContext.Provider>,
+      ),
+    );
+  const search = (words: string) =>
+    act(async () => {
+      const input = host.querySelector<HTMLInputElement>(
+        'input[type="search"]',
+      )!;
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(input, words);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const page = (
+    over: Partial<prospectsClient.ProspectListPage>,
+  ): prospectsClient.ProspectListPage => ({
+    schema: "ac.sales-xray.prospects/1",
+    prospects: [mockProspectSummary],
+    total: 1,
+    stage_filters: [],
+    next_offset: null,
+    ...over,
+  });
+
+  it("keeps the list while a search is on its way, then shows who was found", async () => {
+    let answer: (found: prospectsClient.ProspectListPage) => void = () => {};
+    vi.spyOn(prospectsClient, "fetchProspectsList")
+      .mockResolvedValueOnce(page({}))
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (answer = resolve)),
+      )
+      // Cleared again: the list is read, not called empty.
+      .mockImplementationOnce(() => new Promise(() => {}));
+    await showList();
+    await search("zoya");
+    expect(host.textContent).toContain(mockProspectSummary.name);
+    expect(host.querySelector('[aria-busy="true"]')).toBeNull();
+    await act(async () => answer(page({ prospects: [], total: 0 })));
+    expect(host.textContent).toContain("Nobody by that name");
+    await search("");
+    expect(host.textContent).not.toContain("No prospects yet");
+    expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
+  });
+
+  it("keeps the people it has when more can't be read, and asks for more again", async () => {
+    const more = {
+      ...mockProspectSummary,
+      prospect_id: "99999999-9999-4999-8999-999999999999",
+      name: "Second Example",
+    };
+    const read = vi
+      .spyOn(prospectsClient, "fetchProspectsList")
+      .mockResolvedValueOnce(page({ total: 2, next_offset: 1 }))
+      .mockRejectedValueOnce(new Error("Prospects didn't load. Try again."))
+      .mockResolvedValueOnce(page({ prospects: [more], total: 2 }));
+    await showList();
+    const press = (words: string) =>
+      act(async () =>
+        [...host.querySelectorAll("button")]
+          .find((button) => button.textContent?.trim() === words)!
+          .click(),
+      );
+    await press("Load more prospects");
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    expect(host.textContent).toContain(mockProspectSummary.name);
+    await press("Try again");
+    expect(read).toHaveBeenLastCalledWith(
+      expect.objectContaining({ offset: 1 }),
+    );
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain(mockProspectSummary.name);
+    expect(host.textContent).toContain("Second Example");
+  });
+
   it("renders error state with retry button on fetch failure", async () => {
     vi.spyOn(prospectsClient, "fetchProspectsList").mockRejectedValueOnce(
       new Error("Saved prospects could not be loaded."),
@@ -568,6 +649,64 @@ describe("ProspectDetailView", () => {
     next_steps: [],
     buyer_intent_history: [],
   };
+
+  const showPerson = () =>
+    act(async () =>
+      root.render(
+        <WorkspaceAccessContext.Provider value={mockAccess}>
+          <ProspectDetailView prospectId="11111111-1111-4111-8111-111111111111" />
+        </WorkspaceAccessContext.Provider>,
+      ),
+    );
+  const press = (words: string) =>
+    act(async () =>
+      [...host.querySelectorAll("button")]
+        .find((button) => button.textContent?.trim() === words)!
+        .click(),
+    );
+
+  it("says once that a prospect didn't load, never that they aren't here", async () => {
+    vi.spyOn(prospectsClient, "fetchProspectDetail")
+      .mockRejectedValueOnce(new Error("This prospect didn't load. Try again."))
+      .mockResolvedValueOnce(detailData);
+    await showPerson();
+    expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(host.textContent).toContain("This prospect didn't load.");
+    expect(host.textContent).not.toContain("isn't here");
+    expect(host.querySelector('a[href="/prospects"]')).not.toBeNull();
+    await press("Try again");
+    expect(host.textContent).toContain("Acme Corp Prospect");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("keeps the person on the page when more of their calls can't be read", async () => {
+    const read = vi
+      .spyOn(prospectsClient, "fetchProspectDetail")
+      .mockResolvedValueOnce({ ...detailData, next_offset: 1 })
+      .mockRejectedValueOnce(new Error("This prospect didn't load. Try again."))
+      .mockResolvedValueOnce({
+        ...detailData,
+        calls: [
+          {
+            ...mockCall,
+            submission_id: "66666666-6666-4666-8666-666666666666",
+            display_name: "First Discussion",
+          },
+        ],
+      });
+    await showPerson();
+    await press("Load more calls");
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    expect(host.textContent).toContain("Acme Corp Prospect");
+    expect(host.textContent).toContain("Follow-up Discussion");
+    await press("Try again");
+    expect(read).toHaveBeenLastCalledWith(
+      expect.objectContaining({ offset: 1 }),
+    );
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain("Follow-up Discussion");
+    expect(host.textContent).toContain("First Discussion");
+  });
 
   it("renders prospect header with name, initials and visibly missing fields", async () => {
     vi.spyOn(prospectsClient, "fetchProspectDetail").mockResolvedValueOnce(

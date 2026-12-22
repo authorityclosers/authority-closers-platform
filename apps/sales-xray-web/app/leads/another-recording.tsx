@@ -51,11 +51,11 @@ export function recordingPickWords(
   if (!afterCall && hasRecording(detail))
     return {
       label: "Add another call’s recording",
-      sub: "A second call, or one from another number. It’s saved as its own call with its own Report.",
+      sub: "Also from another number. It gets its own Report.",
     };
   return {
     label: "Add the recording",
-    sub: "Pick the call your phone just recorded. Sales XRay analyses it and puts its Report here.",
+    sub: "From your phone. Its Report comes here.",
   };
 }
 

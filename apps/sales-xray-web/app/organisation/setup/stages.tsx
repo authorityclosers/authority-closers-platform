@@ -2,6 +2,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { notify } from "../../notice-center";
+import { useBackClose } from "../../ui/back-close";
 import { Skeleton } from "../../ui/kit";
 import { Picker } from "../../ui/picker";
 import { AdPlatforms } from "../../leads/journey/ad-platforms";
@@ -30,6 +31,8 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
       : (new URLSearchParams(window.location.search).get("pipeline") ?? "main"),
   );
   const [ads, setAds] = useState(false);
+  // Back from Ad platforms comes to the stages it was opened from.
+  useBackClose(ads, () => setAds(false));
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -99,9 +102,16 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
           // A status, as the other loaders are: a label on a plain div has no
           // role to carry it (QA robot a6cd56b0, 8 Nov 2026, axe
           // aria-prohibited-attr at 1920).
-          <div role="status" aria-busy="true" aria-label="Loading lead stages">
-            <Skeleton height={240} />
-            <Skeleton height={432} />
+          // In the page's own shape, the preview's row and then the list, so
+          // nothing moves when they come.
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label="Loading lead stages"
+            className={editorStyles.editor}
+          >
+            <Skeleton height={48} />
+            <Skeleton height={440} />
           </div>
         )}
       </div>

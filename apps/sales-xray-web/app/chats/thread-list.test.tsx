@@ -121,6 +121,47 @@ it("says once on a phone how long they have waited, where the clock stands; a co
   vi.unstubAllGlobals();
 });
 
+it("shows the seller's face by the name on a computer, and says a message didn't go", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  await act(async () =>
+    root.render(
+      <ThreadList
+        threads={[
+          {
+            ...thread(1),
+            ownerId: "p1",
+            ownerName: "Meera Fictional",
+            lastDirection: "out",
+            lastStatus: "failed",
+          },
+          { ...thread(2), lastDirection: "out", lastStatus: "read" },
+        ]}
+        filter={NO_FILTER}
+        me={null}
+        marks={{}}
+        sla={null}
+        activeKey={null}
+        showOwner
+        now={now}
+        onOpen={() => undefined}
+        onClear={() => undefined}
+      />,
+    ),
+  );
+  const [failed, read] = host.querySelectorAll(
+    '[data-sx-feature="chats_thread_open"]',
+  );
+  expect(failed.querySelector('img[src="/v1/people/p1/photo"]')).not.toBeNull();
+  expect(failed.textContent).toContain("Not sent");
+  expect(read.textContent).toContain("Unassigned");
+  expect(read.textContent).not.toContain("Not sent");
+  vi.unstubAllGlobals();
+});
+
 it("tells times the same way with its formats made once", () => {
   const today = new Date(2026, 9, 24, 9, 5).toISOString();
   expect(listTime(today, now)).toBe(

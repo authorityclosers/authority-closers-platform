@@ -25,8 +25,15 @@ import { PhoneLogCard } from "../leads/phone-log-card";
 import { RecordedCallsCard } from "../leads/recorded-calls";
 import { UnknownCallsCard } from "../leads/unknown-calls-card";
 import { OldCallsCard } from "./old-calls/old-calls-card";
+import { CALLS_PATH } from "../analysis-routes";
 import { Skeleton } from "../ui/kit";
 import type { ActivityItem } from "../leads/leads-client";
+import { DayStrip } from "../report-library/call-parts";
+import list from "../report-library/report-library.module.css";
+import { GhostRows } from "../report-library/reports-skeleton";
+import { useAppRouter } from "../shell/app-router";
+import { usePhoneHead } from "../shell/phone-head";
+import { stepBack } from "../shell/step-back";
 import {
   CallRows,
   dayLabel,
@@ -41,7 +48,7 @@ import {
   type CallsFilter,
 } from "./call-rows";
 import { useDesk } from "../ui/desk";
-import { DayCallRows, DayCallsHead } from "./day-calls";
+import { DayCallRows, DeskDayRows } from "./day-calls";
 import styles from "./phone-calls.module.css";
 
 export { callLine, callsFilter, dayLabel, weekCalls } from "./call-rows";
@@ -122,21 +129,46 @@ export function PhoneCalls({
   const [now] = useState(() => new Date());
   const desk = useDesk();
 
-  // A number's calls on a phone are in Calls' own rows (day-calls.tsx; owner,
-  // 18 Dec 2026); a computer keeps the list it had.
-  const day = desk ? null : filter;
+  // A number's calls are in Calls' own rows at every width (day-calls.tsx;
+  // owner, 18 Dec 2026), under each day's own line. The bar has their name
+  // and Back to where they were opened from (Home, Team), or to Calls.
+  const listed = Boolean(filter) || desk;
+  const Rows = desk ? DeskDayRows : DayCallRows;
+  const router = useAppRouter();
+  const words = query.trim();
+  const title = filter
+    ? filterTitle(filter)
+    : words
+      ? `Your calls with “${words}”`
+      : desk
+        ? "Your phone calls"
+        : "Your calls";
+  usePhoneHead(
+    listed
+      ? {
+          title,
+          up: CALLS_PATH,
+          // Inside a tab, a phone's bar is for a view with a Back of its own.
+          onBack: desk ? undefined : () => stepBack(CALLS_PATH, router),
+        }
+      : null,
+  );
+  const heardTitle = (
+    <h2 id="your-calls-title" className={list.srOnly}>
+      {title}
+    </h2>
+  );
 
   // Not theirs to see: the page still says where they are, and the way back.
   if (week.status === "off")
-    return day ? (
+    return filter ? (
       <section className={styles.calls} aria-labelledby="your-calls-title">
-        <DayCallsHead filter={day} items={null} />
+        {heardTitle}
         <div className={styles.quiet}>
           <span>No calls here.</span>
         </div>
       </section>
     ) : null;
-  const words = query.trim();
   const needle = words.toLocaleLowerCase();
   const calls =
     week.status === "ready"
@@ -148,34 +180,26 @@ export function PhoneCalls({
       : [];
   // Narrowed by a number or by words: every one, and only what's asked.
   const narrowed = Boolean(filter || needle);
-  const items = narrowed ? calls : calls.slice(0, SHOWN_CALLS);
+  const items = narrowed || listed ? calls : calls.slice(0, SHOWN_CALLS);
   // A call the phone couldn't tell the end of reads as its seller answered it.
   const answers: ReturnType<typeof answersFor> =
     week.status === "ready" ? answersFor(week.items) : new Map();
   const more =
     !narrowed &&
     week.status === "ready" &&
-    (calls.length > SHOWN_CALLS || week.more);
+    (calls.length > items.length || week.more);
   const theirs = Boolean(filter?.person || filter?.team);
+  const days = byDay(items, now);
 
   return (
     <section className={styles.calls} aria-labelledby="your-calls-title">
-      {day ? (
-        <DayCallsHead
-          filter={day}
-          items={week.status === "ready" ? items : null}
-        />
+      {listed ? (
+        heardTitle
       ) : (
         <div className={styles.head}>
-          <h2 id="your-calls-title">
-            {filter
-              ? filterTitle(filter)
-              : needle
-                ? `Your calls with “${words}”`
-                : "Your calls"}
-          </h2>
+          <h2 id="your-calls-title">{title}</h2>
           {narrowed ? (
-            <Link className={styles.more} href="/analysis/calls">
+            <Link className={styles.more} href={CALLS_PATH}>
               All calls
               <ChevronRight size={16} aria-hidden="true" />
             </Link>
@@ -195,7 +219,11 @@ export function PhoneCalls({
         </>
       )}
       {week.status === "loading" ? (
-        <CallRowsSkeleton label="Your calls" rows={day ? 6 : 3} />
+        listed ? (
+          <GhostRows rows={8} />
+        ) : (
+          <CallRowsSkeleton label="Your calls" />
+        )
       ) : week.status === "error" ? (
         <div className={styles.quiet} role="status">
           <span>Your calls didn&apos;t load.</span>
@@ -221,30 +249,36 @@ export function PhoneCalls({
             Call a lead
           </Link>
         </div>
-      ) : day?.day === "week" ? (
-        // Seven days of calls: a heading for each day, as Calls has.
-        byDay(items, now).map(({ label, items: calls }) => (
-          <section
-            key={label}
-            className={styles.dayGroup}
-            aria-label={`Calls, ${label}`}
-          >
-            <h3>{label}</h3>
-            <DayCallRows
-              items={calls}
-              answers={answers}
-              theirs={theirs}
-              label={`${label}, newest first`}
-            />
-          </section>
-        ))
-      ) : day ? (
-        <DayCallRows
-          items={items}
-          answers={answers}
-          theirs={theirs}
-          label={`${filterTitle(day)}, newest first`}
-        />
+      ) : listed ? (
+        // Each day's own line and bars, as Calls has them. The last day may
+        // go on past what was read: it is counted once it is whole.
+        <div className={list.groups}>
+          {days.map(({ label, items: calls }, index) => (
+            <section
+              key={label}
+              className={list.group}
+              aria-label={`Calls, ${label}`}
+            >
+              <div className={list.dayHeadRow}>
+                <h3 className={list.dayHead}>{label}</h3>
+                {week.more && index === days.length - 1 ? null : (
+                  <DayStrip
+                    rows={calls.map((item) => ({
+                      id: item.event_id,
+                      durationSeconds: item.event.duration_seconds ?? 0,
+                    }))}
+                  />
+                )}
+              </div>
+              <Rows
+                items={calls}
+                answers={answers}
+                theirs={theirs}
+                label={`${label}, newest first`}
+              />
+            </section>
+          ))}
+        </div>
       ) : (
         <CallRows
           rows={items.map((item) =>
@@ -257,9 +291,9 @@ export function PhoneCalls({
           states
         />
       )}
-      {more ? (
+      {more || (desk && !narrowed && items.length) ? (
         <Link className={styles.all} href={MY_WORK}>
-          See all in My work
+          {more ? "See all in My work" : "My work"}
         </Link>
       ) : null}
       {filter && week.status === "ready" && week.more ? (

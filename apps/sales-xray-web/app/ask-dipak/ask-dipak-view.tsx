@@ -23,6 +23,8 @@ import {
 } from "react";
 
 import { useWorkspaceAccess } from "../workspace-access";
+import { useAppRouter } from "../shell/app-router";
+import { stepBack } from "../shell/step-back";
 import { useTabAgain } from "../shell/tab-again";
 import { ChevronDown, LibraryBig } from "lucide-react";
 import styles from "./ask-dipak.module.css";
@@ -61,6 +63,7 @@ import {
   restart,
   scrollFor,
   startTrail,
+  useBehind,
   useSearchWords,
   viewHref,
   type AskView,
@@ -68,6 +71,32 @@ import {
 import { loadProgress, useProgress, type Progress } from "./progress";
 import { rememberLesson } from "./recent";
 import { toneOfCategory, toneOfFeatured } from "./tones";
+
+/** Where Back leads, in words: the name of the screen it returns to. */
+function nameOf(view: AskView | null): string {
+  switch (view?.kind) {
+    case undefined:
+      return "Back";
+    case "topics":
+      return COPY.allTitle;
+    case "topic":
+      return featuredById(view.id)?.name ?? COPY.title;
+    case "category":
+      return categoryById(view.id)?.name ?? COPY.title;
+    case "lesson": {
+      const question = questionById(view.id);
+      return question ? questionLabel(question) : COPY.title;
+    }
+    case "search":
+      return COPY.searchName;
+    case "saved":
+      return COPY.learningTitle;
+    case "missions":
+      return COPY.myMissions;
+    default:
+      return COPY.title;
+  }
+}
 
 /** The element that scrolls this page: the shell's panel, or the window. */
 function scrollerOf(node: HTMLElement | null): Element {
@@ -185,7 +214,7 @@ function LibraryList({ open }: { open: Open }) {
         className={styles.librarySearch}
       >
         <AskIcon name="search" size={18} />
-        Search 150+ lessons
+        Search {QUESTIONS.length} lessons
       </ScreenButton>
       {CATEGORIES.map((category) => (
         <ScreenButton
@@ -208,12 +237,16 @@ function LibraryList({ open }: { open: Open }) {
   );
 }
 
-function TopicsScreen({ open, back }: { open: Open; back: () => void }) {
+/** Every inner screen's way back: what it does, and where it leads in words. */
+type Back = Readonly<{ back: () => void; to: string }>;
+
+function TopicsScreen({ open, back, to }: { open: Open } & Back) {
   return (
     <>
-      <Breadcrumb onBack={back}>{COPY.title}</Breadcrumb>
-      <h2 className={styles.pageTitle}>{COPY.allTitle}</h2>
-      <p className={styles.pageSub}>{COPY.allSub}</p>
+      <Breadcrumb onBack={back} title={COPY.allTitle}>
+        {to}
+      </Breadcrumb>
+      <h2 className={`${styles.pageTitle} ${styles.inBar}`}>{COPY.allTitle}</h2>
       <div className={`${styles.topicGrid} ${styles.browseGrid}`}>
         {CATEGORIES.map((category) => (
           <ScreenButton
@@ -243,15 +276,14 @@ function TopicScreen({
   id,
   open,
   back,
-}: {
-  id: string;
-  open: Open;
-  back: () => void;
-}) {
+  to,
+}: { id: string; open: Open } & Back) {
   const topic = featuredById(id) ?? FEATURED[0];
   return (
     <>
-      <Breadcrumb onBack={back}>{COPY.title}</Breadcrumb>
+      <Breadcrumb onBack={back} title={COPY.lessonsLabel}>
+        {to}
+      </Breadcrumb>
       <Cover
         tone={toneOfFeatured(topic.id)}
         eyebrow={COPY.topicChip}
@@ -279,15 +311,15 @@ function CategoryScreen({
   id,
   open,
   back,
-}: {
-  id: string;
-  open: Open;
-  back: () => void;
-}) {
+  to,
+}: { id: string; open: Open } & Back) {
   const category = categoryById(id) ?? CATEGORIES[0];
   return (
     <>
-      <Breadcrumb onBack={back}>{COPY.allTitle}</Breadcrumb>
+      {/* The cover below says which topic. */}
+      <Breadcrumb onBack={back} title={COPY.lessonsLabel}>
+        {to}
+      </Breadcrumb>
       <Cover
         tone={toneOfCategory(category.id)}
         eyebrow={category.id}
@@ -320,21 +352,25 @@ function SearchScreen({
   onQuery,
   open,
   back,
+  to,
   inputRef,
 }: {
   query: string;
   onQuery: (query: string) => void;
   open: Open;
-  back: () => void;
   inputRef: RefObject<HTMLInputElement | null>;
-}) {
+} & Back) {
   const results = searchQuestions(query);
   const field = useId();
   return (
     <>
-      <Breadcrumb onBack={back}>{COPY.title}</Breadcrumb>
-      <h2 className={styles.pageTitle}>{COPY.searchTitle}</h2>
-      <p className={styles.pageSub}>{COPY.searchSub}</p>
+      <Breadcrumb onBack={back} title={COPY.searchName}>
+        {to}
+      </Breadcrumb>
+      <h2 className={`${styles.pageTitle} ${styles.inBar}`}>
+        {COPY.searchTitle}
+      </h2>
+      <p className={`${styles.pageSub} ${styles.deskOnly}`}>{COPY.searchSub}</p>
       <label className={styles.searchField} htmlFor={field}>
         <AskIcon name="search" size={21} />
         <input
@@ -456,18 +492,19 @@ function SavedScreen({
   progress,
   open,
   back,
-}: {
-  progress: Progress;
-  open: Open;
-  back: () => void;
-}) {
+  to,
+}: { progress: Progress; open: Open } & Back) {
   const [pane, setPane] = useState<"progress" | "saved">("saved");
   const saved = QUESTIONS.filter((question) => progress.saved.has(question.id));
   const waiting = progress.status === "idle" || progress.status === "loading";
   return (
     <>
-      <Breadcrumb onBack={back}>{COPY.title}</Breadcrumb>
-      <h2 className={styles.pageTitle}>{COPY.learningTitle}</h2>
+      <Breadcrumb onBack={back} title={COPY.learningTitle}>
+        {to}
+      </Breadcrumb>
+      <h2 className={`${styles.pageTitle} ${styles.inBar}`}>
+        {COPY.learningTitle}
+      </h2>
       <div
         className={styles.segment}
         role="tablist"
@@ -495,7 +532,9 @@ function SavedScreen({
         <ProgressPane progress={progress} />
       ) : (
         <>
-          <p className={styles.pageSub}>{COPY.savedSub}</p>
+          <p className={`${styles.pageSub} ${styles.deskOnly}`}>
+            {COPY.savedSub}
+          </p>
           {saved.length ? (
             <div className={styles.savedList}>
               {saved.map((question, index) => (
@@ -570,6 +609,7 @@ export function AskDipakView({
     () => initial?.deep ?? {},
   );
   const [query, setQuery] = useSearchWords();
+  const to = nameOf(useBehind());
 
   useLayoutEffect(() => {
     if (first.current) {
@@ -607,12 +647,9 @@ export function AskDipakView({
     scrollerOf(rootRef.current).scrollTo({ top: 0 });
   });
 
+  const router = useAppRouter();
   const open: Open = (next) => go(next);
   const back = () => goBack(view);
-  const backHome = () => {
-    if (window.history.length > 1) window.history.back();
-    else window.location.replace("/dashboard");
-  };
 
   let screen: ReactNode;
   switch (view.kind) {
@@ -643,13 +680,13 @@ export function AskDipakView({
       );
       break;
     case "topics":
-      screen = <TopicsScreen open={open} back={back} />;
+      screen = <TopicsScreen open={open} back={back} to={to} />;
       break;
     case "topic":
-      screen = <TopicScreen id={view.id} open={open} back={back} />;
+      screen = <TopicScreen id={view.id} open={open} back={back} to={to} />;
       break;
     case "category":
-      screen = <CategoryScreen id={view.id} open={open} back={back} />;
+      screen = <CategoryScreen id={view.id} open={open} back={back} to={to} />;
       break;
     case "search":
       screen = (
@@ -658,12 +695,15 @@ export function AskDipakView({
           onQuery={setQuery}
           open={open}
           back={back}
+          to={to}
           inputRef={inputRef}
         />
       );
       break;
     case "saved":
-      screen = <SavedScreen progress={progress} open={open} back={back} />;
+      screen = (
+        <SavedScreen progress={progress} open={open} back={back} to={to} />
+      );
       break;
     case "brain": {
       // Opened from Home's strip, Back returns there; the strip's own link
@@ -672,16 +712,22 @@ export function AskDipakView({
       const opens = ask === "today" || ask === "new" ? ask : null;
       screen =
         params?.get("from") === "home" ? (
-          <FoundersBrainScreen back={backHome} to="Home" ask={opens} />
+          <FoundersBrainScreen
+            back={() => stepBack("/dashboard", router)}
+            to="Home"
+            ask={opens}
+          />
         ) : (
-          <FoundersBrainScreen back={back} ask={opens} />
+          <FoundersBrainScreen back={back} to={to} ask={opens} />
         );
       break;
     }
     case "missions":
       screen = (
         <>
-          <Breadcrumb onBack={back}>{COPY.title}</Breadcrumb>
+          <Breadcrumb onBack={back} title={COPY.myMissions}>
+            {to}
+          </Breadcrumb>
           <MissionsScreen open={open} />
         </>
       );

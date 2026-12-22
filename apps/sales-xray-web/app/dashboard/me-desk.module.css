@@ -297,6 +297,20 @@
     gap: 20px;
     min-width: 0;
   }
+
+  /* Two cards stand side by side; one card, or the quiet line of a day with no
+     task, takes the row: never an empty half beside it. */
+  :global(html[data-ui="calm"])
+    .pair:not(:has(> section:not([data-quiet]) ~ section:not([data-quiet])))
+    > section,
+  :global(html[data-ui="calm"]) .plan > :only-child {
+    grid-column: 1 / -1;
+  }
+
+  /* On the whole row the two follow-ups stand side by side. */
+  :global(html[data-ui="calm"]) .pair [class*="cardRows"] {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  }
 }
 
 @media (min-width: 1024px) {
@@ -319,7 +333,12 @@
     flex-direction: column;
   }
 
-  :global(html[data-ui="calm"]) .pair > * > :last-child,
+  /* The quiet line is a line: its words, and Add task at its end. */
+  :global(html[data-ui="calm"]) .pair > section[data-quiet] {
+    flex-direction: row;
+  }
+
+  :global(html[data-ui="calm"]) .pair > :not([data-quiet]) > :last-child,
   :global(html[data-ui="calm"]) .pair > * > [class*="cardFoot"] {
     margin-top: auto;
   }

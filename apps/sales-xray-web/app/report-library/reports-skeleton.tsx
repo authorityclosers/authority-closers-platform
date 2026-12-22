@@ -4,10 +4,10 @@
  * Calls while it loads, the one outline every way in shows: the page's own
  * fallback, the app's first load and the route's (owner, live bench, 18 Dec
  * 2026: the first load still drew the old library's boxes). A number opened
- * from Home gets the day's outline: Back, its name and the rows.
+ * from Home gets the day's outline: its line and the rows, under a bar that
+ * has the name and Back.
  */
 
-import { ChevronLeft } from "lucide-react";
 import { useSyncExternalStore, type CSSProperties } from "react";
 
 import { callsFilter } from "../calls/call-rows";
@@ -17,18 +17,24 @@ import styles from "./report-library.module.css";
 
 const still = () => () => undefined;
 
-/** Whether the address names one day's calls; false while on the server. */
-const useDayCalls = () =>
+/** Whether the address names one day's calls, or the phone's own: a list
+ *  with no card over it. "" while on the server and on Calls itself. */
+const useListAsked = () =>
   useSyncExternalStore(
     still,
-    () => callsFilter(new URLSearchParams(window.location.search)) !== null,
-    () => false,
+    () => {
+      const asked = new URLSearchParams(window.location.search);
+      if (callsFilter(asked)) return "day";
+      return asked.get("view") === "calls" ? "calls" : "";
+    },
+    () => "",
   );
 
 export function ReportsSkeleton() {
-  // A computer keeps the one outline it had.
   const desk = useDesk();
-  const day = useDayCalls() && !desk;
+  const asked = useListAsked();
+  // A phone's own calls start with cards of their own there.
+  const day = asked === "day" || (desk && asked === "calls");
   return (
     <div
       className={styles.page}
@@ -40,13 +46,7 @@ export function ReportsSkeleton() {
     >
       <h1 className={styles.srOnly}>{CALLS_PAGE_NAME}</h1>
       {day ? (
-        <>
-          <div className={styles.ghostHead} aria-hidden="true">
-            <ChevronLeft size={24} strokeWidth={2.2} />
-            <i />
-          </div>
-          <GhostRows day={false} rows={8} />
-        </>
+        <GhostRows rows={8} />
       ) : (
         <>
           <GhostHero />

@@ -213,3 +213,49 @@ it("marks the viewer's own call as theirs and keeps rename and delete", async ()
     ),
   ).toEqual(["Rename", "Copy link", "Open in new tab", "Delete…"]);
 });
+
+it("names who the call was with, whole or sliding, never cut short", async () => {
+  const wide = vi
+    .spyOn(HTMLElement.prototype, "scrollWidth", "get")
+    .mockReturnValue(150);
+  const room = vi
+    .spyOn(HTMLElement.prototype, "clientWidth", "get")
+    .mockReturnValue(90);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const shown = (name: string) =>
+    act(async () =>
+      root.render(
+        <RecentCallItem
+          call={{ ...call, name }}
+          href={href}
+          onChange={onChange}
+        />,
+      ),
+    );
+  const words = () => host.querySelector<HTMLElement>("a > span > span")!;
+  try {
+    await shown("Call with Venkatasubramanian Fictional");
+    // The icon says it is a call; the tip has the whole name.
+    expect(words().textContent).toBe("Venkatasubramanian Fictional");
+    expect(host.querySelector("a")?.getAttribute("title")).toBe(
+      "Call with Venkatasubramanian Fictional",
+    );
+    expect(words().parentElement?.dataset.sliding).toBe("");
+    expect(words().parentElement?.style.getPropertyValue("--slide-by")).toBe(
+      "-64px",
+    );
+    wide.mockReturnValue(60);
+    await shown("Fees and batches");
+    expect(words().textContent).toBe("Fees and batches");
+    expect(words().parentElement?.dataset.sliding).toBeUndefined();
+  } finally {
+    wide.mockRestore();
+    room.mockRestore();
+  }
+});

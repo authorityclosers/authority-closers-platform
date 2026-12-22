@@ -114,6 +114,43 @@ it("says the counter calmly, with a chip and why when it holds", async () => {
   ).toBe("Said stop · nobody can send past a stop");
 });
 
+it("gives the hour only with the reason that hour ends", () => {
+  const practice = {
+    code: "test_data",
+    words: "Test data",
+    level: "warn",
+  } as const;
+  const quiet = {
+    code: "quiet",
+    words: "Outside sending hours (09:30-19:00)",
+    level: "warn",
+  } as const;
+  const night = {
+    verdict: "warn",
+    next_ok_at: "2026-11-27T04:00:00Z",
+    quiet_until: "2026-11-27T04:00:00Z",
+  } as const;
+  expect(whyWords(guard({ ...night, reasons: [practice, quiet] }))).toMatch(
+    /^Outside sending hours \(09:30-19:00\) · OK again /,
+  );
+  expect(whyWords(guard({ verdict: "warn", reasons: [practice] }))).toBe(
+    "Test data",
+  );
+  // A lead in the Bin is not OK again in the morning.
+  expect(
+    whyWords(
+      guard({
+        ...night,
+        verdict: "block",
+        reasons: [
+          { code: "in_bin", words: "In the Bin", level: "block" },
+          quiet,
+        ],
+      }),
+    ),
+  ).toBe("In the Bin");
+});
+
 it("shows the last touch's own channel, not the next message's", () => {
   const at = guard({ last_touch_at: "2026-12-18T08:48:47.807Z" });
   const call = touch({

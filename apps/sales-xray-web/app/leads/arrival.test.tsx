@@ -203,9 +203,15 @@ it("shows a seller only Received, and a manager the whole Timeline", async () =>
     ),
   );
   expect(host.textContent).not.toContain("Not assigned yet");
-  expect(host.querySelector('[data-timeline="assigned"] dd')?.textContent).toBe(
-    "—",
+  // A moment nobody recorded takes no row of its own.
+  expect(keys()).toEqual(["received", "added", "updated"]);
+  await act(async () =>
+    root.render(
+      <LeadTimeline lead={{ ...row, updated_at: undefined }} full now={NOW} />,
+    ),
   );
+  expect(keys()).toEqual(["received", "added", "assigned"]);
+  expect(host.textContent).not.toContain("—");
 });
 
 it("turns the date choice into the days Leads per day reads", () => {

@@ -101,6 +101,23 @@ it("lists the seller's own work newest first, and opens the lead at that line", 
   expect(asked.at(-1)).toContain("day=week");
 });
 
+it("says a day's work didn't load, with Try again, and then shows it", async () => {
+  const read = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockResolvedValueOnce(new Response("{}", { status: 503 }));
+  await act(async () => root.render(<MyWork onOpen={() => undefined} />));
+  expect(container.textContent).toContain("Your work didn't load");
+  // No ghosts left waiting, and never "Nothing yet today".
+  expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+  expect(container.textContent).not.toContain("Nothing yet");
+  vi.mocked(fetch).mockImplementation(read);
+  const again = [...container.querySelectorAll("button")].find(
+    (button) => button.textContent === "Try again",
+  )!;
+  await act(async () => again.click());
+  expect(container.textContent).toContain("Ravi Sample");
+  expect(container.textContent).not.toContain("didn't load");
+});
+
 it("lists each event once when an older page overlaps the one before", async () => {
   const { uniqueEvents } = await import("./my-work");
   const one = { event_id: "e1", lead_id: "l1" };

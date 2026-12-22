@@ -106,6 +106,11 @@
   margin-top: 8px;
 }
 
+/* A button's place, kept while the card is read. */
+.heroActions[data-kept] {
+  visibility: hidden;
+}
+
 @media (max-width: 599px) {
   .hero {
     gap: 14px;
@@ -199,6 +204,13 @@
 }
 
 /* ---------- Buttons ---------- */
+
+/* Who still needs their phone set up: with large text its words break into
+   two even lines, never one word alone.
+   Before .primary, whose nowrap still holds on a wide screen. */
+.helpWords {
+  text-wrap: balance;
+}
 
 /* The one solid deep-green pill (v1.90 Home's gloss). */
 .primary {
