@@ -16,11 +16,19 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/organisation/people/x",
   useSearchParams: () => new URLSearchParams(),
 }));
-vi.mock("../../acquisition-shell", () => ({
-  AcquisitionShell: ({ children }: { children: ReactNode }) => (
-    <main>{children}</main>
-  ),
-}));
+// The shell's bar, as a phone draws it: the name the page says.
+vi.mock("../../acquisition-shell", async () => {
+  const { useSaidHead } = await import("../../shell/phone-head");
+  const Bar = () => <output data-bar="">{useSaidHead()?.title}</output>;
+  return {
+    AcquisitionShell: ({ children }: { children: ReactNode }) => (
+      <main>
+        <Bar />
+        {children}
+      </main>
+    ),
+  };
+});
 const notices = vi.hoisted(() => ({ notify: vi.fn(), dismissNotice: vi.fn() }));
 vi.mock("../../notice-center", () => notices);
 (
@@ -381,8 +389,14 @@ it("gives invited people a profile with an honest empty state", async () => {
   expect(document.body.textContent).toContain("Revoke invitation");
 });
 
+it("gives a phone's top bar the person's name", async () => {
+  await show(ashaId);
+  expect(host.querySelector("[data-bar]")?.textContent).toBe("Asha Menon");
+});
+
 it("says so when the person isn't in this organisation", async () => {
   await show("00000000-0000-4000-8000-0000000000ff");
+  expect(host.querySelector("[data-bar]")?.textContent).toBe("Person");
   expect(host.textContent).toContain("This person isn't in the organisation");
   expect(
     host.querySelector('a[href="/organisation?tab=members"]'),

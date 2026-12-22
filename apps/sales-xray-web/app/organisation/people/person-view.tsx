@@ -19,6 +19,7 @@ import { AcquisitionShell } from "../../acquisition-shell";
 import type { OrgRole } from "../organisation-api";
 import { useDisplayDates } from "../../display-clock";
 import { dismissNotice, notify } from "../../notice-center";
+import { usePhoneHead } from "../../shell/phone-head";
 import { Empty, PageHeader } from "../../ui/kit";
 import { SectionBoundary } from "../../ui/section-boundary";
 import { useWorkspaceAccess } from "../../workspace-access";
@@ -255,6 +256,15 @@ function PersonPage({
 
   const member =
     members.status === "ready" ? findMember(members.value, id) : null;
+  // A phone's top bar says whose page it is; blank until the name is known.
+  usePhoneHead({
+    title: member
+      ? memberName(member)
+      : members.status === "loading"
+        ? ""
+        : "Person",
+    up: "/settings/team",
+  });
   const personId = member?.personId ?? (member ? null : id);
   const isYou = personId === viewerId;
   const canManage = can(viewerRole, "members.manage");
@@ -345,7 +355,8 @@ function PersonPage({
           className={styles.backChevron}
         />
         <span className={styles.backTeam}>Team</span>
-        {/* A phone's title row is the person (the hero then skips the name). */}
+        {/* A computer's title row is the person (the hero then skips the
+            name); on a phone the top bar says it, with the same Back. */}
         {member ? (
           <span className={styles.backName}>{memberName(member)}</span>
         ) : null}

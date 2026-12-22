@@ -174,6 +174,32 @@ it("shows the meeting recorder and Chrome as coming soon", async () => {
   expect(host.querySelector("code")).toBeNull();
 });
 
+it("has a Back for someone who came from inside the app, and none for a visitor", async () => {
+  await act(async () =>
+    root.render(<AppsView android={readRelease(GITHUB)} />),
+  );
+  expect(host.querySelector('[aria-label="Back"]')).toBeNull();
+  await act(async () => root.unmount());
+
+  const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+  vi.stubGlobal("navigation", {
+    currentEntry: { index: 1 },
+    entries: () => [
+      { url: `${window.location.origin}/settings/devices` },
+      { url: `${window.location.origin}/apps` },
+    ],
+  });
+  root = createRoot(host);
+  await act(async () =>
+    root.render(<AppsView android={readRelease(GITHUB)} />),
+  );
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="Back"]')!.click(),
+  );
+  expect(back).toHaveBeenCalledTimes(1);
+  back.mockRestore();
+});
+
 it("shows the iPhone app only what is true on an iPhone", async () => {
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) SalesXrayApp/0.3",

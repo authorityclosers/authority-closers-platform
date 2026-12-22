@@ -903,8 +903,9 @@
   }
 }
 
-/* The title row is "‹ Name" on every device, like Settings' sections (the
-   bar says Team); the hero keeps the name for screen readers only. */
+/* The title row is "‹ Name" on a computer, like Settings' sections; on a
+   phone the top bar holds Back and the name. The hero keeps the name for
+   screen readers only. */
 .backArrow,
 .backTeam {
   display: none;
@@ -932,6 +933,12 @@
   .backName {
     font-size: var(--sx-text-2xl);
     line-height: var(--sx-leading-36);
+  }
+}
+
+@media (max-width: 899.98px) {
+  .backLink {
+    display: none;
   }
 }
 
