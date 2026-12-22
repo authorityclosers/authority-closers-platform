@@ -72,6 +72,12 @@ def test_the_same_question_in_other_words_gets_the_founders_answer_alone(asked, 
     assert best_of_all(asked) == (True, question_id)
 
 
+def test_each_interview_question_asked_word_for_word_gets_its_own_answer():
+    # "Try it" after an answer asks the chat exactly that.
+    for question in founders_brain.QUESTIONS:
+        assert best_of_all(question.text) == (True, question.id)
+
+
 def test_dipaks_lessons_stay_his_unless_the_founder_was_asked_the_same():
     titles = [lesson["title"] for lesson in library.bundled().lessons.values()]
     assert len(titles) == 150

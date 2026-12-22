@@ -5,6 +5,7 @@ that very question is the reply, with Dipak's short tip or the way to his lesson
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any, cast
 from uuid import uuid4
 
@@ -235,5 +236,87 @@ def test_founders_brain_off_by_default_then_answers_first(postgres_harness, tmp_
                 headers=WRITE,
             )
             assert [m["role"] for m in other.json()["messages"]] == ["user", "assistant"]
+
+    run(exercise())
+
+
+def test_with_ai_on_only_the_same_question_stands_without_it(
+    postgres_harness, tmp_path, monkeypatch
+):
+    from ac_platform.provider_hub import features, mentor
+
+    asked: list[str] = []
+    monkeypatch.setattr(features, "latest", lambda *args: SimpleNamespace(targets=["example"]))
+    monkeypatch.setattr(features, "from_settings", lambda settings: object())
+    monkeypatch.setattr(
+        mentor, "prepare", lambda *args, **kwargs: ((object(), lambda *a: None), object())
+    )
+
+    def reply(runtime: Any, **kwargs: Any) -> dict[str, Any]:
+        asked.append(kwargs["question"])
+        return {"answer": "Speak slowly, then ask one open question.", "draft": True}
+
+    monkeypatch.setattr(mentor, "reply", reply)
+
+    async def exercise():
+        setup = await _setup(postgres_harness, tmp_path)
+        setup.settings.external_side_effects_hold = False
+        install_ask_dipak_chat_http(
+            setup.app, RouteContext(setup.settings, setup.require_actor, setup.sessions)
+        )
+        tenant = setup.state.tenant_id
+        async with setup.sessions() as db, db.begin():
+            await founders_brain.set_enabled(db, tenant, True, None)
+            for question_id, text in (
+                ("q001", "Sound confident: say our name first, then ask one question."),
+                ("q118", "Show the cost of the problem first, then the price."),
+            ):
+                assert await founders_brain.save(db, tenant, question_id, text)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+        ) as client:
+            client.cookies.set(setup.settings.session_cookie_name, setup.token)
+
+            async def ask(text: str) -> list[str]:
+                thread = f"{CHAT}/{uuid4()}"
+                sent = await client.post(
+                    f"{thread}/messages",
+                    json={"request_id": str(uuid4()), "text": text},
+                    headers=WRITE,
+                )
+                assert sent.status_code == 200, sent.text
+                # What was kept is what was shown.
+                assert (await client.get(thread)).json() == sent.json()
+                return [m["source"] for m in sent.json()["messages"][1:]]
+
+            assert await ask(CHEAPER) == ["founder", "approved"] and asked == []
+            # A note above the full answer, which is written as for any question.
+            assert await ask("How do I sound confident on the first call?") == ["founder", "ai"]
+            assert len(asked) == 1
+            assert await ask("How do I calm an angry customer down?") == ["ai"]
+            assert len(asked) == 2
+
+    run(exercise())
+
+
+def test_of_two_answers_that_fit_alike_the_newest_stands(postgres_harness, tmp_path):
+    async def exercise():
+        setup = await _setup(postgres_harness, tmp_path)
+        tenant = setup.state.tenant_id
+
+        async def save(question_id: str, text: str) -> str | None:
+            async with setup.sessions() as db, db.begin():
+                await founders_brain.set_enabled(db, tenant, True, None)
+                assert await founders_brain.save(db, tenant, question_id, text)
+            async with setup.sessions() as db:
+                found = await founders_brain.answer_for(db, tenant, "Is the price still valid?")
+            assert found is None or found["alone"] is True
+            return found["question_id"] if found else None
+
+        # "How long will the price on my quote stay valid?" and "How can I check that the
+        # price or offer I'm quoting is still valid today?" fit it equally well.
+        assert await save("q106", "Seven days from the day it is sent.") == "q106"
+        assert await save("q164", "Look at the shared price sheet first.") == "q164"
+        assert await save("q106", "Ten days from the day it is sent.") == "q106"
 
     run(exercise())

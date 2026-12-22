@@ -315,9 +315,13 @@ def _same(word: str) -> str:
     return word
 
 
+def _plain(text: str) -> str:
+    return " ".join(re.findall(r"[0-9a-z\u0900-\u097f]+", re.sub("['\u2019]", "", text.lower())))
+
+
 def _words(text: str) -> frozenset[str]:
     """The words of a text that say what it is about."""
-    plain = " ".join(re.findall(r"[0-9a-z\u0900-\u097f]+", re.sub("['\u2019]", "", text.lower())))
+    plain = _plain(text)
     for pattern, same in _PHRASES:
         plain = pattern.sub(same, plain)
     kept = (word for word in plain.split() if word not in _STOP)
@@ -347,6 +351,9 @@ def fit(asked: str, interview: str, answer: str = "") -> Fit | None:
     more) and a fair part of what the founder was asked. Who, when, where, why and how much
     have to agree. Less than that is a note, when 60% of the seller's words, and at least
     two, are in the question and the answer together, one of them in the question."""
+    if _plain(asked) == _plain(interview):
+        # His own question word for word, as "Try it" in the interview asks it.
+        return Fit(True, 3.0)
     words, wanted = _words(asked), _interview_words(interview)
     real = words - _ASKS
     shared = real & wanted
