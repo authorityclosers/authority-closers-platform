@@ -5,6 +5,7 @@ import {
 } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import {
   act,
+  StrictMode,
   useContext,
   useEffect,
   useRef,
@@ -292,6 +293,29 @@ it("keeps the place a tab was left at while the next screen's outline hides it",
     behavior: "instant",
   });
   await app.unmount();
+});
+
+it("offers no place for a tab that opens for the first time, also when effects run twice", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const go = (url: string) =>
+    act(async () => {
+      window.history.replaceState(null, "", url);
+      root.render(
+        <StrictMode>
+          <Frame url={url} owner="a" page={PAGE} />
+        </StrictMode>,
+      );
+    });
+  await go("/dashboard");
+  await go("/leads");
+  expect(restoreScroll()).toBe(false);
+  await go("/growth");
+  expect(restoreScroll()).toBe(false);
+  await go("/leads");
+  expect(restoreScroll()).toBe(true);
+  await act(async () => root.unmount());
 });
 
 it("draws the first page and pages under a tab in place", async () => {

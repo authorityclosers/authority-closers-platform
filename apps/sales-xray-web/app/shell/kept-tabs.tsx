@@ -338,13 +338,15 @@ function KeptTab({
     return () =>
       document.removeEventListener("scroll", onScroll, { capture: true });
   }, [shown, box, slot]);
-  const seen = useRef(false);
+  // Only a tab that has been away has a place to give back.
+  const away = useRef(false);
   useLayoutEffect(() => {
     if (!shown) {
+      away.current = true;
       closeHiddenModals();
       return;
     }
-    if (seen.current)
+    if (away.current)
       offerScroll(() => {
         for (const [target, [left, top]] of spots.current)
           if (target instanceof Element && target.isConnected)
@@ -352,7 +354,7 @@ function KeptTab({
         const [left, top] = spots.current.get(document) ?? [0, 0];
         window.scrollTo({ left, top, behavior: "instant" });
       });
-    seen.current = true;
+    away.current = false;
   }, [shown]);
 
   return (

@@ -2335,7 +2335,7 @@ function LightboxShellFrame({
                   aria-label="Account and log out"
                   aria-haspopup="dialog"
                   aria-expanded={accountCardOpen && authenticated}
-                  data-pending={chromePending ? "" : undefined}
+                  data-pending={chromePending || !profile ? "" : undefined}
                 >
                   <span aria-hidden="true">
                     {/* Until the profile arrives: the circle only, never a stray dot. */}
