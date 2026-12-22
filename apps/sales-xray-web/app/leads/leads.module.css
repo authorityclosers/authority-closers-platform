@@ -9025,15 +9025,11 @@ fieldset.form {
   }
 }
 
-/* The lead open beside the list (option C): Home's soft green and a 3 px bar
-   at the row's start. */
+/* The lead open beside the list (option C): Home's soft green over the whole
+   row, with no stripe at its side. */
 .leadLine[aria-current="true"] .leadFace,
 .leadLine[aria-current="true"] .leadButton:hover {
   background: var(--sx-tone-good-soft);
-}
-
-.leadLine[aria-current="true"] .leadFace {
-  box-shadow: inset 3px 0 0 var(--sx-primary-ink);
 }
 
 /* The table's empty strip under Sort: the columns picker it held is off. */
