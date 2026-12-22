@@ -137,6 +137,43 @@ it("says the server's own time left once it knows the call's length", async () =
   expect(host.textContent).not.toContain("Usually 2–3 minutes");
 });
 
+it("says a report is almost ready, and later that it takes longer than usual", async () => {
+  vi.setSystemTime(new Date("2026-10-10T12:03:00Z"));
+  // The server's time left stops at its last 15 seconds.
+  await mount({
+    startedAt: "2026-10-10T12:00:00Z",
+    progress: {
+      ...running,
+      report: { id: callId, state: "reading", etaSeconds: 15 },
+    },
+  });
+  const pass = (seconds: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(seconds * 1_000);
+    });
+  await pass(1);
+  expect(host.textContent).toContain("Almost ready · 3:01 so far");
+  await pass(90);
+  expect(host.textContent).toContain("Taking longer than usual · 4:31 so far");
+  expect(host.textContent).not.toContain("Almost ready");
+});
+
+it("starts from the usual time when a report is asked for long after the call", async () => {
+  vi.setSystemTime(new Date("2026-10-10T12:00:10Z"));
+  await mount({
+    startedAt: "2026-10-10T12:00:00Z",
+    progress: {
+      ...running,
+      report: { id: callId, state: "reading", etaSeconds: 15 },
+    },
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
+  expect(host.textContent).toContain("Usually 2–3 minutes · 0:11 so far");
+  expect(host.textContent).not.toContain("Almost ready");
+});
+
 it("uses the server's own stage and clock when the progress read has them", async () => {
   vi.setSystemTime(new Date("2026-10-10T12:03:00Z"));
   await mount({

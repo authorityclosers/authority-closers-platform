@@ -96,6 +96,10 @@ const HIDDEN_POLL_MS = 15_000;
 const OPEN_FALLBACK_MS = 8_000;
 // Past this, a call without the server's own estimate says it is a long one.
 const LONG_WAIT_MS = 4 * 60_000;
+// The server's time left never goes under this: from here it only says "almost".
+const LAST_SECONDS = 15;
+// This long past that time, the wait says it is a long one.
+const LATE_MS = 60_000;
 const DONE = PROCESSING_STEPS.length;
 
 type Times = { start: (number | null)[]; end: (number | null)[] };
@@ -205,6 +209,41 @@ function useNow(running: boolean) {
   return now;
 }
 
+/** When the server expects this report, kept from the first time it said so:
+ *  its number stops at the last seconds and never says a report is late. */
+function useExpectedAt(seconds: number | null) {
+  const [at, setAt] = useState<number | null>(null);
+  const waiting = seconds !== null && at === null;
+  useEffect(() => {
+    if (!waiting) return;
+    const first = setTimeout(() => setAt(Date.now() + seconds * 1_000), 0);
+    return () => clearTimeout(first);
+  }, [waiting, seconds]);
+  return at;
+}
+
+/**
+ * How long the wait still is: the server's own time left for this call (from
+ * its length and how long calls like it take), else what a call usually takes.
+ * The server counts from the call's arrival, so a report asked for later
+ * starts from the usual time; one well past its time says so.
+ */
+function waitLine(
+  told: number | null,
+  waited: number | null,
+  past: number | null,
+) {
+  const last = told !== null && told <= LAST_SECONDS;
+  const long = waited !== null && waited > LONG_WAIT_MS;
+  if (last && long && past !== null && past > LATE_MS)
+    return "Taking longer than usual";
+  if (told !== null && !(last && waited !== null && waited < LATE_MS))
+    return readyInWords(told);
+  return long
+    ? "A longer call takes a few minutes more"
+    : "Usually 2–3 minutes";
+}
+
 /** A step's status: measured time when seen, else the server's own label. */
 function stepStatus(
   state: StepState,
@@ -291,16 +330,14 @@ export function AcquisitionProcessingPanel({
   const waited =
     now !== null && Number.isFinite(started) ? now - started : null;
   const elapsed = waited === null ? null : formatElapsed(waited);
-  // The server's own time left for this call, from its length and how long
-  // calls like it take; without it, what a call usually takes.
-  const left =
+  const told =
     progress?.report?.state === "reading" ? progress.report.etaSeconds : null;
-  const expected =
-    left !== null
-      ? readyInWords(left)
-      : waited !== null && waited > LONG_WAIT_MS
-        ? "A longer call takes a few minutes more"
-        : "Usually 2–3 minutes";
+  const expectedAt = useExpectedAt(told);
+  const expected = waitLine(
+    told,
+    waited,
+    now !== null && expectedAt !== null ? now - expectedAt : null,
+  );
 
   // Analytics only: the person saw the analysis finish here (wait in bands).
   // A call that was already done when the panel opened is not counted.
