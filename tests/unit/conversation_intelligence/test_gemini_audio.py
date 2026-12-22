@@ -49,6 +49,14 @@ def _grant():
     return grant(AUDIO, provider="gemini", model=MODEL, operation=gemini_audio.OPERATION)
 
 
+def _funded(paise: int, model: str = MODEL + ":flex"):
+    """A grant whose call may cost up to ``paise``."""
+    plain = grant(AUDIO, provider="gemini", model=model, operation=gemini_audio.OPERATION)
+    quote = dataclasses.replace(plain.quote, max_cost_paise=paise)
+    permission = dataclasses.replace(plain.permission, quote_fingerprint=quote.fingerprint)
+    return dataclasses.replace(plain, quote=quote, permission=permission)
+
+
 def _response(answer=ANSWER, finish="STOP"):
     return {
         "candidates": [
@@ -771,23 +779,28 @@ def test_part_http_status_survives_error_body_and_stream_close_failure(synthetic
 
 
 @pytest.mark.parametrize("flex", [False, True])
-def test_ambiguous_sibling_is_never_retried_or_masked_by_a_refusal(synthetic_parts, flex):
+def test_ambiguous_sibling_is_never_masked_and_only_a_flex_one_goes_once_more(
+    synthetic_parts, flex
+):
     sent = []
 
     def handler(request):
         offset = _part_offset(request)
-        sent.append(offset)
+        sent.append((offset, json.loads(request.read()).get("service_tier")))
         if offset == 0:
             return httpx.Response(401, json={"error": {"code": 401}})
         raise httpx.RemoteProtocolError("synthetic disconnect after request body")
 
-    model = MODEL + ":flex" if flex else MODEL
-    reservation = grant(AUDIO, provider="gemini", model=model, operation=gemini_audio.OPERATION)
+    reservation = _funded(4_000, MODEL + ":flex" if flex else MODEL)
     with pytest.raises(ProviderError, match="^provider_transport_or_response_failed$") as caught:
         client(handler).transcribe(reservation, AUDIO)
     assert caught.value.failure_observation is None
-    assert Counter(sent) == {0: 1, 600_000: 1}
-    assert synthetic_parts == []
+    if flex:
+        assert Counter(sent) == {(0, "flex"): 1, (600_000, "flex"): 1, (600_000, None): 1}
+        assert synthetic_parts == [gemini_audio.PART_RETRY_BACKOFF_SECONDS]
+    else:
+        assert Counter(sent) == {(0, None): 1, (600_000, None): 1}
+        assert synthetic_parts == []
 
 
 @pytest.mark.parametrize(
@@ -1130,14 +1143,196 @@ def test_a_flex_route_asks_flex_and_falls_back_once_to_standard(monkeypatch) -> 
         client(refused).transcribe(g, AUDIO)
     assert seen == ["flex"]
 
-    # No answer in time may still have been heard: the request is not sent again.
-    def late(request):
-        seen.append(json.loads(request.read()).get("service_tier"))
-        raise httpx.ReadTimeout("synthetic timeout")
 
+@pytest.fixture
+def five_minutes(monkeypatch):
+    """A five-minute call, silent after its last word, whose waits are only noted."""
+    monkeypatch.setattr(gemini_audio, "speech_mp3", lambda audio, **_: SPEECH)
+    monkeypatch.setattr(gemini_audio, "speech_ms", lambda _: 5 * 60_000)
+    monkeypatch.setattr(gemini_audio, "sound_ms", lambda *_: 0)
+    waits: list[float] = []
+    monkeypatch.setattr(provider_transport, "time", SimpleNamespace(sleep=waits.append))
+    return waits
+
+
+def _tiers(sent: list[str | None], flex, standard):
+    """A provider that notes each request's tier and gives each tier its own outcome."""
+
+    def handler(request):
+        tier = json.loads(request.read()).get("service_tier")
+        sent.append(tier)
+        outcome = flex if tier == "flex" else standard
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    return handler
+
+
+@pytest.mark.parametrize(
+    "lost",
+    [httpx.ReadTimeout("synthetic timeout"), httpx.RemoteProtocolError("synthetic cut")],
+)
+def test_a_flex_hearing_without_an_answer_goes_once_more_on_standard_and_counts_both(
+    five_minutes, lost
+) -> None:
+    from ac_platform.conversation_intelligence import gemini_tiers
+    from ac_platform.conversation_intelligence.admin_pricing import estimate_provider_usage
+
+    sent: list[str | None] = []
+    g = _funded(4_000)
+    handler = _tiers(sent, lost, httpx.Response(200, json=_response()))
+    result = client(handler).transcribe(g, AUDIO)
+    assert sent == ["flex", None]
+    assert five_minutes == [gemini_audio.PART_RETRY_BACKOFF_SECONDS]
+    transcript = gemini_audio.gemini_audio_transcript(
+        result, duration_ms=60_000, source_sha256=g.quote.source.source_sha256
+    )
+    assert transcript["segments"]
+
+    # The standard send at its full price, the Flex one as possibly charged at half of it.
+    minutes = 5 * 60_000
+    assert {key: result.usage[key] for key in result.usage if "TokenCount" not in key} == {
+        gemini_tiers.FLEX_USAGE: 1,
+        gemini_tiers.FALLBACK_USAGE: 1,
+        gemini_audio.REQUEST_AUDIO_MS: minutes,
+        gemini_audio.STANDARD_AUDIO_MS: minutes,
+        gemini_audio.UNANSWERED_AUDIO_MS: minutes,
+    }
+    tokens = {"promptTokenCount": 640_000, "candidatesTokenCount": 90_000}
+
+    def paise(model: str, *, planning: bool) -> int:
+        usage = {**result.usage, **tokens}
+        return estimate_provider_usage("gemini", model, usage, planning=planning)["paise"]
+
+    for planning in (True, False):
+        both, standard = (paise(model, planning=planning) for model in (MODEL + ":flex", MODEL))
+        assert both == pytest.approx(standard * 3 / 2, abs=1)
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        httpx.ReadTimeout("synthetic timeout"),
+        httpx.ConnectError("synthetic refusal to connect"),
+        httpx.Response(503, json={"error": {"code": 503}}),
+        httpx.Response(401, json={"error": {"code": 401}}),
+    ],
+)
+def test_a_flex_hearing_without_an_answer_never_goes_a_third_time(five_minutes, second) -> None:
+    sent: list[str | None] = []
+    handler = _tiers(sent, httpx.ReadTimeout("synthetic timeout"), second)
+    # The Flex request may have been charged, so the outcome stays unknown, as it was.
+    with pytest.raises(ProviderError, match="^provider_transport_or_response_failed$") as caught:
+        client(handler).transcribe(_funded(4_000), AUDIO)
+    assert caught.value.failure_observation is None
+    assert sent == ["flex", None]
+
+
+def test_a_flex_hearing_without_an_answer_stops_where_the_ceiling_ends(five_minutes) -> None:
+    # Five minutes on standard and as many on Flex: 5 x (30 + 15) paise at the planned rates.
+    for paise, tiers in ((224, ["flex"]), (225, ["flex", None])):
+        sent: list[str | None] = []
+        handler = _tiers(
+            sent, httpx.ReadTimeout("synthetic timeout"), httpx.Response(200, json=_response())
+        )
+        if paise == 224:
+            with pytest.raises(ProviderError, match="^provider_transport_or_response_failed$"):
+                client(handler).transcribe(_funded(paise), AUDIO)
+        else:
+            assert client(handler).transcribe(_funded(paise), AUDIO).data
+        assert sent == tiers
+
+
+@pytest.mark.parametrize("model", [MODEL, MODEL + ":flex"])
+def test_a_standard_hearing_without_an_answer_is_never_sent_again(five_minutes, model) -> None:
+    sent: list[str | None] = []
+    handler = _tiers(sent, AssertionError("not on Flex"), httpx.ReadTimeout("synthetic timeout"))
+    # On the Flex route a call somebody waits for is a standard request too.
+    options = {"person_waits": True} if model != MODEL else {}
     with pytest.raises(ProviderError, match="^provider_transport_or_response_failed$"):
-        client(late).transcribe(g, AUDIO)
-    assert seen == ["flex", "flex"]
+        client(handler).transcribe(_funded(4_000, model), AUDIO, **options)
+    assert sent == [None]
+    assert five_minutes == []
+
+
+def test_only_the_part_without_an_answer_goes_again_and_the_rest_of_the_call_is_on_standard(
+    synthetic_parts, monkeypatch
+) -> None:
+    from ac_platform.conversation_intelligence import gemini_tiers
+
+    sent: list[tuple[int, str | None]] = []
+    allowed: list[float] = []
+    # The second part's answer ends early, so its end is heard again, alone.
+    early = {"segments": [{"speaker": "A", "start": "00:00", "end": "05:00", "text": "Namaste."}]}
+    whole = {"segments": [{"speaker": "A", "start": "00:00", "end": "09:59", "text": "Haan ji."}]}
+
+    def handler(request):
+        offset = _part_offset(request)
+        tier = json.loads(request.read()).get("service_tier")
+        sent.append((offset, tier))
+        if (offset, tier) == (0, "flex"):
+            raise httpx.ReadTimeout("synthetic timeout")
+        return httpx.Response(200, json=_response(early if offset == 600_000 else whole))
+
+    monkeypatch.setattr(gemini_audio, "sound_ms", lambda *_: gemini_audio.TAIL_SOUND_MS)
+    adapter = client(handler)
+    monkeypatch.setattr(adapter, "_monotonic", lambda: 1_000.0)
+    send = adapter._gemini_request
+
+    def watched(*args, **kwargs):
+        allowed.append(kwargs["deadline"] - 1_000.0)
+        return send(*args, **kwargs)
+
+    monkeypatch.setattr(adapter, "_gemini_request", watched)
+    result = adapter.transcribe(_funded(4_000), AUDIO, broker_deadline=1_790.0)
+    first = Counter(sent[:3])
+    assert first == {(0, "flex"): 1, (0, None): 1, (600_000, "flex"): 1}
+    later = sent[3:]
+    assert later and {tier for _, tier in later} == {None}
+    assert set(allowed[:2]) == {gemini_audio.WAVE_SECONDS + gemini_tiers.FLEX_WINDOW_SECONDS}
+    assert set(allowed[2:]) == {gemini_audio.WAVE_SECONDS}
+    # One part was asked twice; everything but the other first part went at standard's price.
+    (_, twice), (_, once) = gemini_audio.plan_parts(20 * 60_000)
+    assert result.usage[gemini_audio.UNANSWERED_AUDIO_MS] == twice
+    asked, standard = (
+        result.usage[key] for key in (gemini_audio.REQUEST_AUDIO_MS, gemini_audio.STANDARD_AUDIO_MS)
+    )
+    assert asked - standard == once
+
+
+@pytest.mark.parametrize(
+    ("left", "tiers", "windows"),
+    [
+        (790, ["flex", None], [300, 170]),  # the queue's five minutes, then standard's own time
+        (270, ["flex", None], [120, 170]),  # less room: Flex waits less, standard keeps its time
+        (200, [None], [170]),  # too little for both: at normal speed at once
+    ],
+)
+def test_flex_and_the_send_after_it_share_the_time_the_step_has_left(
+    five_minutes, monkeypatch, left, tiers, windows
+) -> None:
+    now = [1_000.0]
+    sent: list[str | None] = []
+    given: list[int] = []
+    adapter = client(
+        _tiers(sent, httpx.ReadTimeout("synthetic"), httpx.Response(200, json=_response()))
+    )
+    monkeypatch.setattr(adapter, "_monotonic", lambda: now[0])
+    post = adapter._post
+
+    def timed(*args, **kwargs):
+        given.append(kwargs["deadline_seconds"])
+        assert kwargs["deadline"] <= 1_000.0 + left
+        try:
+            return post(*args, **kwargs)
+        except ProviderError:
+            now[0] += kwargs["deadline_seconds"]  # the whole window went by without an answer
+            raise
+
+    monkeypatch.setattr(adapter, "_post", timed)
+    result = adapter.transcribe(_funded(4_000), AUDIO, broker_deadline=1_000.0 + left)
+    assert result.data and sent == tiers and given == windows
 
 
 @pytest.mark.parametrize("minutes", [9, 25])

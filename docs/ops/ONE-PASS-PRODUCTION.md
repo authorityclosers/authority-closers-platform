@@ -290,11 +290,17 @@ Root profile `luna-one-pass-listening-flex` (`luna-one-pass-v2-listening-flex` w
   - The worker reads this from existing records when it sends the request. Nothing is stored for it, and
     calls already in the queue need nothing.
 - **What a phone call's report may wait.**
-  - Up to five minutes more for one round of requests (`gemini_tiers.FLEX_WINDOW_SECONDS`). The whole
-    hearing step still ends within 790 seconds.
+  - Up to five minutes more for one round of requests (`gemini_tiers.FLEX_WINDOW_SECONDS`): at most 470
+    seconds for a call heard in one piece and 450 for one heard in parts, a second send included. The
+    whole hearing step still ends within 790 seconds.
   - A busy or refused Flex answer is asked once more on standard, billed at standard.
-  - A Flex request that gets no answer in its five minutes is not sent again, as for any audio request
-    whose answer is lost. The call then shows **Try again**, and that one is heard on standard.
+  - A Flex request that gets no answer goes once more on standard by itself, in the same attempt. The
+    receipt counts both: the lost one as possibly charged, at half price, and the standard one in full.
+    The rest of that call's hearing then stays on standard.
+  - That second send needs room under the call's cost ceiling for the whole round sent both ways: a call
+    of up to about 88 minutes. Without that room, or when the second send fails too, the call shows
+    **Try again** as before, and that one is heard on standard. Nothing is ever sent a third time.
+  - A request that got no answer on standard is still never sent again.
 - **The background pointer review** stays on standard: it follows the report's steps, not the hearing.
 - **Cost.** Each receipt says how much audio went at which rate, so Admin prices each part correctly.
 

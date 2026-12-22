@@ -152,6 +152,7 @@ _RECEIPT_USAGE_KEYS = frozenset(
         "flexFellBack",
         gemini_audio.REQUEST_AUDIO_MS,
         gemini_audio.STANDARD_AUDIO_MS,
+        gemini_audio.UNANSWERED_AUDIO_MS,
     }
 )
 

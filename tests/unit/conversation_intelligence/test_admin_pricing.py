@@ -262,6 +262,14 @@ def test_a_listening_step_costs_what_its_own_tokens_cost() -> None:
     asked = {gemini_audio.REQUEST_AUDIO_MS: minutes}
     assert paise(flex, {**asked, gemini_audio.STANDARD_AUDIO_MS: minutes}) == 117
     assert paise(flex, {**asked, gemini_audio.STANDARD_AUDIO_MS: minutes // 2}) == 88
+    # Flex gave no answer and standard did: half for the first, the full price for the second.
+    twice = {
+        **asked,
+        gemini_audio.STANDARD_AUDIO_MS: minutes,
+        gemini_audio.UNANSWERED_AUDIO_MS: minutes,
+    }
+    assert paise(flex, twice) == 175
+    assert paise(flex, twice, planning=True) == 225
 
 
 def test_a_listening_step_without_token_counts_keeps_the_rate_a_minute() -> None:

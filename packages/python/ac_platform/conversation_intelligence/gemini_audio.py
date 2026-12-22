@@ -99,6 +99,9 @@ MIN_SPLIT_SECONDS: Final = 75
 BROKER_MARGIN_SECONDS: Final = 10
 REQUEST_AUDIO_MS: Final = "geminiAudioDurationMs"
 STANDARD_AUDIO_MS: Final = "geminiStandardAudioDurationMs"
+# Audio of Flex requests that got no answer and went once more on standard. The provider may
+# have heard them, so each counts as charged at half price, beside the answered audio.
+UNANSWERED_AUDIO_MS: Final = "geminiUnansweredAudioDurationMs"
 TRANSCODE_SECONDS: Final = 300
 MAX_SEGMENTS: Final = 5_000
 # An answer whose words stop well before its audio does is heard again from there on: this

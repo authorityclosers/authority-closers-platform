@@ -19,6 +19,7 @@ from typing import Any, cast
 import httpx
 
 from ac_platform.conversation_intelligence import gemini_audio, gemini_tiers
+from ac_platform.conversation_intelligence.admin_pricing import estimate_provider_usage
 from ac_platform.conversation_intelligence.checkpoints import canonical
 from ac_platform.conversation_intelligence.entitlements import Reservation
 from ac_platform.conversation_intelligence.gemini_tasks import is_one_pass_body
@@ -51,6 +52,8 @@ REFUSED_STATUSES = frozenset({429, 500, 503})
 REFUSAL_WAITS_SECONDS = (2, 10)
 MAX_REFUSAL_WAIT_SECONDS = 60
 _CONNECTION_FAILED_BEFORE_SEND = "provider_connection_failed_before_send"
+# The request left and no whole answer came back: the provider may have done the work.
+_NO_ANSWER = frozenset({"provider_execution_deadline", "provider_transport_or_response_failed"})
 _PROVIDER_REQUEST_ID = re.compile(r"^[!-~]{1,128}$", re.ASCII)
 _RETRY_AFTER_SECONDS = re.compile(r"^[0-9]{1,5}$", re.ASCII)
 _GEMINI_RETRY_DELAY = re.compile(r"[0-9]{1,5}(?:\.[0-9]{1,9})?s", re.ASCII)
@@ -562,7 +565,9 @@ class BoundedProviders:
         route, a call somebody waits for is heard on standard, within standard's own time."""
         ceiling = math.inf if broker_deadline is None else broker_deadline
         flex_route = gemini_tiers.is_flex(model)
-        flex_seconds = gemini_tiers.FLEX_WINDOW_SECONDS if flex_route and not person_waits else 0
+        # Until one request of this call gets no answer there: the rest goes on standard.
+        on_flex = flex_route and not person_waits
+        asked_ms = 0
 
         def transcode_timeout() -> float:
             seconds = ceiling - self._monotonic()
@@ -584,7 +589,22 @@ class BoundedProviders:
             plan = gemini_audio.retry_parts(plan)
 
         def deadline(seconds: int) -> float:
-            return min(ceiling, self._monotonic() + seconds + flex_seconds)
+            queue = gemini_tiers.FLEX_WINDOW_SECONDS if on_flex else 0
+            return min(ceiling, self._monotonic() + seconds + queue)
+
+        def may_go_twice(round_ms: int) -> bool:
+            """Whether a request of this round that gets no answer on Flex goes once more on
+            standard: only while the call's ceiling covers the whole round sent both ways. A
+            later attempt (``split_audio``) can't see what the one before it cost."""
+            if not on_flex or split_audio:
+                return False
+            usage = {
+                gemini_audio.REQUEST_AUDIO_MS: asked_ms,
+                gemini_audio.STANDARD_AUDIO_MS: asked_ms,
+                gemini_audio.UNANSWERED_AUDIO_MS: round_ms,
+            }
+            paise = estimate_provider_usage("gemini", model, usage, planning=True)["paise"]
+            return type(paise) is int and paise <= reservation.quote.max_cost_paise
 
         def with_duration(result: ProviderResult, duration: int) -> ProviderResult:
             standard = not result.usage.get(gemini_tiers.FLEX_USAGE) or result.usage.get(
@@ -602,6 +622,7 @@ class BoundedProviders:
         def send(
             intervals: list[tuple[int, int]], *, recovery: bool
         ) -> list[ProviderResult] | None:
+            nonlocal asked_ms, on_flex
             if recovery and ceiling - self._monotonic() < gemini_audio.MIN_SPLIT_SECONDS:
                 return None
             pieces = []
@@ -619,6 +640,9 @@ class BoundedProviders:
             if recovery and ceiling - self._monotonic() < gemini_audio.MIN_SPLIT_SECONDS:
                 return None
             wave_deadline = deadline(gemini_audio.WAVE_SECONDS)
+            round_ms = sum(length for _, length in intervals)
+            asked_ms += round_ms
+            twice = may_go_twice(round_ms)
             with ThreadPoolExecutor(
                 max_workers=min(len(pieces), gemini_audio.PARALLEL), thread_name_prefix="c2-gemini"
             ) as pool:
@@ -629,9 +653,10 @@ class BoundedProviders:
                         model,
                         piece,
                         deadline=wave_deadline,
-                        person_waits=person_waits,
+                        on_flex=on_flex,
+                        resend_audio_ms=length if twice else 0,
                     )
-                    for piece in pieces
+                    for piece, (_, length) in zip(pieces, intervals, strict=True)
                 ]
                 results = []
                 failures = []
@@ -640,6 +665,8 @@ class BoundedProviders:
                         results.append((offset, with_duration(future.result(), length)))
                     except ProviderError as error:
                         failures.append(error)
+                if any(gemini_audio.UNANSWERED_AUDIO_MS in result.usage for _, result in results):
+                    on_flex = False
                 if failures:
                     failure = max(failures, key=_gemini_part_failure_priority)
                     if not recovery or failure.failure_observation is None:
@@ -661,13 +688,17 @@ class BoundedProviders:
 
         results: list[ProviderResult] | None
         if len(plan) == 1:
+            asked_ms = plan[0][1]
             single = self._gemini_request(
                 reservation,
                 model,
                 speech,
                 deadline=deadline(gemini_audio.DEADLINE_SECONDS),
-                person_waits=person_waits,
+                on_flex=on_flex,
+                resend_audio_ms=asked_ms if may_go_twice(asked_ms) else 0,
             )
+            if gemini_audio.UNANSWERED_AUDIO_MS in single.usage:
+                on_flex = False
             split = gemini_audio.split_part(*plan[0])
             original = with_duration(single, plan[0][1])
             if not gemini_audio.hit_token_limit(single.data) or len(split) == 1:
@@ -794,7 +825,8 @@ class BoundedProviders:
         speech: bytes,
         *,
         deadline: float,
-        person_waits: bool = False,
+        on_flex: bool = True,
+        resend_audio_ms: int = 0,
     ) -> ProviderResult:
         """Run generateContent for one piece of speech MP3."""
         key = self._credentials.get("gemini", "")
@@ -820,8 +852,9 @@ class BoundedProviders:
                 deadline_seconds=gemini_audio.DEADLINE_SECONDS,
                 deadline=deadline,
                 retry_part=True,
-                worth_flex=not person_waits
+                worth_flex=on_flex
                 and gemini_audio.speech_ms(speech) >= gemini_tiers.FLEX_MIN_AUDIO_MS,
+                resend_audio_ms=resend_audio_ms,
             )
         finally:
             if uploaded is not None:
@@ -839,11 +872,19 @@ class BoundedProviders:
         deadline: float | None = None,
         retry_part: bool = False,
         worth_flex: bool = True,
+        resend_audio_ms: int = 0,
     ) -> ProviderResult:
-        """Send Gemini once and allow one bounded retry of a refused audio part."""
+        """Send Gemini once and allow one bounded retry of a refused audio part, or of one that
+        got no answer on Flex where the caller allows it (``resend_audio_ms``, its length)."""
+        # Both sends of such a part end by the same deadline: standard keeps its own time.
+        window: int = gemini_tiers.FLEX_WINDOW_SECONDS
+        if resend_audio_ms and deadline is not None:
+            left = deadline - self._monotonic() - gemini_audio.WAVE_SECONDS
+            window = min(window, int(left))
+            worth_flex = worth_flex and window >= gemini_tiers.FLEX_LEAST_SECONDS
 
         def post(*, flex: bool) -> ProviderResult:
-            timeout = gemini_tiers.FLEX_WINDOW_SECONDS if flex else deadline_seconds
+            timeout = window if flex else deadline_seconds
             return self._post(
                 "gemini",
                 model,
@@ -857,20 +898,25 @@ class BoundedProviders:
             )
 
         flex = gemini_tiers.is_flex(model) and worth_flex
+        no_answer = False
         try:
             result = post(flex=flex)
         except ProviderError as error:
             if retry_part:
                 observed = error.failure_observation
-                if (
-                    deadline is None
-                    or observed is None
-                    or observed.http_status not in RETRYABLE_HTTP_STATUSES
-                    or observed.diagnostic_category is not None
+                no_answer = flex and resend_audio_ms > 0 and str(error) in _NO_ANSWER
+                if deadline is None or not (
+                    no_answer
+                    or (
+                        observed is not None
+                        and observed.http_status in RETRYABLE_HTTP_STATUSES
+                        and observed.diagnostic_category is None
+                    )
                 ):
                     raise
                 delay = max(
-                    gemini_audio.PART_RETRY_BACKOFF_SECONDS, observed.retry_after_seconds or 0
+                    gemini_audio.PART_RETRY_BACKOFF_SECONDS,
+                    0 if observed is None else observed.retry_after_seconds or 0,
                 )
                 expires_at = min(
                     reservation.quote.expires_at_epoch, reservation.permission.expires_at_epoch
@@ -885,17 +931,21 @@ class BoundedProviders:
             try:
                 result = post(flex=False)
             except ProviderError as retry_error:
-                if retry_part and str(retry_error) == _CONNECTION_FAILED_BEFORE_SEND:
-                    # The retry never reached Gemini. The first refusal still applies.
+                if no_answer or (retry_part and str(retry_error) == _CONNECTION_FAILED_BEFORE_SEND):
+                    # What became of a request without an answer stays unknown, whatever
+                    # became of this one; and where this one never reached Gemini, the
+                    # first refusal still applies.
                     raise error from None
                 raise
             if flex:
+                lost = {gemini_audio.UNANSWERED_AUDIO_MS: resend_audio_ms} if no_answer else {}
                 result = replace(
                     result,
                     usage={
                         **result.usage,
                         gemini_tiers.FLEX_USAGE: 1,
                         gemini_tiers.FALLBACK_USAGE: 1,
+                        **lost,
                     },
                 )
         else:
@@ -1096,7 +1146,7 @@ def _gemini_part_failure_priority(error: ProviderError) -> tuple[int, int]:
 
 def _flex_retryable(code: str) -> bool:
     """A Flex answer worth one more try on standard: busy, lost or too slow."""
-    if code in {"provider_execution_deadline", "provider_transport_or_response_failed"}:
+    if code in _NO_ANSWER:
         return True
     prefix = "provider_http_"
     return (
