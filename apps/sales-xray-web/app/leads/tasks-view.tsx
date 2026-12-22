@@ -42,7 +42,7 @@ import {
   type TaskSnoozeChoice,
 } from "./leads-client";
 import { BUCKETS, SNOOZES, dueWords, kindOf } from "./task-words";
-import { useTasksChanged } from "./tasks-changed";
+import { useTasksChanged, useTasksFresh } from "./tasks-changed";
 import styles from "./tasks-page.module.css";
 import sheet from "./tasks.module.css";
 
@@ -146,6 +146,8 @@ export function TasksView({
   const reload = () => setRound((value) => value + 1);
   // A task added from the header's + or a lead lists at once (218, 219).
   useTasksChanged(reload);
+  // Left open: read again on coming back to the app, and on a new day.
+  useTasksFresh();
   const hide = (task: ListedTask, hidden: boolean) =>
     setGone((value) => {
       const next = new Set(value);

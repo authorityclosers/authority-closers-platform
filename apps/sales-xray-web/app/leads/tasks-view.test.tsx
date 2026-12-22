@@ -157,6 +157,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 
@@ -239,6 +241,57 @@ it("opens a task to change on a tap on its words, and shows it changed", async (
     button("Save the change to Call back Asha Fictional")!.click(),
   );
   expect(calls.read).toHaveBeenCalledTimes(6);
+});
+
+/** A clock of the test's own, and a phone that is put away and taken out. */
+function clockAt(at: Date) {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: at });
+  const seen = vi.spyOn(document, "visibilityState", "get");
+  seen.mockReturnValue("visible");
+  return {
+    pass: (ms: number) => act(async () => void vi.advanceTimersByTime(ms)),
+    turn: (state: DocumentVisibilityState) =>
+      act(async () => {
+        seen.mockReturnValue(state);
+        document.dispatchEvent(new Event("visibilitychange"));
+      }),
+  };
+}
+
+it("reads again on coming back after more than a minute, its rows still there", async () => {
+  const { pass, turn } = clockAt(NOW);
+  await show();
+  await turn("hidden");
+  await pass(50_000);
+  await turn("visible");
+  expect(calls.read).toHaveBeenCalledTimes(3);
+  await turn("hidden");
+  await pass(61_000);
+  // The answer is still on its way.
+  calls.read.mockReturnValue(new Promise(() => {}));
+  await turn("visible");
+  expect(calls.read).toHaveBeenCalledTimes(6);
+  expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+  expect(container.textContent).toContain("Call back Asha Fictional");
+});
+
+it("reads again when a new day starts, once a night", async () => {
+  const { pass, turn } = clockAt(new Date(2026, 9, 24, 23, 58));
+  await show();
+  await pass(60_000);
+  expect(calls.read).toHaveBeenCalledTimes(3);
+  await pass(2 * 60_000);
+  expect(calls.read).toHaveBeenCalledTimes(6);
+  // The next night the phone is put away for a moment over midnight: nothing
+  // is read behind the person's back, and the new day is there on return.
+  await pass(24 * 3_600_000 - 70_000);
+  await turn("hidden");
+  await pass(30_000);
+  expect(calls.read).toHaveBeenCalledTimes(6);
+  await turn("visible");
+  expect(calls.read).toHaveBeenCalledTimes(9);
+  act(() => root.unmount());
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it("opens the lead on a tap on its name", async () => {

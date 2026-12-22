@@ -29,3 +29,41 @@ export function useTasksChanged(reread: () => void): void {
     return () => window.removeEventListener(TASKS_CHANGED_EVENT, listen);
   }, []);
 }
+
+/** Away for longer than this, what is on screen may be old (Home's rule,
+ *  dashboard/home-load.ts). */
+const AWAY = 60_000;
+/** Into the new day by this much, so the server's day has turned as well. */
+const TURNED = 5_000;
+
+/** The next midnight on this device, just past it. */
+const nextDay = (now: number) =>
+  new Date(now - TURNED).setHours(24, 0, 0, 0) + TURNED;
+
+/** A list left open keeps up with the clock: it reads again on coming back to
+ *  the app after more than a minute away, and when a new day starts. */
+export function useTasksFresh(): void {
+  useEffect(() => {
+    let timer: number | undefined;
+    // From when what is on screen counts as old.
+    let old = nextDay(Date.now());
+    const look = () => {
+      const now = Date.now();
+      if (document.visibilityState !== "visible") {
+        old = Math.min(old, now + AWAY);
+        return;
+      }
+      const stale = now >= old;
+      old = nextDay(now);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(look, old - now);
+      if (stale) tasksChanged();
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, []);
+}
