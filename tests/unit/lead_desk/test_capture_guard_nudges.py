@@ -37,7 +37,7 @@ def test_nudge_names_its_day_and_one_plain_fix():
     assert "today" not in words(3, date(2026, 10, 30))[0]
     # Honest about when it comes (ph1-53: no card for today's calls before 19:00).
     assert words(3, date(2026, 10, 30))[1] == BODY
-    assert BODY.startswith("Comes at 7 pm") and "top of Calls" in BODY
+    assert BODY.startswith("Comes at 7 pm") and "in Calls" in BODY
     # Counted again to none: it says so, never "0 calls".
     assert words(0, date(2026, 10, 30))[0] == "30 Oct: every call has its recording now"
 

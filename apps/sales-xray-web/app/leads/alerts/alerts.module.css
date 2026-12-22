@@ -136,6 +136,29 @@
   margin: 0;
 }
 
+/* Nothing waits: a tick, what is done and the way back, in the middle. */
+.empty[data-clear] {
+  justify-items: center;
+  gap: 14px;
+  padding: 44px 16px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 22px;
+  background: color-mix(in oklab, var(--sx-good) 14%, var(--sx-elevated));
+  color: var(--sx-good);
+}
+
 .retry {
   display: inline-flex;
   align-items: center;
@@ -152,6 +175,18 @@
   font-weight: 650;
   text-decoration: none;
   cursor: pointer;
+}
+
+/* On a computer the switch is as wide as its four words. */
+@media (min-width: 900px) {
+  .page > [role="group"] {
+    justify-self: start;
+    max-width: 100%;
+  }
+
+  .tabsGhost {
+    width: min(330px, 100%);
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {

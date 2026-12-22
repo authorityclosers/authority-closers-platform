@@ -443,6 +443,10 @@ export function ActiveFilters({
   );
 }
 
+/** One word for "no filter" on every row of the sheet (it said All stages,
+ *  Any day, Every source, Any and All, one under the other). */
+const ANY = "Any";
+
 /** One summary per question; opening it reveals one answer per 48 px row.
  * Native exclusive details keep choices in this sheet, with no stacked overlay. */
 function Choices<T extends string>({
@@ -450,7 +454,6 @@ function Choices<T extends string>({
   words,
   value,
   onChange,
-  any = "Any",
   sxKeys,
 }: {
   /** The keys that are code constants (telemetry); others say "custom". */
@@ -459,7 +462,6 @@ function Choices<T extends string>({
   words: Record<T, string>;
   value: T | null | undefined;
   onChange: (next: T | null) => void;
-  any?: string;
 }) {
   // The one picker, opening in place inside the sheet (owner, 31 Oct 2026).
   return (
@@ -468,7 +470,7 @@ function Choices<T extends string>({
       title={label}
       label={label}
       value={value ?? null}
-      all={{ label: any }}
+      all={{ label: ANY }}
       sxKeys={sxKeys}
       options={Object.entries<string>(words).map(([key, word]) => ({
         key,
@@ -691,7 +693,6 @@ export function FilterSheet({
                   pipes.map((pipe) => [pipe.key, pipe.name]),
                 )}
                 value={draft.pipeline}
-                any="All pipelines"
                 onChange={(pipeline) => change({ ...draft, pipeline })}
               />
             ) : null}
@@ -709,7 +710,6 @@ export function FilterSheet({
                   unassigned: "Unassigned",
                 }}
                 value={assigned}
-                any="All sellers"
                 onChange={(key) =>
                   change(
                     key?.startsWith(SELLER)
@@ -736,7 +736,6 @@ export function FilterSheet({
                 ...Object.fromEntries(fileSources.map((name) => [name, name])),
               }}
               value={more.source}
-              any="Every source"
               onChange={(source) => setMore({ source })}
             />
             {(Object.keys(SOURCE_FILTERS) as SourceKey[]).map((key) => (
@@ -829,7 +828,7 @@ function SourcePick({
       title={SOURCE_FILTERS[field]}
       label={SOURCE_FILTERS[field]}
       value={chosen}
-      all={{ label: "All" }}
+      all={{ label: ANY }}
       options={[
         ...(chosen && !options.some((item) => item.value === chosen)
           ? [
@@ -933,7 +932,6 @@ function FilterIndex({
               }}
               value={assigned}
               sxKeys={["mine", "unassigned"]}
-              any="All sellers"
               onChange={(key) =>
                 change(
                   key?.startsWith(SELLER)
@@ -957,7 +955,6 @@ function FilterIndex({
             }}
             value={more.source}
             sxKeys={Object.keys(SOURCE_WORDS)}
-            any="Every source"
             onChange={(source) =>
               setMore({
                 source,
@@ -1006,7 +1003,6 @@ function FilterIndex({
                 pipes.map((pipe) => [pipe.key, pipe.name]),
               )}
               value={draft.pipeline}
-              any="All pipelines"
               onChange={(pipeline) => change({ ...draft, pipeline })}
             />
           </IndexRow>

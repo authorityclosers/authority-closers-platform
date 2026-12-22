@@ -18,6 +18,7 @@ import {
 
 import { DaySheet } from "../dashboard/day-sheet";
 import { dayName, indiaToday, noonOf, shiftDay } from "../dashboard/home-day";
+import { SlideText } from "../report-library/call-parts";
 import { tick } from "../ui/haptics";
 import styles from "./growth-days.module.css";
 import { readDailyCalls, type GrowthPeriod } from "./growth-visual";
@@ -130,7 +131,9 @@ export function GrowthDays({
           onClick={() => setPicking(true)}
         >
           <CalendarDays size={22} strokeWidth={2} aria-hidden="true" />
-          <strong>{name}</strong>
+          <strong>
+            <SlideText>{name}</SlideText>
+          </strong>
           <ChevronDown size={18} strokeWidth={2.4} aria-hidden="true" />
         </button>
         <span className={styles.spans}>

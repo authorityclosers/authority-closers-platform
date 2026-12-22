@@ -186,3 +186,19 @@
 }
 
 /* ---------- end of a phone's Settings ---------- */
+
+/* A computer's switch is the one of the other screens: its knob white in the
+   dark too, and its track seen while it is off. */
+@media (min-width: 900px) {
+  .toggle {
+    background: color-mix(in oklab, var(--lx-ink) 18%, transparent);
+  }
+
+  .toggle[aria-checked="true"] {
+    background: var(--lx-home-primary);
+  }
+
+  .toggle > span {
+    background: white;
+  }
+}

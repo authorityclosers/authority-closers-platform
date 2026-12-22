@@ -1400,6 +1400,8 @@ class WorkHoursView(Model):
     inside: bool
     next_start: datetime | None = None
     breaks: tuple[BreakTime, ...] = ()
+    # Holidays and other days the whole team is off.
+    days_off: tuple[date, ...] = ()
     # The clock the hours are in (v1.93.1): India time for every workspace today, said so
     # a phone counts the next work-hours slot in it, not in its own time zone.
     timezone: str = "Asia/Kolkata"
@@ -2350,6 +2352,8 @@ class WorkHoursCommand(Command):
     pause_leads: bool = False
     # Left out (an older app): the breaks set before stay.
     breaks: tuple[BreakTime, ...] | None = Field(default=None, max_length=3)
+    # Holidays and other days the whole team is off; left out, the ones set before stay.
+    days_off: tuple[date, ...] | None = Field(default=None, max_length=60)
 
     @field_validator("days")
     @classmethod

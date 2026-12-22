@@ -59,6 +59,7 @@ import {
 } from "../sounds/sounds";
 import { OnOff } from "../organisation/setup/on-off";
 import { useDesk } from "../ui/desk";
+import { DidntLoad } from "../ui/didnt-load";
 import { Picker } from "../ui/picker";
 import { Sheet } from "../ui/sheet";
 import { Skeleton } from "../ui/kit";
@@ -367,10 +368,22 @@ function useTestAll(view: SoundsView | null) {
   return { running, start };
 }
 
+/** The sounds couldn't be read: say so once, with Try again beside it. */
+function SoundsAway({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <DidntLoad
+      what={what}
+      note="Check your connection, then try again."
+      onRetry={onRetry}
+    />
+  );
+}
+
 /** The person's own sounds: Settings › Sounds & alerts (Just me). */
 export function MySounds() {
   const [view, setView] = useState<SoundsView | null>(null);
   const [away, setAway] = useState(false);
+  const [asked, setAsked] = useState(0);
   const [open, setOpen] = useState<SxEventId | null>(null);
   const { running, start } = useTestAll(view);
   const desk = useDesk();
@@ -385,13 +398,16 @@ export function MySounds() {
       },
     );
     return () => controller.abort();
-  }, []);
+  }, [asked]);
   if (away)
     return (
-      <p className={styles.note}>
-        Sounds can’t be read just now. Check your connection and open this page
-        again.
-      </p>
+      <SoundsAway
+        what="Your sounds"
+        onRetry={() => {
+          setAway(false);
+          setAsked((times) => times + 1);
+        }}
+      />
     );
   const team = view ? !view.local : true;
   const locked = view ? !view.sellers_pick && !view.manager : false;
@@ -558,7 +574,7 @@ export function MySounds() {
                       </span>
                     ) : row.mine ? (
                       <span className={styles.chip} data-tone="good">
-                        Mine
+                        Yours
                       </span>
                     ) : (
                       <span className={styles.chip}>
@@ -630,6 +646,8 @@ export function TeamSounds() {
   const org = useOrgName();
   const [view, setView] = useState<SoundsView | null>(null);
   const [away, setAway] = useState<string | null>(null);
+  const [unread, setUnread] = useState(false);
+  const [asked, setAsked] = useState(0);
   const [busy, setBusy] = useState(false);
   const [playing, toggle] = usePlaying();
   const desk = useDesk();
@@ -647,14 +665,21 @@ export function TeamSounds() {
         else setView(value);
       },
       () => {
-        if (!controller.signal.aborted)
-          setAway(
-            "Sounds can’t be read just now. Check your connection and open this page again.",
-          );
+        if (!controller.signal.aborted) setUnread(true);
       },
     );
     return () => controller.abort();
-  }, []);
+  }, [asked]);
+  if (unread)
+    return (
+      <SoundsAway
+        what="The team’s sounds"
+        onRetry={() => {
+          setUnread(false);
+          setAsked((times) => times + 1);
+        }}
+      />
+    );
   if (away)
     return (
       <p className={styles.note}>
@@ -669,10 +694,10 @@ export function TeamSounds() {
       </p>
     );
 
-  const save = async (
-    team: Partial<Record<SxEventId, SoundChoice>>,
-    sellersPick: boolean,
-  ) => {
+  type Sounds = Partial<Record<SxEventId, SoundChoice>>;
+  /** `before`: what everyone heard until now, for the one tap that changes all
+   *  of it at once. */
+  const save = async (team: Sounds, sellersPick: boolean, before?: Sounds) => {
     if (!view) return;
     setBusy(true);
     try {
@@ -681,7 +706,10 @@ export function TeamSounds() {
         id: "sounds",
         tone: "success",
         title: savedFor("everyone", org),
-        timeout: 4_000,
+        action: before
+          ? { label: "Undo", run: () => void save(before, sellersPick) }
+          : undefined,
+        timeout: before ? 8_000 : 4_000,
       });
     } catch (error) {
       failed(error);
@@ -726,6 +754,9 @@ export function TeamSounds() {
             SX_EVENTS.map((event) => [event.id, event.default]),
           ),
           view.sellers_pick,
+          Object.fromEntries(
+            SX_EVENTS.map((event) => [event.id, teamOf(event.id)]),
+          ),
         )
       : undefined;
 

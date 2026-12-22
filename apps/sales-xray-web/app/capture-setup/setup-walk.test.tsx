@@ -118,6 +118,29 @@ describe("SetupWalk", () => {
     );
   });
 
+  it("shows the whole folder to choose as one chip, a name with a space too", async () => {
+    await show(
+      props(new Set<AskStep>(["recordings"]), {
+        steps: ["recordings", "all_set"] as WalkStep[],
+        status: { ...STATUS, family: "oppo" },
+      }),
+    );
+    const line = [...host.querySelectorAll("p")].find((item) =>
+      item.textContent?.includes("choose:"),
+    )!;
+    expect(line.textContent).toBe(
+      "On your Redmi, choose: Music › Recordings › Call Recordings, then tap Use this folder.",
+    );
+    const chip = line.querySelector("span")!;
+    expect(chip.textContent).toBe("Music › Recordings › Call Recordings");
+    // It may wrap between folders, never inside a name.
+    expect([...chip.children].map((item) => item.textContent)).toEqual([
+      "Music ›",
+      "Recordings ›",
+      "Call Recordings",
+    ]);
+  });
+
   it("goes back a screen with the chevron", async () => {
     const value = props(new Set(["alerts", "phone"]), { start: "phone" });
     await show(value);

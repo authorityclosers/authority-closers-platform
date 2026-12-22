@@ -138,7 +138,6 @@ import {
   movePipeline,
   setCallPrivacy,
   undoCallMistake,
-  minutesLabel,
   nextCallTime,
   peekPendingCall,
   readLead,
@@ -207,13 +206,14 @@ import {
   isHeld,
   whyWords,
 } from "./outreach";
-import { LeadSignals, ReEnquiry } from "./lead-signals";
+import { contactSoFar, LeadSignals, ReEnquiry } from "./lead-signals";
 import { dueWords, whyLine } from "./desk-view";
 import { onLeadPage, TASK_KINDS } from "./task-words";
 import type { Kind, StageView } from "./journey/journey-client";
 import { stageTone as stageDot } from "./journey/stage-look";
-import { firstCallWords, ownerNote } from "./owner-words";
+import { firstContactWords, ownerNote } from "./owner-words";
 import { arrivedAt, cameInWords, fullTime, metaWhen } from "./arrival";
+import { lengthWords } from "../report-library/call-words";
 import { phoneCallText } from "./phone-call-text";
 import { several, usePipelines } from "./use-pipelines";
 import { afterCall } from "./after-call";
@@ -2544,8 +2544,8 @@ export function CallOutcome({
             </div>
           ) : null}
           {/* Send details is a message: its counter first (v1.95). */}
-          {wrapUp && nextId === "send-details" && detail.outreach ? (
-            <OutreachLine guard={detail.outreach} />
+          {wrapUp && nextId === "send-details" ? (
+            <ContactBefore detail={detail} />
           ) : null}
           {wrapUp && used.length ? (
             <div className={wrap.stages}>
@@ -3256,7 +3256,7 @@ export function LeadTimeline({
   lead: LeadRow;
   full: boolean;
   now?: Date;
-  /** Beside the title: the honest count, "Tried 3 times, talked once". */
+  /** Beside the title: the honest count, "Called 3 times, talked once". */
   meta?: string | null;
   /** Every update, under the four rows (the lead's history). */
   children?: ReactNode;
@@ -3330,6 +3330,27 @@ export function LeadTimeline({
 
 /* ---------- History ---------- */
 
+/** Whether the viewer did it: their own name reads "You" on the lead's page. */
+function isOwn(event: LeadEvent, me: string | null | undefined): boolean {
+  return !!me && event.actor_person_id === me;
+}
+
+/** A line of the history as its viewer reads it. An owner comes as a name
+ *  alone, so it is "you" only where the lead is theirs (`mine`, that name). */
+function toViewer(
+  event: LeadEvent,
+  me: string | null,
+  mine: string | null,
+): LeadEvent {
+  const owner = (name: string | null) => (mine && name === mine ? "you" : name);
+  return {
+    ...event,
+    actor_name: isOwn(event, me) ? "You" : event.actor_name,
+    owner_name: owner(event.owner_name),
+    previous_owner_name: owner(event.previous_owner_name),
+  };
+}
+
 export function eventText(event: LeadEvent): {
   title: string;
   detail?: string;
@@ -3355,7 +3376,12 @@ export function eventText(event: LeadEvent): {
       return event.owner_name
         ? {
             title: `Assigned to ${event.owner_name}`,
-            detail: ownerNote(event.allocation_reason) ?? undefined,
+            detail:
+              ownerNote(
+                event.allocation_reason,
+                event.owner_name === "you",
+                event.actor_name === "You",
+              ) ?? undefined,
           }
         : {
             title: "Waiting for an owner",
@@ -3364,7 +3390,12 @@ export function eventText(event: LeadEvent): {
     case "reassigned":
       return {
         title: `Reassigned from ${event.previous_owner_name ?? "nobody"} to ${event.owner_name ?? "nobody"}`,
-        detail: ownerNote(event.allocation_reason) ?? undefined,
+        detail:
+          ownerNote(
+            event.allocation_reason,
+            event.owner_name === "you",
+            event.actor_name === "You",
+          ) ?? undefined,
       };
     case "result": {
       const next = event.next_action_at
@@ -3388,7 +3419,7 @@ export function eventText(event: LeadEvent): {
         return { title: "Called by mistake", detail: `${who} · Not counted` };
       if (event.via === "dialler_recording")
         return {
-          title: `${who} had a sales call${event.duration_seconds ? ` · ${minutesLabel(event.duration_seconds)}` : ""}`,
+          title: `${who} had a sales call${event.duration_seconds ? ` · ${lengthWords(event.duration_seconds)}` : ""}`,
           detail: event.recording
             ? "From the phone dialler · recorded"
             : "From the phone dialler",
@@ -3409,7 +3440,7 @@ export function eventText(event: LeadEvent): {
       return {
         title: `${who} ${event.simulated ? "made a sample call" : "called"}${
           event.duration_seconds
-            ? ` · ${minutesLabel(event.duration_seconds)}`
+            ? ` · ${lengthWords(event.duration_seconds)}`
             : ""
         }`,
       };
@@ -3518,28 +3549,31 @@ export function eventText(event: LeadEvent): {
       const kind = TASK_KINDS.find((item) => item.key === event.task_kind);
       const what =
         kind && kind.key !== "other" ? `the task “${kind.label}”` : "a task";
-      const due = event.due_at ? `Due ${when(event.due_at)}` : undefined;
+      // When it is for belongs to its words, as a booked call's does: under
+      // them stands only when this happened ("Due today 2:39 pm · 2:24 pm"
+      // read as two times for one thing).
+      const due = event.due_at ? when(event.due_at) : null;
+      const dueFor = due ? ` for ${due}` : "";
       switch (event.task_action) {
         case "created":
-          return { title: `${who} added ${what}`, detail: due };
+          return { title: `${who} added ${what}${dueFor}` };
         case "done":
           return { title: `${who} finished ${what}` };
         case "undone":
-          return { title: `${who} put back ${what}`, detail: due };
+          return { title: `${who} put back ${what}${dueFor}` };
         case "snoozed":
-          return { title: `${who} moved ${what}`, detail: due };
+          return { title: `${who} moved ${what}${due ? ` to ${due}` : ""}` };
         case "cancelled":
           return { title: `${who} removed ${what}` };
         // It goes with its lead: to the new owner, or to nobody yet.
         case "reassigned":
           return {
             title: event.owner_name
-              ? `${upperFirst(what)} went to ${event.owner_name} with the lead`
-              : `${upperFirst(what)} moved with the lead`,
-            detail: due,
+              ? `${upperFirst(what)}${dueFor} went to ${event.owner_name} with the lead`
+              : `${upperFirst(what)}${dueFor} moved with the lead`,
           };
         default:
-          return { title: `${who} changed ${what}`, detail: due };
+          return { title: `${who} changed ${what}${dueFor}` };
       }
     }
     default:
@@ -3692,14 +3726,15 @@ export function storyLines(
     detail.events.filter(talkedCall).length,
   );
   const tries = triesOf(detail);
+  // One word for it all over the page: "Called" once somebody talked to them,
+  // as the chip under the name says, and "Tried" while nobody has.
+  const times = tries === 1 ? "once" : `${tries} times`;
   if (!tries) lines.push("Not called yet.");
   else
     lines.push(
-      `Tried ${tries} time${tries === 1 ? "" : "s"}${
-        talks
-          ? `, talked ${talks === 1 ? "once" : `${talks} times`}`
-          : ", not reached yet"
-      }.`,
+      talks
+        ? `Called ${times}, talked ${talks === 1 ? "once" : `${talks} times`}.`
+        : `Tried ${times}, not reached yet.`,
     );
   const last = results[0];
   const lastPhone = phoneTalks[0];
@@ -3739,6 +3774,29 @@ export function dayLabel(iso: string, now: Date = new Date()): string {
     day: "numeric",
     month: "short",
   });
+}
+
+/** The lead's contact line, with calls made before the log began, and how the
+ *  last contact was made. */
+function contactLine(detail: LeadDetail) {
+  const contact = contactSoFar(detail);
+  return [
+    contact,
+    !contact
+      ? undefined
+      : contact === detail.outreach
+        ? lastTouchChannel(
+            contact,
+            detail.events.map((event) => event.touch),
+          )
+        : "call",
+  ] as const;
+}
+
+/** Before a message is sent: how often they were contacted so far. */
+function ContactBefore({ detail }: { detail: LeadDetail }) {
+  const [contact, last] = contactLine(detail);
+  return contact ? <OutreachLine guard={contact} last={last} /> : null;
 }
 
 /** A line's time under its day header: "4:30 pm". */
@@ -3815,6 +3873,8 @@ export function historyDisc(event: LeadEvent): {
  */
 export function History({
   events,
+  me = null,
+  mine = null,
   onChanged,
   leadId,
   chats = [],
@@ -3828,6 +3888,10 @@ export function History({
   /** A touch line's Details: the lead's touch sheet (v1.95). */
   onTouches?: () => void;
   events: LeadEvent[];
+  /** The viewer: what they did themselves says "You", as Assigned to does. */
+  me?: string | null;
+  /** Their name, on a lead of their own: "Assigned to you". */
+  mine?: string | null;
   onChanged?: (next: LeadDetail) => void;
   /** For Undo on a change an AI app made: the lead is read again after. */
   leadId?: string;
@@ -3996,7 +4060,7 @@ export function History({
             );
           const event = events[item.index];
           const index = item.index;
-          const text = eventText(event);
+          const text = eventText(toViewer(event, me, mine));
           const disc = historyDisc(event);
           const report = event.kind === "call" ? event.submission_id : null;
           const generate =
@@ -5068,10 +5132,13 @@ export function NoteBox({
  *  Notes (owner, 25 Oct 2026: "a clear Notes section with a visible input"). */
 function NotesSection({
   detail,
+  me = null,
   onSaved,
   all = false,
 }: {
   detail: LeadDetail;
+  /** The viewer: their own notes say "You". */
+  me?: string | null;
   onSaved: (next: LeadDetail) => void;
   /** In the lead's Notes sheet: every note, not the newest two. */
   all?: boolean;
@@ -5099,7 +5166,9 @@ function NotesSection({
                     size={20}
                   />
                 ) : null}
-                {[event.actor_name, ago(event.at)].filter(Boolean).join(" · ")}
+                {[isOwn(event, me) ? "You" : event.actor_name, ago(event.at)]
+                  .filter(Boolean)
+                  .join(" · ")}
               </small>
             </li>
           ))}
@@ -5983,19 +6052,22 @@ export function LeadCard({
   const lostMove = (detail.moves ?? []).find(
     (move) => move.group === "lost" || move.group === "junk",
   );
-  // The honest count over the history: "Tried 3 times, talked once".
+  // The honest count over the history: "Called 3 times, talked once".
   const tries =
     storyLines(detail)
-      .find((line) => /^(Tried|Not called)/.test(line))
+      .find((line) => /^(Called|Tried|Not called)/.test(line))
       ?.replace(/\.$/, "") ?? null;
   const latestNote =
     detail.events.find((event) => event.kind === "note" && event.note) ?? null;
-  const lastTouch = detail.outreach
-    ? lastTouchChannel(
-        detail.outreach,
-        detail.events.map((event) => event.touch),
-      )
-    : undefined;
+  const isMine = !!me && lead.owner_person_id === me.person_id;
+  const lastGiven = detail.events.find(
+    (event) => event.kind === "reassigned" || event.kind === "assigned",
+  );
+  const [contact, lastTouch] = contactLine(detail);
+  // One call that "Last call today, 2:19 pm" tells is not told again by the
+  // chip above it ("Called (1x)"); more than one, the chip counts them.
+  const callTold =
+    lastTouch === "call" && lead.calls === 1 && !!lead.connected_calls;
   const toRecording = () =>
     document
       .querySelector<HTMLElement>('[aria-label="Call recording"]')
@@ -6068,7 +6140,7 @@ export function LeadCard({
                   (owner, live bench, 12 Dec 2026: the space there was empty). */}
               <span className={page.factAge}>{ago(arrivedAt(lead))}</span>
               <div className={page.factChips}>
-                <LeadSignals lead={lead} />
+                <LeadSignals lead={lead} tries={!callTold} />
                 {facts ? (
                   <p className={page.facts}>
                     {lead.city ? (
@@ -6090,7 +6162,7 @@ export function LeadCard({
                       aria-hidden="true"
                     />
                     <span className={page.ownerWord}>Owner: </span>
-                    {lead.owner_name}
+                    {isMine ? "You" : lead.owner_name}
                   </p>
                 ) : null}
               </div>
@@ -6114,11 +6186,11 @@ export function LeadCard({
         </div>
         {/* The outreach counter (v1.95): how often we reached them, and
             whether a message may go now; See all opens every one. */}
-        {detail.outreach ? (
+        {contact ? (
           <div className={page.outreachRow}>
             <OutreachLine
               tight
-              guard={detail.outreach}
+              guard={contact}
               last={lastTouch}
               onOpen={() => setTouching(true)}
             />
@@ -6449,8 +6521,9 @@ export function LeadCard({
         open={touching}
         leadId={lead.lead_id}
         name={lead.name}
-        guard={detail.outreach ?? null}
+        guard={contact}
         last={lastTouch}
+        called={triesOf(detail) > 0}
         onClose={() => setTouching(false)}
       />
       {emailHold ? (
@@ -6676,6 +6749,8 @@ export function LeadCard({
         </div>
         <History
           events={detail.events}
+          me={me?.person_id}
+          mine={isMine ? lead.owner_name : null}
           onChanged={onChanged}
           leadId={lead.lead_id}
           onTouches={() => setTouching(true)}
@@ -6705,14 +6780,22 @@ export function LeadCard({
           <span className={page.cardTitle}>Latest note</span>
           <span className={page.noteText}>{latestNote.note}</span>
           <span className={page.noteBy}>
-            {[latestNote.actor_name, ago(latestNote.at)]
+            {[
+              isOwn(latestNote, me?.person_id) ? "You" : latestNote.actor_name,
+              ago(latestNote.at),
+            ]
               .filter(Boolean)
               .join(" · ")}
           </span>
         </button>
       ) : null}
       <Picker open={noting} onClose={() => setNoting(false)} title="Notes">
-        <NotesSection detail={detail} onSaved={onChanged} all />
+        <NotesSection
+          detail={detail}
+          me={me?.person_id}
+          onSaved={onChanged}
+          all
+        />
       </Picker>
       {recordingNow ? null : recording}
       {/* Owner, 19 Oct: every call becomes data. What the calls told us,
@@ -6916,7 +6999,7 @@ export function LeadCard({
           <strong>
             {!lead.owner_name
               ? "Not assigned yet"
-              : me && lead.owner_person_id === me.person_id
+              : isMine
                 ? "You"
                 : lead.owner_name}
           </strong>
@@ -6937,11 +7020,16 @@ export function LeadCard({
         ) : null}
         <small className={styles.ownerNote}>
           {[
-            ownerNote(detail.owner_reason),
+            ownerNote(
+              detail.owner_reason,
+              isMine,
+              !!lastGiven && isOwn(lastGiven, me?.person_id),
+            ),
             // When the person sent it: an older enquiry came in on its own day.
-            firstCallWords(
+            firstContactWords(
               detail.first_call_minutes,
               ago(lead.received_at ?? lead.created_at),
+              triesOf(detail) > 0,
             ),
           ]
             .filter(Boolean)

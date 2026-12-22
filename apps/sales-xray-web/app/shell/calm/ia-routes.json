@@ -290,7 +290,7 @@
     {
       "old": "/analysis/calls?status=attention",
       "path": "/analysis/calls",
-      "home": "Calls › Needs review",
+      "home": "Calls › Need a look",
       "area": "Calls",
       "behaviour": "alias → ?tab=review (fixes the ignored filter, §5)",
       "to": null

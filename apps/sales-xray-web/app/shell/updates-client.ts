@@ -160,6 +160,17 @@ export function updatesForIPhone(
 }
 const onIPhone = () =>
   typeof navigator !== "undefined" && isIPhoneApp(navigator.userAgent, window);
+/** How far this device's clock is ahead of the server's, by the Date of its
+ *  last answer; 0 while that is not known, or less than a minute. */
+let ahead = 0;
+function keepServerTime(headers: Headers) {
+  const off = Date.now() - Date.parse(headers.get("date") ?? "");
+  ahead = Math.abs(off) >= 60_000 ? off : 0;
+}
+/** Now by the server's clock: how old a line is never depends on a phone or a
+ *  computer whose own clock is set wrong. */
+export const serverNow = () => Date.now() - ahead;
+
 async function request(path: string, body?: object): Promise<unknown> {
   const response = await fetch(path, {
     method: body ? "POST" : "GET",
@@ -174,6 +185,7 @@ async function request(path: string, body?: object): Promise<unknown> {
   });
   if (!response.ok)
     throw new Error(`updates_request_failed:${response.status}`);
+  keepServerTime(response.headers);
   return response.json();
 }
 export const readUpdates = async () => {

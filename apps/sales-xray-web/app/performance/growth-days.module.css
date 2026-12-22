@@ -13,6 +13,7 @@
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
+  container-type: inline-size;
 }
 
 .name {
@@ -79,6 +80,18 @@
 .spans button[aria-pressed="true"] {
   color: var(--lx-home-emerald);
   font-weight: 800;
+}
+
+/* Large text on a narrow phone: the name a size smaller and the periods
+   closer, so "Last 7 days" stands whole; a longer name slides to its end. */
+@container (max-width: 17.75rem) {
+  .name strong {
+    font-size: var(--sx-text-md);
+  }
+
+  .spans button {
+    padding-inline: 6px;
+  }
 }
 
 /* Edge to edge, so the days run off the screen's side. */

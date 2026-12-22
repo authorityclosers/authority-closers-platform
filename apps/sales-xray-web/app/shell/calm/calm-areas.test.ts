@@ -105,11 +105,11 @@ describe("the rail's areas (IA §1.2, exact labels in order)", () => {
 describe("the side panel's pages", () => {
   it("Home: shortcuts by role", () => {
     expect(rows("home", OWNER)).toEqual([
-      "Add a lead",
+      "Add lead",
       "Upload calls",
       "Invite people",
     ]);
-    expect(rows("home", SELLER)).toEqual(["Add a lead", "Upload calls"]);
+    expect(rows("home", SELLER)).toEqual(["Add lead", "Upload calls"]);
     expect(rows("home", PERSONAL)).toEqual(["Upload calls"]);
     expect(rows("home", GUEST)).toEqual([]);
     // Pages of no area (You) keep Home's shortcuts.
@@ -162,7 +162,7 @@ describe("the side panel's pages", () => {
   it("Calls: the views, recording setup for team viewers, Upload calls", () => {
     expect(rows("calls", SELLER)).toEqual([
       "All calls",
-      "Needs review",
+      "Need a look",
       "Reports",
       "Your phone calls",
       "Upload calls",
@@ -187,20 +187,49 @@ describe("the side panel's pages", () => {
     [
       "owner",
       OWNER,
-      ["Overview", "Growth", "Coaching", "Insights", "Analytics", "Outreach"],
+      [
+        "Results",
+        "Revenue leakage",
+        "Growth",
+        "Coaching",
+        "Insights",
+        "Analytics",
+        "Outreach",
+      ],
     ],
+    [
+      "manager",
+      MANAGER,
+      [
+        "Results",
+        "Revenue leakage",
+        "Growth",
+        "Coaching",
+        "Insights",
+        "Analytics",
+        "Outreach",
+      ],
+    ],
+    // It counts everybody's leads, so a salesperson has no row for it.
     [
       "salesperson",
       SELLER,
-      ["Overview", "Growth", "Coaching", "Analytics", "Outreach"],
+      ["Results", "Growth", "Coaching", "Analytics", "Outreach"],
     ],
     [
       "viewer",
       VIEWER,
-      ["Overview", "Growth", "Insights", "Analytics", "Outreach"],
+      [
+        "Results",
+        "Revenue leakage",
+        "Growth",
+        "Insights",
+        "Analytics",
+        "Outreach",
+      ],
     ],
-    ["finance", FINANCE, ["Overview", "Coaching"]],
-    ["personal", PERSONAL, ["Overview", "Coaching"]],
+    ["finance", FINANCE, ["Results", "Coaching"]],
+    ["personal", PERSONAL, ["Results", "Coaching"]],
   ])("Results for %s (IA §1.4)", (_, viewer, expected) => {
     expect(rows("results", viewer)).toEqual(expected);
   });

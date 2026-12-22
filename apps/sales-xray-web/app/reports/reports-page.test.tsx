@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ReportsRoute } from "./reports-page";
 
-const role = vi.hoisted(() => ({ now: "seller" }));
+const role = vi.hoisted(() => ({ now: "seller", here: null as string | null }));
 vi.mock("../acquisition-shell", () => ({
   AcquisitionShell: ({ children }: { children: ReactNode }) => children,
 }));
@@ -18,6 +18,9 @@ vi.mock("../workspace-access", () => ({
     authenticated: true,
     status: "ready",
     context: { personId: "person-1", tenantId: "tenant-1" },
+    workspaces: role.here
+      ? [{ tenant_id: "tenant-1", kind: "organisation", role: role.here }]
+      : [],
   }),
 }));
 
@@ -31,6 +34,7 @@ let asked: string[];
 
 beforeEach(() => {
   asked = [];
+  role.here = null;
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async (input) => {
@@ -88,3 +92,21 @@ it("counts the team's on the list Home opens", async () => {
     ],
   });
 });
+
+// It counts everybody's leads: a salesperson has no row and nothing is asked.
+it.each([
+  ["owner", "manager", true],
+  ["viewer", "manager", true],
+  ["member", "seller", false],
+] as const)(
+  "has Revenue leakage for %s: %s home, %s",
+  async (here, home, has) => {
+    role.now = home;
+    role.here = here;
+    await overdue();
+    expect(host.querySelector('a[href="/reports/leakage"]') !== null).toBe(has);
+    expect(asked.some((url) => url.includes("/v1/lead-desk/leakage"))).toBe(
+      has,
+    );
+  },
+);

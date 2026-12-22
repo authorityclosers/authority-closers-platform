@@ -125,6 +125,14 @@ it("shows the receipt: who got them, what wasn't imported, and Undo", async () =
     "Owners from your file· 1 lead",
     "Stage· from your file (2)",
   ]);
+  // The way to this file's leads reads as a button, not as a line of text.
+  const open = [...div.querySelectorAll("a")].find(
+    (link) => link.textContent === "View leads from this file",
+  )!;
+  expect(open.className).toContain("open");
+  expect(open.getAttribute("href")).toBe(
+    "/leads?view=all&side=cold&import_batch=i1",
+  );
   expect(div.querySelector("#import-not")?.textContent).toBe(
     "1 row not imported",
   );
@@ -135,4 +143,17 @@ it("shows the receipt: who got them, what wasn't imported, and Undo", async () =
   expect(div.textContent).toContain(
     "Removes the 2 new leads and puts back what it changed on leads already here. Available for 48 hours in Recent imports.",
   );
+  // Nothing added or changed: no way to an empty list.
+  await act(async () =>
+    made.render(
+      <ImportReceipt
+        result={{ ...result, created: 0 }}
+        preview={preview}
+        duplicates="skip"
+        stageFromFile
+        onUndone={() => undefined}
+      />,
+    ),
+  );
+  expect(div.textContent).not.toContain("View leads from this file");
 });

@@ -47,6 +47,24 @@
   display: none;
 }
 
+/* A phone: the stages, then the filter at their end, in one row. */
+.stripRow {
+  display: flex;
+  min-width: 0;
+  flex: none;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.stripRow > .strip {
+  flex: 1;
+}
+
+.stripRow > button {
+  flex: none;
+  margin: 2px 0 0 auto;
+}
+
 .stripGroup {
   display: flex;
   flex: none;
@@ -105,11 +123,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--sx-bad);
+/* Somebody in this stage is late: its number says so in red. */
+.count[data-late] {
+  color: var(--sx-bad);
+  font-weight: 700;
 }
 
 .chipSkeleton {
@@ -312,29 +329,43 @@
   white-space: nowrap;
 }
 
-/* One line that fits: the context first, then the time. When both don't fit,
-   the context wraps to a hidden second line, whole, and the time stays. */
+/* The context, then the time, on one line when both fit. Where they don't, the
+   context goes under the time, whole. The point between them hangs in the
+   13 px before the time, which the line clips when the time starts it. */
 .cardMeta {
   display: flex;
-  height: var(--sx-leading-20);
   min-width: 0;
   flex-flow: row-reverse wrap;
   justify-content: flex-end;
-  overflow: hidden;
+  margin-left: -13px;
+  clip-path: inset(0 0 0 13px);
   color: var(--sx-muted);
   font-size: var(--sx-text-sm);
   line-height: var(--sx-leading-20);
-  white-space: nowrap;
 }
 
-.cardContext::after {
-  margin: 0 6px;
-  content: "·";
+.cardMeta > * {
+  min-width: 0;
+  margin-left: 13px;
+}
+
+.cardContext {
+  overflow-wrap: anywhere;
 }
 
 .cardTime {
+  position: relative;
   flex: none;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cardTime:not(:only-child)::before {
+  position: absolute;
+  left: -13px;
+  width: 13px;
+  text-align: center;
+  content: "·";
 }
 
 .cardTime[data-old] {
@@ -458,12 +489,27 @@
   display: none;
 }
 
+/* A badge's words stand in its middle, on a phone too. */
+.headCount,
+.flag,
+.next {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* ---------- computers: one width for every column, scrolled sideways ---------- */
 
 @media (min-width: 900px) {
-  /* The column heads name every stage: the strip would only repeat them. */
-  .strip {
+  /* The column heads name every stage: the strip would only repeat them. The
+     filter stays where the page gives it here (900 to 1100 px). */
+  .strip,
+  .stripRow:not(:has(> button)) {
     display: none;
+  }
+
+  .stripRow > button {
+    margin: 0;
   }
 
   .columns {
@@ -497,32 +543,10 @@
     min-height: 40px;
   }
 
-  /* A badge's words stand in its middle. */
-  .headCount,
-  .flag,
-  .next {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  /* The time, then where the lead came from on lines of its own: whole, and
-     with no point left hanging after it. */
+  /* The time, then where the lead came from on lines of its own. */
   .cardMeta {
-    height: auto;
     flex-flow: column;
     justify-content: flex-start;
-    overflow: visible;
-    white-space: normal;
-  }
-
-  .cardContext {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .cardContext::after {
-    content: none;
   }
 
   /* Won, Lost and Junk follow the open stages, a step apart. */
@@ -910,6 +934,21 @@
 }
 
 /* A phone's switch is as wide as the cards under it. */
+/* Phones: the pressed stage over the column says its name and its number, so
+   the column's own head keeps only how many are late. */
+@media (max-width: 899.98px) {
+  .columnHead h3,
+  .headCount,
+  .columnHead:not(:has(.flag)) {
+    display: none;
+  }
+
+  .columnHead {
+    justify-items: start;
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 899.98px) {
   .dashHead > [role="group"] {
     display: flex;
@@ -1497,7 +1536,7 @@
 
 .composerBox textarea {
   field-sizing: content;
-  min-height: var(--sx-leading-24);
+  min-height: calc(var(--sx-text-md) * var(--sx-leading-24));
   max-height: 160px;
   padding: 0;
   border: 0;

@@ -220,6 +220,27 @@
   overflow-wrap: anywhere;
 }
 
+/* Revenue leakage, first of all: its number is the page's largest. */
+.row[data-first] {
+  min-height: 78px;
+}
+
+.row[data-first] .figures {
+  align-items: baseline;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.figures b {
+  flex: none;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+  white-space: nowrap;
+}
+
 .row > svg {
   grid-area: go;
   color: var(--sx-muted);

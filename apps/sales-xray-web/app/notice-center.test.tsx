@@ -458,6 +458,64 @@ const newLead = (id: string, title: string) =>
   });
 const island = () => document.body.querySelector("[data-lead-island]");
 
+it("lands under the top bar, and under a page's own Search just below it", async () => {
+  vi.stubGlobal("innerWidth", 360);
+  const bar = document.createElement("header");
+  const capsule = document.createElement("label");
+  const search = document.createElement("input");
+  search.type = "search";
+  capsule.append(search);
+  document.body.append(bar, capsule);
+  let searchTop = 77;
+  // First a label that draws nothing itself, then the capsule it can be.
+  let round = rect({ left: 0, top: 0, right: 0, bottom: 0 });
+  const measure = vi
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: Element) {
+      if (this === bar)
+        return rect({ left: 0, top: 0, right: 360, bottom: 56 });
+      if (this === capsule) return round;
+      if (this === search)
+        return rect({
+          left: 16,
+          top: searchTop,
+          right: 344,
+          bottom: searchTop + 26,
+        });
+      // The card's own place, 84 px tall.
+      return rect({ left: 8, top: 64, right: 352, bottom: 148 });
+    });
+  Object.defineProperty(document, "elementsFromPoint", {
+    configurable: true,
+    value: () => [bar],
+  });
+  const under = () =>
+    document.body
+      .querySelector<HTMLElement>("[data-lead-island]")
+      ?.parentElement?.style.getPropertyValue("--island-bar");
+  try {
+    await act(async () => newLead("fictional", "New lead: Asha Fictional"));
+    expect(under()).toBe("103px");
+    // It takes that first place at once, and glides only to a later one.
+    expect(document.querySelector("[data-glides]")).toBeNull();
+    round = rect({ left: 8, top: 69, right: 352, bottom: 111 });
+    await act(async () => window.dispatchEvent(new Event("resize")));
+    expect(under()).toBe("111px");
+    expect(document.querySelector("[data-glides]")).not.toBeNull();
+    // A Search further down the page is not in the card's way.
+    searchTop = 440;
+    await act(async () => window.dispatchEvent(new Event("resize")));
+    expect(under()).toBe("56px");
+  } finally {
+    await act(async () => dismissNotice("fictional"));
+    measure.mockRestore();
+    bar.remove();
+    capsule.remove();
+    delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
+    vi.unstubAllGlobals();
+  }
+});
+
 it("announces one lead once, however many places report it", async () => {
   vi.useFakeTimers();
   try {
@@ -720,7 +778,7 @@ it("on a phone page with a dock, new leads and work are one line in it; problems
     vi.unstubAllGlobals();
   }
 });
-it("floats a new lead over the top bar, so the page never moves, and tucks it away", async () => {
+it("floats a new lead over the page, so nothing moves, and tucks it away", async () => {
   // QA robot a4e9034c, 1 Nov 2026: "Fictional is your lead now" went by itself
   // after 8 s and lifted Leads by its height, a layout shift of 0.1 per load.
   vi.useFakeTimers();
@@ -748,8 +806,8 @@ it("floats a new lead over the top bar, so the page never moves, and tucks it aw
     );
     const docked = page.querySelector("[data-notice-dock]")!;
     expect(docked.textContent).toContain("Varun Fictional is your lead now");
-    // It floats over the top bar, out of the page's flow, so nothing under it
-    // moves (owner, live bench, 12 Dec 2026), and its X takes it away.
+    // It floats, out of the page's flow, so nothing under it moves (owner,
+    // live bench, 12 Dec 2026), and its X takes it away.
     expect(docked.querySelector("[data-float]")).not.toBeNull();
     await act(async () =>
       docked
@@ -786,6 +844,113 @@ it("floats a new lead over the top bar, so the page never moves, and tucks it aw
   } finally {
     await act(async () => clearAlert("fictional-work"));
     page.remove();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
+
+it("floats that line under the phone's top bar, so Back and Search stay free", () => {
+  const css = readFileSync(
+    join(process.cwd(), "app/notice-center.module.css"),
+    "utf8",
+  );
+  const rule = (selector: string) =>
+    css.slice(css.indexOf(`\n${selector} {`)).split("}")[0];
+  const line = rule(".docked > [data-float]");
+  // From the bar's own height, which grows with large text.
+  expect(line).toMatch(/--float-top: calc\(\s*var\(--sx-phone-bar-h,/);
+  expect(line).toContain("top: var(--float-top);");
+  // A new lead's card starts there too, before the page's bar is measured.
+  expect(rule(".islands")).toContain("var(--sx-phone-bar-h, 0px)");
+  // A second one stands under the first.
+  expect(rule(".docked > [data-float] ~ [data-float]")).toContain(
+    "top: calc(var(--float-top) + 54px);",
+  );
+});
+
+it("floats that line under a page's own Search, and lets it go at the next tap", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  );
+  vi.stubGlobal("innerWidth", 360);
+  const bar = document.createElement("header");
+  const capsule = document.createElement("label");
+  const search = document.createElement("input");
+  search.type = "search";
+  capsule.append(search);
+  const page = document.createElement("div");
+  document.body.append(bar, capsule, page);
+  const box = (left: number, top: number, right: number, bottom: number) =>
+    new DOMRect(left, top, right - left, bottom - top);
+  const measure = vi
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: Element) {
+      if (this === bar) return box(0, 0, 360, 56);
+      if (this === capsule) return box(8, 69, 352, 111);
+      if (this === search) return box(16, 77, 344, 103);
+      return box(12, 64, 348, 106);
+    });
+  Object.defineProperty(document, "elementsFromPoint", {
+    configurable: true,
+    value: () => [bar],
+  });
+  const pageRoot = createRoot(page);
+  const line = () => page.querySelector<HTMLElement>("[data-float]");
+  const tap = (node: Element) =>
+    act(async () => {
+      node.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      vi.advanceTimersByTime(500);
+    });
+  const raise = (id: string, title: string, urgent = false) =>
+    act(async () => {
+      raiseAlert({
+        id,
+        level: "normal",
+        title,
+        ...(urgent ? { emphasis: "urgent" as const } : {}),
+        action: { label: "Open", href: "/leads" },
+        timeout: urgent ? 30_000 : 8_000,
+      });
+    });
+  try {
+    await act(async () => pageRoot.render(<NoticeDock />));
+    await raise("fictional-lead", "Asha Fictional is your lead now");
+    // Under the search box (111 px) and its gap, not on it.
+    expect(line()?.style.getPropertyValue("--float-top")).toBe("119px");
+    // It has just come: a tap already on its way changes nothing.
+    await tap(capsule);
+    expect(line()?.textContent).toContain("Asha Fictional");
+    await act(async () => vi.advanceTimersByTime(1_000));
+    // A tap on the line itself is no goodbye; one on the page is.
+    await tap(line()!);
+    expect(line()?.textContent).toContain("Asha Fictional");
+    await tap(capsule);
+    expect(line()).toBeNull();
+    // A follow-up that is due keeps its first seconds, then goes as well.
+    await raise("fictional-due", "Follow up with Asha in 1 hour", true);
+    await act(async () => vi.advanceTimersByTime(3_000));
+    await tap(capsule);
+    expect(line()?.textContent).toContain("Follow up with Asha");
+    await act(async () => vi.advanceTimersByTime(5_000));
+    await tap(capsule);
+    expect(line()).toBeNull();
+  } finally {
+    await act(async () => {
+      clearAlert("fictional-lead");
+      clearAlert("fictional-due");
+      pageRoot.unmount();
+    });
+    measure.mockRestore();
+    bar.remove();
+    capsule.remove();
+    page.remove();
+    delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
     vi.unstubAllGlobals();
     vi.useRealTimers();
   }
@@ -828,7 +993,7 @@ it("floats a line that arrives over a drawn page, never pushing the page down", 
   const dock = () => page.querySelector<HTMLElement>("[data-notice-dock]")!;
   try {
     await act(async () => pageRoot.render(<NoticeDock />));
-    // Over the drawn page: it floats over the top bar, out of the page's
+    // Over the drawn page: it floats under the top bar, out of the page's
     // flow, so the page stays put (owner, live bench, 12 Dec 2026: at the
     // foot it sat over the rows and the tab bar), and goes by itself ("Yes,
     // let it fade", the owner, 8 Nov 2026); Open lead works while it shows.

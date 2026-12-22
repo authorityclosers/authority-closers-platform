@@ -100,6 +100,7 @@ import { RailTip } from "./rail-tip";
 import { usePlacePrefetch, useHoverPrefetch } from "./route-prefetch";
 import { ScreenLink } from "./screen-link";
 import { warmKept } from "./kept-data";
+import { useComputerWindow } from "./computer-window";
 import { KeptTabs } from "./kept-tabs";
 import { useGlide, useScreenMotion, useTappedPlace } from "./screen-transition";
 import {
@@ -109,6 +110,7 @@ import {
   rowPlaceFor,
   sidebarAreas,
 } from "./sidebar-areas";
+import { LEAKAGE_HREF, LeakyPipe } from "../leakage/leaky-pipe";
 import { can } from "../organisation/roles";
 import { warmCallsList } from "../calls-cache";
 import { RouteLoading } from "./route-loading";
@@ -304,7 +306,7 @@ const SWITCH_LAND_MS = 320;
 /**
  * Add lead (about 1,000 lines with the pipelines it reads) loads when it is
  * first wanted, not with every page (launch readiness, 23 Oct 2026); opening
- * + or choosing "Add a lead" fetches it first, so the form still opens at once.
+ * + or choosing "Add lead" fetches it first, so the form still opens at once.
  */
 // Out of the start: each loads once the page is quiet, or when first opened
 // (orchestrator, 24 Oct 2026: mid-tier phones took ~4.7 s to show Home).
@@ -502,6 +504,10 @@ function LightboxShellFrame({
     },
     [router],
   );
+  useComputerWindow(
+    updatesContextKey ? updates.unread_count : 0,
+    navigateEvent,
+  );
   const navigationContext = useRef(updatesContextKey);
   useEffect(() => {
     navigationContext.current = updatesContextKey;
@@ -524,6 +530,7 @@ function LightboxShellFrame({
       openNews={openNews}
       openEvent={openEvent}
       markRead={markRead}
+      retry={updates.refresh}
     />
   ) : null;
   const profile = useShellProfile(
@@ -1157,6 +1164,8 @@ function LightboxShellFrame({
   const roleHere = workspaces.find(
     (workspace) => workspace.tenant_id === effectiveTenantId,
   )?.role;
+  // What counts everybody's leads is for those who may see the team.
+  const teamViewer = inOrganisation && can(roleHere, "team.view");
   const areas = sidebarAreas({
     organisation: inOrganisation,
     team: inOrganisation || orgHere,
@@ -1313,6 +1322,16 @@ function LightboxShellFrame({
         <LineChart size={17} />,
         "call reports pipeline numbers lost first response",
       ),
+      ...(teamViewer
+        ? [
+            place(
+              "Revenue leakage",
+              LEAKAGE_HREF,
+              <LeakyPipe size={17} />,
+              "money lost leak leaking sales stuck why late calls",
+            ),
+          ]
+        : []),
       place("Prospects", "/prospects", <Users size={17} />),
       ...(inOrganisation
         ? [
@@ -1363,7 +1382,7 @@ function LightboxShellFrame({
             {
               id: "add:lead",
               group: "Actions",
-              label: "Add a lead",
+              label: "Add lead",
               hint: "Just a name and number",
               icon: <UserPlus size={17} />,
               tone: "emerald" as const,
@@ -1498,6 +1517,7 @@ function LightboxShellFrame({
     openLeadForm,
     orgAdmin,
     setTaskForm,
+    teamViewer,
   ]);
   // Screens add their own commands and searches while they are on screen
   // (ui/command-registry.ts).

@@ -56,5 +56,5 @@ def test_a_person_turns_a_type_off_and_hears_follow_ups_early() -> None:
 
 
 def test_working_hours_in_words() -> None:
-    assert notify_prefs.hours_words({"work_hours": HOURS}) == "10:30–7:00, Mon–Sat"
+    assert notify_prefs.hours_words({"work_hours": HOURS}) == "10:30 am–7:00 pm, Mon–Sat"
     assert notify_prefs.hours_words({}) is None

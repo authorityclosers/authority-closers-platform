@@ -296,9 +296,37 @@ it("marks every unread line read in one tap", async () => {
   ]);
 });
 
+it("reads the list again from Try again when it didn't load", async () => {
+  let done = () => {};
+  const retry = vi.fn(() => new Promise<void>((resolve) => (done = resolve)));
+  await act(async () =>
+    root.render(
+      <UpdatesBell
+        notifications={[]}
+        unreadCount={0}
+        status="error"
+        openNews={() => {}}
+        openEvent={async () => {}}
+        retry={retry}
+      />,
+    ),
+  );
+  await act(async () => trigger().click());
+  const again = () =>
+    Array.from(sheet().querySelectorAll("button")).find(
+      (button) => button.textContent === "Try again",
+    )!;
+  await act(async () => again().click());
+  expect(retry).toHaveBeenCalledTimes(1);
+  // One read at a time; free again once it is answered.
+  expect(again().disabled).toBe(true);
+  await act(async () => done());
+  expect(again().disabled).toBe(false);
+});
+
 it.each([
   ["loading", "Loading notifications"],
-  ["error", "Notifications could not load"],
+  ["error", "Notifications didn't load"],
   ["ready", "You're up to date"],
 ] as const)("renders %s state", async (status, text) => {
   await act(async () =>

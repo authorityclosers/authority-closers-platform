@@ -12,8 +12,9 @@ import { PersonCalls } from "./person-panels";
 import type { PersonActivity } from "./person-data";
 
 const push = vi.hoisted(() => vi.fn());
+const replace = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, prefetch: vi.fn() }),
+  useRouter: () => ({ push, replace, prefetch: vi.fn() }),
   usePathname: () => "/organisation/people/x",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -82,6 +83,7 @@ beforeEach(() => {
     vi.fn(() => ({ matches: false })),
   );
   push.mockClear();
+  replace.mockClear();
   notices.notify.mockClear();
   calls = [];
   routes = {
@@ -406,9 +408,9 @@ it("says so when the person isn't in this organisation", async () => {
   await show("00000000-0000-4000-8000-0000000000ff");
   expect(host.querySelector("[data-bar]")?.textContent).toBe("Person");
   expect(host.textContent).toContain("This person isn't in the organisation");
-  expect(
-    host.querySelector('a[href="/organisation?tab=members"]'),
-  ).not.toBeNull();
+  expect(host.querySelector('a[href="/settings/team"]')?.textContent).toBe(
+    "See everyone",
+  );
 });
 
 it("says in place when their calls can't be loaded, with Try again, never a blank page", async () => {
@@ -962,6 +964,93 @@ it("keeps removal in the sheet until an explicit confirmation, and Cancel does n
       .click(),
   );
   expect(calls.some((call) => call.method === "DELETE")).toBe(false);
+});
+
+it("says about their phone what their row in Team says, in both places", async () => {
+  const phones = (more: object) => ({
+    status: 200,
+    body: {
+      schema: "sales-xray-capture-setup-team/1",
+      people: [
+        {
+          person_id: ashaId,
+          name: "Asha Menon",
+          role: "member",
+          state: "set_up",
+          at: null,
+          phone: "Redmi 13",
+          ...more,
+        },
+      ],
+      missing_today: 0,
+    },
+  });
+  const said = () =>
+    [...host.querySelectorAll('[data-tone="good"], [data-tone="amber"]')].map(
+      (chip) => chip.textContent,
+    );
+  // Set up once, and its calls are not logged now: it is not ready.
+  routes["/v1/sales-xray/call-ai/capture-setup/team"] = phones({
+    call_log_off: "Redmi 13",
+  });
+  await show(ashaId);
+  await vi.waitFor(() => expect(host.textContent).toContain("Phone setup"));
+  expect(said().filter((words) => words === "Call logging off")).toHaveLength(
+    2,
+  );
+  expect(host.textContent).not.toContain("Phone ready");
+});
+
+/** Removes the person on the page: asked for, then confirmed. */
+async function removeAsha() {
+  await show(ashaId);
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Settings for Asha Menon"]',
+      )!
+      .click(),
+  );
+  for (let step = 0; step < 2; step += 1)
+    await act(async () =>
+      [...document.querySelectorAll<HTMLButtonElement>("button")]
+        .find((button) => button.textContent === "Remove person")!
+        .click(),
+    );
+  await act(async () => {});
+  expect(calls).toContainEqual({
+    url: `/v1/organisation/members/${ashaId}`,
+    method: "DELETE",
+    body: null,
+  });
+}
+
+it("puts Team in the page's place once someone is removed, so Back never opens them again", async () => {
+  await removeAsha();
+  expect(replace).toHaveBeenCalledWith("/settings/team");
+  expect(push).not.toHaveBeenCalled();
+});
+
+it("goes back to the Team page they were opened from, so Team is never there twice", async () => {
+  const here = window.location.origin;
+  const win = window as Window & { navigation?: unknown };
+  win.navigation = {
+    currentEntry: { index: 1 },
+    entries: () => [
+      { url: `${here}/settings/team` },
+      { url: `${here}/organisation/people/${ashaId}` },
+    ],
+  };
+  const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+  try {
+    await removeAsha();
+    expect(back).toHaveBeenCalledOnce();
+    expect(replace).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+  } finally {
+    back.mockRestore();
+    delete win.navigation;
+  }
 });
 
 it("offers the self-service rename pencil and a capped display-name form only on one's own page", async () => {

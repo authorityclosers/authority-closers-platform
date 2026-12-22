@@ -75,91 +75,99 @@ function combine(items: (string[] | null)[]): string[] | null {
     : items.flatMap((item) => item ?? []);
 }
 
-it("limits named control values to declared code enums accepted by intake", () => {
-  const violations: string[] = [];
-  const files = [
-    ...globSync("apps/sales-xray-web/app/**/*.tsx", { cwd: root }),
-    ...globSync("apps/sales-xray-web/app/**/*.ts", { cwd: root }),
-    kit,
-    ...kitRows,
-  ];
-  expect(accepted.size).toBeGreaterThan(0);
-  expect([...accepted].every((value) => code.test(value))).toBe(true);
+// It reads every screen's source: longer than one test's usual time on a busy
+// machine.
+it(
+  "limits named control values to declared code enums accepted by intake",
+  { timeout: 30_000 },
+  () => {
+    const violations: string[] = [];
+    const files = [
+      ...globSync("apps/sales-xray-web/app/**/*.tsx", { cwd: root }),
+      ...globSync("apps/sales-xray-web/app/**/*.ts", { cwd: root }),
+      kit,
+      ...kitRows,
+    ];
+    expect(accepted.size).toBeGreaterThan(0);
+    expect([...accepted].every((value) => code.test(value))).toBe(true);
 
-  for (const file of files) {
-    if (
-      /\.(test|spec)\./.test(file) ||
-      /\/app\/(leads|report-library|xray-report)\//.test(file)
-    )
-      continue;
-    const text = readFileSync(join(root, file), "utf8");
-    if (!/data-sx-value|telemetryValues|trackControlChange|sxValue/.test(text))
-      continue;
-    const source = ts.createSourceFile(
-      file,
-      text,
-      ts.ScriptTarget.Latest,
-      true,
-    );
-    function check(node: ts.Node, value: ts.Node | undefined) {
-      let allowed = codes(value, file);
-      if (ts.isJsxAttribute(node) && node.name.getText(source) === "sxKeys") {
-        const forward =
-          value?.getText(source) === "{sxKeys}" && file === picker;
-        allowed = forward
-          ? []
-          : (allowed?.map((key) =>
-              key
-                .toLowerCase()
-                .replace(/[^a-z0-9_]/g, "_")
-                .slice(0, 48),
-            ) ?? null);
-      }
-      if (allowed?.every((item) => code.test(item) && accepted.has(item)))
-        return;
-      const { line } = source.getLineAndCharacterOfPosition(
-        node.getStart(source),
+    for (const file of files) {
+      if (
+        /\.(test|spec)\./.test(file) ||
+        /\/app\/(leads|report-library|xray-report)\//.test(file)
+      )
+        continue;
+      const text = readFileSync(join(root, file), "utf8");
+      if (
+        !/data-sx-value|telemetryValues|trackControlChange|sxValue/.test(text)
+      )
+        continue;
+      const source = ts.createSourceFile(
+        file,
+        text,
+        ts.ScriptTarget.Latest,
+        true,
       );
-      violations.push(`${file}:${line + 1}: ${node.getText(source)}`);
-    }
-    function visit(node: ts.Node) {
-      if (
-        (ts.isJsxAttribute(node) || ts.isPropertyAssignment(node)) &&
-        [
-          '"data-sx-value"',
-          "'data-sx-value'",
-          "data-sx-value",
-          "telemetryValues",
-          "sxKeys",
-        ].includes(node.name.getText(source))
-      )
-        check(node, node.initializer);
-      if (ts.isCallExpression(node)) {
-        if (
-          node.expression.getText(source) === "trackControlChange" &&
-          node.arguments[2]
-        )
-          check(node, node.arguments[2]);
-        if (
-          ts.isPropertyAccessExpression(node.expression) &&
-          node.expression.name.text === "setAttribute" &&
-          node.arguments[0] &&
-          ts.isStringLiteralLike(node.arguments[0]) &&
-          node.arguments[0].text === "data-sx-value"
-        )
-          check(node, node.arguments[1]);
+      function check(node: ts.Node, value: ts.Node | undefined) {
+        let allowed = codes(value, file);
+        if (ts.isJsxAttribute(node) && node.name.getText(source) === "sxKeys") {
+          const forward =
+            value?.getText(source) === "{sxKeys}" && file === picker;
+          allowed = forward
+            ? []
+            : (allowed?.map((key) =>
+                key
+                  .toLowerCase()
+                  .replace(/[^a-z0-9_]/g, "_")
+                  .slice(0, 48),
+              ) ?? null);
+        }
+        if (allowed?.every((item) => code.test(item) && accepted.has(item)))
+          return;
+        const { line } = source.getLineAndCharacterOfPosition(
+          node.getStart(source),
+        );
+        violations.push(`${file}:${line + 1}: ${node.getText(source)}`);
       }
-      if (
-        ts.isBinaryExpression(node) &&
-        ts.isPropertyAccessExpression(node.left) &&
-        node.left.name.text === "sxValue" &&
-        ts.isPropertyAccessExpression(node.left.expression) &&
-        node.left.expression.name.text === "dataset"
-      )
-        check(node, node.right);
-      ts.forEachChild(node, visit);
+      function visit(node: ts.Node) {
+        if (
+          (ts.isJsxAttribute(node) || ts.isPropertyAssignment(node)) &&
+          [
+            '"data-sx-value"',
+            "'data-sx-value'",
+            "data-sx-value",
+            "telemetryValues",
+            "sxKeys",
+          ].includes(node.name.getText(source))
+        )
+          check(node, node.initializer);
+        if (ts.isCallExpression(node)) {
+          if (
+            node.expression.getText(source) === "trackControlChange" &&
+            node.arguments[2]
+          )
+            check(node, node.arguments[2]);
+          if (
+            ts.isPropertyAccessExpression(node.expression) &&
+            node.expression.name.text === "setAttribute" &&
+            node.arguments[0] &&
+            ts.isStringLiteralLike(node.arguments[0]) &&
+            node.arguments[0].text === "data-sx-value"
+          )
+            check(node, node.arguments[1]);
+        }
+        if (
+          ts.isBinaryExpression(node) &&
+          ts.isPropertyAccessExpression(node.left) &&
+          node.left.name.text === "sxValue" &&
+          ts.isPropertyAccessExpression(node.left.expression) &&
+          node.left.expression.name.text === "dataset"
+        )
+          check(node, node.right);
+        ts.forEachChild(node, visit);
+      }
+      visit(source);
     }
-    visit(source);
-  }
-  expect(violations).toEqual([]);
-});
+    expect(violations).toEqual([]);
+  },
+);

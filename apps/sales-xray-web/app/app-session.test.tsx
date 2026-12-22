@@ -404,3 +404,10 @@ it("counts Ask Dipak as an app page", () => {
   expect(isShellRoute("/ask-dipak/")).toBe(true);
   expect(isShellRoute("/ask-dipaks")).toBe(false);
 });
+
+// Without this the page never gets its workspace and stays an outline.
+it("counts Revenue leakage as an app page", () => {
+  expect(isShellRoute("/reports/leakage")).toBe(true);
+  expect(isShellRoute("/reports/leakage/")).toBe(true);
+  expect(isShellRoute("/reports/other")).toBe(false);
+});

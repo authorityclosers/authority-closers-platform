@@ -110,7 +110,7 @@ export function TagPick({
           tone: TAG_TONES[tag.colour],
           count: tag.leads,
         }))}
-        all={{ label: "Any tag" }}
+        all={{ label: inline ? "Any" : "Any tag" }}
         display={inline ? undefined : <span>{words}</span>}
         onChange={(key) => onChange({ tag: key })}
         footer={

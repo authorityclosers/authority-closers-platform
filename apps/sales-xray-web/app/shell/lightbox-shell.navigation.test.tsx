@@ -262,6 +262,76 @@ it("lists Results' pages on Coaching", () => {
   ]);
 });
 
+// It counts everybody's leads: in the menu and in the search of those who see
+// the team, and nowhere for a salesperson.
+it.each([
+  ["owner", true],
+  ["admin", true],
+  ["manager", true],
+  ["viewer", true],
+  ["member", false],
+] as const)(
+  "offers Revenue leakage in the menu and the search to %s: %s",
+  async (role, offered) => {
+    (
+      globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true;
+    const [company, ...others] = ORG_OWNER.workspaces!;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const wait = (ready: () => boolean) =>
+      act(async () => {
+        for (let turn = 0; turn < 100 && !ready(); turn += 1)
+          await new Promise((done) => setTimeout(done, 20));
+      });
+    try {
+      await act(async () =>
+        root.render(
+          <WorkspaceAccessProvider
+            value={{
+              ...ORG_OWNER,
+              workspaces: [{ ...company, role }, ...others],
+            }}
+          >
+            <AcquisitionShell authenticated active="coaching">
+              <p>Coaching</p>
+            </AcquisitionShell>
+          </WorkspaceAccessProvider>,
+        ),
+      );
+      const aside = host.querySelector(
+        'aside[aria-label="Sales XRay navigation"]',
+      );
+      const [, rows] = panelPages(aside) as [string, (string | null)[][]];
+      expect(rows.map(([, href]) => href).includes("/reports/leakage")).toBe(
+        offered,
+      );
+      await act(async () => {
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "k",
+            ctrlKey: true,
+            bubbles: true,
+          }),
+        );
+      });
+      const found = () =>
+        [...document.querySelectorAll('[role="option"]')].map(
+          (option) => option.textContent ?? "",
+        );
+      await wait(() => found().length > 0);
+      expect(found().some((text) => text.startsWith("Results"))).toBe(true);
+      expect(found().some((text) => text.startsWith("Revenue leakage"))).toBe(
+        offered,
+      );
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  },
+);
+
 // Dipak's handoff (31 Oct 2026): Home, Leads, Ask Dipak, Reports, Growth.
 it("keeps the phone tab bar to its five tabs, plus a dev settings control", () => {
   for (const liveData of [false, true]) {

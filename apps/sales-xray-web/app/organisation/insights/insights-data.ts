@@ -6,6 +6,7 @@
  */
 
 import { displayName } from "../../display-name";
+import { shortNumber } from "../../ui/short-number";
 
 export const INSIGHTS_PATH = "/v1/conversation/acquisition/insights";
 
@@ -467,12 +468,8 @@ export function basedOn(data: Insights): string | null {
 /* ---------- Formatting ---------- */
 
 const COUNT = new Intl.NumberFormat("en-IN");
-const COMPACT = new Intl.NumberFormat("en-IN", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
 export const count = (value: number) =>
-  value >= 100_000 ? COMPACT.format(value) : COUNT.format(value);
+  value >= 100_000 ? shortNumber(value) : COUNT.format(value);
 export const percent = (share: number | null) =>
   share === null ? "—" : `${Math.round(share * 100)}%`;
 

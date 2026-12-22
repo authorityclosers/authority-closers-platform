@@ -331,8 +331,10 @@
   color: var(--sx-muted);
 }
 
+/* One line for each reason (why some invites did not go). */
 .fieldError {
   color: var(--sx-bad);
+  white-space: pre-line;
 }
 
 .sent {

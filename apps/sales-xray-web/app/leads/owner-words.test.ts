@@ -1,11 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { firstCallWords, ownerNote } from "./owner-words";
+import { firstContactWords, ownerNote } from "./owner-words";
 
 describe("who a lead is with, in plain words", () => {
   it("rewords the lead rules' notes", () => {
     expect(ownerNote("0 open leads (fewest)")).toBe(
       "Picked automatically because they had the fewest open leads.",
+    );
+    // The viewer's own lead, and one they moved themselves.
+    expect(ownerNote("0 open leads (fewest)", true)).toBe(
+      "Picked automatically because you had the fewest open leads.",
+    );
+    expect(ownerNote("Moved by Kavya A. Fictional.", true, true)).toBe(
+      "Reassigned by you.",
+    );
+    expect(ownerNote("Moved by Kavya A. Fictional.", true)).toBe(
+      "Reassigned by Kavya A. Fictional.",
     );
     expect(ownerNote("1 open lead")).toBe(
       "Picked automatically because they were the only seller who could take it.",
@@ -28,7 +38,7 @@ describe("who a lead is with, in plain words", () => {
   });
 
   it("never shows the lead rules' shorthand", () => {
-    // Redmi QA on production (14 Nov 2026): "webhook: swamini deshpande (rule 1)".
+    // Redmi QA on production (14 Nov 2026): "webhook: asha fictional (rule 1)".
     expect(ownerNote("webhook: fictional seller (rule 1)")).toBe(
       "Given to Fictional Seller by lead rule 1.",
     );
@@ -60,15 +70,24 @@ describe("who a lead is with, in plain words", () => {
     expect(ownerNote("  ")).toBeNull();
   });
 
-  it("says how fast the first call came", () => {
-    expect(firstCallWords(null, "2 h ago")).toBe(
+  it("says how fast the first contact came, never that it was a call", () => {
+    expect(firstContactWords(null, "2 h ago")).toBe(
       "Not called yet · came in 2 h ago",
     );
-    expect(firstCallWords(0, "")).toBe("Called within a minute of coming in");
-    expect(firstCallWords(5, "")).toBe("Called 5 min after it came in");
-    expect(firstCallWords(130, "")).toBe("Called 2 hours after it came in");
-    expect(firstCallWords(60 * 24 * 3, "")).toBe(
-      "Called 3 days after it came in",
+    // Calls the first contact does not count (a dialler's recording).
+    expect(firstContactWords(null, "2 h ago", true)).toBe("Came in 2 h ago");
+    // The owner's note or a WhatsApp counts as the first contact too.
+    expect(firstContactWords(0, "")).toBe(
+      "First contact within a minute of coming in",
+    );
+    expect(firstContactWords(5, "")).toBe(
+      "First contact 5 min after it came in",
+    );
+    expect(firstContactWords(130, "")).toBe(
+      "First contact 2 hours after it came in",
+    );
+    expect(firstContactWords(60 * 24 * 3, "")).toBe(
+      "First contact 3 days after it came in",
     );
   });
 });

@@ -51,6 +51,9 @@ const CHOICES: NonNullable<LeadDetail["stage_choices"]> = [
   { key: "lost", label: "Closed", kind: "lost", meaning: "" },
 ];
 
+/** What a test's own lead has on top of the one below. */
+let extra: Partial<LeadDetail> = {};
+
 function detail(): LeadDetail {
   return {
     lead: {
@@ -90,6 +93,7 @@ function detail(): LeadDetail {
     reps: [],
     call_mode: "phone",
     stage_choices: CHOICES,
+    ...extra,
   };
 }
 
@@ -109,6 +113,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
+  extra = {};
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -199,4 +204,29 @@ it("puts the most used stages under the four, the full list unchanged", async ()
       { step: "demo_given", kind: "interested" },
     ]).map((item) => item.step),
   ).toEqual(["demo_given", "keen"]);
+});
+
+it("tells the last call before details are sent, also one the message log never saw", async () => {
+  const at = new Date();
+  at.setDate(at.getDate() - 1);
+  extra = {
+    outreach: {
+      channel: "whatsapp",
+      verdict: "ok",
+      reasons: [],
+      words: "Not contacted yet",
+      last_touch_at: null,
+    },
+    events: [{ kind: "call", at: at.toISOString() }] as LeadDetail["events"],
+  };
+  await talked();
+  const lines = () =>
+    [...document.querySelectorAll('[data-sx-feature="outreach_line"]')].map(
+      (line) => line.textContent,
+    );
+  // The lead's own head has it; Send details brings it before the message.
+  expect(lines()).toHaveLength(1);
+  await act(async () => tile("Send details").click());
+  expect(lines()).toHaveLength(2);
+  for (const words of lines()) expect(words).toContain("Last call yesterday");
 });

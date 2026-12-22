@@ -4,17 +4,19 @@ import { afterEach, expect, it, vi } from "vitest";
 
 const previewImport = vi.fn();
 const commitImport = vi.fn();
+const NO_CHECK = {
+  stages: [] as unknown[],
+  unmatched_stage: null as string | null,
+  owners: [],
+  owned_new: 0,
+  columns: [],
+};
+const checked = vi.hoisted(() => ({ file: null as unknown }));
 vi.mock("./leads-client", async (original) => ({
   ...(await original<typeof import("./leads-client")>()),
   previewImport: (...args: unknown[]) => previewImport(...args),
   commitImport: (...args: unknown[]) => commitImport(...args),
-  checkFile: async () => ({
-    stages: [],
-    unmatched_stage: null,
-    owners: [],
-    owned_new: 0,
-    columns: [],
-  }),
+  checkFile: async () => checked.file ?? NO_CHECK,
   readTeam: async () => ({
     // Sellers who take new leads, and an owner who doesn't (owner, 2 Nov 2026).
     reps: [
@@ -51,6 +53,24 @@ vi.mock("next/link", () => ({
     href: string;
     children: React.ReactNode;
   }) => <a href={href}>{children}</a>,
+}));
+
+// Two stages a new lead can start in; the first has a name of its own in Cold.
+vi.mock("./journey/journey-client", async (original) => ({
+  ...(await original<typeof import("./journey/journey-client")>()),
+  readJourney: async () => ({
+    stages: [
+      ["new", "New Lead", "new", "lead", "Unworked"],
+      ["open_leads", "Open Leads", "follow_up", "contacted", null],
+    ].map(([key, label, kind, milestone, coldLabel]) => ({
+      key,
+      label,
+      kind,
+      milestone,
+      coldLabel,
+      archived: false,
+    })),
+  }),
 }));
 
 vi.mock("./use-pipelines", () => ({
@@ -134,6 +154,7 @@ afterEach(async () => {
   resetBackCloseForTests();
   previewImport.mockReset();
   commitImport.mockReset();
+  checked.file = null;
 });
 
 const button = (dialog: HTMLElement, words: string) =>
@@ -191,6 +212,13 @@ it("walks File, Match columns, Check and Assign, and imports with the choices ma
   expect(dialog.querySelector('[data-summary="new"]')?.textContent).toContain(
     "2 new leads",
   );
+  // The first stage has one name, in the pick and in what Import will do.
+  expect(
+    dialog.querySelector('[aria-label="Starting stage"] [aria-pressed="true"]')
+      ?.textContent,
+  ).toBe("Unworked");
+  expect(dialog.textContent).toContain("Starting in Unworked");
+  expect(dialog.textContent).not.toContain("New Lead");
   await act(async () => button(dialog, "Import 2 leads")!.click());
   await settle();
   expect(commitImport).toHaveBeenCalledWith(
@@ -225,9 +253,43 @@ it("goes back from Match columns to choose another file", async () => {
   const dialog = await mount();
   await act(async () => button(dialog, "Back")!.click());
   expect(current(dialog)).toBe("1File");
+  // The file is still there, with its own way to another one.
+  expect(dialog.querySelector("[data-import-read]")?.textContent).toContain(
+    "fictional-list.csv",
+  );
+  await act(async () => button(dialog, "Choose another file")!.click());
   expect(
     dialog.querySelector('textarea[aria-label="Paste rows"]'),
   ).not.toBeNull();
   // Cold Leads unless picked otherwise, on the first step.
   expect(dialog.textContent).toContain("Where should these leads go?");
+});
+
+it("names the stage an unknown word starts in as Cold does, on the receipt too", async () => {
+  // The server gives the stage's plain name; Cold shows it as Unworked.
+  checked.file = {
+    ...NO_CHECK,
+    stages: [{ word: "Warm", rows: 2, stage: null, label: null }],
+    unmatched_stage: "New Lead",
+  };
+  const dialog = await mount();
+  commitImport.mockResolvedValue({
+    created: 3,
+    repeats: 0,
+    skipped: 0,
+    assigned: 3,
+    waiting: 0,
+    side: "cold",
+    unmatched_stages: ["Warm"],
+  });
+  await act(async () => button(dialog, "Continue to check leads")!.click());
+  await settle();
+  await act(async () => button(dialog, "Continue to assign")!.click());
+  await settle();
+  await act(async () => button(dialog, "Import 2 leads")!.click());
+  await settle();
+  expect(dialog.textContent).toContain(
+    "No stage called Warm: those leads start in Unworked, and keep the file's word on the lead.",
+  );
+  expect(dialog.textContent).not.toContain("New Lead");
 });

@@ -25,8 +25,8 @@ it("says a Call-button dial was dialled, never its time away as a call", () => {
 
 // A call logged by hand from another phone keeps the length its seller gave.
 it("keeps a logged call's own length", () => {
-  expect(eventText(call({ duration_seconds: 194 })).title).toMatch(
-    /^Priya Fictional called · /,
+  expect(eventText(call({ duration_seconds: 194 })).title).toBe(
+    "Priya Fictional called · 3 min 14 s",
   );
   expect(eventText(call({ simulated: true })).title).toMatch(
     /^Priya Fictional made a sample call/,

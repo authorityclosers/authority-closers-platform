@@ -144,7 +144,7 @@ export function ArrivedPick({
           { key: CUSTOM, label: range ?? "Custom dates…" },
           ...(onPerDay ? [{ key: PER_DAY, label: "Leads per day" }] : []),
         ]}
-        all={{ label: "Any day" }}
+        all={{ label: inline ? "Any" : "Any day" }}
         display={
           inline ? undefined : (
             <span>

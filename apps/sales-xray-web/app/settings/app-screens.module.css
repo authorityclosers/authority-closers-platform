@@ -1,11 +1,17 @@
-/* A connected app's own screens on a phone (app-screens.tsx; owner's picks
-   from the Codex boards, 18 Dec 2026). Tokens only. */
+/* A connected app's own screens, on a phone and on a computer
+   (app-screens.tsx; owner's picks from the Codex boards, 18 Dec 2026). Tokens
+   only. */
 
 .screen {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   min-width: 0;
+}
+
+/* What the app has under its head: the page's own column on a phone. */
+.parts {
+  display: contents;
 }
 
 /* ---------- Does it work ---------- */
@@ -528,6 +534,269 @@
 
 .switch:checked::after {
   transform: translateX(20px);
+}
+
+/* ---------- On a computer ----------
+   The answer stands on the left and stays in view; the parts go by on the
+   right. Where there is no room for both they stand one under the other. A
+   part's own screen keeps a line you can read. */
+@media (min-width: 900px) {
+  .screen {
+    max-width: 680px;
+  }
+
+  .app {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 24px;
+    max-width: none;
+  }
+
+  .app > .hero,
+  .app > .heroGhost {
+    flex: 1 1 240px;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .app > .hero {
+    padding: 32px 20px 16px;
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+    isolation: isolate;
+  }
+
+  .app > .hero:not(:has(> .stats)) {
+    padding-bottom: 28px;
+  }
+
+  .app > .heroGhost {
+    height: 248px;
+  }
+
+  .app > .parts {
+    display: grid;
+    flex: 2.2 1 300px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .app > .parts:empty {
+    display: none;
+  }
+
+  /* Not connected yet, or nothing more to it: one column, in the middle. */
+  .app[data-alone],
+  .app:not(:has(> .parts > *)) {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .app[data-alone] > *,
+  .app:not(:has(> .parts > *)) > * {
+    flex: none;
+    width: min(100%, 420px);
+  }
+
+  .who {
+    font-size: var(--sx-text-xl);
+  }
+
+  .known {
+    margin: -6px 0 0;
+    color: var(--sx-muted);
+    font-size: var(--sx-text-sm);
+    font-weight: 500;
+    line-height: var(--sx-leading-20);
+    overflow-wrap: anywhere;
+  }
+
+  /* A part turns as one: never "Low" here and "quality" there. */
+  .known > span {
+    display: inline-block;
+    max-width: 100%;
+  }
+
+  .known [data-tone="warn"] {
+    color: var(--sx-tone-action);
+  }
+
+  .known [data-tone="bad"] {
+    color: var(--sx-tone-problem);
+  }
+
+  /* A line for each, however long its name is. */
+  .stats {
+    grid-auto-flow: row;
+    margin-top: 10px;
+  }
+
+  .stats > div {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 0;
+    border-top: 1px solid var(--sx-hairline);
+    text-align: start;
+  }
+
+  .stats > div + div {
+    border-left: 0;
+  }
+
+  .stats dd {
+    font-size: var(--sx-text-sm);
+    font-weight: 700;
+    line-height: var(--sx-leading-20);
+  }
+
+  .step {
+    display: grid;
+    flex: none;
+    width: 30px;
+    height: 30px;
+    place-items: center;
+    border-radius: 9px;
+    background: var(--sx-fill-strong);
+    color: var(--sx-ink);
+    font-size: var(--sx-text-sm);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* What is written stands on a card, its fields as everywhere on a computer. */
+  .form {
+    gap: 16px;
+    padding: 18px;
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+
+  /* A test's fields are the same as the rest. */
+  .form label > span:first-child {
+    color: var(--sx-ink);
+    font-size: var(--sx-text-sm);
+  }
+
+  .form input:not([type="checkbox"]) {
+    min-height: 42px;
+    padding-inline: 12px;
+    border-radius: 12px;
+  }
+
+  /* How a check went stands in the card of its row, right under it. */
+  .result {
+    padding: 0 14px 14px;
+  }
+
+  li.result::before {
+    display: none;
+  }
+
+  .field input,
+  .numbers {
+    min-height: 42px;
+    border: 1px solid var(--sx-line-strong);
+    border-radius: 12px;
+    background: var(--sx-surface);
+    color: var(--sx-ink);
+  }
+
+  .field input::placeholder,
+  .numbers::placeholder {
+    color: var(--sx-muted);
+  }
+
+  .field input:focus-visible,
+  .numbers:focus-visible,
+  .write:focus-visible {
+    outline: none;
+    box-shadow: var(--sx-focus-ring);
+  }
+
+  .form > .secondary,
+  .screen > .primary,
+  .why > .dangerButton,
+  .failed > .secondary {
+    width: auto;
+    min-width: 168px;
+    min-height: 42px;
+    border-radius: 14px;
+    justify-self: start;
+  }
+
+  .failed > .secondary {
+    justify-self: center;
+  }
+
+  /* The messages side by side, each on a card with what Meta said of it. */
+  .templates {
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+    padding: 0;
+  }
+
+  .templates > li {
+    align-content: space-between;
+    gap: 12px;
+    padding: 14px;
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+
+  .templates .bubble {
+    max-width: 100%;
+  }
+
+  .quiet,
+  .which {
+    margin-inline: 4px;
+  }
+
+  /* Beside the round feedback button, never over it. */
+  .dock {
+    right: 88px;
+    bottom: 20px;
+    left: auto;
+    width: 340px;
+  }
+}
+
+@media (min-width: 1300px) {
+  .app > .hero {
+    position: sticky;
+    top: 24px;
+  }
+}
+
+@media (min-width: 900px) and (hover: hover) {
+  .primary:not(:disabled):hover {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--lx-home-primary) 80%, white),
+      color-mix(in oklab, var(--lx-home-primary) 92%, white)
+    );
+  }
+
+  .secondary:not(:disabled):hover,
+  .plain:not(:disabled):hover {
+    background: var(--sx-fill-strong);
+  }
+
+  .remove:hover,
+  .bin:hover {
+    background: var(--sx-tone-problem-soft);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

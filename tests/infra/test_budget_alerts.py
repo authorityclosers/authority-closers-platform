@@ -202,3 +202,36 @@ def test_the_ai_approval_warns_two_weeks_and_three_days_before_it_ends(
     monkeypatch.setattr(alerts, "ACTIVATIONS", tmp_path)
     assert alerts.approval_end("production") == dt.datetime.fromtimestamp(1_000, dt.UTC)
     assert alerts.approval_end("staging") is None
+
+
+def test_the_line_goes_out_once_also_while_pulse_is_away(tmp_path: Path, monkeypatch) -> None:
+    alerts = _alerts()
+    end = dt.datetime.now(dt.UTC) + dt.timedelta(days=2)
+    calm = {
+        "cap": 1_000_000,
+        "used": 100_000,
+        "share": 0.1,
+        "waiting": 0,
+        "trouble": dict.fromkeys(alerts.TROUBLE, 0),
+        "changes": [],
+    }
+    sent: list[str] = []
+
+    def away(_plan: dict, *, commit: bool) -> str:
+        raise SystemExit("pulse psql failed: not running")
+
+    monkeypatch.setattr(alerts, "read_env", lambda _env: calm)
+    monkeypatch.setattr(alerts, "approval_end", lambda _env: end)
+    monkeypatch.setattr(alerts, "apply_pulse", away)
+    monkeypatch.setattr(alerts.subprocess, "run", lambda args, **_: sent.append(args[1]))
+    monkeypatch.setattr(alerts, "STATE", tmp_path / "state" / "state.json")
+    monkeypatch.setattr(alerts, "LOG", tmp_path / "alerts.log")
+    monkeypatch.setattr(alerts.sys, "argv", ["ac-budget-alerts", "--apply"])
+    monkeypatch.delenv("AC_BUDGET_ALERT_ENVIRONMENTS", raising=False)
+
+    alerts.main()
+    assert len(sent) == 1 and sent[0].startswith("Sales X-Ray's AI approval ends ")
+    assert "no pulse task" in (tmp_path / "alerts.log").read_text(encoding="utf-8")
+    # Told: the next run, five minutes later, says nothing.
+    alerts.main()
+    assert len(sent) == 1

@@ -17,7 +17,7 @@ function call(over: Partial<MissingCall> = {}): MissingCall {
     event_id: "call-1",
     lead_id: "lead-fictional-1",
     lead_name: "Asha Patil",
-    // 3:40 PM India time, a 2-minute call, ended 18 minutes before NOW.
+    // 3:40 pm India time, a 2-minute call, ended 18 minutes before NOW.
     at: "2026-11-18T10:10:00Z",
     seconds: 120,
     ...over,
@@ -34,13 +34,13 @@ it("names the call ten minutes after it ended, and covers every call that waits"
   );
   expect(found).toMatchObject({
     eventId: "call-1",
-    clock: "3:40 PM",
-    detail: "2 min call · 3:40 PM",
+    clock: "3:40 pm",
+    detail: "2 min call · 3:40 pm",
     href: "/leads?lead=lead-fictional-1",
     callIds: ["call-1", "call-0"],
   });
   expect(found && headline(found)).toBe(
-    "Your call with Asha Patil at 3:40 PM wasn't checked",
+    "Your call with Asha Patil at 3:40 pm wasn't checked",
   );
 });
 

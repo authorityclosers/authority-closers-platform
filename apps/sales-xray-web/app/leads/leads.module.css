@@ -10330,7 +10330,10 @@ fieldset.form {
   display: block;
   width: 100%;
   min-width: 0;
-  height: var(--sx-leading-24);
+  /* One line of the value it replaces, whatever its size: the row does not
+     grow when its pencil is tapped. */
+  height: 24px;
+  height: 1lh;
   box-sizing: border-box;
   padding: 0;
   border: 0;

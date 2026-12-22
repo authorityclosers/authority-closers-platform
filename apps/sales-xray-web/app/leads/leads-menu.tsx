@@ -94,7 +94,7 @@ export function LeadsMenu({
                   <ActionRow
                     icon={<Send size={20} />}
                     title="Outreach"
-                    note="Every message sent, by whom"
+                    note="Every call and message, by whom"
                     href="/outreach"
                     onClick={onClose}
                   />

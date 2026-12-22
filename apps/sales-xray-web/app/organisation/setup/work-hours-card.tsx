@@ -13,6 +13,7 @@ import { useEffect, useRef } from "react";
 import type { WorkHours } from "../../leads/leads-client";
 import { PhoneLine } from "../../settings/phone-rows";
 import { useDesk } from "../../ui/desk";
+import { DaysOff } from "./days-off";
 import card from "./lead-split.module.css";
 import { OnOff } from "./on-off";
 import styles from "./rules.module.css";
@@ -27,6 +28,8 @@ export type HoursDraft = {
   end: string;
   pause: boolean;
   lunch: { start: string; end: string } | null;
+  /** Holidays; null where the server doesn't keep them yet. */
+  off: string[] | null;
 };
 
 const DEFAULT_DAYS = [0, 1, 2, 3, 4, 5];
@@ -40,6 +43,7 @@ export function hoursDraft(current: WorkHours | null | undefined): HoursDraft {
     end: current?.end ?? "19:00",
     pause: current?.pause_leads ?? true,
     lunch: current?.breaks?.[0] ? { ...current.breaks[0] } : null,
+    off: current?.days_off ? [...current.days_off].sort() : current ? null : [],
   };
 }
 
@@ -55,7 +59,8 @@ export function hoursChanged(
     draft.start !== saved.start ||
     draft.end !== saved.end ||
     draft.pause !== saved.pause ||
-    JSON.stringify(draft.lunch) !== JSON.stringify(saved.lunch)
+    JSON.stringify(draft.lunch) !== JSON.stringify(saved.lunch) ||
+    !sameOff(draft, current)
   );
 }
 
@@ -78,14 +83,23 @@ export function hoursProblem(draft: HoursDraft): string | null {
   return null;
 }
 
-/** The payload `saveWorkHours` takes; no days clears them. */
-export function hoursPayload(draft: HoursDraft) {
+const sameOff = (
+  draft: HoursDraft,
+  current: WorkHours | null | undefined,
+): boolean =>
+  [...(draft.off ?? [])].sort().join() ===
+  [...(current?.days_off ?? [])].sort().join();
+
+/** The payload `saveWorkHours` takes; no days clears them. Holidays go only
+ *  when they were changed here: left out, the server keeps its own. */
+export function hoursPayload(draft: HoursDraft, current?: WorkHours | null) {
   return {
     days: draft.set ? draft.days : [],
     start: draft.start,
     end: draft.end,
     pause_leads: draft.pause,
     breaks: draft.lunch ? [draft.lunch] : [],
+    ...(draft.off && !sameOff(draft, current) ? { days_off: draft.off } : {}),
   };
 }
 
@@ -106,12 +120,13 @@ export function dayWords(days: readonly number[]): string {
   return sorted.map((day) => DAYS[day]).join(", ");
 }
 
-/** "Mon–Sat 9:30–7:00", for the end of a row. */
+/** "Mon–Sat 9:30 am–7:00 pm", for the end of a row: a line breaks between the
+ *  two times, never inside one. */
 export function hoursShort(draft: HoursDraft): string {
   if (!draft.set || !draft.days.length) return "Not set";
-  const bare = (value: string) => clock(value).replace(/ [ap]m$/, "");
+  const whole = (value: string) => clock(value).replace(" ", "\u00a0");
   const days = draft.days.length === 7 ? "Daily" : dayWords(draft.days);
-  return `${days} ${bare(draft.start)}–${bare(draft.end)}`;
+  return `${days} ${whole(draft.start)}–${whole(draft.end)}`;
 }
 
 function Box({
@@ -322,6 +337,16 @@ export function WorkHoursCard({
                 value={draft.lunch.end}
                 disabled={disabled}
                 onChange={(end) => set({ lunch: { ...draft.lunch!, end } })}
+              />
+            </div>
+          ) : null}
+          {draft.off ? (
+            <div className={styles.holidays}>
+              <h4>Holidays</h4>
+              <DaysOff
+                days={draft.off}
+                disabled={disabled}
+                onChange={(off) => set({ off })}
               />
             </div>
           ) : null}

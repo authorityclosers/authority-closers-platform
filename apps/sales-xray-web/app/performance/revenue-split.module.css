@@ -1,0 +1,194 @@
+/* Money won: one card of Growth. On a phone the sum stands over the sellers; on a
+   computer beside them, two sellers in a line. */
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--sx-line);
+  border-radius: 24px;
+  background: var(--sx-surface);
+  box-shadow: var(--sx-shadow-1);
+}
+
+.card > h2 {
+  min-height: 24px;
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-24);
+}
+
+.sum {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.sum > p {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.sum > p > strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-3xl);
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  line-height: var(--sx-leading-36);
+  font-variant-numeric: tabular-nums;
+}
+
+.sum > p > span {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
+}
+
+/* ---------- Inbound and Cold: the same glass as the card above ---------- */
+.glass {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--part) minmax(0, 1fr);
+  min-height: max(72px, 4.5rem);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 24px;
+  list-style: none;
+}
+
+.glass > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.glass path {
+  fill: color-mix(in oklab, var(--lx-home-emerald) 26%, var(--sx-elevated));
+}
+
+.glass path[data-side="cold"] {
+  fill: color-mix(in oklab, var(--lx-home-sky) 26%, var(--sx-elevated));
+}
+
+.glass::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 14%, transparent),
+    transparent 46%
+  );
+  box-shadow: inset 0 1px 0 color-mix(in oklab, white 34%, transparent);
+  content: "";
+  pointer-events: none;
+}
+
+.glass > li {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 8px 4px;
+}
+
+.glass > li > strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xl);
+  font-weight: 850;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-24);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.glass > li > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+}
+
+.glass > li svg {
+  color: var(--lx-home-emerald);
+}
+
+.glass > li[data-side="cold"] svg {
+  color: var(--lx-home-sky);
+}
+
+/* ---------- Each seller ---------- */
+.sellers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 4px 36px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sellers > li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+}
+
+.who {
+  display: grid;
+  min-width: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.who small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 550;
+  line-height: var(--sx-leading-16);
+}
+
+.sellers strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  line-height: var(--sx-leading-20);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 900px) {
+  .card:not([data-one]) {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    column-gap: 40px;
+  }
+
+  .card > h2 {
+    grid-column: 1 / -1;
+  }
+
+  .sellers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

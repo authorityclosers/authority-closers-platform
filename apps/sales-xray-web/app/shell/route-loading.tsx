@@ -55,6 +55,9 @@ const AskDipakLoading = dynamic(
 const ReportsLoading = dynamic(() => import("../reports/loading"), {
   loading: () => <OutlineLoading active="dashboard" />,
 });
+const LeakageLoading = dynamic(() => import("../reports/leakage/loading"), {
+  loading: () => <OutlineLoading active="dashboard" />,
+});
 const CallsLoading = dynamic(() => import("../calls/loading"), {
   loading: () => <OutlineLoading />,
 });
@@ -123,6 +126,7 @@ export type RouteLoadingKind =
   | "growth"
   | "ask"
   | "reports"
+  | "leakage"
   | "leads"
   | "chats"
   | "calls"
@@ -151,6 +155,7 @@ export function routeLoadingKind(pathname: string | null): RouteLoadingKind {
   if (under(route, "/dashboard")) return "dashboard";
   if (under(route, "/growth")) return "growth";
   if (under(route, "/ask-dipak")) return "ask";
+  if (under(route, "/reports/leakage")) return "leakage";
   if (under(route, "/reports")) return "reports";
   if (under(route, "/leads")) return "leads";
   if (under(route, "/chats")) return "chats";
@@ -229,6 +234,8 @@ export function RouteLoading({ pathname }: { pathname?: string }) {
       return <AskDipakLoading />;
     case "reports":
       return <ReportsLoading />;
+    case "leakage":
+      return <LeakageLoading />;
     case "leads":
       return <LeadsSkeleton />;
     case "chats":

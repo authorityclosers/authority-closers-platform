@@ -24,6 +24,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 
@@ -236,8 +237,8 @@ function placeLines(
   node: HTMLElement | null,
   ids: readonly string[],
   covered: boolean,
-  /** Floats over the top bar (NoticeCard floats): never pushes the page, so
-   *  it docks whenever no sheet covers the page. */
+  /** Floats over the page (NoticeCard floats): never pushes it, so it docks
+   *  whenever no sheet covers the page. */
   floating: (id: string) => boolean = () => false,
 ) {
   if (node !== placedOn) {
@@ -446,6 +447,13 @@ function NoticeCard({
   const [dismissFailed, setDismissFailed] = useState(false);
   const [tucking, setTucking] = useState(false);
   const card = useRef<HTMLDivElement>(null);
+  // Under the page's own Back and Search too, as a new lead's card is.
+  const landing = useLanding(card, floats);
+  const floatStyle = landing.top
+    ? ({
+        "--float-top": `${Math.round(landing.top) + ISLAND_GAP}px`,
+      } as CSSProperties)
+    : undefined;
   const opened = useRef(false);
   const key = seenKey(notice);
   const overBar = useSyncExternalStore(subscribeOverBar, isOverBar, notOverBar);
@@ -534,6 +542,33 @@ function NoticeCard({
     timer = window.setTimeout(go, Math.max(0, left));
     return () => window.clearTimeout(timer);
   }, [notice, remove, docked, floats, key]);
+  // The next tap or scroll elsewhere sends a floating line into the bell, as
+  // it does a new lead's card: what is under it is free the moment someone
+  // goes on working. A follow-up that is due has its seconds first.
+  const waits = notice.tone === "due" ? FLOAT_MS : FOLD_AFTER_MS;
+  const goesByItself = floats && !notice.onDismiss;
+  useEffect(() => {
+    if (!goesByItself || tucking) return;
+    const away = (event: Event) => {
+      if (event.target instanceof Node && card.current?.contains(event.target))
+        return;
+      setTucking(true);
+      // Also when the tap opens a sheet, which takes this line off the page.
+      window.setTimeout(remove, TUCK_MS);
+    };
+    const listen = window.setTimeout(() => {
+      document.addEventListener("pointerdown", away, true);
+      document.addEventListener("wheel", away, {
+        capture: true,
+        passive: true,
+      });
+    }, waits);
+    return () => {
+      window.clearTimeout(listen);
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("wheel", away, true);
+    };
+  }, [goesByItself, tucking, remove, waits]);
   useEffect(() => {
     if (folded) return;
     const node = card.current;
@@ -576,8 +611,10 @@ function NoticeCard({
         data-tone={notice.tone}
         data-docked={docked || undefined}
         data-float={floats || undefined}
+        data-glides={landing.glides || undefined}
         data-tucking={tucking || undefined}
         data-again={again || undefined}
+        style={floatStyle}
       >
         <button
           data-sx-feature="shell_notice_center_open"
@@ -622,8 +659,10 @@ function NoticeCard({
       className={styles.card}
       data-tone={notice.tone}
       data-float={floats || undefined}
+      data-glides={landing.glides || undefined}
       data-tucking={tucking || undefined}
       data-again={again || undefined}
+      style={floatStyle}
       role={notice.tone === "error" ? "alert" : "status"}
       tabIndex={-1}
     >
@@ -1579,7 +1618,7 @@ export function NoticeCenter() {
     !newLeads.includes(item) &&
     (item.dock === true || DOCKED_TONES.has(item.tone));
 
-  // New leads and work alerts float over the top bar; a page's own docked
+  // New leads and work alerts float under the top bar; a page's own docked
   // lines (offline, setup, a release hold) stay in its flow.
   const floatsOver = (item: Notice) =>
     item.dock !== true && DOCKED_TONES.has(item.tone);
@@ -1784,6 +1823,9 @@ export function NoticeCenter() {
   );
 }
 
+/** The room over the card (.islands), in px. */
+const ISLAND_GAP = 8;
+
 /** The top bar a page shows right now: the full-width bar at the very top
  *  (the shell's bar, or a page's own such as Ask Dipak's Chat | Mentor), or
  *  nothing once it has scrolled away. */
@@ -1810,32 +1852,87 @@ function topBarBottom(stage: HTMLElement): number {
   return 0;
 }
 
+/** Back and Search, wherever a page has them. */
+const BACK_OR_SEARCH =
+  '[aria-label^="Back"], [aria-label^="Search"], input[type="search"]';
+
+/** The top bar's end, or the end of a Back or Search that stands where the
+ *  card would land (Notes' own search, just under the bar). */
+function landingUnder(stage: HTMLElement): number {
+  let top = topBarBottom(stage);
+  const card = stage.getBoundingClientRect();
+  for (const node of document.querySelectorAll(BACK_OR_SEARCH)) {
+    const box = node.getBoundingClientRect();
+    if (
+      box.width > 0 &&
+      box.bottom > top &&
+      box.top < top + card.height + ISLAND_GAP &&
+      box.left < card.right &&
+      card.left < box.right
+    ) {
+      // A search box is the capsule round its input.
+      const capsule = node.matches("input")
+        ? node.parentElement?.getBoundingClientRect()
+        : null;
+      top =
+        capsule && capsule.height <= 72
+          ? Math.max(box.bottom, capsule.bottom)
+          : box.bottom;
+    }
+  }
+  return top;
+}
+
+/**
+ * Where a card over the page may start (landingUnder): measured before it is
+ * drawn, again while a page still opening draws its bar (on a slow phone some
+ * seconds later), and on a resize. It takes the first place at once and
+ * glides to a later one.
+ */
+function useLanding(
+  spotRef: RefObject<HTMLElement | null>,
+  on = true,
+): { top: number | null; glides: boolean } {
+  const [top, setTop] = useState<number | null>(null);
+  const [glides, setGlides] = useState(false);
+  useLayoutEffect(() => {
+    const node = spotRef.current;
+    if (!on || !node) return;
+    setTop(landingUnder(node));
+    const move = () => {
+      // A line opened from its pill is another element in the same place.
+      const now = spotRef.current;
+      if (!now) return;
+      setGlides(true);
+      setTop(landingUnder(now));
+    };
+    const again = [400, 800, 1200, 2000, 3000, 4000].map((ms) =>
+      window.setTimeout(move, ms),
+    );
+    window.addEventListener("resize", move);
+    return () => {
+      for (const timer of again) window.clearTimeout(timer);
+      window.removeEventListener("resize", move);
+    };
+  }, [spotRef, on]);
+  return { top, glides };
+}
+
 /**
  * Where a new lead lands: just under the page's top bar, so the menu, the
  * bell and a page's own switch (Ask Dipak's Chat | Mentor) stay in sight and
  * in reach; at the very top when no bar shows (owner, live bench 13 Dec 2026:
- * "it does not understand certain pages like Mentor mode").
+ * "it does not understand certain pages like Mentor mode"). A Back or Search
+ * in its way stays free too.
  */
 function IslandStage({ children }: { children: ReactNode }) {
   const stage = useRef<HTMLDivElement>(null);
-  const [top, setTop] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const node = stage.current;
-    if (!node) return;
-    const place = () => setTop(topBarBottom(node));
-    place();
-    // A page still opening draws its bar a moment later.
-    const again = [400, 1200].map((ms) => window.setTimeout(place, ms));
-    window.addEventListener("resize", place);
-    return () => {
-      for (const timer of again) window.clearTimeout(timer);
-      window.removeEventListener("resize", place);
-    };
-  }, []);
+  const { top, glides } = useLanding(stage);
   return (
     <div
       ref={stage}
       className={styles.islands}
+      data-glides={glides || undefined}
       aria-live="polite"
       style={
         top

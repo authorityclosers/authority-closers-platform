@@ -46,6 +46,21 @@
   font: var(--sx-text-secondary);
 }
 
+/* This file's leads alone: a button's shape, so it reads as a way on. */
+.open {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-self: center;
+  padding: 0 20px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: var(--sx-text-label);
+  text-decoration: none;
+}
+
 .card {
   display: grid;
   gap: 0;

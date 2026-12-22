@@ -19,7 +19,8 @@ vi.mock("../notice-center", () => ({
 
 import { resetBackCloseForTests } from "../ui/back-close";
 import { LeadSheet } from "./lead-sheet";
-import type { LeadDetail } from "./leads-client";
+import { contactSoFar } from "./lead-signals";
+import type { LeadDetail, LeadEvent, OutreachGuard } from "./leads-client";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -173,4 +174,192 @@ it("says a hand-typed lead was added by hand, not its call (Play review)", async
     item.textContent?.startsWith("Pune ·"),
   )!;
   expect(line.textContent).toBe("Pune · Lead added by hand · Inbound");
+});
+
+// The last-contact line reads a log younger than the calls: a lead called 14
+// times said "Not contacted yet" under "Called (14x)" (22 Dec 2026).
+const NOBODY: OutreachGuard = {
+  channel: "whatsapp",
+  verdict: "ok",
+  reasons: [],
+  words: "Not contacted yet",
+  last_touch_at: null,
+};
+const called = (at: string, extra: Partial<LeadEvent> = {}) =>
+  ({ kind: "call", at, actor_name: "Kavya Fictional", ...extra }) as LeadEvent;
+
+it("tells the last call of a lead called before its contacts were logged", () => {
+  const base = detail(null, null);
+  const now = new Date("2026-12-22T10:00:00");
+  const say = (events: LeadEvent[], calls = 14) =>
+    contactSoFar(
+      {
+        lead: { ...base.lead, calls, attempts: calls },
+        events,
+        outreach: NOBODY,
+      },
+      now,
+    )?.words;
+  expect(say([called("2026-12-10T09:00:00")])).toBe("Last touched 12 days ago");
+  expect(say([called("2026-12-21T09:00:00")])).toBe("Last touched yesterday");
+  expect(say([called("2026-12-22T09:05:00")])).toMatch(
+    /^Last touched today at 9:05.am$/,
+  );
+  expect(say([called("2026-09-01T09:00:00")])).toMatch(
+    /^Last touched on 1 Sept? 2026$/,
+  );
+  // A call from them that nobody took is no contact: the one before it is.
+  expect(
+    say([
+      called("2026-12-21T09:00:00", { direction: "missed" }),
+      called("2026-12-10T09:00:00"),
+    ]),
+  ).toBe("Last touched 12 days ago");
+  // A dial made by mistake is no contact; no day known: no day made up.
+  expect(say([called("2026-12-21T09:00:00", { mistake: true })])).toBe(
+    "Called before",
+  );
+  // Never called: the line stays as it is.
+  expect(say([], 0)).toBe("Not contacted yet");
+});
+
+// "Called elsewhere? Log a call" leaves a try and what was said, no call.
+it("tells a call logged by hand as the last contact", () => {
+  const base = detail(null, null);
+  const now = new Date("2026-12-22T10:00:00");
+  const say = (events: LeadEvent[]) =>
+    contactSoFar(
+      {
+        lead: { ...base.lead, calls: 0, attempts: 1 },
+        events,
+        outreach: NOBODY,
+      },
+      now,
+    )?.words;
+  const told = (at: string, extra: Partial<LeadEvent> = {}) =>
+    called(at, { kind: "result", connected: true, ...extra });
+  expect(say([told("2026-12-20T09:00:00")])).toBe("Last touched 2 days ago");
+  // An answer taken back is no contact.
+  expect(say([told("2026-12-20T09:00:00", { answer_undone: true })])).toBe(
+    "Called before",
+  );
+  // What was said of a call the app knows: the call's own time.
+  expect(
+    say([told("2026-12-22T09:20:00"), called("2026-12-22T09:05:00")]),
+  ).toMatch(/^Last touched today at 9:05.am$/);
+  expect(
+    say([told("2026-12-20T09:00:00"), called("2026-12-02T09:00:00")]),
+  ).toBe("Last touched 2 days ago");
+});
+
+it("says the same last contact in See all, and where the earlier calls are", async () => {
+  const one = detail(null, "+919876543210");
+  shown = {
+    ...one,
+    lead: { ...one.lead, calls: 5, connected_calls: 1 },
+    events: [called(new Date(Date.now() - 42 * 86_400_000).toISOString())],
+    outreach: NOBODY,
+  };
+  vi.mocked(fetch).mockImplementation(async (url) =>
+    String(url).endsWith(`/leads/${ONE}`)
+      ? Response.json(shown)
+      : String(url).includes("touches")
+        ? Response.json({ touches: [], next_cursor: null })
+        : Response.json({ detail: "Not Found" }, { status: 404 }),
+  );
+  await act(async () =>
+    root.render(
+      <LeadSheet
+        leadId={ONE}
+        me={null}
+        onClose={() => undefined}
+        onChanged={() => undefined}
+      />,
+    ),
+  );
+  const settle = () =>
+    act(async () => {
+      for (let i = 0; i < 12; i++) await Promise.resolve();
+    });
+  await settle();
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>(
+        'button[aria-label="See all calls and messages"]',
+      )!
+      .click(),
+  );
+  await settle();
+  const sheet = [...document.querySelectorAll("dialog")].find((item) =>
+    item.textContent?.includes("Calls and messages"),
+  )!;
+  expect(sheet.textContent).toContain("Last call 42 days ago");
+  expect(sheet.textContent).not.toContain("Not contacted yet");
+  expect(sheet.textContent).toContain("Earlier calls are in Calls & activity.");
+  expect(sheet.textContent).not.toContain("No calls or messages");
+});
+
+it("never says Not called yet over a lead that has calls", async () => {
+  const one = detail(null, "+919876543210");
+  const card = async (calls: number) => {
+    shown = {
+      ...one,
+      lead: { ...one.lead, calls, attempts: calls },
+      first_call_minutes: null,
+    };
+    await act(async () =>
+      root.render(
+        <LeadSheet
+          key={calls}
+          leadId={ONE}
+          me={null}
+          onClose={() => undefined}
+          onChanged={() => undefined}
+        />,
+      ),
+    );
+    await act(async () => {
+      for (let i = 0; i < 12; i++) await Promise.resolve();
+    });
+    return document.querySelector('[aria-label="Owner"]')?.textContent ?? "";
+  };
+  expect(await card(0)).toContain("Not called yet · came in ");
+  const called = await card(2);
+  expect(called).toContain("Came in ");
+  expect(called).not.toContain("Not called yet");
+});
+
+it("tells one call once in the head, and counts more than one", async () => {
+  const at = new Date(Date.now() - 3 * 86_400_000).toISOString();
+  const show = async (calls: number) => {
+    const one = detail(null, "+919876543210");
+    shown = {
+      ...one,
+      lead: { ...one.lead, calls, connected_calls: 1 },
+      events: [called(at)],
+      outreach: NOBODY,
+    };
+    await act(async () =>
+      root.render(
+        <LeadSheet
+          key={calls}
+          leadId={ONE}
+          me={null}
+          onClose={() => undefined}
+          onChanged={() => undefined}
+        />,
+      ),
+    );
+    await act(async () => {
+      for (let i = 0; i < 12; i++) await Promise.resolve();
+    });
+    return document.querySelector("[data-lead-head]")?.textContent ?? "";
+  };
+  const once = await show(1);
+  expect(once).toContain("Last call 3 days ago");
+  expect(once).not.toContain("Not contacted yet");
+  expect(once).not.toContain("Called (1x)");
+  const often = await show(5);
+  expect(often).toContain("Last call 3 days ago");
+  expect(often).toContain("Called (5x)");
 });

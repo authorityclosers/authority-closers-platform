@@ -109,6 +109,7 @@ import {
 } from "./profile-store";
 import styles from "./settings-menu.module.css";
 import { useBackClose } from "../ui/back-close";
+import { LEAKAGE_HREF, LeakyPipe } from "../leakage/leaky-pipe";
 import { useCanHere } from "../workspace-role";
 
 type View = "main" | "news" | "banner";
@@ -308,6 +309,8 @@ export function SettingsMenu({
   // (v1.94, owner 22 Nov 2026); read only while the menu is open. A
   // computer's card has it too (IA-fix R7, 11 Dec 2026).
   const managesLeads = useCanHere()("leads.manage") === true && organisation;
+  // Revenue leakage counts everybody's leads: for those who see the team.
+  const seesTeam = useCanHere()("team.view") === true && organisation;
   const splitNote = useLeadSplitLine(open && managesLeads);
   // The phone app's own setup checklist (calls, alerts, recordings), once its
   // first run has taken the bar off Leads (owner, 19 Oct). Read after
@@ -429,6 +432,15 @@ export function SettingsMenu({
     { href: "/coaching", label: "Coaching", icon: <GraduationCap size={20} /> },
     // Every kind of report in one place (owner, 25 Oct 2026).
     { href: "/reports", label: "Results", icon: <LineChart size={20} /> },
+    ...(seesTeam
+      ? [
+          {
+            href: LEAKAGE_HREF,
+            label: "Revenue leakage",
+            icon: <LeakyPipe size={20} />,
+          },
+        ]
+      : []),
     ...(organisation && insights
       ? [
           {
@@ -439,9 +451,16 @@ export function SettingsMenu({
         ]
       : []),
   ];
+  const under = (href: string) =>
+    pathname === href || Boolean(pathname?.startsWith(`${href}/`));
+  // The most exact row is the lit one: Revenue leakage, not Results over it.
   const here = (href: string) =>
     pathname === href ||
-    (href !== "/organisation" && Boolean(pathname?.startsWith(`${href}/`)));
+    (href !== "/organisation" &&
+      under(href) &&
+      !goTo.some(
+        (item) => item.href.startsWith(`${href}/`) && under(item.href),
+      ));
 
   // Your settings and, for owners and admins, the organisation's: the
   // sections' own names and hints (settings/settings-sections.ts).

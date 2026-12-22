@@ -252,6 +252,42 @@ it("saves work hours on the revision the settings save returned", async () => {
   });
 });
 
+// Holidays go with the work hours, and only when they were changed: left out,
+// the server keeps its own.
+it("keeps holidays with the work hours, sent only when one was changed", async () => {
+  const hours = {
+    ...team.settings.work_hours,
+    // Far enough ahead to be a coming one on any day this runs.
+    days_off: ["2099-01-26"],
+  };
+  vi.mocked(readTeam).mockResolvedValue({
+    ...team,
+    settings: { ...team.settings, work_hours: hours },
+  } as unknown as Awaited<ReturnType<typeof readTeam>>);
+  vi.mocked(saveWorkHours).mockResolvedValue({
+    ...team,
+    settings: { ...team.settings, revision: 8, work_hours: hours },
+  } as unknown as Awaited<ReturnType<typeof readTeam>>);
+  await act(async () => root.render(<OrganisationRules />));
+  expect(host.querySelector('[aria-label="Holidays"]')?.textContent).toContain(
+    "26 Jan 2099",
+  );
+  await tap("Sat");
+  await tap("Save");
+  expect(saveWorkHours).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(saveWorkHours).mock.calls[0][1]).not.toHaveProperty(
+    "days_off",
+  );
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label^="Remove "]')!.click(),
+  );
+  await tap("Save");
+  expect(vi.mocked(saveWorkHours).mock.calls[1]).toEqual([
+    8,
+    expect.objectContaining({ days_off: [] }),
+  ]);
+});
+
 it("holds Save while the hours can't work, and Undo puts everything back", async () => {
   await act(async () => root.render(<OrganisationRules />));
   for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri"]) await tap(day);

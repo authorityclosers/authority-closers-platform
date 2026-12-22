@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import type { UpdateNote, UpdateNotification } from "./updates-client";
 import {
   EVENT_BANNER_MAX_AGE_MS,
+  LEAD_BANNER_MAX_AGE_MS,
   eligibleEvents,
   eligibleUpdate,
 } from "./update-card-rules";
@@ -58,25 +59,60 @@ it("selects the first unseen major note in API order and only unread urgent even
 });
 it("pops only lines from the last day; older unread ones wait in the bell (tester report 206)", () => {
   const made = Date.parse(event.created_at);
-  const lead: UpdateNotification = {
-    ...event,
-    kind: "lead_assigned",
-    title: "Fictional Lead is your lead now",
-  };
-  expect(eligibleEvents([lead], made + 60_000)).toEqual([lead]);
-  expect(eligibleEvents([lead], made + EVENT_BANNER_MAX_AGE_MS)).toEqual([
-    lead,
+  expect(eligibleEvents([event], made + 60_000)).toEqual([event]);
+  expect(eligibleEvents([event], made + EVENT_BANNER_MAX_AGE_MS)).toEqual([
+    event,
   ]);
   // Two weeks on and still unread: no banner at the next app open.
-  expect(eligibleEvents([lead], made + 14 * EVENT_BANNER_MAX_AGE_MS)).toEqual(
+  expect(eligibleEvents([event], made + 14 * EVENT_BANNER_MAX_AGE_MS)).toEqual(
     [],
   );
   // A time the app can't read never hides a line.
-  const odd = { ...lead, created_at: "not a time" };
+  const odd = { ...event, created_at: "not a time" };
   expect(eligibleEvents([odd], made + 14 * EVENT_BANNER_MAX_AGE_MS)).toEqual([
     odd,
   ]);
 });
+it.each(["lead_new", "lead_assigned"] as const)(
+  "drops a lead in as new for half an hour; an older one waits in the bell (%s)",
+  (kind) => {
+    const made = Date.parse(event.created_at);
+    const lead: UpdateNotification = {
+      ...event,
+      kind,
+      title: "Fictional Lead is your lead now",
+    };
+    expect(eligibleEvents([lead], made + 60_000)).toEqual([lead]);
+    expect(eligibleEvents([lead], made + LEAD_BANNER_MAX_AGE_MS)).toEqual([
+      lead,
+    ]);
+    // The app opened after lunch: a lead from the morning is not new.
+    expect(eligibleEvents([lead], made + LEAD_BANNER_MAX_AGE_MS + 1)).toEqual(
+      [],
+    );
+    // Other news of the same hour still shows.
+    expect(eligibleEvents([lead, event], made + 60 * 60_000)).toEqual([event]);
+  },
+);
+it.each([
+  ["lead_new", "Asha Fictional needs an owner"],
+  ["lead_assigned", "Call this lead now"],
+  ["lead_assigned", "Lead waiting for a first call"],
+  ["lead_assigned", "Response target passed"],
+] as const)(
+  "still shows a lead that waits for someone, all day (%s: %s)",
+  (kind, title) => {
+    const made = Date.parse(event.created_at);
+    const waits: UpdateNotification = { ...event, kind, title };
+    expect(eligibleEvents([waits], made + 35 * 60_000)).toEqual([waits]);
+    expect(eligibleEvents([waits], made + EVENT_BANNER_MAX_AGE_MS + 1)).toEqual(
+      [],
+    );
+    // The lead itself is new for half an hour, as before.
+    const came = { ...waits, title: "New lead: Asha Fictional" };
+    expect(eligibleEvents([came], made + 35 * 60_000)).toEqual([]);
+  },
+);
 it("allows one update card across reloads of the module in a browser session", async () => {
   const values = new Map<string, string>();
   const storage = {

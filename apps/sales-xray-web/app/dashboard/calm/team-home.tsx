@@ -33,6 +33,7 @@ import { useHomeRead } from "../home-load";
 import { ModeSwitch } from "../mode-switch";
 import { readRevenue } from "../revenue-client";
 import { todayLine } from "../scope-row";
+import { shortNumber } from "../../ui/short-number";
 import {
   arrival,
   FIRST_CALL_GOAL,
@@ -61,10 +62,6 @@ const dateLine = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "full",
   timeZone: "Asia/Kolkata",
 });
-const amount = new Intl.NumberFormat("en-IN", {
-  notation: "compact",
-  maximumFractionDigits: 2,
-});
 const tones = ["rose", "blue", "mint", "amber", "blue", "violet"];
 
 function tick(change: () => void) {
@@ -87,8 +84,7 @@ function timeLabel(at: string) {
 }
 
 function rupees(value: number) {
-  const parts = amount.formatToParts(value);
-  return `₹${parts.map(({ type, value }) => (type === "compact" ? ` ${value}` : value)).join("")}`;
+  return `₹${shortNumber(value, 2, " ")}`;
 }
 
 function leadUrl(lead: LeadRow, call = false) {

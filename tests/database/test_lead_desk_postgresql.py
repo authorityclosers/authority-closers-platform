@@ -1533,6 +1533,10 @@ def test_a_seller_marks_a_phone_logged_call_private(postgres_harness: Any, tmp_p
     and the lead for everyone else; marking it again shows it. Nothing is deleted."""
     from ac_platform.lead_desk import hours
 
+    # It counts a call from two minutes ago as today's (main at 00:02 IST, 23 Dec 2026).
+    if _india_day(datetime.now(UTC) - timedelta(minutes=5)) != _india_day():
+        pytest.skip("the call would be yesterday's, just after midnight")
+
     async def exercise() -> None:
         setup = await _setup(postgres_harness, tmp_path)
         try:

@@ -98,9 +98,7 @@
     "event_version": {
       "type": "string",
       "max_null_rate": 0,
-      "enum": [
-        "1.0"
-      ]
+      "enum": ["1.0"]
     },
     "route": {
       "type": "string",
@@ -157,6 +155,7 @@
         "/provider-review",
         "/refunds",
         "/reports",
+        "/reports/leakage",
         "/review",
         "/review-fixture/[fixture]",
         "/review/figures",
@@ -317,13 +316,7 @@
     "metric": {
       "type": "string",
       "max_null_rate": 1,
-      "enum": [
-        "cls",
-        "fcp",
-        "inp",
-        "lcp",
-        "ttfb"
-      ]
+      "enum": ["cls", "fcp", "inp", "lcp", "ttfb"]
     },
     "value": {
       "type": "float64",
@@ -376,22 +369,12 @@
     "status": {
       "type": "string",
       "max_null_rate": 1,
-      "enum": [
-        "2xx",
-        "3xx",
-        "4xx",
-        "5xx",
-        "network",
-        "unknown"
-      ]
+      "enum": ["2xx", "3xx", "4xx", "5xx", "network", "unknown"]
     },
     "background": {
       "type": "string",
       "max_null_rate": 1,
-      "enum": [
-        "no",
-        "yes"
-      ]
+      "enum": ["no", "yes"]
     },
     "depth": {
       "type": "float64",
@@ -402,12 +385,7 @@
     "flow": {
       "type": "string",
       "max_null_rate": 1,
-      "enum": [
-        "add_lead",
-        "log_result",
-        "onboarding",
-        "phone_setup"
-      ]
+      "enum": ["add_lead", "log_result", "onboarding", "phone_setup"]
     },
     "outcome": {
       "type": "string",
@@ -516,61 +494,32 @@
     "read_band": {
       "type": "string",
       "max_null_rate": 1,
-      "enum": [
-        "30_120s",
-        "5_30s",
-        "over_120s",
-        "under_5s"
-      ]
+      "enum": ["30_120s", "5_30s", "over_120s", "under_5s"]
     },
     "device": {
       "type": "string",
       "max_null_rate": 1,
-      "enum": [
-        "desktop",
-        "phone",
-        "tablet"
-      ]
+      "enum": ["desktop", "phone", "tablet"]
     },
     "app": {
       "type": "string",
       "max_null_rate": 1,
-      "enum": [
-        "android",
-        "web"
-      ]
+      "enum": ["android", "web"]
     },
     "tier": {
       "type": "string",
       "max_null_rate": 1,
-      "enum": [
-        "high",
-        "low",
-        "mid",
-        "unknown"
-      ]
+      "enum": ["high", "low", "mid", "unknown"]
     },
     "net": {
       "type": "string",
       "max_null_rate": 1,
-      "enum": [
-        "2g",
-        "3g",
-        "4g",
-        "slow_2g",
-        "unknown"
-      ]
+      "enum": ["2g", "3g", "4g", "slow_2g", "unknown"]
     },
     "link": {
       "type": "string",
       "max_null_rate": 1,
-      "enum": [
-        "cellular",
-        "ethernet",
-        "offline",
-        "unknown",
-        "wifi"
-      ]
+      "enum": ["cellular", "ethernet", "offline", "unknown", "wifi"]
     },
     "from": {
       "type": "string",
@@ -622,12 +571,7 @@
     "nav": {
       "type": "string",
       "max_null_rate": 1,
-      "enum": [
-        "back",
-        "first",
-        "push",
-        "reload"
-      ]
+      "enum": ["back", "first", "push", "reload"]
     },
     "index": {
       "type": "float64",
@@ -1001,21 +945,12 @@
     "query_len": {
       "type": "string",
       "max_null_rate": 1,
-      "enum": [
-        "1-2",
-        "3-5",
-        "6+"
-      ]
+      "enum": ["1-2", "3-5", "6+"]
     },
     "results": {
       "type": "string",
       "max_null_rate": 1,
-      "enum": [
-        "0",
-        "1-5",
-        "21+",
-        "6-20"
-      ]
+      "enum": ["0", "1-5", "21+", "6-20"]
     }
   },
   "payload_columns": [

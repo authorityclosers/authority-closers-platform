@@ -328,6 +328,8 @@ export function InsightsView({
   const personName = people.find((item) => item.key === filters.person)?.name;
   const teamName = teams.find((item) => item.key === filters.team)?.name;
   const empty = data.coverage.calls && data.totals.calls === 0;
+  // Less is asked for than there may be: every call at any time comes first.
+  const widen = activeFilterCount(filters) > 0 || filters.range !== "all";
 
   return (
     <div className={styles.page} data-updating={updating ? "" : undefined}>
@@ -380,7 +382,9 @@ export function InsightsView({
         // One empty card with one heading (sx-redesign judge, 21 Nov 2026).
         <div className={styles.emptyCard}>
           <Empty
-            data-sx-feature="org_insights_show_all_calls_open"
+            data-sx-feature={
+              widen ? "org_insights_show_all_calls_open" : undefined
+            }
             icon={BarChart3}
             title={
               activeFilterCount(filters)
@@ -390,7 +394,7 @@ export function InsightsView({
                   : "No calls with a report in this time"
             }
             action={
-              activeFilterCount(filters) || filters.range !== "all"
+              widen
                 ? {
                     onClick: () =>
                       go({
@@ -402,7 +406,8 @@ export function InsightsView({
                       }),
                     label: "Show all calls",
                   }
-                : undefined
+                : // No report at all yet: the first one is the way on.
+                  { href: "/analysis/new", label: "Analyse a call" }
             }
           />
         </div>

@@ -866,9 +866,30 @@ describe("Filters: lead type", () => {
 });
 
 describe("Filters: date range", () => {
+  /** The calendar unfolds at a tap on From. */
+  const unfold = () => click($('[data-slot="from"]'));
+
+  it("keeps the calendar folded until From or To is tapped", async () => {
+    await open();
+    await openFilters();
+    // The sheet opens at its two choices, with nothing to clear yet.
+    expect($("[data-calendar]")).toBeNull();
+    expect($("[data-date-hint]")).toBeNull();
+    expect(byText("button", "Clear dates")).toBeFalsy();
+    expect(all('[data-slot][aria-pressed="true"]')).toHaveLength(0);
+    await click($('[data-slot="to"]'));
+    expect($("[data-calendar]")).not.toBeNull();
+    expect($('[data-slot="to"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect($("[data-date-hint]")?.textContent).toContain("Tap a start date");
+    // Reset all folds it again.
+    await click(byText("button", "Reset all"));
+    expect($("[data-calendar]")).toBeNull();
+  });
+
   it("opens on the current month and moves between months", async () => {
     await open();
     await openFilters();
+    await unfold();
     expect($("[data-calendar-month]")?.textContent).toBe("November 2026");
     await click($('button[aria-label="Previous month"]'));
     expect($("[data-calendar-month]")?.textContent).toBe("October 2026");
@@ -880,6 +901,7 @@ describe("Filters: date range", () => {
   it("selects From and To, highlights the range, includes both days", async () => {
     await open();
     await openFilters();
+    await unfold();
     await click($('[data-day="2026-11-05"]'));
     expect($('[data-slot="from"]')?.textContent).toContain("5 Nov 2026");
     await click($('[data-day="2026-11-12"]'));
@@ -909,6 +931,7 @@ describe("Filters: date range", () => {
   it("refuses a range with only one date", async () => {
     await open();
     await openFilters();
+    await unfold();
     await click($('[data-day="2026-11-05"]'));
     expect(applyButton()?.textContent).toBe("Select an end date");
     expect(applyButton()?.getAttribute("aria-disabled")).toBe("true");
@@ -922,6 +945,7 @@ describe("Filters: date range", () => {
     await open();
     await openFilters();
     await chooseLeadType("Cold leads (Auto-uploaded)");
+    await unfold();
     await click($('[data-day="2026-11-01"]'));
     await click($('[data-day="2026-11-13"]'));
     await click(byText("button", "Clear dates"));
@@ -935,6 +959,7 @@ describe("Filters: date range", () => {
     await open();
     await openFilters();
     await chooseLeadType("Cold leads (Auto-uploaded)");
+    await unfold();
     await click($('[data-day="2026-11-10"]'));
     await click($('[data-day="2026-11-13"]'));
     await click(applyButton());
@@ -943,8 +968,14 @@ describe("Filters: date range", () => {
     expect($('button[aria-label^="Filters"]')?.getAttribute("aria-label")).toBe(
       "Filters, 2 active filters",
     );
-    // The applied range shows again when the sheet reopens.
+    // The applied range shows again when the sheet reopens, the calendar at
+    // its month once unfolded.
     await openFilters();
+    expect($('[data-slot="from"]')?.textContent).toContain("10 Nov 2026");
+    expect($('[data-slot="to"]')?.textContent).toContain("13 Nov 2026");
+    expect(byText("button", "Clear dates")).toBeTruthy();
+    expect($("[data-calendar]")).toBeNull();
+    await unfold();
     expect($('[data-day="2026-11-10"]')?.hasAttribute("data-edge")).toBe(true);
     expect($('[data-day="2026-11-13"]')?.hasAttribute("data-edge")).toBe(true);
   });

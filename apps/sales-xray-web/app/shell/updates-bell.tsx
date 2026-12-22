@@ -284,6 +284,7 @@ export function UpdatesBell({
   openNews,
   openEvent,
   markRead,
+  retry,
 }: {
   notifications: readonly UpdateNotification[];
   unreadCount: number;
@@ -292,8 +293,11 @@ export function UpdatesBell({
   openEvent: (entry: UpdateNotification) => Promise<void>;
   /** Marks these read; with it the sheet offers Mark all read. */
   markRead?: (ids: string[]) => Promise<void>;
+  /** Reads the list again; with it a list that didn't load offers Try again. */
+  retry?: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const [trying, setTrying] = useState(false);
   const [failed, setFailed] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -448,9 +452,23 @@ export function UpdatesBell({
             </p>
           ) : null}
           {status === "error" && !notifications.length ? (
-            <p className={styles.quiet} role="status">
-              Notifications could not load. Try again when you return.
-            </p>
+            <div className={styles.empty} role="status">
+              <strong>Notifications didn&apos;t load</strong>
+              {retry ? (
+                <button
+                  data-sx-feature="shell_updates_bell_try_again"
+                  type="button"
+                  className={styles.retry}
+                  disabled={trying}
+                  onClick={() => {
+                    setTrying(true);
+                    void retry().finally(() => setTrying(false));
+                  }}
+                >
+                  Try again
+                </button>
+              ) : null}
+            </div>
           ) : null}
           {status === "loading" && !notifications.length ? (
             <div className={styles.skeleton} role="status" aria-busy="true">

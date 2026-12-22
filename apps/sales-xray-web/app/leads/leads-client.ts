@@ -408,6 +408,8 @@ export type WorkHours = {
   next_start: string | null;
   /** Breaks the team takes every work day (lunch); absent from an older server. */
   breaks?: { start: string; end: string }[];
+  /** Holidays, whole days nobody works; absent from an older server. */
+  days_off?: string[];
   /** The hours' clock ("Asia/Kolkata"); absent from an older server. */
   timezone?: string;
 };
@@ -2397,6 +2399,8 @@ export function saveWorkHours(
     end: string;
     pause_leads: boolean;
     breaks?: { start: string; end: string }[];
+    /** Left out: the holidays stay as they are. */
+    days_off?: string[];
   },
 ) {
   return request<Team>(

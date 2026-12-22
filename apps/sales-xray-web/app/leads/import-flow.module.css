@@ -79,7 +79,9 @@
   font-size: var(--sx-text-xl);
 }
 
+/* Its right edge is the bar's and the cards' below (16 px). */
 .count {
+  margin-right: 4px;
   color: var(--sx-muted);
   font: var(--sx-text-secondary);
   font-variant-numeric: tabular-nums;
@@ -170,6 +172,17 @@
   font: var(--sx-text-title);
   font-size: var(--sx-text-xl);
   letter-spacing: var(--sx-tracking-title, -0.01em);
+}
+
+/* The screen is called Import leads: its first step does not say it again. */
+.start .hero {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .muted {
@@ -353,6 +366,18 @@
   background: var(--sx-surface);
 }
 
+/* A phone: the choices share the row, none of it left empty. */
+@media (max-width: 899.98px) {
+  .where [role="group"] {
+    display: flex;
+  }
+
+  .where [role="group"] > button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
 .recent:empty {
   display: none;
 }
@@ -403,6 +428,24 @@
 .fileName small {
   color: var(--sx-muted);
   font: var(--sx-text-secondary);
+}
+
+/* A phone: the way to another file under the name, which keeps the whole row,
+   so its words never break at large text. */
+@media (max-width: 899.98px) {
+  .fileCard {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  /* The icon's 36 px and the gap. */
+  .fileName {
+    flex-basis: calc(100% - 48px);
+  }
+
+  .fileCard > .textLink {
+    margin-inline-start: 48px;
+  }
 }
 
 .textLink {
@@ -671,17 +714,6 @@
 
   .sample:hover {
     background: var(--sx-fill-soft);
-  }
-
-  /* The window is called Import leads: its first step does not say it again. */
-  .start .hero {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   .where [role="group"] {

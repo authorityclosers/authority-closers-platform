@@ -222,6 +222,12 @@ it("tells a phone each number once, from calls down to meetings", async () => {
     "/analysis/calls?day=today&team=1",
   );
   const needs = named("Needs attention")!;
+  // High on the page, before what was done: the round + in the bottom corner
+  // never stands on its last number.
+  expect(
+    needs.compareDocumentPosition(named("From calls to meetings")!) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   expect(
     [...needs.querySelectorAll("a")].map((need) =>
       need.getAttribute("data-need"),
@@ -304,6 +310,10 @@ it("opens the period its address asks for, and keeps the one chosen there", asyn
   window.history.replaceState(null, "", "/growth?period=7");
   await at("visible");
   expect(host.querySelector("strong")?.textContent).toBe("Last 7 days");
+  // At large text a long name slides to its end, never cut.
+  expect(host.querySelector("strong > span > span")?.textContent).toBe(
+    "Last 7 days",
+  );
   expect(reads()).toEqual(["/v1/lead-desk/performance/sellers?days=7"]);
   // The calls without a recording are today's alone, and the label says so.
   expect(words(host.querySelector('[data-need="recordings"]'))).toMatch(
@@ -489,4 +499,81 @@ it("says the length of the list Overdue opens under every number", async () => {
   expect(lists).toEqual([
     "/v1/lead-desk/leads?scope=team&side=inbound&due=late&view=to_call&fresh=1&offset=100000",
   ]);
+});
+
+/** The team before anyone has called; one chosen day keeps the calls it had. */
+function noCallsYet(yesterday: Effort | null) {
+  const answer = globalThis.fetch;
+  const nobody: Effort = {
+    ...team,
+    inbound: side({ backlog: 3, late: 2, eligible: 40 }),
+    cold: side({ backlog: 900, eligible: 1000 }),
+    sellers: team.sellers.map((one) => ({
+      ...one,
+      inbound: side(),
+      cold: side(),
+    })),
+    missing_recordings: 0,
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (!url.includes("/performance/sellers")) return answer(input, init);
+      asked.push(url);
+      if (url.includes("on="))
+        return yesterday
+          ? Response.json(yesterday)
+          : new Response("{}", { status: 503 });
+      return Response.json({
+        ...nobody,
+        days: Number(/days=(\d+)/.exec(url)?.[1] ?? 1),
+      });
+    }),
+  );
+}
+
+it("says in one line that nobody has called yet, with whom to call and yesterday to beat", async () => {
+  width(390);
+  noCallsYet(team);
+  await mount();
+  const quiet = named("From calls to meetings")!;
+  expect(quiet.textContent).toContain("No calls yet today");
+  const go = [...quiet.querySelectorAll("a")].find(
+    (link) => link.textContent === "Who to call",
+  )!;
+  expect(go.getAttribute("href")).toMatch(/^\/leads\?/);
+  expect(go.getAttribute("href")).toContain("view=to_call");
+  // Yesterday's own numbers, read for that day and opening that day's calls.
+  const last = shiftDay(indiaToday(), -1);
+  expect(reads().some((url) => url.includes(`on=${last}`))).toBe(true);
+  expect(quiet.querySelector("h3")?.textContent).toBe("Yesterday");
+  expect(words(quiet)).toContain("100calls");
+  expect(
+    quiet.querySelector('a[href*="day=yesterday"]')?.textContent,
+  ).toContain("calls");
+  // What needs a call still stands; a chart of noughts does not.
+  expect(named("Needs attention")).not.toBeNull();
+  expect(named("Inbound and Cold")).toBeNull();
+});
+
+it("keeps the line when yesterday can't be read or had no calls either", async () => {
+  width(390);
+  noCallsYet(null);
+  await mount();
+  expect(host.textContent).toContain("No calls yet today");
+  expect(host.textContent).not.toContain("Yesterday");
+});
+
+it("shows a computer no empty cards before the first call", async () => {
+  width(1440);
+  noCallsYet(team);
+  await mount();
+  expect(host.textContent).toContain("No calls yet today");
+  expect(host.textContent).toContain("Yesterday");
+  expect(host.querySelector('[data-at="sellers"]')).toBeNull();
+  expect(host.querySelector('[data-at="hours"]')).toBeNull();
+  expect(host.querySelector('[data-at="sides"]')).toBeNull();
+  // "86 fewer than yesterday" before anyone has begun is no news.
+  expect(host.querySelector('[data-at="outcomes"]')).toBeNull();
 });

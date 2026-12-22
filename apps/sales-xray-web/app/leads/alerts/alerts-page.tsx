@@ -8,7 +8,7 @@
  * Leads, a seller on their People page. Owners and admins only.
  */
 
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -70,10 +70,10 @@ function sinceWords(iso: string, now = Date.now()): string {
 // An empty list says the job is done, in the kind's own words (v1.98: it said
 // "Nothing here right now." on every tab, which reads like a failed load).
 const ALL_CLEAR: Record<AlertKind, string> = {
-  first_call: "All caught up: every new enquiry has had its first call.",
-  missed_call: "All caught up: every missed call has been returned.",
-  no_follow_up: "All caught up: every Interested lead has a next step.",
-  seller_idle: "No seller has gone 45 minutes without a call.",
+  first_call: "Every new enquiry has had its first call",
+  missed_call: "Every missed call has been returned",
+  no_follow_up: "Every Interested lead has a next step",
+  seller_idle: "No seller has gone 45 minutes without a call",
 };
 
 const LINE: Record<AlertKind, string> = {
@@ -249,7 +249,10 @@ export function AlertsView({ initialKind }: { initialKind: AlertKind }) {
               })}
             </ul>
           ) : (
-            <div className={styles.empty}>
+            <div className={styles.empty} data-clear="">
+              <span className={styles.mark} aria-hidden="true">
+                <Check size={26} strokeWidth={2.4} />
+              </span>
               <p>{ALL_CLEAR[kind]}</p>
               <Link className={styles.retry} href="/leads">
                 Open Leads

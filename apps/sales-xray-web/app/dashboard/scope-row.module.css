@@ -146,9 +146,13 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* The lines stand close; the room for a "y" under one is part of it, so what
+   hides a long name never cuts a letter's foot. */
 .compact small,
 .compact b {
   overflow: hidden;
+  margin-block: -4px;
+  padding-block: 4px;
   line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -162,7 +166,7 @@
 }
 
 .compact b {
-  margin-top: 3px;
+  margin-top: -1px;
   font-size: min(var(--sx-text-xl), 19px);
   font-weight: 800;
 }

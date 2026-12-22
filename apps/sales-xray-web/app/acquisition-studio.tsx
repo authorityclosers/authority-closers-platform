@@ -148,7 +148,10 @@ import { CallAudioDock } from "./call-audio-dock";
 import { SourceWaveformProvider, clipPressAction } from "./source-waveform";
 import { ReportHeader } from "./report-header";
 import { CALL_LIMIT_MINUTES } from "./call-limit";
-import { takeHandedRecordings } from "./report-library/upload-handoff";
+import {
+  onHandedRecordings,
+  takeHandedRecordings,
+} from "./report-library/upload-handoff";
 import { callTitle, type CallLabel } from "./call-label";
 import { rememberOpened } from "./pick-up";
 import { readCallLabel, renameCall } from "./call-label-client";
@@ -1754,16 +1757,23 @@ export function AcquisitionStudio({
 
   // A recording chosen on Reports' "Make your next call better." screen
   // (Reports V4, 13 Nov 2026) joins this selection once the limits are known,
-  // exactly as one chosen here: the same checks, consent and Analyse.
-  const addHanded = useRef<(files: File[]) => void>(() => {});
+  // exactly as one chosen here: the same checks, consent and Analyse. So does
+  // one opened from the computer, also while this page is open; while a call is
+  // on its way it waits until the page is free again.
+  const takeHanded = useRef(() => {});
   useEffect(() => {
-    addHanded.current = addFiles;
+    takeHanded.current = () => {
+      if (inFlight.current || submission || uploadUnresolved) return;
+      const handed = takeHandedRecordings();
+      if (handed.length) addFiles(handed);
+    };
   });
+  const free = !submission && !uploadUnresolved;
   useEffect(() => {
-    if (!policy || embedded) return;
-    const handed = takeHandedRecordings();
-    if (handed.length) addHanded.current(handed);
-  }, [policy, embedded]);
+    if (!policy || embedded || !free) return;
+    takeHanded.current();
+    return onHandedRecordings(() => takeHanded.current());
+  }, [policy, embedded, free]);
 
   async function operation(
     label: string,

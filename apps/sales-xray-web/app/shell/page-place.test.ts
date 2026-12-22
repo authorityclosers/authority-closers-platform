@@ -64,6 +64,11 @@ it("takes the closest address: a page under another goes up to that one", () => 
   expect(pagePlaceOf("/organisation/people/one")).toMatchObject({
     up: "/settings/team",
   });
+  // Revenue leakage says its own name, not the Results it sits under.
+  expect(pagePlaceOf("/reports/leakage")).toMatchObject({
+    title: "Revenue leakage",
+    up: "/reports",
+  });
   // A name that only starts the same is another place.
   expect(pagePlaceOf("/reports-old")).toBeNull();
 });

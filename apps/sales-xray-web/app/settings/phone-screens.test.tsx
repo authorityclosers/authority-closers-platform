@@ -142,7 +142,7 @@ describe("Phone & alerts", () => {
     team_alerts: true,
     due_lead_minutes: 0,
     quiet: true,
-    working_hours: "10:30–7:00, Mon–Sat",
+    working_hours: "10:30 am–7:00 pm, Mon–Sat",
     manager: false,
     phones: 1,
   };
@@ -159,7 +159,7 @@ describe("Phone & alerts", () => {
     );
     await draw(<NotificationPrefs />);
     expect(host.querySelectorAll("[data-phone-rows]")).toHaveLength(1);
-    expect(host.textContent).toContain("10:30–7:00, Mon–Sat");
+    expect(host.textContent).toContain("10:30 am–7:00 pm, Mon–Sat");
     // A seller has no team alerts to turn off.
     expect(named("Team alerts")).toBeUndefined();
     await act(async () => named("Missed follow-up")!.click());

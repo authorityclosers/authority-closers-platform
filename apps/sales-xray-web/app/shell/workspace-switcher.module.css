@@ -32,6 +32,14 @@ a.trigger {
   text-decoration: none;
 }
 
+/* A button brings the browser's own font along: the company's name stood in
+   Arial at the top of a computer's side bar. */
+@media (min-width: 900px) {
+  .trigger {
+    font-family: inherit;
+  }
+}
+
 .trigger:hover,
 .trigger[aria-expanded="true"] {
   background: var(--sx-surface);

@@ -35,6 +35,7 @@ import { ChipRow, CountTabs } from "@ac/ui/kit";
 import lens from "../ui/call-lens/call-lens.module.css";
 import { haptic } from "../ui/haptics";
 import { Picker, type PickerOption } from "../ui/picker";
+import { shortNumber } from "../ui/short-number";
 import { can as roleCan } from "../organisation/roles";
 import { useSlide } from "../shell/use-slide";
 import { MAIN_PIPELINE, type StageView } from "./journey/journey-client";
@@ -398,12 +399,7 @@ function ListEnd() {
 
 /** A tab's count, short enough for a phone: 7, 999, 1.2K, 1.2L. */
 export function tabCount(count: number): string {
-  return count < 1000
-    ? String(count)
-    : new Intl.NumberFormat("en-IN", {
-        notation: "compact",
-        maximumFractionDigits: 1,
-      }).format(count);
+  return shortNumber(count);
 }
 
 function Tabs<T extends string>({
@@ -698,7 +694,11 @@ export function StagePicker({
         label={inline ? "Stage" : "Pipeline stage:"}
         value={value}
         options={options}
-        all={{ label: "All stages", count: total, icon: ALL_STAGES_MARK }}
+        all={{
+          label: inline ? "Any" : "All stages",
+          count: total,
+          icon: ALL_STAGES_MARK,
+        }}
         onChange={onChange}
       />
     </span>

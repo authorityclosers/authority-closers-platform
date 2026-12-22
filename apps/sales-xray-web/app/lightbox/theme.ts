@@ -1,3 +1,5 @@
+import { WINDOW_COLOUR } from "../window-colour";
+
 export const THEME_STORAGE_KEY = "sales-xray:theme";
 export const THEME_CHANGE_EVENT = "sales-xray:theme-change";
 export const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)";
@@ -73,6 +75,21 @@ export function systemPrefersDark(): boolean {
   }
 }
 
+const WINDOW_COLOUR_ID = "sales-xray-window-colour";
+
+/** The window's edge in the page's theme: the first tag in the head counts, so
+ *  ours stands before the page's own. */
+function colourWindow(page: Document, resolved: ResolvedTheme) {
+  let tag = page.getElementById(WINDOW_COLOUR_ID) as HTMLMetaElement | null;
+  if (!tag) {
+    tag = page.createElement("meta");
+    tag.id = WINDOW_COLOUR_ID;
+    tag.name = "theme-color";
+    page.head?.prepend(tag);
+  }
+  tag.content = WINDOW_COLOUR[resolved];
+}
+
 export function applyTheme(
   root: HTMLElement,
   preference: ThemePreference,
@@ -81,6 +98,7 @@ export function applyTheme(
   root.setAttribute("data-theme", resolved);
   root.setAttribute("data-theme-preference", preference);
   root.style.colorScheme = resolved;
+  colourWindow(root.ownerDocument, resolved);
 }
 
 /**
@@ -89,5 +107,7 @@ export function applyTheme(
  */
 export function themeInitScript(): string {
   const key = JSON.stringify(THEME_STORAGE_KEY);
-  return `(function(){var d=document.documentElement,t="light";try{if(window.localStorage.getItem(${key})==="dark")t="dark"}catch(e){}d.setAttribute("data-theme",t);d.setAttribute("data-theme-preference",t);d.style.colorScheme=t})();`;
+  // The page's own tag says light; only Dark needs one before the first paint.
+  const edge = `if(t==="dark"){var m=document.createElement("meta");m.id="${WINDOW_COLOUR_ID}";m.name="theme-color";m.content="${WINDOW_COLOUR.dark}";document.head.prepend(m)}`;
+  return `(function(){var d=document.documentElement,t="light";try{if(window.localStorage.getItem(${key})==="dark")t="dark"}catch(e){}d.setAttribute("data-theme",t);d.setAttribute("data-theme-preference",t);d.style.colorScheme=t;${edge}})();`;
 }

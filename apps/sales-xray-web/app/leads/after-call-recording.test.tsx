@@ -216,7 +216,7 @@ describe("the after-call recording choice", () => {
           />,
         ),
       );
-      expect(host.textContent).toContain("Tried 1 time, talked once");
+      expect(host.textContent).toContain("Called once, talked once");
       expect(host.textContent).not.toContain("previous-call.mp3");
       const action = (label: string) =>
         [...host.querySelectorAll("button")].find((item) =>

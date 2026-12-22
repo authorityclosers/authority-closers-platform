@@ -842,7 +842,7 @@ function CallActivitySummary({ variant }: { variant: "page" | "dialog" }) {
           href="/dashboard"
           replace={variant === "dialog"}
         >
-          Open Dashboard
+          Open Home
         </Link>
       </Row>
       <section aria-label="Saved call counts">

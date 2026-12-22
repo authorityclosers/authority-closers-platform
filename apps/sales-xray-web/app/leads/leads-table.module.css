@@ -962,7 +962,7 @@
   width: 8%;
 }
 
-/* M2-A columns (17 Nov 2026: "Akash Jadh", "New Lea" cut at 1280): the name
+/* M2-A columns (17 Nov 2026: "Ravi Samp", "New Lea" cut at 1280): the name
    and stage word whole, any other cut cell ends in an ellipsis (its full text
    in the tooltip). Widths are set on the head from leads-table.tsx. */
 .wrap[data-wide-table]:not([data-fit]) .nameCell .name strong,

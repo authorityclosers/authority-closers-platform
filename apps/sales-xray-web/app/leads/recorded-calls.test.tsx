@@ -175,7 +175,7 @@ it("says when a recording is silent", () => {
 
 it("describes each call the way the call log does", () => {
   const call = parsePending(PENDING)!.items[0] as PendingRecording;
-  expect(recordedLine(call)).toMatch(/^You called · 2:14 · /);
+  expect(recordedLine(call)).toMatch(/^You called · 2 min 14 s · /);
   expect(recordedLine({ ...call, direction: "incoming" })).toMatch(
     /^They called · /,
   );

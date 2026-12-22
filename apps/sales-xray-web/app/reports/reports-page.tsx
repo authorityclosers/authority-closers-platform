@@ -9,6 +9,7 @@
 import { AcquisitionShell } from "../acquisition-shell";
 import { useHomeOutline, useSalesRole } from "../dashboard/dashboard-body";
 import { useOverdue } from "../dashboard/overdue";
+import { useLeakageDoor } from "../leakage/leakage-door";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
 import { PageHeader } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
@@ -38,7 +39,11 @@ export function ReportsSkeleton() {
         <PageHeader title="Results" titleInBar />
       </div>
       <div inert aria-busy="true">
-        <ReportsHub manager={manager} data={NOTHING_YET} />
+        <ReportsHub
+          manager={manager}
+          data={NOTHING_YET}
+          leakage={manager ? "still" : false}
+        />
       </div>
     </AcquisitionShell>
   );
@@ -48,7 +53,14 @@ function Hub() {
   const manager = useSalesRole() === "manager";
   const data = useReportsData(manager);
   const overdue = useOverdue(true, manager ? undefined : MY_OVERDUE);
-  return <ReportsHub manager={manager} data={{ ...data, overdue }} />;
+  const leakage = useLeakageDoor();
+  return (
+    <ReportsHub
+      manager={manager}
+      data={{ ...data, overdue }}
+      leakage={leakage}
+    />
+  );
 }
 
 export function ReportsRoute() {

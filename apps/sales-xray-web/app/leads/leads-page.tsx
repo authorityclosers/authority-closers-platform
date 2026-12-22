@@ -2637,7 +2637,8 @@ export function LeadsRoute({
                     />
                   </ViewTools>
                 ) : null}
-                {filterable && !stageView ? (
+                {/* A phone's board has it at the end of its stages' row. */}
+                {filterable && !stageView && (wide || !board) ? (
                   <ViewTools>
                     {" "}
                     <FilterChip
@@ -2730,6 +2731,7 @@ export function LeadsRoute({
                 onOpen={(leadId) => open(leadId)}
                 onCall={(leadId) => open(leadId, "call")}
                 refreshKey={version}
+                tools={wide ? null : openFilters}
               />
             ) : stageView ? (
               // The list takes the whole width until a lead is open (persona QA,

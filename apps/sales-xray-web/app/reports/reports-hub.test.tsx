@@ -18,6 +18,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+import { leakageLine } from "./leakage-card";
 import { ReportsHub, standouts, type ReportsData } from "./reports-hub";
 import { REPORTS_FIXTURE } from "./reports-fixture";
 
@@ -102,7 +103,7 @@ it("puts every kind of report in one place, by category", async () => {
     "Analytics",
     "How sales are going",
     "First response",
-    "Team insights",
+    "Insights",
     "Sellers",
   ]);
   expect(host.textContent).toContain(
@@ -192,5 +193,71 @@ it("gives a row its live figures, and none where there are none", async () => {
     )?.textContent;
   expect(row("Analytics")).toBe("Analytics41 leads in 30 days · 46% reached");
   expect(row("Coaching")).toBe("Coaching");
-  expect(row("Team insights")).toBe("Team insights");
+  expect(row("Insights")).toBe("Insights");
+});
+
+// Owner, 23 Dec 2026: the one number an owner opens Results for stands first.
+it("puts Revenue leakage first for those who have it, on every kind but Calls", async () => {
+  const draw = () =>
+    act(async () =>
+      root.render(
+        <ReportsHub manager data={REPORTS_FIXTURE} leakage="still" />,
+      ),
+    );
+  await draw();
+  expect(titles()[0]).toBe("Revenue leakage");
+  const row = host.querySelector('a[href="/reports/leakage"]')!;
+  // Above What stands out, its number's room kept while it is read.
+  expect(
+    row.compareDocumentPosition(host.querySelector("h2")!) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(row.querySelector('[class*="figures"]')).not.toBeNull();
+  const chip = (label: string) =>
+    [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
+      (item) => item.textContent === label,
+    )!;
+  await act(async () => chip("Calls").click());
+  expect(titles()).not.toContain("Revenue leakage");
+  await act(async () => chip("Leads").click());
+  expect(titles()[0]).toBe("Revenue leakage");
+  // Without the door there is no row at all.
+  await act(async () => chip("All").click());
+  await render(false, REPORTS_FIXTURE);
+  expect(titles()).not.toContain("Revenue leakage");
+});
+
+it("says the page's own number, and never a missing amount as zero", () => {
+  const period = {
+    key: "quarter",
+    monthly: true,
+  } as Parameters<typeof leakageLine>[0]["period"];
+  const line = (headline: object) =>
+    leakageLine({
+      period,
+      headline: {
+        state: "money",
+        amount: null,
+        now_amount: null,
+        possible_amount: null,
+        percent: null,
+        more_sales: null,
+        leads: 0,
+        need_now: 0,
+        ...headline,
+      } as Parameters<typeof leakageLine>[0]["headline"],
+    });
+  expect(line({ amount: 320_000 })).toEqual({
+    figure: "₹3.2 L",
+    words: "more a month",
+  });
+  expect(line({ state: "counting", leads: 41, need_now: 12 })).toEqual({
+    figure: "12",
+    words: "leads need someone now",
+  });
+  expect(line({ state: "counting", need_now: 1 })?.words).toBe(
+    "lead needs someone now",
+  );
+  expect(line({ state: "money", amount: null })).toBeNull();
+  expect(line({ state: "empty" })).toBeNull();
 });

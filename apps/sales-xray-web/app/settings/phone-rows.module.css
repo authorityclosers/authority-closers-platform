@@ -67,6 +67,21 @@ a.row {
   transition: background-color 260ms var(--sx-ease-out);
 }
 
+/* A name of two lines keeps its air on a computer. */
+@media (min-width: 900px) {
+  .row {
+    padding-block: 8px;
+  }
+}
+
+/* A mouse over a row that does something (a computer). */
+@media (min-width: 900px) and (hover: hover) {
+  button.row:not(:disabled):hover,
+  a.row:hover {
+    background-color: var(--sx-fill);
+  }
+}
+
 button.row:active,
 a.row:active {
   background-color: var(--sx-fill);

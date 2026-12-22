@@ -261,7 +261,7 @@ it("shows a dialer call with its recording as one row with its Report", async ()
     ),
   );
   const row = host.querySelector("li:not([aria-hidden])")!;
-  expect(row.textContent).toContain("Asha called · 2:14");
+  expect(row.textContent).toContain("Asha called · 2 min 14 s");
   expect(row.textContent).toContain("From the phone dialer · recorded");
   expect(row.textContent).toContain("View report");
   expect(row.textContent).not.toContain("added the call recording");
@@ -273,7 +273,7 @@ it("shows a dialer call with its recording as one row with its Report", async ()
 it("leaves a phone call without a Report as a plain line", async () => {
   await act(async () => root.render(<History events={[phoneCall({})]} />));
   const row = host.querySelector("li:not([aria-hidden])")!;
-  expect(row.textContent).toContain("Asha called · 2:14");
+  expect(row.textContent).toContain("Asha called · 2 min 14 s");
   expect(row.hasAttribute("data-report")).toBe(false);
   expect(row.querySelector("a")).toBeNull();
 });

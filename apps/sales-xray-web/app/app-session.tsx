@@ -54,6 +54,8 @@ const SHELL_ROUTES = new Set([
   "/settings",
   // Reports: every kind of report in one place (owner, 25 Oct 2026).
   "/reports",
+  // Revenue leakage, for people who see the team (owner, 23 Dec 2026).
+  "/reports/leakage",
   // Performance: each seller's calls, talk time and breaks (Leads section 6;
   // without it the page never got its workspace and stayed a skeleton).
   "/performance",

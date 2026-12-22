@@ -18,6 +18,7 @@ import type { OrgRole } from "../organisation-api";
 import { useDisplayDates } from "../../display-clock";
 import { dismissNotice, notify } from "../../notice-center";
 import { usePhoneHead } from "../../shell/phone-head";
+import { stepBack } from "../../shell/step-back";
 import { Empty, PageHeader } from "../../ui/kit";
 import { SectionBoundary } from "../../ui/section-boundary";
 import { useWorkspaceAccess } from "../../workspace-access";
@@ -61,7 +62,7 @@ import {
 } from "./person-panels";
 import styles from "./person.module.css";
 import family from "../family.module.css";
-import { captureBadge, useCaptureTeam } from "../capture-setup-panel";
+import { phoneChip, useCaptureTeam } from "../capture-setup-panel";
 import { saveOwnDisplayName } from "./person-name-client";
 import { PersonWork } from "./person-work";
 import { SellerSections } from "./seller-profile";
@@ -280,7 +281,7 @@ function PersonPage({
         icon={UserRound}
         title="This person isn't in the organisation"
         text="They may have left, or the link is for another organisation."
-        action={{ label: "See everyone", href: "/organisation?tab=members" }}
+        action={{ label: "See everyone", href: "/settings/team" }}
       />
     );
 
@@ -303,7 +304,9 @@ function PersonPage({
             : `${memberName(member)} is now ${roleLabel(action.role)}`,
         timeout: 4000,
       });
-      if (action.kind === "remove") router.push("/organisation?tab=members");
+      // Back to the page they were opened from, else Team in this page's place:
+      // Back never opens someone who has left, nor the same page twice.
+      if (action.kind === "remove") stepBack("/settings/team", router);
       else retryMembers();
     } catch (error) {
       notify({
@@ -333,7 +336,8 @@ function PersonPage({
     personId && capture.team
       ? (capture.team.people.find((row) => row.person_id === personId) ?? null)
       : null;
-  const phoneBadge = phone ? captureBadge(phone) : null;
+  // The Team list's own word for their phone, here and in the card below.
+  const phoneBadge = phone ? phoneChip(phone) : null;
   const canChangeRole = manageable && member?.status === "active";
   const firstName = (member ? memberName(member) : "This person").split(
     /\s+/,
@@ -349,7 +353,7 @@ function PersonPage({
           chips={
             phoneBadge && member.status === "active" ? (
               <span className={family.chip} data-tone={phoneBadge.tone}>
-                {phone?.state === "set_up" ? "Phone ready" : phoneBadge.label}
+                {phoneBadge.label}
               </span>
             ) : null
           }
@@ -437,8 +441,8 @@ function PersonPage({
                             className={family.chip}
                             data-tone={phoneBadge.tone}
                           >
-                            {phone.state === "set_up"
-                              ? "Call recording on"
+                            {phoneBadge.tone === "good"
+                              ? "Ready"
                               : phoneBadge.label}
                           </span>
                         ) : null}

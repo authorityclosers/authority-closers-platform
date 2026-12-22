@@ -33,6 +33,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
+  Fragment,
   useEffect,
   useId,
   useRef,
@@ -77,20 +78,27 @@ import {
   type ArtProps,
 } from "./walk-art/walk-art";
 
-/** A folder path ("MIUI › sound_recorder › call_rec") kept on one line as
- *  a chip, so it never breaks across lines mid-path. Same words, same text. */
-const PATH = /((?:[^\s,›]+ › )+[^\s,›]+)/;
-function withPath(line: string): ReactNode {
-  const parts = line.split(PATH);
-  if (parts.length < 3) return line;
-  return parts.map((part, at) =>
-    at % 2 === 1 ? (
-      <span key={at} className={walk.path}>
-        {part}
+/** The folder to choose ("MIUI › sound_recorder › call_rec") as a chip on a
+ *  line of its own, whole: a folder's name may hold a space ("Call
+ *  Recordings"). The comma after it is only read out, so no line starts with
+ *  one. Same words, same text. */
+function withPath(line: string, path: string): ReactNode {
+  const at = path ? line.indexOf(`${path}, `) : -1;
+  if (at < 0) return line;
+  return (
+    <>
+      {line.slice(0, at)}
+      <span className={walk.path}>
+        {path.split(" › ").map((name, index, names) => (
+          <Fragment key={index}>
+            {index ? " " : null}
+            <span>{index < names.length - 1 ? `${name} ›` : name}</span>
+          </Fragment>
+        ))}
       </span>
-    ) : (
-      part
-    ),
+      <span className={walk.spoken}>, </span>
+      {line.slice(at + path.length + 2)}
+    </>
   );
 }
 
@@ -739,7 +747,7 @@ export function SetupWalk(props: SetupWalkProps) {
     >
       {words.line ? (
         <p className={settings ? walk.fixLine : walk.line}>
-          {withPath(words.line)}
+          {withPath(words.line, folderPath(status).join(" › "))}
         </p>
       ) : null}
       {step === "battery" ? (

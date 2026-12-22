@@ -5,7 +5,8 @@
  * "the same rows, the same columns, edit in place, nothing cut off"): one card,
  * rows of 52 px, an icon, a name, what it is set to now. A row that holds more
  * opens under itself, in place. A computer keeps its own cards: there these
- * draw only what is inside them.
+ * draw only what is inside them, unless the screen is rows there too
+ * (RowsOnDesk: a connected app's own screen).
  */
 import {
   Check,
@@ -14,12 +15,32 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useId, useState, type MouseEvent, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useId,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
 import { useDesk } from "../ui/desk";
 import styles from "./phone-rows.module.css";
 
 export type RowTone = "leads" | "calls" | "company" | "me" | "problem";
+
+const OnDesk = createContext(false);
+
+/** The rows inside are drawn as rows on a computer as well. */
+export function RowsOnDesk({ children }: { children: ReactNode }) {
+  return <OnDesk.Provider value>{children}</OnDesk.Provider>;
+}
+
+/** A computer that draws only what is inside the rows. */
+function useBare(): boolean {
+  const rows = useContext(OnDesk);
+  return useDesk() && !rows;
+}
 
 export function RowIcon({
   icon: Icon,
@@ -73,8 +94,8 @@ export function PhoneRows({
   name?: string;
   children: ReactNode;
 }) {
-  const desk = useDesk();
-  if (desk) return <>{children}</>;
+  const bare = useBare();
+  if (bare) return <>{children}</>;
   return (
     <section aria-label={label ?? name} data-phone-rows="">
       {label ? <h2 className={styles.label}>{label}</h2> : null}
@@ -130,11 +151,11 @@ export function PhoneFold({
   onToggle?: (open: boolean) => void;
   children?: ReactNode;
 }) {
-  const desk = useDesk();
+  const bare = useBare();
   const id = useId();
   const [tapped, setTapped] = useState(startsOpen);
   const shown = open ?? tapped;
-  if (desk) return <>{children}</>;
+  if (bare) return <>{children}</>;
   const head = (
     <>
       {face ?? (icon ? <RowIcon icon={icon} tone={tone} /> : null)}
@@ -248,6 +269,7 @@ export function PhoneLink({
   icon,
   tone,
   face,
+  compact = false,
   title,
   sub,
   value,
@@ -262,6 +284,8 @@ export function PhoneLink({
   icon?: LucideIcon;
   tone?: RowTone;
   face?: ReactNode;
+  /** The face is as small as an icon. */
+  compact?: boolean;
   title: ReactNode;
   sub?: ReactNode;
   value?: string | null;
@@ -293,7 +317,11 @@ export function PhoneLink({
     </>
   );
   return (
-    <li id={id} className={styles.fold} data-face={face ? "" : undefined}>
+    <li
+      id={id}
+      className={styles.fold}
+      data-face={face && !compact ? "" : undefined}
+    >
       {href && away ? (
         <a
           data-sx-feature={feature}

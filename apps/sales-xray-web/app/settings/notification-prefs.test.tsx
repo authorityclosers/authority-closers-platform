@@ -20,7 +20,7 @@ const prefs = (manager: boolean) => ({
   team_alerts: true,
   due_lead_minutes: 0,
   quiet: true,
-  working_hours: "10:30–7:00, Mon–Sat",
+  working_hours: "10:30 am–7:00 pm, Mon–Sat",
   manager,
   phones: 1,
 });
@@ -80,7 +80,9 @@ it("shows a seller their own types, saves each, and times follow-ups", async () 
   expect(toggle("New enquiry")).not.toBeNull();
   expect(toggle("Team alerts")).toBeNull();
   expect(toggle("Daily summary")).toBeNull();
-  expect(host.textContent).toContain("Working hours: 10:30–7:00, Mon–Sat");
+  expect(host.textContent).toContain(
+    "Working hours: 10:30 am–7:00 pm, Mon–Sat",
+  );
   await act(async () => toggle("Missed follow-up")!.click());
   expect(sent.at(-1)).toMatchObject({
     method: "PUT",

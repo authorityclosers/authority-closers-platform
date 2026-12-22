@@ -148,15 +148,35 @@
   margin: 8px 0 4px;
 }
 
-/* A folder path, kept whole on one line. */
+/* A folder path: one line of its own; with bigger text it wraps inside its
+   chip, never past the edge. */
 .path {
-  display: inline-block;
-  margin: 2px 0;
-  padding: 1px 8px;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 4px auto;
+  padding: 1px 10px;
   border-radius: 8px;
   background: color-mix(in oklab, var(--sx-accent) 10%, transparent);
   color: var(--sx-ink);
   font-weight: 600;
+  text-wrap: balance;
+}
+
+/* A folder's name stays whole, with the mark after it. */
+.path > span {
+  display: inline-block;
+  max-width: 100%;
+}
+
+/* Read out, not shown. */
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 

@@ -575,6 +575,17 @@ it("starts the preview level with the list beside it on a computer", () => {
   expect(stop).toBeLessThanOrEqual(over);
 });
 
+it("gives the stages their room first, the preview under them where both don't fit", () => {
+  // At 1280 px, beside the side lists, a name broke inside a word.
+  const css = readFileSync(
+    join(process.cwd(), "app/organisation/setup/stage-editor.module.css"),
+    "utf8",
+  );
+  expect(css).toMatch(/\.editor \{[^}]*flex-wrap: wrap-reverse;/);
+  const room = Number(css.match(/\.listPane \{\s*flex: \d+ 1 (\d+)px;/)?.[1]);
+  expect(room).toBeGreaterThanOrEqual(340);
+});
+
 it("puts the Cold Leads name under a stage's name when both don't fit", () => {
   // 130% text, 10 Nov 2026: "New Lead" took two lines beside "Unworked".
   const css = readFileSync(

@@ -25,6 +25,7 @@ import {
   type SellerEffort,
 } from "./performance-client";
 import {
+  both,
   DayRhythm,
   GROWTH_VIEWS,
   PulseTiles,
@@ -424,8 +425,11 @@ export function PerformanceView({
                 onOpen={setOpened}
               />
               {/* Sales are kept by period, not by one past day, and for the
-                  team: one seller's own are in the funnel above. */}
-              {day || !effort.team ? null : (
+                  team: one seller's own are in the funnel above. Before the
+                  first call, today against all of yesterday reads as a loss. */}
+              {day ||
+              !effort.team ||
+              (period === "1" && !both(effort, "attempted")) ? null : (
                 <GrowthOutcomes days={chosen.days} waves />
               )}
             </div>
@@ -522,7 +526,7 @@ export function PerformanceView({
           {/* Revenue by side and by seller, once a deal is won (7 days). */}
           {period === "7" ? (
             <SectionBoundary name="Revenue" resetKey={period}>
-              <RevenueSplit days={7} />
+              <RevenueSplit days={7} sellers={effort.sellers} />
             </SectionBoundary>
           ) : null}
           {approximate ? (

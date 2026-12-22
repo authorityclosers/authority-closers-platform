@@ -308,7 +308,7 @@ export function fitColumns<C extends string>(
   };
 }
 
-/* A computer's table (owner's pick M2-A, 17 Nov 2026: "Akash Jadh", "New Lea"
+/* A computer's table (owner's pick M2-A, 17 Nov 2026: "Ravi Samp", "New Lea"
    were cut at 1280): each column a fixed width with its padding, the name what
    is left and never under NAME_FULL (a 22-letter name beside its avatar), so
    every name and stage word reads whole. Where the pane is short the
@@ -362,6 +362,26 @@ const DROP_FIRST: Column[] = [
 export function wideWidth(column: Column, fullPhone: boolean): number | null {
   if (column === "name") return null;
   return column === "phone" && fullPhone ? WIDE_PHONE_FULL : WIDE_WIDTH[column];
+}
+
+/** The name's own room; past it a big screen's spare width goes to every
+ *  column in its share (at 1920 the name stood 630 px wide beside 80 px of
+ *  phone, so a row was hard to follow across). */
+const NAME_ROOM = 320;
+
+/** How much wider than its measured width each column stands: 1 while the name
+ *  has no more than its own room, or the width is unknown. */
+export function wideStretch(
+  width: number,
+  columns: readonly Column[],
+  ticks: boolean,
+  fullPhone = false,
+): number {
+  const others = columns.reduce(
+    (sum, column) => sum + (wideWidth(column, fullPhone) ?? 0),
+    0,
+  );
+  return Math.max(1, (width - (ticks ? TAP : 0)) / (NAME_ROOM + others));
 }
 
 /** The columns a computer's pane holds beside a whole name, lowest-value
@@ -666,6 +686,9 @@ export function LeadsTable({
     : wide
       ? wideColumns(paneWidth, columns, selecting || ticks, fullPhone)
       : columns;
+  const stretch = wide
+    ? wideStretch(paneWidth, rowColumns, selecting || ticks, fullPhone)
+    : 1;
   // The next action rides under the stage (or under the name, with no room
   // for a column) rather than waiting in the opened row.
   const nextWithStage =
@@ -1203,7 +1226,7 @@ export function LeadsTable({
                   style={
                     wide && wideWidth(column, fullPhone)
                       ? {
-                          width: `${(wideWidth(column, fullPhone) ?? 0) / 16}rem`,
+                          width: `${Math.floor((wideWidth(column, fullPhone) ?? 0) * stretch) / 16}rem`,
                         }
                       : undefined
                   }

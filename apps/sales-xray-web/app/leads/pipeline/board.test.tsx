@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -132,4 +134,151 @@ it("calls in one tap from an open card; closed cards have no Call", async () => 
   // Closed leads have no Call on the board.
   const won = container.querySelector("section[data-step='won']")!;
   expect(won.querySelector("button[aria-label^='Call ']")).toBeNull();
+});
+
+// A first read that fails: ghosts swept for ever under "The board will appear
+// here." and the only Retry was in a corner card that leaves by itself.
+it("says the board didn't load, with its own Try again", async () => {
+  const good = vi.mocked(fetch).getMockImplementation();
+  vi.mocked(fetch).mockImplementation(
+    async () => new Response("{}", { status: 503 }),
+  );
+  await draw();
+  const card = container.querySelector("[data-didnt-load]");
+  expect(card?.textContent).toContain("The board didn't load");
+  expect(container.querySelector("[data-loading]")).toBeNull();
+  vi.mocked(fetch).mockImplementation(good!);
+  await act(async () => {
+    [...container.querySelectorAll<HTMLButtonElement>("button")]
+      .find((button) => button.textContent?.includes("Try again"))
+      ?.click();
+  });
+  expect(container.querySelector("[data-didnt-load]")).toBeNull();
+  expect(container.querySelectorAll("section[data-step]").length).toBe(9);
+});
+
+// The phone's stage tabs: a stage with late leads has its number in red (it
+// was a red dot beside the number), and its words say how many.
+it("says late in the tab's own number, never with a dot", async () => {
+  const late = fixtureBoard();
+  late.groups[0].columns[0].overdue = 2;
+  late.groups[0].columns[1].overdue = 0;
+  vi.mocked(fetch).mockImplementation(
+    async () => new Response(JSON.stringify(late), { status: 200 }),
+  );
+  await draw();
+  const [first, second] = container.querySelectorAll(
+    "nav[aria-label='Stages'] button",
+  );
+  const stage = late.groups[0].columns[0];
+  expect(first.getAttribute("aria-label")).toBe(
+    `${stage.label}, ${stage.count}, 2 late`,
+  );
+  expect(first.querySelector("[data-late]")?.textContent).toBe(
+    String(stage.count),
+  );
+  expect(first.children.length).toBe(2);
+  expect(second.querySelector("[data-late]")).toBeNull();
+  expect(second.getAttribute("aria-label")).not.toContain("late");
+});
+
+// Under the tabs the column said the stage's name and number a second time.
+it("leaves the name and the number to the tab on a phone", () => {
+  const css = readFileSync(
+    join(process.cwd(), "app/leads/pipeline/pipeline.module.css"),
+    "utf8",
+  );
+  expect(css).toMatch(
+    /@media \(max-width: 899\.98px\) \{\s*\.columnHead h3,\s*\.headCount,\s*\.columnHead:not\(:has\(\.flag\)\) \{\s*display: none;/,
+  );
+});
+
+// On a phone the pressed tab is the only place that names the column under it.
+it("has a phone's filter at the end of the stages' row, not in a row of its own", async () => {
+  await act(async () => {
+    root.render(
+      <PipelineBoard
+        filters={{ pipeline: "main" }}
+        canManage
+        onOpen={() => {}}
+        tools={<button type="button">Filter leads</button>}
+      />,
+    );
+  });
+  const stages = container.querySelector('nav[aria-label="Stages"]')!;
+  expect(stages.nextElementSibling?.textContent).toBe("Filter leads");
+  expect(stages.parentElement!.children).toHaveLength(2);
+  // From 900 px the stages' tabs go; the row stays while it has the filter.
+  const css = readFileSync(
+    join(process.cwd(), "app/leads/pipeline/pipeline.module.css"),
+    "utf8",
+  );
+  const wide = css.slice(css.indexOf("@media (min-width: 900px)"));
+  expect(wide).toMatch(
+    /\.strip,\s*\.stripRow:not\(:has\(> button\)\) \{\s*display: none;/,
+  );
+  expect(css).not.toMatch(/\.stripRow \{\s*display: none;/);
+});
+
+it("keeps the pressed stage's tab in full view after a swipe", async () => {
+  let swiped: (entries: unknown[]) => void = () => undefined;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(callback: (entries: unknown[]) => void) {
+        swiped = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const strip = () =>
+    container.querySelector<HTMLElement>("nav[aria-label='Stages']")!;
+  const tabs = () => Array.from(strip().querySelectorAll("button"));
+  // A 360 px strip of tabs 130 px wide, 10 px apart.
+  const rects = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      const at = tabs().indexOf(this as HTMLButtonElement);
+      if (at < 0) return new DOMRect(0, 0, this === strip() ? 360 : 0, 44);
+      return new DOMRect(at * 140 - strip().scrollLeft, 0, 130, 44);
+    });
+  const moved = vi
+    .spyOn(HTMLElement.prototype, "scrollTo")
+    .mockImplementation(function (this: HTMLElement, options?: unknown) {
+      this.scrollLeft = (options as ScrollToOptions).left ?? 0;
+    });
+  await draw();
+  const land = (step: string) =>
+    act(async () =>
+      swiped([
+        {
+          isIntersecting: true,
+          intersectionRatio: 0.95,
+          target: container.querySelector(`section[data-step='${step}']`),
+        },
+      ]),
+    );
+  const shown = () => {
+    const tab = strip().querySelector<HTMLElement>("[aria-pressed='true']")!;
+    const { left, right } = tab.getBoundingClientRect();
+    return [tab.textContent, left >= 0 && right <= 360];
+  };
+  // The first two stand in full: nothing moves.
+  await land("not_connected");
+  expect(shown()[1]).toBe(true);
+  expect(moved).not.toHaveBeenCalled();
+  for (const step of ["interested", "discussion_incomplete", "lost", "new"]) {
+    await land(step);
+    expect([step, ...shown().slice(1)]).toEqual([step, true]);
+  }
+  // A tapped stage: the ones passed on the way press no tab.
+  await act(async () => tabs()[6].click());
+  await land("interested");
+  expect(shown()).toEqual([tabs()[6].textContent, true]);
+  await land("won");
+  await land("demo_completed");
+  expect(shown()).toEqual([tabs()[5].textContent, true]);
+  rects.mockRestore();
+  moved.mockRestore();
 });

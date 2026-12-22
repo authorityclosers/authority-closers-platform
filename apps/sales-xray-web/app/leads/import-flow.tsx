@@ -33,7 +33,7 @@ import {
 
 import { askFeedback } from "../feedback/ask";
 import { settingsPath } from "../settings/settings-sections";
-import { useBackClose } from "../ui/back-close";
+import { closeAsBack, useBackClose } from "../ui/back-close";
 import { BrandTile } from "../ui/brand-tile";
 import { Button, Field } from "../ui/kit";
 import { Picker } from "../ui/picker";
@@ -91,6 +91,7 @@ import assignStyles from "./import-assign.module.css";
 import { ImportReceipt } from "./import-receipt";
 import { outcomeCounts, rowViews, RowsCheck } from "./import-rows";
 import { ImportHistory } from "./import-undo";
+import { stageName } from "./journey/stage-look";
 import {
   commandId,
   commitImport,
@@ -330,6 +331,14 @@ function FileRead({
   );
 }
 
+/** One step of the import that Back returns over. It takes its place in the
+ *  browser's history at the tap that passed the step, so Back itself adds
+ *  nothing there and leaves the import only from its first step. */
+function BackStep({ onBack }: { onBack: () => void }) {
+  useBackClose(true, onBack);
+  return null;
+}
+
 export function ImportFlow({
   open,
   canManage,
@@ -353,7 +362,6 @@ export function ImportFlow({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  useBackClose(open, onClose);
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
@@ -421,11 +429,15 @@ export function ImportFlow({
   const [ownerPicks, setOwnerPicks] = useState<Record<string, string>>({});
   // I2-B, the sheet with labels: "Advanced" on a computer.
   const [advanced, setAdvanced] = useState(false);
-  // I2-C on a phone: the matched pairs on demand, the questions passed and the one
-  // on screen (kept there once answered, until Next question).
+  // I2-C on a phone: the matched pairs on demand, the questions passed, how many of
+  // those Back has returned over, and the one on screen (kept there once answered,
+  // until Next question).
   const [seeAll, setSeeAll] = useState(false);
-  const [passed, setPassed] = useState<string[]>([]);
+  const [passed, setPassed] = useState<Question[]>([]);
+  const [behind, setBehind] = useState(0);
   const [held, setHeld] = useState<Question | null>(null);
+  // The file has been through Match columns: going on from its card keeps that.
+  const [begun, setBegun] = useState(false);
   const narrow = useNarrow();
   // Old leads (owner, 2 Nov 2026): the file says each lead's day, stage, campaign and
   // salesperson, so there is no Assign step; Check says what each stage word becomes.
@@ -455,7 +467,9 @@ export function ImportFlow({
     setStagePicks({});
     setOwnerPicks({});
     setPassed([]);
+    setBehind(0);
     setHeld(null);
+    setBegun(true);
     setStep("columns");
   };
   const landed = (next: ImportPreview) => {
@@ -463,6 +477,7 @@ export function ImportFlow({
     // Several sheets: stay on File to ask which has the leads.
     if ((next.sheets?.length ?? 0) > 1) {
       setMapping({});
+      setBegun(false);
       setStep("file");
       return;
     }
@@ -684,11 +699,12 @@ export function ImportFlow({
     );
   };
   const questions = match && step === "columns" ? questionsOf(match) : [];
-  const waiting = questions.filter((item) => !passed.includes(item.id));
-  const current =
-    held && !passed.includes(held.id) ? held : (waiting[0] ?? null);
+  const isPassed = (id: string) => passed.some((item) => item.id === id);
+  const waiting = questions.filter((item) => !isPassed(item.id));
+  const newest = held && !isPassed(held.id) ? held : (waiting[0] ?? null);
+  const current = behind ? passed[passed.length - behind] : newest;
   const hold = () => {
-    if (current) setHeld(current);
+    if (!behind && current) setHeld(current);
   };
   const matchProps: MatchProps = {
     match: match!,
@@ -702,7 +718,11 @@ export function ImportFlow({
       setOwnerPicks((picks) => ({ ...picks, [name]: person })),
   };
   const nextQuestion = () => {
-    if (current) setPassed((ids) => [...ids, current.id]);
+    if (behind) {
+      setBehind(behind - 1);
+      return;
+    }
+    if (current) setPassed((items) => [...items, current]);
     setHeld(null);
   };
   const owned = Math.min(fresh, ownedByFile(fileCheck));
@@ -809,25 +829,36 @@ export function ImportFlow({
     setError(null);
     setPreview(null);
     setMapping({});
+    setBegun(false);
     setDropped(0);
     setSize(null);
     picked.current = null;
     setStep("file");
   };
+  // The questions a phone's Back can still return to.
+  const answeredBefore = narrow ? Math.max(0, passed.length - behind) : 0;
   const back = () => {
     setError(null);
     if (step === "who") setStep("check");
     else if (step === "check") setStep("columns");
-    // Back from Match columns: the sheets again, or choose another file.
-    else if (step === "columns" && (preview?.sheets?.length ?? 0) > 1)
-      setStep("file");
-    else another();
+    // On a phone the question before this one first, with its answer.
+    else if (answeredBefore) setBehind(behind + 1);
+    // Then the file, kept: its card can change it, or go on as it was matched.
+    else setStep("file");
   };
   // The header's back arrow: a step back, or out of the import from its start.
   const headBack = () => {
-    if (result || (step === "file" && !preview)) onClose();
+    if (result || step === "file") onClose();
     else back();
   };
+  // The phone's own Back does what the arrow does: a matched file is never
+  // lost to one press. While something is read or saved it closes, as ever.
+  const phoneBack = () => (busy ? onClose() : headBack());
+  useBackClose(open, phoneBack);
+  const stepsBack =
+    !open || result || step === "file"
+      ? 0
+      : answeredBefore + (step === "columns" ? 1 : step === "check" ? 2 : 3);
 
   const again = () => {
     setResult(null);
@@ -850,7 +881,7 @@ export function ImportFlow({
       {preview.sheet && (preview.sheets?.length ?? 0) > 1
         ? ` (${preview.sheet})`
         : ""}
-      : {preview.total_rows} rows
+      : {preview.total_rows} {preview.total_rows === 1 ? "row" : "rows"}
       {preview.truncated || dropped ? " (only the first 2,000)" : ""}.
     </p>
   ) : null;
@@ -874,11 +905,21 @@ export function ImportFlow({
       : [];
   const fileOwners = fileOwnersLine(fileCheck.check);
   const startStage = stagesList?.find((stage) => stage.key === choices.step);
+  const firstStage = startStage ?? stagesList?.[0];
+  // Its name on the side these leads go to, as Starting stage says it above.
+  const startsIn = firstStage
+    ? stageName(firstStage, choices.side === "cold" ? "cold" : "inbound")
+    : "the first stage";
+  // Where an unknown stage word starts: the server gives the stage's plain name.
+  const unknownStart = stagesList?.find(
+    (stage) => stage.label === fileCheck.check?.unmatched_stage,
+  );
+  const unknownStartsIn = unknownStart
+    ? stageName(unknownStart, choices.side === "cold" ? "cold" : "inbound")
+    : (fileCheck.check?.unmatched_stage ?? startsIn);
   const stageLine = mapping.stage
-    ? `Stages from your file${startStage ? `; the rest start in ${startStage.label}` : ""}`
-    : startStage
-      ? `Starting in ${startStage.label}`
-      : `Starting in ${stagesList?.[0]?.label ?? "the first stage"}`;
+    ? `Stages from your file${startStage ? `; the rest start in ${startsIn}` : ""}`
+    : `Starting in ${startsIn}`;
   const notImported = summaryRows.length
     ? (() => {
         const counts = outcomeCounts(summaryRows);
@@ -946,7 +987,10 @@ export function ImportFlow({
       </Button>
       <Button
         variant="primary"
-        onClick={() => preview && go(preview)}
+        onClick={() => {
+          if (begun) setStep("columns");
+          else if (preview) go(preview);
+        }}
         disabled={busy}
       >
         Match columns
@@ -993,10 +1037,21 @@ export function ImportFlow({
       aria-labelledby={titleId}
       data-import-flow=""
       onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
-        onClose();
+        closeAsBack(phoneBack);
+      }}
+      // A browser closes it by itself on a second Back in a row: from a later
+      // step it opens again, one step back, with the file kept.
+      onClose={(event) => {
+        if (!open || event.target !== event.currentTarget) return;
+        if (stepsBack && !busy) event.currentTarget.showModal?.();
+        closeAsBack(phoneBack);
       }}
     >
+      {Array.from({ length: stepsBack }, (_, index) => (
+        <BackStep key={index} onBack={phoneBack} />
+      ))}
       {open ? (
         <div className={styles.frame}>
           <header className={styles.head}>
@@ -1071,9 +1126,8 @@ export function ImportFlow({
               {result?.unmatched_stages?.length ? (
                 <p className={leadStyles.hint}>
                   No stage called {result.unmatched_stages.join(", ")}: those
-                  leads start in{" "}
-                  {fileCheck.check?.unmatched_stage ?? "the first stage"}, and
-                  keep the file&apos;s word on the lead.
+                  leads start in {unknownStartsIn}, and keep the file&apos;s
+                  word on the lead.
                 </p>
               ) : null}
               {/* People the import took past their limit (Lead OS, 25 Oct 2026):
@@ -1116,8 +1170,8 @@ export function ImportFlow({
                   <div className={styles.intro}>
                     <h3 className={styles.hero}>Bring in your leads</h3>
                     <p className={styles.muted}>
-                      Excel, CSV or a Google Sheet, up to 2,000 leads. We match
-                      the columns for you, and every column is kept on the lead.
+                      Up to 2,000 leads at once. We match the columns for you,
+                      and every column is kept on the lead.
                     </p>
                   </div>
                   <div className={styles.ways}>
@@ -1303,10 +1357,12 @@ export function ImportFlow({
                   <div className={matchStyles.top}>
                     <div>
                       <h3 className={matchStyles.title}>Match your columns</h3>
-                      <p className={matchStyles.muted}>
-                        We matched what we recognised.
-                        {narrow ? "" : " Check the marked rows."}
-                      </p>
+                      {/* A phone's green card below says how many matched. */}
+                      {narrow ? null : (
+                        <p className={matchStyles.muted}>
+                          We matched what we recognised. Check the marked rows.
+                        </p>
+                      )}
                     </div>
                     {narrow ? null : <MatchCounts rows={columnRows(match)} />}
                   </div>
@@ -1321,12 +1377,13 @@ export function ImportFlow({
                       {current ? (
                         <>
                           <p className={matchStyles.qCount}>
-                            Question {passed.length + 1} of{" "}
+                            Question {passed.length - behind + 1} of{" "}
                             {passed.length +
                               waiting.length +
-                              (waiting.some((item) => item.id === current.id)
-                                ? 0
-                                : 1)}
+                              (newest &&
+                              !waiting.some((item) => item.id === newest.id)
+                                ? 1
+                                : 0)}
                           </p>
                           <MatchQuestion
                             key={current.id}
@@ -1362,11 +1419,7 @@ export function ImportFlow({
                             Skip for now
                           </button>
                         </>
-                      ) : (
-                        <p className={matchStyles.foot}>
-                          No questions: every column is accounted for.
-                        </p>
-                      )}
+                      ) : null}
                     </>
                   ) : (
                     <>

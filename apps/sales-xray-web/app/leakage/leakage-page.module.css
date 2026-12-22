@@ -1,0 +1,1289 @@
+/* Revenue leakage (leakage-page.tsx). The phone first; a computer lays the same
+   parts side by side from 900 px. */
+.pageHead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 26px;
+  min-width: 0;
+  padding-top: 14px;
+}
+
+.top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+
+/* ---------- The one number ---------- */
+.hero {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 0 2px;
+  text-align: center;
+}
+
+/* The number and what it means are one thing to tap. */
+.told {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 24px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.range {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+}
+
+.figure {
+  display: grid;
+  justify-items: center;
+  margin: 0;
+}
+
+.figure strong {
+  color: var(--lx-home-emerald);
+  font-size: max(60px, var(--sx-text-3xl));
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero[data-counting] .figure strong {
+  color: var(--lx-home-orange);
+}
+
+.figure > span {
+  margin-top: 6px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+}
+
+/* The number that counts lies over the one it counts to: one width. */
+.count {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.count > span {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+.count > span:first-child {
+  opacity: 0;
+}
+
+.path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+  margin: 6px 0 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
+}
+
+.path > span {
+  white-space: nowrap;
+}
+
+.path b {
+  color: var(--sx-ink);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.path svg {
+  flex: none;
+  color: var(--lx-home-emerald);
+}
+
+.sales {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
+}
+
+/* How far ₹ is: a small glass tube that fills up to the coin at its end. */
+.until {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(100%, 420px);
+  margin-top: 10px;
+}
+
+.gauge {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 24px;
+  padding: 4px;
+  border-radius: 12px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--lx-home-emerald) 17%, var(--sx-elevated)),
+    color-mix(in oklab, var(--lx-home-emerald) 7%, var(--sx-elevated)) 45%,
+    color-mix(in oklab, var(--lx-home-emerald) 14%, var(--sx-elevated))
+  );
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--lx-home-emerald) 24%, transparent);
+}
+
+.gauge i {
+  display: block;
+  width: max(16px, calc((100% - 32px) * var(--full)));
+  height: 16px;
+  border-radius: 8px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 30%, var(--lx-home-emerald)),
+    color-mix(in oklab, var(--lx-home-emerald) 82%, var(--sx-elevated)) 45%
+  );
+}
+
+.gauge b {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(
+    160deg,
+    var(--sx-elevated),
+    color-mix(in oklab, var(--lx-home-emerald) 14%, var(--sx-elevated))
+  );
+  box-shadow:
+    inset 0 0 0 1.5px
+      color-mix(in oklab, var(--lx-home-emerald) 36%, transparent),
+    0 5px 12px -5px color-mix(in oklab, var(--lx-home-emerald) 58%, transparent);
+  color: var(--lx-home-emerald);
+  font-size: min(var(--sx-text-md), 18px);
+  font-weight: 800;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+
+.until p {
+  display: grid;
+  gap: 1px;
+  margin: 4px 0 0;
+}
+
+.until p strong {
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.until p span {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+}
+
+.quietButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: 22px;
+  background: var(--sx-surface);
+  box-shadow: var(--sx-shadow-1);
+  color: var(--sx-accent);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- Process, Skill, Business ---------- */
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.kind {
+  --tone: var(--lx-home-orange);
+
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 92px;
+  padding: 10px 4px;
+  border: 0;
+  border-radius: 20px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--tone) 5%, var(--sx-surface)),
+    color-mix(in oklab, var(--tone) 11%, var(--sx-surface))
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--tone) 16%, transparent),
+    var(--sx-shadow-1);
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background 180ms ease-out,
+    box-shadow 180ms ease-out;
+  container-type: inline-size;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.kind[data-tone="skill"] {
+  --tone: var(--lx-home-violet);
+}
+
+.kind[data-tone="business"] {
+  --tone: var(--lx-home-sky);
+}
+
+.kind > svg {
+  color: var(--tone);
+}
+
+.kind > span {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+}
+
+.kind > strong {
+  font-size: min(var(--sx-text-xl), 23cqi);
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  line-height: var(--sx-leading-28);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.kind small {
+  color: var(--sx-ink-2);
+  font-size: min(var(--sx-text-xs), 13cqi);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.kind[aria-pressed="true"] {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--tone) 16%, var(--sx-surface)),
+    color-mix(in oklab, var(--tone) 28%, var(--sx-surface))
+  );
+  box-shadow:
+    inset 0 0 0 2px color-mix(in oklab, var(--tone) 62%, transparent),
+    0 8px 18px -10px color-mix(in oklab, var(--tone) 60%, transparent);
+}
+
+.kind:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* ---------- A part of the page ---------- */
+.block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.block > h2 {
+  margin: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-24);
+}
+
+.card {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 14px 12px 8px 10px;
+  border: 1px solid var(--sx-line);
+  border-radius: 26px;
+  overflow: hidden;
+  background: var(--sx-surface);
+  box-shadow: var(--sx-shadow-1);
+}
+
+/* ---------- Right now ---------- */
+.now {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.now > li {
+  display: grid;
+  box-sizing: border-box;
+  min-width: 0;
+  border: 1px solid var(--sx-line);
+  border-radius: 20px;
+  background: var(--sx-surface);
+  box-shadow: var(--sx-shadow-1);
+}
+
+.now a:first-child {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  align-content: start;
+  gap: 2px 10px;
+  box-sizing: border-box;
+  min-height: 98px;
+  padding: 12px;
+  border-radius: inherit;
+  color: var(--sx-ink);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* An odd one out takes the whole line: its words beside its number, and what
+   to do about it at the end. */
+.now[data-odd] > li:first-child {
+  grid-column: 1 / -1;
+}
+
+.now[data-odd] > li:first-child > a:first-child {
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-content: center;
+  column-gap: 11px;
+  min-height: 74px;
+  padding-inline-end: 0;
+}
+
+.now[data-odd] > li:first-child .nowWords {
+  grid-column: auto;
+}
+
+.nowDo {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-inline-end: 12px;
+  padding: 0 16px;
+  border-radius: 22px;
+  background: color-mix(in oklab, var(--sx-accent) 12%, var(--sx-elevated));
+  color: var(--sx-accent);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* On a phone the words come first: where they leave no room beside them, what
+   to do takes the line under them. */
+@media (max-width: 899.98px) {
+  .now[data-odd] > li:first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding-block: 6px;
+  }
+
+  .now[data-odd] > li:first-child > a:first-child {
+    flex: 999 1 auto;
+    min-width: 0;
+    min-height: 56px;
+    padding-block: 0;
+  }
+
+  .now[data-odd] > li:first-child > .nowDo {
+    display: inline-flex;
+    flex: 1 0 auto;
+    margin: 4px 12px;
+  }
+}
+
+/* Only where the words keep their own room beside it. */
+@container tile (min-width: 20rem) {
+  .now .nowDo {
+    display: inline-flex;
+  }
+}
+
+.nowIcon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  background: var(--lx-home-orange-soft);
+  color: var(--lx-home-orange);
+}
+
+.now strong {
+  font-size: var(--sx-text-2xl);
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  line-height: var(--sx-leading-36);
+  font-variant-numeric: tabular-nums;
+}
+
+.nowWords {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 1px;
+  min-width: 0;
+}
+
+.nowWords b {
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.nowWords small {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+}
+
+.clear {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--lx-home-emerald-soft);
+  color: var(--lx-home-emerald);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.clear svg {
+  flex: none;
+}
+
+/* ---------- What buyers say ---------- */
+.bubbles {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 8px;
+  margin: 0;
+  padding: 0 0 9px;
+  list-style: none;
+}
+
+.bubbles > li {
+  --tone: var(--lx-home-sky);
+
+  position: relative;
+  display: grid;
+  flex: 1 1 calc(var(--part) * 100% - 8px);
+  min-width: 0;
+}
+
+.bubbles > li[data-side="right"] {
+  --tone: var(--lx-home-violet);
+}
+
+/* The last one of an odd number is as wide as what it says. */
+.bubbles > li[data-lone] {
+  flex: 0 1 auto;
+  min-width: 46%;
+}
+
+.bubbles a {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  min-height: calc(74px + var(--loud) * 34px);
+  padding: 12px 14px;
+  border-radius: 22px;
+  background:
+    radial-gradient(
+      circle at 24% 0%,
+      color-mix(in oklab, white 78%, transparent),
+      transparent 46%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--tone) 10%, var(--sx-elevated)),
+      color-mix(in oklab, var(--tone) 22%, var(--sx-elevated))
+    );
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in oklab, white 74%, transparent),
+    inset 0 -8px 14px -8px color-mix(in oklab, var(--tone) 44%, transparent),
+    0 10px 18px -12px color-mix(in oklab, var(--tone) 60%, transparent);
+  color: var(--sx-ink);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The corner a bubble speaks from. */
+/* It grows out of the bubble's bottom and leans to the side that speaks. */
+.bubbles > li::after {
+  position: absolute;
+  bottom: -9px;
+  left: 20px;
+  width: 26px;
+  height: 12px;
+  background: color-mix(in oklab, var(--tone) 27%, var(--sx-elevated));
+  clip-path: path("M0 0H26C20 2 11 6 3 12C6 7 4 2 0 0Z");
+  content: "";
+}
+
+.bubbles > li[data-side="right"]::after {
+  right: 20px;
+  left: auto;
+  transform: scaleX(-1);
+}
+
+/* Large text needs both halves. */
+@container (max-width: 17rem) {
+  .bubbles > li:not([data-lone]) {
+    flex-basis: calc(50% - 8px);
+  }
+}
+
+.bubbles q {
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+  text-wrap: balance;
+  quotes: "“" "”";
+}
+
+.bubbles a > span {
+  font-size: var(--sx-text-sm);
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
+  font-variant-numeric: tabular-nums;
+}
+
+.bubbles a > span b {
+  font-weight: 850;
+}
+
+.bubbles small {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 550;
+  line-height: var(--sx-leading-16);
+  text-wrap: balance;
+}
+
+/* ---------- By person ---------- */
+.people {
+  display: grid;
+  margin: 0;
+  padding: 4px 12px;
+  border: 1px solid var(--sx-line);
+  border-radius: 26px;
+  background: var(--sx-surface);
+  box-shadow: var(--sx-shadow-1);
+  list-style: none;
+}
+
+.people > li + li {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.people a {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 68px;
+  padding: 10px 2px;
+  box-sizing: border-box;
+  color: var(--sx-ink);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.who {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.who strong {
+  overflow: hidden;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.who small,
+.theirs small {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+}
+
+.theirs {
+  display: grid;
+  justify-items: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.theirs strong {
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  line-height: var(--sx-leading-24);
+}
+
+/* ---------- Good news ---------- */
+.good {
+  --tone: var(--lx-home-emerald);
+
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  gap: 2px 12px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 16px;
+  border-radius: 26px;
+  background: linear-gradient(
+    165deg,
+    color-mix(in oklab, var(--tone) 8%, var(--sx-surface)),
+    color-mix(in oklab, var(--tone) 20%, var(--sx-surface))
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--tone) 20%, transparent),
+    var(--sx-shadow-1);
+}
+
+.good[data-tone="quiet"] {
+  --tone: var(--lx-home-violet);
+}
+
+.goodIcon {
+  display: grid;
+  grid-row: span 2;
+  place-items: center;
+  align-self: start;
+  width: 46px;
+  height: 46px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--tone) 16%, var(--sx-surface));
+  color: var(--tone);
+}
+
+.good h2 {
+  margin: 0;
+  color: var(--tone);
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+}
+
+.goodFigure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  margin: 0;
+}
+
+.goodFigure strong {
+  font-size: var(--sx-text-2xl);
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  line-height: var(--sx-leading-36);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.goodFigure span {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
+}
+
+.good ul {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.good li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
+}
+
+.goodList {
+  display: inline-flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  min-height: 44px;
+  margin-bottom: -10px;
+  color: var(--tone);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The whole tile opens its leads: its number too. */
+.goodList::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 26px;
+  content: "";
+}
+
+/* Out of a hundred quiet leads, how many came back. */
+.good .share {
+  row-gap: 10px;
+}
+
+.good .share::before {
+  grid-column: 1 / -1;
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(
+    90deg,
+    var(--tone) calc(var(--full) * 100%),
+    color-mix(in oklab, var(--tone) 18%, var(--sx-surface)) 0
+  );
+  content: "";
+}
+
+.good li b {
+  font-weight: 800;
+}
+
+.good li strong {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.good > small {
+  grid-column: 1 / -1;
+  margin-top: 10px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+}
+
+/* ---------- How we work this out ---------- */
+.how {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: 20px;
+  background: var(--sx-surface);
+  box-shadow: var(--sx-shadow-1);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.how svg:first-child {
+  color: var(--sx-accent);
+}
+
+.how svg:last-child {
+  color: var(--sx-muted);
+}
+
+:is(
+  .kind,
+  .now a,
+  .bubbles a,
+  .people a,
+  .how,
+  .quietButton,
+  .goodList,
+  .told
+):focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.people a:focus-visible {
+  border-radius: 14px;
+}
+
+.goodList:focus-visible {
+  box-shadow: none;
+}
+
+.goodList:focus-visible::after {
+  box-shadow: var(--sx-focus-ring);
+}
+
+:is(.kind, .now a, .bubbles a, .how, .quietButton, .goodList, .told):active {
+  opacity: 0.72;
+}
+
+/* ---------- Nothing yet, and what didn't load ---------- */
+.none {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-top: 28px;
+}
+
+/* The one thing to do on an empty page: the family's green pill. */
+.none a[href] {
+  min-height: 48px;
+  margin-top: 8px;
+  padding-inline: 26px;
+  border-color: transparent;
+  border-radius: 999px;
+  background: var(--sx-gloss);
+  box-shadow: var(--sx-gloss-depth);
+  color: var(--sx-gloss-ink);
+}
+
+.failed {
+  margin-top: 12px;
+}
+
+/* ---------- The page's shape while it is read ---------- */
+.filtersRoom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.ghost {
+  display: block;
+  border-radius: 10px;
+  background: var(--sx-hairline);
+}
+
+.ghost[data-as="pill"] {
+  width: 120px;
+  height: 36px;
+  border-radius: 12px;
+}
+
+.ghost[data-as="round"] {
+  width: 36px;
+  height: 36px;
+  margin-inline-start: auto;
+  border-radius: 50%;
+}
+
+.ghost[data-as="icon"] {
+  width: 20px;
+  height: 20px;
+  border-radius: 7px;
+}
+
+.page[data-still]
+  :is(.figure > *, .path > *, .sales, .kind > span, .kind > strong) {
+  border-radius: 10px;
+  background: var(--sx-hairline);
+}
+
+/* Figure spaces don't break: a long line stops at the screen's edge. */
+.page[data-still] .path > * {
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.ghost[data-as="title"] {
+  width: 128px;
+  height: 16px;
+  margin: 4px 0;
+}
+
+.ghost[data-as="tile"] {
+  height: 116px;
+  border-radius: 20px;
+}
+
+/* ---------- Dark ---------- */
+:global(:root[data-theme="dark"]) .bubbles a {
+  background:
+    radial-gradient(
+      circle at 24% 0%,
+      color-mix(in oklab, white 12%, transparent),
+      transparent 46%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--tone) 16%, var(--sx-elevated)),
+      color-mix(in oklab, var(--tone) 30%, var(--sx-elevated))
+    );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, white 14%, transparent),
+    inset 0 -8px 14px -8px color-mix(in oklab, var(--tone) 50%, transparent);
+}
+
+:global(:root[data-theme="dark"]) .bubbles > li::after {
+  background: color-mix(in oklab, var(--tone) 31%, var(--sx-elevated));
+}
+
+:global(:root[data-theme="dark"]) .gauge i {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--lx-home-emerald) 80%, black),
+    color-mix(in oklab, var(--lx-home-emerald) 58%, black)
+  );
+}
+
+/* ---------- A computer ---------- */
+@media (min-width: 900px) {
+  .page {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 28px 20px;
+    max-width: 1480px;
+    padding-top: 18px;
+  }
+
+  .page > * {
+    grid-column: 1 / -1;
+  }
+
+  .top {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: stretch;
+    gap: 20px;
+  }
+
+  .hero {
+    padding: 8px 0;
+  }
+
+  .figure strong {
+    font-size: max(72px, var(--sx-text-3xl));
+  }
+
+  .path,
+  .sales {
+    font-size: var(--sx-text-md);
+    line-height: var(--sx-leading-24);
+  }
+
+  .kinds {
+    align-self: center;
+    gap: 14px;
+  }
+
+  .kind {
+    gap: 4px;
+    min-height: 184px;
+    border-radius: 24px;
+  }
+
+  .kind > svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .kind > span {
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+
+  .kind > strong {
+    font-size: min(var(--sx-text-3xl), 23cqi);
+    line-height: var(--sx-leading-36);
+  }
+
+  .kind:not(:disabled):hover {
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--tone) 9%, var(--sx-surface)),
+      color-mix(in oklab, var(--tone) 18%, var(--sx-surface))
+    );
+  }
+
+  .card {
+    padding: 22px 0 12px;
+    overflow: hidden;
+  }
+
+  .now {
+    grid-template-columns: repeat(var(--many), minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .now > li {
+    border-radius: 24px;
+    transition: border-color 160ms ease-out;
+  }
+
+  .now a:first-child {
+    padding: 16px;
+  }
+
+  .now[data-odd] > li:first-child {
+    grid-column: auto;
+  }
+
+  /* Side by side: each tile has what to do about it at its foot. */
+  .now:not([data-few]) > li,
+  .now:not([data-few]) > li:first-child {
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .now:not([data-few]) > li > a:first-child,
+  .now:not([data-few])[data-odd] > li:first-child > a:first-child {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: start;
+    column-gap: 10px;
+    min-height: 0;
+    padding-inline-end: 16px;
+    padding-bottom: 12px;
+  }
+
+  .now:not([data-few]) > li .nowWords,
+  .now:not([data-few])[data-odd] > li:first-child .nowWords {
+    grid-column: 1 / -1;
+  }
+
+  .now:not([data-few]) .nowDo {
+    display: flex;
+    min-height: 40px;
+    margin: 0 12px 12px;
+    border-radius: 16px;
+  }
+
+  /* Three or fewer: each a line of its own, with what to do at its end. */
+  .now[data-few] > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    container: tile / inline-size;
+  }
+
+  .now[data-few] a:first-child {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-content: center;
+    column-gap: 12px;
+    min-height: 84px;
+  }
+
+  .now[data-few] .nowWords {
+    grid-column: auto;
+  }
+
+  :is(.now > li, .how):hover {
+    border-color: var(--sx-line-strong);
+  }
+
+  .block[data-at="buyers"],
+  .block[data-at="people"] {
+    grid-column: span 6;
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: stretch;
+  }
+
+  /* One of the two alone fills the row. */
+  .page:not(:has([data-at="people"])) > .block[data-at="buyers"],
+  .page:not(:has([data-at="buyers"])) > .block[data-at="people"] {
+    grid-column: 1 / -1;
+  }
+
+  .bubbles {
+    align-content: space-between;
+  }
+
+  .people {
+    align-content: space-evenly;
+    padding: 6px 18px;
+  }
+
+  .nowDo:hover {
+    background: color-mix(in oklab, var(--sx-accent) 19%, var(--sx-elevated));
+  }
+
+  .people a:hover .who strong {
+    color: var(--sx-accent);
+  }
+
+  .good {
+    grid-column: span 6;
+    padding: 20px;
+  }
+
+  .page:not(:has([data-at="recovery"])) > .good,
+  .page:not(:has([data-at="won"])) > .good {
+    grid-column: 1 / -1;
+  }
+
+  /* Both cards: how it is worked out stands under the shorter one. */
+  .page:has([data-at="recovery"]) > .good[data-at="won"] {
+    grid-row: span 2;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    align-content: stretch;
+  }
+
+  .page:has([data-at="recovery"]) > .good[data-at="won"] > ul {
+    align-self: center;
+  }
+
+  .page:has([data-at="recovery"]):has([data-at="won"]) > .how {
+    grid-column: span 6;
+  }
+
+  .ghost[data-as="round"] {
+    margin-inline-start: 0;
+  }
+
+  .ghost[data-as="icon"] {
+    width: 26px;
+    height: 26px;
+  }
+
+  .none {
+    max-width: 1040px;
+    margin-inline: auto;
+  }
+}
+
+/* ---------- Motion ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .kind,
+  .now > li,
+  .people > li {
+    animation: part-in 380ms cubic-bezier(0.22, 1, 0.36, 1) var(--in, 0ms) both;
+  }
+
+  .bubbles > li {
+    animation: say-in 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--in) both;
+    transform-origin: 0 100%;
+  }
+
+  .bubbles > li[data-side="right"] {
+    transform-origin: 100% 100%;
+  }
+
+  .gauge i {
+    animation: fill-in 700ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+    transform-origin: 0 50%;
+  }
+
+  .ghost,
+  .page[data-still]
+    :is(.figure > *, .path > *, .sales, .kind > span, .kind > strong) {
+    animation: ghost-breathe 900ms ease-in-out infinite alternate;
+  }
+}
+
+@keyframes part-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@keyframes say-in {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+
+@keyframes fill-in {
+  from {
+    transform: scaleX(0.1);
+  }
+}
+
+@keyframes ghost-breathe {
+  from {
+    opacity: 0.45;
+  }
+}

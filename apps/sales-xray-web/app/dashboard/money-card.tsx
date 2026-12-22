@@ -6,14 +6,17 @@
  * not connect and follow-ups that are late. Can still come: the interested ones
  * and the follow-ups still on time. Each lead counts once, so a late one is
  * slipping and no longer coming. The money is an estimate, 5 wins in 100 at the
- * workspace's typical deal (₹1 lakh until it sets one), and the line that says
- * so is the way to change the deal. Every count opens the list it counts, on
- * the lead type Home shows.
+ * workspace's typical deal (₹1 lakh until it sets one). The title opens Revenue
+ * leakage, which says why and how much from the company's own leads: a sum of its
+ * own, so the two figures are no doors to it. The line with the estimate opens it
+ * where a sale's worth is set. A workspace without that report keeps the small
+ * sheet for it. Every count opens the list it counts, on the lead type Home shows.
  */
 
 import {
   AlarmClock,
   CalendarClock,
+  ChevronRight,
   Pencil,
   PhoneMissed,
   ThumbsUp,
@@ -23,6 +26,8 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useId, useState } from "react";
 
+import { useLeakageDoor } from "../leakage/leakage-door";
+import { LEAKAGE_HREF, LEAKAGE_SALE_HREF } from "../leakage/leaky-pipe";
 import { deskRequest, type LeadPage } from "../leads/leads-client";
 import { shortCount } from "../performance/short-count";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
@@ -185,11 +190,14 @@ const PANES: Record<Half, string> = {
 function Card({
   money,
   side,
+  report = false,
   onDeal,
 }: {
   /** Null while it is counted: the same card, its figures still to come. */
   money: Money | null;
   side: FloorSide;
+  /** Revenue leakage is there for this person: the title and the line open it. */
+  report?: boolean;
   /** Opens the way to change the typical deal, for people who may. */
   onDeal?: () => void;
 }) {
@@ -207,8 +215,32 @@ function Card({
       data-burns=""
     >
       <div className={styles.head}>
-        <h2 id={`${id}-title`}>Money in your leads</h2>
-        {onDeal ? (
+        <h2 id={`${id}-title`}>
+          {report && money ? (
+            <Link
+              className={styles.why}
+              data-sx-feature="home_money_open_leakage"
+              title="Revenue leakage"
+              href={LEAKAGE_HREF}
+            >
+              Money in your leads
+              <ChevronRight size={18} strokeWidth={2.4} aria-hidden="true" />
+            </Link>
+          ) : (
+            "Money in your leads"
+          )}
+        </h2>
+        {onDeal && report ? (
+          <Link
+            className={styles.rule}
+            data-sx-feature="home_money_change_deal"
+            aria-label={`${rule}. Change what a win is worth`}
+            href={LEAKAGE_SALE_HREF}
+          >
+            {rule}
+            <Pencil size={14} strokeWidth={2.2} aria-hidden="true" />
+          </Link>
+        ) : onDeal ? (
           <button
             type="button"
             className={styles.rule}
@@ -312,6 +344,7 @@ export function MoneyCard({ side }: { side: FloorSide }) {
   const targets = useHomeRead("revenue:targets", (signal) =>
     readRevenueTargets(undefined, signal),
   );
+  const report = useLeakageDoor();
   const [saved, setSaved] = useState<RevenueTargets | null>(null);
   // Null until it is asked for once: the sheet's code waits for that.
   const [changing, setChanging] = useState<boolean | null>(null);
@@ -329,6 +362,7 @@ export function MoneyCard({ side }: { side: FloorSide }) {
       <Card
         money={money}
         side={side}
+        report={report}
         onDeal={known?.can_manage ? () => setChanging(true) : undefined}
       />
       {known?.can_manage && changing !== null ? (

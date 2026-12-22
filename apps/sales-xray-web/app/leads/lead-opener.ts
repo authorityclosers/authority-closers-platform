@@ -21,6 +21,7 @@ const NAMES: readonly (readonly [string, string])[] = [
   ["/leads/notes", "Notes"],
   ["/leads/alerts", "Alerts"],
   ["/chats", "Chats"],
+  ["/reports/leakage", "Revenue leakage"],
 ];
 
 /** The opener for a page's path, or null for a page Back doesn't return to. */

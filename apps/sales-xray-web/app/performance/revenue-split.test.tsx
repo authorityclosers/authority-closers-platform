@@ -63,11 +63,26 @@ it("splits the period's revenue by Inbound or Cold and by seller", async () => {
   const asked = await show(SPLIT);
   expect(asked[0]).toContain("/revenue/breakdown?days=30");
   const text = container.textContent ?? "";
-  expect(text).toContain("₹6.5 L won · 4 deals");
-  expect(text).toContain("1 without an amount");
-  expect(text).toContain("Inbound₹5 L");
-  expect(text).toContain("Cold₹1.5 L");
-  expect(text).toContain("Asha Fictional");
+  expect(text).toContain("Money won₹6.5 L4 deals in 30 days");
+  expect(text).toContain("1 more without an amount");
+  expect(text).toContain("₹5 LInbound");
+  expect(text).toContain("₹1.5 LCold");
+  expect(text).toContain("Asha Fictional3 deals₹4 L");
+  expect(text).toContain("Ravi Fictional1 deal₹2.5 L");
+});
+
+it("draws one piece of glass when only one side sold", async () => {
+  await show({
+    ...SPLIT,
+    by_side: [
+      { key: "inbound", label: "Inbound", won: 650000, deals: 4 },
+      { key: "cold", label: "Cold", won: 0, deals: 0 },
+    ],
+  });
+  const glass = container.querySelector('[aria-label="By Inbound or Cold"]');
+  expect(glass?.querySelectorAll("li")).toHaveLength(1);
+  expect(glass?.querySelectorAll("path[data-side]")).toHaveLength(1);
+  expect(container.textContent).not.toContain("Cold");
 });
 
 it("stays out of the way with nothing won", async () => {

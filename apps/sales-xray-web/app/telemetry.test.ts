@@ -297,6 +297,7 @@ it("says how capable the device and network are, and the app's version", () => {
   expect(screenOf("/login")).toBe("signin");
   expect(screenOf("/ask-dipak")).toBe("askdipak");
   expect(screenOf("/reports")).toBe("reports");
+  expect(screenOf("/reports/leakage")).toBe("reports");
 });
 
 it("carries where an event ran and stops automatic capture when nothing is recorded", async () => {

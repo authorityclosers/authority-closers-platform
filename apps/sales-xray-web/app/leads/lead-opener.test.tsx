@@ -60,6 +60,7 @@ it("names Notes, Alerts and a chat as the lead's Back, and not Leads itself", ()
   expect(name("/leads/alerts")).toBe("Alerts");
   expect(name("/chats")).toBe("Chats");
   expect(name("/chats/thread-1")).toBe("Chats");
+  expect(name("/reports/leakage")).toBe("Revenue leakage");
   expect(name("/leads")).toBeUndefined();
   expect(name("/leads/summary")).toBeUndefined();
 });

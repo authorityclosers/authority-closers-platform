@@ -34,3 +34,23 @@ it("lets the pipeline button wrap", () => {
     "`${styles.ownerAction} ${styles.pipelineMove}`",
   );
 });
+
+// "Late" over its date made the follow-up two lines tall; the 44 px "+ Tag"
+// centred beside it started some px lower (22 Dec 2026).
+it("makes the tags as tall as the follow-up beside them on a phone", () => {
+  const css = read("lead-page.module.css");
+  const last = css.lastIndexOf(".head[data-lead-head] [data-lead-tags] {");
+  expect(css.lastIndexOf("@media (max-width: 599.98px) {", last)).toBe(
+    css.lastIndexOf("@media", last),
+  );
+  expect(rule(css, ".head[data-lead-head] [data-lead-tags]", last)).toMatch(
+    /align-self: stretch;/,
+  );
+  expect(
+    rule(
+      css,
+      ".head[data-lead-head] [data-lead-tags]:not([data-has-tags]) > button",
+      last,
+    ),
+  ).toMatch(/align-self: stretch;/);
+});

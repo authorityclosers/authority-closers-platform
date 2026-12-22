@@ -887,6 +887,21 @@
   min-height: 44px;
 }
 
+/* A phone: the email box is a finger tall, its words the size of the role's
+   under it. */
+@media (max-width: 899.98px) {
+  .inviteForm > .field {
+    height: 48px;
+    padding: 0 14px;
+    border-radius: var(--sx-radius-md);
+  }
+
+  .inviteForm > .field input {
+    height: 100%;
+    font-size: var(--sx-text-md);
+  }
+}
+
 .inviteLabel {
   margin-bottom: -8px;
   color: var(--lx-muted);

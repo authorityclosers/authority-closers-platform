@@ -157,7 +157,7 @@ export function InvitesView({ inviteId }: { inviteId: string | null }) {
         icon={MailOpen}
         title="Invitations aren’t available here yet"
         text="This server can’t answer invitations yet. Nothing on your account has changed."
-        action={{ label: "Go to Dashboard", href: "/" }}
+        action={{ label: "Go to Home", href: "/" }}
       />
     );
   else
@@ -211,7 +211,7 @@ export function InvitesView({ inviteId }: { inviteId: string | null }) {
                 ? `Invitations sent to ${profile.email} appear here.`
                 : "Invitations sent to your email appear here."
             }
-            action={{ label: "Go to Dashboard", href: "/" }}
+            action={{ label: "Go to Home", href: "/" }}
           />
         )}
       </>

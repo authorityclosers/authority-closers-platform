@@ -13,6 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { LEAKAGE_HREF, LeakyPipe } from "../leakage/leaky-pipe";
 import { HUB_PATH, HUB_TABS, hubHref } from "../organisation/hub-tabs";
 import { SETUP_TABS } from "../organisation/setup-tabs";
 
@@ -197,6 +198,17 @@ export function sidebarAreas({
     icon: LineChart,
     pages: [
       { key: "reports", label: "Results", href: "/reports", icon: LineChart },
+      // For people who see the team: it counts everybody's leads.
+      ...(organisation && manager
+        ? [
+            {
+              key: "leakage",
+              label: "Revenue leakage",
+              href: LEAKAGE_HREF,
+              icon: LeakyPipe,
+            },
+          ]
+        : []),
       // Two of the phone's five tabs had no row here (22 Dec 2026): Growth
       // lit nothing and Ask Dipak lit Coaching.
       { key: "growth", label: "Growth", href: "/growth", icon: TrendingUp },
@@ -246,11 +258,17 @@ export function areaFor(
 }
 
 /** The place whose row a page lights in the panel: a person's page belongs to
- *  Team, not to the group's first row. */
+ *  Team, not to the group's first row; Revenue leakage has a row of its own
+ *  under Results. */
 export const rowPlaceFor = (
   place: string | undefined,
   pathname: string | null | undefined,
-) => (pathname?.startsWith("/organisation/people/") ? "team" : place);
+) =>
+  pathname?.startsWith("/organisation/people/")
+    ? "team"
+    : pathname === LEAKAGE_HREF || pathname?.startsWith(`${LEAKAGE_HREF}/`)
+      ? "leakage"
+      : place;
 
 /** Whether a page's row is lit: Reports sits on Home's place in the shell;
  *  the hub's sections light by the ?tab= the hub shows (`tab`). */
@@ -262,6 +280,7 @@ export function pageHere(
 ): boolean {
   if (hub)
     return place === "organisation" && (hub.tab ?? "overview") === hub.section;
+  if (place === "leakage") return key === "leakage";
   if (key === "reports") return reports;
   return place === key && !reports;
 }
