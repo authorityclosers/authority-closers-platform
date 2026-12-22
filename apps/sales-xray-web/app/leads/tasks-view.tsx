@@ -398,7 +398,12 @@ export function TasksView({
         <EditTaskSheet
           key={changing.task_id}
           task={changing}
-          onClose={() => setChanging(null)}
+          onClose={() =>
+            // It slides away first: a task opened meanwhile stays open.
+            setChanging((open) =>
+              open?.task_id === changing.task_id ? null : open,
+            )
+          }
           onChanged={reload}
           now={now}
         />

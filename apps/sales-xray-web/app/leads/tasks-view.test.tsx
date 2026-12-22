@@ -17,7 +17,7 @@ vi.mock("../notice-center", () => ({
 // Both forms load on demand; here stand-ins say which one opened and answer as
 // the real ones do.
 vi.mock("next/dynamic", async () => {
-  const { createElement } = await import("react");
+  const { createElement, Fragment } = await import("react");
   return {
     default: (load: () => unknown) => {
       const edits = String(load).includes("edit-task-sheet");
@@ -26,17 +26,32 @@ vi.mock("next/dynamic", async () => {
         task,
         onAdded,
         onChanged,
+        onClose,
       }: {
         open?: boolean;
         task?: { title: string };
         onAdded?: (at: Date) => void;
         onChanged?: () => void;
+        onClose?: () => void;
       }) {
         if (edits)
           return createElement(
-            "button",
-            { type: "button", onClick: () => onChanged?.() },
-            `Save the change to ${task?.title}`,
+            Fragment,
+            null,
+            createElement(
+              "button",
+              { type: "button", onClick: () => onChanged?.() },
+              `Save the change to ${task?.title}`,
+            ),
+            // The real one slides away before it says it is closed.
+            createElement(
+              "button",
+              {
+                type: "button",
+                onClick: () => setTimeout(() => onClose?.(), 320),
+              },
+              `Close ${task?.title}`,
+            ),
           );
         return open
           ? createElement(
@@ -242,6 +257,18 @@ it("opens a task to change on a tap on its words, and shows it changed", async (
     button("Save the change to Call back Asha Fictional")!.click(),
   );
   expect(calls.read).toHaveBeenCalledTimes(6);
+});
+
+it("keeps a task open that was opened while the last one slid away", async () => {
+  await show();
+  await act(async () => button("Change: Call back Asha Fictional")!.click());
+  await act(async () => button("Close Call back Asha Fictional")!.click());
+  await act(async () => button("Change: Meeting with Ravi Sample")!.click());
+  await leaves();
+  expect(button("Close Meeting with Ravi Sample")).toBeDefined();
+  await act(async () => button("Close Meeting with Ravi Sample")!.click());
+  await leaves();
+  expect(button("Close Meeting with Ravi Sample")).toBeUndefined();
 });
 
 /** A clock of the test's own, and a phone that is put away and taken out. */
