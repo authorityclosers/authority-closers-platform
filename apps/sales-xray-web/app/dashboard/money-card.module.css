@@ -1,0 +1,472 @@
+/* Money in your leads (money-card.tsx): a title with its rule, one glass parted
+   down the middle by a curve, and under each pane the two counts it is made of.
+   The same card stands on a phone and beside the team's numbers in the New
+   layout on a computer. */
+.card {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid transparent;
+  border-radius: 24px;
+  background:
+    linear-gradient(var(--sx-glass-fill), var(--sx-glass-fill)) padding-box,
+    linear-gradient(
+        160deg,
+        var(--sx-glass-rim-hi),
+        var(--sx-glass-rim-lo) 40%,
+        var(--sx-glass-rim-lo)
+      )
+      border-box;
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 1px 2px color-mix(in oklab, var(--lx-film) 6%, transparent),
+    0 18px 36px -22px color-mix(in oklab, var(--lx-film) 45%, transparent);
+  container-type: inline-size;
+}
+
+.card [data-half="slipping"] {
+  --tone: var(--lx-home-orange);
+}
+
+.card [data-half="coming"] {
+  --tone: var(--lx-home-emerald);
+}
+
+.head {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  padding-inline: 2px;
+}
+
+.head h2 {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-24);
+}
+
+/* The rule under the title; a person who may change the deal taps it: 44 px
+   around a 20 px line. */
+.rule {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sx-muted);
+  font: inherit;
+  font-size: var(--sx-text-xs);
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button.rule {
+  cursor: pointer;
+}
+
+button.rule::after {
+  position: absolute;
+  inset: -12px -8px;
+  content: "";
+}
+
+.rule svg {
+  flex: none;
+  color: var(--lx-home-emerald);
+}
+
+/* ---------- One glass, two panes ---------- */
+.glass {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  height: max(96px, 6rem);
+  overflow: hidden;
+  border-radius: 22px;
+}
+
+.shapes {
+  position: absolute;
+}
+
+.pane {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      78% 130% at var(--pool, 0%) 118%,
+      color-mix(in oklab, var(--tone) 52%, transparent),
+      transparent 72%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--tone) 20%, var(--sx-elevated)),
+      color-mix(in oklab, var(--tone) 30%, var(--sx-elevated))
+    );
+}
+
+.pane[data-half="coming"] {
+  --pool: 100%;
+}
+
+/* The light the glass catches, over both panes. */
+.glass::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 22%, transparent),
+    transparent 44%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 48%, transparent),
+    inset 0 0 0 1px color-mix(in oklab, white 12%, transparent);
+  content: "";
+  pointer-events: none;
+}
+
+:global(:root[data-theme="dark"]) .glass::after {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 9%, transparent),
+    transparent 44%
+  );
+  box-shadow: inset 0 1px 0 color-mix(in oklab, white 22%, transparent);
+}
+
+.sum {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+}
+
+.sum strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-3xl);
+  font-weight: 850;
+  letter-spacing: -0.035em;
+  line-height: var(--sx-leading-36);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sum strong[data-size="mid"] {
+  font-size: var(--sx-text-2xl);
+}
+
+.sum strong[data-size="long"] {
+  font-size: var(--sx-text-xl);
+}
+
+.sum > span {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  white-space: nowrap;
+}
+
+/* ---------- What each pane is made of ---------- */
+.cells {
+  position: relative;
+  display: grid;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 6px 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The glass's parting goes on between the two columns. */
+.cells::before {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 50%;
+  border-left: 1px solid var(--sx-hairline);
+  content: "";
+}
+
+.cells li {
+  min-width: 0;
+}
+
+.cells li > * {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: 2px 4px;
+  border-radius: 14px;
+  color: var(--tone);
+  text-align: center;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cells li > a {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cells li > a:active {
+  transform: scale(0.96);
+}
+
+.cells li > span {
+  color: var(--sx-muted);
+}
+
+.figure {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.figure b {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  line-height: var(--sx-leading-24);
+  font-variant-numeric: tabular-nums;
+}
+
+.cells li > span .figure b {
+  color: var(--sx-muted);
+}
+
+.name {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+}
+
+.card a:focus-visible,
+.rule:focus-visible {
+  outline: none;
+  border-radius: 14px;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* Still counting: a figure's place, breathing. */
+.sum i,
+.figure i {
+  display: block;
+  width: 3.4em;
+  height: 0.72em;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--sx-ink) 12%, transparent);
+  animation: money-wait 1.4s ease-in-out infinite alternate;
+}
+
+.figure i {
+  width: 1.8em;
+}
+
+@keyframes money-wait {
+  to {
+    opacity: 0.45;
+  }
+}
+
+/* ---------- What is one win worth? ---------- */
+.deal {
+  display: grid;
+  gap: 16px;
+  padding: 4px 0 8px;
+}
+
+.amount {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 64px;
+  padding: 0 20px;
+  border-radius: 20px;
+  background: color-mix(in oklab, var(--sx-ink) 6%, transparent);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-2xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.amount:focus-within {
+  box-shadow: var(--sx-focus-ring);
+}
+
+.amount input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: inherit;
+  letter-spacing: inherit;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.amount input[aria-invalid="true"] {
+  color: var(--lx-home-rose);
+}
+
+.quick {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.quick button {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--sx-ink) 6%, transparent);
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 160ms linear,
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.quick button[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--lx-home-emerald) 18%, transparent);
+  color: var(--lx-home-emerald);
+}
+
+.quick button:active {
+  transform: scale(0.95);
+}
+
+.quick button:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.becomes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.becomes > div {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 12px 8px;
+  border-radius: 18px;
+  background: color-mix(in oklab, var(--tone) 14%, transparent);
+}
+
+.becomes > div[data-half="slipping"] {
+  --tone: var(--lx-home-orange);
+}
+
+.becomes > div[data-half="coming"] {
+  --tone: var(--lx-home-emerald);
+}
+
+.becomes dt {
+  order: 1;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+}
+
+.becomes dd {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+  font-variant-numeric: tabular-nums;
+}
+
+.save {
+  width: 100%;
+}
+
+/* Large text on a narrow phone: a pane's words end before the curve. */
+@container (max-width: 17rem) {
+  .sum > span {
+    font-size: min(var(--sx-text-sm), 4.6cqi);
+  }
+}
+
+/* More room than a phone has: the rule beside the title, the four counts in one
+   row, two under each pane. */
+@container (min-width: 23.5rem) {
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 12px;
+  }
+
+  .cells {
+    grid-template-rows: auto;
+  }
+}
+
+@media (min-width: 900px) {
+  .rule:hover {
+    color: var(--sx-ink-2);
+  }
+
+  .cells li > a:hover {
+    background: color-mix(in oklab, var(--tone) 9%, transparent);
+  }
+
+  .quick button:hover {
+    background: color-mix(in oklab, var(--sx-ink) 10%, transparent);
+  }
+
+  .quick button[aria-pressed="true"]:hover {
+    background: color-mix(in oklab, var(--lx-home-emerald) 24%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cells li > a,
+  .quick button {
+    transition: none;
+  }
+
+  .sum i,
+  .figure i {
+    animation: none;
+  }
+}

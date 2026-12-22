@@ -7,8 +7,6 @@ vi.mock("next/link", () => ({
     <a href={href}>{children}</a>
   ),
 }));
-const wide = vi.hoisted(() => ({ desk: false }));
-vi.mock("../ui/desk", () => ({ useDesk: () => wide.desk }));
 
 import { keepBrain, parseKept, readKept } from "../ask-dipak/brain-kept";
 import { WorkspaceAccessContext } from "../workspace-access";
@@ -25,8 +23,11 @@ const brain = (answered: number, extra: Record<string, unknown> = {}) => ({
   framing: "",
   per_sitting: 5,
   days: [],
-  questions: [],
-  next: "q1",
+  questions: [
+    { id: "q1", text: "How did the company begin?", answer: null },
+    { id: "q2", text: "Who should we never sell to?", answer: null },
+  ],
+  next: "q2",
   answered,
   total: 171,
   ...extra,
@@ -38,7 +39,6 @@ let answer: (body: unknown, status?: number) => Promise<void>;
 
 beforeEach(() => {
   window.localStorage.clear();
-  wide.desk = false;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -79,27 +79,29 @@ const draw = (drawn: boolean, tenantId = "t") =>
   );
 const link = () => host.querySelector("a");
 
-it("draws the last count at once, then the new one in the same place", async () => {
+it("stands from the first frame, then asks today's one question and opens it", async () => {
   keepBrain("t:p", brain(12));
   await draw(true);
-  expect(link()?.textContent).toBe("Founders Brain12 of 171 answered");
-  expect(link()?.getAttribute("href")).toBe("/ask-dipak?view=brain&from=home");
+  expect(link()?.textContent).toBe("Answer");
   await answer(brain(14));
-  expect(link()?.textContent).toContain("14 of 171 answered");
+  expect(link()?.textContent).toBe("Who should we never sell to?Answer");
+  expect(link()?.getAttribute("href")).toBe(
+    "/ask-dipak?view=brain&ask=today&from=home",
+  );
 });
 
-it("keeps the last count when the read fails", async () => {
+it("stays when the read fails", async () => {
   keepBrain("t:p", brain(12));
   await draw(true);
   await answer({ detail: "Down" }, 503);
-  expect(link()?.textContent).toContain("12 of 171 answered");
+  expect(link()?.textContent).toBe("Answer");
 });
 
 it("the first time, shows if it is back before Home has drawn", async () => {
   await draw(false);
   expect(link()).toBeNull();
   await answer(brain(3));
-  expect(link()?.textContent).toContain("3 of 171 answered");
+  expect(link()?.textContent).toContain("Who should we never sell to?");
   await draw(true);
   expect(link()).not.toBeNull();
 });
@@ -114,7 +116,15 @@ it("the first time, never pushes a Home already drawn: it waits for the next", a
   expect(link()).toBeNull();
   await act(async () => root.render(null));
   await draw(true);
-  expect(link()?.textContent).toContain("3 of 171 answered");
+  expect(link()).not.toBeNull();
+});
+
+it("asks nothing once every question has its answer", async () => {
+  await draw(false);
+  await answer(brain(171, { next: null }));
+  expect(link()).toBeNull();
+  await act(async () => root.render(<FoundersBrainOutline />));
+  expect(host.childElementCount).toBe(0);
 });
 
 it.each([
@@ -135,14 +145,6 @@ it("never shows one workspace's count in another", async () => {
   await answer({ enabled: false });
   // The other workspace's answer leaves this one's count alone.
   expect(parseKept(readKept())?.answered).toBe(12);
-});
-
-it("reads and draws nothing on a computer", async () => {
-  wide.desk = true;
-  keepBrain("t:p", brain(12));
-  await draw(true);
-  expect(link()).toBeNull();
-  expect(fetch).not.toHaveBeenCalled();
 });
 
 it("holds its place in Home's outline only where it was there before", async () => {

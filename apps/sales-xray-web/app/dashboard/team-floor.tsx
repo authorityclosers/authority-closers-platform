@@ -2240,6 +2240,8 @@ type FloorProps = {
   manages?: boolean;
   /** The ways on: Performance, the team (its size, once read), reports. */
   more: ReactNode | ((sellers: number) => ReactNode);
+  /** The money in the team's leads (money-card.tsx), for those who manage. */
+  money?: ReactNode;
   /** The owner's own tasks and follow-ups, for those who work leads. */
   mine?: ReactNode;
   /** The viewer's person id. */
@@ -2291,13 +2293,20 @@ export function TeamFloor(props: FloorProps) {
 /** The floor before anything is read (Home's outline, home-outline.tsx): the
  *  same blocks in the same places as TeamFloor draws them while its reads are
  *  on the way, with no reads of its own. */
-export function FloorOutline({ more }: { more: ReactNode }) {
+export function FloorOutline({
+  more,
+  money,
+}: {
+  more: ReactNode;
+  money?: ReactNode;
+}) {
   return (
     <FloorBody
       side="all"
       onSide={() => {}}
       controls={null}
       more={more}
+      money={money}
       stages={undefined}
       effort={null}
       counts={null}
@@ -2552,6 +2561,7 @@ function FloorBody({
   controls,
   revenue = null,
   more,
+  money = null,
   mine = null,
   me = null,
   stages,
@@ -2848,6 +2858,9 @@ function FloorBody({
               {older ? <OlderNotice count={older} /> : null}
             </div>
           </section>
+          {/* The money in the team's leads: after what needs you now on a phone,
+            beside the team's numbers on a computer. */}
+          <div className={styles.moneyBlock}>{money}</div>
           {mine ? <div className={styles.mineBlock}>{mine}</div> : null}
           {/* Go deeper leaves the New layout's computer Home (owner, desktop
             bench, 12 Dec 2026): Performance, the team and call reports sit

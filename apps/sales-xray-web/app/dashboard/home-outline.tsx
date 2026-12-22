@@ -11,6 +11,7 @@
  */
 
 import { FoundersBrainOutline } from "./founders-brain-link";
+import { MoneyOutline } from "./money-card";
 import { TeamMore, useKeptSides } from "./sales-home";
 import { SellerOutline } from "./seller-home";
 import { FloorOutline } from "./team-floor";
@@ -33,7 +34,10 @@ export function HomeOutline({ manager }: { manager: boolean }) {
           <ScopeRow value="team" onChange={nothing} />
           <FoundersBrainOutline />
           <div className={styles.mode} data-mode="team" data-still="">
-            <FloorOutline more={<TeamMore sellers={0} />} />
+            <FloorOutline
+              more={<TeamMore sellers={0} />}
+              money={<MoneyOutline />}
+            />
           </div>
         </>
       ) : (
