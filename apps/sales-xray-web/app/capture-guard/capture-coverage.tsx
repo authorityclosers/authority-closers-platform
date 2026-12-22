@@ -66,6 +66,9 @@ export function CaptureCoverageView({
     );
   }
   const copy = COVERAGE_COPY[language];
+  const { no_sync_24h, dials_without_outcome, unmatched_calls } = value.notes;
+  // A mark for each note that has something to say; none for a zero.
+  const marks = no_sync_24h || dials_without_outcome || unmatched_calls;
   return (
     <div className={styles.coverage} lang={language}>
       {/* One per window, each its share as a voice wave (owner, 15 Dec 2026:
@@ -124,31 +127,37 @@ export function CaptureCoverageView({
       {/* The same notes as marks in equal columns; the words above stay for a
           screen reader (owner, 18 Dec 2026: "better icons and text").
           That old calls are left out shows in words. */}
-      <ul className={styles.coverageMarks} aria-hidden="true">
-        {value.notes.no_sync_24h ? (
-          <li data-warn="">
-            <span>
-              <RefreshCwOff size={18} strokeWidth={2} />
-              <strong>{copy.short.day}</strong>
-            </span>
-            <small>{copy.short.sync}</small>
-          </li>
-        ) : null}
-        <li data-none={value.notes.dials_without_outcome ? undefined : ""}>
-          <span>
-            <PhoneOff size={18} strokeWidth={2} />
-            <strong>{value.notes.dials_without_outcome}</strong>
-          </span>
-          <small>{copy.short.outcome}</small>
-        </li>
-        <li data-none={value.notes.unmatched_calls ? undefined : ""}>
-          <span>
-            <CircleHelp size={18} strokeWidth={2} />
-            <strong>{value.notes.unmatched_calls}</strong>
-          </span>
-          <small>{copy.short.unconfirmed}</small>
-        </li>
-      </ul>
+      {marks ? (
+        <ul className={styles.coverageMarks} aria-hidden="true">
+          {no_sync_24h ? (
+            <li data-warn="">
+              <span>
+                <RefreshCwOff size={18} strokeWidth={2} />
+                <strong>{copy.short.day}</strong>
+              </span>
+              <small>{copy.short.sync}</small>
+            </li>
+          ) : null}
+          {dials_without_outcome ? (
+            <li>
+              <span>
+                <PhoneOff size={18} strokeWidth={2} />
+                <strong>{dials_without_outcome}</strong>
+              </span>
+              <small>{copy.short.outcome}</small>
+            </li>
+          ) : null}
+          {unmatched_calls ? (
+            <li>
+              <span>
+                <CircleHelp size={18} strokeWidth={2} />
+                <strong>{unmatched_calls}</strong>
+              </span>
+              <small>{copy.short.unconfirmed}</small>
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
     </div>
   );
 }

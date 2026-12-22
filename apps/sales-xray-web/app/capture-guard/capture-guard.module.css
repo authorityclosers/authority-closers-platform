@@ -474,10 +474,6 @@
   color: var(--tone);
 }
 
-.coverageMarks > li[data-none] :is(svg, strong) {
-  color: var(--sx-muted);
-}
-
 .coverageMarks strong {
   font-size: var(--sx-text-md);
   font-weight: 800;
@@ -654,5 +650,10 @@
 
   .found > .content {
     padding: 16px 20px 20px;
+  }
+
+  .found .coveragePeriods > li::before {
+    max-width: 148px;
+    height: 44px;
   }
 }

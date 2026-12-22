@@ -191,6 +191,43 @@ it("has one short name on a phone and on a computer, and says that old calls are
   }
 });
 
+it("marks only the notes that have something to say", async () => {
+  const marks = () =>
+    [...host.querySelectorAll('ul[aria-hidden="true"] li')].map(
+      (li) => li.textContent,
+    );
+  await render(<CaptureCoverageView value={value} compact />);
+  expect(marks()).toEqual(["24 hNot synced", "3No outcome", "2Unconfirmed"]);
+  await render(
+    <CaptureCoverageView
+      value={{
+        ...value,
+        notes: {
+          unmatched_calls: 0,
+          dials_without_outcome: 5,
+          no_sync_24h: false,
+        },
+      }}
+      compact
+    />,
+  );
+  expect(marks()).toEqual(["5No outcome"]);
+  await render(
+    <CaptureCoverageView
+      value={{
+        ...value,
+        notes: {
+          unmatched_calls: 0,
+          dials_without_outcome: 0,
+          no_sync_24h: false,
+        },
+      }}
+      compact
+    />,
+  );
+  expect(marks()).toEqual([]);
+});
+
 it("has no card for someone who makes no calls, and keeps it while there is something to say", async () => {
   const none: CaptureCoverage = {
     periods: value.periods.map((period) => ({
