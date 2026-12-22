@@ -15,6 +15,7 @@
  * Workspace and Team & roles, read only; sellers no Manage at all.
  */
 import { can, type Capability } from "../../organisation/roles";
+import { SETTINGS_SECTIONS } from "../../settings/settings-sections";
 import type { CalmItem, CalmViewer } from "./calm-areas";
 
 export type ManageGroupKey = "people" | "leads" | "calls" | "company";
@@ -208,6 +209,13 @@ export const MANAGE_SECTIONS: readonly Section[] = [
   },
 ];
 
+/** A setting has one name everywhere: the one its own page and Settings say
+ *  (22 Dec 2026). Rows with no section of that address keep the name here. */
+function nameOf(href: string, own: string): string {
+  const id = href.match(/^\/settings\/([^/?]+)$/)?.[1];
+  return SETTINGS_SECTIONS.find((item) => item.id === id)?.label ?? own;
+}
+
 /** Manage's groups for this viewer: only an organisation's, only what the
  *  role may open, empty groups left out. */
 export function manageNav(viewer: CalmViewer): ManageGroup[] {
@@ -224,7 +232,7 @@ export function manageNav(viewer: CalmViewer): ManageGroup[] {
         (has(section.edit) || has(section.read)),
     ).map(({ key: id, label: name, href, also, edit }) => ({
       key: id,
-      label: name,
+      label: nameOf(href, name),
       href,
       ...(also ? { also } : {}),
       ...(has(edit) ? {} : { readOnly: true }),

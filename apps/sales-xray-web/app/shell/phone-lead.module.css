@@ -1,0 +1,75 @@
+/* Back and the page's name in the phone's bar (phone-lead.tsx), in the place
+   and size Chats has them: Back 44 px at 8 px, the name from 56 px. */
+.lead {
+  display: none;
+}
+
+@media (max-width: 899.98px) {
+  .lead {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    margin-left: -8px;
+  }
+
+  .back {
+    display: grid;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    border-radius: 50%;
+    color: var(--lx-ink);
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 140ms ease-out;
+  }
+
+  .back:active {
+    transform: scale(0.92);
+  }
+
+  .back:focus-visible {
+    outline: none;
+    box-shadow: var(--sx-focus-ring);
+  }
+
+  /* A long name (a person's) gets smaller before it is ever cut: the room
+     between Back and Search, shared by its letters. */
+  .name {
+    --sx-bar-fit: max(
+      16px,
+      calc((100vw - 188px) / (var(--sx-bar-chars, 1) * 0.56))
+    );
+
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--lx-ink);
+    font-size: min(var(--sx-text-xl), 22px, var(--sx-bar-fit));
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: var(--sx-leading-28);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tools {
+    display: flex;
+    flex: none;
+    align-items: center;
+    margin-right: 4px;
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: reduce) {
+  .back {
+    transition: none;
+  }
+
+  .back:active {
+    transform: none;
+  }
+}

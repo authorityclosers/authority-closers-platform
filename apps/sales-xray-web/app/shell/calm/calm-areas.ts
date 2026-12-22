@@ -134,27 +134,22 @@ export function calmPanel(
   const org = inOrg(viewer);
   switch (key) {
     case "tasks":
-      // Links into Leads' Tasks until S4b gives Tasks its own page.
+      // Links into Leads' Tasks until S4b gives Tasks its own page. The late,
+      // today's and coming tasks stand on it together, so it is one row.
       return [
         {
           key: "tasks",
           title: "Tasks",
           items: [
             {
-              key: "overdue",
-              label: "Overdue",
-              href: "/leads?tab=tasks&tasks=overdue",
-            },
-            {
-              key: "today",
-              label: "Today",
-              href: "/leads?tab=tasks&tasks=today",
-              also: ["/leads?tab=tasks"],
-            },
-            {
-              key: "upcoming",
-              label: "Upcoming",
-              href: "/leads?tab=tasks&tasks=upcoming",
+              key: "all",
+              label: "Tasks",
+              href: "/leads?tab=tasks",
+              also: [
+                "/leads?tab=tasks&tasks=overdue",
+                "/leads?tab=tasks&tasks=today",
+                "/leads?tab=tasks&tasks=upcoming",
+              ],
             },
             { key: "work", label: "My work", href: "/leads?tab=work" },
           ],
@@ -201,7 +196,7 @@ export function calmPanel(
         // Was Prospects; /prospects becomes /leads?from=calls (IA §2.1).
         {
           key: "found",
-          label: "Found in calls",
+          label: "Prospects",
           href: "/prospects",
           also: ["/prospects/*", "/leads?from=calls"],
         },
@@ -410,7 +405,7 @@ function resultsPages(viewer: CalmViewer): CalmItem[] {
     items.push(
       {
         key: "numbers",
-        label: "Numbers",
+        label: "Analytics",
         // Until S7 builds /results/numbers.
         href: "/leads?tab=numbers",
         also: [
@@ -419,7 +414,7 @@ function resultsPages(viewer: CalmViewer): CalmItem[] {
           "/organisation?tab=analytics",
         ],
       },
-      { key: "messages", label: "Messages sent", href: "/outreach" },
+      { key: "messages", label: "Outreach", href: "/outreach" },
     );
   return items;
 }

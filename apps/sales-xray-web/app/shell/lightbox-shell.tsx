@@ -1,10 +1,10 @@
 "use client";
 
 import {
+  Archive,
   AudioLines,
   BarChart3,
   Bell,
-  Building2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -26,7 +26,11 @@ import {
   Settings,
   UserPlus,
   ListPlus,
+  ListTodo,
+  NotebookPen,
   PhoneOutgoing,
+  Send,
+  TrendingUp,
   MessageCircleQuestion,
   MailPlus,
   UserRound,
@@ -169,6 +173,8 @@ import { handOverLead } from "../leads/lead-handoff";
 import { useLeadOpener } from "../leads/lead-opener";
 import { leavingOverlay } from "../ui/back-close";
 import { leaveTo } from "./leave-to";
+import { pagePlaceOf } from "./page-place";
+import { PhoneLead } from "./phone-lead";
 import { haptic, tick } from "../ui/haptics";
 import { inNextFrame, watchSizes } from "../ui/on-resize";
 import { DueSoonWatch } from "../leads/due-soon";
@@ -203,6 +209,8 @@ export type LightboxShellProps = {
     | "organisation"
     | "prospects"
     | "coaching"
+    | "growth"
+    | "ask"
     | "insights"
     | "review";
   compactBusy?: boolean;
@@ -283,8 +291,6 @@ const subscribeNothing = () => () => {};
 // A rail icon's name for text readers and tests. Hidden inline, so it stays
 // hidden even when the page draws before its stylesheet (dev recompiles);
 // the visible label floats above every layer on hover or focus (rail-tip.tsx).
-/** The organisation hub's Team tab: members, invites and roles. */
-const TEAM_HREF = "/organisation?tab=team";
 /** New analysis, as a computer's sidebar and top bar name it (IA-fix R11). */
 const UPLOAD_CALLS = "Upload calls";
 // A tapped workspace (owner bug #17): its tick shows before the list closes,
@@ -292,14 +298,6 @@ const UPLOAD_CALLS = "Upload calls";
 // server takes longer), never in the middle of the motion.
 const SWITCH_TICK_MS = 140;
 const SWITCH_LAND_MS = 320;
-/** Where each organisation setting lives in the hub (org-hub.tsx). */
-const HUB = {
-  rules: "/organisation?tab=leads&part=rules",
-  stages: "/organisation/stages",
-  apps: "/organisation?tab=connections&part=apps",
-  callAi: "/organisation?tab=call-ai",
-};
-
 /**
  * Add lead (about 1,000 lines with the pipelines it reads) loads when it is
  * first wanted, not with every page (launch readiness, 23 Oct 2026); opening
@@ -1278,12 +1276,28 @@ function LightboxShellFrame({
     return [
       place("Home", "/dashboard", <LayoutGrid size={17} />, "dashboard sales"),
       place("Leads", "/leads", <Contact size={17} />, "pipeline stages"),
+      ...(inOrganisation
+        ? [
+            place(
+              "Tasks",
+              "/leads?tab=tasks",
+              <ListTodo size={17} />,
+              "to do today reminders",
+            ),
+          ]
+        : []),
       place("Chats", "/chats", <MessagesSquare size={17} />, "whatsapp inbox"),
       place(
         CALLS_PAGE_NAME,
         "/analysis/calls",
         <AudioLines size={17} />,
         "calls recordings",
+      ),
+      place(
+        "Growth",
+        "/growth",
+        <TrendingUp size={17} />,
+        "performance numbers target",
       ),
       place("Coaching", "/coaching", <GraduationCap size={17} />),
       place(
@@ -1302,16 +1316,28 @@ function LightboxShellFrame({
               "every open lead list",
             ),
             place(
-              "Team",
-              TEAM_HREF,
-              <UsersRound size={17} />,
-              "members invites roles organisation",
+              "Outreach",
+              "/outreach",
+              <Send size={17} />,
+              "messages sent whatsapp replies",
             ),
             place(
-              "Organisation",
-              "/organisation",
-              <Building2 size={17} />,
-              "team analytics insights company settings",
+              "Notes",
+              "/leads/notes",
+              <NotebookPen size={17} />,
+              "what you wrote on leads",
+            ),
+            place(
+              "Archived",
+              "/leads/shelf",
+              <Archive size={17} />,
+              "old leads bin removed",
+            ),
+            place(
+              "Team & roles",
+              "/settings/team",
+              <UsersRound size={17} />,
+              "members invites organisation people",
             ),
           ]
         : []),
@@ -1420,42 +1446,36 @@ function LightboxShellFrame({
       ...(orgAdmin
         ? [
             setting(
-              "Team & roles",
-              TEAM_HREF,
+              "Who gets new leads",
+              "/settings/lead-rules",
               <Users size={17} />,
-              "Members, invites and who can do what",
-            ),
-            setting(
-              "Lead rules",
-              HUB.rules,
-              <Users size={17} />,
-              "Who gets new leads, limits and work hours",
+              "The split, limits and work hours",
             ),
             setting(
               "Lead stages",
-              HUB.stages,
+              "/settings/stages",
               <Layers size={17} />,
               "What your sellers see",
             ),
             setting(
               "Connected apps",
-              HUB.apps,
+              "/settings/apps",
               <Plug size={17} />,
               "Lead ads, WhatsApp, Messenger and Instagram",
             ),
             setting(
               "AI on calls",
-              HUB.callAi,
+              "/settings/call-ai",
               <AudioLines size={17} />,
               "How much AI reads each seller's calls",
             ),
           ]
         : []),
       setting(
-        "All settings",
+        "Settings",
         "/settings",
         <Settings size={17} />,
-        "Account, organisation, connections, this device",
+        "Your profile, your organisation, connections, this phone",
       ),
       setting(
         "Help & support",
@@ -1624,8 +1644,11 @@ function LightboxShellFrame({
   // Nov 2026: "no big Ask Dipak page title").
   // Leads shows none either; its Chats moves up into the bar (owner, live
   // bench, 12 Dec 2026: "so much space at the top, feels empty").
+  // A page that is not a tab has its name and Back in the bar (PhoneLead).
+  const placed = homeBar && pagePlaceOf(shownPath) !== null;
   const pageRow =
     homeBar &&
+    !placed &&
     barTitle &&
     barTitle !== "Home" &&
     phoneTab !== "ask" &&
@@ -2222,101 +2245,110 @@ function LightboxShellFrame({
         >
           {/* r17: the lens, then where you are: workspace over page title. */}
           {homeBar ? (
-            <div className={styles.homeLead}>
-              {/* A report: Back leads the bar, then the workspace's mark for
+            <PhoneLead
+              path={shownPath}
+              settled={standIn === null}
+              title={barTitle}
+            >
+              <div className={styles.homeLead}>
+                {/* A report: Back leads the bar, then the workspace's mark for
                   context; switching lives on Home and in the mark's menu, so
                   the two-line name steps aside here (UX review, 16 Dec 2026). */}
-              {/* Back is a plain link, not ScreenLink: ScreenLink swaps the
+                {/* Back is a plain link, not ScreenLink: ScreenLink swaps the
                   page for Calls' outline on finger-down, so a link drawn in
                   the page lost its click (UX review, 16 Dec 2026: Calls
                   flashed, then the report came back). */}
-              {reportBar ? (
-                <Link
-                  className={styles.reportBack}
-                  href={CALLS_HREF}
-                  onClick={backToCalls}
-                  aria-label="Back to Calls"
-                  data-sx-feature="report_back_to_calls"
-                >
-                  <ChevronLeft
-                    size={20}
-                    strokeWidth={2.25}
-                    aria-hidden="true"
-                  />
-                  <span>Calls</span>
-                </Link>
-              ) : null}
-              {/* The organisation's mark opens the account sheet (Log
-                  out, Settings), as the face does on other pages. */}
-              <button
-                data-sx-feature="shell_lightbox_account_and_log_out"
-                type="button"
-                className={styles.homeMark}
-                onClick={toggleAccountSheet}
-                aria-label="Account and log out"
-                aria-haspopup="dialog"
-                aria-expanded={accountCardOpen}
-                data-pending={chromePending || !shownWorkspace ? "" : undefined}
-              >
-                {chromePending ||
-                !shownWorkspace ? null : shownWorkspace.kind ===
-                  "organisation" ? (
-                  <WorkspaceTile
-                    workspace={shownWorkspace}
-                    logoUrl={
-                      branding?.tenantId === shownWorkspace.tenant_id
-                        ? branding.logoUrl
-                        : null
-                    }
-                    size="xl"
-                  />
-                ) : (
-                  <span className={styles.homeFace} aria-hidden="true">
-                    <AccountAvatarImage
-                      key={profile?.email ?? ""}
-                      photoUrl={profile?.photo_url}
-                    >
-                      {accountInitials(profileName, profile?.email ?? null) || (
-                        <UserRound size={18} />
-                      )}
-                    </AccountAvatarImage>
-                  </span>
-                )}
-              </button>
-              {/* Scrolled past Home's own rows, Home writes its scope here
-                  in the name's place (scope-row.tsx). */}
-              <span className={styles.homeTitles}>
-                {canSwitchHere ? (
-                  <button
-                    data-sx-feature="shell_lightbox_workspace_sheet_open"
-                    type="button"
-                    className={styles.homeName}
-                    data-home-name=""
-                    onClick={() => setWorkspaceSheetOpen(true)}
-                    aria-haspopup="dialog"
-                    aria-expanded={workspaceSheetOpen}
-                    aria-label={`Workspace: ${workspaceLabel}. Switch workspace`}
-                    title={`Workspace: ${workspaceLabel}`}
+                {reportBar ? (
+                  <Link
+                    className={styles.reportBack}
+                    href={CALLS_HREF}
+                    onClick={backToCalls}
+                    aria-label="Back to Calls"
+                    data-sx-feature="report_back_to_calls"
                   >
-                    {homeNameLines}
-                    <ChevronDown
-                      size={18}
+                    <ChevronLeft
+                      size={20}
                       strokeWidth={2.25}
                       aria-hidden="true"
                     />
-                  </button>
-                ) : (
-                  <span
-                    className={styles.homeName}
-                    data-home-name=""
-                    title={workspaceLabel ?? undefined}
-                  >
-                    {homeNameLines}
-                  </span>
-                )}
-                <span className={styles.homeScope} data-home-scope-slot="" />
-              </span>
-            </div>
+                    <span>Calls</span>
+                  </Link>
+                ) : null}
+                {/* The organisation's mark opens the account sheet (Log
+                  out, Settings), as the face does on other pages. */}
+                <button
+                  data-sx-feature="shell_lightbox_account_and_log_out"
+                  type="button"
+                  className={styles.homeMark}
+                  onClick={toggleAccountSheet}
+                  aria-label="Account and log out"
+                  aria-haspopup="dialog"
+                  aria-expanded={accountCardOpen}
+                  data-pending={
+                    chromePending || !shownWorkspace ? "" : undefined
+                  }
+                >
+                  {chromePending ||
+                  !shownWorkspace ? null : shownWorkspace.kind ===
+                    "organisation" ? (
+                    <WorkspaceTile
+                      workspace={shownWorkspace}
+                      logoUrl={
+                        branding?.tenantId === shownWorkspace.tenant_id
+                          ? branding.logoUrl
+                          : null
+                      }
+                      size="xl"
+                    />
+                  ) : (
+                    <span className={styles.homeFace} aria-hidden="true">
+                      <AccountAvatarImage
+                        key={profile?.email ?? ""}
+                        photoUrl={profile?.photo_url}
+                      >
+                        {accountInitials(
+                          profileName,
+                          profile?.email ?? null,
+                        ) || <UserRound size={18} />}
+                      </AccountAvatarImage>
+                    </span>
+                  )}
+                </button>
+                {/* Scrolled past Home's own rows, Home writes its scope here
+                  in the name's place (scope-row.tsx). */}
+                <span className={styles.homeTitles}>
+                  {canSwitchHere ? (
+                    <button
+                      data-sx-feature="shell_lightbox_workspace_sheet_open"
+                      type="button"
+                      className={styles.homeName}
+                      data-home-name=""
+                      onClick={() => setWorkspaceSheetOpen(true)}
+                      aria-haspopup="dialog"
+                      aria-expanded={workspaceSheetOpen}
+                      aria-label={`Workspace: ${workspaceLabel}. Switch workspace`}
+                      title={`Workspace: ${workspaceLabel}`}
+                    >
+                      {homeNameLines}
+                      <ChevronDown
+                        size={18}
+                        strokeWidth={2.25}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  ) : (
+                    <span
+                      className={styles.homeName}
+                      data-home-name=""
+                      title={workspaceLabel ?? undefined}
+                    >
+                      {homeNameLines}
+                    </span>
+                  )}
+                  <span className={styles.homeScope} data-home-scope-slot="" />
+                </span>
+              </div>
+            </PhoneLead>
           ) : workspaceLabel || pageTitle ? (
             <div className={styles.mobileWorkspace}>
               {/* Signed in, your own face opens the account menu (Log out)
@@ -2407,7 +2439,7 @@ function LightboxShellFrame({
             <ReviewBarChip live={leadsBadgeLive} />
             {/* Chats lives with Leads (Dipak's handoff, 31 Oct 2026): an icon
                 in its header, with the unread mark. */}
-            {guest || phoneTab !== "leads" || pageRow ? null : (
+            {guest || phoneTab !== "leads" || pageRow || placed ? null : (
               <ScreenLink
                 data-sx-feature="shell_lightbox_chats_open"
                 className={styles.barSearch}
@@ -2836,27 +2868,14 @@ function LightboxShellFrame({
               </span>
               <span className={styles.placeWords}>
                 <b>Settings</b>
-                <small>Your profile, alerts and apps</small>
+                <small>
+                  {shownWorkspace?.kind === "organisation"
+                    ? "Your profile, team, leads and apps"
+                    : "Your profile, alerts and apps"}
+                </small>
               </span>
               <ChevronRight size={18} aria-hidden="true" />
             </ScreenLink>
-            {shownWorkspace?.kind === "organisation" ? (
-              <ScreenLink
-                data-sx-feature="shell_lightbox_organisation_settings"
-                href="/organisation"
-                className={styles.placeLink}
-                onClick={() => setWorkspaceSheetOpen(false)}
-              >
-                <span className={styles.placeIcon} aria-hidden="true">
-                  <Building2 size={18} />
-                </span>
-                <span className={styles.placeWords}>
-                  <b>Organisation settings</b>
-                  <small>Team, lead stages and connections</small>
-                </span>
-                <ChevronRight size={18} aria-hidden="true" />
-              </ScreenLink>
-            ) : null}
           </nav>
         </Sheet>
       ) : null}

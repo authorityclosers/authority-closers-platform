@@ -3130,6 +3130,16 @@ span.homeName {
     top: -6px;
     right: -6px;
   }
+
+  /* Whole inside the bar: at the tile's own corner "99+" stood against the
+     top of the screen. A report's bar has its own room above. */
+  .mobileBar[data-home]:not([data-report-bar])
+    .barActions
+    > [aria-label="Notifications"]
+    > span {
+    top: -2px;
+    right: -4px;
+  }
 }
 
 /* Scrolled past Home's rows (motion-research-2.md section 2): the workspace name
@@ -4646,5 +4656,13 @@ body:has([data-lead-head]):not(:has([data-lead-page][style*="display: none"]))
   .bottomLink > span > svg {
     width: 26px;
     height: 26px;
+  }
+}
+
+/* A view inside Leads with its own Back (tasks, the board): its bar is that
+   view's, so Chats waits on the list (phone-lead.tsx). */
+@media (max-width: 899.98px) {
+  .mobileBar:has([data-phone-head]) [data-bar-chats] {
+    display: none;
   }
 }

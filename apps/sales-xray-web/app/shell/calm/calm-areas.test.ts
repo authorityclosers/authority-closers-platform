@@ -117,13 +117,10 @@ describe("the side panel's pages", () => {
     );
   });
 
-  it("Tasks: the buckets, then My work", () => {
-    expect(rows("tasks", SELLER)).toEqual([
-      "Overdue",
-      "Today",
-      "Upcoming",
-      "My work",
-    ]);
+  // 22 Dec 2026: late, today's and coming tasks stand on one page, so the
+  // three rows that opened it are one.
+  it("Tasks: the one page, then My work", () => {
+    expect(rows("tasks", SELLER)).toEqual(["Tasks", "My work"]);
   });
 
   it("Leads: the views; the Bin only for those who may delete", () => {
@@ -133,7 +130,7 @@ describe("the side panel's pages", () => {
       "Follow-ups today",
       "All leads",
       "Board",
-      "Found in calls",
+      "Prospects",
       "Notes",
       "Test leads",
       "Older",
@@ -190,24 +187,17 @@ describe("the side panel's pages", () => {
     [
       "owner",
       OWNER,
-      [
-        "Overview",
-        "Growth",
-        "Coaching",
-        "Insights",
-        "Numbers",
-        "Messages sent",
-      ],
+      ["Overview", "Growth", "Coaching", "Insights", "Analytics", "Outreach"],
     ],
     [
       "salesperson",
       SELLER,
-      ["Overview", "Growth", "Coaching", "Numbers", "Messages sent"],
+      ["Overview", "Growth", "Coaching", "Analytics", "Outreach"],
     ],
     [
       "viewer",
       VIEWER,
-      ["Overview", "Growth", "Insights", "Numbers", "Messages sent"],
+      ["Overview", "Growth", "Insights", "Analytics", "Outreach"],
     ],
     ["finance", FINANCE, ["Overview", "Coaching"]],
     ["personal", PERSONAL, ["Overview", "Coaching"]],
@@ -227,19 +217,22 @@ describe("Manage's groups (IA §1.5, last paragraph)", () => {
   const PEOPLE = ["Team & roles"];
   const LEADS = [
     "Lead sources",
-    "Who gets which leads",
+    "Who gets new leads",
     "Lead stages",
     "Keep lists fresh",
-    "Messages & AI replies",
+    "AI replies",
   ];
-  const CALLS = ["Recordings & phones", "AI on calls", "Alert sounds"];
+  const CALLS = ["Sellers' phones", "AI on calls", "Sounds for everyone"];
 
   it("owners and admins see all four groups", () => {
     const all = [
       ["People", PEOPLE],
       ["Leads", LEADS],
       ["Calls", CALLS],
-      ["Company", ["Workspace", "Plan & billing", "Connections", "Developers"]],
+      [
+        "Company",
+        ["Company", "Plan & billing", "Connected apps", "Developers"],
+      ],
     ];
     expect(groups(OWNER)).toEqual(all);
     expect(groups(ADMIN)).toEqual(all);
@@ -255,21 +248,21 @@ describe("Manage's groups (IA §1.5, last paragraph)", () => {
         ),
       ],
       ["Calls", CALLS],
-      ["Company", ["Workspace (read only)", "Connections"]],
+      ["Company", ["Company (read only)", "Connected apps"]],
     ]);
   });
 
-  it("viewers see People and Workspace, read only", () => {
+  it("viewers see People and Company, read only", () => {
     expect(groups(VIEWER)).toEqual([
       ["People", ["Team & roles (read only)"]],
-      ["Company", ["Workspace (read only)"]],
+      ["Company", ["Company (read only)"]],
     ]);
   });
 
-  it("finance sees Plan & billing, plus Workspace and Team & roles read only", () => {
+  it("finance sees Plan & billing, plus Company and Team & roles read only", () => {
     expect(groups(FINANCE)).toEqual([
       ["People", ["Team & roles (read only)"]],
-      ["Company", ["Workspace (read only)", "Plan & billing"]],
+      ["Company", ["Company (read only)", "Plan & billing"]],
     ]);
   });
 

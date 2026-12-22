@@ -62,14 +62,20 @@ const KINDS = {
 export function OlderRoute() {
   const access = useWorkspaceAccess();
   const context = access?.status === "ready" ? access.context : null;
+  // Until it is known who is here, the frame waits as every page does; it
+  // never offers Sign in to somebody who is signed in.
+  const waiting = !access || access.status === "loading";
   return (
     <AcquisitionShell
       authenticated={access?.authenticated === true}
+      loading={waiting}
       active="leads"
       pageName="Older"
     >
       {context ? (
         <OlderWorkspace key={`${context.tenantId}:${context.personId}`} />
+      ) : waiting ? (
+        <Loading />
       ) : null}
     </AcquisitionShell>
   );

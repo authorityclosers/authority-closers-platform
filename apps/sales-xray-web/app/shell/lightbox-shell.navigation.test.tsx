@@ -218,7 +218,7 @@ it("makes the sidebar's search a quiet row that opens the command bar", () => {
     ]),
   ).toEqual([
     ["Work", ["/leads", "/chats", "/analysis/calls", "/prospects"]],
-    ["Results", ["/reports", "/coaching"]],
+    ["Results", ["/reports", "/growth", "/coaching", "/ask-dipak"]],
   ]);
   expect(aside?.querySelector('[data-area-panel] [aria-current="page"]')).toBe(
     null,
@@ -255,7 +255,9 @@ it("lists Results' pages on Coaching", () => {
     "Results",
     [
       ["Results", "/reports", null],
+      ["Growth", "/growth", null],
       ["Coaching", "/coaching", "page"],
+      ["Ask Dipak", "/ask-dipak", null],
     ],
   ]);
 });

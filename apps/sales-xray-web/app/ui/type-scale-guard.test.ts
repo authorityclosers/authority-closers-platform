@@ -30,6 +30,8 @@ const ALLOWED = new Set([
   // (Redmi QA, 10 Nov 2026: "New analysis" took two lines at 130 % text).
   "app/shell/lightbox-shell.module.css | font-size: min(var(--sx-text-xl), 22px, var(--sx-bar-fit))",
   "app/shell/lightbox-shell.module.css | font-size: min(var(--sx-text-md), var(--sx-bar-fit))",
+  // The same for a page that is not a tab: its name beside Back (22 Dec 2026).
+  "app/shell/phone-lead.module.css | font-size: min(var(--sx-text-xl), 22px, var(--sx-bar-fit))",
   // The workspace's name fits its line on a phone, never cut (owner, 13 Nov 2026).
   "app/shell/lightbox-shell.module.css | font-size: max(11px, min(var(--sx-text-2xs), var(--sx-ws-fit)))",
 ]);

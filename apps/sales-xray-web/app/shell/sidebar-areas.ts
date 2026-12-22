@@ -5,7 +5,9 @@ import {
   GraduationCap,
   LayoutGrid,
   LineChart,
+  MessageCircleQuestion,
   MessagesSquare,
+  TrendingUp,
   Users,
   UsersRound,
   type LucideIcon,
@@ -195,11 +197,20 @@ export function sidebarAreas({
     icon: LineChart,
     pages: [
       { key: "reports", label: "Results", href: "/reports", icon: LineChart },
+      // Two of the phone's five tabs had no row here (22 Dec 2026): Growth
+      // lit nothing and Ask Dipak lit Coaching.
+      { key: "growth", label: "Growth", href: "/growth", icon: TrendingUp },
       {
         key: "coaching",
         label: "Coaching",
         href: "/coaching",
         icon: GraduationCap,
+      },
+      {
+        key: "ask",
+        label: "Ask Dipak",
+        href: "/ask-dipak",
+        icon: MessageCircleQuestion,
       },
     ],
   });
@@ -224,7 +235,9 @@ export function areaFor(
     case "organisation":
     case "insights":
       return "team";
+    case "growth":
     case "coaching":
+    case "ask":
     case "review":
       return "results";
     default:

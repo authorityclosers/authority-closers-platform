@@ -77,16 +77,16 @@ describe("the calm side panel", () => {
     expect(rows()).toEqual([
       ["Team & roles", "/settings/team", "page"],
       ["Lead sources", "/settings/sources", null],
-      ["Who gets which leads", "/settings/lead-rules", null],
+      ["Who gets new leads", "/settings/lead-rules", null],
       ["Lead stages", "/settings/stages", null],
       ["Keep lists fresh", "/settings/keep-lists-fresh", null],
-      ["Messages & AI replies", "/settings/ai-replies", null],
-      ["Recordings & phones", "/settings/phones", null],
+      ["AI replies", "/settings/ai-replies", null],
+      ["Sellers' phones", "/settings/phones", null],
       ["AI on calls", "/settings/call-ai", null],
-      ["Alert sounds", "/settings/team-sounds", null],
-      ["Workspace", "/settings/organisation", null],
+      ["Sounds for everyone", "/settings/team-sounds", null],
+      ["Company", "/settings/organisation", null],
       ["Plan & billing", "/settings/plan", null],
-      ["Connections", "/settings/apps", null],
+      ["Connected apps", "/settings/apps", null],
       ["Developers", "/settings/developers", null],
     ]);
   });
@@ -95,7 +95,7 @@ describe("the calm side panel", () => {
     render({ sections: calmPanel("manage", VIEWER) });
     expect(rows().map(([text]) => text)).toEqual([
       "Team & rolesRead only",
-      "WorkspaceRead only",
+      "CompanyRead only",
     ]);
   });
 

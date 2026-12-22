@@ -25,7 +25,7 @@ it("draws a personal workspace's areas: Home, Work and Results", () => {
   ).toEqual([
     ["Home", [["Home"]]],
     ["Work", [["Leads"], ["Chats"], [CALLS_PAGE_NAME], ["Prospects"]]],
-    ["Results", [["Results"], ["Coaching"]]],
+    ["Results", [["Results"], ["Growth"], ["Coaching"], ["Ask Dipak"]]],
   ]);
 });
 
@@ -57,7 +57,7 @@ it("adds Team for an organisation, with every hub section by role", () => {
         ["Plan & billing"],
       ],
     ],
-    ["Results", [["Results"], ["Coaching"]]],
+    ["Results", [["Results"], ["Growth"], ["Coaching"], ["Ask Dipak"]]],
   ]);
   const team = owner[2].pages;
   expect(team.map((page) => [page.href, page.hubTab ?? null])).toEqual([
@@ -169,7 +169,7 @@ it("puts each place in its area, and lights Reports apart from Home", () => {
     expect(areaFor(place, false)).toBe("work");
   for (const place of ["organisation", "insights"])
     expect(areaFor(place, false)).toBe("team");
-  for (const place of ["coaching", "review"])
+  for (const place of ["growth", "coaching", "ask", "review"])
     expect(areaFor(place, false)).toBe("results");
   expect(areaFor("account", false)).toBeNull();
   expect(pageHere("reports", "dashboard", true)).toBe(true);

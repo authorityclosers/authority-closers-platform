@@ -26,6 +26,8 @@ export type ShellActive =
   | "organisation"
   | "prospects"
   | "coaching"
+  | "growth"
+  | "ask"
   | "insights"
   | "review";
 
@@ -37,6 +39,8 @@ const FROM_ACTIVE: Record<ShellActive, PhoneTab | null> = {
   calls: "reports",
   prospects: "leads",
   coaching: "growth",
+  growth: "growth",
+  ask: "ask",
   account: null,
   organisation: "dashboard",
   insights: "dashboard",
@@ -103,6 +107,9 @@ export function shellActiveFor(
       return active === "calls" ? "calls" : "analyse";
     if (under(pathname, "/prospects")) return "prospects";
     if (under(pathname, "/coaching")) return "coaching";
+    if (under(pathname, "/growth") || under(pathname, "/performance"))
+      return "growth";
+    if (under(pathname, "/ask-dipak")) return "ask";
     if (under(pathname, "/organisation/insights")) return "insights";
     if (under(pathname, "/organisation")) return "organisation";
     if (under(pathname, "/reports")) return "dashboard";

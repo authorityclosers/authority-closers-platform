@@ -37,8 +37,8 @@ it("lights Ask Dipak on his library, whatever the page says (Dipak's spec, 13 No
   expect(phoneTabFor("/ask-dipaks", undefined)).toBeNull();
   // Its review fixture says "coaching" to the shell, and still lights Ask Dipak.
   expect(phoneTabFor("/review-fixture/ask-dipak", "coaching")).toBe("ask");
-  // Its page keeps Coaching lit on a computer's rail.
-  expect(shellActiveFor("/ask-dipak", "coaching")).toBe("coaching");
+  // On a computer it has a row of its own (22 Dec 2026: it lit Coaching's).
+  expect(shellActiveFor("/ask-dipak", "coaching")).toBe("ask");
 });
 
 it("lights Growth for My Growth and Coaching (Dipak's handoff, 31 Oct 2026)", () => {
@@ -47,6 +47,9 @@ it("lights Growth for My Growth and Coaching (Dipak's handoff, 31 Oct 2026)", ()
   expect(phoneTabFor("/performance", undefined)).toBe("growth");
   expect(phoneTabFor("/coaching", undefined)).toBe("growth");
   expect(phoneTabFor("/growthy", undefined)).toBeNull();
+  // And its own row on a computer, where it lit nothing.
+  expect(shellActiveFor("/growth", "review")).toBe("growth");
+  expect(shellActiveFor("/performance", undefined)).toBe("growth");
 });
 
 it("moves a just-analysed call from New to Reports once its report shows", () => {
