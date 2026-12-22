@@ -1454,7 +1454,7 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  padding: 8px 8px 8px 14px;
+  padding: 4px 4px 4px 14px;
   border: 0;
   border-radius: 14px;
   background: color-mix(in oklab, var(--sx-bad) 7%, var(--sx-chat-surface));
@@ -1468,7 +1468,7 @@
 }
 .chat .error button {
   flex-shrink: 0;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 12px;
   border-radius: var(--sx-radius-pill);
   color: var(--sx-accent);

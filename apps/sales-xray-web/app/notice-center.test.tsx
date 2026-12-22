@@ -524,6 +524,41 @@ it("a new lead's card leaves at the next tap on the page, not at a tap on itself
   }
 });
 
+it("a new lead's card opens the lead at a tap anywhere on it, but never calls that way", async () => {
+  const open = vi.fn();
+  await act(async () =>
+    notify({
+      id: "fictional",
+      tone: "lead",
+      title: "New enquiry · Omi Fictional · Meta",
+      action: { label: "Open lead", run: open, icon: "none" },
+      folded: true,
+      timeout: 0,
+    }),
+  );
+  const whole = () =>
+    [...island()!.querySelectorAll("button")].filter(
+      (button) => button.getAttribute("aria-label") === "Open lead",
+    );
+  expect(whole()).toHaveLength(1);
+  await act(async () => whole()[0].click());
+  expect(open).toHaveBeenCalledTimes(1);
+  await act(async () => new Promise((done) => setTimeout(done, 500)));
+  expect(island()).toBeNull();
+  // A card that calls keeps its button: nobody rings by brushing past it.
+  await act(async () =>
+    newLead("fictional-2", "New enquiry · Uma Fictional · Meta"),
+  );
+  expect(island()!.textContent).toContain("Call now");
+  expect(
+    [...island()!.querySelectorAll("button")].filter((button) =>
+      button.getAttribute("aria-label")?.startsWith("Call"),
+    ),
+  ).toHaveLength(0);
+  await act(async () => dismissNotice("fictional-2"));
+  await act(async () => new Promise((done) => setTimeout(done, 500)));
+});
+
 it("a new lead's card waits while someone types on a phone", async () => {
   const wide = window.innerWidth;
   const box = document.createElement("input");

@@ -713,11 +713,6 @@ export function BugReportSheet({
       open={open}
       onClose={onClose}
       title={TITLES[step]}
-      description={
-        step === "write"
-          ? "Tell us what went wrong. The team gets it straight away."
-          : undefined
-      }
       wide="center"
       footer={footer}
     >
