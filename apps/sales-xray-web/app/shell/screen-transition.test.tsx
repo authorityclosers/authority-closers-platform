@@ -230,10 +230,19 @@ it("opens a new screen at its top, and keeps the place on a step back (tester re
   // Back (history) keeps the place the browser and the page put back.
   y = 420;
   await act(async () => {
+    // The browser has moved by the time it tells.
+    window.history.replaceState(null, "", "/settings/selling");
     window.dispatchEvent(new PopStateEvent("popstate"));
   });
   await frame.render("/settings/selling");
   expect(y).toBe(420);
+  // A sheet closed with Back stays on its page: the next screen is new.
+  await act(async () => {
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await frame.render("/leads");
+  expect(y).toBe(0);
+  await frame.render("/settings/selling");
   // A new address in the same page (a query) moves nothing.
   scrollTo.mockClear();
   await frame.render("/settings/selling");

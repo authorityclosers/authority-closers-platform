@@ -123,6 +123,9 @@ const wide = () => window.matchMedia?.("(min-width: 900px)").matches === true;
 
 const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 
+/** An address path as the screens compare it (the phone apps' end in "/"). */
+const samePath = (path: string) => path.replace(/(.)\/$/, "$1");
+
 /** The page to its top at once, before the new screen paints. */
 function toTop() {
   if (window.scrollY <= 0) return;
@@ -313,10 +316,12 @@ export function useScreenMotion(
 
   // A step back through history (the phone's Back, a Back arrow) keeps the
   // place the browser and the page put back; any other move opens a new screen.
-  const popped = useRef(false);
+  // The address it went to: a sheet closed with Back stays on its page, so the
+  // screen opened next is still a new one.
+  const popped = useRef<string | null>(null);
   useEffect(() => {
     const onPop = () => {
-      popped.current = true;
+      popped.current = samePath(window.location.pathname);
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -327,8 +332,8 @@ export function useScreenMotion(
     const from = shown.current;
     shown.current = pathname;
     if (from === pathname) return;
-    const back = popped.current;
-    popped.current = false;
+    const back = pathname !== null && popped.current === samePath(pathname);
+    popped.current = null;
     // A new screen opens at its top (tester report 216, production 1.58, 14
     // Nov 2026: Selling, opened from the account sheet with Growth scrolled
     // down, showed its title, back arrow and intro scrolled off). The outline
