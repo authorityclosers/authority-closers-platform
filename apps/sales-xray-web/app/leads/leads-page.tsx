@@ -101,9 +101,11 @@ import { ExportLeadsSheet } from "./export-leads";
 import { filterOf } from "./manage-bar";
 import { LeadsMenu, type LeadsMenuItem } from "./leads-menu";
 import { ArrivedPick, LeadsPerDaySheet } from "./arrived-pick";
+import { askContacts, CONTACTS_SILENT } from "./contacts-answer";
 import { TagPick } from "./tag-pick";
 import { useSideSwap } from "./side-swap";
 import { useMarkSeen } from "./arrival";
+import { notify } from "../notice-center";
 import { screenChanged, track } from "../telemetry";
 
 import { useNudgeCard } from "./nudge-card";
@@ -113,7 +115,6 @@ import {
   LeadsError,
   linkedAfterCall,
   linkedLead,
-  pickContacts,
   readDesk,
   readLeads,
   readTeam,
@@ -1957,8 +1958,8 @@ export function LeadsRoute({
           },
           {
             key: "team",
-            label: "Lead rules",
-            note: "Who gets leads and when",
+            label: "Who gets new leads",
+            note: "Rules, limits and work hours",
             // Approved map, slice 5: Leads' settings live in Settings.
             onPick: () => {
               setSettingsOpen(false);
@@ -3215,13 +3216,21 @@ export function LeadsRoute({
                   if (view === "sources") return;
                   go("sources");
                 } else
-                  pickContacts()
-                    .then((people) => {
-                      if (!people.length) return;
+                  askContacts(
+                    (people) => {
                       setPicks(people);
                       begin("contacts", setContacts);
-                    })
-                    .catch(() => undefined);
+                    },
+                    // Nothing opened: say so, with the form to type it open.
+                    () => {
+                      notify({
+                        id: "contacts-silent",
+                        tone: "info",
+                        title: CONTACTS_SILENT,
+                      });
+                      begin("adding", setAdding);
+                    },
+                  );
               }}
             />
           ) : null}

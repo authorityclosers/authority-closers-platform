@@ -127,7 +127,7 @@ export function TakingSwitch({
                   points: [
                     "New leads go out at any hour to sellers who are taking leads.",
                     "This turns off the work-hours pause for the whole team.",
-                    "Turn it back on in Settings, Lead rules, Work hours.",
+                    "Turn it back on in Settings, Who gets new leads, Work hours.",
                   ],
                   confirm: "Hand out leads now",
                   keep: "Keep the pause",
