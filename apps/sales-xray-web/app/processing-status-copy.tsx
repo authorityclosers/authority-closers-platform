@@ -12,45 +12,42 @@ const UPDATE_WAIT_MS = 60_000;
 /** Stops that only need the person's OK again: one tap, never a price. */
 const NEEDS_OK = new Set(["needs_new_acceptance", "processing_budget_expired"]);
 
-const REPORT_FAILURE_COPY: Record<string, string> = {
-  conversation_call_map_invalid:
-    "The call overview needs a valid structured draft.",
-  conversation_call_map_evidence_unresolved:
-    "The call overview needs quotes from this transcript.",
-  conversation_call_map_time_out_of_range:
-    "The call overview needs times within this recording.",
-  conversation_call_map_phase_order_invalid:
-    "The call overview needs its stages in time order.",
-  conversation_call_map_reference_unknown:
-    "The call overview needs valid speaker and item references.",
-  conversation_call_map_role_mismatch:
-    "The call overview needs evidence from the correct speaker role.",
-  conversation_call_map_qualification_invalid:
-    "The call overview needs a complete qualification check.",
-  conversation_call_map_word_cap_exceeded:
-    "The call overview needs shorter text and quotes.",
-  conversation_call_map_signal_kind_unknown:
-    "The call overview needs supported signal categories.",
-  conversation_call_map_money_invalid:
-    "The call overview needs valid amounts and units.",
-  conversation_report_speaker_label_leak:
-    "The report needs clear coaching language without provider speaker labels.",
-  conversation_ethics_unverifiable_claim_missing:
-    "The report needs a cited ethics note for an unverifiable claim.",
-  conversation_report_dimension_evidence_required:
-    "The report needs source evidence for its dimension assessments.",
-};
+/** Why a call has no report, in plain words, from the server's own code; null
+ *  when it gave none. Every stop keeps the recording. */
+export function failureReason(
+  progress: Pick<Progress, "failure_code" | "local_state" | "stages"> | null,
+): string | null {
+  const code = progress?.failure_code ?? "";
+  // Only when nothing was read: a call with a finished step did open.
+  if (
+    progress?.local_state === "failed" &&
+    !progress.stages.some((stage) => stage.state === "completed")
+  )
+    return "We couldn't open this recording.";
+  if (/timeout|deadline/.test(code)) return "It took too long this time.";
+  if (
+    code.startsWith("conversation_call_map_") ||
+    code.startsWith("conversation_report_") ||
+    code.startsWith("conversation_ethics_")
+  )
+    return "The report didn't pass our checks, so it isn't shown.";
+  if (code === "processing_authorization_or_input_unavailable")
+    return "We couldn't reach the recording just then.";
+  if (code === "stage_cancelled") return "The analysis was stopped.";
+  if (code === "stage_uncertain") return "It stopped part-way.";
+  if (code.startsWith("conversation_"))
+    return "The AI service didn't finish this call.";
+  return code ? "Something went wrong on our side." : null;
+}
 
 function ObservedStatus({
   title,
   description,
   suspended,
-  quiet,
 }: {
   title: string;
   description: string;
   suspended: boolean;
-  quiet: boolean;
 }) {
   const [delayed, setDelayed] = useState(false);
   useEffect(() => {
@@ -76,12 +73,11 @@ function ObservedStatus({
   }, [suspended]);
   return (
     <div className={styles.copy} data-update-delayed={delayed}>
-      {quiet ? null : <p className={styles.kicker}>LAST CONFIRMED STATUS</p>}
       <h3>{title}</h3>
       <p>{description}</p>
       {delayed && !suspended && (
         <p className={styles.waitNotice}>
-          No new stage update yet. This does not tell us how much work remains.
+          Still working. Longer calls take a few minutes more.
         </p>
       )}
     </div>
@@ -96,7 +92,6 @@ export function ProcessingStatusCopy({
   needsAttention,
   refreshProblem = false,
   waitingForApproval = false,
-  quiet = false,
 }: {
   submissionId: string;
   progress: Progress | null;
@@ -105,8 +100,6 @@ export function ProcessingStatusCopy({
   needsAttention: boolean;
   refreshProblem?: boolean;
   waitingForApproval?: boolean;
-  /** No caps label above the title (the calm progress screen, Strike A). */
-  quiet?: boolean;
 }) {
   if (progress?.run_state === "failed" && progress.ai_skip) {
     // AI on calls (owner, 21 Oct 2026): the seller's level or a short call, not a failure.
@@ -118,22 +111,23 @@ export function ProcessingStatusCopy({
         className={styles.copy}
         data-ai-skip={short ? reason : (progress.ai_skip.level ?? "")}
       >
-        {quiet ? null : <p className={styles.kicker}>SAVED CALL</p>}
         <h3>
-          {short
-            ? "Short call: transcript and lead details"
-            : off
-              ? "AI is off for these calls"
-              : "Data only: no report"}
+          {reason === "short_call"
+            ? "Short call, no report"
+            : reason === "no_conversation"
+              ? "Almost no conversation, no report"
+              : off
+                ? "AI is off for these calls"
+                : "No report for these calls"}
         </h3>
         <p>
-          {reason === "short_call"
-            ? "Under a minute: its transcript and lead details are saved."
-            : reason === "no_conversation"
-              ? "Almost no conversation: its transcript and lead details are saved."
-              : off
-                ? "Saved and logged on its lead. No AI has read it."
-                : "Its transcript and lead facts are saved. No report for this seller’s calls."}
+          {short
+            ? reason === "short_call"
+              ? "It's under a minute. Its transcript and lead details are saved."
+              : "Its transcript and lead details are saved."
+            : off
+              ? "Saved and logged on its lead. No AI has read it."
+              : "Its transcript and lead facts are saved."}
         </p>
         {progress.ai_skip.can_upgrade && progress.recording_id ? (
           // No conversation (a voicemail, a network message, dead air): nothing
@@ -160,18 +154,22 @@ export function ProcessingStatusCopy({
     const needsOk = NEEDS_OK.has(progress.failure_code ?? "");
     return (
       <div className={styles.copy}>
-        {quiet ? null : (
-          <p className={styles.kicker}>
-            {needsOk ? "SAVED CALL" : "LAST CONFIRMED STATUS"}
-          </p>
-        )}
-        <h3>{needsOk ? "Tap to continue your analysis" : "Analysis failed"}</h3>
+        <h3>
+          {needsOk
+            ? "Tap to continue your analysis"
+            : "This call wasn't analysed"}
+        </h3>
         <p>
           {needsOk
             ? "Your recording is saved."
-            : progress.minute_state === "released"
-              ? "Your minutes have been released. Your recording is saved."
-              : "Your recording is saved. No new analysis has been started."}
+            : [
+                failureReason(progress),
+                progress.minute_state === "released"
+                  ? "Your recording is saved and your minutes are back."
+                  : "Your recording is saved.",
+              ]
+                .filter(Boolean)
+                .join(" ")}
         </p>
         {progress.retry_available && progress.recording_id && (
           <AnalysisRetryAction
@@ -188,37 +186,31 @@ export function ProcessingStatusCopy({
   const current =
     projection.current?.state === "running" ? projection.current.stage : null;
   const description = progress?.has_report
-    ? "Checking the saved report and its source moments before opening it."
+    ? "Your report is ready. Opening it now."
     : progress?.failure_code === "budget_cap_reached"
       ? "Waiting for AI budget. Your call continues by itself as soon as it’s topped up."
       : progress?.run_state === "retrying"
-        ? "Retrying your saved call within its accepted analysis plan."
+        ? "Your recording is saved. The analysis is running again."
         : progress?.run_state === "queued"
-          ? "Your saved call is waiting for the next confirmed step."
+          ? "Your recording is saved. It starts in a moment."
           : needsAttention && !progress?.run_state
-            ? (REPORT_FAILURE_COPY[progress?.failure_code ?? ""] ??
-              "This stage needs checking before analysis can continue.")
+            ? `${failureReason(progress) ?? "It stopped part-way."} Your recording is saved.`
             : waitingForApproval
-              ? "Your recording is saved. Start analysis to generate your report."
+              ? "Your recording is saved. Start analysis to get your report."
               : projection.unknown
-                ? "The latest status needs checking. No completion has been inferred."
+                ? "Checking where this call is."
                 : progress?.local_state !== "completed"
-                  ? "Checking the recording’s format and duration before analysis starts."
+                  ? "Checking the recording."
                   : current === "C2"
-                    ? "Turning your recording into a transcript."
+                    ? "Listening to the call."
                     : current === "C4"
-                      ? "This step links conversation observations to source moments."
+                      ? "Finding what was said and when."
                       : current === "C5"
-                        ? "Bringing your takeaways and next-call plan together."
-                        : "Each step updates when its status is confirmed.";
+                        ? "Writing your report."
+                        : "Working on this call.";
   if (needsAttention && !progress?.run_state)
     return (
       <div className={styles.copy}>
-        {quiet ? null : (
-          <p className={styles.kicker}>
-            {paused ? "SAVED WORK · PAUSED" : "STATUS NEEDS ATTENTION"}
-          </p>
-        )}
         <h3>{paused ? "Analysis paused" : "Your call needs attention"}</h3>
         <p>{description}</p>
       </div>
@@ -229,11 +221,11 @@ export function ProcessingStatusCopy({
       title={
         progress?.run_state
           ? {
-              queued: "Queued",
-              working: "Working",
-              retrying: "Retrying",
-              failed: "Analysis failed",
-              done: "Done",
+              queued: "Starting soon",
+              working: "Analysing your call",
+              retrying: "Trying again",
+              failed: "This call wasn't analysed",
+              done: "Your report is ready",
             }[progress.run_state]
           : title
       }
@@ -241,7 +233,6 @@ export function ProcessingStatusCopy({
       suspended={
         refreshProblem || waitingForApproval || Boolean(progress?.has_report)
       }
-      quiet={quiet}
     />
   );
 }

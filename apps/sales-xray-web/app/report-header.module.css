@@ -27,6 +27,13 @@
   }
 }
 
+/* On a computer only: the phone's header keeps its two icon buttons. */
+@media (max-width: 899.98px) {
+  .computerOnly.computerOnly.computerOnly.computerOnly.computerOnly {
+    display: none;
+  }
+}
+
 /* The file type beside "Download report": small, never below 12 px. The
    repeated class outranks the studio's 11.5 px menu rule. */
 small.fileType.fileType.fileType.fileType.fileType {

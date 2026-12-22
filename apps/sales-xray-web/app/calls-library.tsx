@@ -1191,10 +1191,12 @@ function CallsLibraryContent({
       return next;
     });
   }
+  /** The calls ticked, else the calls on screen: the search, the filters and
+   *  the dates as they are set. */
   function exportPicked() {
-    const rows = submissions.filter(
-      (submission) => picked.size === 0 || picked.has(submission.id),
-    );
+    const rows = picked.size
+      ? submissions.filter((submission) => picked.has(submission.id))
+      : visibleSubmissions;
     exportCsv(
       [
         [
@@ -1734,7 +1736,7 @@ function CallsLibraryContent({
               type="button"
               className={`${styles.tool} ${styles.export}`}
               onClick={exportPicked}
-              title="Export the selected calls (or all loaded calls) as CSV"
+              title="Export the selected calls, or the calls on screen, as CSV"
             >
               <Download size={14} aria-hidden="true" />
               {picked.size ? `Export ${picked.size}` : "Export"}

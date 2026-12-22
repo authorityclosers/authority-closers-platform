@@ -2653,6 +2653,7 @@
 /* Report language: English is always written; one optional second language. */
 .app.app[data-stage="upload"][data-selected="true"] .languagePair {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -2676,8 +2677,9 @@
 .app.app[data-stage="upload"][data-selected="true"] .reportLanguage {
   grid-template-columns: minmax(0, 1fr);
 }
+/* Without room for its whole word the second language takes its own line. */
 .app.app[data-stage="upload"][data-selected="true"] .languagePicker {
-  flex: 1 1 auto;
+  flex: 1 1 8.5rem;
   min-width: 0;
 }
 /* Language and privacy read as one grouped list. */

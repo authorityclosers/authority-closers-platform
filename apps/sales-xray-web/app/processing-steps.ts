@@ -15,12 +15,12 @@ export const PROCESSING_STEPS = [
   },
   {
     id: "C4",
-    title: "Understanding",
+    title: "Finding what matters",
     description: "Finding key moments, objections and next steps",
   },
   {
     id: "C5",
-    title: "Preparing your report",
+    title: "Writing your report",
     description: "Putting it all into your report",
   },
 ] as const;
@@ -46,7 +46,7 @@ export function readLivePlan(value: unknown): LivePlan | null {
   };
 }
 
-/** C0–C2 → Listening, C3–C4 → Understanding, C5–C6 → Preparing. */
+/** C0–C2 → listening, C3–C4 → finding what matters, C5–C6 → writing. */
 export function stepIndexForStage(stage: string | null): number | null {
   const n = stage ? Number(stage.slice(1)) : NaN;
   if (!Number.isInteger(n) || n < 0 || n > 6) return null;
@@ -127,7 +127,7 @@ export function livePlanFromProgress(
   };
 }
 
-/** C0–C2 → Listening, C3–C4 → Understanding, C5–C6 → Preparing. */
+/** C0–C2 → listening, C3–C4 → finding what matters, C5–C6 → writing. */
 const STEP_STAGES = [
   ["C0", "C1", "C2"],
   ["C3", "C4"],

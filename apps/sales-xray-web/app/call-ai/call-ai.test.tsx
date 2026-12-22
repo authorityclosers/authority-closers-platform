@@ -297,8 +297,9 @@ it("says why a call has no report, and lets an admin get the full report", async
   );
   vi.stubGlobal("fetch", fetchMock);
   await act(async () => status(stopped(true, "data_only")));
-  expect(host.textContent).toContain("Data only: no report");
-  expect(host.textContent).not.toContain("Analysis failed");
+  // The reason once, as the title: no label over it.
+  expect(host.textContent).toContain("No report for these calls");
+  expect(host.textContent).not.toContain("wasn't analysed");
   // No price on a person's screen (owner, 19 Oct 2026).
   expect(host.textContent).not.toMatch(/₹|cost|price/i);
   const get = [...host.querySelectorAll("button")].find(
@@ -337,9 +338,9 @@ it("says a short call keeps its transcript and lead details, with Get full repor
       },
     }),
   );
-  expect(host.textContent).toContain("Short call: transcript and lead details");
-  expect(host.textContent).toContain("Under a minute");
-  expect(host.textContent).not.toContain("Data only");
+  expect(host.textContent).toContain("Short call, no report");
+  expect(host.textContent).toContain("It's under a minute.");
+  expect(host.textContent).not.toContain("No report for these calls");
   expect(
     [...host.querySelectorAll("button")].some(
       (item) => item.textContent === "Get full report",

@@ -202,6 +202,34 @@ it("renders clearly visible Transcript button beside More menu and entry inside 
   expect(onOpenTranscript).toHaveBeenCalledTimes(2);
 });
 
+it("plays the call from the header, with a button only a computer shows", async () => {
+  const onPlay = vi.fn();
+  await act(async () =>
+    root.render(
+      <ReportHeader
+        durationMs={67_000}
+        sourceLabel="Fictional test source"
+        claimed
+        busy={false}
+        canDownload
+        canRequestDeletion
+        deletionDisabled={false}
+        onAnalyseAnother={onAnalyseAnother}
+        onDownload={onDownload}
+        onRequestDeletion={() => {}}
+        onPlay={onPlay}
+      />,
+    ),
+  );
+  const play = host.querySelector<HTMLButtonElement>(
+    '[data-sx-feature="report_header_play_call"]',
+  );
+  expect(play?.textContent).toBe("Play call");
+  expect(play?.className).toContain("computerOnly");
+  await act(async () => play?.click());
+  expect(onPlay).toHaveBeenCalledOnce();
+});
+
 it("names the call's lead and links to its sheet in Leads", async () => {
   await act(async () =>
     root.render(

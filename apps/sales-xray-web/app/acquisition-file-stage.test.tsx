@@ -151,9 +151,7 @@ it.each([
 it("shows local file facts and selects or removes one file without claiming a duration", async () => {
   await renderStage({ files: [first, second], selectedFile: first });
   expect(host.textContent).toContain("2 files added");
-  expect(host.textContent).toContain(
-    "Discovery call.m4a selected for analysis",
-  );
+  expect(host.textContent).toContain("Analysed one after another");
   expect(host.textContent).not.toContain("42 min");
   const cards = host.querySelectorAll("li");
   expect(cards).toHaveLength(2);
@@ -192,9 +190,14 @@ it("forwards dropped files locally without an upload or analysis action", async 
   expect(host.textContent).not.toContain("Processing");
 });
 
-it("keeps all files reachable in two-card pages within a compact stage", async () => {
-  await renderStage({ files: [first, second, third], selectedFile: null });
-  expect(host.querySelectorAll("li")).toHaveLength(2);
+it("shows four files at a time and keeps the rest a tap away", async () => {
+  const fourth = new File(["4"], "Fourth call.mp3", { type: "audio/mpeg" });
+  const fifth = new File(["5"], "Fifth call.mp3", { type: "audio/mpeg" });
+  await renderStage({
+    files: [first, second, fourth, fifth, third],
+    selectedFile: null,
+  });
+  expect(host.querySelectorAll("li")).toHaveLength(4);
   await act(async () =>
     [...host.querySelectorAll<HTMLButtonElement>("button")]
       .find((button) => button.textContent === "Next")!
@@ -202,7 +205,7 @@ it("keeps all files reachable in two-card pages within a compact stage", async (
   );
   expect(host.querySelectorAll("li")).toHaveLength(1);
   expect(host.textContent).toContain("Closing call.mp3");
-  expect(host.textContent).toContain("Files 3–3 of 3");
+  expect(host.textContent).toContain("Files 5–5 of 5");
 });
 
 it("disables browse, selection, removal and drop during an active action", async () => {

@@ -147,7 +147,8 @@ import { NewAnalysisFooter, NewAnalysisHero } from "./new-analysis-hero";
 import { CallAudioDock } from "./call-audio-dock";
 import { SourceWaveformProvider, clipPressAction } from "./source-waveform";
 import { ReportHeader } from "./report-header";
-import { takeHandedRecording } from "./report-library/upload-handoff";
+import { CALL_LIMIT_MINUTES } from "./call-limit";
+import { takeHandedRecordings } from "./report-library/upload-handoff";
 import { callTitle, type CallLabel } from "./call-label";
 import { rememberOpened } from "./pick-up";
 import { readCallLabel, renameCall } from "./call-label-client";
@@ -493,6 +494,10 @@ export function AcquisitionStudio({
     (pending
       ? (pending.selection?.file ?? retainedUploadFile)
       : (localFile ?? retainedUploadFile));
+  // Recordings chosen together: the others wait their turn, one tap away.
+  const queuedCount = stagedFiles.filter(
+    (candidate) => candidate !== file,
+  ).length;
   // A shown call's file is only the one it was sent from here: a file waiting
   // in New analysis never names another call (U4: a report's player showed
   // the last uploaded file's name).
@@ -1739,14 +1744,14 @@ export function AcquisitionStudio({
   // A recording chosen on Reports' "Make your next call better." screen
   // (Reports V4, 13 Nov 2026) joins this selection once the limits are known,
   // exactly as one chosen here: the same checks, consent and Analyse.
-  const addHanded = useRef<(file: File) => void>(() => {});
+  const addHanded = useRef<(files: File[]) => void>(() => {});
   useEffect(() => {
-    addHanded.current = (handed) => addFiles([handed]);
+    addHanded.current = addFiles;
   });
   useEffect(() => {
     if (!policy || embedded) return;
-    const handed = takeHandedRecording();
-    if (handed) addHanded.current(handed);
+    const handed = takeHandedRecordings();
+    if (handed.length) addHanded.current(handed);
   }, [policy, embedded]);
 
   async function operation(
@@ -3470,7 +3475,7 @@ export function AcquisitionStudio({
                         <Clock3 size={14} aria-hidden="true" />
                         {policy
                           ? `${Math.floor(policy.maximum_call_seconds / 60)} min per call`
-                          : "30 min per call"}
+                          : `${CALL_LIMIT_MINUTES} min per call`}
                       </span>
                     </div>
                     <p className="visually-hidden">
@@ -3975,6 +3980,11 @@ export function AcquisitionStudio({
                         ? analysisStart.at
                         : undefined
                     }
+                    next={
+                      queuedCount
+                        ? { waiting: queuedCount, onNext: startAnotherCall }
+                        : null
+                    }
                     deleteConfirm={
                       deleteConfirm
                         ? {
@@ -4188,6 +4198,10 @@ export function AcquisitionStudio({
                   deletionDisabled={analysisWriteBlocked}
                   onAnalyseAnother={startAnotherCall}
                   onOpenTranscript={() => setTranscriptReaderOpen(true)}
+                  // Plays on from where the call stands.
+                  onPlay={() =>
+                    playFrom((audio.current?.currentTime ?? 0) * 1_000)
+                  }
                   visual={
                     <CallMap
                       callId={submission?.id ?? null}

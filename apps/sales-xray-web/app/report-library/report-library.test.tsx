@@ -94,12 +94,14 @@ vi.mock("../acquisition-client", async (original) => ({
 }));
 vi.mock("./upload-handoff", async (original) => ({
   ...(await original<typeof import("./upload-handoff")>()),
-  handOverRecording: (file: File) => handOff.files.push(file),
+  handOverRecording: (...files: File[]) => handOff.files.push(...files),
 }));
 
 import { notify } from "../notice-center";
 import { AcquisitionError } from "../acquisition-client";
 import {
+  callsCsv,
+  countWords,
   dialShare,
   firstName,
   moreWords,
@@ -430,6 +432,92 @@ describe("Calls page", () => {
     );
     expect(handOff.files).toEqual([file]);
     expect(router.push).toHaveBeenCalledWith("/analysis/new");
+  });
+
+  it("takes many recordings at once, dropped on the card or picked", async () => {
+    await open();
+    const hero = $("[data-calls-hero]")!;
+    expect(
+      hero.querySelector<HTMLInputElement>("[data-recording-input]")?.multiple,
+    ).toBe(true);
+    const files = ["one.m4a", "two.mp3"].map(
+      (name) => new File([new Uint8Array([1])], name, { type: "audio/mp4" }),
+    );
+    const drag = (kind: string) => {
+      const event = new Event(kind, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "dataTransfer", {
+        value: { files, types: ["Files"], dropEffect: "none" },
+      });
+      return act(async () => void hero.dispatchEvent(event));
+    };
+    await drag("dragenter");
+    await drag("dragover");
+    expect(hero.hasAttribute("data-dropping")).toBe(true);
+    await drag("drop");
+    expect(hero.hasAttribute("data-dropping")).toBe(false);
+    expect(handOff.files).toEqual(files);
+    expect(router.push).toHaveBeenCalledWith("/analysis/new");
+  });
+
+  it("never says how many calls there are when they did not load", () => {
+    const load = { rows: [], complete: false };
+    expect(countWords({ ...load, status: "error" }, 0)).toBeNull();
+    expect(countWords({ ...load, status: "ready" }, 100)).toBe("100+");
+    expect(
+      countWords({ rows: [], complete: true, status: "ready" }, 1240),
+    ).toBe("1,240");
+  });
+
+  it("exports the calls on screen: the search, the filters and the dates", async () => {
+    const saved: Blob[] = [];
+    const url = vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+      saved.push(blob as Blob);
+      return "blob:calls";
+    });
+    await open();
+    await type("ROHIT");
+    const names: string[] = [];
+    const press = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        names.push(this.download);
+      });
+    await click($('[data-sx-feature="calls_export"]'));
+    press.mockRestore();
+    url.mockRestore();
+    const lines = (await saved[0]!.text()).split("\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain('"Rohit Example"');
+    expect(names).toEqual(["calls-2026-11-13-to-2026-11-13.csv"]);
+  });
+
+  it("writes one plain row a call", () => {
+    expect(
+      callsCsv(
+        [
+          {
+            id: id(9),
+            createdAt: "2026-11-05T09:00:00Z",
+            createdMs: 0,
+            day: "2026-11-05",
+            prospect: "=Aarav Sample",
+            topic: "Discovery call",
+            summary: null,
+            durationSeconds: 90,
+            status: "Report ready",
+            ready: true,
+            active: false,
+            source: "manual",
+            saved: false,
+            owner: null,
+          },
+        ],
+        "https://calls.test",
+      ).split("\n"),
+    ).toEqual([
+      '"Lead","Call","Date","Length (min)","Lead type","Report","Link"',
+      `"'=Aarav Sample","Discovery call","2026-11-05","1.5","Manually Uploaded","Ready","https://calls.test/analysis/calls/${id(9)}"`,
+    ]);
   });
 
   it("shows Reports ready only from the address", async () => {

@@ -249,6 +249,16 @@
   cursor: pointer;
 }
 
+.export {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .export {
+    display: inline-flex;
+  }
+}
+
 .filters[data-active] {
   border-color: var(--sx-accent);
   background: var(--sx-accent-soft);
@@ -1522,6 +1532,10 @@
     padding-inline: 18px 22px;
     font-size: var(--sx-text-md);
   }
+
+  .hero[data-look="count"] .heroLimit {
+    grid-column: 3;
+  }
 }
 
 /* A call row on a phone, round two (owner, 15 Dec 2026: "so much space on
@@ -2112,9 +2126,35 @@
   margin: -14px -16px -4px;
 }
 
+/* The longest call it takes, said before a file is chosen. */
+.heroLimit {
+  grid-column: 1 / -1;
+  margin: -6px 0 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 550;
+  line-height: var(--sx-leading-16);
+  text-align: center;
+}
+
+/* A recording held over the card on a computer. */
+.hero[data-look="count"][data-dropping] {
+  box-shadow:
+    inset 0 0 0 2px var(--sx-tone-good),
+    0 18px 40px -20px color-mix(in oklab, var(--sx-tone-good) 60%, transparent);
+}
+
+/* The ring's end tiles dissolve before the card's edge, never cut by it. */
 .formatStage[data-compact] {
   height: 120px;
   margin-top: -4px;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 72px,
+    black calc(100% - 72px),
+    transparent
+  );
 }
 
 .formatStage[data-compact] .formatRing {
@@ -2157,9 +2197,12 @@
   display: none;
 }
 
+/* In rem, so the ring grows with the text and its words stay inside. */
 .lengthDial > svg {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   transform: rotate(-90deg);
 }
 
@@ -2192,7 +2235,7 @@
 
 @media (max-width: 599px) {
   .row {
-    grid-template-columns: 52px max-content minmax(0, 1fr) 44px 44px;
+    grid-template-columns: 52px max-content minmax(0, 1fr) 2.75rem 44px;
     grid-template-areas:
       "avatar name name dial more"
       "avatar meta seller dial more"
@@ -2230,8 +2273,8 @@
     position: relative;
     display: grid;
     grid-area: dial;
-    width: 44px;
-    height: 44px;
+    width: 2.75rem;
+    height: 2.75rem;
     place-items: center;
   }
 }
@@ -2411,7 +2454,7 @@
 
 .ghostRow {
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr) 44px 44px;
+  grid-template-columns: 52px minmax(0, 1fr) 2.75rem 44px;
   grid-template-areas:
     "face name dial more"
     "face meta dial more";
@@ -2451,6 +2494,8 @@
 
 .ghostRow > [data-ghost="dial"] {
   grid-area: dial;
+  width: 2.75rem;
+  height: 2.75rem;
   background: none;
   box-shadow: inset 0 0 0 3px color-mix(in oklab, var(--sx-ink) 9%, transparent);
 }

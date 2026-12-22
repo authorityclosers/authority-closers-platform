@@ -214,6 +214,9 @@ export type Progress = {
    * before a paid step (Off, Data only); absent on older servers.
    */
   ai_skip?: AiSkip | null;
+  /** Where the report is and the server's own time left, as a call's row has
+   *  it (calls/ready-state.ts); absent on older servers. */
+  report?: CallReady | null;
 };
 export type AiSkip = {
   /** The seller's level when the call stopped. */
@@ -241,12 +244,10 @@ function liveProgress(
   item: Record<string, unknown>,
 ): Pick<
   Progress,
-  "stage_progress" | "current_stage" | "terminal_state" | "ai_skip"
+  "stage_progress" | "current_stage" | "terminal_state" | "ai_skip" | "report"
 > {
-  const live: Pick<
-    Progress,
-    "stage_progress" | "current_stage" | "terminal_state" | "ai_skip"
-  > = {};
+  const live: ReturnType<typeof liveProgress> = {};
+  if (item.report !== undefined) live.report = readCallReady(item.report);
   const skip = item.ai_skip;
   if (skip === null) live.ai_skip = null;
   else if (skip && typeof skip === "object" && !Array.isArray(skip)) {

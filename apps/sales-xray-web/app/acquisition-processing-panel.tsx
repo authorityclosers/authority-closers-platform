@@ -16,6 +16,7 @@ import {
   submissionPath,
   type Progress,
 } from "./acquisition-client";
+import { readyInWords } from "./calls/ready-state";
 import { ProcessingStatusCopy } from "./processing-status-copy";
 import { projectProcessing, type ProcessingStage } from "./processing-state";
 import {
@@ -38,6 +39,7 @@ import {
 } from "./analysis-wave";
 import type { WaveformEnvelope } from "./source-waveform";
 import { formatClock } from "./lightbox/time";
+import { SlideText } from "./report-library/call-parts";
 import styles from "./acquisition-processing-panel.module.css";
 
 export type AcquisitionProcessingStageRow = {
@@ -82,6 +84,9 @@ type Props = {
    * from the chosen file through sending and the steps.
    */
   localEnvelope?: WaveformEnvelope | null;
+  /** Recordings chosen with this one and still to analyse: the next is one
+   *  tap away, while this call's report is made. */
+  next?: { waiting: number; onNext: () => void } | null;
   children?: ReactNode;
 };
 
@@ -89,6 +94,8 @@ const POLL_MS = 3_000;
 const HIDDEN_POLL_MS = 15_000;
 // A ready report the page hasn't opened after this long gets a button.
 const OPEN_FALLBACK_MS = 8_000;
+// Past this, a call without the server's own estimate says it is a long one.
+const LONG_WAIT_MS = 4 * 60_000;
 const DONE = PROCESSING_STEPS.length;
 
 type Times = { start: (number | null)[]; end: (number | null)[] };
@@ -240,6 +247,7 @@ export function AcquisitionProcessingPanel({
   staticPreview = false,
   upload = null,
   localEnvelope = null,
+  next = null,
   children,
 }: Props) {
   const access = useWorkspaceAccess();
@@ -280,10 +288,19 @@ export function AcquisitionProcessingPanel({
   const savedShort = Boolean(
     progress?.run_state === "failed" && progress.ai_skip,
   );
-  const elapsed =
-    now !== null && Number.isFinite(started)
-      ? formatElapsed(now - started)
-      : null;
+  const waited =
+    now !== null && Number.isFinite(started) ? now - started : null;
+  const elapsed = waited === null ? null : formatElapsed(waited);
+  // The server's own time left for this call, from its length and how long
+  // calls like it take; without it, what a call usually takes.
+  const left =
+    progress?.report?.state === "reading" ? progress.report.etaSeconds : null;
+  const expected =
+    left !== null
+      ? readyInWords(left)
+      : waited !== null && waited > LONG_WAIT_MS
+        ? "A longer call takes a few minutes more"
+        : "Usually 2–3 minutes";
 
   // Analytics only: the person saw the analysis finish here (wait in bands).
   // A call that was already done when the panel opened is not counted.
@@ -344,21 +361,22 @@ export function AcquisitionProcessingPanel({
     phase === "example"
       ? "Paused interface example. No call was uploaded or analysed."
       : phase === "attention"
-        ? "This stage needs checking before analysis can continue."
+        ? "It stopped part-way. Your recording is saved."
         : phase === "done"
           ? "Opening it now."
           : phase === "ready"
-            ? "Your recording is saved. Start analysis to generate your report."
+            ? "Your recording is saved. Start analysis to get your report."
             : phase === "sending"
               ? upload?.fraction != null
                 ? `${Math.round(upload.fraction * 100)}% sent · keep this tab open until it's sent`
                 : "Keep this tab open until it's sent"
               : refreshProblem || offline
-                ? `${offline ? "Your browser is offline." : "Status cannot currently be refreshed."} The steps show the last confirmed update.`
+                ? offline
+                  ? "You're offline. The analysis goes on; this updates when you're back."
+                  : "We can't check on it right now. The analysis goes on."
                 : retrying
                   ? "Your recording is saved. The analysis is running again."
-                  : // Measured on staging, 11 Oct: 105-197 s from upload to report.
-                    `Usually 2–3 minutes${elapsed ? ` · ${elapsed} so far` : ""}`;
+                  : `${expected}${elapsed ? ` · ${elapsed} so far` : ""}`;
   const signedIn = access?.authenticated === true;
   // Recovery and start actions stay in view; the rest wait in the ⋯ menu.
   const actionsInline = phase === "attention" || phase === "ready";
@@ -376,7 +394,9 @@ export function AcquisitionProcessingPanel({
       <div className={styles.file}>
         <FileAudio2 size={16} strokeWidth={1.9} aria-hidden="true" />
         <strong title={fileName || undefined}>
-          {fileName || (staticPreview ? "Example audio" : "Your recording")}
+          <SlideText>
+            {fileName || (staticPreview ? "Example audio" : "Your recording")}
+          </SlideText>
         </strong>
         {fileMeta || envelope ? (
           <small>
@@ -458,7 +478,6 @@ export function AcquisitionProcessingPanel({
               needsAttention
               refreshProblem={refreshProblem || offline}
               waitingForApproval={waitingForApproval}
-              quiet
             />
           ) : (
             <>
@@ -599,6 +618,19 @@ export function AcquisitionProcessingPanel({
               Keep call
             </button>
           </div>
+        </div>
+      ) : null}
+
+      {next?.waiting && phase === "working" ? (
+        <div className={styles.actions}>
+          <button
+            data-sx-feature="analysis_processing_next_recording"
+            type="button"
+            className="primary-button"
+            onClick={next.onNext}
+          >
+            Analyse next · {next.waiting} left
+          </button>
         </div>
       ) : null}
 

@@ -1932,9 +1932,11 @@ it("keeps the next staged file ready after starting another call", async () => {
   expect(
     container.querySelector('[aria-label="Added files and next steps"]'),
   ).toBeNull();
-  expect(container.textContent).toContain(
-    "Discovery.wav selected for analysis",
-  );
+  const chosenFile = () =>
+    container.querySelector(
+      '[aria-label="Added audio files"] li[data-selected="true"]',
+    )?.textContent;
+  expect(chosenFile()).toContain("Discovery.wav");
   await consent();
   await click("Analyse my call");
   expect(calls.filter(({ init }) => init.method === "PUT")).toHaveLength(1);
@@ -1943,9 +1945,7 @@ it("keeps the next staged file ready after starting another call", async () => {
   expect(
     container.querySelector('[aria-label="Added files and next steps"]'),
   ).toBeNull();
-  expect(container.textContent).toContain(
-    "Follow-up.m4a selected for analysis",
-  );
+  expect(chosenFile()).toContain("Follow-up.m4a");
 });
 
 it("never offers an analysed file again after leaving New analysis and coming back (3 Nov 2026 regression, U2)", async () => {
@@ -1980,9 +1980,7 @@ it("never offers an analysed file again after leaving New analysis and coming ba
   await act(async () => root.render(withStores(again)));
   await settleAll();
   expect(container.textContent).not.toContain("file added");
-  expect(container.textContent).not.toContain(
-    "Sales call.wav selected for analysis",
-  );
+  expect(container.querySelector('li[data-selected="true"]')).toBeNull();
   expect(
     container.querySelector<HTMLInputElement>('input[type="file"]')?.disabled,
   ).toBe(false);
@@ -2328,9 +2326,7 @@ it("restores an unapproved call without quoting or accepting, including later st
     container.querySelector('[data-hero-stage="ready"] h1')?.textContent,
   ).toBe("Ready to analyse");
   expect(container.textContent).not.toContain("We're processing your call");
-  expect(container.textContent).toContain(
-    "Start analysis to generate your report",
-  );
+  expect(container.textContent).toContain("Start analysis to get your report");
   expect(
     calls.filter(({ init }) =>
       ["POST", "PUT", "DELETE"].includes(init.method ?? ""),
@@ -2588,9 +2584,7 @@ it("retains confirmed work during a refresh failure and clears the connection wa
   vi.mocked(fetch).mockResolvedValueOnce(response({}, 503));
   await act(async () => vi.advanceTimersByTimeAsync(3_000));
   await flush();
-  expect(container.textContent).toContain(
-    "Status cannot currently be refreshed",
-  );
+  expect(container.textContent).toContain("We can't check on it right now");
   expect(container.textContent).not.toContain("Request a fresh plan");
   expect(
     container.querySelector(
@@ -2602,9 +2596,7 @@ it("retains confirmed work during a refresh failure and clears the connection wa
   );
   await act(async () => vi.advanceTimersByTimeAsync(6_000));
   await flush();
-  expect(container.textContent).not.toContain(
-    "Status cannot currently be refreshed",
-  );
+  expect(container.textContent).not.toContain("We can't check on it right now");
   expect(container.textContent).not.toContain("This request did not finish");
   expect(
     calls.filter(({ init }) =>
@@ -2627,9 +2619,7 @@ it("keeps checking a call on screen through repeated misses, with one corner car
     await act(async () => vi.advanceTimersByTimeAsync(wait));
     await flush();
   }
-  expect(container.textContent).toContain(
-    "Status cannot currently be refreshed",
-  );
+  expect(container.textContent).toContain("We can't check on it right now");
   expect(container.querySelector('[role="alert"]')).toBeNull();
   // The third (+12 s) raises the corner card.
   await act(async () => vi.advanceTimersByTimeAsync(12_000));
@@ -2654,9 +2644,7 @@ it("keeps checking a call on screen through repeated misses, with one corner car
   expect(container.textContent).not.toContain(
     "Can’t refresh this call’s status",
   );
-  expect(container.textContent).not.toContain(
-    "Status cannot currently be refreshed",
-  );
+  expect(container.textContent).not.toContain("We can't check on it right now");
   expect(
     calls.filter(({ init }) =>
       ["POST", "PUT", "DELETE"].includes(init.method ?? ""),
@@ -2709,9 +2697,7 @@ it("bounds a hung status read and retries it by itself (GET only) without losing
   await flush();
   await act(async () => vi.advanceTimersByTimeAsync(STATUS_READ_TIMEOUT_MS));
   await flush();
-  expect(container.textContent).toContain(
-    "Status cannot currently be refreshed",
-  );
+  expect(container.textContent).toContain("We can't check on it right now");
   expect(container.querySelector('[data-stage="C2"] small')?.textContent).toBe(
     "In progress",
   );
@@ -2719,9 +2705,7 @@ it("bounds a hung status read and retries it by itself (GET only) without losing
   // After one miss the next check waits 6 s.
   await act(async () => vi.advanceTimersByTimeAsync(6_000));
   await flush();
-  expect(container.textContent).not.toContain(
-    "Status cannot currently be refreshed",
-  );
+  expect(container.textContent).not.toContain("We can't check on it right now");
   expect(
     calls.filter(({ init }) =>
       ["POST", "PUT", "DELETE"].includes(init.method ?? ""),
@@ -2777,9 +2761,7 @@ it("keeps checking a report being made again past 36 s, quietly, then shows it i
   expect(container.querySelector('[role="alert"]')).toBeNull();
   expect(container.textContent).not.toContain("Could not open your saved call");
   expect(container.textContent).not.toContain("Saved call unavailable");
-  expect(container.textContent).not.toContain(
-    "Status cannot currently be refreshed",
-  );
+  expect(container.textContent).not.toContain("We can't check on it right now");
   expect(container.querySelector('[data-stage="C2"] small')?.textContent).toBe(
     "In progress",
   );
@@ -2822,7 +2804,7 @@ it("stops checking a report being made again when the server says it failed", as
     stages: [{ stage: "C2", state: "completed" }],
   };
   await wait(2_000);
-  expect(container.textContent).toContain("Analysis failed");
+  expect(container.textContent).toContain("This call wasn't analysed");
   const reads = submissionReads();
   for (let n = 0; n < 6; n++) await wait(10_000);
   expect(submissionReads()).toBe(reads);
@@ -3254,7 +3236,7 @@ it("shows saved completed work when an uncertain stage pauses processing", async
   expect(container.textContent).not.toContain("YOUR NEXT CALL CAN BE BETTER");
   expect(container.textContent).not.toContain("WHAT YOU’LL GET");
   expect(container.textContent).toContain(
-    "This stage needs checking before analysis can continue",
+    "It stopped part-way. Your recording is saved.",
   );
   expect(container.textContent).toContain(
     "Part of the analysis is saved with this call",
@@ -3316,9 +3298,9 @@ it("says a failed run once: the panel's Analysis failed and Try again, no corner
   };
   localStorage.setItem("ac.xray.submission.v1", submissionId);
   await mount();
-  expect(container.textContent).toContain("Analysis failed");
+  expect(container.textContent).toContain("This call wasn't analysed");
   expect(container.textContent).toContain(
-    "Your minutes have been released. Your recording is saved.",
+    "Your recording is saved and your minutes are back.",
   );
   expect(button("Try again")).toBeDefined();
   expect(container.textContent).not.toContain("This analysis needs attention");
