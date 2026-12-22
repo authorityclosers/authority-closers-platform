@@ -45,6 +45,30 @@
   min-width: 0;
 }
 
+/* A computer: while leads are picked their bar stands in for the filters
+   (manage-bar.tsx), so no row moves under the pointer on the first tick and
+   the bar stays in view as the list scrolls. */
+.headBar {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .headStage {
+    position: relative;
+  }
+
+  .headBar:not(:empty) {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    align-items: center;
+  }
+
+  .headStage:has(> .headBar:not(:empty)) > :not(.headBar) {
+    visibility: hidden;
+  }
+}
+
 /* The list's "Syncing…", at the head's lower edge over the card's top border,
    on the page colour: it takes no room, so the rows never move when it goes. */
 .headSync {

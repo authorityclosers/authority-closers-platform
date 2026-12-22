@@ -295,3 +295,46 @@ it("keeps scrolled pages visible until a background refresh replaces the same wi
     expect.any(AbortSignal),
   );
 });
+
+it("on a computer the bar for the leads picked stands over the filters, so no row moves", async () => {
+  const slot = document.createElement("div");
+  document.body.append(slot);
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: /min-width/.test(query),
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  await act(async () =>
+    root.render(
+      <ListView
+        canManage
+        stage="all"
+        stageLabel="All leads"
+        scope="team"
+        query=""
+        version={0}
+        barSlot={slot}
+        onOpen={() => {}}
+      />,
+    ),
+  );
+  expect(slot.childElementCount).toBe(0);
+  await act(async () =>
+    host
+      .querySelector<HTMLInputElement>('tbody input[type="checkbox"]')!
+      .click(),
+  );
+  expect(
+    slot.querySelector('[role="toolbar"][aria-label="Selected leads"]'),
+  ).not.toBeNull();
+  expect(host.querySelector('[role="toolbar"]')).toBeNull();
+  // Clear gives the filters their place back.
+  await act(async () =>
+    [...slot.querySelectorAll("button")]
+      .find((item) => item.textContent === "Clear")!
+      .click(),
+  );
+  expect(slot.childElementCount).toBe(0);
+  slot.remove();
+});

@@ -679,6 +679,7 @@ export function LeadsRoute({
   const [sheetLayoutSlot, setSheetLayoutSlot] = useState<HTMLElement | null>(
     null,
   );
+  const [headBarSlot, setHeadBarSlot] = useState<HTMLElement | null>(null);
   const [headLayoutSlot, setHeadLayoutSlot] = useState<HTMLElement | null>(
     null,
   );
@@ -2418,6 +2419,7 @@ export function LeadsRoute({
                   // Dipak's handoff (31 Oct 2026, items 44-73): the lead type,
                   // search with one Filter, the work views and one stage pick.
                   <WorkHead
+                    barSlot={setHeadBarSlot}
                     side={
                       bothSides || more.side || !wide ? (
                         // Chats sits at the switch's end on a phone, so the
@@ -2748,6 +2750,7 @@ export function LeadsRoute({
                   heading={null}
                   bare
                   layoutSlot={wide ? headLayoutSlot : sheetLayoutSlot}
+                  barSlot={wide ? headBarSlot : null}
                   layoutInSheet={!wide}
                   // The list's sort in its own row (Leads part 03), out of Filter.
                   sortPick={tableMode && !paneShown ? null : sortPick}

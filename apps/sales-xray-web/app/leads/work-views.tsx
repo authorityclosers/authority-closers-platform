@@ -167,6 +167,7 @@ export function WorkHead({
   stage,
   views,
   syncSlot,
+  barSlot,
 }: {
   chip?: ReactNode;
   side?: ReactNode;
@@ -177,6 +178,8 @@ export function WorkHead({
    *  it takes no room in the list (a 48 px head that came and went moved the
    *  rows on every load: QA robot 22a02493, 8 Nov 2026). */
   syncSlot?: (node: HTMLElement | null) => void;
+  /** A computer: the bar for the leads picked stands here, over the filters. */
+  barSlot?: (node: HTMLElement | null) => void;
 }) {
   useLeadDepth();
   const head = useRef<HTMLDivElement>(null);
@@ -199,7 +202,10 @@ export function WorkHead({
         {chip}
         {search}
         {views}
-        <div className={styles.headStage}>{stage}</div>
+        <div className={styles.headStage}>
+          {stage}
+          {barSlot ? <div ref={barSlot} className={styles.headBar} /> : null}
+        </div>
         {syncSlot ? <span ref={syncSlot} className={styles.headSync} /> : null}
       </div>
     </>

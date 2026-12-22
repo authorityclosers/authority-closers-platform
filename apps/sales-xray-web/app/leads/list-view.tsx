@@ -415,6 +415,7 @@ export function ListView({
   sortPick = null,
   bare = false,
   layoutSlot = null,
+  barSlot = null,
   layoutInSheet = false,
   syncSlot = null,
   onTopLead,
@@ -513,6 +514,8 @@ export function ListView({
   bare?: boolean;
   /** Where the List | Table switch goes instead of the list's head. */
   layoutSlot?: HTMLElement | null;
+  /** Where a computer's bar for the leads picked goes instead of over the list. */
+  barSlot?: HTMLElement | null;
   /** A phone: List | Table lives in the Filter sheet, never over the list
    *  (Direct tabs, owner, 15 Dec 2026). */
   layoutInSheet?: boolean;
@@ -1451,7 +1454,7 @@ export function ListView({
         // groups are each their own.
         data-card={bare && stage !== TEST && !groupsShown ? "" : undefined}
       >
-        {managed && selecting && desk && page ? (
+        {managed && selecting && desk && page && !barSlot ? (
           <TableBulkBar
             count={selected}
             busy={false}
@@ -1460,6 +1463,20 @@ export function ListView({
             banner={banner}
           />
         ) : null}
+        {managed && selecting && desk && page && barSlot
+          ? createPortal(
+              <TableBulkBar
+                count={selected}
+                busy={false}
+                actions={manageActions}
+                onClear={stopSelecting}
+                banner={null}
+                inHead
+              />,
+              barSlot,
+            )
+          : null}
+        {desk && barSlot ? banner : null}
         {heading ? <h2 className={styles.listHeading}>{heading}</h2> : null}
         {onComputer && canManage && scope === "unassigned" && stage !== TEST ? (
           <p className={styles.whoGetsLeads} data-who-gets-leads="">
