@@ -300,6 +300,20 @@ it("opens every number, the export and each seller on a phone's Performance", as
   ).toBe("900");
 });
 
+it("says a seller had no calls on a day that is over, never that none came yet", async () => {
+  width(390);
+  window.history.replaceState(
+    null,
+    "",
+    `/performance?day=${shiftDay(indiaToday(), -1)}`,
+  );
+  await act(async () => root.render(<PerformanceView />));
+  await settle();
+  const cards = words(named("Each seller's calls"));
+  expect(cards).toContain("No calls");
+  expect(cards).not.toContain("No calls yet");
+});
+
 it("turns the dial by the minutes that matter most", () => {
   expect(speedTurn(0)).toBe(0);
   expect(speedTurn(120)).toBe(1);

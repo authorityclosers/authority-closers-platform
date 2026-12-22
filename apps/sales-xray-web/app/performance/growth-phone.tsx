@@ -834,6 +834,7 @@ export function GrowthPhone({
             <SellerCards
               sellers={cards.map(together)}
               label="Each seller's calls"
+              past={day !== null}
               onOpen={(id) => {
                 const seller = cards.find((item) => item.person_id === id);
                 if (seller) onOpen(seller);
