@@ -536,6 +536,13 @@
 
 /* Computers: every action whole and in view; a mouse can't pull a row. */
 @media (min-width: 900px) {
+  /* A sheet makes room for the app's corner cards while they show, so its words
+     scroll clear of them. These results scroll by themselves: the window keeps
+     its one height, with no empty band under them. */
+  .results {
+    margin-bottom: calc(-1 * var(--sx-sheet-room, 0px));
+  }
+
   .items[data-look="actions"] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-auto-columns: auto;

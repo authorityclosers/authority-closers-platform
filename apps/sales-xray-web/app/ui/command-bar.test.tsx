@@ -231,6 +231,12 @@ it("keeps the search sheet one height while a search answers", () => {
   expect(results).not.toContain("min-height");
   expect(results).not.toContain("max-height");
   expect(results).toContain("overflow-y: auto;");
+  // Nor as a corner card comes and goes, on a computer: the sheet's room for
+  // it is taken back.
+  const computer = css.slice(css.indexOf("@media (min-width: 900px)"));
+  expect(/\n {2}\.results \{([^}]*)\}/.exec(computer)?.[1]).toContain(
+    "margin-bottom: calc(-1 * var(--sx-sheet-room, 0px));",
+  );
 });
 
 it("lets filler words in what was typed pass, and finds by them alone", () => {
