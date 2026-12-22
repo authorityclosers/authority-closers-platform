@@ -42,6 +42,7 @@ import {
   type AppAlert,
 } from "./ui/alerts";
 import { trackControlGesture } from "./telemetry-controls";
+import { inNextFrame } from "./ui/on-resize";
 import styles from "./notice-center.module.css";
 
 /** "work" and "due" are work alerts (ui/alerts.tsx); "due" is within the hour;
@@ -1043,22 +1044,54 @@ function leadParts(title: string): {
   };
 }
 
+/** Whose line it is: "New enquiry · Asha · Meta", "New lead: Asha" and "Asha
+ *  is your lead now" are one lead. */
+function leadNameOf(title: string): string | null {
+  const own = /^(.+) is your lead now$/i.exec(title)?.[1];
+  const name = own ?? (NEW_LEAD.test(title) ? leadParts(title).name : null);
+  return name?.trim().toLocaleLowerCase() || null;
+}
+/** One lead, one card: Leads' own list and the bell can both bring the same
+ *  lead; the one that comes second within this long waits in the bell. */
+const SAME_LEAD_MS = 5 * 60_000;
+
+// Someone types on a phone: the keyboard has half the screen, so a new lead
+// waits for the box to be left (or in the bell) instead of covering the rest.
+const TYPES =
+  'textarea, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="range"]):not([type="file"])';
+const watchTyping = (listener: () => void) => {
+  document.addEventListener("focusin", listener);
+  document.addEventListener("focusout", listener);
+  return () => {
+    document.removeEventListener("focusin", listener);
+    document.removeEventListener("focusout", listener);
+  };
+};
+const typingOnPhone = () =>
+  window.innerWidth < 900 && Boolean(document.activeElement?.matches(TYPES));
+const notTyping = () => false;
+
 /**
  * A new lead, on any page: a card that drops in at the top with a spring,
  * the lead's initials ringing, the action in reach, a thin bar running out
  * its seconds; then it shrinks into the bell, which rings as it catches it.
  * A swipe up sends it there at once (owner, 12 Dec 2026: "new leads should
  * get a top side popup with great animations and engaging instead of this
- * down toast").
+ * down toast"), and so does the next tap or scroll on the page: what is under
+ * the card is free the moment someone goes on working.
  */
 function LeadIsland({
   notice,
   leave,
+  onShown,
 }: {
   notice: Notice;
   /** How it goes; by default it leaves the notice list. */
   leave?: () => void;
+  /** It is on screen: another line about the same lead needs no card. */
+  onShown: (notice: Notice) => void;
 }) {
+  const card = useRef<HTMLDivElement>(null);
   const key = seenKey(notice);
   const [tucking, setTucking] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -1099,6 +1132,24 @@ function LeadIsland({
     );
     return () => window.clearTimeout(timer);
   }, [tucking, notice.id, leave]);
+  useEffect(() => onShown(notice), [notice, onShown]);
+  useEffect(() => {
+    if (tucking) return;
+    const away = (event: Event) => {
+      if (event.target instanceof Node && card.current?.contains(event.target))
+        return;
+      setTucking(true);
+    };
+    const listen = window.setTimeout(() => {
+      document.addEventListener("pointerdown", away, true);
+      document.addEventListener("scroll", away, true);
+    }, FOLD_AFTER_MS);
+    return () => {
+      window.clearTimeout(listen);
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("scroll", away, true);
+    };
+  }, [tucking]);
   const { what, name, rest } = leadParts(notice.title);
   const initials =
     name
@@ -1109,6 +1160,7 @@ function LeadIsland({
       .join("") || "•";
   return (
     <div
+      ref={card}
       className={styles.island}
       data-lead-island=""
       aria-label={notice.title}
@@ -1210,10 +1262,31 @@ export function NoticeCenter() {
   // new enquiries and work alerts, and the corner keeps the rest.
   const docking = sheet ? null : pageDock;
   const work = useNormalAlert();
-  const workCard = useMemo(() => (work ? fromAlert(work) : null), [work]);
+  const typing = useSyncExternalStore(watchTyping, typingOnPhone, notTyping);
+  const [said, setSaid] = useState<{ lead: string; id: string } | null>(null);
+  const onShown = useCallback((notice: Notice) => {
+    const lead = leadNameOf(notice.title);
+    if (lead) setSaid({ lead, id: notice.id });
+  }, []);
+  useEffect(() => {
+    if (!said) return;
+    const timer = window.setTimeout(() => setSaid(null), SAME_LEAD_MS);
+    return () => window.clearTimeout(timer);
+  }, [said]);
+  const repeats = (item: Notice) =>
+    said !== null &&
+    item.id !== said.id &&
+    leadNameOf(item.title) === said.lead;
+  const workLine = useMemo(() => (work ? fromAlert(work) : null), [work]);
+  const workCard = workLine && !repeats(workLine) ? workLine : null;
   const workGone = useCallback(() => {
     if (work) clearAlert(work.id);
   }, [work]);
+  // The second line about a lead just announced: the bell has it.
+  const second = workLine !== null && workCard === null;
+  useEffect(() => {
+    if (second) workGone();
+  }, [second, workGone]);
   // A card that left the list is gone for good: it arrives anew next time.
   useEffect(() => {
     const live = new Set(
@@ -1245,15 +1318,19 @@ export function NoticeCenter() {
     if (!node || typeof ResizeObserver === "undefined") return;
     const publish = () => keepCornerRoom(node);
     publish();
+    // The cards are placed before they are drawn; the room they take moves
+    // the page under them, so it is said in the next frame.
+    const room = inNextFrame(publish);
     const observer = new ResizeObserver(() => {
       placeCards(node);
-      publish();
+      room.ask();
     });
     const seen = new Set<Element>();
     cardSizes.current = { observer, seen };
     watchCards(observer, node, seen);
     window.addEventListener("resize", publish);
     return () => {
+      room.cancel();
       observer.disconnect();
       cardSizes.current = null;
       window.removeEventListener("resize", publish);
@@ -1351,7 +1428,9 @@ export function NoticeCenter() {
     window.addEventListener(SCREEN_SETTLED_EVENT, schedule);
     // The stack's own box holds still (placeCards): its cards' sizes move it.
     const sized =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(schedule);
     const watched = new Set<Element>();
     watch = () => {
       if (sized)
@@ -1422,7 +1501,7 @@ export function NoticeCenter() {
 
   // A new lead takes the top of any page (LeadIsland); in a sheet, the
   // sheet's own card as before.
-  const islands =
+  const newLeads =
     sheet || asking
       ? []
       : list.filter(
@@ -1431,8 +1510,13 @@ export function NoticeCenter() {
             item.dock !== true &&
             NEW_LEAD.test(item.title),
         );
+  const islands = newLeads.filter((item) => !repeats(item));
+  const secondCard = newLeads.find(repeats)?.id ?? null;
+  useEffect(() => {
+    if (secondCard) dismissNotice(secondCard);
+  }, [secondCard]);
   const docks = (item: Notice) =>
-    !islands.includes(item) &&
+    !newLeads.includes(item) &&
     (item.dock === true || DOCKED_TONES.has(item.tone));
 
   // New leads and work alerts float over the top bar; a page's own docked
@@ -1453,7 +1537,7 @@ export function NoticeCenter() {
   const corner = (
     docking ? list.filter((item) => !docks(item) || !inDock(item)) : list
   )
-    .filter((item) => !islands.includes(item))
+    .filter((item) => !newLeads.includes(item))
     .filter((item) => !asking || !WAITS_FOR_ANSWER.has(item.tone));
   // A work alert about a new lead ("New lead: Asha") drops in at the top too.
   const islandWork =
@@ -1613,19 +1697,21 @@ export function NoticeCenter() {
             docking,
           )
         : null}
-      {islands.length || islandWork
+      {!typing && (islands.length || islandWork)
         ? createPortal(
             <IslandStage>
               {islands.length ? (
                 <LeadIsland
                   key={islands[islands.length - 1].id}
                   notice={islands[islands.length - 1]}
+                  onShown={onShown}
                 />
               ) : islandWork ? (
                 <LeadIsland
                   key={islandWork.id}
                   notice={islandWork}
                   leave={workGone}
+                  onShown={onShown}
                 />
               ) : null}
             </IslandStage>,

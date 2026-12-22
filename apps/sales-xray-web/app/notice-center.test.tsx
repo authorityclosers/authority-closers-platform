@@ -446,6 +446,104 @@ it("drops a new enquiry in at the top of any page, with Call now and its Later",
   expect(document.body.querySelector("[data-lead-island]")).toBeNull();
 });
 
+const newLead = (id: string, title: string) =>
+  notify({
+    id,
+    tone: "lead",
+    title,
+    action: { label: "Call now", run: () => {}, icon: "none" },
+    pillAction: true,
+    folded: true,
+    timeout: 0,
+  });
+const island = () => document.body.querySelector("[data-lead-island]");
+
+it("announces one lead once, however many places report it", async () => {
+  vi.useFakeTimers();
+  try {
+    // Leads' own list brings the lead, then the bell does, in its two wordings.
+    await act(async () =>
+      newLead("fictional", "New enquiry · Mira Fictional · Meta"),
+    );
+    expect(island()?.textContent).toContain("Mira Fictional");
+    await act(async () =>
+      raiseAlert({
+        id: "fictional-bell",
+        level: "normal",
+        title: "Mira Fictional is your lead now",
+        timeout: 600_000,
+      }),
+    );
+    expect(host.textContent).not.toContain("Mira Fictional");
+    await act(async () =>
+      raiseAlert({
+        id: "fictional-bell",
+        level: "normal",
+        title: "New lead: Mira Fictional",
+        timeout: 600_000,
+      }),
+    );
+    await act(async () => vi.advanceTimersByTime(7_000));
+    await act(async () => vi.advanceTimersByTime(500));
+    // The first card has gone into the bell and nothing takes its place.
+    expect(island()).toBeNull();
+    expect(host.textContent).not.toContain("Mira Fictional");
+    // Another lead is news.
+    await act(async () =>
+      newLead("fictional", "New enquiry · Dev Fictional · Meta"),
+    );
+    expect(island()?.textContent).toContain("Dev Fictional");
+  } finally {
+    await act(async () => clearAlert("fictional-bell"));
+    vi.useRealTimers();
+  }
+});
+
+it("a new lead's card leaves at the next tap on the page, not at a tap on itself", async () => {
+  vi.useFakeTimers();
+  try {
+    await act(async () =>
+      newLead("fictional", "New enquiry · Tara Fictional · Meta"),
+    );
+    // Seen first: a tap already on its way when it lands does not send it off.
+    const tap = async (on: Element) => {
+      await act(async () => {
+        on.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      });
+      await act(async () => vi.advanceTimersByTime(500));
+    };
+    await tap(document.body);
+    expect(island()).not.toBeNull();
+    await act(async () => vi.advanceTimersByTime(1_000));
+    await tap(island()!.querySelector("strong")!);
+    expect(island()).not.toBeNull();
+    await tap(document.body);
+    expect(island()).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("a new lead's card waits while someone types on a phone", async () => {
+  const wide = window.innerWidth;
+  const box = document.createElement("input");
+  document.body.append(box);
+  window.innerWidth = 390;
+  try {
+    await act(async () => box.focus());
+    await act(async () =>
+      newLead("fictional", "New enquiry · Ila Fictional · Meta"),
+    );
+    expect(island()).toBeNull();
+    expect(host.textContent).not.toContain("Ila Fictional");
+    await act(async () => box.blur());
+    expect(island()?.textContent).toContain("Ila Fictional");
+  } finally {
+    window.innerWidth = wide;
+    box.remove();
+  }
+});
+
 it("on a phone page with a dock, new leads and work are one line in it; problems keep the corner", async () => {
   // Competitor teardown 12; the orchestrator, 1 Nov 2026: "Varun Chauhan is
   // your lead now" covered the second row's Open on Follow-ups at 360 px.

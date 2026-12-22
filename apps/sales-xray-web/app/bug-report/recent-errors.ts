@@ -9,6 +9,7 @@
  * person chose to send.
  */
 
+import { isResizeNote } from "../ui/on-resize";
 import { scrubRoute, scrubText } from "./scrub";
 
 export type RecentError = Readonly<{
@@ -82,6 +83,8 @@ export function installErrorRecorder(): () => void {
   installed = true;
   const onError = (event: ErrorEvent) => {
     if (!event.error && !event.message) return;
+    // The browser's note about sizes: nothing went wrong on the page.
+    if (!event.error && isResizeNote(event.message)) return;
     recordError({
       kind: "error",
       message: event.error ? describe(event.error) : event.message,
