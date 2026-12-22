@@ -1540,7 +1540,9 @@ export function ListView({
             ) : null}
           </span>
         </div>
-        {!selecting && asTable ? (
+        {asTable && (!selecting || barSlot) ? (
+          // Stays while leads are picked: without it the table draws a row of
+          // its own for Columns, and every row moves down on the first tick.
           <div className={styles.listAux}>
             <span className={styles.columnsSlot} ref={setColumnsSlot} />
           </div>

@@ -320,11 +320,17 @@ it("on a computer the bar for the leads picked stands over the filters, so no ro
     ),
   );
   expect(slot.childElementCount).toBe(0);
+  // What stands above the table stays the same, so its rows don't move.
+  const above = () =>
+    host.querySelectorAll('[class*="listAux"], [class*="columnsBar"]');
+  const before = [...above()].map((item) => item.className);
+  expect(before).toHaveLength(1);
   await act(async () =>
     host
       .querySelector<HTMLInputElement>('tbody input[type="checkbox"]')!
       .click(),
   );
+  expect([...above()].map((item) => item.className)).toEqual(before);
   expect(
     slot.querySelector('[role="toolbar"][aria-label="Selected leads"]'),
   ).not.toBeNull();
