@@ -53,13 +53,10 @@ export const JOURNEYS = {
         optional: true,
         wait: 'h1:text-matches("How will you use")',
       },
+      // One tap answers a question and opens the next one (22 Dec 2026).
       {
         name: "For my business",
-        click: '[role="radiogroup"] >> text=For my business',
-      },
-      {
-        name: "Set up my business",
-        click: button("Set up my business"),
+        click: button("For my business"),
         wait: 'input[autocomplete="organization"]',
       },
       {
@@ -76,10 +73,16 @@ export const JOURNEYS = {
         name: "Pick real estate",
         click:
           'ul[aria-label="Kinds of business"] button:has-text("Real estate")',
+        wait: 'h1:text-matches("your role")',
       },
       {
-        name: "Use these stages",
-        click: button("Use these stages"),
+        name: "Say the role",
+        click: button("Owner or founder"),
+        wait: 'h1:text-matches("Add a photo")',
+      },
+      {
+        name: "Skip the photo",
+        click: button("Skip for now"),
         wait: button("Send( \\\\d+)? invites?"),
       },
       {

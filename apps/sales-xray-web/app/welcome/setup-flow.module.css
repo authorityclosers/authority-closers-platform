@@ -211,7 +211,7 @@
   transform: scale(0.99);
 }
 
-.choice[aria-checked="true"],
+.choice[aria-current="true"],
 .kind[aria-pressed="true"] {
   border-color: var(--sx-accent);
   background: var(--sx-accent-soft);
@@ -224,6 +224,7 @@
 .secondary:focus-visible,
 .iconButton:focus-visible,
 .skip:focus-visible,
+.quiet:focus-visible,
 .input:focus-visible {
   outline: 2px solid transparent;
   box-shadow: var(--sx-focus-ring);
@@ -268,30 +269,19 @@
   line-height: var(--sx-leading-20);
 }
 
-.radio {
-  width: 22px;
-  height: 22px;
-  border: 2px solid var(--sx-line-strong, var(--sx-muted));
-  border-radius: 50%;
-  transition: border-color var(--sx-dur-base) var(--sx-ease-out);
+/* A tap takes the answer and goes on: a chevron, never a circle to fill. */
+.next {
+  flex: none;
+  color: var(--sx-muted);
 }
 
-.choice[aria-checked="true"] .radio {
-  border: 7px solid var(--sx-accent);
+.choice:disabled,
+.kind:disabled {
+  cursor: default;
 }
 
-.kindCheck {
-  display: inline-flex;
-  width: 22px;
-  height: 22px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  color: var(--sx-accent-ink);
-}
-
-.kind[aria-pressed="true"] .kindCheck {
-  background: var(--sx-accent);
+.choice[aria-busy="true"] .next {
+  color: var(--sx-accent);
 }
 
 .kind[data-skeleton="true"] {
@@ -421,6 +411,27 @@
   margin: 24px 0 auto;
 }
 
+/* A step whose answers are its action: it still sits in the middle. */
+.end {
+  margin-bottom: auto;
+}
+
+.quiet {
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: transparent;
+  color: var(--sx-muted);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.quiet:hover {
+  color: var(--sx-ink);
+}
+
 .inlineActions {
   display: flex;
   flex-wrap: wrap;
@@ -527,6 +538,10 @@
   .summary {
     background: var(--sx-paper);
   }
+  /* The card ends where its answers do. */
+  .end {
+    margin-bottom: 28px;
+  }
   .actions {
     position: static;
     margin: 24px -32px 0;
@@ -546,7 +561,6 @@
   .fill,
   .choice,
   .kind,
-  .radio,
   .primary,
   .secondary {
     transition: none;
