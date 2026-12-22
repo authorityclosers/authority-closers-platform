@@ -51,7 +51,6 @@ import {
   type LucideIcon,
   ChevronLeft,
   ChevronRight,
-  CircleDashed,
   Ellipsis,
   FileAudio,
   FileText,
@@ -123,6 +122,7 @@ import {
 import { useDesk } from "../ui/desk";
 import { Meter } from "../ui/kit";
 import { SectionBoundary } from "../ui/section-boundary";
+import { VoiceMark } from "../voice-stage/voice-mark";
 import { useWorkspaceAccess } from "../workspace-access";
 import { Sheet } from "../ui/sheet";
 import { FilterSheet } from "./filter-sheet";
@@ -1584,7 +1584,7 @@ function CallRow({
           {status.tone === "open" ? (
             <FileText size={14} aria-hidden="true" />
           ) : reading ? (
-            <CircleDashed size={14} aria-hidden="true" />
+            <VoiceMark className={styles.beingMade} />
           ) : null}
           {status.label ? (
             <>
