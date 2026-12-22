@@ -278,14 +278,20 @@ export function AcquisitionProcessingPanel({
   const polled = useLivePlan(submissionId, !staticPreview && !serverPlan);
   const live = serverPlan ? { ...polled, plan: serverPlan } : polled;
   const stageTimes = progress?.stage_progress;
+  // The server says itself whether it still works on the call: a step of an
+  // earlier attempt that failed is not a stop while it tries again.
+  const goesOn = ["queued", "working", "retrying"].includes(
+    progress?.run_state ?? "",
+  );
   const needsAttention =
-    paused ||
-    projection.paused ||
-    progress?.run_state === "failed" ||
-    stageRows.some((row) =>
-      ["held", "failed", "cancelled", "uncertain"].includes(row.state ?? ""),
-    ) ||
-    ["held", "failed"].includes(live.plan?.state ?? "");
+    !goesOn &&
+    (paused ||
+      projection.paused ||
+      progress?.run_state === "failed" ||
+      stageRows.some((row) =>
+        ["held", "failed", "cancelled", "uncertain"].includes(row.state ?? ""),
+      ) ||
+      ["held", "failed"].includes(live.plan?.state ?? ""));
   const hasReport = Boolean(progress?.has_report || live.plan?.reportReady);
   const analysed = projectSteps({
     plan: live.plan,
@@ -413,7 +419,7 @@ export function AcquisitionProcessingPanel({
                       "You’re offline",
                       "It goes on without you. This updates when you’re back.",
                     ]
-                  : ["We can’t check on it right now", "The analysis goes on."]
+                  : ["We can't check on it right now", "The analysis goes on."]
                 : retrying
                   ? [
                       "Your recording is saved",
@@ -549,9 +555,12 @@ export function AcquisitionProcessingPanel({
       </div>
 
       {phase === "attention" ? (
-        projection.savedTranscript && !progress?.ai_skip ? (
+        // A run that failed says what is kept in its reason already.
+        projection.savedTranscript && progress?.run_state !== "failed" ? (
           <p className={styles.saved} aria-label="Saved work">
-            The transcript is saved with this call.
+            {projection.savedEvidence
+              ? "The transcript and part of the analysis are saved with this call."
+              : "The transcript is saved with this call."}
           </p>
         ) : null
       ) : (
@@ -791,9 +800,11 @@ function StepStatus({
             failed
             ? "Didn’t finish"
             : "Paused"
-          : "";
+          : ["queued", "pending"].includes(row?.state ?? "")
+            ? "Queued"
+            : "";
   // The sign and the ink already say it to the eye.
-  const quiet = state === "active" || said === "Done";
+  const quiet = ["In progress", "Done", "Queued"].includes(said);
   return (
     <small>
       {quiet ? <span className="visually-hidden">{said}</span> : said}

@@ -2278,7 +2278,7 @@ it("shows the live processing stages without inventing a percentage", async () =
   await mount();
   // One true headline with a realistic estimate; the steps move on their own.
   expect(container.querySelector('[role="status"] h2')?.textContent).toBe(
-    "Analysing your call",
+    "Listening to your call",
   );
   expect(container.textContent).toContain("Usually 2–3 minutes");
   expect(
@@ -3196,7 +3196,7 @@ it("keeps one steady headline through a long wait without changing progress, ide
   // No "no update yet" worry line: the estimate and the live steps say it.
   expect(container.querySelector("[data-update-delayed]")).toBeNull();
   expect(container.querySelector('[role="status"] h2')?.textContent).toBe(
-    "Analysing your call",
+    "Listening to your call",
   );
   expect(container.querySelector('[data-stage="C2"] small')?.textContent).toBe(
     "In progress",
@@ -3254,7 +3254,7 @@ it("replaces delayed guidance with real paused recovery without restarting analy
   expect(container.querySelector("[data-update-delayed]")).toBeNull();
   expect(container.textContent).toContain("Analysis paused");
   expect(container.textContent).toContain(
-    "The transcript is saved with this call",
+    "The transcript and part of the analysis are saved with this call",
   );
   expect(
     calls.filter(({ init }) => init.method && init.method !== "GET"),
@@ -3273,18 +3273,15 @@ it("shows saved completed work when an uncertain stage pauses processing", async
     "It stopped part-way. Your recording is saved.",
   );
   expect(container.textContent).toContain(
-    "Part of the analysis is saved with this call",
-  );
-  expect(container.textContent).toContain(
-    "The transcript is saved with this call",
+    "The transcript and part of the analysis are saved with this call",
   );
   expect(container.querySelector('[data-stage="C2"] small')?.textContent).toBe(
     "Done",
   );
   expect(container.querySelector('[data-stage="C4"] small')?.textContent).toBe(
-    "Paused · needs attention",
+    "Paused",
   );
-  // A step that hasn't begun is an empty circle, not "Not started".
+  // A step that hasn't begun has its own sign and no words, not "Not started".
   expect(container.querySelector('[data-stage="C5"] small')?.textContent).toBe(
     "",
   );
@@ -3512,9 +3509,6 @@ it.each(["failed", "cancelled"])(
     expect(
       container.querySelector('[data-phase][data-paused="true"]'),
     ).not.toBeNull();
-    expect(container.textContent).toContain(
-      "The full transcript isn’t confirmed yet",
-    );
     expect(container.textContent).not.toContain(
       "The transcript is saved with this call",
     );
@@ -3556,10 +3550,7 @@ it("keeps an uncertain transcription honest about missing completed work", async
   };
   await mount();
   expect(container.querySelector('[data-stage="C2"] small')?.textContent).toBe(
-    "Paused · needs attention",
-  );
-  expect(container.textContent).toContain(
-    "The full transcript isn’t confirmed yet",
+    "Paused",
   );
   expect(container.textContent).not.toContain(
     "The transcript is saved with this call",

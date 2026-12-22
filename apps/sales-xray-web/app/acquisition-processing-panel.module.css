@@ -164,6 +164,12 @@
   padding-top: 8px;
 }
 
+/* Why it stopped reads as its own lines under the headline. */
+.words > :global(div) {
+  display: grid;
+  gap: 8px;
+}
+
 /* As large as one line of the longest step takes, at any text size. */
 .words h2,
 .panel .words h3 {
@@ -225,8 +231,9 @@
 
 /* What is being said, or what the step does: two lines from the start. */
 .heard {
+  width: min(100%, 34rem);
   min-width: 0;
-  margin-top: 14px;
+  margin: 14px auto 0;
 }
 
 .saved {
@@ -243,7 +250,8 @@
 .steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 18px 0 0;
+  width: min(100%, 34rem);
+  margin: 18px auto 0;
   padding: 0;
   list-style: none;
 }
@@ -419,7 +427,7 @@
   gap: 10px;
   min-width: 0;
   min-height: 44px;
-  padding-top: 14px;
+  padding-top: 18px;
 }
 
 .note {
@@ -446,7 +454,7 @@
 }
 
 .main > :global(div) > :global(div) {
-  display: grid;
+  display: block;
   margin: 0;
 }
 
@@ -473,8 +481,16 @@
   font-size: var(--sx-text-md);
   font-weight: 700;
   line-height: var(--sx-leading-24);
+  text-align: center;
   text-decoration: none;
+  text-wrap: balance;
+  white-space: normal;
   cursor: pointer;
+}
+
+/* Its words alone: they say it whole. */
+.panel .main :global(:is(a, button) > svg) {
+  display: none;
 }
 
 .panel .main :global(:is(a, button)):focus-visible,
@@ -545,6 +561,11 @@
     width: 100vw;
     margin-inline: calc(50% - 50vw);
   }
+
+  /* Clear of the tab bar's curve and its shadow. */
+  .foot {
+    padding-bottom: 8px;
+  }
 }
 
 /* A computer has the room: the voice keeps one size and the whole stands in
@@ -553,6 +574,24 @@
   .panel {
     grid-template-rows: auto clamp(300px, 42vh, 380px) auto auto auto auto;
     align-content: center;
+  }
+
+  /* On a phone it runs off the screen; here it fades out on both sides. */
+  .voice {
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      transparent,
+      black 9%,
+      black 91%,
+      transparent
+    );
+    mask-image: linear-gradient(
+      90deg,
+      transparent,
+      black 9%,
+      black 91%,
+      transparent
+    );
   }
 }
 

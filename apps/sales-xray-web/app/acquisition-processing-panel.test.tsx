@@ -242,6 +242,31 @@ it("says it is trying again while the server reruns the analysis", async () => {
   expect(host.textContent).not.toContain("Usually 2–3 minutes");
 });
 
+it("goes on while the server tries again, whatever an earlier attempt left behind", async () => {
+  await mount({
+    paused: true,
+    stageRows: [
+      { stage: "C2", state: "completed" },
+      { stage: "C4", state: "failed" },
+    ],
+    progress: {
+      ...running,
+      current_stage: "C4",
+      run_state: "retrying",
+      minute_state: "reserved",
+      retry_available: false,
+      stages: [
+        { stage: "C2", state: "completed" },
+        { stage: "C4", state: "failed" },
+      ],
+    },
+  });
+  expect(host.querySelector("h2")?.textContent).toBe("Trying again");
+  expect(voice()).toBe("finding");
+  expect(stepState("C4")).toBe("active");
+  expect(host.textContent).toContain("You can leave.");
+});
+
 it("says only 'Done' for a step the server finished in under a second", async () => {
   vi.setSystemTime(new Date("2026-10-10T12:03:00Z"));
   await mount({
@@ -538,7 +563,7 @@ it("shows real lines of the call under its voice once the server has them", asyn
     refreshProblem: true,
   });
   expect(host.textContent).not.toContain("Shall we look at the price?");
-  expect(host.textContent).toContain("We can’t check on it right now");
+  expect(host.textContent).toContain("We can't check on it right now");
   early.words = null;
 });
 
