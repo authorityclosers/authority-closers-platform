@@ -53,6 +53,27 @@ def test_the_founders_message_is_labelled_and_comes_with_its_question():
     assert message["label"] == "Founder's answer"
     assert message["text"] == "Show value first."
     assert message["founder_question_id"] == "q118"
+    # The question these words answer, so a reader sees what they belong to.
+    assert message["founder_question"] == founders_brain.BY_ID["q118"].text
     assert "language" not in message
     hindi = founders_brain.founder_message({"question_id": "q118", "text": "x"}, "t", "hi")
     assert hindi["language"] == "hi"
+
+
+def test_a_tip_is_the_lessons_own_first_two_sentences():
+    lesson = "Ask what changed. Then listen!  \nOffer the next step. Book it."
+    # Day 1: a general tip helps beside the founder's words.
+    assert founders_brain.BY_ID["q001"].day == 1
+    assert founders_brain.tip_text("q001", lesson) == "Ask what changed. Then listen!"
+    assert founders_brain.tip_text("q001", "One line without an end") == "One line without an end"
+    assert founders_brain.tip_text("q001", "पहले सुनिए। फिर पूछिए। बाद में बोलिए।") == (
+        "पहले सुनिए। फिर पूछिए।"
+    )
+    assert founders_brain.tip_text("q001", "") == ""
+
+
+def test_prices_and_products_get_no_general_tip():
+    for question in founders_brain.QUESTIONS:
+        tip = founders_brain.tip_text(question.id, "Show the value first.")
+        assert bool(tip) is (question.day not in {3, 5}), question.id
+    assert founders_brain.tip_text("nope", "Show the value first.") == ""

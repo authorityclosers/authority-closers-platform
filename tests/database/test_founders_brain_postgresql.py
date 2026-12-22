@@ -1,8 +1,10 @@
 """Real migrated PostgreSQL: Founders Brain v0 is off by default, the owner's answers are
-kept as versioned company knowledge, and Ask Dipak puts the founder's answer first."""
+kept as versioned company knowledge with their dates, and in Ask Dipak the founder's answer is
+the reply, with Dipak's short tip or the way to his lesson under it."""
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from uuid import uuid4
 
@@ -73,7 +75,14 @@ def test_founders_brain_off_by_default_then_answers_first(postgres_harness, tmp_
             assert saved.status_code == 200, saved.text
             body = saved.json()
             assert body["can_edit"] is True and body["answered"] == 1
-            assert next(q for q in body["questions"] if q["id"] == "q118")["answer"] == answer
+            first = next(q for q in body["questions"] if q["id"] == "q118")
+            assert first["answer"] == answer
+            # Each answer says since when; an open question has no date.
+            given = datetime.fromisoformat(first["answered_at"])
+            assert abs(datetime.now(UTC) - given) < timedelta(minutes=5)
+            assert first["edited"] is False
+            assert body["questions"][0]["answered_at"] is None
+            assert body["questions"][0]["edited"] is False
 
             # Skipping puts a question aside: the interview picks up at the next open one,
             # and comes back to skipped ones only when the rest are answered.
@@ -90,6 +99,9 @@ def test_founders_brain_off_by_default_then_answers_first(postgres_harness, tmp_
                 headers=WRITE,
             )
             assert again.status_code == 200, again.text
+            changed = next(q for q in again.json()["questions"] if q["id"] == "q118")
+            assert changed["edited"] is True
+            assert datetime.fromisoformat(changed["answered_at"]) >= given
             async with setup.sessions() as db:
                 versions = (
                     await db.execute(
@@ -106,7 +118,8 @@ def test_founders_brain_off_by_default_then_answers_first(postgres_harness, tmp_
                 ).all()
             assert [tuple(v) for v in versions] == [(1, "superseded"), (2, "active")]
 
-            # A seller's question that fits: the founder's answer first, then Dipak's.
+            # A seller's question that fits: the founder's answer is the reply, with the
+            # question it answers. On prices only the way to the lesson stands under it.
             thread = str(uuid4())
             reply = await client.post(
                 f"{CHAT}/{thread}/messages",
@@ -119,7 +132,60 @@ def test_founders_brain_off_by_default_then_answers_first(postgres_harness, tmp_
             assert messages[1]["source"] == "founder"
             assert messages[1]["label"] == "Founder's answer"
             assert messages[1]["text"].startswith("Show the cost of the problem first")
-            assert messages[2]["source"] != "founder"
+            assert messages[1]["founder_question"] == founders_brain.BY_ID["q118"].text
+            assert messages[2]["source"] == "approved" and messages[2]["tip"] is True
+            assert messages[2]["text"] == "" and messages[2]["lesson_id"]
+            assert messages[2]["suggestions"]
+
+            # "More from Dipak" gives his whole lesson on that same question.
+            more = {"request_id": str(uuid4()), "text": "More from Dipak", "more": True}
+            full = await client.post(
+                f"{CHAT}/{thread}/messages",
+                json={**more, "after": messages[2]["id"]},
+                headers=WRITE,
+            )
+            assert full.status_code == 200, full.text
+            told = full.json()["messages"][3:]
+            assert [m["source"] for m in told[1:]] and told[0]["text"] == "More from Dipak"
+            assert len(told) == 2 and told[1]["source"] != "founder"
+            assert "tip" not in told[1] and len(told[1]["text"]) > 40
+            # Only the latest reply can be asked for more, and only a founder's.
+            late = await client.post(
+                f"{CHAT}/{thread}/messages",
+                json={**more, "request_id": str(uuid4()), "after": told[1]["id"]},
+                headers=WRITE,
+            )
+            assert late.status_code == 409
+
+            # Outside prices and products his lesson's first sentences stand as a tip.
+            opening = "How do I sound confident on the first call?"
+            assert founders_brain.BY_ID["q001"].day == 1
+            await client.put(
+                f"{BRAIN}/answers/q001",
+                json={"text": "Sound confident: say our name first, then ask one question."},
+                headers=WRITE,
+            )
+            tipped = await client.post(
+                f"{CHAT}/{uuid4()}/messages",
+                json={"request_id": str(uuid4()), "text": opening},
+                headers=WRITE,
+            )
+            founder, tip = tipped.json()["messages"][1:]
+            assert founder["source"] == "founder" and founder["founder_question_id"] == "q001"
+            assert tip["tip"] is True and tip["lesson_id"] == "CF01"
+            assert tip["text"] and len(tip["text"]) < 400
+
+            # Practising, the reply is the buyer's alone.
+            practice = await client.post(
+                f"{CHAT}/{uuid4()}/messages",
+                json={
+                    "request_id": str(uuid4()),
+                    "text": "Practise with me: customer says another company is cheaper",
+                },
+                headers=WRITE,
+            )
+            played = practice.json()["messages"]
+            assert len(played) == 2 and played[1]["source"] != "founder"
 
             # Off again: the same question gets exactly what it got before the brain.
             async with setup.sessions() as db, db.begin():

@@ -311,3 +311,23 @@ def test_ai_on_keeps_exact_titles_and_offered_choices_on_the_stored_lesson():
         ai_first=True,
     )
     assert reply["source"] == "approved"
+
+
+def test_a_tip_keeps_the_lesson_its_choices_and_only_a_short_text():
+    served = library.bundled()
+    whole = chat.lesson_reply("PB03", "en", served, {"PB04"})
+    tip = chat.tip_reply("PB03", "en", served, {"PB04"}, "Ask what they compare it with.")
+    assert tip["tip"] is True and tip["text"] == "Ask what they compare it with."
+    assert (tip["lesson_id"], tip["source"]) == ("PB03", "approved")
+    assert tip["suggestions"] == whole["suggestions"]
+    assert all(choice["id"] != "PB04" for choice in tip["suggestions"])
+    assert chat.quick_answer("PB03", "en", served) in whole["text"]
+
+
+def test_the_plan_names_the_lesson_a_question_is_about():
+    served = library.bundled()
+    assert chat.plan("zzqx vvkw", served, [], ai_first=True)["about"] is None
+    # Price has no lesson of that name to match: its own diagnosis points to PB03.
+    assert chat.plan("customer says price is high", served, [], ai_first=True)["about"] == "PB03"
+    confident = chat.plan("how do I sound confident on a call", served, [], ai_first=True)
+    assert confident["about"] == confident["lesson_id"] == "CF01"

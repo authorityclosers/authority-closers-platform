@@ -38,6 +38,19 @@ class Send(BaseModel):
     language: Choice = "auto"
     suggestion_id: str | None = Field(default=None, max_length=32)
     after: str | None = Field(default=None, max_length=40)
+    # "More from Dipak" under a founder's answer: the question it answered goes to Dipak
+    # in full, as any question did.
+    more: bool = False
+
+
+def answered_by_founder(history: list[dict[str, Any]]) -> str | None:
+    """The question the chat's latest reply answered with the founder's own words."""
+    for at in range(len(history) - 1, -1, -1):
+        turn = history[at]
+        if turn.get("role") == "user":
+            reply = history[at + 1] if at + 1 < len(history) else {}
+            return str(turn["text"]) if reply.get("source") == "founder" else None
+    return None
 
 
 class SaveAnswer(BaseModel):
@@ -324,9 +337,17 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                 lambda db: features.latest(db, operations, settings.environment, "ask_dipak")
             )
         ai_on = bool(selected and (selected is True or selected.targets))
+        asked = command.text
+        if command.more:
+            original = answered_by_founder(history)
+            if original is None:
+                raise HTTPException(
+                    409, "That answer is no longer the latest one.", headers=PRIVATE
+                )
+            asked = original
         try:
             answer = chat.plan(
-                command.text,
+                asked,
                 served,
                 history,
                 choice=command.language,
@@ -337,6 +358,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             raise HTTPException(409, str(error), headers=PRIVATE) from None
         retrieval_finished = perf_counter()
         needs_ai = answer.pop("needs_ai", False)
+        about = answer.pop("about", answer.get("lesson_id") or answer.get("related_lesson_id"))
         ids = answer.pop("retrieved", [])
         user: dict[str, Any] = {
             "id": str(uuid4()),
@@ -352,14 +374,39 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             "created_at": now.isoformat(),
         }
         # Founders Brain (founders_brain.py): with the workspace's brain on and an answer
-        # that fits, the founder's answer comes first, then Dipak's lesson as before.
-        found = await founders_brain.answer_for(auth.database, tenant, command.text)
-        before = (
-            [founders_brain.founder_message(found, now.isoformat(), answer["language"])]
-            if found
-            else []
+        # that fits, that answer is the reply. Under it stands Dipak's tip in his lesson's
+        # own words; no second full answer is written, so the two never disagree. A practice
+        # turn stays the buyer's, and "More from Dipak" asks him as before.
+        found = (
+            None
+            if command.more or answer.get("practice")
+            else await founders_brain.answer_for(auth.database, tenant, asked)
         )
-        question = f"Reply in {answer['language']}. {command.text}"
+        replies = [assistant]
+        if found:
+            needs_ai = False
+            language = answer["language"]
+            replies = [founders_brain.founder_message(found, now.isoformat(), language)]
+            # No tip where the library has nothing about the question.
+            if about in served.lessons:
+                read = {turn["lesson_id"] for turn in history if turn.get("lesson_id")}
+                tip = founders_brain.tip_text(
+                    found["question_id"], chat.quick_answer(about, language, served)
+                )
+                replies.append(
+                    {
+                        "id": str(uuid4()),
+                        "role": "assistant",
+                        **chat.tip_reply(about, language, served, read, tip),
+                        "created_at": now.isoformat(),
+                    }
+                )
+        question = f"Reply in {answer['language']}. {asked}"
+        if command.more:
+            question += (
+                " The company's own answer stands above in this chat: add what helps beyond "
+                "it, and never contradict it."
+            )
         if answer.get("practice"):
             question = (
                 f"Reply in {answer['language']}. Continue practice as a clearly labelled "
@@ -393,7 +440,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                             "here's Dipak's lesson\n\n"
                             + chat.lesson_reply(ids[0], answer["language"], served, set())["text"]
                         )
-        row.messages = [*history, user, *before, assistant]
+        row.messages = [*history, user, *replies]
         row.updated_at = now
         if prepared is None:
             if needs_ai and settings.operations_tenant_id is not None:
@@ -418,7 +465,6 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
         user["_pending"] = {
             "until": (now + timedelta(seconds=240)).isoformat(),
             "fallback": assistant,
-            **({"before": before} if before else {}),
         }
         assert runtime is not None
         (plan, authorize), provider_request = prepared
@@ -496,7 +542,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                         lesson_ids=ids,
                     )
                 user.pop("_pending", None)
-                row.messages = [*current[:-1], user, *before, assistant]
+                row.messages = [*current[:-1], user, assistant]
                 row.updated_at = datetime.now(UTC)
                 from ac_platform.ai_spend.ask_dipak import record_notice
 

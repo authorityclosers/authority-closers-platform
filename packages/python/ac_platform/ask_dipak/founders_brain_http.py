@@ -59,7 +59,7 @@ def install_founders_brain_http(app: FastAPI, ctx: RouteContext) -> None:
     async def state(auth: AuthenticatedTransaction, tenant: UUID) -> dict[str, Any]:
         if not await founders_brain.enabled(auth.database, tenant):
             return {"enabled": False}
-        answered = await founders_brain.answers(auth.database, tenant)
+        answered = await founders_brain.kept(auth.database, tenant)
         aside = await founders_brain.skipped(auth.database, tenant)
         guide = founders_brain_questions
         return {
@@ -78,7 +78,11 @@ def install_founders_brain_http(app: FastAPI, ctx: RouteContext) -> None:
                     "intro": guide.INTROS.get(q.part) or None,
                     "topic": q.topic,
                     "text": q.text,
-                    "answer": answered.get(q.id),
+                    "answer": answer.text if (answer := answered.get(q.id)) else None,
+                    # When these words were given, and whether they changed earlier ones:
+                    # the app shows a team what is new, and a founder what today brought.
+                    "answered_at": answer.at.isoformat() if answer else None,
+                    "edited": bool(answer and answer.edited),
                     "skipped": q.id in aside and q.id not in answered,
                 }
                 for q in founders_brain.QUESTIONS

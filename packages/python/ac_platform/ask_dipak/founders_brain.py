@@ -3,7 +3,8 @@
 A company's founder answers short interview questions, one at a time. Each answer is kept as
 that company's private knowledge in the existing knowledge store (``ac_platform/knowledge``:
 one source per question, a new version per edit, no migration). When a seller asks Ask Dipak
-something the founder has answered, the founder's answer comes first, then Dipak's lesson.
+something the founder has answered, the founder's answer is the answer, with the question it
+belongs to; under it stand Dipak's tip, two sentences of his lesson, and the way to the lesson.
 
 It is OFF for every workspace until an operator turns it on (``org.set_founders_brain``);
 the switch lives in the Lead Desk settings JSON, like ``desktop_ui``. With it off nothing in
@@ -20,6 +21,8 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -135,7 +138,7 @@ async def skip(db: AsyncSession, tenant: UUID, question_id: str) -> None:
         await db.flush()
 
 
-def next_open(answered: set[str] | dict[str, str], put_aside: list[str]) -> str | None:
+def next_open(answered: Collection[str], put_aside: list[str]) -> str | None:
     """Where the interview picks up: the first question neither answered nor skipped; once
     only skipped ones are left, the first of those; None when every question is answered."""
     aside = set(put_aside)
@@ -179,9 +182,27 @@ def _answer_of(question_id: str, passage: str) -> str:
     return passage.removeprefix(head) if head and passage.startswith(head) else passage
 
 
+@dataclass(frozen=True, slots=True)
+class Kept:
+    """One question's current answer: its words, since when, and whether it changed an
+    earlier one."""
+
+    text: str
+    at: datetime
+    edited: bool
+
+
+async def kept(db: AsyncSession, tenant: UUID) -> dict[str, Kept]:
+    """The founder's current answer to each question answered so far, with its date."""
+    return {
+        qid: Kept(_answer_of(qid, passage), version.valid_from, version.version_no > 1)
+        for qid, passage, version in await _active(db, tenant)
+    }
+
+
 async def answers(db: AsyncSession, tenant: UUID) -> dict[str, str]:
     """The founder's current answer to each question answered so far."""
-    return {qid: _answer_of(qid, passage) for qid, passage, _ in await _active(db, tenant)}
+    return {qid: answer.text for qid, answer in (await kept(db, tenant)).items()}
 
 
 async def save(db: AsyncSession, tenant: UUID, question_id: str, text: str) -> bool:
@@ -283,13 +304,29 @@ async def answer_for(db: AsyncSession, tenant: UUID, question: str) -> dict[str,
 
 
 FOUNDER_LABEL = "Founder's answer"
+# What the company sells and what it costs (days 3 and 5 of the guide): a general tip never
+# stands beside the founder's own words on these, only the way to the lesson.
+FACT_DAYS = frozenset({3, 5})
+TIP_SENTENCES = 2
+
+
+def tip_text(question_id: str, lesson: str) -> str:
+    """Dipak's tip under a founder's answer: the lesson's own first two sentences, as they
+    are; nothing for prices, discounts and what is sold."""
+    question = BY_ID.get(question_id)
+    if question is None or question.day in FACT_DAYS:
+        return ""
+    sentences = re.findall(r"[^.!?\u0964\n]+(?:[.!?\u0964]+[\"'\u2019\u201d)]*|(?=\n)|$)", lesson)
+    return " ".join(part.strip() for part in sentences[:TIP_SENTENCES] if part.strip())
 
 
 def founder_message(
     found: dict[str, str], created_at: str, language: str | None = None
 ) -> dict[str, Any]:
-    """The chat message shown before Dipak's lesson; ``language`` is the chat's, so the
-    app labels it in that language (the founder's own words are never translated)."""
+    """The chat message that answers with the founder's own words, with the question they
+    answer; ``language`` is the chat's, so the app labels it in that language (the founder's
+    words are never translated)."""
+    question = BY_ID.get(found["question_id"])
     return {
         "id": str(uuid4()),
         "role": "assistant",
@@ -297,6 +334,7 @@ def founder_message(
         "label": FOUNDER_LABEL,
         "text": found["text"],
         "founder_question_id": found["question_id"],
+        **({"founder_question": question.text} if question else {}),
         **({"language": language} if language else {}),
         "created_at": created_at,
     }
