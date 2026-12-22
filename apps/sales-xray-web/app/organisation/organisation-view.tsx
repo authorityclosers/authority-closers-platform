@@ -1,9 +1,8 @@
 "use client";
 
 import { controlChoiceValue } from "../ui/kit";
-import { LeaveControl, LeaveForm } from "../leads/leave-control";
+import { LeaveForm, leaveLine } from "../leads/leave-control";
 import {
-  availabilityWords,
   readAvailability,
   readMyAvailability,
   type Availability,
@@ -2105,7 +2104,11 @@ function MembersPanel({
           ) : null}
         </Sheet>
 
-        <div className={family.plainList} role="table" aria-label="People">
+        <div
+          className={`${family.plainList} ${styles.teamList}`}
+          role="table"
+          aria-label="People"
+        >
           {shownRows.map((member) => {
             const isYou =
               member.personId !== null && member.personId === yourPersonId;
@@ -2163,7 +2166,11 @@ function MembersPanel({
                     });
                   }),
               });
-            if (manageable)
+            // An invite is taken back by whoever may give its role.
+            if (
+              manageable &&
+              (member.status !== "invited" || mayManage(giver, member.role))
+            )
               actions.push(
                 member.status === "invited"
                   ? {
@@ -2200,9 +2207,26 @@ function MembersPanel({
             const leave = member.personId
               ? availability.get(member.personId)
               : undefined;
+            const away =
+              leave?.state === "on_leave" || leave?.state === "scheduled";
+            const openLeads =
+              leave && seesTeam
+                ? {
+                    words: `${leave.assigned_leads} open ${leave.assigned_leads === 1 ? "lead" : "leads"}`,
+                    href: `/leads?who=team&side=inbound&stage=open&seller=${encodeURIComponent(leave.person_id)}`,
+                  }
+                : null;
+            const leaveAction: MemberAction | null =
+              leave && leave.can_edit !== false && (isYou || canManage)
+                ? {
+                    key: "leave",
+                    label: away ? "Manage leave" : "Schedule leave",
+                    icon: <CalendarOff size={20} />,
+                    tone: "accent",
+                    run: () => setLeaveFor({ value: leave, self: isYou }),
+                  }
+                : null;
             if (!desk) {
-              const away =
-                leave?.state === "on_leave" || leave?.state === "scheduled";
               const extra: MemberAction[] = [];
               if (isYou)
                 extra.push({
@@ -2212,22 +2236,15 @@ function MembersPanel({
                   tone: "accent",
                   run: () => openSettings("profile"),
                 });
-              if (leave && seesTeam)
+              if (openLeads)
                 extra.push({
                   key: "leads",
-                  label: `See ${leave.assigned_leads} open ${leave.assigned_leads === 1 ? "lead" : "leads"}`,
+                  label: `See ${openLeads.words}`,
                   icon: <Users size={20} />,
                   tone: "accent",
-                  href: `/leads?who=team&side=inbound&stage=open&seller=${encodeURIComponent(leave.person_id)}`,
+                  href: openLeads.href,
                 });
-              if (leave && leave.can_edit !== false && (isYou || canManage))
-                extra.push({
-                  key: "leave",
-                  label: away ? "Manage leave" : "Schedule leave",
-                  icon: <CalendarOff size={20} />,
-                  tone: "accent",
-                  run: () => setLeaveFor({ value: leave, self: isYou }),
-                });
+              if (leaveAction) extra.push(leaveAction);
               const all = [...extra, ...actions];
               return (
                 <PhoneMember
@@ -2246,11 +2263,9 @@ function MembersPanel({
                     ROLE_LABEL[member.role],
                     member.status === "invited"
                       ? "invited"
-                      : away
-                        ? availabilityWords(leave)
-                        : leave && seesTeam
-                          ? `${leave.assigned_leads} open ${leave.assigned_leads === 1 ? "lead" : "leads"}`
-                          : null,
+                      : away && leave
+                        ? leaveLine(leave)
+                        : openLeads?.words,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -2290,67 +2305,78 @@ function MembersPanel({
                       <PersonDisplayName name={name} />
                     </Link>
                     {isYou ? <span className={styles.you}>(you)</span> : null}
+                    {member.status === "invited" ? null : (
+                      <span
+                        className={family.chip}
+                        data-role={member.role}
+                        data-tone={member.role === "owner" ? "info" : undefined}
+                      >
+                        {member.role === "owner" ? (
+                          <Crown size={12} aria-hidden="true" />
+                        ) : null}
+                        {ROLE_LABEL[member.role]}
+                      </span>
+                    )}
                     {isTestEmail(member.email) ? (
                       <span className={family.chip}>Test</span>
                     ) : null}
                   </span>
-                  <small className={`${family.rowSub} ${styles.memberSub}`}>
-                    {member.status === "invited" && !member.name
-                      ? "Has not joined yet"
-                      : [
-                          member.personId
-                            ? [
-                                pulsePeople[member.personId]?.title,
-                                pulsePeople[member.personId]?.team,
-                              ]
-                                .filter(Boolean)
-                                .join(", ")
-                            : "",
-                          member.email,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                  </small>
-                  {member.personId && availability.has(member.personId) ? (
-                    <LeaveControl
-                      value={availability.get(member.personId)!}
-                      self={isYou}
-                      canEdit={canManage}
-                      showLeads={seesTeam}
-                      onChanged={(value) => {
-                        setAvailability((previous) =>
-                          new Map(previous).set(value.person_id, value),
-                        );
-                        setLeaveVersion((count) => count + 1);
-                      }}
-                    />
-                  ) : null}
-                </div>
-                <span className={family.rowEnd}>
-                  <span
-                    role="cell"
-                    className={`${family.chips} ${styles.memberChips}`}
+                  <small
+                    className={`${family.rowSub} ${styles.memberSub}`}
+                    data-away={away ? "" : undefined}
                   >
-                    <span
-                      className={family.chip}
-                      data-role={member.role}
-                      data-tone={member.role === "owner" ? "info" : undefined}
+                    {away && leave
+                      ? leaveLine(leave)
+                      : member.status === "invited"
+                        ? [
+                            ROLE_LABEL[member.role],
+                            member.name ? member.email : null,
+                            "Has not joined yet",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : (member.personId &&
+                            [
+                              pulsePeople[member.personId]?.title,
+                              pulsePeople[member.personId]?.team,
+                            ]
+                              .filter(Boolean)
+                              .join(", ")) ||
+                          member.email}
+                  </small>
+                </div>
+                <span role="cell" className={styles.teamSide}>
+                  {openLeads ? (
+                    <Link
+                      data-sx-feature="org_member_leads_open"
+                      href={openLeads.href}
+                      prefetch={false}
+                      className={styles.teamLeads}
+                      aria-label={`See ${openLeads.words} of ${name}`}
                     >
-                      {member.role === "owner" ? (
-                        <Crown size={12} aria-hidden="true" />
-                      ) : null}
-                      {ROLE_LABEL[member.role]}
+                      {openLeads.words}
+                    </Link>
+                  ) : null}
+                  {member.status === "invited" ? (
+                    <span className={family.chip} data-tone="info">
+                      Invited
                     </span>
-                    {member.status === "invited" ? (
-                      <span className={family.chip} data-tone="info">
-                        Invited
-                      </span>
-                    ) : badge ? (
-                      <span className={family.chip} data-tone={badge.tone}>
-                        {badge.label}
-                      </span>
-                    ) : null}
-                  </span>
+                  ) : badge ? (
+                    <span className={family.chip} data-tone={badge.tone}>
+                      {badge.label}
+                    </span>
+                  ) : isYou && leaveAction ? (
+                    <button
+                      data-sx-feature="org_member_leave_open"
+                      type="button"
+                      className={styles.teamLeave}
+                      onClick={leaveAction.run}
+                    >
+                      {leaveAction.label}
+                    </button>
+                  ) : null}
+                </span>
+                <span className={styles.teamEnd}>
                   {isYou ? (
                     // Everyone keeps their own name, phone and photo current.
                     <button
@@ -2363,7 +2389,7 @@ function MembersPanel({
                     >
                       <Pencil size={15} />
                     </button>
-                  ) : actions.length > 0 ? (
+                  ) : leaveAction || actions.length > 0 ? (
                     <button
                       data-sx-feature="org_member_menu_open"
                       type="button"
@@ -2372,7 +2398,14 @@ function MembersPanel({
                       aria-label={`More actions for ${name}`}
                       aria-haspopup="dialog"
                       disabled={busy || confirming !== null}
-                      onClick={() => setMore({ name, actions })}
+                      onClick={() =>
+                        setMore({
+                          name,
+                          actions: leaveAction
+                            ? [leaveAction, ...actions]
+                            : actions,
+                        })
+                      }
                     >
                       <Ellipsis size={18} aria-hidden="true" />
                     </button>
@@ -2451,21 +2484,16 @@ function MembersPanel({
                         </span>
                       </span>
                       <small className={`${family.rowSub} ${styles.memberSub}`}>
-                        The invite link expired before they joined
+                        {ROLE_LABEL[invite.role]} · The link expired before they
+                        joined
                       </small>
                     </div>
-                    <span className={family.rowEnd}>
-                      <span
-                        role="cell"
-                        className={`${family.chips} ${styles.memberChips}`}
-                      >
-                        <span className={family.chip} data-role={invite.role}>
-                          {ROLE_LABEL[invite.role]}
-                        </span>
-                        <span className={family.chip} data-tone="amber">
-                          Expired
-                        </span>
+                    <span role="cell" className={styles.teamSide}>
+                      <span className={family.chip} data-tone="amber">
+                        Expired
                       </span>
+                    </span>
+                    <span className={styles.teamEnd}>
                       {actions.length > 0 ? (
                         <button
                           data-sx-feature="org_invite_menu_open"

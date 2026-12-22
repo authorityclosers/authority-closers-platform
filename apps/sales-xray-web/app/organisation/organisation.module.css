@@ -2389,7 +2389,7 @@
    buttons sit above that. */
 .teamRow {
   position: relative;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
 }
 
 .teamRow button {
@@ -2432,13 +2432,70 @@
   }
 }
 
-/* Role and phone chips line up in two columns from tablet up, so the email
-   keeps its width. */
-@media (min-width: 600px) {
-  .memberChips {
-    display: grid;
-    grid-template-columns: 112px 150px;
+/* A person on a computer in two lines: who they are and their role, with their
+   open leads and their phone at the end; side by side where there is room. */
+.teamList {
+  container-type: inline-size;
+}
+
+.memberSub[data-away] {
+  color: var(--sx-tone-action);
+  font-weight: 650;
+}
+
+.teamSide {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+
+.teamLeads,
+.teamLeave {
+  position: relative;
+  z-index: 1;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.teamLeave {
+  color: var(--sx-primary-ink);
+}
+
+.teamLeads:hover,
+.teamLeave:hover {
+  color: var(--sx-primary-ink);
+}
+
+.teamEnd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+}
+
+@container (min-width: 640px) {
+  .teamSide {
+    grid-template-columns: 104px 136px;
+    align-items: center;
     justify-items: start;
+    gap: 12px;
+  }
+
+  .teamSide > :only-child {
+    grid-column: 2;
+  }
+
+  .teamSide > .teamLeads {
+    grid-column: 1;
   }
 }
 

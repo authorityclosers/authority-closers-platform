@@ -124,7 +124,7 @@ export function LeaveForm({
         }}
       >
         <p className={styles.status} data-state={value.state}>
-          {availabilityWords(value)}
+          {leaveWords(value)}
         </p>
         <p>
           During leave, automatic assignment skips {self ? "you" : value.name}{" "}
@@ -190,7 +190,7 @@ export function LeaveControl({
   return (
     <div className={styles.control}>
       <span className={styles.status} data-state={value.state}>
-        {availabilityWords(value)}
+        {leaveWords(value)}
       </span>
       {showLeads ? (
         <Link
@@ -240,6 +240,18 @@ function leaveShort(value: Availability): string {
       : "On leave";
   return "None booked";
 }
+
+/** The same for someone else's row, whole on its own: "On leave to 24 Dec",
+ *  "Leave from 28 Dec to 2 Jan". */
+export function leaveLine(value: Availability): string {
+  if (value.state === "scheduled")
+    return `Leave ${leaveShort(value).replace(/^From/, "from")}`;
+  return value.state === "on_leave" ? leaveShort(value) : "";
+}
+
+/** Where someone stands, away or not, with its days said as people say them. */
+const leaveWords = (value: Availability) =>
+  leaveLine(value) || availabilityWords(value);
 
 export function MyLeave({
   onChanged,
@@ -310,7 +322,7 @@ export function MyLeave({
           tone="me"
           title="Leave"
           value={leaveShort(value)}
-          label={`Manage leave for yourself: ${availabilityWords(value)}`}
+          label={`Manage leave for yourself: ${leaveWords(value)}`}
           onTap={() => setEditing(value)}
         />
         {editing ? (

@@ -482,8 +482,19 @@ it("allows admins to add/remove members and revoke pending invites", async () =>
     `/organisation/people/${memberId}`,
   ]);
   await click("Invites (1)");
-  expect(button("More actions for new@example.com").disabled).toBe(false);
+  // An admin's invite is the owner's to send again or take back (roles.ts).
+  expect(button("More actions for new@example.com")).toBeUndefined();
   expect(links()).toEqual([`/organisation/people/${inviteId}`]);
+});
+it("lets an admin send again or take back a seller's invite", async () => {
+  org().role = "admin";
+  await render();
+  await click("Members");
+  await click("Invites (1)");
+  expect(await moreItems("new@example.com")).toEqual([
+    "Resend invite",
+    "Revoke invite",
+  ]);
 });
 it("uses the API role and shows members only their own row read-only", async () => {
   org().role = "member";
