@@ -42,8 +42,9 @@ const TURNED = 5_000;
 const nextDay = (now: number) =>
   new Date(now - TURNED).setHours(24, 0, 0, 0) + TURNED;
 
-/** A list left open keeps up with the clock: it reads again on coming back to
- *  the app after more than a minute away, and when a new day starts. */
+/** A list left open keeps up: it reads again on coming back to the app after
+ *  more than a minute away, when a new day starts, and once the connection is
+ *  back. */
 export function useTasksFresh(): void {
   useEffect(() => {
     let timer: number | undefined;
@@ -63,9 +64,11 @@ export function useTasksFresh(): void {
     };
     look();
     document.addEventListener("visibilitychange", look);
+    window.addEventListener("online", tasksChanged);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", look);
+      window.removeEventListener("online", tasksChanged);
     };
   }, []);
 }

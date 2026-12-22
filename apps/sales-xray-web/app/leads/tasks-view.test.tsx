@@ -303,6 +303,25 @@ it("reads again on coming back after more than a minute, its rows still there", 
   expect(container.textContent).toContain("Call back Asha Fictional");
 });
 
+it("keeps its rows on coming back offline and reads again once online", async () => {
+  const { pass, turn } = clockAt(NOW);
+  await show();
+  calls.read.mockRejectedValue(new LeadsError("Try again.", 0));
+  await turn("hidden");
+  await pass(61_000);
+  await turn("visible");
+  expect(container.textContent).toContain("Call back Asha Fictional");
+  answer({
+    today: {
+      tasks: [task("t7", { title: "Call back Dev Sample" })],
+      counts: { today: 1 },
+    },
+  });
+  await act(async () => void window.dispatchEvent(new Event("online")));
+  expect(container.textContent).toContain("Call back Dev Sample");
+  expect(container.textContent).not.toContain("Call back Asha Fictional");
+});
+
 it("reads again when a new day starts, once a night", async () => {
   const { pass, turn } = clockAt(new Date(2026, 9, 24, 23, 58));
   await show();
