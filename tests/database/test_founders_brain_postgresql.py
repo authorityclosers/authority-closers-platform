@@ -134,7 +134,9 @@ def test_founders_brain_off_by_default_then_answers_first(postgres_harness, tmp_
             assert messages[1]["text"].startswith("Show the cost of the problem first")
             assert messages[1]["founder_question"] == founders_brain.BY_ID["q118"].text
             assert messages[2]["source"] == "approved" and messages[2]["tip"] is True
-            assert messages[2]["text"] == "" and messages[2]["lesson_id"]
+            # Never an empty card: one short line of the app's own.
+            assert messages[2]["text"] == founders_brain.GO_BY_FOUNDER["en"]
+            assert messages[2]["translated"] is False and messages[2]["lesson_id"]
             assert messages[2]["suggestions"]
 
             # "More from Dipak" gives his whole lesson on that same question.
@@ -182,6 +184,7 @@ def test_founders_brain_off_by_default_then_answers_first(postgres_harness, tmp_
             assert founder["source"] == "founder" and founder["founder_question_id"] == "q128"
             assert tip["tip"] is True and tip["lesson_id"]
             assert tip["text"] and len(tip["text"]) < 400
+            assert tip["text"] != founders_brain.GO_BY_FOUNDER["en"]
 
             # An answer that only touches on the question: a note above Dipak's full answer.
             note, full = (await ask("How do I sound confident on the first call?"))[1:]

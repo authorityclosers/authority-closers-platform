@@ -418,6 +418,16 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                         "id": str(uuid4()),
                         "role": "assistant",
                         **chat.tip_reply(about, language, served, read, tip),
+                        # Prices and what is sold: his lesson's words are not quoted.
+                        **(
+                            {}
+                            if tip
+                            else {
+                                "text": founders_brain.GO_BY_FOUNDER[language],
+                                "translated": False,
+                                "translation_reviewed": None,
+                            }
+                        ),
                         "created_at": now.isoformat(),
                     }
                 )

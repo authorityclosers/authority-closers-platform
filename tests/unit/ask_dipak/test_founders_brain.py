@@ -1,8 +1,11 @@
 """Founders Brain v0: Dipak's interview guide and the simple question-to-answer match."""
 
+from typing import get_args
+
 import pytest
 
 from ac_platform.ask_dipak import founders_brain, founders_brain_questions, library
+from ac_platform.ask_dipak.chat_language import Language
 
 
 def test_dipaks_seven_day_interview_is_kept_in_his_order():
@@ -153,3 +156,6 @@ def test_prices_and_products_get_no_general_tip():
         tip = founders_brain.tip_text(question.id, "Show the value first.")
         assert bool(tip) is (question.day not in {3, 5}), question.id
     assert founders_brain.tip_text("nope", "Show the value first.") == ""
+    # A line stands in its place, in each language of the chat.
+    assert set(founders_brain.GO_BY_FOUNDER) == set(get_args(Language))
+    assert all(founders_brain.GO_BY_FOUNDER.values())

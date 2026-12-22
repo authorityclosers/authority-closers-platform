@@ -604,6 +604,13 @@ FOUNDER_LABEL = "Founder's answer"
 # stands beside the founder's own words on these, only the way to the lesson.
 FACT_DAYS = frozenset({3, 5})
 TIP_SENTENCES = 2
+# What stands in the tip's place there, so every version of the app has words to show.
+GO_BY_FOUNDER = {
+    "en": "For this, go by your founder's answer.",
+    "hi": "इसमें अपने संस्थापक के जवाब पर चलें।",
+    "mr": "यात तुमच्या संस्थापकांच्या उत्तराप्रमाणे चला.",
+    "hinglish": "Isme apne founder ke jawab par chalein.",
+}
 
 
 def tip_text(question_id: str, lesson: str) -> str:
