@@ -431,7 +431,7 @@ it("tracks each call from dialled to its report, or where it is stuck", () => {
     done: 0,
     stuck: false,
     ended: true,
-    fix: { href: "/settings/privacy#calls-setup" },
+    fix: { href: "/settings/call-uploads" },
   });
   expect(trackFor({ eventId: "event", state: "waiting" }, null)).toMatchObject({
     done: 2,

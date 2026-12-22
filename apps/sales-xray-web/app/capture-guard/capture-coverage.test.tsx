@@ -104,11 +104,13 @@ it("uses browser language and updates on languagechange without another data rea
       <CaptureCoveragePanel />
     </WorkspaceAccessContext.Provider>,
   );
-  expect(host.querySelector("h2")?.textContent).toBe(COVERAGE_COPY.hi.title);
+  expect(host.querySelector("h2")?.textContent).toBe(
+    COVERAGE_COPY.hi.short.title,
+  );
   for (const [next, title] of [
-    ["mr-IN", COVERAGE_COPY.mr.title],
-    ["en-IN", COVERAGE_COPY.en.title],
-    ["fr-FR", COVERAGE_COPY.en.title],
+    ["mr-IN", COVERAGE_COPY.mr.short.title],
+    ["en-IN", COVERAGE_COPY.en.short.title],
+    ["fr-FR", COVERAGE_COPY.en.short.title],
   ]) {
     locale = next;
     await act(async () => window.dispatchEvent(new Event("languagechange")));
@@ -152,11 +154,8 @@ it("waits for its counts without calling them missing, and keeps them when a lat
   vi.useRealTimers();
 });
 
-it("names the panel shortly on a phone, and shows there that old calls are left out", async () => {
-  for (const [phone, title] of [
-    [true, COVERAGE_COPY.en.short.title],
-    [false, COVERAGE_COPY.en.title],
-  ] as const) {
+it("has one short name on a phone and on a computer, and says that old calls are left out", async () => {
+  for (const phone of [true, false]) {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: phone && query.includes("max-width"),
       addEventListener: () => {},
@@ -168,7 +167,7 @@ it("names the panel shortly on a phone, and shows there that old calls are left 
     );
     await render(
       <WorkspaceAccessContext.Provider
-        key={title}
+        key={String(phone)}
         value={{
           status: "ready",
           authenticated: true,
@@ -183,7 +182,9 @@ it("names the panel shortly on a phone, and shows there that old calls are left 
         <CaptureCoveragePanel />
       </WorkspaceAccessContext.Provider>,
     );
-    expect(host.querySelector("h2")?.textContent).toBe(title);
+    expect(host.querySelector("h2")?.textContent).toBe(
+      COVERAGE_COPY.en.short.title,
+    );
     expect(host.querySelector("[data-shown]")?.textContent).toBe(
       COVERAGE_COPY.en.truncated,
     );

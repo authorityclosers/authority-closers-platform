@@ -376,14 +376,19 @@ export function PerformanceView({
                 }
                 onOpen={setOpened}
               />
-              {/* Sales are kept by period, not by one past day. */}
-              {day ? null : <GrowthOutcomes days={chosen.days} waves />}
+              {/* Sales are kept by period, not by one past day, and for the
+                  team: one seller's own are in the funnel above. */}
+              {day || !effort.team ? null : (
+                <GrowthOutcomes days={chosen.days} waves />
+              )}
             </div>
           ) : visual ? (
             <GrowthDesk
               effort={effort}
               period={period}
-              outcomes={<GrowthOutcomes days={chosen.days} waves />}
+              outcomes={
+                effort.team ? <GrowthOutcomes days={chosen.days} waves /> : null
+              }
               onOpen={setOpened}
             />
           ) : (
@@ -400,7 +405,7 @@ export function PerformanceView({
               <section className={styles.card}>
                 <SideGlass effort={effort} open />
               </section>
-              <GrowthOutcomes days={chosen.days} />
+              {effort.team ? <GrowthOutcomes days={chosen.days} /> : null}
             </>
           )}
           {!visual && effort.team && effort.sellers.length && !phone ? (

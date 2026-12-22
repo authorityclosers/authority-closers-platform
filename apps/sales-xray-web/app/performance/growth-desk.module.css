@@ -89,7 +89,7 @@
     grid-column: span 7;
   }
 
-  .desk[data-own] .card[data-at="outcomes"] {
+  .desk[data-own] .card[data-at="funnel"] + .card[data-at="sides"] {
     grid-column: span 12;
   }
 }

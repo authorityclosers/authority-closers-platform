@@ -358,6 +358,28 @@ it("shows on Growth what left Home: from calls to meetings, Inbound and Cold, ho
   expect(host.querySelectorAll('[aria-label="Period"]').length).toBe(0);
 });
 
+it.each([true, false])(
+  "asks how the team's sales are going only for who sees the team (visual=%s)",
+  async (visual) => {
+    const sales = () =>
+      asked.filter((path) => path.includes("/reports/performance"));
+    answer(effort(false));
+    await mount(visual);
+    await act(async () => Promise.resolve());
+    expect(host.textContent).toContain("Inbound and Cold");
+    expect(host.textContent).not.toContain("How sales are going");
+    expect(host.textContent).not.toContain("didn't load");
+    expect(sales()).toEqual([]);
+    await act(async () => root.unmount());
+    host.remove();
+    answer(effort(true));
+    await mount(visual);
+    await act(async () => Promise.resolve());
+    expect(host.textContent).toContain("How sales are going");
+    expect(sales().length).toBeGreaterThan(0);
+  },
+);
+
 it("shows a seller only their own, and reads 7 days on request", async () => {
   answer(effort(false));
   await mount();

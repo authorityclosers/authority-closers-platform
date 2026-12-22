@@ -97,7 +97,7 @@ it.each([false, true])(
       ),
     );
     const coverage = [...host.querySelectorAll("h2")].find(
-      (h) => h.textContent === "Recording capture and data quality",
+      (h) => h.textContent === "Recordings found",
     )!;
     expect(coverage).toBeDefined();
     const period = host.querySelector(

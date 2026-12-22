@@ -872,7 +872,7 @@ export function GrowthDesk({
 }: {
   effort: Effort;
   period: GrowthPeriod;
-  /** How sales are going, for the same period. */
+  /** How sales are going, for the same period: whoever sees the team. */
   outcomes: ReactNode;
   onOpen: (seller: SellerEffort) => void;
 }) {
@@ -914,9 +914,11 @@ export function GrowthDesk({
       <div className={desk.card} data-at="sides">
         <SideGlass effort={effort} />
       </div>
-      <div className={desk.card} data-at="outcomes">
-        {outcomes}
-      </div>
+      {outcomes ? (
+        <div className={desk.card} data-at="outcomes">
+          {outcomes}
+        </div>
+      ) : null}
     </div>
   );
 }

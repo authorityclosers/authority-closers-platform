@@ -8,7 +8,6 @@ import {
 } from "react";
 import { CircleHelp, PhoneOff, RefreshCwOff } from "lucide-react";
 
-import { useOnPhone } from "../ui/desk";
 import { Panel, SkeletonRow } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
 import { CAPTURE_SETUP_PATH } from "../capture-setup/capture-setup-client";
@@ -69,9 +68,9 @@ export function CaptureCoverageView({
   const copy = COVERAGE_COPY[language];
   return (
     <div className={styles.coverage} lang={language}>
-      {/* Three tiles, one per window, each its share as a ring (owner, 15 Dec
-          2026: "terrible, make it clutter free and simple"); the words read
-          the same to a screen reader. */}
+      {/* One per window, each its share as a voice wave (owner, 15 Dec 2026:
+          "terrible, make it clutter free and simple"); the words read the
+          same to a screen reader. */}
       <ul
         className={styles.coveragePeriods}
         data-none={
@@ -122,8 +121,8 @@ export function CaptureCoverageView({
           {copy.truncated}
         </p>
       ) : null}
-      {/* Phones: the same notes as marks in equal columns; the words above stay
-          for a screen reader (owner, 18 Dec 2026: "better icons and text").
+      {/* The same notes as marks in equal columns; the words above stay for a
+          screen reader (owner, 18 Dec 2026: "better icons and text").
           That old calls are left out shows in words. */}
       <ul className={styles.coverageMarks} aria-hidden="true">
         {value.notes.no_sync_24h ? (
@@ -164,7 +163,6 @@ function OwnCoverage() {
     () => "en" as const,
   );
   const copy = COVERAGE_COPY[language];
-  const phone = useOnPhone();
   // Undefined until the first answer; null when the counts can't be had.
   const [value, setValue] = useState<CaptureCoverage | null>();
   useEffect(() => {
@@ -194,12 +192,12 @@ function OwnCoverage() {
     };
   }, []);
   return (
-    <Panel title={phone ? copy.short.title : copy.title}>
+    <Panel title={copy.short.title}>
       <div className={styles.content}>
         {value ? (
           <CaptureCoverageView value={value} language={language} compact />
         ) : value === undefined ? (
-          <div role="status" aria-label={phone ? copy.short.title : copy.title}>
+          <div role="status" aria-label={copy.short.title}>
             {Array.from({ length: 3 }, (_, index) => (
               <SkeletonRow key={index} />
             ))}
