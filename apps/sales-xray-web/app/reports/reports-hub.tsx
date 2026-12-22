@@ -2,10 +2,11 @@
 
 /**
  * Reports, /reports (owner, 25 Oct 2026: "all report kinds in one place, with
- * types, categories and intelligence"): what stands out first, from real
- * numbers only; then every kind of report by category (calls, leads, team),
- * each with its own live line, one tap from its full view. Sellers see their
- * own; owners and admins also see the team's.
+ * types, categories and intelligence"): what stands out first, each a figure
+ * with its words, from real numbers only; then every kind of report by
+ * category (calls, leads, team), one row each with its live figures beside its
+ * name, one tap from its full view. A row without a figure says its name only.
+ * Sellers see their own; owners and admins also see the team's.
  */
 
 import { controlChoiceValue } from "../ui/kit";
@@ -15,7 +16,6 @@ import {
   ChevronRight,
   GraduationCap,
   LineChart,
-  Sparkles,
   Timer,
   TrendingUp,
   UsersRound,
@@ -33,6 +33,7 @@ import {
 } from "../leads/pipeline/pipeline-client";
 import { waCall, type SlaReport } from "../leads/whatsapp-client";
 import { dismissNotice, notify } from "../notice-center";
+import { useDesk } from "../ui/desk";
 import { Skeleton } from "../ui/kit";
 import { readReport, reportReadMessage, reportStatus } from "./report-read";
 import styles from "./reports.module.css";
@@ -67,36 +68,56 @@ const percent = (part: number, whole: number) =>
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${count.toLocaleString("en-IN")} ${count === 1 ? one : many}`;
 
-export type Standout = { key: string; text: string; href: string };
+export type Standout = {
+  key: string;
+  /** The number itself, said first and large. */
+  figure: string;
+  /** What it counts, read straight after the figure. */
+  words: string;
+  href: string;
+};
+
+const fact = (
+  key: string,
+  figure: number | string,
+  words: string,
+  href: string,
+): Standout => ({
+  key,
+  figure: typeof figure === "number" ? figure.toLocaleString("en-IN") : figure,
+  words,
+  href,
+});
 
 /**
  * What stands out, most urgent first, at most three, from facts the server
- * counted (never an estimate): calls that need a look, overdue leads, leads
- * waiting past the first-response target, the connect rate's move on last
- * week, and the most common reason for lost leads.
+ * counted (never an estimate): overdue leads, leads waiting past the
+ * first-response target, the connect rate's move on last week, and the most
+ * common reason for lost leads. Calls that need a look come last: a check of
+ * the app's own work never leads the page.
  */
 export function standouts(data: ReportsData): Standout[] {
   const out: Standout[] = [];
   const { calls, pipeline, performance, sla } = data;
-  if (calls?.needsAttention)
-    out.push({
-      key: "attention",
-      text: `${plural(calls.needsAttention, "call")} ${calls.needsAttention === 1 ? "needs" : "need"} a look`,
-      href: `${CALLS_PATH}?status=attention`,
-    });
   if (pipeline?.overdue)
-    out.push({
-      key: "overdue",
-      text: `${plural(pipeline.overdue, "lead")} ${pipeline.overdue === 1 ? "is" : "are"} overdue for a call`,
-      href: "/leads",
-    });
+    out.push(
+      fact(
+        "overdue",
+        pipeline.overdue,
+        `${pipeline.overdue === 1 ? "lead is" : "leads are"} overdue for a call`,
+        "/leads?tab=tasks&tasks=overdue",
+      ),
+    );
   const late = sla?.settings.on ? (sla.late?.length ?? 0) : 0;
   if (late)
-    out.push({
-      key: "late",
-      text: `${plural(late, "new lead")} waited past ${sla?.settings.minutes} min for a first call`,
-      href: "/dashboard",
-    });
+    out.push(
+      fact(
+        "late",
+        late,
+        `${late === 1 ? "new lead" : "new leads"} waited past ${sla?.settings.minutes} min for a first call`,
+        "/dashboard",
+      ),
+    );
   if (performance) {
     const now = percent(
       performance.current.connected,
@@ -107,19 +128,34 @@ export function standouts(data: ReportsData): Standout[] {
       performance.previous.calls,
     );
     if (now !== null && before !== null && Math.abs(now - before) >= 5)
-      out.push({
-        key: "connect",
-        text: `${now}% of calls connected, ${now > before ? "up" : "down"} from ${before}% the week before`,
-        href: "/dashboard?period=7",
-      });
+      out.push(
+        fact(
+          "connect",
+          `${now}%`,
+          `of calls connected, ${now > before ? "up" : "down"} from ${before}% the week before`,
+          "/dashboard?period=7",
+        ),
+      );
   }
   const lost = pipeline?.lost_moves[0];
   if (lost?.count)
-    out.push({
-      key: "lost",
-      text: `Most leads lost this month: ${lost.label} (${lost.count})`,
-      href: "/leads?tab=numbers",
-    });
+    out.push(
+      fact(
+        "lost",
+        lost.count,
+        `${lost.count === 1 ? "lead" : "leads"} lost this month: ${lost.label}`,
+        "/leads?tab=numbers",
+      ),
+    );
+  if (calls?.needsAttention)
+    out.push(
+      fact(
+        "attention",
+        calls.needsAttention,
+        calls.needsAttention === 1 ? "call needs a look" : "calls need a look",
+        `${CALLS_PATH}?status=attention`,
+      ),
+    );
   return out.slice(0, 3);
 }
 
@@ -127,9 +163,9 @@ function callsLine(calls: Loaded<CallSummary>) {
   if (calls === undefined) return undefined;
   if (!calls || !calls.total) return "Analyse a call to get your first report";
   return [
-    `${plural(calls.completed, "report")} ready`,
-    calls.needsAttention ? `${calls.needsAttention} need a look` : null,
+    plural(calls.completed, "report"),
     calls.processing ? `${calls.processing} on the way` : null,
+    calls.needsAttention ? `${calls.needsAttention} need a look` : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -162,6 +198,12 @@ function salesLine(performance: Loaded<Performance>) {
     .concat(" in 7 days");
 }
 
+function sellersLine(performance: Loaded<Performance>) {
+  if (performance === undefined) return undefined;
+  const count = performance?.sellers.length ?? 0;
+  return count ? `${count} ${count === 1 ? "person" : "people"}` : null;
+}
+
 function firstResponseLine(sla: Loaded<SlaReport>) {
   if (sla === undefined) return undefined;
   // Home's Team controls holds it (First call on new enquiries); Leads settings
@@ -180,7 +222,8 @@ type Card = {
   icon: LucideIcon;
   tone: string;
   title: string;
-  line: string | undefined;
+  /** Its live figures; undefined while they load, null where it has none. */
+  line: string | null | undefined;
   href: string;
   team?: boolean;
 };
@@ -202,7 +245,7 @@ function cards(data: ReportsData): Card[] {
       icon: GraduationCap,
       tone: "violet",
       title: "Coaching",
-      line: "Your selling skills, from your analysed calls",
+      line: null,
       href: "/coaching",
     },
     // One card for the owner's numbers (owner Analytics, 2 Nov 2026): Pipeline numbers
@@ -242,7 +285,7 @@ function cards(data: ReportsData): Card[] {
       icon: BarChart3,
       tone: "blue",
       title: "Team insights",
-      line: "Calls, skills and outcomes across your sellers",
+      line: null,
       href: "/organisation/insights",
       team: true,
     },
@@ -252,7 +295,7 @@ function cards(data: ReportsData): Card[] {
       icon: UsersRound,
       tone: "slate",
       title: "Sellers",
-      line: "Each seller's calls, leads and coaching",
+      line: sellersLine(data.performance),
       href: "/organisation",
       team: true,
     },
@@ -425,7 +468,10 @@ export function ReportsHub({
   manager: boolean;
   data: ReportsData;
 }) {
-  const [kind, setKind] = useKind();
+  const [asked, setKind] = useKind();
+  // A computer shows every kind on one screen: nothing to pick there.
+  const desk = useDesk();
+  const kind = desk ? "all" : asked;
   const kinds = manager ? KINDS : KINDS.filter((item) => item.key !== "team");
   const shown = cards(data).filter(
     (card) => (manager || !card.team) && (kind === "all" || card.kind === kind),
@@ -438,52 +484,60 @@ export function ReportsHub({
   const failed = Object.keys(data.errors ?? {}).length > 0;
   return (
     <div className={styles.hub}>
-      <div className={styles.kinds} role="tablist" aria-label="Kind of report">
-        {kinds.map((item) => (
-          <button
-            data-sx-feature="reports_hub_kind"
-            data-sx-value={controlChoiceValue(
-              ["all", "calls", "leads", "team"],
-              item.key,
-            )}
-            data-sx-kind="change"
-            key={item.key}
-            type="button"
-            role="tab"
-            aria-selected={kind === item.key}
-            className={styles.kind}
-            onClick={() => setKind(item.key)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      {desk ? null : (
+        <div
+          className={styles.kinds}
+          role="tablist"
+          aria-label="Kind of report"
+        >
+          {kinds.map((item) => (
+            <button
+              data-sx-feature="reports_hub_kind"
+              data-sx-value={controlChoiceValue(
+                ["all", "calls", "leads", "team"],
+                item.key,
+              )}
+              data-sx-kind="change"
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={kind === item.key}
+              className={styles.kind}
+              onClick={() => setKind(item.key)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
       {kind === "all" ? (
-        <section className={styles.standout} aria-labelledby="standout-title">
-          <h2 id="standout-title">
-            <Sparkles size={16} aria-hidden="true" />
-            What stands out
-          </h2>
+        <section className={styles.group} aria-labelledby="standout-title">
+          <h2 id="standout-title">What stands out</h2>
           {!loaded ? (
-            // Two fact rows, at its rows' own height: the sections below
-            // never move when the facts arrive (ux-audit, 1 Nov 2026).
-            <div className={styles.standoutSkeleton} aria-hidden="true">
-              <span>
-                <Skeleton width="80%" height={14} />
-              </span>
-              <span>
-                <Skeleton width="60%" height={14} />
-              </span>
+            // Two facts at a tile's own height: the sections below never move
+            // when they arrive (ux-audit, 1 Nov 2026).
+            <div
+              className={styles.facts}
+              data-facts-loading=""
+              aria-hidden="true"
+            >
+              {[88, 72].map((width) => (
+                <span key={width} className={styles.fact}>
+                  <Skeleton width={width} height={26} />
+                  <Skeleton width="80%" height={13} />
+                </span>
+              ))}
             </div>
           ) : facts.length ? (
-            <ul>
-              {facts.map((fact) => (
-                <li key={fact.key}>
+            <ul className={styles.facts}>
+              {facts.map((item) => (
+                <li key={item.key}>
                   <Link
                     data-sx-feature="reports_hub_link_open"
-                    href={fact.href}
+                    className={styles.fact}
+                    href={item.href}
                   >
-                    <span>{fact.text}</span>
+                    <b>{item.figure}</b> <span>{item.words}</span>
                     <ChevronRight size={16} aria-hidden="true" />
                   </Link>
                 </li>
@@ -509,7 +563,7 @@ export function ReportsHub({
             <h2 id={`reports-${group}`}>
               {KINDS.find((item) => item.key === group)?.label}
             </h2>
-            <ul className={styles.cards}>
+            <ul className={styles.rows}>
               {shown
                 .filter((card) => card.kind === group)
                 .map((card) => {
@@ -518,21 +572,21 @@ export function ReportsHub({
                     <li key={card.key}>
                       <Link
                         data-sx-feature="reports_hub_link_open"
-                        className={styles.card}
+                        className={styles.row}
                         href={card.href}
                         data-tone={card.tone}
                       >
                         <span className={styles.icon} aria-hidden="true">
-                          <Icon size={20} />
+                          <Icon size={19} />
                         </span>
-                        <span className={styles.words}>
-                          <strong>{card.title}</strong>
-                          {card.line === undefined ? (
-                            <Skeleton width={160} height={12} />
-                          ) : (
-                            <small>{card.line}</small>
-                          )}
-                        </span>
+                        <strong>{card.title}</strong>
+                        {card.line === undefined ? (
+                          <span className={styles.figures}>
+                            <Skeleton width={140} height={12} />
+                          </span>
+                        ) : card.line ? (
+                          <span className={styles.figures}>{card.line}</span>
+                        ) : null}
                         <ChevronRight size={16} aria-hidden="true" />
                       </Link>
                     </li>

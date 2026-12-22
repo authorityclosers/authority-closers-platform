@@ -66,7 +66,7 @@ it("recovers Results by clicking the real NoticeCenter action after it folds, wi
     );
     expect(host.textContent).toContain("The report couldn't load.");
     expect(host.textContent).toContain("41 leads in 30 days");
-    expect(host.textContent).not.toContain("19 reports ready");
+    expect(host.textContent).not.toContain("19 reports");
     const retry = () =>
       [...document.body.querySelectorAll("button")].find((button) =>
         button.textContent?.includes("Try again"),
@@ -78,7 +78,7 @@ it("recovers Results by clicking the real NoticeCenter action after it folds, wi
       document.body.querySelector('button[aria-expanded="false"]')?.textContent,
     ).toContain("Some reports didn't load");
     await act(async () => retry()!.click());
-    expect(host.textContent).toContain("19 reports ready");
+    expect(host.textContent).toContain("19 reports");
     expect(host.textContent).not.toContain("couldn't load");
     expect(document.body.textContent).not.toContain("Some reports didn't load");
     expect(fetch).not.toHaveBeenCalled();
