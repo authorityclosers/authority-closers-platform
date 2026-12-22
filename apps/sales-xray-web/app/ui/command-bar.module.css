@@ -378,6 +378,28 @@
   border-radius: 14px;
 }
 
+/* A result's whole name and hint: a long one takes another line. */
+.option[data-look="rows"] :is(.label, .hint) {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* A long note found by its words shows its first three lines. */
+.option[data-look="rows"] .hint {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+/* A thumb has no Enter key: the name takes the arrow's room beside Call. */
+@media (pointer: coarse) {
+  .withAside :is(.enter, .go) {
+    display: none;
+  }
+}
+
 .option[data-look="rows"] .icon {
   width: 36px;
   height: 36px;

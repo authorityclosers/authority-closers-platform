@@ -249,9 +249,6 @@ function FilterBody({
             Clear dates
           </button>
         </div>
-        <p className={styles.helper}>
-          With no filters selected, all reports are shown, newest first.
-        </p>
       </div>
       <div className={styles.sheetActions}>
         <button

@@ -116,12 +116,12 @@
   min-width: 0;
 }
 
+/* The whole name, on a second line when it is long: whose call this is. */
 .who strong {
   font-weight: 700;
-  overflow: hidden;
   font-size: var(--sx-text-large);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
 }
 
 .who small {
@@ -252,8 +252,9 @@
 .didntCall {
   width: 100%;
   min-height: 52px;
-  /* Two to a row: "Called by mistake" stays on one line at 360 px. */
-  padding: 0 4px;
+  /* Two to a row: "Called by mistake" stays on one line at 360 px; with large
+     text its two lines keep room above and below. */
+  padding: 8px 4px;
   border: 1px solid var(--sx-line-strong);
   border-radius: var(--sx-radius-pill);
   background: var(--sx-surface);

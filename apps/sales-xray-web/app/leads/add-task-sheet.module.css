@@ -160,11 +160,10 @@
   background: var(--sx-fill);
 }
 
+/* A long name takes a second line: two people may differ only at the end. */
 .foundRow strong {
-  overflow: hidden;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .foundRow small,
@@ -192,11 +191,9 @@
 .picked span {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
   color: var(--sx-ink);
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .textButton {
@@ -242,8 +239,9 @@
   accent-color: var(--sx-accent);
 }
 
-.add {
+.add.add {
   width: 100%;
+  min-height: 48px;
 }
 
 .pickedWrap {
@@ -300,6 +298,7 @@
 }
 
 .stepPane {
+  container-type: inline-size;
   display: grid;
   gap: 14px;
 }
@@ -337,6 +336,22 @@
     transform 150ms var(--sx-ease-out),
     background-color 150ms var(--sx-ease-out),
     border-color 150ms var(--sx-ease-out);
+}
+
+/* Large text on a small phone: two to a row, the mark beside its word, so
+   "WhatsApp" stays inside its own tile. */
+@container (max-width: 17em) {
+  .kindRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kind {
+    grid-template-columns: auto auto;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+  }
 }
 
 .kind[aria-pressed="true"] {
@@ -443,7 +458,7 @@
   align-items: center;
   justify-self: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 14px;
   border: 0;
   border-radius: 999px;

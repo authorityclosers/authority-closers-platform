@@ -6,6 +6,7 @@
 
 import { Phone, Search, UserRound } from "lucide-react";
 
+import { displayName } from "../display-name";
 import type { Command } from "../ui/command-bar";
 import type { LeadRow } from "./leads-client";
 
@@ -29,6 +30,7 @@ export function leadSearchCommands(
         group: "Leads",
         label: `No leads called “${words}”`,
         hint: "Try a name, or 4 digits of a number",
+        about: true,
         icon: <Search size={16} aria-hidden="true" />,
         run: () => act.showAll(words),
       },
@@ -36,7 +38,7 @@ export function leadSearchCommands(
   const rows: Command[] = leads.slice(0, SEARCH_LEADS_SHOWN).map((row) => ({
     id: `leads:open:${row.lead_id}`,
     group: "Leads",
-    label: row.name,
+    label: displayName(row.name),
     hint: [row.last_activity_at ? "Older" : null, row.stage_label, row.city]
       .filter(Boolean)
       .join(" · "),
@@ -45,7 +47,7 @@ export function leadSearchCommands(
     ...(row.phone_last4
       ? {
           aside: {
-            label: `Call ${row.name}, ends in ${row.phone_last4}`,
+            label: `Call ${displayName(row.name)}, ends in ${row.phone_last4}`,
             icon: <Phone size={18} aria-hidden="true" />,
             run: () => act.call(row),
           },
@@ -60,6 +62,7 @@ export function leadSearchCommands(
       group: "Leads",
       label: "Show all leads",
       hint: `Every lead matching “${words}”`,
+      about: true,
       icon: <Search size={16} aria-hidden="true" />,
       run: () => act.showAll(words),
     },

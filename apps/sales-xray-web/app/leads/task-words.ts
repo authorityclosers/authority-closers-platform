@@ -36,15 +36,26 @@ export const BUCKETS: { key: TaskBucket; label: string }[] = [
   { key: "upcoming", label: "Upcoming" },
 ];
 
+/** "3:00 pm" on every phone, as `when` says it (22 Dec 2026: a task read
+ *  "15:00" on the page whose follow-up read "3:00 pm"). */
 const clock = (at: Date) =>
-  at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  at
+    .toLocaleTimeString("en-IN", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    })
+    .replace(/\s(am|pm)$/i, "\u00a0$1");
 
+/** "Fri 25 Dec": no comma, as the day before the time has its own. */
 const date = (at: Date) =>
-  at.toLocaleDateString(undefined, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
+  at
+    .toLocaleDateString("en-IN", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    })
+    .replace(",", "");
 
 const dayStart = (at: Date) =>
   new Date(at.getFullYear(), at.getMonth(), at.getDate());
@@ -62,7 +73,7 @@ export function bucketFor(at: Date, now: Date = new Date()): TaskBucket {
   return daysFrom(at, now) === 0 ? "today" : "upcoming";
 }
 
-/** When a task is due, the way the list says it: "5:30 PM", "Tomorrow, 10:00 AM". */
+/** When a task is due, the way the list says it: "5:30 pm", "Tomorrow, 10:00 am". */
 export function dueWords(
   task: Pick<TaskView, "starts_at">,
   now: Date = new Date(),
@@ -73,6 +84,25 @@ export function dueWords(
   if (days === 1) return `Tomorrow, ${clock(at)}`;
   if (days === -1) return `Yesterday, ${clock(at)}`;
   return `${date(at)}, ${clock(at)}`;
+}
+
+/**
+ * A task's words on its own lead's page, where the name is in the bar already:
+ * "Call back Asha Rao" is "Call back" there, "Send the quote to Asha Rao" is
+ * "Send the quote". For showing only; what is saved keeps the name.
+ */
+export function onLeadPage(title: string, name?: string | null): string {
+  const words = title.trim();
+  const who = name?.trim();
+  if (!who || !words.toLowerCase().endsWith(who.toLowerCase())) return title;
+  const rest = words.slice(0, words.length - who.length);
+  // The name must stand on its own: "Call Joanna" is not about "Anna".
+  if (!/[\s:·,-]$/.test(rest)) return title;
+  const short = rest
+    .replace(/[\s:·,-]+$/, "")
+    .replace(/\s+(?:to|with|for)$/i, "")
+    .trim();
+  return short || title;
 }
 
 /** The list's heading counts: "Overdue 3". */

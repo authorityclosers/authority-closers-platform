@@ -149,7 +149,7 @@ export function teamSentence(item: ActivityItem): {
         subject: event.actor_name,
         title: `${who} set a follow-up for ${lead}`,
         line: event.next_action_at
-          ? new Date(event.next_action_at).toLocaleString(undefined, {
+          ? new Date(event.next_action_at).toLocaleString("en-IN", {
               day: "numeric",
               month: "short",
               hour: "numeric",
@@ -315,7 +315,7 @@ export function ActivityTimeline({
         <li key={group.key} className={timeline.hour}>
           <span className={timeline.hourLabel}>
             {timeZone
-              ? new Intl.DateTimeFormat(undefined, {
+              ? new Intl.DateTimeFormat("en-IN", {
                   timeZone,
                   day: "numeric",
                   month: "short",
@@ -365,7 +365,7 @@ export function ActivityTimeline({
                     </span>
                     <time dateTime={row.at}>
                       {timeZone
-                        ? new Intl.DateTimeFormat(undefined, {
+                        ? new Intl.DateTimeFormat("en-IN", {
                             timeZone,
                             hour: "numeric",
                             minute: "2-digit",

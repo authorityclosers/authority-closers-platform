@@ -21,10 +21,15 @@ import { ShelfView } from "../shelf-view";
 /** Owners and admins open the Bin (shelf.py, DELETERS). */
 export const BIN_ROLES = new Set(["owner", "admin"]);
 
-export function ShelfSkeleton() {
+/** Waiting: the shelf asked for by name with its Back, so nothing swaps. */
+export function ShelfSkeleton({ shelf = "archived" }: { shelf?: Shelf }) {
   return (
     <AcquisitionShell authenticated={false} loading active="leads">
-      <PageHeader title="Archived" titleInBar />
+      <PageHeader
+        title={shelf === "bin" ? "Bin" : "Archived"}
+        titleInBar
+        back={{ href: "/leads", label: "Leads" }}
+      />
       {Array.from({ length: 6 }, (_, index) => (
         <SkeletonRow key={index} />
       ))}
@@ -58,7 +63,7 @@ export function ShelfRoute() {
     const loading =
       !access || access.authenticated === null || access.status === "loading";
     return loading ? (
-      <ShelfSkeleton />
+      <ShelfSkeleton shelf={asked} />
     ) : (
       <AcquisitionShell
         authenticated={access?.authenticated === true}

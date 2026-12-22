@@ -674,6 +674,7 @@
 .table td[data-slide] .text {
   overflow: visible;
   text-overflow: clip;
+  animation: cell-slide var(--slide-ms, 900ms) ease-in-out 200ms both;
 }
 
 @keyframes cell-slide {

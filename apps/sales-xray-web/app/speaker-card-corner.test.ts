@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
  * The test robot, 855ed149 (3 Nov 2026): on a computer the floating "Did we
  * get the speakers right?" card sat on Report a problem and the report's
  * rail. It keeps left of both: 72 px from the right at least (Report a
- * problem is 40 px wide, 20 px from the corner) and the rail's own room.
+ * problem is 32 px wide, 15 px from the side) and the rail's own room.
  */
 const css = (path: string) =>
   readFileSync(join(process.cwd(), "app", path), "utf8");
@@ -21,7 +21,7 @@ it("keeps the speakers card left of Report a problem and the rail", () => {
   );
   const corner = css("bug-report/bug-report.module.css");
   expect(corner).toMatch(
-    /\.corner \{\s*position: fixed;\s*z-index: 40;\s*right: 20px;\s*bottom: 20px;/,
+    /\.corner \{\s*position: fixed;\s*z-index: 40;\s*right: 15px;\s*bottom: 16px;/,
   );
-  expect(corner).toMatch(/\.cornerButton \{[^}]*width: 40px;/);
+  expect(corner).toMatch(/\.cornerButton \{[^}]*width: 32px;/);
 });

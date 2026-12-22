@@ -365,13 +365,19 @@
       var(--lx-bottom-nav-h, 64px) + env(safe-area-inset-bottom, 0px)
     );
     left: 0;
-    padding-inline: 16px;
+    /* It ends before the floating + where the shell shows one. */
+    padding-inline: 16px calc(16px + var(--lx-add-room, 0px));
+    /* Clear of the tab bar's curve, which covered the pill's lower edge. */
+    padding-bottom: calc(8px + var(--lx-slab-rise, 0px));
+    /* The page's colour goes on under the bar, so no row shows beside the
+       curve's corners. */
+    box-shadow: 0 var(--lx-bottom-nav-h, 64px) 0 var(--sx-paper);
   }
 
-  /* The band's 72 px and its 32 px fade (v1.93.1, leads.module.css
+  /* The band's 82 px and its 32 px fade (v1.93.1, leads.module.css
      .listBand), so the last row scrolls fully clear of both. */
   .splitList {
-    padding-bottom: 112px;
+    padding-bottom: 122px;
   }
 }
 
@@ -814,9 +820,47 @@
   font-weight: 500;
   /* 0.82 measured 4.14:1 on the Call green; 0.92 is 4.7:1. */
   opacity: 0.92;
-  text-overflow: ellipsis;
   white-space: nowrap;
   animation: callBandWhoIn 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.callBandWho > span {
+  display: inline-block;
+}
+
+.callBandWho[data-sliding] {
+  padding-left: 4px;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 4px,
+    black calc(100% - 12px),
+    transparent
+  );
+}
+
+/* It rests at its start for most of the round, so it reads as a name. */
+@media (prefers-reduced-motion: no-preference) {
+  .callBandWho[data-sliding] > span {
+    animation: callBandSlide var(--slide-time, 8s) ease-in-out infinite;
+  }
+}
+
+@keyframes callBandSlide {
+  0%,
+  55% {
+    transform: translateX(0);
+  }
+
+  70%,
+  78% {
+    transform: translateX(var(--slide-by, 0));
+  }
+
+  93%,
+  100% {
+    transform: translateX(0);
+  }
 }
 
 @keyframes callBandWhoIn {
@@ -828,6 +872,7 @@
 @media (prefers-reduced-motion: reduce) {
   .callBandWho {
     animation: none;
+    white-space: normal;
   }
 }
 

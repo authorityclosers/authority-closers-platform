@@ -36,6 +36,7 @@ import lens from "../ui/call-lens/call-lens.module.css";
 import { haptic } from "../ui/haptics";
 import { Picker, type PickerOption } from "../ui/picker";
 import { can as roleCan } from "../organisation/roles";
+import { useSlide } from "../shell/use-slide";
 import { MAIN_PIPELINE, type StageView } from "./journey/journey-client";
 import { stageName, stageTone, type Side } from "./journey/stage-look";
 import { StageGlyph } from "./journey/stage-glyph";
@@ -136,7 +137,11 @@ export function lastView(person: string): string | null {
 }
 
 /** What an empty work view says. */
-export function emptyWords(view: WorkView): { title: string; text: string } {
+/** Only whoever manages leads can connect a form: a seller reads where leads come from. */
+export function emptyWords(
+  view: WorkView,
+  manages: boolean,
+): { title: string; text: string } {
   if (view === "to_call")
     return {
       title: "Nobody to call right now",
@@ -149,7 +154,9 @@ export function emptyWords(view: WorkView): { title: string; text: string } {
     };
   return {
     title: "No leads yet",
-    text: "Add a lead, or connect your ad form in Lead sources.",
+    text: manages
+      ? "Add a lead, or connect your ad form in Lead sources."
+      : "Leads given to you show here.",
   };
 }
 
@@ -849,6 +856,19 @@ export function FilterButton({
   );
 }
 
+/** Who the band opens, on one line: a name longer than its room slides to its
+ *  end and back; with reduced motion it wraps. */
+function BandWho({ who }: { who: string }) {
+  const room = useRef<HTMLSpanElement>(null);
+  const words = useRef<HTMLSpanElement>(null);
+  useSlide(room, words, who);
+  return (
+    <span ref={room} className={styles.callBandWho}>
+      <span ref={words}>{who}</span>
+    </span>
+  );
+}
+
 /**
  * Call Next Lead (Inbound) or Start Cold Calling as the screen's one Call
  * (Leads L1): Home's Call, its look and press, in a band docked above the tab
@@ -914,11 +934,7 @@ export function CallBand({
                     : "Call Next Lead"
               }${count ? ` · ${tabCount(count)}` : ""}`}
           </span>
-          {who ? (
-            <span key={who} className={styles.callBandWho}>
-              {who}
-            </span>
-          ) : null}
+          {who ? <BandWho key={who} who={who} /> : null}
         </span>
       </button>
     </div>

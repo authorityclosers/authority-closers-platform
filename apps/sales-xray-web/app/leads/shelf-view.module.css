@@ -27,7 +27,7 @@
 }
 
 .tab {
-  min-height: 40px;
+  min-height: 44px;
   border: 0;
   border-radius: var(--sx-radius-sm);
   background: transparent;
@@ -51,6 +51,10 @@
 .lede {
   color: var(--sx-ink-2);
   font-size: var(--sx-text-sm);
+}
+
+.lede strong {
+  color: var(--sx-ink);
 }
 
 .list {
@@ -103,21 +107,18 @@
   box-shadow: var(--sx-focus-ring);
 }
 
+/* The whole name and where the lead stood: a long one takes another line. */
 .row strong {
-  overflow: hidden;
+  overflow-wrap: anywhere;
   color: var(--sx-ink);
   font-size: var(--sx-text-md);
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .row small {
-  overflow: hidden;
   color: var(--sx-muted);
   font-size: var(--sx-text-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .row span {

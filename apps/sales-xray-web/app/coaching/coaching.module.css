@@ -1615,3 +1615,12 @@
 .root .skeleton {
   padding: 0;
 }
+
+/* On a wide screen the page starts under its own name, as Growth, Outreach
+   and Results do, not in the middle of the window. */
+@media (min-width: 900px) {
+  .root,
+  .skeleton {
+    margin-inline: 0;
+  }
+}

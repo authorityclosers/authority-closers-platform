@@ -210,6 +210,7 @@
   --lx-content-max: 880px; /* report reading column */
   --lx-chapter-rail-w: 196px;
   --lx-bottom-nav-h: 64px; /* Dipak's design: the tab bar sits on the edge, 64 px */
+  --lx-slab-rise: 10px; /* its curve stands this much higher; a dock keeps clear of it */
   --lx-mini-player-h: 62px;
   --lx-gradient-brand: linear-gradient(
     135deg,

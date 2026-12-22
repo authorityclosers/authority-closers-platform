@@ -4,8 +4,11 @@
   min-width: 0;
   width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+.name[data-wraps] {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .spoken {
   position: absolute;

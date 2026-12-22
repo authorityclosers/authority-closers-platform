@@ -188,7 +188,7 @@ export function AddSheet({
               icon={<ListChecks size={22} />}
               tone="task"
               title="Add task"
-              text="A reminder on a lead, on its day"
+              text="A reminder for the day and time you pick"
               onClick={() => handOver("task", onAddTask)}
             />
           ) : null}

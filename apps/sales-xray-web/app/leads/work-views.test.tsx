@@ -413,8 +413,11 @@ it("says what each list holds and what an empty one means", () => {
   expect(pipelinesFor(undefined, pipes)).toBeNull();
   for (const role of ["owner", "admin", "manager"])
     expect(pipelinesFor(role, pipes)).toBe(pipes);
-  expect(emptyWords("to_call").title).toBe("Nobody to call right now");
-  expect(emptyWords("all").title).toBe("No leads yet");
+  expect(emptyWords("to_call", true).title).toBe("Nobody to call right now");
+  expect(emptyWords("all", true).title).toBe("No leads yet");
+  expect(emptyWords("all", true).text).toContain("connect your ad form");
+  // A seller cannot connect one.
+  expect(emptyWords("all", false).text).toBe("Leads given to you show here.");
 });
 
 it("a moved lead leaves a work view it no longer fits", () => {

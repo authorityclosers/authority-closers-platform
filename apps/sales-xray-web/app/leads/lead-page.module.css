@@ -146,6 +146,17 @@
   }
 }
 
+/* The tab bar's curve stands over its own room on a phone: Log a call and Call
+   keep their lower edges clear of it, as the list's Call does. */
+@media (max-width: 899.98px) {
+  .dock {
+    padding-bottom: calc(9px + var(--lx-slab-rise, 0px));
+    /* The page's colour goes on under the bar, so no card shows beside the
+       curve's corners. */
+    box-shadow: 0 var(--lx-bottom-nav-h, 0px) 0 var(--sx-paper);
+  }
+}
+
 /* ---------- The header card ---------- */
 
 /* The lead's cards 12 dp apart (spec §2: header, row of four, brief), in a
@@ -608,13 +619,13 @@ button.stepButton:focus-visible {
   color: var(--sx-muted);
 }
 
-/* Short until "See more": two lines a value, all of it once opened. */
+/* Short until "See more": three lines a value, all of it once opened. */
 .card:not([data-open]) > .brief dd {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
 .briefMore {
@@ -786,6 +797,11 @@ button.stepButton:focus-visible {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+}
+
+/* "2:24 pm" never ends one line and starts the next. */
+.tlDetail > time {
+  white-space: nowrap;
 }
 
 /* "View report" / "Generate report" / "Open chat": teal 500 words, a 48 dp
@@ -1555,13 +1571,13 @@ section.pane {
   .head[data-lead-head] .follow {
     order: 2;
     display: flex;
-    flex: 1 1 0;
+    flex: 1 1 max-content;
     align-items: center;
     min-width: 0;
     gap: 6px;
     min-height: 44px;
     margin: 0;
-    padding: 10px;
+    padding: 5px 10px;
     font-size: var(--sx-text-sm);
     border: 1px solid
       color-mix(in oklab, var(--stage-tone, var(--sx-accent)) 24%, transparent);
@@ -1582,17 +1598,38 @@ section.pane {
     color: var(--stage-tone, var(--sx-accent));
   }
 
+  /* What it is, small, over when it is: the day and the time stand whole at
+     360 px and with large text (22 Dec 2026: "25 Dec 3:00 …"). */
   .head[data-lead-head] .follow > span {
-    display: block;
+    display: grid;
     flex: 1;
+    justify-content: start;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .head[data-lead-head] .follow :is(.followWord, .lateWord) {
+    font-size: var(--sx-text-xs);
+    line-height: var(--sx-leading-16);
+  }
+
+  .head[data-lead-head] .follow .followWord {
+    color: var(--sx-muted);
+  }
+
+  .head[data-lead-head] .follow .followDot {
+    display: none;
   }
 
   .head[data-lead-head] .follow .followWhen {
-    display: inline;
+    order: 0;
+    height: auto;
+    white-space: normal;
+  }
+
+  .head[data-lead-head] .follow .followWhen::first-letter {
+    text-transform: uppercase;
   }
 
   /* The whole strip is the button; its pencil steps aside for the words. */
@@ -1600,12 +1637,8 @@ section.pane {
     display: none;
   }
 
-  .head[data-lead-head] .follow .followWhen {
-    white-space: nowrap;
-  }
-
-  /* Touches: one row under a hairline, words beside the mark, Touches at the
-     end; the chip and why under the words. */
+  /* The last contact: one row under a hairline, words beside the mark, See all
+     at the end; the chip and why under the words. */
   .head[data-lead-head] .outreachRow {
     padding: 12px 0 0;
     border-top: 1px solid var(--sx-hairline);
@@ -1775,10 +1808,13 @@ section.pane {
    two, so no name runs over the next one at large text. */
 @media (max-width: 599.98px) {
   .stepper:has([data-glyph]) {
-    grid-template-columns: repeat(
-      var(--step-count, 3),
-      minmax(104px, max-content)
-    );
+    grid-template-columns: repeat(var(--step-count, 3), max-content);
+  }
+
+  /* The least a column takes; a track of minmax(104px, …) stayed at 104 px in
+     a path wider than the card, and "Interested" ran into the next name. */
+  .stepper:has([data-glyph]) > .step {
+    min-width: 104px;
   }
 
   .stepper:has([data-glyph]) > .step .stepLabel {

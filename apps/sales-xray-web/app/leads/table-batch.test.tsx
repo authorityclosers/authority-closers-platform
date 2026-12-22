@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -114,6 +115,10 @@ it("slides a cut cell to show its end while the pointer rests on it", async () =
   const cell = source.closest("td")!;
   expect(cell.hasAttribute("data-slide")).toBe(true);
   expect(cell.style.getPropertyValue("--slide")).toBe("-120px");
+  // The words move by it; without the move they spill over the next cell.
+  expect(readFileSync("app/leads/leads-table.module.css", "utf8")).toMatch(
+    /\[data-slide\] \.text \{[^}]*animation: cell-slide var\(--slide-ms/,
+  );
   await act(async () =>
     source.dispatchEvent(new Event("pointerout", { bubbles: true })),
   );

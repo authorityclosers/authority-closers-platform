@@ -75,7 +75,10 @@ afterEach(() => {
 });
 
 it("sums up the work in plain words", () => {
-  expect(workWords(PAGE.counts)).toBe("4 calls · 1 note · 1 stage move");
+  // A count and its word never part at the end of a line.
+  expect(workWords(PAGE.counts)).toBe(
+    "4\u00a0calls · 1\u00a0note · 1\u00a0stage\u00a0move",
+  );
   expect(workWords({})).toBe("");
 });
 
@@ -83,13 +86,19 @@ it("lists the seller's own work newest first, and opens the lead at that line", 
   const opened = vi.fn();
   await act(async () => root.render(<MyWork onOpen={opened} />));
   expect(asked[0]).toContain("/activity?day=today");
-  expect(container.textContent).toContain("4 calls · 1 note · 1 stage move");
+  expect(container.textContent?.replaceAll("\u00a0", " ")).toContain(
+    "4 calls · 1 note · 1 stage move",
+  );
   const rows = [...container.querySelectorAll("button[data-lead-row]")];
   expect(rows).toHaveLength(2);
   // Names with capitals; the seller is "You".
   expect(rows[0].textContent).toContain("Ravi Sample");
   expect(rows[0].textContent).toContain("Wants the brochure on WhatsApp");
   expect(container.textContent).not.toContain("Meera");
+  // One clock in the app: "3:00 pm", never 15:00.
+  expect(rows[0].querySelector("time")?.textContent).toMatch(
+    /^\d{1,2}:\d{2}\s[ap]m$/,
+  );
   await act(async () => (rows[1] as HTMLButtonElement).click());
   expect(opened).toHaveBeenCalledWith("lead-1", "2026-10-24T08:00:00Z");
 

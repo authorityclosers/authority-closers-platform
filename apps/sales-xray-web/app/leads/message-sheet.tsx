@@ -220,6 +220,10 @@ export function MessageSheet({
                 onChange={(event) => write(picked, event.target.value)}
               />
             </label>
+            <p className={styles.hint}>
+              Opens your own {channel === "whatsapp" ? "WhatsApp" : "Messages"}{" "}
+              with this text. Sales XRay notes only that you sent it.
+            </p>
           </>
         )}
         <SendGuard
@@ -231,43 +235,38 @@ export function MessageSheet({
           onFollowUp={onFollowUp}
           workSlot={workSlot}
         >
-          <a
-            className={styles.send}
-            data-channel={channel}
-            href={href}
-            target={channel === "whatsapp" ? "_blank" : undefined}
-            rel="noreferrer"
-            aria-disabled={!text.trim() || checking || undefined}
-            aria-busy={checking || undefined}
-            onClick={(event) => {
-              // Not before this channel's limits are read (PR #663 review: a
-              // held send must not open WhatsApp while its guard loads).
-              if (!text.trim() || checking) {
-                event.preventDefault();
-                return;
-              }
-              sent();
-            }}
-          >
-            {channel === "whatsapp" ? (
-              <WhatsAppGlyph size={20} />
-            ) : (
-              <MessageSquareText size={18} aria-hidden="true" />
-            )}
-            {checking
-              ? "Checking…"
-              : channel === "whatsapp"
-                ? "Open WhatsApp"
-                : "Open Messages"}
-          </a>
+          <div className={styles.foot}>
+            <a
+              className={styles.send}
+              data-channel={channel}
+              href={href}
+              target={channel === "whatsapp" ? "_blank" : undefined}
+              rel="noreferrer"
+              aria-disabled={!text.trim() || checking || undefined}
+              aria-busy={checking || undefined}
+              onClick={(event) => {
+                // Not before this channel's limits are read (PR #663 review: a
+                // held send must not open WhatsApp while its guard loads).
+                if (!text.trim() || checking) {
+                  event.preventDefault();
+                  return;
+                }
+                sent();
+              }}
+            >
+              {channel === "whatsapp" ? (
+                <WhatsAppGlyph size={20} />
+              ) : (
+                <MessageSquareText size={18} aria-hidden="true" />
+              )}
+              {checking
+                ? "Checking…"
+                : channel === "whatsapp"
+                  ? "Open WhatsApp"
+                  : "Open Messages"}
+            </a>
+          </div>
         </SendGuard>
-        {held ? null : (
-          <p className={styles.hint}>
-            It opens in your own{" "}
-            {channel === "whatsapp" ? "WhatsApp" : "Messages"} app with the text
-            ready. Sales XRay notes that you sent it, not what it said.
-          </p>
-        )}
       </div>
     </ActionSheet>
   );

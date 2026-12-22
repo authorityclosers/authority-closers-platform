@@ -905,20 +905,25 @@ function formatted(at: Date, options: Intl.DateTimeFormatOptions): string {
   const key = JSON.stringify(options);
   let format = formats.get(key);
   if (!format) {
-    format = new Intl.DateTimeFormat(undefined, options);
+    format = new Intl.DateTimeFormat("en-IN", options);
     formats.set(key, format);
   }
   return format.format(at);
 }
+// One clock in the whole app, "2:05 pm", whatever the device's own is
+// (leads-client.ts, when); it never breaks before am or pm.
 const HOUR_MINUTE: Intl.DateTimeFormatOptions = {
   hour: "numeric",
   minute: "2-digit",
+  hour12: true,
 };
+const timeOfDay = (at: Date) =>
+  formatted(at, HOUR_MINUTE).replace(/\s(am|pm)$/i, "\u00a0$1");
 
-/** The list's time: 14:05 today, Yesterday, Mon this week, else 12 Oct. */
+/** The list's time: 2:05 pm today, Yesterday, Mon this week, else 12 Oct. */
 export function listTime(iso: string, now: Date = new Date()): string {
   const at = new Date(iso);
-  if (sameDay(at, now)) return formatted(at, HOUR_MINUTE);
+  if (sameDay(at, now)) return timeOfDay(at);
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (sameDay(at, yesterday)) return "Yesterday";
@@ -929,7 +934,7 @@ export function listTime(iso: string, now: Date = new Date()): string {
 
 /** A bubble's time of day. */
 export function clockTime(iso: string): string {
-  return formatted(new Date(iso), HOUR_MINUTE);
+  return timeOfDay(new Date(iso));
 }
 
 /** The day separator between messages: Today, Yesterday, Monday, 12 October. */

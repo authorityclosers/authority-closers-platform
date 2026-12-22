@@ -95,7 +95,7 @@
   color: var(--sx-tone-problem);
 }
 
-/* "Touches": opens the lead's touch sheet; a 44 px target around its word. */
+/* "See all": opens the lead's calls and messages; a 44 px target around its word. */
 .open {
   min-height: 44px;
   margin: -12px -4px -12px 0;

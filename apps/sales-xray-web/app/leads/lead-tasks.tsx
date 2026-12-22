@@ -21,7 +21,7 @@ import {
   type TaskSnoozeChoice,
   type TaskView,
 } from "./leads-client";
-import { dueWords, kindOf, SNOOZES } from "./task-words";
+import { dueWords, kindOf, onLeadPage, SNOOZES } from "./task-words";
 import { changedElsewhere, tasksChanged } from "./tasks-changed";
 import styles from "./tasks.module.css";
 
@@ -175,6 +175,7 @@ export function LeadTasks({
         {(all ? tasks : tasks.slice(0, SHOWN)).map((task) => {
           const kind = kindOf(task.kind);
           const Icon = kind.icon;
+          const title = onLeadPage(task.title, detail.lead.name);
           return (
             <li
               key={task.task_id}
@@ -194,7 +195,7 @@ export function LeadTasks({
                       them the server names it by its kind, so the kind shows
                       then (Redmi QA, 10 Nov 2026: the row read "WhatsApp"
                       and the words were only in its label). */}
-                  <strong>{task.title || kind.label}</strong>
+                  <strong>{title || kind.label}</strong>
                   {task.note ? <small>{task.note}</small> : null}
                 </span>
                 <time

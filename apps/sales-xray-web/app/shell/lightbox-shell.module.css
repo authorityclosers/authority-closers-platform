@@ -3461,6 +3461,13 @@ span.homeName {
     transform: scale(0.94);
   }
 
+  /* A Call bar docked above the tab bar ends before the + (its 56 px and a
+     gap of 8), so the + never stands on its words (work-views.module.css,
+     .callBand). */
+  .shell:has(.barAdd[data-float]) {
+    --lx-add-room: 64px;
+  }
+
   /* The page's end keeps room for it, so the last row is never under it: its
      top is 64 px above the page's end, and the row keeps clear by 12 px. */
   .shell:has(.barAdd[data-float]) .main {
@@ -3678,6 +3685,17 @@ body:has([data-lead-head]):not(:has([data-lead-page][style*="display: none"]))
     color: var(--sx-muted);
     font-weight: 500;
     text-align: left;
+  }
+
+  /* A page with its own tabs in the bar (a call's report): on a small laptop
+     Search gives them their room, so they never stand on it. 960 px is the
+     side panel, the page's name, the tabs and the buttons after Search. */
+  :global(html[data-ui="calm"])
+    .shell[data-ui="calm"]
+    .topBar:has(.topBarCenter:not(:empty))
+    .commandButton {
+    width: clamp(160px, calc(100vw - 960px), 440px);
+    max-width: 30vw;
   }
 
   :global(html[data-ui="calm"])

@@ -988,6 +988,12 @@
   gap: 10px;
 }
 
+@media (max-width: 899.98px) {
+  .quickFields label input {
+    min-height: 48px;
+  }
+}
+
 @media (min-width: 600px) {
   .quickFields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5131,6 +5137,21 @@ a.repName {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 8px;
+}
+
+/* On a phone the main button takes the rest of the row, a thumb's height. */
+@media (max-width: 899.98px) {
+  .filterActions {
+    flex: 1;
+  }
+
+  .filterActions > button {
+    min-height: 48px;
+  }
+
+  .filterActions > :only-child {
+    grid-column: 1 / -1;
+  }
 }
 
 /* A small chip: an icon and one or two words; switches show a dot. */
