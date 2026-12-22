@@ -1744,13 +1744,20 @@ section.pane {
   margin-bottom: -4px;
 }
 
+/* Each column is as wide as its stage's name on one line, a very long name on
+   two, so no name runs over the next one at large text. */
 @media (max-width: 599.98px) {
   .stepper:has([data-glyph]) {
-    grid-template-columns: repeat(var(--step-count, 3), 104px);
+    grid-template-columns: repeat(
+      var(--step-count, 3),
+      minmax(104px, max-content)
+    );
   }
 
-  .stepper:has([data-glyph]) > .step[data-state="current"] .stepLabel {
-    white-space: nowrap;
+  .stepper:has([data-glyph]) > .step .stepLabel {
+    width: max-content;
+    max-width: 176px;
+    white-space: normal;
   }
 }
 

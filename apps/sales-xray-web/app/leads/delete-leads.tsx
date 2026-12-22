@@ -276,9 +276,9 @@ export function SelectLine({
             <span className={styles.quiet}>
               <SourceMark kind={sourceKind(row)} />
               <span className={styles.quietText}>
-                {shortSource(row).split(" · ")[0]}
+                {`${shortSource(row).split(" · ")[0]} ·`}
               </span>
-              <span>{` · ${cameWords(arrivedAt(row))}`}</span>
+              <span>{cameWords(arrivedAt(row))}</span>
             </span>
           ) : null}
           <span className={styles.owner}>
