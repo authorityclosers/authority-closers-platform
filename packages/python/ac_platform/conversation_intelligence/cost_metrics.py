@@ -43,8 +43,8 @@ from sqlalchemy import select
 from ac_platform.conversation_intelligence.admin_pricing import (
     FX_SET_ON,
     FX_USD_TO_INR,
-    PRICING_SNAPSHOTS,
     estimate_provider_usage,
+    snapshot_on,
 )
 from ac_platform.conversation_intelligence.application import (
     ConversationApplication,
@@ -228,12 +228,17 @@ def _usage_tokens(provider: str | None, usage: Mapping[str, Any] | None) -> tupl
 
 
 def price(
-    provider: str | None, model: str | None, usage: Mapping[str, Any] | None, audio_ms: int
+    provider: str | None,
+    model: str | None,
+    usage: Mapping[str, Any] | None,
+    audio_ms: int,
+    *,
+    at: datetime | None = None,
 ) -> int | None:
-    """List-price paise for one provider step, or None when it can't be priced."""
+    """List-price paise for one provider step on its own day, or None when it can't be priced."""
 
     estimate = estimate_provider_usage(
-        provider, model, usage, duration_ms=audio_ms if audio_ms > 0 else None
+        provider, model, usage, duration_ms=audio_ms if audio_ms > 0 else None, at=at
     )
     paise = estimate.get("paise")
     return paise if estimate.get("state") == "available" and type(paise) is int else None
@@ -314,7 +319,9 @@ def parse_export(environment: str, document: Mapping[str, Any]) -> Export:
                 if row.get("provider_ms") is not None
                 else None,
                 # Only a finished step with a receipt is priced; the rest is counted, not guessed.
-                paise=price(provider, model, usage, audio) if status == "succeeded" else None,
+                paise=price(provider, model, usage, audio, at=at)
+                if status == "succeeded"
+                else None,
                 at=at,
             )
         )
@@ -372,7 +379,7 @@ def parse_export(environment: str, document: Mapping[str, Any]) -> Export:
                 output_tokens=usage["candidatesTokenCount"],
                 audio_ms=0,
                 elapsed_ms=None,
-                paise=price("gemini", model, usage, 0),
+                paise=price("gemini", model, usage, 0, at=at),
                 at=at,
             )
         )
@@ -392,9 +399,9 @@ def parse_export(environment: str, document: Mapping[str, Any]) -> Export:
             paise: int | None = 200  # the engine counts a start with no outcome as Rs 2
         else:
             # The price sheet first, so every figure uses one rate; then the feature's own.
-            paise = price(provider, model, usage, 0)
+            paise = price(provider, model, usage, 0, at=at)
             if paise is None and provider == "gemini":
-                paise = price("gemini", FALLBACK_MODEL, usage, 0)
+                paise = price("gemini", FALLBACK_MODEL, usage, 0, at=at)
             cost = row.get("cost_inr")
             if paise is None and isinstance(cost, (int, float)) and not isinstance(cost, bool):
                 paise = round(cost * 100)
@@ -787,7 +794,7 @@ def _routes(steps: Iterable[Step]) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for key in sorted(newest, key=place):
         step = newest[key]
-        snapshot = PRICING_SNAPSHOTS.get((step.provider or "", step.model or ""))
+        snapshot = snapshot_on(step.provider or "", step.model or "", step.at)
         rows.append(
             {
                 "environment": key[0],

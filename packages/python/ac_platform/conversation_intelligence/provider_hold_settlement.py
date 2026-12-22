@@ -97,8 +97,10 @@ def list_price_receipt(
     tenant_id: UUID,
     duration_ms: int | None,
     rejected_audio: bool = False,
+    asked_at: datetime | None = None,
 ) -> tuple[SettlementReceipt | None, str]:
-    """The list-price settlement for one open hold, or why it must stay open."""
+    """The list-price settlement for one open hold, or why it must stay open. The price is
+    the one of the day the request was made (``asked_at``)."""
 
     quote = reservation.quote
     if rejected_audio and (
@@ -128,6 +130,7 @@ def list_price_receipt(
         quote.provider_model,
         receipt.get("usage") if isinstance(receipt.get("usage"), dict) else None,
         duration_ms=duration_ms,
+        at=asked_at,
     )
     paise = estimate["paise"]
     if estimate["state"] != "available" or type(paise) is not int:
@@ -182,6 +185,7 @@ async def _plan(
         job_succeeded=job.status == "succeeded",
         tenant_id=task.tenant_id,
         duration_ms=await _duration_ms(db, task),
+        asked_at=task.created_at,
     )
     if receipt is None:
         skipped[reason] += 1
@@ -339,6 +343,7 @@ async def settle_on_receipt(
         tenant_id=task.tenant_id,
         duration_ms=await _duration_ms(db, task),
         rejected_audio=rejected_audio,
+        asked_at=task.created_at,
     )
     if settlement is None:
         return False
