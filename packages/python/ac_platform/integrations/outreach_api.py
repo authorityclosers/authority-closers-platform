@@ -220,9 +220,16 @@ def _limiter() -> InMemoryTokenBucketLimiter:
 
 
 async def _key_only(reader: Reader, scope: str) -> None:
-    if reader.caller.reach != "organisation" or reader.key.prefix.startswith("app "):
+    if reader.key.prefix.startswith("app "):
         raise ApiError(
             403, "org_key_only", "Use an organisation API key for the outreach log, not an app."
+        )
+    if reader.caller.reach != "organisation":
+        raise ApiError(
+            403,
+            "org_key_only",
+            "The outreach log needs an API key made by someone who is an owner or admin today. "
+            "Ask one of them for a new key.",
         )
     reader.require(scope)
     allowed, retry, _ = await _limiter().consume(str(reader.key.key_id), RULE)
