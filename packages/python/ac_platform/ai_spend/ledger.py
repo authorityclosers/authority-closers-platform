@@ -35,7 +35,13 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 
-from ac_platform.conversation_intelligence.admin_pricing import FX_USD_TO_INR, PRICING_SNAPSHOTS
+from ac_platform.conversation_intelligence import gemini_audio
+from ac_platform.conversation_intelligence.admin_pricing import (
+    FX_USD_TO_INR,
+    LISTENING_INPUT_USD_PER_MILLION,
+    LISTENING_OUTPUT_USD_PER_MILLION,
+    snapshot_on,
+)
 
 INDIA = ZoneInfo("Asia/Kolkata")
 OPEN_ATTEMPT_INR = Decimal(2)  # the call data engine's own count for a start with no outcome
@@ -248,19 +254,30 @@ def _fx(snapshot: Any) -> Decimal:
 
 
 def price_inr(
-    provider: str, model: str, input_tokens: int, output_tokens: int, audio_ms: int
+    provider: str,
+    model: str,
+    input_tokens: int,
+    output_tokens: int,
+    audio_ms: int,
+    day: date | None = None,
 ) -> tuple[Decimal, bool]:
-    """List-price rupees for summed usage, and whether the model has a price.
+    """List-price rupees for usage summed over one India day (today when none is given), and
+    whether the model has a price. The listening step is priced by its own tokens.
 
     A Gemini model missing from the sheet is priced as Gemini 3.8 Flash, so an
     unknown model never reads as free."""
-    snapshot = PRICING_SNAPSHOTS.get((provider, model))
+    snapshot = snapshot_on(provider, model, day)
     if snapshot is None and provider == "gemini":
-        snapshot = PRICING_SNAPSHOTS[("gemini", "gemini-3.8-flash")]
+        snapshot = snapshot_on("gemini", "gemini-3.8-flash", day)
     if snapshot is None:
         return Decimal(0), input_tokens == 0 and output_tokens == 0 and audio_ms == 0
     fx = _fx(snapshot)
-    if snapshot.rate_basis == "per_hour" and snapshot.usd_per_hour is not None:
+    if (provider, model) == ("gemini", gemini_audio.MODEL) and input_tokens:
+        usd = (
+            Decimal(input_tokens) * LISTENING_INPUT_USD_PER_MILLION
+            + Decimal(output_tokens) * LISTENING_OUTPUT_USD_PER_MILLION
+        ) / Decimal(1_000_000)
+    elif snapshot.rate_basis == "per_hour" and snapshot.usd_per_hour is not None:
         usd = Decimal(audio_ms) / Decimal(3_600_000) * snapshot.usd_per_hour
     elif snapshot.rate_basis == "per_minute" and snapshot.usd_per_minute is not None:
         usd = Decimal(audio_ms) / Decimal(60_000) * snapshot.usd_per_minute
@@ -287,6 +304,7 @@ def rows_from(records: Iterable[Mapping[str, Any]]) -> list[SpendRow]:
                 int(record.get("uncosted_input_tokens", tokens_in) or 0),
                 int(record.get("uncosted_output_tokens", tokens_out) or 0),
                 int(record.get("uncosted_audio_ms", audio) or 0),
+                record["day"],
             )
             inr += Decimal(record["cost_inr"] or 0)
         rows.append(
