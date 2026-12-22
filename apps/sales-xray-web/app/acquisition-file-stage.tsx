@@ -262,8 +262,10 @@ export function AcquisitionFileStage({
         className={styles.voice}
         style={{ viewTransitionName: CALL_WAVE_TRANSITION }}
       >
+        {/* It hums before there is a call, and the chosen call's own shape
+            rises out of it; it rests only when nothing can be added. */}
         <VoiceStage
-          phase={activeFile ? "picked" : "rest"}
+          phase={activeFile || !blocked ? "picked" : "rest"}
           envelope={activeFile ? wave : null}
           label={
             activeFile ? "Your call's voice" : "Waiting for a call recording"

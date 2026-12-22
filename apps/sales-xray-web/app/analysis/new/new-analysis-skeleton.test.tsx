@@ -39,7 +39,9 @@ it("draws the studio's own upload screen, busy, with the picker held", async () 
   expect(frame?.getAttribute("data-stage")).toBe("upload");
   expect(frame?.querySelector(".studio-main section.panel")).not.toBeNull();
   // The real voice, words and button; only the picker waits.
-  expect(host.querySelector('[role="img"][data-phase="rest"]')).not.toBeNull();
+  expect(
+    host.querySelector('[role="img"][data-phase="picked"]'),
+  ).not.toBeNull();
   expect(host.textContent).toContain("Drop your call recording here");
   expect(host.textContent).not.toMatch(/analysis time|minutes|checking/i);
   const choose = [...host.querySelectorAll("button")].find(

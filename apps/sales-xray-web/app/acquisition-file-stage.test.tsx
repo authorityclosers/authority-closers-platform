@@ -258,15 +258,22 @@ it("disables browse, selection, removal and drop during an active action", async
   expect(callbacks.onAddFiles).not.toHaveBeenCalled();
 });
 
-it("keeps one voice on screen: at rest before there is a call, then the chosen call's", async () => {
+it("keeps one voice on screen: humming before there is a call, then the chosen call's", async () => {
   await renderStage();
   const voice = () => host.querySelectorAll('[role="img"]');
   expect(voice()).toHaveLength(1);
   const before = voice()[0]!;
-  expect(before.getAttribute("data-phase")).toBe("rest");
+  expect(before.getAttribute("data-phase")).toBe("picked");
+  expect(before.getAttribute("aria-label")).toBe(
+    "Waiting for a call recording",
+  );
   await renderStage({ files: [first], selectedFile: first });
   expect(voice()).toHaveLength(1);
   expect(voice()[0]?.getAttribute("data-phase")).toBe("picked");
+  expect(voice()[0]?.getAttribute("aria-label")).toBe("Your call's voice");
   // The same picture, not a new one: it never flashes as a call is chosen.
   expect(voice()[0]).toBe(before);
+  // It rests only when nothing can be added.
+  await renderStage({ blocked: "Analysis minutes used up." });
+  expect(voice()[0]?.getAttribute("data-phase")).toBe("rest");
 });
