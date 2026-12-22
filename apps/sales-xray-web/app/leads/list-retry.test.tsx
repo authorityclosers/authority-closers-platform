@@ -84,6 +84,38 @@ it("a list that didn't load offers Try again, which asks once more", async () =>
   expect(host.textContent).toContain("No leads yet");
 });
 
+// 360 light, 22 Dec 2026: the card said "Try again" three times without
+// internet, and offered it to someone who may not see the leads.
+it("says Try again once, and not at all to someone who may not see these leads", async () => {
+  const show = (version: number) =>
+    act(async () =>
+      root.render(
+        <ListView
+          canManage={false}
+          stage="open"
+          stageLabel="Open"
+          scope="mine"
+          query=""
+          onOpen={() => undefined}
+          version={version}
+          onAdd={() => undefined}
+        />,
+      ),
+    );
+  await show(0);
+  await settle();
+  expect(host.textContent?.match(/try again/gi)).toHaveLength(1);
+
+  vi.mocked(fetch).mockImplementation(async () =>
+    Response.json({ detail: "You can't see these leads." }, { status: 403 }),
+  );
+  await show(1);
+  await settle();
+  expect(host.textContent).toContain("You can't see these leads.");
+  expect(host.textContent).toContain("Ask your manager");
+  expect(host.textContent).not.toMatch(/try again/i);
+});
+
 it("asks again after a workspace change even when the list filters are identical", async () => {
   down = false;
   const render = (workspace: string) =>

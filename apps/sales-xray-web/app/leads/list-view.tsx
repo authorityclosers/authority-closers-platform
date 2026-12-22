@@ -608,9 +608,12 @@ export function ListView({
     /** When the rows were asked for. */
     at?: number;
   } | null>(null);
-  const [failed, setFailed] = useState<{ key: string; message: string } | null>(
-    null,
-  );
+  const [failed, setFailed] = useState<{
+    key: string;
+    message: string;
+    /** This person may not see these leads: asking again changes nothing. */
+    refused?: boolean;
+  } | null>(null);
   // "Try again" on a read that failed: the same question, asked once more.
   const [attempt, setAttempt] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -972,6 +975,7 @@ export function ListView({
             reason instanceof LeadsError
               ? reason.message
               : "Leads didn't load.",
+          refused: reason instanceof LeadsError && reason.status === 403,
         });
       });
     return () => controller.abort();
@@ -1551,15 +1555,22 @@ export function ListView({
           // Calm, with a way on (report #27, 26 Oct 2026): nothing is lost.
           <InlineEmpty
             icon={CloudOff}
-            title={error}
-            text="Your leads are safe. Try again in a moment."
+            // The button says "Try again": the words don't say it as well.
+            title={error.replace(/\s*Try again\.?$/, "")}
+            text={
+              failed?.refused
+                ? "Ask your manager to give you access."
+                : "Your leads are safe."
+            }
             action={
-              <Button
-                onClick={() => setAttempt((count) => count + 1)}
-                className={styles.inlineEmptyAction}
-              >
-                Try again
-              </Button>
+              failed?.refused ? undefined : (
+                <Button
+                  onClick={() => setAttempt((count) => count + 1)}
+                  className={styles.inlineEmptyAction}
+                >
+                  Try again
+                </Button>
+              )
             }
           />
         ) : page === null ? (
