@@ -295,11 +295,11 @@ it("shows one section with its title, the way back, and the side list lit", asyn
     ),
   );
   expect(host.querySelector("h1")?.textContent).toBe("Selling");
-  // The way back is a chevron beside the name, named for readers; on the
-  // owner's hub it goes one step up, to the group's page (sx-redesign).
+  // The way back is a chevron beside the name, named for readers. Settings
+  // itself lists every section, so it goes there, never by a list between.
   const back = host.querySelector("header a[title]");
-  expect(back?.getAttribute("href")).toBe("/settings/group/just-me");
-  expect(back?.getAttribute("aria-label")).toBe("Back to Just me");
+  expect(back?.getAttribute("href")).toBe("/settings");
+  expect(back?.getAttribute("aria-label")).toBe("Back to Settings");
   expect(back?.textContent).toBe("");
   // The chip beside the title is the short one, the full words its title.
   expect(host.querySelector("header [data-scope]")?.textContent).toBe(

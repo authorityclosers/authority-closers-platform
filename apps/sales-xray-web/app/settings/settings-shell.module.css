@@ -422,6 +422,23 @@
   display: inline-grid;
 }
 
+/* A narrow computer (a small laptop, half a screen): beside the list the page
+   itself had 230 px left. The list steps aside here too, and the way back
+   shows by the title. */
+@media (min-width: 900px) and (max-width: 1139.98px) {
+  .shell:not([data-section="index"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shell:not([data-section="index"]) .nav {
+    display: none;
+  }
+
+  .shell:not([data-section="index"]) .back {
+    display: inline-grid;
+  }
+}
+
 @media (max-width: 899.98px) {
   .skeletonPhone {
     display: block;

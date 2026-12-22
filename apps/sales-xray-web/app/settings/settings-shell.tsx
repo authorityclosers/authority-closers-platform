@@ -21,7 +21,6 @@ import { useEffect, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, LayoutGrid } from "lucide-react";
 
 import {
-  GROUP_SLUG,
   groupBySlug,
   groupScope,
   isSettingsSection,
@@ -35,7 +34,6 @@ import { useDesk } from "../ui/desk";
 import { ScopeChip } from "./scope-chip";
 import {
   SettingsHub,
-  useHubKind,
   useInOrganisation,
   useVisibleGroups,
 } from "./settings-hub";
@@ -155,35 +153,11 @@ function ScreenFrame({
   // One step up from an app's own part is the app; from the app, the section.
   const above = inside ? path.slice(0, path.lastIndexOf("/")) : null;
   const inOrganisation = useInOrganisation();
-  const groups = useVisibleGroups();
-  const kind = useHubKind();
   // The section it opens inside says who it is for (Privacy in Phone & alerts).
   const home = section?.within ? sectionById(section.within) : section;
-  // Back goes one step up: on the owner's hub a section of a group with
-  // several opens from the group's page; everything else from Settings. A
-  // phone lists every section in Settings itself (owner, 18 Dec 2026).
-  const parent: SettingsGroup | null =
-    desk && home && kind === "owner"
-      ? home.group === "This phone"
-        ? "Just me"
-        : home.group
-      : null;
-  const siblings = parent
-    ? groups
-        .filter(({ group: name }) =>
-          parent === "Just me"
-            ? name === "Just me" || name === "This phone"
-            : name === parent,
-        )
-        .flatMap(({ sections }) => sections).length
-    : 0;
-  const back =
-    parent && (siblings > 1 || parent === "Just me")
-      ? {
-          href: `/settings/group/${GROUP_SLUG[parent]}`,
-          label: `Back to ${parent}`,
-        }
-      : { href: "/settings", label: "Back to Settings" };
+  // Settings itself lists every section, on a phone and on a computer, so it
+  // is the one step up from each.
+  const back = { href: "/settings", label: "Back to Settings" };
   const title =
     section && home
       ? {
