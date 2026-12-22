@@ -71,7 +71,7 @@ def test_short_audio_goes_inline_with_the_strict_schema(monkeypatch) -> None:
         assert part == {"mime_type": "audio/mpeg", "data": base64.b64encode(SPEECH).decode()}
         config = body["generationConfig"]
         assert config["responseJsonSchema"] == gemini_audio.SCHEMA
-        assert config["maxOutputTokens"] == gemini_audio.MAX_OUTPUT_TOKENS
+        assert config["maxOutputTokens"] == gemini_audio.MIN_OUTPUT_TOKENS
         assert config["temperature"] == 0.0
         assert body["systemInstruction"]["parts"][0]["text"] == gemini_audio.PROMPT
         return httpx.Response(200, json=_response())
@@ -1181,7 +1181,7 @@ def test_a_compact_recipe_asks_for_lines_without_a_schema(monkeypatch) -> None:
     result = client(handler).transcribe(g, AUDIO)
     config = sent[0]["generationConfig"]
     assert "responseJsonSchema" not in config and "responseMimeType" not in config
-    assert config["maxOutputTokens"] == gemini_audio.MAX_OUTPUT_TOKENS
+    assert config["maxOutputTokens"] == gemini_audio.MIN_OUTPUT_TOKENS
     assert config["temperature"] == 0.0
     assert sent[0]["systemInstruction"]["parts"][0]["text"] == gemini_audio.COMPACT_PROMPT
     transcript = gemini_audio.gemini_audio_transcript(
@@ -1264,3 +1264,165 @@ def test_compact_parts_join_with_one_speaker_per_voice() -> None:
         ("speaker_1", 621_000),
         ("speaker_0", 660_000),
     ]
+
+
+def test_an_answer_may_only_be_as_long_as_its_call_can_need() -> None:
+    minutes = {1: 4_000, 2: 7_000, 5: 17_500, 10: 35_000, 15: 52_500, 60: 60_000}
+    assert {m: gemini_audio.output_tokens(m * 60_000) for m in minutes} == minutes
+    # Real speech writes at most about 1,250 tokens a minute, so nothing real is cut.
+    assert all(cap >= 2.5 * 1_250 * m for m, cap in minutes.items() if m <= 15)
+
+
+@pytest.fixture
+def cut_short(monkeypatch):
+    """A call of so many minutes whose requests are answered by the audio they carry."""
+
+    def call(minutes, answers, *, sound=None, finish="STOP"):
+        speech = b"x" * (minutes * 60 * gemini_audio.BYTES_PER_SECOND)
+        monkeypatch.setattr(gemini_audio, "speech_mp3", lambda _: speech)
+        monkeypatch.setattr(
+            gemini_audio, "cut", lambda _, offset, length: f"{offset}:{length}".encode()
+        )
+        measured, seen = [], []
+
+        def sound_ms(_, offset, length):
+            measured.append((offset, length))
+            return length if sound is None else sound
+
+        monkeypatch.setattr(gemini_audio, "sound_ms", sound_ms)
+
+        def handler(request):
+            body = json.loads(request.read())
+            piece = base64.b64decode(body["contents"][0]["parts"][0]["inline_data"]["data"])
+            name = "whole" if piece == speech else piece.decode()
+            seen.append(name)
+            return httpx.Response(200, json=_response(answers[name], finish=finish))
+
+        result = client(handler).transcribe(_grant(), AUDIO)
+        return SimpleNamespace(result=result, seen=seen, measured=measured)
+
+    return call
+
+
+def _transcript(result, minutes):
+    return gemini_audio.gemini_audio_transcript(
+        result, duration_ms=minutes * 60_000, source_sha256=result.input_sha256
+    )
+
+
+STOPPED = _turns(
+    ("A", "00:02", "00:06", "Namaste, main Rohan bol raha hoon."),
+    ("B", "00:50", "00:58", "Haan ji, batao kya offer hai aapka."),
+)
+REST = _turns(
+    ("X", "00:22", "00:30", "Haan ji, batao kya offer hai aapka."),
+    ("Y", "00:40", "00:55", "Admission fees twelve lakh hai sir."),
+    ("X", "02:20", "02:28", "Theek hai, Friday ko milte hain."),
+)
+
+
+def test_a_transcript_that_stops_early_hears_the_missing_end_and_is_whole(cut_short) -> None:
+    call = cut_short(3, {"whole": STOPPED, "28000:152000": REST})
+    # Only the end is paid for again, from 30 seconds before the words stop.
+    assert call.seen == ["whole", "28000:152000"]
+    assert call.result.usage["promptTokenCount"] == 2 * 640
+    transcript = _transcript(call.result, 3)
+    assert [(s["speaker_id"], s["start_ms"], s["text"]) for s in transcript["segments"]] == [
+        ("speaker_0", 2_000, "Namaste, main Rohan bol raha hoon."),
+        ("speaker_1", 50_000, "Haan ji, batao kya offer hai aapka."),
+        ("speaker_0", 68_000, "Admission fees twelve lakh hai sir."),
+        ("speaker_1", 168_000, "Theek hai, Friday ko milte hain."),
+    ]
+
+
+def test_a_silent_end_is_whole_and_costs_nothing_more(cut_short) -> None:
+    call = cut_short(3, {"whole": STOPPED}, sound=2_000)
+    assert (call.seen, call.measured) == (["whole"], [(58_000, 122_000)])
+    assert call.result.usage["promptTokenCount"] == 640
+    assert call.result.data == _response(STOPPED)
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        {"segments": []},  # music or noise: no words in it
+        # Every word was there already; only the first answer's clock ran slow.
+        _turns(
+            ("X", "00:31", "00:36", "Namaste, main Rohan bol raha hoon."),
+            ("Y", "01:50", "01:58", "Haan ji, batao kya offer hai aapka."),
+        ),
+    ],
+)
+def test_an_end_with_nothing_new_keeps_the_first_answer(cut_short, tail) -> None:
+    call = cut_short(3, {"whole": STOPPED, "28000:152000": tail})
+    assert call.seen == ["whole", "28000:152000"]
+    assert call.result.data == _response(STOPPED)
+    assert call.result.usage["promptTokenCount"] == 2 * 640  # both answers are counted
+    assert len(_transcript(call.result, 3)["segments"]) == 2
+
+
+def test_half_a_call_is_never_handed_on_as_the_whole_transcript(cut_short) -> None:
+    said = (
+        "Hostel aur mess ki fees alag lagegi.",
+        "Mumbai campus mein seats bahut kam hain.",
+        "Scholarship form Monday tak bhar dijiye please.",
+    )
+    assert len(said) == gemini_audio.TAIL_ROUNDS
+
+    def stops_again(at):
+        return _turns(("X", "00:31", "00:33", said[at]))
+
+    answers = {"whole": STOPPED}
+    start, minutes = 58_000, 9
+    for index in range(gemini_audio.TAIL_ROUNDS):
+        begin = start - min(30_000, start if index == 0 else 30_000)
+        answers[f"{begin}:{minutes * 60_000 - begin}"] = stops_again(index)
+        start = begin + 33_800
+    with pytest.raises(ProviderError, match="^gemini_audio_transcript_incomplete$"):
+        cut_short(minutes, answers)
+
+
+@pytest.mark.parametrize(("finish", "requests"), [("STOP", 1), ("RECITATION", 2), ("OTHER", 2)])
+def test_an_answer_the_provider_stopped_itself_needs_less_missing(
+    cut_short, finish, requests
+) -> None:
+    almost = _turns(
+        ("A", "00:02", "00:06", "Namaste, main Rohan bol raha hoon."),
+        ("B", "00:46", "00:50", "Haan ji, batao kya offer hai aapka."),
+    )
+    end = {"segments": []}
+    call = cut_short(1, {"whole": almost, "20000:40000": end}, finish=finish)
+    assert len(call.seen) == requests
+
+
+def test_only_the_part_that_stopped_early_is_heard_again(cut_short) -> None:
+    def part(*rows):
+        return _turns(*rows, ("B", "10:20", "10:29", "Aage batata hoon, ek minute rukiye."))
+
+    middle = _turns(("A", "00:20", "02:00", "Placement report dikha dijiye mujhe please."))
+    call = cut_short(
+        22,
+        {
+            "0:630000": part(("A", "00:05", "00:09", "Namaste, main Rohan bol raha hoon.")),
+            "600000:630000": middle,
+            "1200000:120000": _turns(("B", "01:40", "01:58", "Dhanyavaad, kal phir call karunga.")),
+            "690000:540000": part(("A", "05:00", "05:10", "Hostel fees alag se deni hogi.")),
+        },
+    )
+    assert sorted(call.seen) == ["0:630000", "1200000:120000", "600000:630000", "690000:540000"]
+    parts = call.result.data["parts"]
+    assert [part["offset_ms"] for part in parts] == [0, 600_000, 690_000, 1_200_000]
+    texts = " ".join(s["text"] for s in _transcript(call.result, 22)["segments"])
+    assert "Hostel fees" in texts and "Dhanyavaad" in texts and "Placement report" in texts
+
+
+@needs_ffmpeg
+def test_sound_is_measured_apart_from_silence(tmp_path) -> None:
+    source = tmp_path / "tone-then-silence.wav"
+    tone = ("-f", "lavfi", "-i", "sine=frequency=440:duration=6", "-af", "apad=pad_dur=20")
+    _make_audio(*tone, str(source))
+    speech = gemini_audio.speech_mp3(source.read_bytes())
+    assert gemini_audio.sound_ms(speech, 0, 6_000) > 5_000
+    assert gemini_audio.sound_ms(speech, 8_000, 16_000) < 500
+    assert 2_500 < gemini_audio.sound_ms(speech, 3_000, 20_000) < 4_000
+    assert gemini_audio.sound_ms(b"not audio", 0, 1_000) == 0

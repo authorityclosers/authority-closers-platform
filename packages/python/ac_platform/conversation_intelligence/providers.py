@@ -634,26 +634,32 @@ class BoundedProviders:
             return [result for _, result in results]
 
         discarded: list[tuple[int, ProviderResult]] = []
+
+        def with_discarded(result: ProviderResult) -> ProviderResult:
+            """One answer, with the usage of every other answer paid for on the way."""
+            usage = dict(result.usage)
+            for _, other in discarded:
+                for key, value in other.usage.items():
+                    usage[key] = usage.get(key, 0) + value
+            return replace(result, usage=usage)
+
         if len(plan) == 1:
             single = self._gemini_request(
                 reservation, model, speech, deadline=deadline(gemini_audio.DEADLINE_SECONDS)
             )
             split = gemini_audio.split_part(*plan[0])
-            if not gemini_audio.hit_token_limit(single.data) or len(split) == 1:
-                return single
             original = with_duration(single, plan[0][1])
-            results = send(split, recovery=True)
-            if results is None:
-                if not discarded:
-                    return original
-                # The original MAX_TOKENS envelope is still the validator input.
-                usage_with_siblings = dict(original.usage)
-                for _, result in discarded:
-                    for key, value in result.usage.items():
-                        usage_with_siblings[key] = usage_with_siblings.get(key, 0) + value
-                return replace(original, usage=usage_with_siblings)
-            discarded.append((0, original))
-            plan = split
+            if not gemini_audio.hit_token_limit(single.data) or len(split) == 1:
+                if not gemini_audio.unheard_ends(plan, [single.data]):
+                    return single
+                results = [original]
+            else:
+                results = send(split, recovery=True)
+                if results is None:
+                    # The original MAX_TOKENS envelope is still the validator input.
+                    return with_discarded(original)
+                discarded.append((0, original))
+                plan = split
         else:
             results = send(plan, recovery=False)
             assert results is not None
@@ -677,6 +683,42 @@ class BoundedProviders:
                         discarded.append((split[0][0], result))
                         final_results.extend(next(replacements) for _ in split)
                 plan, results = final_plan, final_results
+
+        plan, results = list(plan), list(results)
+        silent: set[int] = set()
+        for rounds_left in reversed(range(gemini_audio.TAIL_ROUNDS + 1)):
+            # Half a call is never the whole transcript: an end with sound in it and no
+            # words is heard again, alone. A silent one is left as it is.
+            ends = [
+                end
+                for end in gemini_audio.unheard_ends(plan, [result.data for result in results])
+                if end[1] not in silent
+                and gemini_audio.sound_ms(speech, end[1], end[2] - end[1])
+                >= gemini_audio.TAIL_SOUND_MS
+            ]
+            if not ends:
+                break
+            if not rounds_left or len(plan) + len(ends) > gemini_audio.MAX_PARTS:
+                raise ProviderError(gemini_audio.TRANSCRIPT_INCOMPLETE)
+            tails = [gemini_audio.tail_part(plan[index], start) for index, start, _ in ends]
+            answers = send(tails, recovery=False)
+            assert answers is not None
+            for (index, start, _), tail, answer in reversed(
+                list(zip(ends, tails, answers, strict=True))
+            ):
+                if gemini_audio.hit_token_limit(answer.data):
+                    raise ProviderError(gemini_audio.TRANSCRIPT_INCOMPLETE)
+                if gemini_audio.adds_words(
+                    results[index].data, answer.data, overlap_ms=start - tail[0]
+                ):
+                    plan[index] = (plan[index][0], start - plan[index][0])
+                    plan.insert(index + 1, tail)
+                    results.insert(index + 1, answer)
+                else:
+                    discarded.append((tail[0], answer))
+                    silent.add(start)
+        if len(results) == 1:
+            return with_discarded(results[0])
 
         parts: list[dict[str, Any]] = []
         preceding_end = gemini_audio.OVERLAP_MS
@@ -738,7 +780,9 @@ class BoundedProviders:
                 gemini_audio.URL.format(model=gemini_tiers.base_model(model)),
                 {"x-goog-api-key": key},
                 gemini_audio.request_body(
-                    part, fmt=gemini_audio.format_of(reservation.quote.recipe_revision)
+                    part,
+                    fmt=gemini_audio.format_of(reservation.quote.recipe_revision),
+                    audio_ms=gemini_audio.speech_ms(speech),
                 ),
                 deadline_seconds=gemini_audio.DEADLINE_SECONDS,
                 deadline=deadline,
