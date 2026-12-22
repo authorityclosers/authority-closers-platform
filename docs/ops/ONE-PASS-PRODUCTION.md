@@ -298,7 +298,7 @@ Root profile `luna-one-pass-listening-flex` (`luna-one-pass-v2-listening-flex` w
     receipt counts both: the lost one as possibly charged, at half price, and the standard one in full.
     The rest of that call's hearing then stays on standard.
   - That second send needs room under the call's cost ceiling for the whole round sent both ways: a call
-    of up to about 88 minutes. Without that room, or when the second send fails too, the call shows
+    of up to about 84 minutes. Without that room, or when the second send fails too, the call shows
     **Try again** as before, and that one is heard on standard. Nothing is ever sent a third time.
   - A request that got no answer on standard is still never sent again.
 - **The background pointer review** stays on standard: it follows the report's steps, not the hearing.
