@@ -239,6 +239,40 @@ it("says each value in the words of its page", () => {
   });
 });
 
+it("counts only the mailboxes that are signed in now", async () => {
+  const box = (status: string) => ({
+    id: status,
+    provider: "google",
+    address: "priya@example.invalid",
+    status,
+    synced_at: null,
+  });
+  const says = async (...states: string[]) => {
+    answers["/v1/lead-desk/email/settings"] = {
+      providers: [{ provider: "google", ready: true }],
+      mailboxes: states.map(box),
+    };
+    forgetSettingValues();
+    await act(async () => root.render(page(<Rows ids={["email"]} />)));
+    await settle();
+    const row = host.querySelector<HTMLElement>('[data-row="email"]')!;
+    const words = [row.textContent, row.hasAttribute("data-wants")];
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    return words;
+  };
+  expect(await says()).toEqual(["Not connected", false]);
+  expect(await says("disconnected")).toEqual(["Not connected", false]);
+  expect(await says("connected")).toEqual(["Connected", false]);
+  expect(await says("disconnected", "connected")).toEqual(["Connected", false]);
+  expect(await says("connected", "connected")).toEqual(["2 mailboxes", false]);
+  // Signed out by the mail service: as on its own page, it waits for you.
+  expect(await says("disconnected", "reconnect")).toEqual([
+    "Connect again",
+    true,
+  ]);
+});
+
 it("puts an app that stopped before how many are on", () => {
   expect(setupValues({ appsConnected: 7, appsToFix: 1 }).apps).toEqual({
     text: "1 to fix",

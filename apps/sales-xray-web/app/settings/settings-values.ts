@@ -129,6 +129,22 @@ export function timeValue(
   };
 }
 
+/** As the Email page says it: only a mailbox that is signed in now counts. */
+const emailValue = ({
+  mailboxes,
+  providers,
+}: Pick<EmailSettings, "mailboxes" | "providers">): SettingValue => {
+  const on = mailboxes.filter((box) => box.status === "connected").length;
+  if (on > 0) return { text: on > 1 ? `${on} mailboxes` : "Connected" };
+  if (mailboxes.some((box) => box.status === "reconnect"))
+    return { text: "Connect again", wants: true };
+  return {
+    text: providers.some((provider) => provider.ready)
+      ? "Not connected"
+      : "Being set up",
+  };
+};
+
 const mySounds = (view: SoundsView): SettingValue => {
   const mine = view.events.filter((event) => event.mine !== null).length;
   if (view.events.length > 0 && view.events.every((e) => e.plays === NONE))
@@ -197,23 +213,11 @@ const READS: readonly Read[] = [
   },
   {
     ids: ["email"],
-    read: async (signal) => {
-      const { mailboxes, providers } = await emailCall<EmailSettings>(
-        "/settings",
-        "GET",
-        undefined,
-        signal,
-      );
-      const text =
-        mailboxes.length > 1
-          ? `${mailboxes.length} mailboxes`
-          : mailboxes.length === 1
-            ? "Connected"
-            : providers.some((provider) => provider.ready)
-              ? "Not connected"
-              : "Being set up";
-      return { email: { text } };
-    },
+    read: async (signal) => ({
+      email: emailValue(
+        await emailCall<EmailSettings>("/settings", "GET", undefined, signal),
+      ),
+    }),
   },
   {
     ids: ["sounds", "team-sounds"],
