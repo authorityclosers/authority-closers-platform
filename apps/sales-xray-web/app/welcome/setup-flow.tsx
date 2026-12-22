@@ -70,7 +70,7 @@ import {
   saveOrganisationSettings,
   type PendingInvite,
 } from "../organisation/organisation-api";
-import { roleLabel } from "../organisation/roles";
+import { can, roleLabel } from "../organisation/roles";
 import {
   readSalesXrayWorkspaces,
   type SalesXrayWorkspace,
@@ -160,6 +160,36 @@ const AS_ROLE: Record<string, string> = {
   finance: "their finance person",
 };
 const asRole = (role: string) => AS_ROLE[role] ?? "a seller";
+
+/** What waits for someone who joined, in what their role may open. */
+export function joinedWith(role: string): {
+  line: string;
+  label: string;
+  href: string;
+  /** They may add leads and calls of their own. */
+  works: boolean;
+} {
+  if (can(role, "leads.work"))
+    return {
+      line: "The leads you get wait for you in Leads.",
+      label: "Open my leads",
+      href: "/leads",
+      works: true,
+    };
+  if (can(role, "team.view"))
+    return {
+      line: "You see the team’s leads, calls and results.",
+      label: "See the team’s day",
+      href: "/",
+      works: false,
+    };
+  return {
+    line: "The plan, seats and invoices are yours to look after.",
+    label: "Open Plan & billing",
+    href: "/settings/plan",
+    works: false,
+  };
+}
 
 /** Leads per workspace, or null: the choice works without the counts. */
 async function readWorkspaceLeads(signal: AbortSignal) {
@@ -823,11 +853,13 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
     null;
   const appliedName = templates?.find((item) => item.id === applied)?.name;
   // Someone who joined has the team's leads waiting; an owner starts theirs.
+  const joinedRole = person.invite?.role ?? "member";
+  const joined = joinedWith(joinedRole);
   const firstAction =
     path === "solo"
       ? { label: "Analyse your first call", href: newCallHref("/") }
       : path === "join"
-        ? { label: "Open my leads", href: "/leads" }
+        ? { label: joined.label, href: joined.href }
         : { label: "Add your first lead", href: ADD_LEAD_HREF };
 
   return (
@@ -1026,7 +1058,9 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                         className={styles.kind}
                         aria-pressed={on}
                         disabled={busy}
-                        onClick={() => void applyStages(item.id)}
+                        onClick={(event) => {
+                          if (event.detail < 2) void applyStages(item.id);
+                        }}
                       >
                         <span className={styles.kindIcon} aria-hidden="true">
                           <Icon size={18} strokeWidth={1.9} />
@@ -1312,7 +1346,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
             className={fieldError ? styles.fieldError : styles.hint}
           >
             {fieldError ||
-              "Separate addresses with commas or new lines. They join as members."}
+              "Separate addresses with commas or new lines. They join as sellers."}
           </p>
           {invited.length ? (
             <ul className={styles.sent} aria-label="Invited">
@@ -1370,7 +1404,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               ? // Owner, 25 Nov 2026: "fifteen days or three hours, no card, whichever ends".
                 `Free for ${TRIAL_TERMS}, whichever ends first. No card needed. Upload a recording to get your report and coaching.`
               : path === "join"
-                ? `You joined as ${asRole(person.invite?.role ?? "member")}. The leads you get wait for you in Leads.`
+                ? `You joined as ${asRole(joinedRole)}. ${joined.line}`
                 : "Add one now, or connect the apps your leads come from."}
           </p>
           {path === "business" ? (
@@ -1409,15 +1443,17 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               {firstAction.label}
             </button>
             {path === "join" ? (
-              <button
-                data-sx-feature="welcome_setup_flow_add_a_lead"
-                type="button"
-                className={styles.secondary}
-                onClick={() => exit("done", ADD_LEAD_HREF)}
-              >
-                <UserPlus size={16} aria-hidden="true" />
-                Add a lead
-              </button>
+              joined.works ? (
+                <button
+                  data-sx-feature="welcome_setup_flow_add_a_lead"
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => exit("done", ADD_LEAD_HREF)}
+                >
+                  <UserPlus size={16} aria-hidden="true" />
+                  Add a lead
+                </button>
+              ) : null
             ) : path === "business" ? (
               <button
                 data-sx-feature="welcome_setup_flow_connect_apps"
@@ -1429,7 +1465,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                 Connect Facebook or WhatsApp
               </button>
             ) : null}
-            {path === "solo" ? null : (
+            {path === "solo" || (path === "join" && !joined.works) ? null : (
               <button
                 data-sx-feature="welcome_setup_flow_analyse_a_call_instead"
                 type="button"
@@ -1562,7 +1598,10 @@ function Choice({
       aria-busy={busy || undefined}
       disabled={disabled}
       className={styles.choice}
-      onClick={onPick}
+      // The second tap of a double tap would answer the next question.
+      onClick={(event) => {
+        if (event.detail < 2) onPick();
+      }}
     >
       <span className={styles.choiceIcon} aria-hidden="true">
         <Icon size={20} strokeWidth={1.9} />

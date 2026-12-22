@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { takeBlankLeadAsk } from "../leads/leads-client";
-import { SetupFlow } from "./setup-flow";
+import { joinedWith, SetupFlow } from "./setup-flow";
 import {
   inviteEmails,
   needsAbout,
@@ -408,6 +408,47 @@ it("joins an organisation that invited the person, without the owner's steps", a
     [`/v1/organisation/invites/${INVITE}/accept`, undefined],
     ["/v1/context", { tenant_id: INVITED_ORG }],
   ]);
+});
+
+it("leads someone who joined only to what their role may open", async () => {
+  // Finance looks after the plan, a viewer reads: neither has leads to work.
+  expect(joinedWith("finance").href).toBe("/settings/plan");
+  expect(joinedWith("viewer").href).toBe("/");
+  for (const role of ["admin", "manager", "member"])
+    expect(joinedWith(role)).toMatchObject({ href: "/leads", works: true });
+  invites = [
+    {
+      invite_id: INVITE,
+      tenant_id: INVITED_ORG,
+      organisation_name: "Fictional Homes",
+      role: "finance",
+      invited_at: null,
+      expires_at: null,
+    },
+  ];
+  await act(async () => root.render(<SetupFlow />));
+  await settle();
+  await press("Join Fictional Homes");
+  await press("Skip for now");
+  await press("Skip for now");
+  expect(host.textContent).toContain("You joined as their finance person.");
+  expect(host.textContent).toContain("Open Plan & billing");
+  for (const refused of ["Leads", "Add a lead", "Analyse a recorded call"])
+    expect(host.textContent).not.toContain(refused);
+});
+
+it("takes a double tap as one answer, never as the next question's too", async () => {
+  await act(async () => root.render(<SetupFlow />));
+  await settle();
+  const second = [...host.querySelectorAll("button")].find((button) =>
+    button.textContent?.startsWith("For my business"),
+  )!;
+  await act(async () => {
+    second.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+  });
+  expect(heading()).toBe("How will you use Sales XRay?");
+  await press("For my business");
+  expect(heading()).toBe("What’s your business called?");
 });
 
 it("sends someone who already has a business straight home", async () => {
