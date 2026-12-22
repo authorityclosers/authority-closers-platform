@@ -31,7 +31,7 @@ import secrets
 import time
 from collections.abc import AsyncIterator, Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Final, Literal
 from urllib.parse import urlencode
 from uuid import UUID
@@ -633,12 +633,12 @@ class Graph:
 
     async def forms(self, page_id: str, page_token: str) -> list[dict[str, Any]]:
         """Every Instant Form on the Page, archived ones too (their leads stay readable),
-        with how many leads Meta holds for each (``leads``)."""
+        with how many leads Meta holds for each (``leads``) and the day it was made."""
         out: list[dict[str, Any]] = []
         async for rows in self._pages(
             f"{page_id}/leadgen_forms",
             limit=MAX_FORMS,
-            fields="id,name,status,leads_count",
+            fields="id,name,status,leads_count,created_time",
             filtering=FORM_STATUSES,
             access_token=page_token,
         ):
@@ -648,6 +648,7 @@ class Graph:
                     "name": str(row.get("name") or row["id"])[:120],
                     "status": str(row.get("status") or "")[:20],
                     "leads": _count(row.get("leads_count")),
+                    "created_at": _day(row.get("created_time")),
                 }
                 for row in rows
                 if row.get("id")
@@ -842,6 +843,12 @@ def _epoch(value: object) -> int | None:
         return int(datetime.strptime(value, "%Y-%m-%dT%H:%M:%S%z").timestamp())
     except ValueError:
         return None
+
+
+def _day(value: object) -> str | None:
+    """Meta's created_time in the form every browser reads."""
+    sent = _epoch(value)
+    return None if sent is None else datetime.fromtimestamp(sent, UTC).isoformat()
 
 
 # Every form, whatever its state: Meta lists only some by default on some Pages.
