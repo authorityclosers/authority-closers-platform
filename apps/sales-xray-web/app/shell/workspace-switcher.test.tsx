@@ -156,7 +156,7 @@ it("offers each invitation as one Join, and Create only where the server can", a
   // With an invitation waiting, "not in an organisation" would be beside the point.
   expect(menu.textContent).not.toContain("You are not in an organisation yet");
   const join = menu.querySelector<HTMLButtonElement>(
-    '[aria-label="Join Brightline Coaching as a member"]',
+    '[aria-label="Join Brightline Coaching as a seller"]',
   )!;
   expect(join.textContent).toContain("Invited as seller");
   await act(async () => join.click());
@@ -169,7 +169,7 @@ it("offers each invitation as one Join, and Create only where the server can", a
 
   await render(invitation.inviteId);
   const busy = host.querySelector<HTMLButtonElement>(
-    '[aria-label="Join Brightline Coaching as a member"]',
+    '[aria-label="Join Brightline Coaching as a seller"]',
   )!;
   expect(busy.disabled).toBe(true);
   expect(busy.textContent).toContain("Joining…");
@@ -186,6 +186,10 @@ it("keeps the role whole under the workspace's name", () => {
   };
   expect(workspaceShortLine(owner)).toBe("Owner");
   expect(workspaceLine(owner)).toBe("Organisation · Owner");
+  // A salesperson is a seller, as on Team, Profile and Settings.
+  expect(workspaceLine({ ...owner, role: "member" })).toBe(
+    "Organisation · Seller",
+  );
   expect(
     workspaceShortLine({ tenant_id: "", kind: "personal", name: "Asha" }),
   ).toBe("Just you");

@@ -53,7 +53,7 @@ const ROLE: Record<string, string> = {
   owner: "Owner",
   admin: "Admin",
   manager: "Sales manager",
-  member: "Member",
+  member: "Seller",
   viewer: "Viewer",
   finance: "Finance",
 };
@@ -62,7 +62,7 @@ const ROLE: Record<string, string> = {
 const INVITED_AS: Record<string, string> = {
   admin: "an admin",
   manager: "a sales manager",
-  member: "a member",
+  member: "a seller",
   viewer: "a viewer",
   finance: "finance",
 };
