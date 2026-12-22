@@ -5,7 +5,7 @@
  * and the side list on a computer: nobody has to open a page to see it.
  *
  * - Some values come with reads Settings makes anyway (the set-up card, the
- *   lead split, call recording, your AI apps).
+ *   lead split, call recording, your AI apps), Call uploads from the phone app.
  * - The rest have one small read each (READS): only for the rows this person
  *   sees, a few at a time, once every few minutes, and again when the setting
  *   was opened in between.
@@ -14,7 +14,7 @@
  *
  * Amber words are the ones waiting for you. Never a price.
  */
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { formatAnalysisTime } from "../analysis-time";
 import { readCallAi, LEVEL_NAMES } from "../call-ai/call-ai-client";
@@ -27,6 +27,11 @@ import { useIPhoneApp } from "../in-app-client";
 import type { AiSettings } from "../leads/ai-replies-client";
 import { readJourney } from "../leads/journey/journey-client";
 import { deskRequest, readMe } from "../leads/leads-client";
+import {
+  autoCaptureStatus,
+  onPhoneSignal,
+  type AutoCaptureStatus,
+} from "../leads/native-phone";
 import { readIntegrations } from "../organisation/integrations/integrations-client";
 import { readPulse } from "../organisation/pulse/pulse-client";
 import { roleLabel } from "../organisation/roles";
@@ -52,6 +57,7 @@ import {
   type Setup,
   type SetupFacts,
 } from "./setup-checklist";
+import { uploadsWord } from "./uploads-word";
 
 /** What a row is set to; one that waits for you may open right at the fix. */
 export type SettingValue = {
@@ -430,6 +436,39 @@ export function setupValues(facts: SetupFacts): SettingValues {
   return values;
 }
 
+const RECORDING: Record<RecordingState["kind"], SettingValue> = {
+  on: { text: "Ready" },
+  "no-phone": { text: "Set up", wants: true },
+  fix: { text: "Needs a fix", wants: true },
+  off: { text: "Recording off", wants: true },
+};
+
+/**
+ * This phone's uploads, by its own word: undefined until it answers, null
+ * where no phone app does.
+ */
+function usePhoneUploads(): AutoCaptureStatus | null | undefined {
+  const [status, setStatus] = useState<AutoCaptureStatus | null | undefined>(
+    undefined,
+  );
+  useEffect(() => {
+    let gone = false;
+    const read = () =>
+      void autoCaptureStatus().then((next) => {
+        if (!gone) setStatus(next);
+      });
+    read();
+    const stop = onPhoneSignal((signal) => {
+      if (signal === "resume" || signal === "recordings") read();
+    });
+    return () => {
+      gone = true;
+      stop();
+    };
+  }, []);
+  return status;
+}
+
 /** Leaves out the ones not known yet, so they never hide what was. */
 const known = (values: SettingValues): SettingValues =>
   Object.fromEntries(
@@ -464,6 +503,7 @@ export function useSettingValues(
     useLeadSplitLine(kind === "owner" && canHere("leads.manage") === true),
   );
   const recording = useRecording(signedIn);
+  const uploads = usePhoneUploads();
   const ai = useAiAppsValue();
   // The iPhone app says nothing about plans outside the plan's own page.
   const read = useReadValues(
@@ -479,23 +519,21 @@ export function useSettingValues(
     // The bar above names the company; this says what you are in it.
     if (role) now.profile = { text: role };
     if (ai) now["ai-apps"] = { text: ai };
+    // Each says what is so now, or nothing: never what was so before.
     if (recording) {
-      now.notifications =
-        recording.kind === "on"
-          ? { text: "Ready" }
-          : recording.kind === "off"
-            ? { text: "Recording off", wants: true }
-            : recording.kind === "fix"
-              ? { text: "Needs a fix", wants: true }
-              : { text: "Set up", wants: true };
-      if (recording.kind === "on") {
-        now["call-uploads"] = { text: "On" };
-        if (recording.app) now.devices = { text: recording.app };
-      }
-      if (recording.kind === "off") now["call-uploads"] = { text: "Off" };
+      const { state } = recording;
+      now.notifications = state && RECORDING[state.kind];
+      now.devices =
+        state?.kind === "on" && state.app ? { text: state.app } : null;
     }
+    // Without your yes this phone's uploads stop, as Phone & alerts does it.
+    if (uploads !== undefined)
+      now["call-uploads"] =
+        uploads?.on && recording?.agreed === false
+          ? { text: "Off" }
+          : uploadsWord(uploads);
     return { ...now, ...(facts ? setupValues(facts) : {}) };
-  }, [ai, facts, read, recording, role, split]);
+  }, [ai, facts, read, recording, role, split, uploads]);
   const values = useMemo(() => {
     const all = { ...before, ...known(fresh) };
     if (iPhone) delete all.plan;
@@ -517,7 +555,7 @@ export function useSettingValues(
     opened = new Set();
     tell();
   }, [now, owner]);
-  return { values, setup, recording };
+  return { values, setup, recording: recording && recording.state };
 }
 
 /**

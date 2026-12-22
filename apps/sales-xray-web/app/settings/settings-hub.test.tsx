@@ -518,6 +518,87 @@ it("gives a seller's phone recording and alerts first, and no owner's rows", asy
   }
 });
 
+/** Leaves Settings and comes back to it. */
+const again = async (role: "owner" | "member") => {
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await act(async () => root.render(inOrg(role)));
+  await settle();
+};
+
+it("stops saying a phone is ready once recording is turned off, for someone who needs no phone", async () => {
+  try {
+    width(false);
+    reads.uploads = { supported: true, on: true, wifiOnly: true };
+    reads.setup.mockResolvedValue(captureSetup({ required: false }));
+    await again("owner");
+    expect(phoneValue("notifications")).toEqual(["Ready", false]);
+    expect(phoneValue("call-uploads")).toEqual(["On", false]);
+    expect(phoneValue("devices")).toEqual(["1.0.143", false]);
+    reads.setup.mockResolvedValue(
+      captureSetup({ required: false, consent: "off" }),
+    );
+    await again("owner");
+    expect(phoneValue("notifications")).toBeNull();
+    expect(phoneValue("call-uploads")).toEqual(["Off", false]);
+    expect(phoneValue("devices")).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("drops the app's version with a phone that needs a fix, and keeps every word when the read fails", async () => {
+  try {
+    width(true);
+    await again("member");
+    expect(phoneValue("devices")).toEqual(["1.0.143", false]);
+    reads.setup.mockRejectedValue(new Error("offline"));
+    await again("member");
+    expect(phoneValue("notifications")).toEqual(["Ready", false]);
+    expect(phoneValue("devices")).toEqual(["1.0.143", false]);
+    // Nothing to say on top: the card's room is not held for ever.
+    expect(host.querySelector("[data-hub] > [data-outline]")).toBeNull();
+    reads.setup.mockResolvedValue(
+      captureSetup({ phones: [{ ...phone, recordings: false }] }),
+    );
+    await again("member");
+    expect(phoneValue("notifications")).toEqual(["Needs a fix", true]);
+    expect(phoneValue("devices")).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("says of Call uploads what this phone's own switch says, and nothing elsewhere", async () => {
+  try {
+    width(false);
+    await again("member");
+    expect(phoneValue("notifications")).toEqual(["Ready", false]);
+    expect(phoneValue("call-uploads")).toBeNull();
+    reads.uploads = { supported: true, on: true, wifiOnly: true };
+    await again("member");
+    expect(phoneValue("call-uploads")).toEqual(["On", false]);
+    reads.uploads = { supported: true, on: false, wifiOnly: true };
+    await again("member");
+    expect(phoneValue("call-uploads")).toEqual(["Off", false]);
+    // Calls that wait on this phone, as Phone & alerts says it.
+    reads.uploads = {
+      supported: true,
+      on: true,
+      wifiOnly: true,
+      health: "folder",
+    };
+    await again("member");
+    expect(phoneValue("call-uploads")).toEqual(["Look", true]);
+    // No answer: no word, never the one from before.
+    reads.uploads = null;
+    await again("member");
+    expect(phoneValue("call-uploads")).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("lists Sellers' phones on a computer for someone who may see the team", async () => {
   try {
     width(true);

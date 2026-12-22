@@ -17,6 +17,7 @@ import {
 import { CaptureHealth } from "../capture-guard/capture-health";
 import { openCaptureSetup } from "../capture-setup/capture-setup-gate";
 import { PhoneLink } from "./phone-rows";
+import { uploadsWord } from "./uploads-word";
 import styles from "./auto-capture-panel.module.css";
 
 /**
@@ -44,28 +45,13 @@ function useUploads(consentOn: boolean) {
 
 const UPLOADS_ROW = "automatic-call-uploads";
 
-/** What waits on this phone: a hold with a reason is one to look at. */
-const HOLDS = new Set([
-  "profile",
-  "allowance",
-  "signed_out",
-  "consent",
-  "terms",
-  "notices",
-  "workspace",
-  "folder",
-  "network",
-  "access",
-  "review",
-]);
-
 /**
  * On a phone, uploads are one row of the page: whether they run, amber when
  * calls wait, and one tap to Call uploads, which holds every switch and fix.
  */
 export function UploadsRow({ consentOn }: { consentOn: boolean }) {
   const [status] = useUploads(consentOn);
-  const waits = Boolean(status?.health && HOLDS.has(status.health));
+  const word = uploadsWord(status);
   // A link about uploads lands on this row: it loads after the page, so the
   // browser's own jump missed it.
   useEffect(() => {
@@ -82,16 +68,8 @@ export function UploadsRow({ consentOn }: { consentOn: boolean }) {
       icon={Upload}
       tone="calls"
       title="Call uploads"
-      value={
-        !status?.supported
-          ? undefined
-          : waits
-            ? "Look"
-            : status.on
-              ? "On"
-              : "Off"
-      }
-      wants={waits}
+      value={word?.text}
+      wants={word?.wants}
       href="/settings/call-uploads"
     />
   );

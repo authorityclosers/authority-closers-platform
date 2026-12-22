@@ -180,29 +180,36 @@ const RECORDING: Record<
   },
 };
 
+/** What the server says of your call recording. */
+export type Recording = {
+  /** Null when there is nothing to say. */
+  state: RecordingState | null;
+  /** You agreed to it: without that no phone uploads. */
+  agreed: boolean;
+};
+
 /**
- * Your call recording, read once: undefined while on its way, null when there
- * is nothing to say (or the read failed).
+ * Your call recording, read once: undefined while on its way, null when the
+ * read failed.
  */
-export function useRecording(
-  enabled: boolean,
-): RecordingState | null | undefined {
-  const [state, setState] = useState<RecordingState | null | undefined>(
+export function useRecording(enabled: boolean): Recording | null | undefined {
+  const [recording, setRecording] = useState<Recording | null | undefined>(
     undefined,
   );
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    const say = (value: RecordingState | null) => {
-      if (!controller.signal.aborted) setState(value);
+    const say = (value: Recording | null) => {
+      if (!controller.signal.aborted) setRecording(value);
     };
     readCaptureSetup(controller.signal).then(
-      (setup) => say(recordingState(setup)),
+      (setup) =>
+        say({ state: recordingState(setup), agreed: setup.consent === "on" }),
       () => say(null),
     );
     return () => controller.abort();
   }, [enabled]);
-  return enabled ? state : undefined;
+  return enabled ? recording : undefined;
 }
 
 /**
