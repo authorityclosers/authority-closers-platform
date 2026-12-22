@@ -62,7 +62,8 @@ it("draws the chosen call's own wave and says how long it is", async () => {
   measured.envelope = wave(1_508_000);
   await render();
   const card = host.querySelector('li[data-selected="true"]')!;
-  expect(card.textContent).toContain("3 KB · 25:08 · Recording");
+  // Its facts and nothing else: no word that says what every file here is.
+  expect(card.querySelector("small")?.textContent).toBe("3 KB · 25:08");
   const strip = card.querySelector('[role="img"]')!;
   expect(strip.hasAttribute("data-measured")).toBe(true);
   expect(strip.getAttribute("aria-label")).toBe(

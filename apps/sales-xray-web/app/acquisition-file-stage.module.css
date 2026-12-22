@@ -388,12 +388,11 @@
   white-space: nowrap;
 }
 
+/* Size, length and why it can't be sent: whole at any text size. */
 .fileCopy small {
-  overflow: hidden;
   color: var(--lx-muted);
   font-size: var(--sx-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .selectedBadge,

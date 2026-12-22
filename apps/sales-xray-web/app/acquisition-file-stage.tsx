@@ -272,7 +272,7 @@ export function AcquisitionFileStage({
                           ? " · Unsupported format"
                           : overLength
                             ? ` · Longer than ${maxMinutes} min`
-                            : " · Recording"}
+                            : ""}
                     </small>
                   </span>
                   {selected ? (

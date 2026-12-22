@@ -79,3 +79,12 @@ it("keeps a recent call's name in a narrow card and leaves out its length", () =
   expect(narrow).toMatch(/grid-template-columns: minmax\(0, 1fr\)/);
   expect(narrow).toMatch(/\.length \{\s*display: none;/);
 });
+
+it("shows a chosen file's size, length and why it can't be sent whole at any text size", () => {
+  const facts = rule(
+    css("acquisition-file-stage.module.css"),
+    ".fileCopy small",
+  );
+  expect(facts).not.toMatch(/nowrap|ellipsis/);
+  expect(facts).toMatch(/overflow-wrap:\s*anywhere;/);
+});
