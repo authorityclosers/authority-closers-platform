@@ -303,8 +303,9 @@
     align-items: start;
   }
 
+  /* The pen is a small thing on a phone, and lower than the title. */
   .title i:last-child {
-    margin-top: 14px;
+    display: none;
   }
 
   .facts i {
@@ -523,7 +524,16 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  mask-image: linear-gradient(transparent, black 72px);
+  /* Soft at every side, so no edge of the light is ever seen. */
+  mask-image:
+    linear-gradient(transparent, black 72px),
+    linear-gradient(
+      90deg,
+      transparent,
+      black 24px calc(100% - 24px),
+      transparent
+    );
+  mask-composite: intersect;
   pointer-events: none;
 }
 

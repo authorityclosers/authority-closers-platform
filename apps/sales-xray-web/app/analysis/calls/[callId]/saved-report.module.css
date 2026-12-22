@@ -4,6 +4,8 @@
 .curtain {
   position: fixed;
   z-index: 20;
+  top: 0;
+  left: 0;
   box-sizing: border-box;
   overflow: hidden;
   background: var(--lx-paper);

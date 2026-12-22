@@ -11,6 +11,37 @@ const LIFT_MS = 360;
 const SETTLE_MS = 1500;
 
 /**
+ * Puts the outline exactly over the page's area. What its place counts from
+ * is read each time: the window, or the page area itself while that slides in.
+ */
+function cover(curtain: HTMLElement, area: HTMLElement) {
+  const page = area.getBoundingClientRect();
+  const own = curtain.getBoundingClientRect();
+  const style = curtain.style;
+  const put = (name: "top" | "left" | "width" | "height", value: number) => {
+    const next = `${Math.round(value * 100) / 100}px`;
+    if (style[name] !== next) style[name] = next;
+  };
+  put("top", page.top - own.top + (parseFloat(style.top) || 0));
+  put("left", page.left - own.left + (parseFloat(style.left) || 0));
+  put("width", page.width);
+  put("height", page.height);
+}
+
+/** The page's own outline, under this one: where the shapes have to be. */
+function underneath(curtain: HTMLElement, area: HTMLElement) {
+  const outline = [
+    ...area.querySelectorAll<HTMLElement>("[data-report-ghost]"),
+  ].find((one) => !curtain.contains(one));
+  const at = outline?.getBoundingClientRect();
+  if (!at?.width) return;
+  const page = area.getBoundingClientRect();
+  curtain.style.padding = `${at.top - page.top}px ${
+    page.right - at.right
+  }px 0 ${at.left - page.left}px`;
+}
+
+/**
  * The report's outline stays over the page while the report is put together
  * under it, and dissolves once the report stands still: no blank moment and
  * no half-laid-out page between the outline and the report. It lies exactly
@@ -24,26 +55,13 @@ export function OpeningCurtain() {
     const curtain = ref.current;
     const area = curtain?.closest("main");
     if (!curtain || !area) return;
-    const cover = () => {
-      const page = area.getBoundingClientRect();
-      const under = [
-        ...area.querySelectorAll<HTMLElement>("[data-report-ghost]"),
-      ].find((outline) => !curtain.contains(outline));
-      const outline = under?.getBoundingClientRect();
-      Object.assign(curtain.style, {
-        top: `${page.top}px`,
-        left: `${page.left}px`,
-        width: `${page.width}px`,
-        height: `${page.height}px`,
-      });
-      if (outline?.width)
-        curtain.style.padding = `${outline.top - page.top}px ${
-          page.right - outline.right
-        }px 0 ${outline.left - page.left}px`;
-    };
-    cover();
+    cover(curtain, area);
+    underneath(curtain, area);
     if (typeof ResizeObserver !== "function") return;
-    const watch = new ResizeObserver(cover);
+    const watch = new ResizeObserver(() => {
+      cover(curtain, area);
+      underneath(curtain, area);
+    });
     watch.observe(area);
     return () => watch.disconnect();
   }, []);
@@ -54,11 +72,13 @@ export function OpeningCurtain() {
       const timer = window.setTimeout(() => setPhase("gone"), LIFT_MS);
       return () => window.clearTimeout(timer);
     }
-    const area = ref.current?.closest("main");
+    const curtain = ref.current;
+    const area = curtain?.closest("main");
     let frame = 0;
     let since = 0;
     let last = "";
     const look = (now: number) => {
+      if (curtain && area) cover(curtain, area);
       const stage = area
         ?.querySelector("[data-stage]")
         ?.getAttribute("data-stage");

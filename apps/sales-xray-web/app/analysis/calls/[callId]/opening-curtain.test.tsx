@@ -1,6 +1,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { OpeningCurtain } from "./opening-curtain";
 (
@@ -14,7 +14,23 @@ let root: Root;
 const box = (left: number, top: number, width: number, height: number) => () =>
   new DOMRect(left, top, width, height);
 
+/** Where a fixed box counts from: the window, or a page area on the move. */
+let origin = { left: 0, top: 0 };
+
 beforeEach(() => {
+  origin = { left: 0, top: 0 };
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: Element) {
+      if (!this.matches("[data-opening-curtain]")) return new DOMRect();
+      const at = (this as HTMLElement).style;
+      return new DOMRect(
+        origin.left + (parseFloat(at.left) || 0),
+        origin.top + (parseFloat(at.top) || 0),
+        parseFloat(at.width) || 0,
+        parseFloat(at.height) || 0,
+      );
+    },
+  );
   main = document.createElement("main");
   main.getBoundingClientRect = box(0, 56, 360, 660);
   studio = document.createElement("div");
@@ -31,6 +47,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   main.remove();
+  vi.restoreAllMocks();
 });
 
 const curtain = () => main.querySelector<HTMLElement>("[data-opening-curtain]");
@@ -66,6 +83,16 @@ it("lies over the page exactly where the page's own outline is, and answers to n
   expect(over.style.padding).toBe("24px 24px 0px");
   expect(over.getAttribute("aria-hidden")).toBe("true");
   expect(over.hasAttribute("inert")).toBe(true);
+});
+
+it("keeps its place while the page area slides in under it, and after", async () => {
+  origin = { left: 0, top: 56 };
+  await act(async () => root.render(<OpeningCurtain />));
+  expect(curtain()!.getBoundingClientRect().top).toBe(56);
+  origin = { left: 0, top: 0 };
+  await wait(60);
+  expect(state()).toBe("over");
+  expect(curtain()!.getBoundingClientRect().top).toBe(56);
 });
 
 it("waits while the call opens, and dissolves once the report stands still inside the page", async () => {
