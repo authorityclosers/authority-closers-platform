@@ -117,6 +117,8 @@ export class UploadSessionStore {
   private retainedFile: Readonly<{ intentId: string; file: File }> | null =
     null;
   private viewers = 0;
+  private arrived: number | null = null;
+  private readonly arrivedListeners = new Set<() => void>();
   private accountKey: string | null = null;
   private accountObserved = false;
   private uploadOwnerKey: string | null = null;
@@ -137,6 +139,17 @@ export class UploadSessionStore {
   };
 
   readonly getSnapshot = () => this.snapshot;
+
+  /** How much has gone has its own listeners: it changes many times a second,
+   *  and only what shows it is drawn again. */
+  readonly subscribeArrived = (listener: () => void) => {
+    this.arrivedListeners.add(listener);
+    return () => {
+      this.arrivedListeners.delete(listener);
+    };
+  };
+
+  readonly getArrived = () => this.arrived;
 
   /** Bind transport memory to the existing server-confirmed workspace. */
   observeAccount(observation: UploadAccountObservation) {
@@ -409,6 +422,16 @@ export class UploadSessionStore {
       this.publish({ ...current, phase: "uploading" });
   }
 
+  /**
+   * How much of the file has gone, as the browser counts its bytes: 0-1 in
+   * whole percents, 1 only when all of it has; null when it can't be told.
+   */
+  markArrived(intentId: string, fraction: number | null) {
+    const current = this.snapshot;
+    if (current.phase === "uploading" && current.intentId === intentId)
+      this.setArrived(fraction);
+  }
+
   /** The saved call whose authorized analysis start is still running. */
   startingSubmissionId(): string | null {
     return this.startController && this.snapshot.phase === "saved"
@@ -530,12 +553,24 @@ export class UploadSessionStore {
 
   private publish(next: ActiveUpload | null) {
     this.snapshot = next ? { ...next, viewed: this.viewers > 0 } : IDLE;
+    if (next?.phase !== "uploading") this.setArrived(null);
     for (const listener of [...this.listeners]) listener();
   }
 
   private publishAccountChanged() {
     this.snapshot = { phase: "account_changed", viewed: false };
+    this.setArrived(null);
     for (const listener of [...this.listeners]) listener();
+  }
+
+  private setArrived(fraction: number | null) {
+    const next =
+      fraction === null
+        ? null
+        : Math.floor(Math.min(1, Math.max(0, fraction)) * 100 + 1e-9) / 100;
+    if (next === this.arrived) return;
+    this.arrived = next;
+    for (const listener of [...this.arrivedListeners]) listener();
   }
 
   private refreshViewed() {
@@ -577,5 +612,18 @@ export function useUploadSnapshot(): UploadSnapshot {
     store ? store.subscribe : subscribeNowhere,
     store ? store.getSnapshot : idleSnapshot,
     idleSnapshot,
+  );
+}
+
+const notKnown = () => null;
+
+/** How much of the file being sent has gone (0-1); null when nothing is being
+ *  sent, or the browser can't say. */
+export function useUploadArrived(): number | null {
+  const store = useUploadSession();
+  return useSyncExternalStore(
+    store ? store.subscribeArrived : subscribeNowhere,
+    store ? store.getArrived : notKnown,
+    notKnown,
   );
 }

@@ -14,6 +14,7 @@ import {
   parseLanguageCapabilities,
   type ReportLanguage,
 } from "./report-language";
+import { canTellSent, sendWithProgress, type OnSent } from "./upload-transport";
 
 export const ACQUISITION = "/v1/conversation/acquisition";
 export const ACQUISITION_PAUSED_MESSAGE =
@@ -409,9 +410,29 @@ export class AcquisitionError extends Error {
     super(requestId ? `${shown} Request reference: ${requestId}.` : shown);
   }
 }
+/**
+ * A file on its way: told how much has gone where the browser can say, the
+ * app's own fetch otherwise. While a release is being put in place that fetch
+ * also takes over, because it waits and sends the file again by itself
+ * (release-hold.ts); how much has gone is then not known.
+ */
+async function sendFile(
+  url: string,
+  request: RequestInit,
+  onSent: OnSent,
+): Promise<Response> {
+  if (!canTellSent()) return fetch(url, request);
+  const response = await sendWithProgress(url, request, onSent);
+  if (!isReleaseHold(response)) return response;
+  onSent(null);
+  return fetch(url, request);
+}
+
 export async function acquisition(
   path: string,
   init: RequestInit = {},
+  /** Told how much of the body has gone; only a file's own request asks. */
+  onSent?: OnSent,
 ): Promise<unknown> {
   const request: RequestInit = {
     ...init,
@@ -426,7 +447,9 @@ export async function acquisition(
   if (!plain) forgetSharedReads();
   const response = plain
     ? await earlyFetch(ACQUISITION + path, request)
-    : await fetch(ACQUISITION + path, request);
+    : onSent
+      ? await sendFile(ACQUISITION + path, request, onSent)
+      : await fetch(ACQUISITION + path, request);
   if (!response.ok) {
     const requestId = response.headers.get("x-request-id") || undefined;
     // A release the fetch layer waited out (release-hold.ts): updating, not paused.
