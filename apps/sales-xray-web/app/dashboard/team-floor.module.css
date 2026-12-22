@@ -138,10 +138,26 @@
   font-size: var(--sx-text-sm);
 }
 
+/* The sellers' cards on their way: as tall as a card, and seen in the dark. */
 .loading {
-  min-height: 120px;
+  min-height: 168px;
   border-radius: 20px;
-  background: var(--sx-fill-soft);
+  background:
+    linear-gradient(
+        90deg,
+        transparent,
+        color-mix(in oklab, var(--sx-ink) 8%, transparent),
+        transparent
+      )
+      0 0 / 200% 100%,
+    color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  animation: lead-wait 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading {
+    animation: none;
+  }
 }
 
 /* Soft glass: the one surface on this screen. */
