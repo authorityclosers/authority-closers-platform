@@ -446,9 +446,10 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 0 20px;
+  /* Two lines at larger text keep clear of the edge. */
+  padding: 8px 20px;
   border: 1px solid transparent;
-  border-radius: var(--sx-radius-pill);
+  border-radius: 26px;
   font: inherit;
   font-size: var(--sx-text-md);
   font-weight: 750;
