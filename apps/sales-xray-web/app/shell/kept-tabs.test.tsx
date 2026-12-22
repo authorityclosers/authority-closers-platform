@@ -226,6 +226,36 @@ it("puts a returning tab's scroll back, and gives a new page none", async () => 
   Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
 });
 
+it("keeps the place a tab was left at while the next screen's outline hides it", async () => {
+  const app = await mount("/dashboard");
+  const scrollTo = vi.fn();
+  Object.defineProperty(window, "scrollTo", {
+    configurable: true,
+    value: scrollTo,
+  });
+  await app.go("/leads");
+  restoreScroll();
+  Object.defineProperty(window, "scrollY", { configurable: true, value: 640 });
+  document.dispatchEvent(new Event("scroll"));
+  // The press on another tab: its outline hides this page, so the browser
+  // moves the document to its top before the new address is drawn.
+  app.slot().setAttribute("data-standing-in", "");
+  Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
+  document.dispatchEvent(new Event("scroll"));
+  app.slot().removeAttribute("data-standing-in");
+  await app.go("/growth");
+  restoreScroll();
+  scrollTo.mockClear();
+  await app.go("/leads");
+  expect(restoreScroll()).toBe(true);
+  expect(scrollTo).toHaveBeenLastCalledWith({
+    left: 0,
+    top: 640,
+    behavior: "instant",
+  });
+  await app.unmount();
+});
+
 it("draws the first page and pages under a tab in place", async () => {
   const app = await mount("/dashboard");
   expect(app.slot().querySelector("[data-kept-tab]")).toBeNull();

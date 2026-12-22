@@ -280,6 +280,50 @@ it("gives the page back when a press ends without a click", async () => {
   await frame.unmount();
 });
 
+it("gives the page back at the place it was, and a new screen none of it", async () => {
+  let y = 500;
+  const realScrollY = Object.getOwnPropertyDescriptor(window, "scrollY");
+  Object.defineProperty(window, "scrollY", {
+    configurable: true,
+    get: () => y,
+  });
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(((
+    options: ScrollToOptions,
+  ) => {
+    y = options.top ?? y;
+  }) as typeof window.scrollTo);
+  const frame = await mount("/dashboard");
+  await act(async () => {
+    pressScreen("/dashboard", "/prospects");
+  });
+  // The outline is short: the browser moves the document to its top.
+  y = 0;
+  await act(async () => releasePress("/prospects"));
+  expect(frame.host.textContent).toBe("page");
+  expect(y).toBe(500);
+  // The router never arrives: the same.
+  vi.useFakeTimers();
+  await act(async () => {
+    moveScreen(() => {}, "/dashboard", "/prospects");
+  });
+  y = 0;
+  await act(async () => {
+    vi.advanceTimersByTime(SCREEN_GIVE_UP_MS);
+  });
+  expect(y).toBe(500);
+  vi.useRealTimers();
+  // The new screen arrives: it opens at its own top.
+  await act(async () => {
+    moveScreen(() => {}, "/dashboard", "/prospects");
+  });
+  y = 0;
+  await frame.render("/prospects");
+  expect(y).toBe(0);
+  await frame.unmount();
+  scrollTo.mockRestore();
+  if (realScrollY) Object.defineProperty(window, "scrollY", realScrollY);
+});
+
 it("never presses towards the place on screen", () => {
   expect(pressScreen("/leads", "/leads")).toBe(false);
   expect(takePress("/leads")).toBe(false);

@@ -224,6 +224,9 @@ export function useScreenMotion(
   const tappedFrom = useRef<string | null>(null);
   // A tapped place that is already here: its outline waits for this timer.
   const readyWait = useRef<number | null>(null);
+  // Where the page was when an outline came over it: hiding the page moves
+  // the document to its top, so a page given back gets its place back too.
+  const leftAt = useRef<{ from: string; top: number } | null>(null);
   useEffect(() => {
     const clearWait = () => {
       if (readyWait.current !== null) window.clearTimeout(readyWait.current);
@@ -232,6 +235,7 @@ export function useScreenMotion(
     const standIn = (detail: Going) => {
       const from = window.location.pathname;
       tappedFrom.current = from;
+      leftAt.current ??= { from, top: window.scrollY };
       // The outline is on screen before this returns...
       flushSync(() => setGoing({ to: detail.to, from }));
       // ...and slides in; the page underneath is hidden meanwhile.
@@ -289,6 +293,15 @@ export function useScreenMotion(
   // Any new address ends the stand-in, wherever the router went.
   if (going !== null && going.from !== pathname) setGoing(null);
   const standing = going !== null && going.from === pathname ? going.to : null;
+  // No outline any more: a new screen has its own place, the page that was
+  // there (no tap came, or the router never arrived) its old one.
+  useLayoutEffect(() => {
+    if (standing) return;
+    const left = leftAt.current;
+    leftAt.current = null;
+    if (left && left.from === pathname && window.scrollY !== left.top)
+      window.scrollTo({ top: left.top, left: 0, behavior: "instant" });
+  }, [standing, pathname]);
   useEffect(() => {
     if (!standing) return;
     const timer = window.setTimeout(() => {

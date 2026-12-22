@@ -309,7 +309,10 @@ function KeptTab({
   useEffect(() => {
     if (!shown) return;
     const onScroll = ({ target }: Event) => {
-      if (!box.isConnected) return;
+      // The next screen's outline stands in and hides this page: the jump to
+      // the top that comes with it is not where the person was.
+      if (!box.isConnected || slot.current?.hasAttribute("data-standing-in"))
+        return;
       if (target === document)
         spots.current.set(document, [window.scrollX, window.scrollY]);
       else if (
@@ -324,7 +327,7 @@ function KeptTab({
     });
     return () =>
       document.removeEventListener("scroll", onScroll, { capture: true });
-  }, [shown, box]);
+  }, [shown, box, slot]);
   const seen = useRef(false);
   useLayoutEffect(() => {
     if (!shown) return;
