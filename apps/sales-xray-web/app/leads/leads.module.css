@@ -3608,6 +3608,11 @@ a.repName {
   font-weight: 600;
 }
 
+/* Words on two lines never squeeze the mark. */
+.heard > svg {
+  flex: none;
+}
+
 .recordPick[data-found] {
   border-style: solid;
   font: inherit;
