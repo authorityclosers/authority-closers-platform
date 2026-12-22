@@ -3731,6 +3731,17 @@
       [data-stage="processing"]
     )
     > :global(.studio-main) {
-    padding-bottom: 76px;
+    /* The frame's own room for the + and for a card floating over the bar. */
+    padding-bottom: max(
+      76px,
+      calc(
+        var(--sx-corner-h, 0px) - var(--lx-bottom-nav-h, 0px) -
+          env(safe-area-inset-bottom, 0px) + 16px
+      ),
+      calc(
+        var(--sx-guide-h, 0px) - var(--lx-bottom-nav-h, 0px) -
+          env(safe-area-inset-bottom, 0px) + 84px
+      )
+    );
   }
 }

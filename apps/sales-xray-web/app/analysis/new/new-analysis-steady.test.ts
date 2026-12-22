@@ -58,3 +58,24 @@ it("draws the phone header's loaded lines from the first paint", () => {
   expect(slot).toMatch(/width:\s*44px;/);
   expect(slot).toMatch(/height:\s*44px;/);
 });
+
+it("on a phone keeps the room for the + inside what scrolls, so no card is cut above a blank strip", () => {
+  const studio = css("acquisition-studio.module.css");
+  const phone = studio.slice(
+    studio.lastIndexOf("@media (max-width: 899.98px)"),
+  );
+  // The frame around it gives up its own room; the page's scroller has it.
+  expect(phone).toMatch(/:global\(main\):has\([\s\S]*?\{\s*padding-bottom: 0;/);
+  expect(phone).toMatch(
+    /:global\(\.studio-main\)\s*\{[^}]*padding-bottom:\s*max\(\s*76px,/,
+  );
+});
+
+it("keeps a recent call's name in a narrow card and leaves out its length", () => {
+  const recent = css("dashboard/recent-calls.module.css");
+  const narrow = recent.match(
+    /@container recent \(max-width: 560px\) \{[\s\S]*?\n\}/,
+  )?.[0];
+  expect(narrow).toMatch(/grid-template-columns: minmax\(0, 1fr\)/);
+  expect(narrow).toMatch(/\.length \{\s*display: none;/);
+});
