@@ -666,10 +666,12 @@ const CHIP_LOOK = {
 } as const;
 
 /** The chip's icon: the report, the call's own voice while it is made, an
- *  upload. A narrow phone (under 375 px) has no upload icon, so the grey chip
- *  fits beside the call's line without wrapping it (the mock's compact one). */
+ *  upload. A narrow phone (under 375 px) keeps only the report's, so the grey
+ *  chips fit beside the call's line without wrapping it (the mock's compact
+ *  one). */
 function ChipIcon({ ready, narrow }: { ready: CallReady; narrow: boolean }) {
-  if (ready.state === "reading") return <VoiceMark className={styles.voice} />;
+  if (ready.state === "reading")
+    return narrow ? null : <VoiceMark className={styles.voice} />;
   const Icon =
     ready.state === "ready"
       ? FileText

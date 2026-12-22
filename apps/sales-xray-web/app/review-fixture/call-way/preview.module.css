@@ -14,3 +14,7 @@
   border-radius: 20px;
   background: var(--sx-surface);
 }
+
+.recent {
+  height: 280px;
+}

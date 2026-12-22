@@ -157,6 +157,18 @@ it("says where each call's report is, in one chip at its end", async () => {
   ).toEqual([sunil]);
 });
 
+it("keeps the chip to its words on a narrow phone, so the call's line beside it stays on one line", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("max-width"),
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  await act(async () => root.render(<PhoneCalls />));
+  const [sunil] = rows();
+  expect(shown(sunil)).toBe("Ready ~2 min");
+  expect(chipOf(sunil)?.querySelector("[data-state]")).toBeNull();
+});
+
 it("opens a ready report in one tap, by the id its state names", async () => {
   await act(async () => root.render(<PhoneCalls />));
   const meera = rows()[2];

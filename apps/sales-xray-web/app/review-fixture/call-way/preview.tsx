@@ -1,8 +1,12 @@
 "use client";
 
 /** A made-up call's way to its report, every state at once: the Saved screen's
- *  card, then the line a call carries in a list. */
+ *  card, the line a call carries on its lead, then the two lists of calls. */
 
+import type { LibrarySubmission } from "../../acquisition-client";
+import { CallRows, type CallRow } from "../../calls/call-rows";
+import type { CallReady } from "../../calls/ready-state";
+import { RecentCallsList } from "../../dashboard/recent-calls";
 import { CallTrack, type Track } from "../../leads/auto-capture-state";
 import type { ReportStep } from "../../leads/report-step";
 import { CallReportProgress } from "../../leads/wrap-up";
@@ -47,6 +51,33 @@ const line: Track[] = [
   },
 ];
 
+const id = (n: number) => `00000000-0000-4000-8000-00000000090${n}`;
+const NAMES = ["Asha Example", "Ravi Sample", "Meera Fictional"];
+const phone: CallRow[] = (
+  [
+    { id: id(0), state: "reading", etaSeconds: 100 },
+    { id: id(1), state: "ready", etaSeconds: null },
+    { id: null, state: "no_recording", etaSeconds: null },
+  ] satisfies CallReady[]
+).map((ready, n) => ({
+  key: id(n),
+  name: NAMES[n],
+  at: `2026-12-22T0${9 - n}:30:00Z`,
+  line: "You called · 3:12",
+  kind: "outgoing",
+  report: ready.id,
+  leadId: null,
+  ready,
+}));
+const recent = ["processing", "completed", "held"].map((state, n) => ({
+  id: id(n),
+  createdAt: `2026-12-22T0${9 - n}:30:00Z`,
+  durationSeconds: 192,
+  label: { displayName: NAMES[n], revision: 1 },
+  hasReport: state === "completed",
+  state,
+})) as unknown as LibrarySubmission[];
+
 export function CallWayPreview() {
   return (
     <main className={styles.main}>
@@ -62,6 +93,15 @@ export function CallWayPreview() {
         {line.map((track) => (
           <CallTrack key={track.label} track={track} links={false} />
         ))}
+      </div>
+      <CallRows
+        rows={phone}
+        now={new Date("2026-12-22T12:00:00Z")}
+        label="Your calls"
+        states
+      />
+      <div className={styles.recent}>
+        <RecentCallsList calls={recent} />
       </div>
     </main>
   );
