@@ -29,6 +29,7 @@ import { WriteSync } from "./sync/write-sync";
 import { StuckWatch } from "./shell/stuck-watch";
 import { useTheme } from "./lightbox/theme-provider";
 import { PageSkeleton } from "./shell/page-skeleton";
+import { RouteLoading, routeLoadingKind } from "./shell/route-loading";
 import {
   allowEarlyConversationReads,
   dropEarlyReads,
@@ -489,6 +490,11 @@ function StandaloneStudioView({
     pathname === "/calls" ||
     pathname === "/analysis" ||
     pathname === "/analysis/calls";
+  // Leads, Growth, Ask Dipak and Chats open with the outline they have
+  // everywhere else, its frame included.
+  const routeOutline =
+    !embedded &&
+    ["leads", "growth", "ask", "chats"].includes(routeLoadingKind(pathname));
   const [attempt, setAttempt] = useState(0);
   // Moves only when a workspace switch lands in place: the app frame's key
   // (the first load keeps one frame from its outline to the page).
@@ -1021,44 +1027,48 @@ function StandaloneStudioView({
     return (
       <WorkspaceAccessProvider value={accessValue}>
         <AppFrame key={frameRound} embedded={embedded}>
-          <AcquisitionShell
-            authenticated={false}
-            loading
-            active={activeFor(pathname)}
-            mobileFit={studioPath || callPath}
-            heroStage={studioPath ? "welcome" : undefined}
-            pageName={
-              pathname === "/settings" || pathname?.startsWith("/settings/")
-                ? "Settings"
-                : undefined
-            }
-          >
-            {/* The page's own skeleton where it has one, so nothing moves. */}
-            {pathname === "/organisation" ? (
-              <OrganisationPageSkeleton />
-            ) : pathname === "/organisation/invites" ? (
-              <InvitesSkeleton />
-            ) : pathname === "/organisation/insights" ? (
-              <InsightsSkeleton />
-            ) : pathname?.startsWith("/organisation/people/") ? (
-              <PersonSkeleton />
-            ) : pathname === "/dashboard" ? (
-              <DashboardSkeleton />
-            ) : pathname === "/coaching" ? (
-              <CoachingSkeleton />
-            ) : pathname === "/settings" ||
-              pathname?.startsWith("/settings/") ? (
-              <SettingsSkeleton />
-            ) : studioPath ? (
-              <NewAnalysisSkeletonContent />
-            ) : callPath ? (
-              <CallOpeningSkeletonContent />
-            ) : callsPath ? (
-              <CallsSkeleton />
-            ) : (
-              <PageSkeleton variant={skeletonVariant(pathname)} />
-            )}
-          </AcquisitionShell>
+          {routeOutline ? (
+            <RouteLoading />
+          ) : (
+            <AcquisitionShell
+              authenticated={false}
+              loading
+              active={activeFor(pathname)}
+              mobileFit={studioPath || callPath}
+              heroStage={studioPath ? "welcome" : undefined}
+              pageName={
+                pathname === "/settings" || pathname?.startsWith("/settings/")
+                  ? "Settings"
+                  : undefined
+              }
+            >
+              {/* The page's own skeleton where it has one, so nothing moves. */}
+              {pathname === "/organisation" ? (
+                <OrganisationPageSkeleton />
+              ) : pathname === "/organisation/invites" ? (
+                <InvitesSkeleton />
+              ) : pathname === "/organisation/insights" ? (
+                <InsightsSkeleton />
+              ) : pathname?.startsWith("/organisation/people/") ? (
+                <PersonSkeleton />
+              ) : pathname === "/dashboard" ? (
+                <DashboardSkeleton />
+              ) : pathname === "/coaching" ? (
+                <CoachingSkeleton />
+              ) : pathname === "/settings" ||
+                pathname?.startsWith("/settings/") ? (
+                <SettingsSkeleton />
+              ) : studioPath ? (
+                <NewAnalysisSkeletonContent />
+              ) : callPath ? (
+                <CallOpeningSkeletonContent />
+              ) : callsPath ? (
+                <CallsSkeleton />
+              ) : (
+                <PageSkeleton variant={skeletonVariant(pathname)} />
+              )}
+            </AcquisitionShell>
+          )}
           {view.kind === "unavailable" ? (
             <ConnectionNotice
               message={view.message}

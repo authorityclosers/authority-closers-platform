@@ -360,6 +360,23 @@ it("draws the page's own skeleton while access is checked", async () => {
   // Four cold imports at up to 3 s each.
 }, 15_000);
 
+it("opens Leads on its own outline while access is checked, never the upload screen's", async () => {
+  for (const path of ["/leads", "/leads/"]) {
+    pathname = path;
+    fetchMock.mockReturnValueOnce(deferred<Response>().promise);
+    await mount();
+    expect(
+      container.querySelector('[aria-busy="true"][aria-label="Loading leads"]'),
+    ).not.toBeNull();
+    // One frame, not one inside another.
+    expect(
+      container.querySelectorAll('[data-testid="acquisition-shell"]'),
+    ).toHaveLength(1);
+    expect(container.querySelector('[data-testid="page-skeleton"]')).toBeNull();
+    await act(async () => root.render(<></>));
+  }
+});
+
 it("keeps a requested saved call on a neutral access-check surface", async () => {
   const pending = deferred<Response>();
   fetchMock.mockReturnValueOnce(pending.promise);
