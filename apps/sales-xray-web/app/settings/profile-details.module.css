@@ -237,7 +237,7 @@ button.row:focus-visible {
 .icon {
   display: grid;
   place-items: center;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 .icon svg {
@@ -274,7 +274,7 @@ button.row:focus-visible {
 }
 
 .value[data-empty] {
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 .mark {

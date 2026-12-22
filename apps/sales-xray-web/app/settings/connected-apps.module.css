@@ -137,7 +137,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
   font: inherit;
   font-size: var(--sx-text-sm);
   font-weight: 650;
@@ -347,7 +347,7 @@
 
 .actions > button[data-variant="ghost"] {
   padding: 0 6px;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 @media (pointer: coarse) {
@@ -436,7 +436,7 @@
 .linkButton[data-variant="tinted"] {
   border-color: transparent;
   background: var(--sx-accent-soft);
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 .linkButton:focus-visible {
@@ -469,7 +469,7 @@
 .outcomeIcon {
   flex: none;
   margin-top: 1px;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 .outcome[data-status="waiting"] .outcomeIcon {
@@ -729,7 +729,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
   font-weight: 600;
   text-decoration: none;
 }
@@ -792,7 +792,7 @@
 
 .more {
   justify-self: start;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
   font-size: var(--sx-text-sm);
   font-weight: 650;
   text-decoration: none;

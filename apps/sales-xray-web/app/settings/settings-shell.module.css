@@ -172,7 +172,7 @@
   height: 36px;
   border-radius: 10px;
   background: var(--sx-accent-soft);
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 .text {

@@ -20,7 +20,7 @@
   align-items: start;
 }
 .icon {
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 .card[data-tone="attention"] .icon,
 .card[data-tone="off"] .icon {
@@ -104,7 +104,7 @@
   color: var(--sx-ink);
 }
 .figures dd[data-tone="ok"] {
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 .figures dd[data-tone="bad"] {
   color: var(--sx-bad);
@@ -153,7 +153,7 @@
   min-height: 44px;
   display: inline-flex;
   align-items: center;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
   text-decoration: none;
   font-weight: 500;
 }

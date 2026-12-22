@@ -38,7 +38,7 @@
 
 .check {
   flex: none;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 .connect {
