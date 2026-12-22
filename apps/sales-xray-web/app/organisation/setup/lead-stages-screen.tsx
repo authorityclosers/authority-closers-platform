@@ -2,8 +2,10 @@
 
 import { ChevronLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 
 import { AcquisitionShell } from "../../acquisition-shell";
+import { markStep, stepBack } from "../../shell/step-back";
 import { useWorkspaceAccess } from "../../workspace-access";
 import { OrganisationStages } from "./stages";
 import styles from "./stage-editor.module.css";
@@ -11,15 +13,13 @@ import styles from "./stage-editor.module.css";
 /**
  * Lead stages as its own page (owner, 31 Oct 2026): More → Lead stages and Settings →
  * Lead stages open it. On a phone it takes the whole screen (no top bar, no tab bar, no
- * +), with its own header leading back, so the first stages show without scrolling.
+ * +), with its own header leading back, so the first stages show without scrolling. On a
+ * computer the top bar says the name and leads back.
  */
 export function LeadStagesScreen() {
   const access = useWorkspaceAccess();
   const router = useRouter();
-  const back = () => {
-    if (window.history.length > 1) router.back();
-    else router.push("/leads");
-  };
+  useEffect(markStep, []);
   return (
     <AcquisitionShell
       authenticated={access?.authenticated === true}
@@ -36,7 +36,7 @@ export function LeadStagesScreen() {
             type="button"
             className={styles.screenBack}
             aria-label="Back"
-            onClick={back}
+            onClick={() => stepBack("/settings", router)}
           >
             <ChevronLeft size={24} aria-hidden="true" />
           </button>

@@ -1,7 +1,7 @@
 /*
  * Lead stages (owner + Dipak, 31 Oct 2026): a small live preview of the seller's Leads
  * screen, then one plain 48px row per stage in a single grouped list. Tokens only, one
- * accent; a stage's own colour shows only as its dot (--stage, from stage-look.ts).
+ * accent; a stage's own colour shows only in its icon (--stage, from stage-look.ts).
  */
 
 .editor {
@@ -269,6 +269,14 @@
   list-style: none;
 }
 
+/* A phone never drags a row, so the list can close its own corners. */
+@media (max-width: 899.98px) {
+  .rows {
+    overflow: hidden;
+    border-radius: var(--sx-tile-radius);
+  }
+}
+
 .row {
   position: relative;
   min-width: 0;
@@ -295,6 +303,12 @@
   padding: 0 4px;
   background: var(--sx-surface);
   transition: transform var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+@media (max-width: 899.98px) {
+  .rowFront {
+    padding-left: 8px;
+  }
 }
 
 .grip,
@@ -367,15 +381,8 @@
 }
 
 .dot {
-  width: 32px;
-}
-
-.dot::before {
-  content: "";
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--stage);
+  width: 38px;
+  border-radius: 9px;
 }
 
 .iconButton[aria-pressed="false"] {
@@ -684,14 +691,6 @@
   border-top: 1px solid var(--sx-line);
 }
 
-.dotStill {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--stage);
-}
-
 .recommended {
   display: grid;
   gap: 6px;
@@ -776,6 +775,13 @@
   gap: 4px;
   min-width: 0;
   padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* A computer's top bar says the name and leads back. */
+@media (min-width: 900px) {
+  .screenHead {
+    display: none;
+  }
 }
 
 .screenHead h1 {
@@ -907,10 +913,6 @@
     width: 30px;
     height: 52px;
     border-radius: 9px;
-  }
-
-  :global([data-settings-layer]) .dot::before {
-    display: none;
   }
 
   :global([data-settings-layer]) .dot:disabled {
