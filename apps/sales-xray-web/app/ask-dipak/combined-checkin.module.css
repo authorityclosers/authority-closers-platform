@@ -161,8 +161,10 @@
   box-shadow: var(--sx-focus-ring);
 }
 
+/* While an answer is saved nothing goes pale: the tap already shows. */
 .answer:disabled,
 .quiet:disabled {
+  opacity: 1;
   cursor: default;
 }
 

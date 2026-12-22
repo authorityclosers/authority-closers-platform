@@ -56,11 +56,20 @@ function RollingQuestion() {
     return () => window.clearInterval(timer);
   }, []);
   return (
-    <h2 className={css.heroRoll}>
+    <h2 className={styles.question}>
       <span className={css.srOnly}>{HELLO_QUESTIONS[0]}</span>
-      <span key={at} className={css.heroRollLine} aria-hidden="true">
-        {HELLO_QUESTIONS[at]}
-      </span>
+      {/* All of them hold the place, one shows: the box is always as tall as
+          the tallest, so what stands below never moves. */}
+      {HELLO_QUESTIONS.map((question, index) => (
+        <span
+          key={question}
+          className={index === at ? css.heroRollLine : styles.waits}
+          data-shown={index === at || undefined}
+          aria-hidden="true"
+        >
+          {question}
+        </span>
+      ))}
     </h2>
   );
 }

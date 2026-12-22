@@ -232,6 +232,22 @@
   margin-top: 14px;
 }
 
+/* What passes under the controls on a phone fades out before it meets them. */
+@media (max-width: 899.98px) {
+  .dock::before {
+    position: absolute;
+    z-index: -1;
+    inset: -14px -16px -6px;
+    background: linear-gradient(
+      to top,
+      var(--lx-paper) calc(100% - 14px),
+      transparent
+    );
+    content: "";
+    pointer-events: none;
+  }
+}
+
 .dock[data-ready] {
   grid-template-columns: auto minmax(0, 1fr);
   gap: 12px;
@@ -927,20 +943,34 @@
   line-height: var(--sx-leading-16);
 }
 
+/* Two lines of it: the second runs out softly at its end, never in dots. */
 .short > span {
-  display: -webkit-box;
+  --line: calc(var(--sx-leading-24) * 1em);
+
+  display: block;
+  max-height: calc(2 * var(--line));
   overflow: hidden;
   font-size: var(--sx-text-md);
   font-weight: 550;
   line-height: var(--sx-leading-24);
   overflow-wrap: anywhere;
   white-space: pre-line;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-mask:
+    linear-gradient(var(--sx-ink), var(--sx-ink)) 0 0 / 100% var(--line)
+      no-repeat,
+    linear-gradient(90deg, var(--sx-ink) 76%, transparent) 0 var(--line) / 100%
+      var(--line) no-repeat;
+  mask:
+    linear-gradient(var(--sx-ink), var(--sx-ink)) 0 0 / 100% var(--line)
+      no-repeat,
+    linear-gradient(90deg, var(--sx-ink) 76%, transparent) 0 var(--line) / 100%
+      var(--line) no-repeat;
 }
 
 .short > span[data-open] {
-  display: block;
+  max-height: none;
+  -webkit-mask: none;
+  mask: none;
 }
 
 .note {

@@ -42,7 +42,10 @@ it("plays the mark's sound once and rolls to a new question, the first kept for 
   );
   expect(playMarkSound).toHaveBeenCalledTimes(1);
   const title = host.querySelector("h2")!;
-  const shown = () => title.querySelector('[aria-hidden="true"]')!.textContent;
+  const shown = () =>
+    [...title.querySelectorAll("[data-shown]")]
+      .map((line) => line.textContent)
+      .join();
   expect(shown()).toBe(HELLO_QUESTIONS[0]);
   await act(async () => vi.advanceTimersByTime(3400));
   expect(shown()).toBe(HELLO_QUESTIONS[1]);
