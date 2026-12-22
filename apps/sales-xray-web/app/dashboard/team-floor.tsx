@@ -87,6 +87,7 @@ import { shortCount } from "../performance/short-count";
 import { NeedsNow, clearWords } from "./needs-now";
 import { useHomeRead } from "./home-load";
 import { dayName, useHomeDay } from "./home-day";
+import { COUNT_ONLY, LATE_LEADS } from "./overdue";
 import { watchCarouselSwipe } from "../telemetry-controls";
 import styles from "./team-floor.module.css";
 import { talkOrDash } from "./talk-time";
@@ -180,7 +181,7 @@ function useSideCounts(
           ? total(`scope=team${only}&view=all&step=${step(stages.openKey)}`)
           : null,
         total(`scope=unassigned${only}`),
-        total(`scope=team${only}&due=late`),
+        total(`scope=team${only}${LATE_LEADS}&offset=${COUNT_ONLY}`),
       ]);
       return { fresh, open, unowned, late };
     },

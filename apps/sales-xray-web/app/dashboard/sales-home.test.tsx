@@ -265,7 +265,8 @@ const counts = (
     [`/v1/lead-desk/leads?scope=team${only}&view=all&step=open_leads`]:
       page(open),
     [`/v1/lead-desk/leads?scope=unassigned${only}`]: page(unowned),
-    [`/v1/lead-desk/leads?scope=team${only}&due=late`]: page(late),
+    [`/v1/lead-desk/leads?scope=team${only}&due=late&view=to_call&offset=100000`]:
+      page(late),
   };
 };
 
@@ -280,7 +281,7 @@ const stages = (
     stage_counts: all,
   },
   "/v1/lead-desk/leads?scope=team&due=late&view=to_call&offset=100000": {
-    ...page(0),
+    ...page(Object.values(late).reduce((sum, count) => sum + count, 0)),
     stage_counts: late,
   },
 });
@@ -477,6 +478,28 @@ it("gives an owner both lead types first, then either one alone", async () => {
   expect(window.location.search).toBe("");
 });
 
+// 22 Dec 2026: with a test lead among the late ones, "Overdue follow-ups" said
+// one more than the money card beside it and the list both open.
+it("says one overdue number on Home, the length of the list it opens", async () => {
+  answer({
+    "/v1/lead-desk": owner(desk([])),
+    "/v1/lead-desk/team": team({ new: 4, not_connected: 3, won: 3 }),
+    "/v1/lead-desk/performance/sellers*": effort(true),
+    ...counts("all", 4, 18, 2, 9),
+    ...stages({ new: 4, not_connected: 3 }, { new: 8, interested: 1 }),
+    // Every late lead, the test one too: not what that list shows.
+    "/v1/lead-desk/leads?scope=team&due=late": page(10),
+  });
+  await mount(true);
+  for (let turn = 0; turn < 4; turn += 1)
+    await act(async () => Promise.resolve());
+  const late = host.querySelector("a[data-figure=late]");
+  const money = host.querySelector('[data-money] [data-cell="late"] a');
+  expect(late?.querySelector("strong")?.textContent).toBe("9");
+  expect(money?.querySelector("b")?.textContent).toBe("9");
+  expect(late?.getAttribute("href")).toBe(money?.getAttribute("href"));
+});
+
 // 22 Dec 2026: the ring at nought and a row of noughts said nothing; and an
 // empty side said "All clear" while the other still had leads.
 it("says a day has no calls in one line, and never calls one side all clear while the other has leads", async () => {
@@ -670,7 +693,8 @@ it("opens each lead card's stage as the server found it by meaning", async () =>
       page(2),
     "/v1/lead-desk/leads?scope=team&view=all&step=contacted": page(5),
     "/v1/lead-desk/leads?scope=unassigned": page(0),
-    "/v1/lead-desk/leads?scope=team&due=late": page(0),
+    "/v1/lead-desk/leads?scope=team&due=late&view=to_call&offset=100000":
+      page(0),
   });
   await mount(true);
   await act(async () => Promise.resolve());
@@ -698,7 +722,8 @@ it("leaves out Open leads where the organisation has no such stage", async () =>
     "/v1/lead-desk/leads?scope=team&side=inbound&view=to_call&step=enquiry":
       page(2),
     "/v1/lead-desk/leads?scope=unassigned": page(0),
-    "/v1/lead-desk/leads?scope=team&due=late": page(0),
+    "/v1/lead-desk/leads?scope=team&due=late&view=to_call&offset=100000":
+      page(0),
   });
   await mount(true);
   await act(async () => Promise.resolve());

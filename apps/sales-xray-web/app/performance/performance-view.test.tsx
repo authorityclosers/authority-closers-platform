@@ -99,6 +99,13 @@ const effort = (team: boolean): Effort => ({
   missing_recordings: 2,
 });
 
+// The New layout on a computer; off by default.
+const desktopUi = vi.hoisted(() => ({ calm: false }));
+vi.mock("../shell/calm/desktop-ui", async (original) => ({
+  ...(await original<typeof import("../shell/calm/desktop-ui")>()),
+  useDesktopUi: () => desktopUi.calm,
+}));
+
 let root: Root;
 let host: HTMLDivElement;
 let asked: string[];
@@ -137,6 +144,7 @@ async function mount(visual = false) {
 }
 
 afterEach(async () => {
+  desktopUi.calm = false;
   await act(async () => root?.unmount());
   host?.remove();
   vi.unstubAllGlobals();
@@ -237,6 +245,42 @@ it("flags only what needs the owner's eye", () => {
       }),
     ),
   ).toEqual([]);
+});
+
+// 22 Dec 2026: the New layout's lists on a computer leave older leads out.
+it("says one late number on a person's sheet in the New layout: their list's", async () => {
+  desktopUi.calm = true;
+  answer(effort(true));
+  const others = fetch;
+  let land = () => {};
+  const read = new Promise<void>((done) => (land = done));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input) => {
+      if (!String(input).includes("&owner=")) return others(input);
+      await read;
+      return Response.json({ leads: [], total: 1 });
+    }),
+  );
+  await mount();
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        'table[aria-label="Each seller"] tbody th button',
+      )
+      ?.click(),
+  );
+  const sheet = (part: string) =>
+    document.querySelector(`dialog[open] details ${part}`)?.textContent;
+  // On its way: its place is kept, and no larger number comes first.
+  expect(sheet("summary li")).toBe("– leads late");
+  expect(sheet('[data-need="late"]')).toBe("Overdue–");
+  await act(async () => {
+    land();
+    await new Promise((done) => setTimeout(done, 0));
+  });
+  expect(sheet("summary li")).toBe("1 lead late");
+  expect(sheet('[data-need="late"]')).toBe("Overdue1");
 });
 
 it("shows an owner Growth's pictures, every number, then each seller", async () => {

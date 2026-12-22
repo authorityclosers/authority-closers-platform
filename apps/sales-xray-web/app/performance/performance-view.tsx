@@ -30,6 +30,8 @@ import {
   PulseTiles,
   sellerEffort,
   SpeedTile,
+  useLate,
+  type Overdue,
 } from "./growth-visual";
 import { GrowthOutcomes, GrowthReach } from "./growth-more";
 import { GrowthDays } from "./growth-days";
@@ -87,13 +89,18 @@ export function sellerLine(seller: SellerEffort): string {
 const count = (value: number, one: string, many: string) =>
   `${value} ${value === 1 ? one : many}`;
 
-/** What needs the owner's eye, shown before the card opens: only what isn't 0. */
-export function flags(seller: SellerEffort): string[] {
+/** What needs the owner's eye, shown before the card opens: only what isn't 0.
+ *  `overdue`: their late leads as the list counts them, where that is asked. */
+export function flags(seller: SellerEffort, overdue: Overdue = null): string[] {
   // Inbound's: a Cold list has no promised time to be late against (QA, 31 Oct).
-  const late = seller.inbound.late;
+  const late = overdue ?? seller.inbound.late;
   const back = seller.inbound.not_called_back + seller.cold.not_called_back;
   return [
-    late ? count(late, "lead late", "leads late") : "",
+    late === "wait"
+      ? "– leads late"
+      : late
+        ? count(late, "lead late", "leads late")
+        : "",
     back ? `${back} not called back` : "",
     seller.tasks_late
       ? count(seller.tasks_late, "task overdue", "tasks overdue")
@@ -159,8 +166,10 @@ function SellerCard({
   /** Every number, Inbound against Cold (Performance). */
   every: boolean;
 }) {
-  const red = flags(seller);
   const effort = sellerEffort(seller, days);
+  // The same number as Overdue below it.
+  const late = useLate(effort, seller.person_id, day);
+  const red = flags(seller, late);
   return (
     <details className={styles.seller} open>
       <summary data-sx-feature="performance_seller_card_expand">
