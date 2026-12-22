@@ -6,8 +6,9 @@
  * It is the page's own first screen in its real shapes (Leads part 05, 15 Nov
  * 2026: the old chip row and pill tabs drew here and moved when the page came):
  * the side switch, the work tabs, the stage chips with Filter, then the list's
- * card with its sort row and faithful rows. On a computer the page head and
- * tiles stand above, as they do once loaded.
+ * card with its sort row and faithful rows. On a phone the tabs follow the tool
+ * row and each lead is its own card, where the page draws them. On a computer
+ * the page head and tiles stand above, as they do once loaded.
  */
 
 import { AcquisitionShell } from "../acquisition-shell";
@@ -78,7 +79,12 @@ export function LeadsSkeleton() {
           </div>
         </div>
         <div className={styles.skeletonHead} aria-hidden="true">
-          <Skeleton height={48} radius="pill" />
+          {/* A phone's tool row: the switch, Filter, and Sort and view. */}
+          <div className={styles.skeletonTools}>
+            <Skeleton height={48} radius="pill" />
+            <Skeleton width={44} height={44} radius="circle" />
+            <Skeleton width={44} height={44} radius="circle" />
+          </div>
           <div className={styles.skeletonTabs}>
             <Skeleton width={72} height={14} />
             <Skeleton width={100} height={14} />

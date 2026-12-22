@@ -267,6 +267,29 @@ it("opens every stage from All stages, its chevron saying so", async () => {
   expect(onChange).toHaveBeenLastCalledWith("open_leads");
 });
 
+it("on a computer the stages are one pick, which names the stage picked and its count", async () => {
+  const chips = (value: string | null) => (
+    <StageChips
+      stages={pickableStages(STAGES, false)}
+      side="inbound"
+      value={value}
+      counts={{ new: 3 }}
+      onChange={() => {}}
+      pickOnly
+    />
+  );
+  await act(async () => root.render(chips(null)));
+  expect(host.querySelectorAll("button[aria-pressed]")).toHaveLength(0);
+  const pick = () =>
+    host.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+  expect(pick().textContent).toBe("All stages");
+  await act(async () => root.render(chips("new")));
+  expect(pick().textContent).toBe("New Lead 3");
+  // A stage with nobody in it is named all the same, never cut to a number.
+  await act(async () => root.render(chips("open_leads")));
+  expect(pick().textContent).toContain("Open Leads");
+});
+
 it("searches on the page, and clearing the search leaves the Filter alone", async () => {
   const onChange = vi.fn();
   await act(async () =>
@@ -370,6 +393,8 @@ it("says what each list holds and what an empty one means", () => {
     "Overdue · Inbound",
   );
   expect(listTitle("follow_ups", "cold", null)).toBe("Cold follow-ups");
+  // Both sides in one list: no side in its name.
+  expect(listTitle("to_call", null, null)).toBe("Leads to call");
   // All Leads is both sides (owner, 2 Nov 2026); a Cold row says so.
   expect(listTitle("all", "cold", null)).toBe("All leads");
   expect(listTitle("all", "inbound", null)).toBe("All leads");

@@ -122,6 +122,17 @@ it("shows each lead on one line, with names capitalised and the columns asked fo
   ).toBe("button");
 });
 
+it("tells a lead's calls once, in Last call when the table has it", async () => {
+  const called = row(1, { calls: 2, attempts: 2, last_result: "no_answer" });
+  await act(async () =>
+    root.render(
+      <LeadsTable rows={[called]} onOpen={() => undefined} showOwner />,
+    ),
+  );
+  expect(headers().join(" ")).toContain("Last call");
+  expect(host.textContent).not.toContain("Tried calling");
+});
+
 it("shows the whole number when the organisation shows full numbers", async () => {
   await act(async () =>
     root.render(

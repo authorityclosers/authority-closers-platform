@@ -199,6 +199,7 @@ import {
   type RoundBook,
   type RoundNumbers,
 } from "./call-round";
+import { FloorSides } from "../dashboard/floor-sides";
 import { SideSelector } from "../ui/side-selector";
 import { stageName, stageTone } from "./journey/stage-look";
 import { ViewTools } from "./view-switch";
@@ -356,7 +357,7 @@ const TAG_ID = /^[0-9a-f-]{36}$/i;
 const SORTS = new Set(["next_action", "last_contact", "name", "created"]);
 // What a work tab shares with the others; every other filter is the tab's own.
 const TAB_WIDE = new Set(["side", "view", "when", "sort", "order"]);
-const SIDE_KEYS = new Set(["inbound", "cold"]);
+const SIDE_KEYS = new Set(["inbound", "cold", "all"]);
 const VIEW_KEYS = new Set(["to_call", "follow_ups", "all"]);
 const WHEN_KEYS = new Set(["today", "overdue", "upcoming"]);
 
@@ -383,7 +384,7 @@ function moreFrom(params: { get: (key: string) => string | null }): ListMore {
         "import_batch",
       ].map((key) => [key, params.get(key)?.slice(0, 200) || null]),
     ),
-    side: pick("side", SIDE_KEYS) as LeadSide | null,
+    side: pick("side", SIDE_KEYS) as ListMore["side"],
     view: pick("view", VIEW_KEYS) as WorkView | null,
     step: step && /^[a-z0-9_]{1,40}$/.test(step) ? step : null,
     when: pick("when", WHEN_KEYS) as FollowUpWhen | null,
@@ -1151,9 +1152,18 @@ export function LeadsRoute({
     !!numbers && numbers.inbound.leads === 0 && numbers.cold.imported > 0;
   const bothSides =
     !!numbers && numbers.inbound.leads > 0 && numbers.cold.imported > 0;
-  const side: LeadSide = more.side ?? (coldOnly ? "cold" : "inbound");
+  // ?side=all lists both at once (Home's team numbers); what needs one side,
+  // the paused round and Add lead, takes the usual one then.
+  const everySide = more.side === "all";
+  const side: LeadSide =
+    more.side && more.side !== "all"
+      ? more.side
+      : coldOnly
+        ? "cold"
+        : "inbound";
+  const listSide = everySide ? ("all" as const) : side;
   // Inbound | Cold swaps the cards with a flourish, layout untouched.
-  useSideSwap(side);
+  useSideSwap(listSide);
   // Add lead opens on the side shown here, from the + sheet too (ph2-21).
   useEffect(() => {
     setViewedLeadsSide(side);
@@ -1171,7 +1181,7 @@ export function LeadsRoute({
       ? null
       : {
           ...more,
-          side,
+          side: listSide,
           view: workView,
           ...(calm && view !== TEST ? { fresh: "1" as const } : {}),
         };
@@ -1338,14 +1348,14 @@ export function LeadsRoute({
       pipeline,
       more: {
         ...more,
-        side,
+        side: listSide,
         view: "to_call" as const,
         ...(calm ? { fresh: "1" as const } : {}),
         when: null,
         step: stepShown,
       },
     }),
-    [scope, sellerOwner, query, pipeline, more, side, stepShown, calm],
+    [scope, sellerOwner, query, pipeline, more, listSide, stepShown, calm],
   );
   const [toCallAtStage, setToCallAtStage] = useState<{
     ask: typeof toCallAsk;
@@ -1817,7 +1827,7 @@ export function LeadsRoute({
   ];
   const heading =
     view === OPENING_STAGE
-      ? listTitle(workView, side, more.when ?? null)
+      ? listTitle(workView, everySide ? null : side, more.when ?? null)
       : null;
   const stageLabel =
     heading ??
@@ -2196,7 +2206,7 @@ export function LeadsRoute({
   const stagePickEmpty =
     pickedStage && view === OPENING_STAGE
       ? {
-          title: `No ${side === "cold" ? "Cold" : "Inbound"} leads in ${stageName(pickedStage, side)}`,
+          title: `No ${everySide ? "" : side === "cold" ? "Cold " : "Inbound "}leads in ${stageName(pickedStage, side)}`,
           text:
             workView === "all"
               ? "None of your leads are at this stage."
@@ -2215,8 +2225,21 @@ export function LeadsRoute({
     toCallAtStage:
       toCallAtStage?.ask === toCallAsk ? toCallAtStage.total : null,
   });
-  // The list's own order, in words that say what it does (Leads part 03).
+  // The list's own order, in words that say what it does (Leads part 03): in
+  // the list's own head, and beside List | Table while a computer shows the
+  // table, whose columns are its head.
   const listOrder = { label: "Newest first", same: "created" } as const;
+  const sortPick =
+    view !== TEST && wide ? (
+      <SortPick
+        more={more}
+        defaultLabel={listOrder.label}
+        same={listOrder.same}
+        onChange={(next) =>
+          applyFilters({ ...shownFilters, more: { ...more, ...next } })
+        }
+      />
+    ) : null;
   // "Assigned to"'s sellers, most leads first (Leads part 03).
   const sellersToPick =
     can && team && team.length > 1
@@ -2232,6 +2255,18 @@ export function LeadsRoute({
   // computer's full width, a list and a detail pane); elsewhere a sheet.
   const paneShown =
     wide && stageView && view !== TEST && (!tableMode || !!shownLead);
+  const openFilters = (
+    <FilterButton
+      words={wide}
+      count={countFilters({ ...shownFilters, q: "" }, defaultWho)}
+      onOpen={() =>
+        setFiltering((current) => ({
+          round: (current?.round ?? 0) + 1,
+          open: true,
+        }))
+      }
+    />
+  );
   const leadSheet = (inline: boolean) =>
     shownLead ? (
       <LeadSheet
@@ -2274,6 +2309,10 @@ export function LeadsRoute({
             ref={area}
             className={styles.root}
             data-tab={manage ?? (stageView ? "all" : "desk")}
+            // The table's wide frame stays while a lead is open beside the list.
+            data-table-chosen={
+              wide && tableMode && stageView && !manage ? "" : undefined
+            }
           >
             <PullMark mark={spinner} />
             {inApp ? <PhoneSetupBar /> : null}
@@ -2397,12 +2436,19 @@ export function LeadsRoute({
                               data-sx-feature="leads_mode"
                               style={{ display: "contents" }}
                             >
-                              <SideSelector
-                                value={side}
-                                onChange={(next) => pickWork({ side: next })}
-                                tone="home"
-                                short={!wide}
-                              />
+                              {everySide || (sees && bothSides) ? (
+                                <FloorSides
+                                  value={listSide}
+                                  onChange={(next) => pickWork({ side: next })}
+                                />
+                              ) : (
+                                <SideSelector
+                                  value={side}
+                                  onChange={(next) => pickWork({ side: next })}
+                                  tone="home"
+                                  short={!wide}
+                                />
+                              )}
                             </span>
                           ) : null}
                           {wide ? null : (
@@ -2467,6 +2513,7 @@ export function LeadsRoute({
                                 ?.key ?? null)
                         }
                         onChange={(step) => pickWork({ step })}
+                        pickOnly={wide}
                         after={
                           <>
                             <ArrivedPick
@@ -2479,28 +2526,26 @@ export function LeadsRoute({
                               more={more}
                               onChange={(next) => pickWork(next)}
                             />
+                            {wide ? openFilters : null}
                           </>
                         }
                         end={
                           <>
+                            {/* What the list shows is on the left; how it is
+                              drawn, its order and List | Table, on the right. */}
+                            {wide && tableMode && !paneShown ? (
+                              <span className={styles.headSort}>
+                                {sortPick}
+                              </span>
+                            ) : null}
                             {wide ? (
                               <span
                                 ref={setHeadLayoutSlot}
                                 className={styles.headLayout}
                               />
-                            ) : null}
-                            <FilterButton
-                              count={countFilters(
-                                { ...shownFilters, q: "" },
-                                defaultWho,
-                              )}
-                              onOpen={() =>
-                                setFiltering((current) => ({
-                                  round: (current?.round ?? 0) + 1,
-                                  open: true,
-                                }))
-                              }
-                            />
+                            ) : (
+                              openFilters
+                            )}
                             {/* + on a computer (Dipak's handoff, item 41): the
                               phone's + sheet, Add a lead, a call or a task. */}
                             <button
@@ -2600,7 +2645,7 @@ export function LeadsRoute({
                   stage, the line how many of the tab's leads it leaves, and
                   × takes only the stage away (UX review, 16 Dec 2026: "To
                   Call 39" over 3 rows). */}
-                {stageView && pickedStage ? (
+                {stageView && pickedStage && !wide ? (
                   <div className={styles.stagePicked} data-stage-picked="">
                     <button
                       type="button"
@@ -2705,21 +2750,7 @@ export function LeadsRoute({
                   layoutSlot={wide ? headLayoutSlot : sheetLayoutSlot}
                   layoutInSheet={!wide}
                   // The list's sort in its own row (Leads part 03), out of Filter.
-                  sortPick={
-                    view !== TEST && wide ? (
-                      <SortPick
-                        more={more}
-                        defaultLabel={listOrder.label}
-                        same={listOrder.same}
-                        onChange={(next) =>
-                          applyFilters({
-                            ...shownFilters,
-                            more: { ...more, ...next },
-                          })
-                        }
-                      />
-                    ) : null
-                  }
+                  sortPick={tableMode && !paneShown ? null : sortPick}
                   empty={view === OPENING_STAGE ? emptyWords(workView) : null}
                   canManage={can}
                   initial={desk === serverSeed?.desk ? serverSeed : null}
@@ -2955,7 +2986,7 @@ export function LeadsRoute({
               open={perDay}
               onClose={() => setPerDay(false)}
               more={more}
-              side={more.side ?? null}
+              side={more.side && more.side !== "all" ? more.side : null}
             />
           ) : null}
           {can && sharing ? (

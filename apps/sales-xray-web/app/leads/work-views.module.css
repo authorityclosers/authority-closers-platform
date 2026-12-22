@@ -194,9 +194,72 @@
   line-height: 1;
 }
 
-.filterButton:focus-visible {
+.filterButton:focus-visible,
+.moreFilters:focus-visible {
   outline: none;
   box-shadow: var(--sx-focus-ring);
+}
+
+/* A computer: "More filters" ends the row of filters, as tall as they are. */
+.moreFilters {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px 0 10px;
+  border: 1px solid var(--sx-line);
+  border-radius: 8px;
+  background: var(--sx-surface);
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.moreFilters:hover {
+  background: var(--sx-fill-soft);
+}
+
+.moreFilters[data-on] {
+  border-color: var(--sx-primary-ink);
+  background: var(--sx-tone-good-soft);
+  color: var(--sx-primary-ink);
+  font-weight: 600;
+}
+
+.moreFilters > .filterBadge {
+  position: static;
+  box-shadow: none;
+}
+
+/* A computer: the tabs and All | Inbound | Cold share one row, so the leads
+   start higher and no half row stands empty. Both stay as the list scrolls. */
+@media (min-width: 1100px) {
+  .headSide {
+    position: sticky;
+    z-index: 6;
+    top: -24px;
+    align-self: start;
+    justify-self: end;
+    width: min(340px, 44%);
+    margin-bottom: -54px;
+    animation: none;
+  }
+
+  .headSide + .head > .viewTrack {
+    margin-right: calc(min(340px, 44%) + 16px);
+  }
+
+  .headSide + .head {
+    padding-top: 6px;
+  }
+
+  .headSide + .head:has(> .searchRow) > .viewTrack {
+    order: -1;
+  }
 }
 
 /* The one Call: Home's Call in a band on the page colour, 8 dp above and below,
@@ -697,11 +760,13 @@
 /* ---------- v1.93 (round-2 board 3, option C; owner 22 Nov 2026): the stage
    chip row. ---------- */
 
-/* The defaults, "All stages" and "Any day", read as plain chips: no tick, no
-   tint (they looked like filters that were on). A date picked is on, tinted;
-   it is also in the row of filters that are on, with Clear. The stage picked
-   keeps its tick. Tints are Home's green in both themes, never the teal. */
-.headStage [role="group"] > [data-variant="chip"] > button[data-current] {
+/* The defaults, "All stages", "Any day" and "Any tag", read as plain chips: no
+   tick, no tint (they looked like filters that were on). A date or a tag
+   picked is on, tinted; it is also in the row of filters that are on, with
+   Clear. The stage picked keeps its tick. Tints are Home's green in both
+   themes, never the teal. The day and the tag each sit in a span of their own
+   that draws nothing. */
+.headStage [role="group"] [data-variant="chip"] > button[data-current] {
   border-color: var(--sx-line);
   background: var(--sx-surface);
   color: var(--sx-ink-2);
@@ -710,7 +775,7 @@
 
 .headStage
   [role="group"]
-  > [data-variant="chip"]
+  [data-variant="chip"]
   > button[data-current]
   > svg:not(:last-child) {
   display: none;
@@ -718,7 +783,8 @@
 
 .headStage
   [role="group"]
-  > [data-variant="chip"]:not(:first-child)
+  > :is([data-sx-feature], [data-pick-only])
+  > [data-variant="chip"]
   > button:not([data-current]),
 .headStage [role="group"] > button[aria-pressed="true"] {
   border-color: transparent;
@@ -732,7 +798,8 @@
    the full mint. */
 .headStage
   [role="group"]
-  > [data-variant="chip"]:not(:first-child)
+  > :is([data-sx-feature], [data-pick-only])
+  > [data-variant="chip"]
   > button:not([data-current]) {
   border: 1px solid var(--sx-primary-ink);
   color: var(--sx-primary-ink);

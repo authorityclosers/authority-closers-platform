@@ -251,7 +251,7 @@ export type RowActions = {
 export type QuickChannel = "call" | "whatsapp" | "email";
 
 /** A meeting stage by its name, for its mark (as Home's follow-ups do). */
-function stageMilestone(label?: string | null): string | undefined {
+export function stageMilestone(label?: string | null): string | undefined {
   const words = (label ?? "").toLowerCase();
   if (/meeting (done|held)/.test(words)) return "appointment_done";
   if (/meeting/.test(words)) return "appointment_booked";

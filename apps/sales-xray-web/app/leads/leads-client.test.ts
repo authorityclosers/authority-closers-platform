@@ -20,7 +20,10 @@ import {
   takePendingCall,
   whatsappHref,
   readDesk,
+  readLead,
+  readLeads,
   readNext,
+  READ_WAIT_MS,
   LeadsError,
   splitList,
   type LeadRow,
@@ -150,6 +153,33 @@ describe("API client", () => {
     });
   });
 
+  it("ends a read nobody answers after a while, with what to do next", async () => {
+    vi.useFakeTimers();
+    try {
+      let given: AbortSignal | null | undefined;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((_url: string, init?: RequestInit) => {
+          given = init?.signal;
+          return new Promise<Response>(() => undefined);
+        }),
+      );
+      const read = readLead("fictional-slow").catch(
+        (reason: unknown) => reason,
+      );
+      await vi.advanceTimersByTimeAsync(READ_WAIT_MS - 1);
+      expect(given?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await read).toMatchObject({
+        message: "Sales XRay isn't answering. Try again.",
+        status: 0,
+      });
+      expect(given?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("refuses a desk without the fields the screen needs", async () => {
     vi.stubGlobal(
       "fetch",
@@ -198,6 +228,21 @@ describe("API client", () => {
       "/v1/lead-desk/next?skip=lead-1&pipeline=partner_outreach",
       "/v1/lead-desk/next?skip=lead-1",
     ]);
+  });
+  // Home's team numbers open a list of both sides (?side=all).
+  it("names no side to the server when the list holds both", async () => {
+    const fetcher = vi.fn<(url: string) => Promise<Response>>(async () =>
+      Response.json({ leads: [], total: 0, next_offset: null }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    await readLeads({ scope: "team", more: { view: "to_call", side: "all" } });
+    await readLeads({ scope: "team", more: { view: "to_call", side: "cold" } });
+    const [both, cold] = fetcher.mock.calls.map(
+      (call) => new URL(String(call[0]), "http://localhost").searchParams,
+    );
+    expect(both.get("view")).toBe("to_call");
+    expect(both.has("side")).toBe(false);
+    expect(cold.get("side")).toBe("cold");
   });
 });
 

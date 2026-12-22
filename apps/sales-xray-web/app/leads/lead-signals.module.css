@@ -3,7 +3,8 @@
   flex-wrap: wrap;
   gap: 4px;
   min-width: 0;
-  font: var(--sx-text-caption);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
   color: var(--sx-muted);
 }
 .signals > span {
