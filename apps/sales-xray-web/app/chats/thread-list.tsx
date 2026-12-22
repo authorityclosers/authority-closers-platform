@@ -171,7 +171,7 @@ export function ThreadFilters({
               ariaLabel="Channel"
               value={filter.channel}
               options={[
-                { key: "all", label: "All channels" },
+                { key: "all", label: "All apps" },
                 ...shown.map((channel) => ({
                   key: channel,
                   label: CHANNEL_LABEL[channel],

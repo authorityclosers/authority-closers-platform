@@ -214,6 +214,8 @@
 
 .rowMain {
   display: grid;
+  /* A long name gives way to the time; it never widens the row. */
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 2px;
 }
@@ -1630,6 +1632,7 @@
 
 .ownerButton > span {
   min-width: 0;
+  overflow-wrap: break-word;
 }
 
 /* The verb stays whole: a long name gives way ("Chan / ge" at 390 px, live
@@ -2198,7 +2201,7 @@
   }
 
   .root[data-open="thread"] .segment {
-    flex: 1 1 calc(100% - 48px);
+    flex: 1 1 calc(100% - 56px);
   }
 
   .root[data-open="thread"] .segmentItem {
@@ -2243,6 +2246,12 @@
 
   .root[data-panel="open"] .bubble {
     max-width: 90%;
+  }
+
+  /* The lead's facts: the name of each over its value, both whole. */
+  .root[data-panel="open"] .facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
   }
 
   .root[data-panel="open"] .messages {
