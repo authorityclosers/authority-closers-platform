@@ -720,12 +720,11 @@
   overflow: hidden;
   border: 1px solid var(--sx-glass-edge);
   border-radius: 22px;
-  background: color-mix(in oklab, var(--sx-surface) 94%, transparent);
+  /* Solid: the words under it never read through its own. */
+  background: var(--sx-surface);
   box-shadow:
     var(--sx-glass-shadow),
     0 18px 40px -18px color-mix(in oklab, var(--sx-accent) 55%, transparent);
-  backdrop-filter: var(--sx-glass-blur);
-  -webkit-backdrop-filter: var(--sx-glass-blur);
   pointer-events: auto;
   touch-action: pan-x;
   transform-origin: 50% 0;
@@ -823,6 +822,33 @@
   border-radius: 50%;
   background: transparent;
   color: var(--sx-muted);
+}
+.islandWhole,
+.islandGo {
+  display: none;
+}
+@media (max-width: 899.98px) {
+  .islandWhole {
+    position: absolute;
+    inset: 0;
+    display: block;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .islandGo {
+    display: block;
+    color: var(--sx-accent);
+  }
+  .islandAction[data-opens] {
+    display: none;
+  }
+  .islandClose {
+    position: relative;
+    width: 40px;
+    height: 44px;
+  }
 }
 /* Large phone text: the words have the whole width and the action its own
    row, so nothing is squeezed. */

@@ -551,9 +551,15 @@ export function ThreadView({
             </strong>
           )}
           <small>
-            {waId
-              ? TEAM_CHAT_LABEL
-              : placeWords(detail?.place ?? thread.place, phone)}
+            {waId ? (
+              TEAM_CHAT_LABEL
+            ) : phone ? (
+              <SlideText>
+                {placeWords(detail?.place ?? thread.place, phone)}
+              </SlideText>
+            ) : (
+              placeWords(detail?.place ?? thread.place, phone)
+            )}
           </small>
         </span>
         {thread.binned ? (

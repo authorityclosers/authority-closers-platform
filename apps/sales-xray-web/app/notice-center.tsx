@@ -5,6 +5,7 @@ import {
   BellRing,
   Bug,
   CheckCircle2,
+  ChevronRight,
   Copy,
   ExternalLink,
   Info,
@@ -1151,6 +1152,10 @@ function LeadIsland({
     };
   }, [tucking]);
   const { what, name, rest } = leadParts(notice.title);
+  const opens =
+    notice.action && !notice.action.href && /^open\b/i.test(notice.action.label)
+      ? notice.action
+      : null;
   const initials =
     name
       .split(/\s+/)
@@ -1208,10 +1213,35 @@ function LeadIsland({
           </span>
         ) : null}
       </span>
+      {/* On a phone a line that only opens the lead opens at a tap anywhere on
+          it, as the phone's own notifications do: the name keeps the room a
+          button took. A call keeps its button, so nobody rings by accident. */}
+      {opens ? (
+        <button
+          data-sx-feature="shell_notice_center_run"
+          type="button"
+          className={styles.islandWhole}
+          aria-label={opens.label}
+          onClick={() => {
+            tuck();
+            opens.run();
+          }}
+        />
+      ) : null}
       {notice.action ? (
-        <span className={styles.islandAction}>
+        <span
+          className={styles.islandAction}
+          data-opens={opens ? "" : undefined}
+        >
           <CardAction action={notice.action} onRun={tuck} />
         </span>
+      ) : null}
+      {opens ? (
+        <ChevronRight
+          className={styles.islandGo}
+          size={20}
+          aria-hidden="true"
+        />
       ) : null}
       {notice.dismissLabel ? (
         <button
