@@ -1,7 +1,7 @@
 "use client";
 
-/** Performance, /performance, and My Growth, /growth (its Analytics; Dipak's
- *  tab bar, 31 Oct 2026): the same engine view under each title. */
+/** Performance, /performance, and Growth, /growth: one page on the same engine,
+ *  under each title. */
 
 import { AcquisitionShell } from "../acquisition-shell";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
@@ -22,11 +22,10 @@ const RESULTS = "review" as const;
 export function PerformanceSkeleton({
   title = "Performance",
   section,
-  visual = false,
 }: {
   title?: string;
   section?: string;
-  /** Growth: the phone's page has no title row, from its first outline. */
+  /** Growth. Its outline is Performance's own. */
   visual?: boolean;
 }) {
   return (
@@ -40,7 +39,7 @@ export function PerformanceSkeleton({
         <PageHeader title={title} titleInBar />
       </div>
       {section ? <h2 className={styles.section}>{section}</h2> : null}
-      <PerformanceLoading withPeriod visual={visual} />
+      <PerformanceLoading withPeriod />
     </AcquisitionShell>
   );
 }
@@ -51,7 +50,7 @@ export function PerformanceRoute({
   visual = false,
 }: {
   title?: string;
-  /** Growth's tiles and day rhythm instead of the tables. */
+  /** Growth. Performance opens every number (performance-view.tsx). */
   visual?: boolean;
   /** A heading over the view: "Analytics" on My Growth. */
   section?: string;
@@ -65,7 +64,7 @@ export function PerformanceRoute({
     const loading =
       !access || access.authenticated === null || access.status === "loading";
     return loading ? (
-      <PerformanceSkeleton title={title} visual={visual} />
+      <PerformanceSkeleton title={title} />
     ) : (
       <AcquisitionShell
         authenticated={access?.authenticated === true}

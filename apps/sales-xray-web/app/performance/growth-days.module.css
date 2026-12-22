@@ -85,6 +85,7 @@
 .rail {
   position: relative;
   display: flex;
+  flex-direction: row-reverse;
   gap: 6px;
   margin-inline: -16px;
   padding: 2px 16px 10px;
