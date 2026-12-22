@@ -35,6 +35,8 @@ export function failureReason(
     return "We couldn't reach the recording just then.";
   if (code === "stage_cancelled") return "The analysis was stopped.";
   if (code === "stage_uncertain") return "It stopped part-way.";
+  if (code.endsWith("_transcript_incomplete"))
+    return "We could only hear part of this call.";
   if (code.startsWith("conversation_"))
     return "The AI service didn't finish this call.";
   return code ? "Something went wrong on our side." : null;

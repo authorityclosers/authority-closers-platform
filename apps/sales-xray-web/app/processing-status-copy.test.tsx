@@ -117,6 +117,10 @@ it.each([
     "The AI service didn't finish this call.",
   ],
   [{ failure_code: "stage_uncertain" }, "It stopped part-way."],
+  [
+    { failure_code: "conversation_gemini_audio_transcript_incomplete" },
+    "We could only hear part of this call.",
+  ],
   [{ failure_code: "stage_failed" }, "Something went wrong on our side."],
 ] as const)("says why a call has no report: %j", async (failed, reason) => {
   await render({
