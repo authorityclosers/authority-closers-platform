@@ -67,26 +67,26 @@ const rows = () =>
   ]);
 
 describe("the calm side panel", () => {
-  it("groups Manage as People · Leads · Calls · Company, each row an existing address", () => {
+  it("groups Manage as Settings does, Leads · Calls · Company · Set once, each row an existing address", () => {
     render({});
     expect(
       Array.from(host.querySelectorAll("[data-calm-section]"), (section) =>
         section.getAttribute("aria-label"),
       ),
-    ).toEqual(["People", "Leads", "Calls", "Company"]);
+    ).toEqual(["Leads", "Calls", "Company", "Set once"]);
     expect(rows()).toEqual([
-      ["Team & roles", "/settings/team", "page"],
-      ["Lead sources", "/settings/sources", null],
       ["Who gets new leads", "/settings/lead-rules", null],
+      ["Connected apps", "/settings/apps", null],
+      ["Lead sources", "/settings/sources", null],
       ["Lead stages", "/settings/stages", null],
       ["Keep lists fresh", "/settings/keep-lists-fresh", null],
       ["AI replies", "/settings/ai-replies", null],
       ["Sellers' phones", "/settings/phones", null],
       ["AI on calls", "/settings/call-ai", null],
-      ["Sounds for everyone", "/settings/team-sounds", null],
+      ["Team & roles", "/settings/team", "page"],
       ["Company", "/settings/organisation", null],
       ["Plan & billing", "/settings/plan", null],
-      ["Connected apps", "/settings/apps", null],
+      ["Sounds for everyone", "/settings/team-sounds", null],
       ["Developers", "/settings/developers", null],
     ]);
   });

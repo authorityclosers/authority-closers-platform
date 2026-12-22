@@ -9,6 +9,7 @@ import {
   type CalmViewer,
 } from "./calm-areas";
 import map from "./ia-routes.json";
+import { MAP_SIDE } from "../../settings/settings-map";
 import { manageHref, manageNav } from "./manage-nav";
 
 const org = (role: string): CalmViewer => ({ kind: "organisation", role });
@@ -214,25 +215,22 @@ describe("Manage's groups (IA §1.5, last paragraph)", () => {
         item.readOnly ? `${item.label} (read only)` : item.label,
       ),
     ]);
-  const PEOPLE = ["Team & roles"];
   const LEADS = [
-    "Lead sources",
     "Who gets new leads",
+    "Connected apps",
+    "Lead sources",
     "Lead stages",
     "Keep lists fresh",
     "AI replies",
   ];
-  const CALLS = ["Sellers' phones", "AI on calls", "Sounds for everyone"];
+  const CALLS = ["Sellers' phones", "AI on calls"];
 
   it("owners and admins see all four groups", () => {
     const all = [
-      ["People", PEOPLE],
       ["Leads", LEADS],
       ["Calls", CALLS],
-      [
-        "Company",
-        ["Company", "Plan & billing", "Connected apps", "Developers"],
-      ],
+      ["Company", ["Team & roles", "Company", "Plan & billing"]],
+      ["Set once", ["Sounds for everyone", "Developers"]],
     ];
     expect(groups(OWNER)).toEqual(all);
     expect(groups(ADMIN)).toEqual(all);
@@ -240,7 +238,6 @@ describe("Manage's groups (IA §1.5, last paragraph)", () => {
 
   it("managers see all but Plan & billing and Developers", () => {
     expect(groups(MANAGER)).toEqual([
-      ["People", PEOPLE],
       [
         "Leads",
         LEADS.map((label) =>
@@ -248,21 +245,35 @@ describe("Manage's groups (IA §1.5, last paragraph)", () => {
         ),
       ],
       ["Calls", CALLS],
-      ["Company", ["Company (read only)", "Connected apps"]],
+      ["Company", ["Team & roles", "Company (read only)"]],
+      ["Set once", ["Sounds for everyone"]],
     ]);
   });
 
-  it("viewers see People and Company, read only", () => {
+  // 22 Dec 2026: Settings on a phone, its page and this list named and
+  // ordered the same settings in three ways.
+  it("stands in the order of Settings' own map", () => {
+    const map = MAP_SIDE.flatMap((card) => card.ids.map(String));
+    const here = manageNav(OWNER)
+      .flatMap((group) => group.items)
+      .map((item) => map.indexOf(item.href.replace("/settings/", "")))
+      .filter((at) => at >= 0);
+    expect(here.length).toBeGreaterThan(9);
+    expect(here).toEqual([...here].sort((a, b) => a - b));
+  });
+
+  it("viewers see the team and the company, read only", () => {
     expect(groups(VIEWER)).toEqual([
-      ["People", ["Team & roles (read only)"]],
-      ["Company", ["Company (read only)"]],
+      ["Company", ["Team & roles (read only)", "Company (read only)"]],
     ]);
   });
 
   it("finance sees Plan & billing, plus Company and Team & roles read only", () => {
     expect(groups(FINANCE)).toEqual([
-      ["People", ["Team & roles (read only)"]],
-      ["Company", ["Company (read only)", "Plan & billing"]],
+      [
+        "Company",
+        ["Team & roles (read only)", "Company (read only)", "Plan & billing"],
+      ],
     ]);
   });
 
@@ -325,7 +336,7 @@ describe("the lit panel row", () => {
     ["ask", SELLER, "/ask-dipak", "lesson=L12", "ask:lessons"],
     ["results", SELLER, "/performance", "", "results:growth"],
     ["results", OWNER, "/organisation", "tab=analytics", "results:numbers"],
-    ["manage", OWNER, "/settings/team", "", "people:team"],
+    ["manage", OWNER, "/settings/team", "", "company:team"],
     ["manage", OWNER, "/organisation/stages", "", "leads:stages"],
     ["manage", OWNER, "/settings/sources", "", "leads:facebook"],
     ["manage", OWNER, "/account/billing/return", "order=1", "company:plan"],

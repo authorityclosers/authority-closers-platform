@@ -49,7 +49,7 @@ it("lights Growth for My Growth and Coaching (Dipak's handoff, 31 Oct 2026)", ()
   expect(phoneTabFor("/growthy", undefined)).toBeNull();
   // And its own row on a computer, where it lit nothing.
   expect(shellActiveFor("/growth", "review")).toBe("growth");
-  expect(shellActiveFor("/performance", undefined)).toBe("growth");
+  expect(shellActiveFor("/performance", "analyse")).toBe("growth");
 });
 
 it("moves a just-analysed call from New to Reports once its report shows", () => {
