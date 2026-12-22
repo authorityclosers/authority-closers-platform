@@ -276,6 +276,42 @@ waiting AS (
   SELECT count(*) AS n FROM conversation_processing_plans
   WHERE state = 'active' AND progress ->> 'failure_code' = 'budget_cap_reached'
 ),
+trouble AS (
+  -- Calls that need a look, counts only (ac-budget-alerts tells the owner once): held on an
+  -- error in the last day with no report since; under way for longer than any call takes;
+  -- and reports still without their coaching scores after half an hour. A call held on
+  -- purpose (AI off or short) or waiting for its person's tap is not one of them.
+  SELECT
+    (SELECT count(*) FROM conversation_processing_plans p
+      JOIN conversation_recordings r ON r.id = p.recording_id AND r.deleted_at IS NULL
+      WHERE p.state = 'held' AND p.erased_at IS NULL
+        AND p.next_check_at >= now() - interval '24 hours'
+        AND coalesce(p.progress ->> 'failure_code', '') NOT IN (
+          'ai_off', 'ai_data_only', 'ai_short_call', 'ai_no_conversation',
+          'account_profile_required', 'needs_new_acceptance')
+        AND r.source_sha256 NOT IN (SELECT sha FROM fixture)
+        AND NOT EXISTS (SELECT 1 FROM conversation_processing_plans later
+          WHERE later.recording_id = p.recording_id AND later.created_at > p.created_at
+            AND later.erased_at IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM conversation_report_drafts d
+          WHERE d.recording_id = p.recording_id AND d.erased_at IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM conversation_retained_c5_versions v
+          WHERE v.recording_id = p.recording_id AND v.erased_at IS NULL AND v.payload IS NOT NULL)
+    ) AS failed,
+    (SELECT count(*) FROM conversation_processing_plans p
+      JOIN conversation_recordings r ON r.id = p.recording_id AND r.deleted_at IS NULL
+      JOIN conversation_commands c ON c.id = p.acceptance_command_id
+      WHERE p.state = 'active' AND p.erased_at IS NULL
+        AND c.created_at < now() - interval '20 minutes'
+        AND coalesce(p.progress ->> 'failure_code', '') <> 'budget_cap_reached'
+        AND r.source_sha256 NOT IN (SELECT sha FROM fixture)
+    ) AS stuck,
+    (SELECT count(*) FROM conversation_brain4_jobs j
+      WHERE j.trigger = 'auto' AND j.state NOT IN ('saved', 'closed')
+        AND j.queued_at >= now() - interval '24 hours'
+        AND j.queued_at < now() - interval '30 minutes'
+    ) AS no_scores
+),
 budget_change AS (
   -- Each Admin budget settings revision: amounts and periods only, never the reason text.
   SELECT id, occurred_at AS at,
@@ -357,6 +393,8 @@ SELECT json_build_object(
       'period', period, 'ceiling_paise', ceiling_paise
     )) FROM budget), '[]'::json),
   'waiting_calls', (SELECT n FROM waiting),
+  'call_trouble', (SELECT json_build_object(
+      'failed', failed, 'stuck', stuck, 'no_scores', no_scores) FROM trouble),
   'budget_changes', coalesce((SELECT json_agg(json_build_object(
       'id', id, 'at', at, 'before_ceiling_paise', before_ceiling_paise, 'ceiling_paise', ceiling_paise,
       'before_period', before_period, 'period', period, 'cap_paise', cap_paise
