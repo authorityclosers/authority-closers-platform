@@ -132,7 +132,7 @@ function LeadPicker({
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search a lead by name or number"
+          placeholder="Name or number"
           aria-label="Which lead"
           autoComplete="off"
           enterKeyHint="search"
@@ -275,6 +275,11 @@ function useTitleSuggestions(on: boolean) {
   return titles;
 }
 
+/** A task closer than the early reminder has no time for one: it reminds at
+ *  its own time, and the switch isn't offered. */
+const hasEarly = (at: Date, now: Date) =>
+  at.getTime() - now.getTime() > EARLY_MINUTES * 60_000;
+
 const STEPS = ["What", "Who", "When", "Check"] as const;
 
 function StepPane({ id, children }: { id: string; children: ReactNode }) {
@@ -356,7 +361,7 @@ export function AddTaskSheet({
       kind,
       starts_at: at.toISOString(),
       title: title.trim() || null,
-      remind_before_minutes: early ? EARLY_MINUTES : 0,
+      remind_before_minutes: early && hasEarly(at, now()) ? EARLY_MINUTES : 0,
     };
     try {
       if (lead) await addTask(lead.lead_id, task, command);
@@ -551,17 +556,19 @@ export function AddTaskSheet({
                   </span>
                 </div>
               </div>
-              <label className={styles.switch}>
-                <span className={styles.switchWords}>
-                  <strong>Remind me {EARLY_MINUTES} minutes early</strong>
-                </span>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={early}
-                  onChange={(event) => setEarly(event.target.checked)}
-                />
-              </label>
+              {hasEarly(at, now()) ? (
+                <label className={styles.switch}>
+                  <span className={styles.switchWords}>
+                    <strong>Remind me {EARLY_MINUTES} minutes early</strong>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={early}
+                    onChange={(event) => setEarly(event.target.checked)}
+                  />
+                </label>
+              ) : null}
               <button
                 type="button"
                 className={styles.editAll}
@@ -640,17 +647,19 @@ export function AddTaskSheet({
           onCustom={setCustom}
         />
 
-        <label className={styles.switch}>
-          <span className={styles.switchWords}>
-            <strong>Remind me {EARLY_MINUTES} minutes early</strong>
-          </span>
-          <input
-            type="checkbox"
-            role="switch"
-            checked={early}
-            onChange={(event) => setEarly(event.target.checked)}
-          />
-        </label>
+        {hasEarly(reminderAt(pick, custom, now()) ?? now(), now()) ? (
+          <label className={styles.switch}>
+            <span className={styles.switchWords}>
+              <strong>Remind me {EARLY_MINUTES} minutes early</strong>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={early}
+              onChange={(event) => setEarly(event.target.checked)}
+            />
+          </label>
+        ) : null}
       </div>
     </Sheet>
   );

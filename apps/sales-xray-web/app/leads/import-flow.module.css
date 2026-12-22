@@ -395,11 +395,9 @@
 }
 
 .fileName strong {
-  overflow: hidden;
   font: var(--sx-text-heading);
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .fileName small {

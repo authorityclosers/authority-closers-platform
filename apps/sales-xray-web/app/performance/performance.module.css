@@ -531,6 +531,15 @@
   }
 }
 
+/* A big desk screen: the cards grow with it, so a third of the page does not
+   stand empty beside them. */
+@media (min-width: 1600px) {
+  .page,
+  .page ~ [data-panel] {
+    max-width: 1320px;
+  }
+}
+
 /* A seller's pinned skills on their day (Dipak's call of 12 Dec 2026). */
 .pinnedList {
   display: grid;

@@ -56,8 +56,8 @@ it("tells an owner where seller limits are set, with the way there", async () =>
   await render(true);
   // Phone personas ph1-37 (1 Nov 2026): "Leads → Team" doesn't exist.
   expect(host.textContent).not.toContain("Leads → Team");
-  // A green row to Seller rules on Lead rules, not a breadcrumb link (v1.96).
-  expect(host.textContent).toContain("Seller rules");
+  // A green row by the name of the page it opens, not a breadcrumb link (v1.96).
+  expect(host.textContent).toContain("Who gets new leads");
   expect(host.textContent).not.toContain("Leads setup → Lead rules");
   const link = host.querySelector<HTMLAnchorElement>(
     'a[href="/settings/lead-rules"]',

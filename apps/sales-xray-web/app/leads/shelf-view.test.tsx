@@ -113,6 +113,10 @@ it("lists the Bin with each lead's last day and restores one", async () => {
     "/leads?scope=team&shelf=bin",
     expect.anything(),
   );
+  // How many are here, then each one's last day.
+  expect(container.querySelector("p strong")?.textContent).toMatch(
+    /^\d+ leads?\. $/,
+  );
   expect(container.textContent).toContain("Deleted for good on 10 Dec 2026");
   expect(container.textContent).toContain("Deleted for good on 12 Dec 2026");
   await act(async () => buttons("Restore")[0]!.click());
@@ -194,4 +198,11 @@ it("keeps the rest of the list when the read after a restore fails", async () =>
   expect(container.textContent).not.toContain("Asha Fictional");
   expect(container.textContent).toContain("Ravi Sample");
   expect(container.textContent).not.toContain("The Bin is empty");
+});
+
+it("says what an empty shelf is for once, not over and under its name", async () => {
+  calls.request.mockResolvedValue({ leads: [], total: 0, next_offset: null });
+  await show("archived");
+  expect(container.textContent).toContain("Nothing archived");
+  expect(container.textContent?.match(/every list/g)).toHaveLength(1);
 });

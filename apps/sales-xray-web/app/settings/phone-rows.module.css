@@ -178,11 +178,7 @@ a.row:focus-visible {
   flex: 0 1 auto;
   min-width: 0;
   white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.name:has(~ .value[data-long]) {
-  flex: 1 0 auto;
+  overflow-wrap: break-word;
 }
 
 .row[data-danger] .name {
@@ -196,6 +192,11 @@ button.row:disabled {
 
 /* A shared control that draws its own row: nothing to say, no row. */
 .slot:empty {
+  display: none;
+}
+
+/* The first row that shows has no line over it. */
+.card > .slot:empty:first-child + *::before {
   display: none;
 }
 

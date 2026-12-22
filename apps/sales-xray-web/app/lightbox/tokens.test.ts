@@ -251,6 +251,8 @@ describe("Lightbox token derivative", () => {
       "density-row-min",
       "density-panel-head",
       "density-tile-min",
+      // How much higher the tab bar's curve stands than the bar (22 Dec 2026).
+      "slab-rise",
       // Home's owner-dashboard tones (owner, 14 Nov 2026).
       "home-primary",
       "home-emerald",

@@ -162,6 +162,47 @@ export function pastLimitWords(touch: TouchView): string | null {
   return `Sent anyway by ${who}${why ? ` · ${why}` : ""}`;
 }
 
+/** What the last contact was, before when it was ("Last call today, 2:19 pm"). */
+const LAST_WORDS: Partial<Record<OutreachChannel, string>> = {
+  call: "Last call",
+  whatsapp: "Last message",
+  sms: "Last message",
+  messenger: "Last message",
+  instagram: "Last message",
+  email: "Last email",
+};
+
+/**
+ * The server's line in a seller's words (owner: nobody knows what a "touch"
+ * is): "Touched today at 14:19" is "Last call today, 2:19 pm", "3 touches this
+ * week" is "Contacted 3 times this week", and a time is always "2:19 pm".
+ */
+export function plainWords(
+  words: string,
+  last?: OutreachChannel | null,
+): string {
+  return words
+    .replace(
+      /\b([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*[ap]m)(-(?=\d))?/gi,
+      (_, hour: string, minute: string, range?: string) =>
+        `${Number(hour) % 12 || 12}:${minute}\u00a0${Number(hour) < 12 ? "am" : "pm"}${range ? " to " : ""}`,
+    )
+    .replace(/^Touched (once )?today already$/i, "Contacted today already")
+    .replace(
+      /^(?:Last )?touched (today|yesterday|on\b|\d)/i,
+      (_, day: string) =>
+        `${(last && LAST_WORDS[last]) || "Last contact"} ${day}`,
+    )
+    .replace(/ today at /, " today, ")
+    .replace(/\b(\d+) touch(?:es)?\b/gi, (_, count: string) =>
+      count === "1"
+        ? "Contacted once"
+        : count === "2"
+          ? "Contacted twice"
+          : `Contacted ${count} times`,
+    );
+}
+
 /** The chip on a warning or a hold: a few words for the reason that holds. */
 export function chipWords(guard: OutreachGuard): string | null {
   if (guard.verdict === "ok") return null;
@@ -172,7 +213,7 @@ export function chipWords(guard: OutreachGuard): string | null {
     case "week_cap":
       return `${guard.counts?.week ?? 3} this week`;
     case "day_cap":
-      return "Touched today";
+      return "Contacted today";
     case "rest":
       return "Resting";
     case "opted_out":
@@ -195,8 +236,8 @@ export function chipWords(guard: OutreachGuard): string | null {
 /** Where the lead is, not a limit: no hour makes it OK again. */
 const STAYS = new Set(["in_bin", "archived", "history", "test_data"]);
 
-/** Why, and when it is OK again ("3 touches in the last 7 days · OK again
- *  Mon 10:00 am"); a STOP is never OK again by waiting. The hour goes with the
+/** Why, and when it is OK again ("At the weekly limit · OK again Mon 10:00
+ *  am"); a STOP is never OK again by waiting. The hour goes with the
  *  reason it ends ("Outside sending hours"), never with "Test data". */
 export function whyWords(guard: OutreachGuard): string | null {
   if (guard.verdict === "ok") return null;
@@ -210,8 +251,10 @@ export function whyWords(guard: OutreachGuard): string | null {
     reason?.code === "week_cap"
       ? "At the weekly limit"
       : reason?.code === "day_cap"
-        ? "Touched once today already"
-        : (reason?.words ?? null);
+        ? "Contacted today already"
+        : reason
+          ? plainWords(reason.words)
+          : null;
   const parts = [said];
   if (guard.opted_out) parts.push("nobody can send past a stop");
   else if (reason && STAYS.has(reason.code)) return said;
@@ -309,7 +352,7 @@ function LineIcon({
 }
 
 /**
- * "Last touched 2 days ago · 3 touches this week · 2 calls", with an amber
+ * "Last call 2 days ago · Contacted 3 times this week · 2 calls", with an amber
  * chip on a warning and a red one on a hold, and why and when it is OK again.
  * The same line on the lead and before every send.
  */
@@ -332,11 +375,15 @@ export function OutreachLine({
 }) {
   const chip = chipWords(guard);
   const why = whyWords(guard);
-  // A count of nothing is left out: "Touched today at 15:12 · 1 call", never
-  // "Touched today" over "0 touches this week" (a call is counted on its own).
+  // A count of nothing is left out (a call is counted on its own), and so is
+  // the one call that "Last call today, 3:12 pm" has said already.
   const parts = guard.words
     .split(" · ")
-    .filter((part, index) => !index || !/^0 /.test(part));
+    .filter(
+      (part, index) =>
+        !index || !(/^0 /.test(part) || (last === "call" && part === "1 call")),
+    )
+    .map((part) => plainWords(part, last));
   if (tight)
     // In a lead's head (owner, live bench, 12 Dec 2026: nobody could tell
     // what "Touches" meant, and the chip and why read as clutter): the last
@@ -364,7 +411,7 @@ export function OutreachLine({
             type="button"
             className={styles.tightOpen}
             data-sx-feature="outreach_touches_open"
-            aria-label="Touches: every call and message"
+            aria-label="See all calls and messages"
             onClick={onOpen}
           >
             See all
@@ -421,7 +468,7 @@ export function OutreachLine({
             data-sx-feature="outreach_touches_open"
             onClick={onOpen}
           >
-            Touches
+            See all
           </button>
         ) : null}
       </p>
@@ -854,18 +901,18 @@ export function TouchSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title={`Touches with ${name}`}
+      title="Calls and messages"
       wide="right"
       className={styles.opaque}
     >
       {guard ? <OutreachLine guard={guard} last={last} /> : null}
       {mine === null && state !== "error" ? (
         <p className={styles.small} aria-busy="true">
-          Reading the touches…
+          Loading calls and messages…
         </p>
       ) : null}
       {mine && !mine.touches.length ? (
-        <p className={styles.small}>Nothing sent to {name} yet.</p>
+        <p className={styles.small}>No calls or messages with {name} yet.</p>
       ) : null}
       {mine?.touches.length ? (
         <ol className={styles.list}>
@@ -887,7 +934,7 @@ export function TouchSheet({
       ) : null}
       {state === "error" ? (
         <p className={styles.small} role="alert">
-          The touches didn&apos;t load.
+          Calls and messages didn&apos;t load.
         </p>
       ) : null}
       {mine?.next ? (

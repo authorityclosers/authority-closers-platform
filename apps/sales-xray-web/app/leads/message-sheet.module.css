@@ -56,17 +56,17 @@
 .template {
   min-width: 0;
   min-height: 44px;
-  padding: 0 12px;
-  overflow: hidden;
+  /* A long name takes a second line, never "…". */
+  padding: 6px 12px;
   border: 1px solid var(--sx-line);
-  border-radius: var(--sx-radius-pill);
+  border-radius: 22px;
   background: var(--sx-surface);
   color: var(--sx-ink-2);
   font: inherit;
   font-size: var(--sx-text-sm);
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -119,6 +119,26 @@
   box-shadow: var(--sx-focus-ring);
 }
 
+/* The one main button is always on screen, at the sheet's foot from edge to
+   edge: with large text or the keyboard up it lay under the screen's end. The
+   limits' own box steps aside, so the row can hold on to the whole sheet. */
+.body > :has(> .foot) {
+  display: contents;
+}
+
+.foot {
+  --foot: calc(18px + env(safe-area-inset-bottom, 0px));
+
+  order: 2;
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: grid;
+  margin: 0 calc(-1 * var(--sx-gutter, 16px)) calc(-1 * var(--foot));
+  padding: 10px var(--sx-gutter, 16px) var(--foot);
+  background: var(--sx-surface);
+}
+
 .send {
   display: inline-flex;
   align-items: center;
@@ -146,7 +166,9 @@
   box-shadow: var(--sx-focus-ring);
 }
 
+/* Under the limits' line, which a seller needs first, and over the button. */
 .hint {
+  order: 1;
   margin: 0;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);

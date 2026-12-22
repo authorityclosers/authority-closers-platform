@@ -729,8 +729,7 @@
   gap: 4px 12px;
 }
 
-.hint,
-.helper {
+.hint {
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   line-height: var(--sx-leading-16);
@@ -750,16 +749,36 @@
   cursor: pointer;
 }
 
-/* The two buttons stay in reach while the sheet scrolls (section 22). */
+/* The two buttons stay in reach while the sheet scrolls (section 22), from
+   edge to edge and down to the sheet's own end: nothing scrolls past beside or
+   under them. --edge-*: the sheet's own room around its words (ui/kit/sheet). */
 .sheetActions {
+  --edge-x: 16px;
+  --edge-end: 16px;
+
   position: sticky;
-  bottom: 0;
+  bottom: calc(-1 * var(--edge-end));
   z-index: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 8px;
-  padding-block: 12px;
+  margin: 0 calc(-1 * var(--edge-x)) calc(-1 * var(--edge-end));
+  padding: 12px var(--edge-x) var(--edge-end);
+  border-radius: 0 0 var(--sx-radius-xl) var(--sx-radius-xl);
   background: var(--sx-elevated, var(--sx-surface));
+  /* A half pixel at the sheet's end showed the words behind. */
+  box-shadow: 0 2px 0 var(--sx-elevated, var(--sx-surface));
+}
+
+.sheetActions > :first-child {
+  white-space: nowrap;
+}
+
+@media (min-width: 900px) {
+  .sheetActions {
+    --edge-x: 24px;
+    --edge-end: 24px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -46,6 +46,9 @@ export type Command = {
   /** A small button at the row's end for its quick action, Call beside a lead
    *  (phone QA, 1 Nov 2026, ph2-27: a full-width Call row was a fat-finger dial). */
   aside?: { label: string; icon: ReactNode; run: () => void };
+  /** "Show all leads", "No leads called …": a line about the results, not one
+   *  of them, so its group shows no count. */
+  about?: boolean;
 };
 
 /**
@@ -423,7 +426,9 @@ export function CommandBar({
                     ? "Quick actions"
                     : group.name}
                 </span>
-                {words ? <b>{group.items.length}</b> : null}
+                {words && !group.items.some(({ command }) => command.about) ? (
+                  <b>{group.items.length}</b>
+                ) : null}
               </div>
               <div className={styles.items} data-look={look}>
                 {group.items.map(({ command, at }) => {

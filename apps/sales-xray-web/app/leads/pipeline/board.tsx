@@ -594,7 +594,11 @@ export function PipelineBoard({
       <Empty
         icon={Users}
         title="No leads yet"
-        text="Add your first lead with +, or connect your ad form in Sources."
+        text={
+          canManage
+            ? "Add your first lead with +, or connect your ad form in Sources."
+            : "Add your first lead with +."
+        }
       />
     );
 

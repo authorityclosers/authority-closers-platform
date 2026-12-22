@@ -466,10 +466,7 @@ export function UpdatesBell({
                 <BellRing size={28} />
               </span>
               <strong>You&apos;re up to date</strong>
-              <span>
-                Ready reports, invites and what&apos;s new in Sales XRay land
-                here.
-              </span>
+              <span>New leads, ready reports and invites land here.</span>
             </div>
           ) : null}
           {groups.map((group) => (

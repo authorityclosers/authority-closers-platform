@@ -846,14 +846,13 @@
     line-height: var(--sx-leading-20);
   }
 
+  /* Where the lead came from reads whole, on a second line if it must. */
   .leadFrom {
     display: block;
-    overflow: hidden;
     color: var(--sx-muted);
     font-size: var(--sx-text-xs);
     line-height: var(--sx-leading-16);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .leadWhen,

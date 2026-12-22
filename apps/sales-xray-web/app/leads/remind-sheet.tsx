@@ -141,8 +141,8 @@ export function RemindSheet({
     setCommand(commandId());
     keepDraft(keptKey(leadId), "");
   };
-  // Back keeps what was written for next time; Cancel, X, a tap outside or a
-  // swipe down drops it.
+  // Back keeps what was written for next time; X, a tap outside or a swipe
+  // down drops it.
   const close = () => {
     if (!closingByBack()) reset();
     onClose();
@@ -261,9 +261,6 @@ export function RemindSheet({
           </p>
         ) : null}
         <div className={styles.save}>
-          <Button variant="ghost" onClick={close}>
-            Cancel
-          </Button>
           <Button
             variant="primary"
             onClick={() => void save()}

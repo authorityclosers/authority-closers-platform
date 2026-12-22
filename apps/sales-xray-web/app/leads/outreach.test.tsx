@@ -19,6 +19,7 @@ import {
   chipWords,
   OutreachLine,
   pastLimitWords,
+  plainWords,
   SendGuard,
   senderName,
   slotWords,
@@ -95,7 +96,7 @@ const button = (words: string) =>
 
 it("says the counter calmly, with a chip and why when it holds", async () => {
   await act(async () => root.render(<OutreachLine guard={guard()} />));
-  expect(host.textContent).toContain("Last touched 2 days ago");
+  expect(host.textContent).toContain("Last contact 2 days ago");
   expect(host.querySelector("[data-verdict] span[data-verdict]")).toBeNull();
   await act(async () => root.render(<OutreachLine guard={held} />));
   expect(chipWords(held)).toBe("3 this week");
@@ -131,7 +132,7 @@ it("gives the hour only with the reason that hour ends", () => {
     quiet_until: "2026-11-27T04:00:00Z",
   } as const;
   expect(whyWords(guard({ ...night, reasons: [practice, quiet] }))).toMatch(
-    /^Outside sending hours \(09:30-19:00\) · OK again /,
+    /^Outside sending hours \(9:30\sam to 7:00\spm\) · OK again /,
   );
   expect(whyWords(guard({ verdict: "warn", reasons: [practice] }))).toBe(
     "Test data",
@@ -361,9 +362,44 @@ it("leaves a count of nothing out of the counter", async () => {
       />,
     ),
   );
-  expect(host.textContent).toContain("Touched today at 15:12");
+  expect(host.textContent).toContain("Last contact today, 3:12\u00a0pm");
   expect(host.textContent).toContain("1 call");
-  expect(host.textContent).not.toContain("0 touches");
+  expect(host.textContent).not.toMatch(/Contacted 0|touch/i);
+});
+
+it("says what the last contact was, in words a seller uses", () => {
+  // "Touched today at 14:19" beside "3:00 pm" (the lead page, 22 Dec 2026).
+  expect(plainWords("Touched today at 14:19", "call")).toBe(
+    "Last call today, 2:19\u00a0pm",
+  );
+  expect(plainWords("Touched today at 2:19 pm", "whatsapp")).toBe(
+    "Last message today, 2:19 pm",
+  );
+  expect(plainWords("Last touched yesterday", "email")).toBe(
+    "Last email yesterday",
+  );
+  expect(plainWords("Last touched on 3 Nov 2026", null)).toBe(
+    "Last contact on 3 Nov 2026",
+  );
+  expect(plainWords("Not contacted yet")).toBe("Not contacted yet");
+  expect(plainWords("1 touch this week")).toBe("Contacted once this week");
+  expect(plainWords("3 touches with no answer: rests until Thu 3 Dec")).toBe(
+    "Contacted 3 times with no answer: rests until Thu 3 Dec",
+  );
+});
+
+it("says the only call once on the lead's own line", async () => {
+  await act(async () =>
+    root.render(
+      <OutreachLine
+        tight
+        last="call"
+        guard={guard({ words: "Touched today at 14:19 · 1 call" })}
+        onOpen={() => undefined}
+      />,
+    ),
+  );
+  expect(host.textContent).toBe("Last call today, 2:19\u00a0pmSee all");
 });
 
 it("moves the chip with the counter's last part", async () => {
@@ -371,7 +407,7 @@ it("moves the chip with the counter's last part", async () => {
   const chip = host.querySelector("span[data-verdict]")!;
   // One box: never the chip on a line alone (v1.96, the 1440 pane).
   expect(chip.parentElement?.textContent).toBe(
-    "3 touches this week 3 this week",
+    "Contacted 3 times this week 3 this week",
   );
   expect(chip.parentElement?.className).toMatch(/partLast/);
 });

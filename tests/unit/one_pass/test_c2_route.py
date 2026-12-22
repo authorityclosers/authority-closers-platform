@@ -3,8 +3,10 @@ that keeps every classic route, and the owner's gate on the switch. Fictional id
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -936,6 +938,92 @@ def test_a_regovern_refuses_anything_but_the_two_wording_fields() -> None:
         c2_route.regovern(bundle, GEMINI_WORDING, profiles=("no-such-profile",))
     with pytest.raises(c2_route.SealError, match="no_profiles"):
         c2_route.regovern(_classic()[1], GEMINI_WORDING)  # nothing all-Gemini sealed yet
+
+
+def _one_end(bundle: object) -> object:
+    """The bundle as the real ones are: its policies and stages end when it does."""
+    text = bundle.to_json().decode()
+    for end in c2_route.approval_ends(bundle):
+        text = text.replace(str(end), str(bundle.expires_at_epoch))
+    return load_hosted_approval_bundle(text)
+
+
+def test_a_renewal_moves_only_the_end() -> None:
+    classic, bundle = _gemini_bundle()
+    bundle = _one_end(bundle)
+    policy = bundle.acquisition_policy
+    now = bundle.expires_at_epoch - 60
+    until = now + 90 * 86_400
+    renewed = c2_route.renew(bundle, now=now, days=90)
+    assert renewed.issued_at_epoch == bundle.issued_at_epoch
+    assert c2_route.approval_ends(renewed) == (until,)
+    # Put the end back and it is the same approval to the byte.
+    text = renewed.to_json().decode().replace(str(until), str(bundle.expires_at_epoch))
+    assert load_hosted_approval_bundle(text).to_json() == bundle.to_json()
+    # One stage was given an end of its own: it keeps it.
+    first, *others = policy.stages
+    short = first.model_copy(update={"expires_at_epoch": first.expires_at_epoch - 1})
+    own = bundle.model_copy(
+        update={"acquisition_policy": policy.model_copy(update={"stages": (short, *others)})}
+    )
+    assert c2_route.approval_ends(c2_route.renew(own, now=now, days=90)) == (
+        short.expires_at_epoch,
+        until,
+    )
+    # A call under way keeps its approval id, and every choice stays approved.
+    for stage in ("C2", "C4", "C5"):
+        ids = {
+            item.acquisition_policy.derive_stage(
+                tenant_id=policy.tenant_id,
+                person_id=policy.processing_person_id,
+                source_sha256="a" * 64,
+                stage=stage,
+                configuration_sha256=policy.stages[0].configuration_sha256,
+            ).id
+            for item in (bundle, renewed)
+        }
+        assert len(ids) == 1
+    assert ConversationProviderAdmin._approved_configuration(_row(classic), renewed)
+
+
+def test_a_renewal_is_bounded_and_only_ever_later() -> None:
+    bundle = _one_end(_gemini_bundle()[1])
+    now = bundle.expires_at_epoch - 60
+    for days in (0, -1, 91, True, 30.0):
+        with pytest.raises(c2_route.SealError, match="renewal_days_invalid"):
+            c2_route.renew(bundle, now=now, days=days)
+    longer = c2_route.renew(bundle, now=now, days=30)
+    with pytest.raises(c2_route.SealError, match="renewal_ends_no_later"):
+        c2_route.renew(longer, now=now, days=30)
+    with pytest.raises(c2_route.SealError, match="starts_before"):
+        c2_route.renew(bundle, now=bundle.issued_at_epoch - 1, days=90)
+    # One that has already lapsed can still be renewed.
+    late = c2_route.renew(bundle, now=bundle.expires_at_epoch + 60, days=30)
+    assert late.current(bundle.expires_at_epoch + 61, bundle.environment)
+
+
+def test_root_renews_from_the_command_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts.ops import one_pass_c2_seal
+
+    bundle = _one_end(_gemini_bundle()[1])
+    now = bundle.expires_at_epoch - 60
+    monkeypatch.setattr(one_pass_c2_seal.time, "time", lambda: float(now))
+    (tmp_path / "now.json").write_bytes(bundle.to_json())
+    out = tmp_path / "sealed"
+    files = ["--bundle", str(tmp_path / "now.json"), "--out", str(out)]
+    assert one_pass_c2_seal.main([*files, "--renew-days", "90"]) == 0
+    summary = json.loads(capsys.readouterr().out)
+    sealed = load_hosted_approval_bundle((out / "hosted-approval.json").read_bytes())
+    assert (out / "hosted-approval.sha256").read_text().strip() == sealed.digest
+    assert summary["mode"] == "renew" and summary["bundle_after"] == sealed.digest
+    assert summary["other_ends"] == []
+    assert sealed.expires_at_epoch == now + 90 * 86_400
+    assert one_pass_c2_seal.main([*files, "--renew-days", "91"]) == 2
+    assert "renewal_days_invalid" in capsys.readouterr().err
+    assert one_pass_c2_seal.main([*files, "--renew-days", "90", "--one-pass"]) == 2
+    assert "renewal_is_its_own_seal" in capsys.readouterr().err
 
 
 def test_a_regovern_never_touches_a_luna_profile() -> None:

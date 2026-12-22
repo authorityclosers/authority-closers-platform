@@ -426,7 +426,7 @@ export function AddLeadDialog({
             </Button>
           </div>
         ) : (
-          <>
+          <div className={styles.filterActions}>
             <Button onClick={close}>Cancel</Button>
             <Button
               variant="primary"
@@ -436,7 +436,7 @@ export function AddLeadDialog({
             >
               {saving ? "Adding…" : "Add lead"}
             </Button>
-          </>
+          </div>
         )
       }
     >
@@ -679,11 +679,13 @@ export function AddLeadDialog({
             />
           </div>
         ) : null}
-        <p className={styles.hint}>
-          {canManage
-            ? "A number you already have joins that lead."
-            : "It goes on your desk. A number you already have joins that lead."}
-        </p>
+        {existing ? null : (
+          <p className={styles.hint}>
+            {canManage
+              ? "A number you already have joins that lead."
+              : "It goes to you. A number you already have joins that lead."}
+          </p>
+        )}
         {error ? (
           <p className={styles.error} role="alert">
             {error}

@@ -950,7 +950,7 @@ function FilterIndex({
         ) : null}
         <IndexRow icon={<Link2 />}>
           <Choices
-            label="Lead source"
+            label="Source"
             words={{
               ...SOURCE_WORDS,
               ...Object.fromEntries(fileSources.map((name) => [name, name])),

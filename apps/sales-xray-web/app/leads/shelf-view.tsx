@@ -30,6 +30,10 @@ import {
 } from "./shelf-client";
 import styles from "./shelf-view.module.css";
 
+/** "1 lead." or "1,240 leads.": how many are on this shelf. */
+const leadCount = (count: number) =>
+  `${count.toLocaleString("en-IN")} ${count === 1 ? "lead" : "leads"}.`;
+
 type Loaded = { leads: LeadRow[]; total: number; next: number | null };
 
 export function ShelfView({
@@ -167,11 +171,17 @@ export function ShelfView({
           ))}
         </nav>
       ) : null}
-      <p className={styles.lede}>
-        {bin
-          ? "Leads in the Bin are deleted for good 30 days after they were moved here. Restore one to put it back on Leads."
-          : "Archived leads are off every list and count. Restore one to put it back on Leads."}
-      </p>
+      {/* An empty shelf says what it is for by itself, once. */}
+      {loaded && !leads.length ? null : (
+        <p className={styles.lede}>
+          {leads.length ? (
+            <strong>{leadCount(loaded?.total ?? leads.length)} </strong>
+          ) : null}
+          {bin
+            ? "Leads in the Bin are deleted for good 30 days after they were moved here. Restore one to put it back on Leads."
+            : "Archived leads are off every list and count. Restore one to put it back on Leads."}
+        </p>
+      )}
       {failed && !leads.length ? (
         <Empty
           icon={CloudOff}
@@ -194,8 +204,8 @@ export function ShelfView({
           title={bin ? "The Bin is empty" : "Nothing archived"}
           text={
             bin
-              ? "Leads moved to the Bin wait here for 30 days."
-              : "Leads you archive wait here, ready to bring back."
+              ? "Leads moved to the Bin wait here for 30 days, then they are deleted for good."
+              : "Leads you archive leave every list and wait here, ready to bring back."
           }
         />
       ) : (

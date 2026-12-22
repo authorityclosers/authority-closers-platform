@@ -1587,6 +1587,7 @@ export function ListView({
           <EmptyList
             stage={stage}
             stageLabel={stageLabel}
+            manages={canManage}
             empty={empty}
             query={query}
             filtered={filtered || !!query}
@@ -1832,6 +1833,7 @@ export function ListView({
 function EmptyList({
   stage,
   stageLabel,
+  manages,
   empty,
   query,
   filtered,
@@ -1844,6 +1846,7 @@ function EmptyList({
 }: {
   stage: string;
   stageLabel: string;
+  manages: boolean;
   empty?: { title: string; text: string } | null;
   query: string;
   filtered: boolean;
@@ -1934,7 +1937,11 @@ function EmptyList({
       <InlineEmpty
         icon={UserPlus}
         title="No leads yet"
-        text="Add your first lead, or connect your ad form in Lead sources."
+        text={
+          manages
+            ? "Add your first lead, or connect your ad form in Lead sources."
+            : "Leads given to you show here."
+        }
         action={action("Add lead", onAdd)}
       />
     );

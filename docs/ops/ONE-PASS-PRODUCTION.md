@@ -337,6 +337,27 @@ Root profile `luna-one-pass-listening-flex` (`luna-one-pass-v2-listening-flex` w
 cheapest)** → **Switch back to this**. That needs `luna-one-pass` to be still sealed, so never retire it
 in step 2.
 
+## Renewing the approval (every 90 days)
+
+The sealed approval has an end. After it no call is analysed and the hosted worker can't start; in
+its last 24 hours the release engine puts out no release. `ac-release status` shows the days left,
+and `ac-budget-alerts` tells the owner two weeks and three days before.
+
+1. The owner says yes: the same providers, models and caps for 90 days more.
+2. Root, on the host, for each environment, from a checkout of main:
+
+   ```sh
+   python scripts/ops/one_pass_c2_seal.py --renew-days 90 \
+     --bundle <approval_file of the newest activation> --out /root/renewal-<environment>
+   ```
+
+   Only the end moves; anything else is refused. Read `end_after` and see that `other_ends` is
+   empty. The output can be the `--bundle` of another seal in the same go.
+
+3. Put `hosted-approval.json` at `operator-inputs/<environment>/next-approval.json` (root, group
+   `acops`, mode 0640). The next core release checks it with its own contract and carries it.
+4. `ac-release status` shows the new end. Calls under way carry on: their approval ids don't change.
+
 ## A good first production analysis (after the C2 switch)
 
 Read-only checks, on the first real call after the switch:

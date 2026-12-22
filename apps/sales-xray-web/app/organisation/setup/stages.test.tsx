@@ -170,6 +170,8 @@ it("comes back from Ad platforms to the stages, not out of the page", async () =
   expect(host.textContent).toContain("Ad platform settings");
   // The phone's Back lands on the entry under it.
   expect(window.history.state?.[OVERLAY_DEPTH_KEY]).toBe(1);
+  // A reload there stays there.
+  expect(new URLSearchParams(window.location.search).get("ads")).toBe("1");
   await act(async () => {
     window.history.replaceState({ [OVERLAY_DEPTH_KEY]: 0 }, "");
     window.dispatchEvent(new PopStateEvent("popstate"));
@@ -177,6 +179,7 @@ it("comes back from Ad platforms to the stages, not out of the page", async () =
   await settle();
   expect(host.textContent).not.toContain("Ad platform settings");
   expect(host.textContent).toContain("Enquiry");
+  expect(new URLSearchParams(window.location.search).has("ads")).toBe(false);
 });
 
 it("keeps the screen to a title, one line, the preview and plain rows", async () => {

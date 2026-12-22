@@ -192,3 +192,10 @@ it("opens the top-up from anywhere on the Add minutes card, once", async () => {
   await act(async () => low.querySelector("span")!.click());
   expect(bought).toEqual([]);
 });
+
+it("says once that there is no plan", async () => {
+  const none = plan(null);
+  const text = await show({ ...none, plan: { key: "none", name: "No plan" } });
+  expect(text.match(/No plan/g)).toHaveLength(1);
+  expect(text).not.toContain("No subscription yet");
+});

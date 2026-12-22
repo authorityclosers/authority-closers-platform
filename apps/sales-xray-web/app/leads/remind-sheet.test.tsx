@@ -232,8 +232,8 @@ it("counts a reminder the phone kept as saved", async () => {
 });
 
 // The robot, 9 Nov 2026 (karan at 360): 40 characters in "Follow-up" were gone
-// after a refresh. Kept for the lead through a refresh and Back; Cancel drops.
-it("keeps what was written through a refresh and Back, and drops it on Cancel", async () => {
+// after a refresh. Kept for the lead through a refresh and Back; Close drops.
+it("keeps what was written through a refresh and Back, and drops it on Close", async () => {
   localStorage.clear();
   const words = "QA draft 1 — Rahul ko kal call karna hai";
   const note = () => container.querySelector("textarea")!;
@@ -261,8 +261,12 @@ it("keeps what was written through a refresh and Back, and drops it on Cancel", 
   await act(async () => Promise.resolve());
   expect(localStorage.getItem("sx-draft:remind:lead-1")).toContain(words);
 
-  // Cancel drops them.
-  await click("Cancel");
+  // Close drops them.
+  await act(async () =>
+    container
+      .querySelector<HTMLButtonElement>('button[aria-label="Close"]')!
+      .click(),
+  );
   expect(localStorage.getItem("sx-draft:remind:lead-1")).toBeNull();
   expect(note().value).toBe("");
 });

@@ -229,7 +229,7 @@
 .remind {
   display: grid;
   gap: 14px;
-  padding: 4px 0 8px;
+  padding: 4px 0 0;
 }
 
 .remind h3 {
@@ -265,7 +265,7 @@
 
 .kind {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
   gap: 6px;
   padding: 0 12px;
@@ -307,10 +307,23 @@ textarea.input {
   resize: vertical;
 }
 
+/* Remind me's Save: always on screen, at the sheet's foot from edge to edge,
+   while the rest scrolls above it (with large text or the keyboard up it lay
+   under the screen's end). */
 .save {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+  --foot: calc(18px + env(safe-area-inset-bottom, 0px));
+
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: grid;
+  margin: 0 calc(-1 * var(--sx-gutter, 16px)) calc(-1 * var(--foot));
+  padding: 10px var(--sx-gutter, 16px) var(--foot);
+  background: var(--sx-surface);
+}
+
+.save > button {
+  min-height: 48px;
 }
 
 /* ---------- The lead's open tasks (on the lead) ---------- */

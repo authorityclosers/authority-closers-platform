@@ -589,7 +589,9 @@
 }
 
 /* The reporter's corner button, on computers only (orchestrator for the owner,
-   31 Oct 2026); a small x on hover or focus hides it. */
+   31 Oct 2026); a small x on hover or focus hides it. It stands in the page's
+   own 48 px side margin, clear of a scrollbar: at 40 px it lay over the right
+   end of the last row in Calls and Leads. */
 .corner {
   display: none;
 }
@@ -598,8 +600,8 @@
   .corner {
     position: fixed;
     z-index: 40;
-    right: 20px;
-    bottom: 20px;
+    right: 15px;
+    bottom: 16px;
     display: block;
   }
 }
@@ -607,8 +609,8 @@
 .cornerButton {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 1px solid var(--sx-line);
   border-radius: 50%;
@@ -630,10 +632,11 @@
 }
 
 /* 24 px, the least a pointer target may be (WCAG 2.5.8; QA robot 171c4df6,
-   8 Nov 2026: 20 px at 1440 on /coaching); its centre stays where it was. */
+   8 Nov 2026: 20 px at 1440 on /coaching); it stands high enough to leave the
+   middle of the button free. */
 .cornerHide {
   position: absolute;
-  top: -8px;
+  top: -14px;
   right: -8px;
   display: grid;
   place-items: center;

@@ -176,6 +176,19 @@ it("reminds at its time with early off, and a task kept on the phone counts as a
   expect(calls.notify.mock.calls.at(-1)?.[0].tone).toBe("info");
 });
 
+it("offers no early reminder for a task closer than that, and reminds at its time", async () => {
+  calls.own.mockResolvedValue({});
+  await open();
+  const early = () => host.querySelector('input[role="switch"]');
+  expect(early()).not.toBeNull();
+  await act(async () => button("In 15 min")!.click());
+  expect(early()).toBeNull();
+  await act(async () => button("Add task")!.click());
+  expect(calls.own.mock.calls[0][0]).toMatchObject({
+    remind_before_minutes: 0,
+  });
+});
+
 it("keeps the form open with a corner card when the task isn't added", async () => {
   calls.add.mockRejectedValue(new LeadsError("No lead here.", 404));
   const onAdded = await open();

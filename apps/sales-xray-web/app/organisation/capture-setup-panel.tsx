@@ -46,7 +46,8 @@ import { Ring } from "./family";
 const BADGE: Record<CaptureTeamState, string> = {
   set_up: "Ready",
   recording_off: "Recording off",
-  phone_pending: "Phone not set up",
+  // One word for a phone not set up, begun or not: the fix is the same.
+  phone_pending: "Not set up",
   declined: "Said not now",
   turned_off: "Turned off",
   consent_changed: "Asked again",
@@ -232,7 +233,7 @@ function stateLine(row: CaptureTeamRow): string {
     case "set_up":
     case "recording_off":
       return [...phones, on ? `since ${on}` : null].filter(Boolean).join(" · ");
-    // The badge beside the name says the state ("Phone not set up", "Said not
+    // The badge beside the name says the state ("Not set up", "Said not
     // now"); a sentence repeating it made Team a wall of text (owner, bug 183,
     // 6 Nov 2026). Only the day is added.
     case "phone_pending":
@@ -307,10 +308,7 @@ export function phoneChip(row: CaptureTeamRow): {
   const badge = captureBadge(row);
   if (badge.tone === "good")
     return { label: "Call logging off", tone: "amber" };
-  // One word for a phone not set up, begun or not.
-  return badge.label === BADGE.phone_pending
-    ? { ...badge, label: BADGE.not_started }
-    : badge;
+  return badge;
 }
 
 /**

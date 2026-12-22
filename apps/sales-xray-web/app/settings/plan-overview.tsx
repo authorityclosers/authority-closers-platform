@@ -142,11 +142,13 @@ export function PlanOverview({
     current &&
     !current.cancelAtPeriodEnd &&
     ["active", "past_due", "halted"].includes(current.status);
+  // The heading says it already: "No plan".
+  const headed = !planName || /^no plan$/i.test(planName.trim());
   const renewal = current?.cancelAtPeriodEnd
     ? `Access until ${day(current.currentPeriod?.end ?? null) || "the period ends"}`
     : current?.renewsAt
       ? `Renews ${day(current.renewsAt)}`
-      : status === "ready" && !current && !trial
+      : status === "ready" && !current && !trial && !headed
         ? "No subscription yet."
         : null;
   const about = {

@@ -64,8 +64,8 @@ export function NewAnalysisView({
                 month: "short",
                 year: "numeric",
               });
-              const timeStr = created.toLocaleTimeString("en-GB", {
-                hour: "2-digit",
+              const timeStr = created.toLocaleTimeString("en-IN", {
+                hour: "numeric",
                 minute: "2-digit",
               });
               const durSecs =

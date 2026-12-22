@@ -12,6 +12,7 @@ import {
   CalendarClock,
   Clock,
   CloudOff,
+  ListTodo,
   MessageCircle,
   NotebookPen,
   Phone,
@@ -45,6 +46,7 @@ const ICONS: Record<string, LucideIcon> = {
   meeting: CalendarClock,
   message: MessageCircle,
   scheduled: Clock,
+  task: ListTodo,
 };
 
 /** The window's work in a few words: "12 calls · 3 notes · 5 stage moves". */
@@ -58,10 +60,15 @@ export function workWords(counts: Record<string, number>): string {
     [counts.meeting ?? 0, "meeting", "meetings"],
     [counts.message ?? 0, "message", "messages"],
   ];
-  return parts
-    .filter(([count]) => count > 0)
-    .map(([count, one, many]) => `${count} ${count === 1 ? one : many}`)
-    .join(" · ");
+  return (
+    parts
+      .filter(([count]) => count > 0)
+      // A count stays beside its word when the line breaks.
+      .map(([count, one, many]) =>
+        `${count} ${count === 1 ? one : many}`.replaceAll(" ", "\u00a0"),
+      )
+      .join(" · ")
+  );
 }
 
 /** A line of work in the seller's own words ("You talked to them: Interested"). */
@@ -72,14 +79,18 @@ export function workLine(item: ActivityItem): {
   return eventText({ ...item.event, actor_name: "You" });
 }
 
+/** "3:00 pm", as everywhere in the app, whatever clock the device keeps. */
 const clock = (at: string) =>
-  new Date(at).toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  new Date(at)
+    .toLocaleTimeString("en-IN", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    })
+    .toLowerCase();
 
 const dayOf = (at: string) =>
-  new Date(at).toLocaleDateString(undefined, {
+  new Date(at).toLocaleDateString("en-IN", {
     weekday: "long",
     day: "numeric",
     month: "short",

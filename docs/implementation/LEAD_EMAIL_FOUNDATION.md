@@ -5,7 +5,7 @@ email settings, a lead composer/history panel, versioned templates, frozen bulk
 audiences and an opt-in welcome rule. After PR #714 merged at 004930bc, the new panel mounts after the existing
 lead task controls in `lead-sheet.tsx`. Its call brief → Log a call order stays intact.
 Outreach/store/contracts paths remain untouched.
-The existing mail-app action remains available. Email in Sales X-Ray has its own
+The existing mail-app action remains available. The Email row on a lead has its own
 explicit entry point and never mistakes opening another app for provider delivery.
 
 ## Authorization and persistence

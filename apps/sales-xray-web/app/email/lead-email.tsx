@@ -154,10 +154,8 @@ export function LeadEmail({ leadId }: { leadId: string }) {
           <Mail size={18} />
         </span>
         <span className={styles.summaryWords}>
-          <span>Email in Sales XRay</span>
-          <span className={styles.summaryHint}>
-            Write to this lead from your own mailbox
-          </span>
+          <span>Email</span>
+          <span className={styles.summaryHint}>From your own mailbox</span>
         </span>
         <ChevronDown
           size={18}

@@ -263,6 +263,9 @@ export type LeadEvent = {
   /** "Called by mistake": on the history for everyone, counted as no call. */
   mistake?: boolean;
   task_action?: string | null;
+  /** A task's history: what it is ("call_back") and when it is due. */
+  task_kind?: string | null;
+  due_at?: string | null;
   /** A stage move (Lead OS): how, from where, by whom or what, and why. */
   action?: "move" | "close" | "reopen" | "reclassify" | string | null;
   from_label?: string | null;

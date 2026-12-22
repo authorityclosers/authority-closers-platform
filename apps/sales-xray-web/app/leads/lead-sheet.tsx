@@ -209,6 +209,7 @@ import {
 } from "./outreach";
 import { LeadSignals, ReEnquiry } from "./lead-signals";
 import { dueWords, whyLine } from "./desk-view";
+import { onLeadPage, TASK_KINDS } from "./task-words";
 import type { Kind, StageView } from "./journey/journey-client";
 import { stageTone as stageDot } from "./journey/stage-look";
 import { firstCallWords, ownerNote } from "./owner-words";
@@ -3511,6 +3512,36 @@ export function eventText(event: LeadEvent): {
           ? `${who} booked the next call for ${when(event.next_action_at)}`
           : `${who} booked the next call`,
       };
+    // A task says what it is and what happened to it (22 Dec 2026: these rows
+    // read only "Updated").
+    case "task": {
+      const kind = TASK_KINDS.find((item) => item.key === event.task_kind);
+      const what =
+        kind && kind.key !== "other" ? `the task “${kind.label}”` : "a task";
+      const due = event.due_at ? `Due ${when(event.due_at)}` : undefined;
+      switch (event.task_action) {
+        case "created":
+          return { title: `${who} added ${what}`, detail: due };
+        case "done":
+          return { title: `${who} finished ${what}` };
+        case "undone":
+          return { title: `${who} put back ${what}`, detail: due };
+        case "snoozed":
+          return { title: `${who} moved ${what}`, detail: due };
+        case "cancelled":
+          return { title: `${who} removed ${what}` };
+        // It goes with its lead: to the new owner, or to nobody yet.
+        case "reassigned":
+          return {
+            title: event.owner_name
+              ? `${upperFirst(what)} went to ${event.owner_name} with the lead`
+              : `${upperFirst(what)} moved with the lead`,
+            detail: due,
+          };
+        default:
+          return { title: `${who} changed ${what}`, detail: due };
+      }
+    }
     default:
       return { title: event.note ?? "Updated" };
   }
@@ -4152,12 +4183,8 @@ function SimulatedCall({
     onBusy?.(state !== "idle" && state !== "done");
   }, [state, onBusy]);
 
-  if (!detail.can_assign)
-    return (
-      <p className={styles.hint}>
-        Sample calls are started by an owner or admin.
-      </p>
-    );
+  // Only an owner or admin starts one: nobody else sees a word about it.
+  if (!detail.can_assign) return null;
 
   const prepare = async () => {
     setState("loading");
@@ -5650,7 +5677,14 @@ export function LeadCard({
       ? [
           {
             label: "Email",
-            value: <a href={`mailto:${detail.email}`}>{detail.email}</a>,
+            value: (
+              // A long address breaks after its @, not inside "example".
+              <a href={`mailto:${detail.email}`}>
+                {detail.email.slice(0, detail.email.indexOf("@") + 1)}
+                <wbr />
+                {detail.email.slice(detail.email.indexOf("@") + 1)}
+              </a>
+            ),
           },
         ]
       : []),
@@ -5819,7 +5853,9 @@ export function LeadCard({
     // "Late · yesterday 7:36 pm": short enough for one line (v1.93; "was due"
     // wrapped it at 390 px). The red and the word say it is late.
     <span>
-      <span className={page.lateWord}>Late</span> ·{" "}
+      <span className={page.lateWord}>
+        Late<span className={page.followDot}> ·</span>
+      </span>{" "}
       <span className={page.followWhen}>
         {lateWhen}
         {pencil}
@@ -5827,7 +5863,10 @@ export function LeadCard({
     </span>
   ) : (
     <span>
-      {lead.next_action_at ? "Follow-up" : "Next follow-up"} ·{" "}
+      <span className={page.followWord}>
+        {lead.next_action_at ? "Follow-up" : "Next follow-up"}
+        <span className={page.followDot}> ·</span>
+      </span>{" "}
       <span className={page.followWhen}>
         {lead.next_action_at
           ? upperFirst(when(lead.next_action_at))
@@ -6074,7 +6113,7 @@ export function LeadCard({
           </div>
         </div>
         {/* The outreach counter (v1.95): how often we reached them, and
-            whether a message may go now; Touches opens every one. */}
+            whether a message may go now; See all opens every one. */}
         {detail.outreach ? (
           <div className={page.outreachRow}>
             <OutreachLine
@@ -6644,7 +6683,12 @@ export function LeadCard({
           focusAt={focusAt}
           upcoming={
             lead.next_action_at && !closed && !lateFollowUp(lead.next_action_at)
-              ? { at: lead.next_action_at, note: detail.next_action_note }
+              ? {
+                  at: lead.next_action_at,
+                  note: detail.next_action_note
+                    ? onLeadPage(detail.next_action_note, lead.name)
+                    : null,
+                }
               : null
           }
           onGenerate={recording && !recordingNow ? toRecording : undefined}
