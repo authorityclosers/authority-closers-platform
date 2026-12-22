@@ -3077,3 +3077,18 @@
     margin-left: 10px;
   }
 }
+/* A computer's narrower report: the outcome's three cards keep a date, an
+   amount and their chip whole, inside their own edges. */
+@media (min-width: 1100.02px) and (max-width: 1279.98px) {
+  .outcomeTop {
+    grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr));
+  }
+  .outcomeCard {
+    gap: 12px;
+    padding: 16px;
+  }
+  .outcomeBig {
+    font-size: var(--sx-text-xl);
+    line-height: var(--sx-leading-28);
+  }
+}

@@ -8,6 +8,7 @@
 
 import { AcquisitionShell } from "../acquisition-shell";
 import { useHomeOutline, useSalesRole } from "../dashboard/dashboard-body";
+import { useOverdue } from "../dashboard/overdue";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
 import { PageHeader } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
@@ -41,7 +42,8 @@ export function ReportsSkeleton() {
 function Hub() {
   const manager = useSalesRole() === "manager";
   const data = useReportsData(manager);
-  return <ReportsHub manager={manager} data={data} />;
+  const overdue = useOverdue(manager);
+  return <ReportsHub manager={manager} data={{ ...data, overdue }} />;
 }
 
 export function ReportsRoute() {

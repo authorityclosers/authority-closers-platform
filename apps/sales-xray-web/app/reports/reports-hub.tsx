@@ -26,6 +26,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import { CALLS_PATH } from "../analysis-routes";
 import { readCallSummary, type CallSummary } from "../dashboard/dashboard-data";
+import { OVERDUE_HREF, type useOverdue } from "../dashboard/overdue";
 import { readPerformance, type Performance } from "../leads/leads-client";
 import {
   readPipelineReport,
@@ -47,6 +48,8 @@ const KINDS: { key: ReportKind; label: string }[] = [
   { key: "team", label: "Team" },
 ];
 
+type Overdue = ReturnType<typeof useOverdue>;
+
 type ReportsValues = {
   calls?: CallSummary | null;
   pipeline?: PipelineReport | null;
@@ -58,6 +61,9 @@ type ReportKey = keyof ReportsValues;
 type ReportFailure = { message: string; status: number | null };
 export type ReportsData = ReportsValues & {
   errors?: Partial<Record<ReportKey, ReportFailure>>;
+  /** The team's overdue follow-ups as Home counts them (dashboard/overdue.ts):
+   *  one number on every page. Null for a seller, whose own report says it. */
+  overdue?: Overdue;
 };
 
 type Loaded<T> = T | null | undefined;
@@ -99,13 +105,15 @@ const fact = (
 export function standouts(data: ReportsData): Standout[] {
   const out: Standout[] = [];
   const { calls, pipeline, performance, sla } = data;
-  if (pipeline?.overdue)
+  const team = typeof data.overdue === "number" ? data.overdue : null;
+  const overdue = team ?? pipeline?.overdue ?? 0;
+  if (overdue)
     out.push(
       fact(
         "overdue",
-        pipeline.overdue,
-        `${pipeline.overdue === 1 ? "lead is" : "leads are"} overdue for a call`,
-        "/leads?tab=tasks&tasks=overdue",
+        overdue,
+        overdue === 1 ? "overdue follow-up" : "overdue follow-ups",
+        team === null ? "/leads?tab=tasks&tasks=overdue" : OVERDUE_HREF,
       ),
     );
   const late = sla?.settings.on ? (sla.late?.length ?? 0) : 0;
@@ -477,6 +485,7 @@ export function ReportsHub({
     (card) => (manager || !card.team) && (kind === "all" || card.kind === kind),
   );
   const loaded =
+    data.overdue !== "wait" &&
     data.calls !== undefined &&
     data.pipeline !== undefined &&
     (!manager || (data.performance !== undefined && data.sla !== undefined));
