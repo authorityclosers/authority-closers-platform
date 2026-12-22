@@ -92,7 +92,14 @@ export function OpeningCurtain() {
         return;
       }
       since ||= now;
-      const part = area.querySelector<HTMLElement>("[data-xray-part]");
+      const report = area.querySelector<HTMLElement>(".studio-report");
+      // The cards on show (the report, Prospect or Coaching); a report without
+      // them counts once it fills half the page.
+      const part =
+        [
+          ...(report?.querySelectorAll<HTMLElement>("[data-xray-part]") ?? []),
+        ].find((cards) => cards.getBoundingClientRect().height) ??
+        (report && report.offsetHeight > area.clientHeight / 2 ? report : null);
       const box = part?.getBoundingClientRect();
       const at = box?.height ? `${box.left} ${box.top} ${box.width}` : "";
       // Still, and with everything in it inside the page's width.

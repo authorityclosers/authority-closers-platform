@@ -58,9 +58,14 @@ const wait = (ms: number) =>
   });
 
 /** The report as it stands in the page: 328 px of room, `content` px used. */
-function report(content: number) {
-  const part = document.createElement("section");
-  part.setAttribute("data-xray-part", "overview");
+function report(content: number, cards = true) {
+  const page = document.createElement("section");
+  page.className = "studio-report";
+  const part = cards ? document.createElement("section") : page;
+  if (cards) {
+    part.setAttribute("data-xray-part", "overview");
+    page.append(part);
+  } else Object.defineProperty(page, "offsetHeight", { value: 900 });
   part.getBoundingClientRect = box(16, 241, 328, 320);
   Object.defineProperty(part, "clientWidth", { value: 328 });
   const fill = (width: number) =>
@@ -69,7 +74,7 @@ function report(content: number) {
       configurable: true,
     });
   fill(content);
-  studio.replaceChildren(part);
+  studio.replaceChildren(page);
   studio.setAttribute("data-stage", "report");
   return fill;
 }
@@ -108,6 +113,14 @@ it("waits while the call opens, and dissolves once the report stands still insid
   expect(state()).toBe("lifting");
   await wait(420);
   expect(state()).toBe("gone");
+});
+
+it("does not keep a report waiting that has no cards of its own", async () => {
+  Object.defineProperty(main, "clientHeight", { value: 660 });
+  await act(async () => root.render(<OpeningCurtain />));
+  report(328, false);
+  await wait(120);
+  expect(state()).toBe("lifting");
 });
 
 it("gives way at once to anything that is not a report", async () => {
