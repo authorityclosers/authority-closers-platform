@@ -1752,7 +1752,7 @@ a.row:focus-visible {
     0 1px 1px color-mix(in oklab, var(--lx-film) 5%, transparent),
     0 4px 10px -2px color-mix(in oklab, var(--lx-film) 7%, transparent),
     0 16px 32px -18px color-mix(in oklab, var(--lx-film) 22%, transparent);
-  animation: tileRise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: tileRise 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .ringSide {
   background:
@@ -2008,7 +2008,7 @@ button.chip {
   gap: 12px;
   min-height: 52px;
   border-bottom: 1px solid var(--sx-hairline);
-  animation: personIn 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: personIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .explainPeople li > span:nth-child(2) {
   flex: 1;
@@ -2100,7 +2100,7 @@ button.chip {
   overscroll-behavior: contain;
 }
 .explain[data-phase="in"] .explainScrim {
-  animation: scrimIn 360ms ease-out both;
+  animation: scrimIn 240ms ease-out both;
 }
 .explain[data-phase="in"] .explainSheet {
   animation: sheetIn 620ms cubic-bezier(0.18, 1.25, 0.32, 1) both;
@@ -2158,22 +2158,22 @@ button.chip {
   }
 }
 .explain[data-phase="in"] .explainSheet > * {
-  animation: rowIn 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: rowIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .explain[data-phase="in"] .explainSheet > *:nth-child(2) {
-  animation-delay: 90ms;
+  animation-delay: 15ms;
 }
 .explain[data-phase="in"] .explainSheet > *:nth-child(3) {
-  animation-delay: 130ms;
+  animation-delay: 25ms;
 }
 .explain[data-phase="in"] .explainSheet > *:nth-child(4) {
-  animation-delay: 170ms;
+  animation-delay: 35ms;
 }
 .explain[data-phase="in"] .explainSheet > *:nth-child(5) {
-  animation-delay: 210ms;
+  animation-delay: 45ms;
 }
 .explain[data-phase="in"] .explainSheet > *:nth-child(6) {
-  animation-delay: 250ms;
+  animation-delay: 55ms;
 }
 @keyframes rowIn {
   from {
@@ -2568,7 +2568,7 @@ button.chip {
 /* the explain sheet now rides the shared kit Sheet: its rows still fan in */
 .explainKit .explainPeople li,
 .explainKit .explainRows > div {
-  animation: personIn 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: personIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* A long name takes two lines, never an ellipsis (design-research check of 03). */
@@ -3720,7 +3720,7 @@ button.chip {
     0 16px 32px -18px color-mix(in oklab, var(--sx-side) 45%, transparent);
   -webkit-backdrop-filter: blur(20px) saturate(1.8);
   backdrop-filter: blur(20px) saturate(1.8);
-  animation: tileRise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: tileRise 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 :global(:root[data-theme="dark"]) .hero[data-side][data-look="one"] {
@@ -4157,19 +4157,19 @@ button.chip {
 
 /* A panel coming to the front: its rows rise in, one after another. */
 .topTrack > li[data-on] :is([data-row], ul > li, [class*="figSplit"]) {
-  animation: deck-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: deck-rise 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .topTrack > li[data-on] :is([data-row], ul > li):nth-child(2) {
-  animation-delay: 60ms;
+  animation-delay: 15ms;
 }
 
 .topTrack > li[data-on] :is([data-row], ul > li):nth-child(3) {
-  animation-delay: 120ms;
+  animation-delay: 30ms;
 }
 
 .topTrack > li[data-on] :is([data-row], ul > li):nth-child(4) {
-  animation-delay: 180ms;
+  animation-delay: 45ms;
 }
 
 @keyframes deck-rise {

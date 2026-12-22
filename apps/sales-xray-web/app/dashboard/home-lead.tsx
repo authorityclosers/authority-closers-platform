@@ -293,7 +293,10 @@ function TileSheet({
       ) : (
         <ul className={styles.rows}>
           {shown.map((row, n) => (
-            <li key={row.id} style={{ animationDelay: `${60 + n * 35}ms` }}>
+            <li
+              key={row.id}
+              style={{ animationDelay: `${Math.min(n, 5) * 12}ms` }}
+            >
               <button
                 data-sx-feature="home_lead_activate"
                 type="button"

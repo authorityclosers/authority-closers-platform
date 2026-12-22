@@ -1868,7 +1868,7 @@ function ExplainSheet({
                 {callers.map((x, n) => (
                   <li
                     key={x.person_id}
-                    style={{ animationDelay: `${n * 35}ms` }}
+                    style={{ animationDelay: `${Math.min(n, 6) * 12}ms` }}
                   >
                     <Face seller={x} tone={tones.get(x.person_id)} />
                     <span>{x.name}</span>
@@ -1911,7 +1911,10 @@ function ExplainSheet({
       ) : (
         <ul className={styles.explainPeople}>
           {people.map((x, n) => (
-            <li key={x.person_id} style={{ animationDelay: `${n * 35}ms` }}>
+            <li
+              key={x.person_id}
+              style={{ animationDelay: `${Math.min(n, 6) * 12}ms` }}
+            >
               <Face seller={x} tone={tones.get(x.person_id)} />
               <span>{x.name}</span>
               <small data-worked={workedList.includes(x) ? "" : undefined}>
