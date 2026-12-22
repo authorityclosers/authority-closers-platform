@@ -19,7 +19,7 @@ import {
   readAutoAnalysis,
   type AutoAnalysis,
 } from "./auto-analysis-client";
-import { AutoCapturePanel } from "./auto-capture-panel";
+import { AutoCapturePanel, UploadsRow } from "./auto-capture-panel";
 import { AutoAnalysisSheet } from "./auto-analysis-sheet";
 import { PhoneFold, PhoneRows, PhoneRowsGhost, PhoneSlot } from "./phone-rows";
 import { resumeAfterAgreeing } from "./resume-after-agreeing";
@@ -81,12 +81,6 @@ export function AutoAnalysisPanel() {
       }
     />
   );
-  const uploads = (
-    <AutoCapturePanel
-      consentOn={view.can_start}
-      consentGiven={view.state === "on"}
-    />
-  );
   const agree = (
     <AutoAnalysisSheet
       open={asking}
@@ -124,10 +118,8 @@ export function AutoAnalysisPanel() {
               }
             />
           )}
+          <UploadsRow consentOn={view.can_start} />
         </PhoneRows>
-        <div data-card="" className={styles.uploads}>
-          {uploads}
-        </div>
         {agree}
       </>
     );
@@ -162,7 +154,10 @@ export function AutoAnalysisPanel() {
           />
         </div>
       )}
-      {uploads}
+      <AutoCapturePanel
+        consentOn={view.can_start}
+        consentGiven={view.state === "on"}
+      />
       {agree}
     </Panel>
   );

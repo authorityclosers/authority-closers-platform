@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Upload } from "lucide-react";
 import { Button } from "../ui/kit";
 import { Picker } from "../ui/picker";
 import { notify } from "../notice-center";
@@ -15,19 +16,15 @@ import {
 
 import { CaptureHealth } from "../capture-guard/capture-health";
 import { openCaptureSetup } from "../capture-setup/capture-setup-gate";
+import { PhoneLink } from "./phone-rows";
 import styles from "./auto-capture-panel.module.css";
 
-/** Seller: choose a folder and enable upload after the native disclosure. */
-export function AutoCapturePanel({
-  consentOn,
-  consentGiven = consentOn,
-}: {
-  consentOn: boolean;
-  consentGiven?: boolean;
-}) {
+/**
+ * This phone's uploads, as they are now: null in a browser. Uploads stop with
+ * the agreement they rest on: without it, a phone still sending is switched off.
+ */
+function useUploads(consentOn: boolean) {
   const [status, setStatus] = useState<AutoCaptureStatus | null>(null);
-  const [needsProfile, setNeedsProfile] = useState(false);
-  const [busy, setBusy] = useState(false);
   useEffect(() => {
     const refresh = () =>
       void autoCaptureStatus()
@@ -42,6 +39,75 @@ export function AutoCapturePanel({
       if (signal === "resume" || signal === "recordings") refresh();
     });
   }, [consentOn]);
+  return [status, setStatus] as const;
+}
+
+const UPLOADS_ROW = "automatic-call-uploads";
+
+/** What waits on this phone: a hold with a reason is one to look at. */
+const HOLDS = new Set([
+  "profile",
+  "allowance",
+  "signed_out",
+  "consent",
+  "terms",
+  "notices",
+  "workspace",
+  "folder",
+  "network",
+  "access",
+  "review",
+]);
+
+/**
+ * On a phone, uploads are one row of the page: whether they run, amber when
+ * calls wait, and one tap to Call uploads, which holds every switch and fix.
+ */
+export function UploadsRow({ consentOn }: { consentOn: boolean }) {
+  const [status] = useUploads(consentOn);
+  const waits = Boolean(status?.health && HOLDS.has(status.health));
+  // A link about uploads lands on this row: it loads after the page, so the
+  // browser's own jump missed it.
+  useEffect(() => {
+    const at = window.location.hash;
+    if (at === "#automatic-call-uploads" || at === "#calls-setup")
+      document.getElementById(UPLOADS_ROW)?.scrollIntoView?.({
+        block: "center",
+      });
+  }, []);
+  return (
+    <PhoneLink
+      id={UPLOADS_ROW}
+      feature="settings_auto_capture_open_uploads"
+      icon={Upload}
+      tone="calls"
+      title="Call uploads"
+      value={
+        !status?.supported
+          ? undefined
+          : waits
+            ? "Look"
+            : status.on
+              ? "On"
+              : "Off"
+      }
+      wants={waits}
+      href="/settings/call-uploads"
+    />
+  );
+}
+
+/** Seller: choose a folder and enable upload after the native disclosure. */
+export function AutoCapturePanel({
+  consentOn,
+  consentGiven = consentOn,
+}: {
+  consentOn: boolean;
+  consentGiven?: boolean;
+}) {
+  const [status, setStatus] = useUploads(consentOn);
+  const [needsProfile, setNeedsProfile] = useState(false);
+  const [busy, setBusy] = useState(false);
   if (!status?.supported)
     return <CaptureHealth status={status} consentOn={consentGiven} />;
   const save = async (on: boolean, wifi: boolean) => {

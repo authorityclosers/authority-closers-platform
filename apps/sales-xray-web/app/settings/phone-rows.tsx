@@ -244,6 +244,7 @@ export function PhoneChoice({
 
 /** A row that leads to another screen, or that only says something. */
 export function PhoneLink({
+  id,
   icon,
   tone,
   face,
@@ -256,6 +257,8 @@ export function PhoneLink({
   onOpen,
   feature = "settings_row_link",
 }: {
+  /** A link from another page can land on this row. */
+  id?: string;
   icon?: LucideIcon;
   tone?: RowTone;
   face?: ReactNode;
@@ -290,7 +293,7 @@ export function PhoneLink({
     </>
   );
   return (
-    <li className={styles.fold} data-face={face ? "" : undefined}>
+    <li id={id} className={styles.fold} data-face={face ? "" : undefined}>
       {href && away ? (
         <a
           data-sx-feature={feature}
