@@ -405,7 +405,7 @@ export function AcquisitionProcessingPanel({
         : phase === "done"
           ? ["Opening it now", ""]
           : phase === "ready"
-            ? ["Your recording is saved", "Start it to get your report."]
+            ? ["Your recording is saved", "Start analysis to get your report."]
             : phase === "sending"
               ? sent === null
                 ? ["Stay here until it’s sent", ""]
@@ -663,10 +663,14 @@ export function AcquisitionProcessingPanel({
                 </button>
               </div>
             ) : null}
+            {/* A narrow screen breaks between the two sentences. */}
             <p className={styles.note}>
-              {signedIn
-                ? `You can leave. Your report will be in ${CALLS_PAGE_NAME}.`
-                : "You can leave. Keep this call’s link to come back while your session and call remain available."}
+              <span>You can leave.</span>{" "}
+              <span>
+                {signedIn
+                  ? `Your report will be in ${CALLS_PAGE_NAME}.`
+                  : "Keep this call’s link to come back while your session and call remain available."}
+              </span>
             </p>
           </>
         ) : null}
@@ -693,10 +697,17 @@ function featureOf(node: ReactNode): string | null {
  * a screen reader hears each line once.
  */
 function Swap({ children: text }: { children: string }) {
-  const [shown, setShown] = useState({ text, before: "" });
-  if (shown.text !== text) setShown({ text, before: shown.text });
+  // A percentage counts up in its place; only other words rise in.
+  const words = text.replace(/^\d+(?=%)/, "");
+  const [shown, setShown] = useState({ words, text, before: "" });
+  if (shown.text !== text)
+    setShown({
+      words,
+      text,
+      before: shown.words === words ? shown.before : shown.text,
+    });
   return (
-    <span key={text} className={styles.swap} data-before={shown.before}>
+    <span key={words} className={styles.swap} data-before={shown.before}>
       {text}
     </span>
   );

@@ -41,21 +41,21 @@
 
 /* ---------- The call's name ---------- */
 
-/* Room for the menu on both sides, so the name stands on the centre line. */
+/* The name stands on the centre line; a long one takes the empty side before
+   it has to slide, and the menu keeps its place. */
 .file {
   position: relative;
   z-index: 2;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto minmax(44px, 1fr);
   align-items: center;
-  justify-content: center;
-  gap: 8px;
   min-width: 0;
   min-height: 44px;
-  padding-inline: 48px;
   color: var(--lx-muted);
 }
 
 .file strong {
+  grid-column: 2;
   min-width: 0;
   color: var(--lx-ink-3);
   font-size: var(--sx-text-sm);
@@ -64,7 +64,8 @@
 }
 
 .file small {
-  flex: none;
+  grid-column: 3;
+  margin-inline-start: 8px;
   font-size: var(--sx-text-sm);
   font-variant-numeric: tabular-nums;
 }
@@ -145,6 +146,11 @@
 
 .panel .more .menu > :global(*):hover {
   background: var(--sx-fill);
+}
+
+/* Words only, so every row starts on one line. */
+.panel .more .menu > :global(*) > :global(svg) {
+  display: none;
 }
 
 /* ---------- The voice ---------- */
@@ -372,21 +378,19 @@
 
 .step[data-state="active"] .gem {
   fill: currentColor;
-  animation: find 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: find 1.8s ease-in-out infinite;
 }
 
 @keyframes find {
-  0% {
-    opacity: 0;
-    transform: scale(0.4) rotate(-45deg);
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.72);
   }
   35%,
-  80% {
+  70% {
     opacity: 1;
     transform: none;
-  }
-  100% {
-    opacity: 0;
   }
 }
 
@@ -437,6 +441,10 @@
   font-size: var(--sx-text-sm);
   line-height: var(--sx-leading-20);
   text-wrap: balance;
+}
+
+.note span {
+  display: inline-block;
 }
 
 .main {
@@ -509,6 +517,17 @@
   display: grid;
   gap: 12px;
   min-width: 0;
+}
+
+/* The question takes the place of the lines, so both answers are in reach. */
+.panel:has(.confirm) :is(.heard, .saved) {
+  display: none;
+}
+
+/* The same for a retry's approval: who processes the call, its terms and the
+   button stand together, whole, where the steps were. */
+.panel:has(.main details) .steps {
+  display: none;
 }
 
 .confirm p {
