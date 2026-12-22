@@ -13,6 +13,9 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("not found");
   },
+  redirect: (to: string) => {
+    throw new Error(`go to ${to}`);
+  },
 }));
 vi.mock("next/link", () => ({
   default: ({
@@ -47,7 +50,8 @@ vi.mock("./connected-apps", () => ({
   ConnectedApps: () => <p data-testid="connected-apps">apps grid</p>,
 }));
 // The hub's own reads answer nothing here (settings-hub.test.tsx has them).
-vi.mock("../capture-setup/capture-setup-client", () => ({
+vi.mock("../capture-setup/capture-setup-client", async (original) => ({
+  ...(await original<object>()),
   readCaptureSetup: () => Promise.reject(new Error("offline")),
   readCaptureTeam: () => Promise.reject(new Error("offline")),
 }));
@@ -151,7 +155,50 @@ it("maps every section, and the old account sections, to an address of its own",
   expect(currentSection("/settings")).toBeNull();
 });
 
-it("shows the hub: a card for each group, every section still in the side list", async () => {
+it("opens the right screen from an old address, never a missing page", async () => {
+  for (const [old, now] of [
+    ["calls", "/settings/group/calls-phones"],
+    ["members", "/settings/team"],
+    ["integrations", "/settings/developers"],
+    ["connections", "/settings/apps"],
+    ["whatsapp", "/settings/apps/whatsapp"],
+    ["facebook", "/settings/apps/lead-ads"],
+    ["working-hours", "/settings/lead-rules"],
+    ["company", "/settings/organisation"],
+    ["phone-setup", "/settings/notifications"],
+    ["constructor", "/settings"],
+  ])
+    expect(settingsPath(old), old).toBe(now);
+  const { SUB_SCREENS } = await import("./settings-subscreens");
+  const { default: Section } = await import("./[section]/page");
+  const { default: Inside } = await import("./[section]/[...screen]/page");
+  const { default: Group } = await import("./group/[group]/page");
+  const at = (page: Promise<unknown>) =>
+    page.then(
+      () => "opened",
+      (error: Error) => error.message,
+    );
+  expect(await at(Section({ params: Promise.resolve({ section: "calls" }) })))
+    // The group's own page.
+    .toBe("go to /settings/group/calls-phones");
+  expect(
+    await at(Section({ params: Promise.resolve({ section: "team" }) })),
+  ).toBe("opened");
+  expect(
+    await at(
+      Inside({
+        params: Promise.resolve({ section: "apps", screen: ["nothing"] }),
+      }),
+    ),
+  ).toBe("go to /settings/apps");
+  expect(
+    await at(Group({ params: Promise.resolve({ group: "nonsense" }) })),
+  ).toBe("go to /settings");
+  // Every old name leads to a screen that is here.
+  expect(SUB_SCREENS.some((screen) => screen.slug === "lead-ads")).toBe(true);
+});
+
+it("shows every setting on the Settings home too, one click each, in named cards", async () => {
   nav.pathname = "/settings";
   await act(async () =>
     root.render(<SettingsShell>{<SettingsPage />}</SettingsShell>),
@@ -170,31 +217,23 @@ it("shows the hub: a card for each group, every section still in the side list",
       ),
     ),
   );
-  // sx-redesign pick C (owner, 21 Nov 2026): one card a group, under two
-  // labels instead of a scope chip on each; a group with one section opens it.
-  const cards = (label: string) =>
-    [
-      ...host.querySelectorAll<HTMLAnchorElement>(
-        `[data-hub] section[aria-label="${label}"] a`,
-      ),
-    ].map((link) => [
-      link.querySelector('[class*="name"]')?.textContent,
-      link.getAttribute("href"),
-    ]);
-  expect(cards("For everyone")).toEqual([
-    ["Team", "/settings/team"],
-    ["Leads", "/settings/group/leads"],
-    ["Calls & phones", "/settings/group/calls-phones"],
-    // This window is a computer's (1024 px): Connections opens Connected
-    // apps itself (IA-fix R1, 11 Dec 2026); phones keep its list.
-    ["Connections", "/settings/apps"],
-    ["Company", "/settings/organisation"],
-    ["Plan & billing", "/settings/group/plan-billing"],
+  // The home names every setting with what it is set to (22 Dec 2026): the
+  // cards that only opened a list of them are gone.
+  const cards = [
+    ...host.querySelectorAll("[data-hub] section[aria-label]"),
+  ].map((section) => [
+    section.getAttribute("aria-label"),
+    section.querySelectorAll("a[data-section]").length,
   ]);
-  expect(cards("Just me")).toEqual([
-    ["Just me", "/settings/group/just-me"],
-    ["This phone", "/settings/group/this-phone"],
+  expect(cards.filter(([, rows]) => rows)).toEqual([
+    ["Leads", 6],
+    ["Calls", 3],
+    ["Set once", 5],
+    ["Company", 3],
+    ["Just me", 5],
+    ["Your phone", 3],
   ]);
+  expect(host.querySelector('[data-hub] a[href*="/group/"]')).toBeNull();
   expect(host.querySelector("[data-hub] [data-scope]")).toBeNull();
   expect(host.querySelector("h1")?.textContent).toBe("Settings");
   expect(
@@ -256,11 +295,11 @@ it("shows one section with its title, the way back, and the side list lit", asyn
     ),
   );
   expect(host.querySelector("h1")?.textContent).toBe("Selling");
-  // The way back is a chevron beside the name, named for readers; on the
-  // owner's hub it goes one step up, to the group's page (sx-redesign).
+  // The way back is a chevron beside the name, named for readers. Settings
+  // itself lists every section, so it goes there, never by a list between.
   const back = host.querySelector("header a[title]");
-  expect(back?.getAttribute("href")).toBe("/settings/group/just-me");
-  expect(back?.getAttribute("aria-label")).toBe("Back to Just me");
+  expect(back?.getAttribute("href")).toBe("/settings");
+  expect(back?.getAttribute("aria-label")).toBe("Back to Settings");
   expect(back?.textContent).toBe("");
   // The chip beside the title is the short one, the full words its title.
   expect(host.querySelector("header [data-scope]")?.textContent).toBe(
@@ -316,7 +355,7 @@ it("builds each section from the existing screens, with only its own parts", asy
   expect(host.textContent).not.toContain("Usage analytics");
   await render("notifications");
   expect(host.textContent).toContain("Usage analytics");
-  expect(host.textContent).not.toContain("Sales XRay on your phone");
+  expect(host.textContent).not.toContain("Sales XRay on your devices");
   expect(host.textContent).not.toContain("Appearance");
   expect(host.textContent).toContain("Product updates show under the bell");
 });
@@ -345,8 +384,8 @@ it("keeps the Settings frame while the session is checked", async () => {
   await act(async () => root.render(<SettingsSkeleton />));
   expect(host.querySelector("h1")?.textContent).toBe("Settings");
   expect(
-    host.querySelectorAll("[data-hub] section[aria-label] a[data-group]"),
-  ).toHaveLength(8);
+    host.querySelectorAll("[data-hub] section[aria-label] a[data-section]"),
+  ).toHaveLength(25);
 });
 
 // Round-2 board 7 (20 Nov 2026): the organisation's settings live in Settings

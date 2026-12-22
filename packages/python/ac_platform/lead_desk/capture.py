@@ -500,7 +500,8 @@ class Sheet:
     tab: str | None = None
 
 
-def _rows_to_sheet(raw_rows: Iterable[list[str]]) -> Sheet:
+def _rows_to_sheet(raw_rows: Iterable[list[str]], max_rows: int | None = None) -> Sheet:
+    limit = MAX_ROWS if max_rows is None else max_rows
     rows_iter = iter(raw_rows)
     headers: list[str] | None = None
     for row in rows_iter:
@@ -520,7 +521,7 @@ def _rows_to_sheet(raw_rows: Iterable[list[str]]) -> Sheet:
     for row in rows_iter:
         if not any(cell.strip() for cell in row):
             continue
-        if len(rows) >= MAX_ROWS:
+        if len(rows) >= limit:
             truncated = True
             break
         rows.append(
@@ -531,7 +532,9 @@ def _rows_to_sheet(raw_rows: Iterable[list[str]]) -> Sheet:
     return Sheet(tuple(unique), tuple(rows), truncated)
 
 
-def read_csv(data: bytes) -> Sheet:
+def read_csv(data: bytes, max_rows: int | None = None) -> Sheet:
+    """A CSV file's leads, the first ``max_rows`` of them (none: ``MAX_ROWS``);
+    ``truncated`` says there are more."""
     for encoding in ("utf-8-sig", "cp1252"):
         try:
             text = data.decode(encoding)
@@ -545,7 +548,7 @@ def read_csv(data: bytes) -> Sheet:
         dialect: type[csv.Dialect] | csv.Dialect = csv.Sniffer().sniff(sample, ",;\t|")
     except csv.Error:
         dialect = csv.excel
-    return _rows_to_sheet(csv.reader(io.StringIO(text), dialect))
+    return _rows_to_sheet(csv.reader(io.StringIO(text), dialect), max_rows)
 
 
 _MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"

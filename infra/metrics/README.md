@@ -20,6 +20,7 @@ each environment's postgres ──(read-only export, every 15 min)──▶ /srv
   - company names.
 
   It never holds call titles, transcripts, reports, prompts, audio, people, emails or phone numbers. `tests/unit/conversation_intelligence/test_cost_metrics.py` guards the SQL.
+
 - **The Admin API** (`ac_platform.conversation_intelligence.cost_metrics`) reads whatever environment folders are mounted for it, then:
   - prices the counters from the repo price sheet (`admin_pricing.py`, list price at ₹100/USD; not an invoice);
   - counts rows that were copied between databases once, in the most upstream environment (production, then staging, then dev).
@@ -32,11 +33,15 @@ each environment's postgres ──(read-only export, every 15 min)──▶ /srv
 ## AI budget alerts (19 Oct 2026)
 
 After each export, `ac-budget-alerts --apply` reads the store (production only unless
-`AC_BUDGET_ALERT_ENVIRONMENTS` says otherwise) and does three things:
+`AC_BUDGET_ALERT_ENVIRONMENTS` says otherwise) and does four things:
 
 - **Owner task.** It keeps one AC Pulse task for the owner while a budget is at least 80% used or any call is waiting for budget. The task holds the one-click raise link, and it closes itself once usage is back under 80% with nothing waiting. Pulse is written only through `pulse.task_save` and `pulse.task_move`.
 - **Telegram.** It sends the owner one Telegram line when an alert opens or gets worse.
 - **Ceiling changes.** It sends the owner one Telegram line (through `ac-notify-owner`) for each change of the AI budget ceiling or period in Admin. Cap raises send nothing.
+- **Calls that need a look (22 Dec 2026).** One more Pulse task and one Telegram line while calls
+  stopped before their report in the last day, are still running after 20 minutes, or have a report
+  without coaching scores after 30. More of them later get at most one line an hour. Counts only;
+  the link opens Admin's health page.
 
 State lives in `/var/lib/ac-budget-alerts/state.json` and the log in `/var/log/ac-budget-alerts.log`.
 
@@ -51,6 +56,7 @@ State lives in `/var/lib/ac-budget-alerts/state.json` and the log in `/var/log/a
   - agents: `ac.slice` and `user.slice`.
 
   The previous reading is kept in `/var/lib/ac-agent-burn/cpu.json`.
+
 - **Counts only.** The file holds no prompt, path, file name, person or session id.
 
 ## New costs found in email (30 Oct 2026)

@@ -217,7 +217,7 @@ function PastDaySheet({
             {figures.map((figure, n) => {
               const Icon = figure.icon;
               return (
-                <li key={figure.key} style={{ animationDelay: `${n * 60}ms` }}>
+                <li key={figure.key} style={{ animationDelay: `${n * 15}ms` }}>
                   <span className={styles.icon} data-k={figure.key}>
                     <Icon size={16} aria-hidden="true" />
                   </span>

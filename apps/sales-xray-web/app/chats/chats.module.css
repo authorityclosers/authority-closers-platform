@@ -214,6 +214,8 @@
 
 .rowMain {
   display: grid;
+  /* A long name gives way to the time; it never widens the row. */
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 2px;
 }
@@ -609,6 +611,19 @@
   color: var(--sx-ink-2);
   font-size: var(--sx-text-xs);
   font-weight: 650;
+  transition: opacity 320ms ease-out;
+}
+
+/* The day floats over the messages while they move; once they rest it lets
+   the words under it be read. */
+.messages:not([data-moving]) .dayLine[data-over] span {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dayLine span {
+    transition: none;
+  }
 }
 
 .bubbleRow {
@@ -996,6 +1011,20 @@
   position: relative;
 }
 
+/* A phone's open chat is the screen itself, held to what can be seen: with the
+   keyboard open the name stays at the top and the reply box stands on the
+   keys, instead of the page growing and scrolling as a whole. */
+@media (max-width: 899.98px) {
+  .root[data-open="thread"] {
+    position: fixed;
+    z-index: 1;
+    inset: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+    height: auto;
+    min-height: 0;
+    margin: 0;
+  }
+}
+
 .panelPane {
   display: flex;
   min-width: 0;
@@ -1008,7 +1037,9 @@
 
 @media (min-width: 1200px) {
   .root[data-panel="open"] {
-    grid-template-columns: minmax(280px, 340px) minmax(0, 1fr) 320px;
+    grid-template-columns:
+      clamp(256px, 32%, 340px) minmax(0, 1fr)
+      clamp(248px, 30%, 320px);
   }
 }
 
@@ -1200,9 +1231,8 @@
 
 .panelNotes li {
   padding: 10px 12px;
-  border-left: 3px solid var(--lx-focus-edge, var(--sx-line));
-  border-radius: 0 var(--sx-radius-sm) var(--sx-radius-sm) 0;
-  background: color-mix(in oklab, var(--lx-focus) 7%, var(--sx-surface));
+  border-radius: var(--sx-radius-sm);
+  background: color-mix(in oklab, var(--lx-focus) 9%, var(--sx-surface));
 }
 
 .panelNotes li p {
@@ -1404,7 +1434,7 @@
 
 .templateParts {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 6px;
 }
 
@@ -1602,6 +1632,7 @@
 
 .ownerButton > span {
   min-width: 0;
+  overflow-wrap: break-word;
 }
 
 /* The verb stays whole: a long name gives way ("Chan / ge" at 390 px, live
@@ -1825,7 +1856,9 @@
   color: var(--sx-bad);
   font: inherit;
   font-weight: 650;
+  text-decoration: none;
   vertical-align: middle;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -2156,6 +2189,76 @@
   }
 }
 
+/* Beside an open chat the filters take two whole lines: All, Waiting and the
+   name filter, then whose chats and which app. Nothing slides out of sight. */
+@media (min-width: 900px) {
+  .root[data-open="thread"] .filterRow {
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .root[data-open="thread"] .segment {
+    flex: 1 1 calc(100% - 56px);
+  }
+
+  .root[data-open="thread"] .segmentItem {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+
+  .root[data-open="thread"] .filterRow > .chip {
+    order: 1;
+    justify-content: center;
+    width: 40px;
+    padding: 0;
+  }
+
+  .root[data-open="thread"] .chipWord,
+  .root[data-open="thread"] .pickChip > svg {
+    display: none;
+  }
+
+  .root[data-open="thread"] .pickChip {
+    order: 2;
+    flex: 1 1 0;
+    min-width: max-content;
+  }
+
+  .root[data-open="thread"] .pickChip > :last-child,
+  .root[data-open="thread"] .pickChip button {
+    flex: 1;
+    width: 100%;
+  }
+}
+
+/* List, chat and lead side by side on a small computer: the face already
+   carries the app's mark, so its name gives its room to the seller and the
+   wait, and a message may use most of the chat's width. */
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+  .root[data-panel="open"] .rowMeta:has(.owner) .channelTag[data-app] {
+    display: none;
+  }
+
+  .root[data-panel="open"] .bubble {
+    max-width: 90%;
+  }
+
+  /* The lead's facts: the name of each over its value, both whole. */
+  .root[data-panel="open"] .facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .root[data-panel="open"] .messages {
+    padding-inline: 12px;
+  }
+}
+
 /* Computers with no chat open: the list alone, one card at most 760 px wide,
    so the time and count stay near the words (board fix). A chat opens beside
    it as before. */
@@ -2265,13 +2368,30 @@
 }
 
 /* ---------- Phones: full screen, rows edge to edge (owner, 18 Dec 2026) ----------
-   Two calm lines a chat, one height: the name and its time; the message, then
-   how long they have waited, what is unread and whose lead it is. */
+   Two calm lines a chat, one height: the name and its time, or how long they
+   have waited for an answer; the message, what is unread and whose lead it
+   is. */
 .ownerFace,
 .phoneMark,
 .waitShort,
 .headCall {
   display: none;
+}
+
+/* Beside an open chat the list is narrow: the biggest part of the wait, so
+   every row keeps one height. */
+@media (min-width: 900px) {
+  .root[data-open="thread"] .waitWhole {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .root[data-open="thread"] .waitShort {
+    display: inline;
+  }
 }
 
 @media (max-width: 899.98px) {
@@ -2351,11 +2471,16 @@
   }
 
   .row .wait {
-    order: -1;
+    align-self: center;
     height: 22px;
-    margin: 0;
+    margin: 0 0 0 auto;
     padding: 0 8px 0 6px;
+    font-size: var(--sx-text-xs);
     font-weight: 750;
+  }
+
+  .row .wait:not([data-tone="warn"], [data-tone="bad"]) {
+    background: color-mix(in oklab, var(--sx-accent) 10%, var(--sx-surface));
   }
 
   .row .waitWhole {

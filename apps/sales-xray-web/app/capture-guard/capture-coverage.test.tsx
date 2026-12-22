@@ -117,6 +117,41 @@ it("uses browser language and updates on languagechange without another data rea
   expect(fetch).toHaveBeenCalledOnce();
 });
 
+it("waits for its counts without calling them missing, and keeps them when a later read fails", async () => {
+  vi.useFakeTimers();
+  let answer: (response: Response) => void = () => {};
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(() => new Promise<Response>((done) => (answer = done))),
+  );
+  const missing = COVERAGE_COPY.en.unavailable;
+  await render(
+    <WorkspaceAccessContext.Provider
+      value={{
+        status: "ready",
+        authenticated: true,
+        context: {
+          personId: "fictional-member",
+          tenantId: "fictional-workspace",
+          sessionId: "fictional-session",
+        },
+        retry: () => {},
+      }}
+    >
+      <CaptureCoveragePanel />
+    </WorkspaceAccessContext.Provider>,
+  );
+  expect(host.textContent).not.toContain(missing);
+  await act(async () => answer(Response.json(value)));
+  expect(host.textContent).toContain("50%");
+  await act(async () => vi.advanceTimersByTime(60_000));
+  expect(fetch).toHaveBeenCalledTimes(2);
+  await act(async () => answer(new Response("{}", { status: 503 })));
+  expect(host.textContent).toContain("50%");
+  expect(host.textContent).not.toContain(missing);
+  vi.useRealTimers();
+});
+
 it("names the panel shortly on a phone, and shows there that old calls are left out", async () => {
   for (const [phone, title] of [
     [true, COVERAGE_COPY.en.short.title],

@@ -373,7 +373,9 @@ it.each([true, false])(
     );
     if (!windowOpen) {
       expect(box).toBeNull();
-      expect(chat.textContent).toContain("WhatsApp needs an approved template");
+      expect(chat.textContent).toContain(
+        "you can answer when they write again",
+      );
       return;
     }
     expect(box).not.toBeNull();

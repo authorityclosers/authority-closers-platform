@@ -701,8 +701,10 @@
   /* Under the page's top bar when one shows (IslandStage measures it), else
      at the very top. */
   top: calc(max(var(--island-bar, 0px), var(--island-safe)) + 8px);
+  transition: top 320ms ease-out;
   right: 8px;
   left: 8px;
+  container: island / inline-size;
   display: grid;
   justify-items: center;
   pointer-events: none;
@@ -719,12 +721,11 @@
   overflow: hidden;
   border: 1px solid var(--sx-glass-edge);
   border-radius: 22px;
-  background: color-mix(in oklab, var(--sx-surface) 94%, transparent);
+  /* Solid: the words under it never read through its own. */
+  background: var(--sx-surface);
   box-shadow:
     var(--sx-glass-shadow),
     0 18px 40px -18px color-mix(in oklab, var(--sx-accent) 55%, transparent);
-  backdrop-filter: var(--sx-glass-blur);
-  -webkit-backdrop-filter: var(--sx-glass-blur);
   pointer-events: auto;
   touch-action: pan-x;
   transform-origin: 50% 0;
@@ -763,9 +764,10 @@
   animation: island-in 420ms var(--sx-ease-out) 240ms both;
 }
 .islandEyebrow {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 2px 6px;
   color: var(--sx-accent);
   font-size: var(--sx-text-xs);
   font-weight: 800;
@@ -781,22 +783,24 @@
   letter-spacing: 0;
   text-transform: none;
 }
-.islandName {
+/* A long name or source takes a second line; neither is cut to its start. */
+.islandName,
+.islandLine {
+  display: -webkit-box;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.islandName {
   color: var(--sx-ink);
   font-size: var(--sx-text-md);
   font-weight: 800;
-  line-height: var(--sx-leading-24);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: var(--sx-leading-20);
 }
 .islandLine {
-  overflow: hidden;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   line-height: var(--sx-leading-16);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .islandAction {
   animation: island-in 420ms var(--sx-ease-out) 320ms both;
@@ -819,6 +823,56 @@
   border-radius: 50%;
   background: transparent;
   color: var(--sx-muted);
+}
+.islandWhole,
+.islandGo {
+  display: none;
+}
+@media (max-width: 899.98px) {
+  .islandWhole {
+    position: absolute;
+    inset: 0;
+    display: block;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .islandGo {
+    display: block;
+    color: var(--sx-accent);
+  }
+  .islandAction[data-opens] {
+    display: none;
+  }
+  .islandClose {
+    position: relative;
+    width: 40px;
+    height: 44px;
+  }
+}
+/* Large phone text: the words have the whole width and the action its own
+   row, so nothing is squeezed. */
+@container island (max-width: 21em) {
+  .island {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 10px 12px;
+  }
+  .islandAction {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .islandAction > * {
+    width: 100%;
+    justify-content: center;
+  }
+  /* The close button keeps its corner. */
+  .islandGo {
+    display: none;
+  }
+  .islandLine {
+    -webkit-line-clamp: 3;
+  }
 }
 /* The countdown: a ring round the initials that runs out clockwise. */
 .islandTimer {

@@ -231,6 +231,12 @@ export function OrganisationRules() {
 
 type TeamRules = ReturnType<typeof useTeamRules>;
 
+/** The part of this page a link asked for (`?part=hours`), or null. */
+const askedPart = () =>
+  typeof window === "undefined"
+    ? null
+    : new URLSearchParams(window.location.search).get("part");
+
 /** The team's lead settings and work hours as drafts over what is saved. */
 function useTeamRules() {
   const [team, setTeam] = useState<Team | null>(null);
@@ -258,6 +264,9 @@ function useTeamRules() {
         if (control.signal.aborted) return;
         setTeam(next);
         reset(next);
+        // "Set hours" was tapped: the usual hours are filled in, ready to save.
+        if (askedPart() === "hours" && !next.settings.work_hours?.days?.length)
+          setHours({ ...hoursDraft(null), set: true });
         setFailed(false);
       },
       () => {
@@ -511,6 +520,7 @@ function SellerRules({
             title="Work hours"
             value={hoursShort(rules.hours)}
             wants={!!hoursProblem(rules.hours)}
+            startsOpen={askedPart() === "hours"}
           >
             <WorkHoursCard
               draft={rules.hours}
@@ -604,6 +614,7 @@ function SellerRules({
         draft={rules.hours}
         current={team.settings.work_hours}
         disabled={busy}
+        asked={askedPart() === "hours"}
         onChange={rules.setHours}
       />
       {/* Sellers give their own leads to a colleague, with a reason (owner,

@@ -32,12 +32,9 @@
   animation: enter var(--sx-dur-sheet) var(--sx-spring) both;
 }
 
-.dot {
+.mark {
   flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--lx-info);
+  color: var(--lx-info);
   animation: pulse 1.6s ease-in-out infinite;
 }
 
@@ -64,7 +61,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   :global(html[data-sx-slow]) .pill,
-  .dot {
+  .mark {
     animation: none;
   }
 }

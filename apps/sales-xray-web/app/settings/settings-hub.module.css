@@ -32,14 +32,7 @@
   line-height: var(--sx-leading-20);
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-}
-
-/* A group's card: tile, name, one line, chevron. */
-.card,
+/* Who you are: your picture, your name, one line. */
 .profile {
   display: flex;
   align-items: center;
@@ -54,11 +47,6 @@
   text-decoration: none;
 }
 
-.card:hover {
-  background: color-mix(in oklab, var(--lx-ink) 2%, var(--sx-surface));
-}
-
-.card:focus-visible,
 .row:focus-visible,
 .signOut:focus-visible,
 .quiet:focus-visible,
@@ -89,13 +77,6 @@
   flex: 1;
   gap: 2px;
   min-width: 0;
-}
-
-.name {
-  color: var(--sx-ink);
-  font-size: var(--sx-text-md);
-  font-weight: 700;
-  line-height: var(--sx-leading-24);
 }
 
 /* One line, 14 px, dark grey; it wraps rather than ending in "...". */
@@ -222,6 +203,27 @@
 .pill:focus-visible {
   outline: none;
   box-shadow: var(--sx-focus-ring);
+}
+
+/* Both words stay whole beside the row's name at 360 px and larger text. */
+@media (max-width: 899.98px) {
+  .look {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .look .rowName {
+    flex: 1 0 auto;
+  }
+
+  .pills {
+    margin-left: auto;
+  }
+
+  .pill {
+    gap: 5px;
+    padding: 0 10px;
+  }
 }
 
 /* Sign out: red words, never a primary button. */
@@ -410,13 +412,9 @@
   }
 }
 
-/* Laptop: the owner's cards in two columns under the hero; a seller's
-   page and a group's page one calm column of about 760 px. */
+/* Laptop: a seller's page and a group's page one calm column of about
+   760 px. */
 @media (min-width: 900px) {
-  .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .hub[data-hub="group"],
   .hub[data-hub="personal"] {
     width: 100%;
@@ -428,9 +426,5 @@
 @media (max-width: 599px) {
   .hero .go {
     flex: 1 1 100%;
-  }
-
-  .card {
-    min-height: 68px;
   }
 }

@@ -7,6 +7,7 @@ import math
 import re
 import time
 from asyncio import Lock
+from collections import OrderedDict, deque
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
@@ -384,6 +385,43 @@ class InMemoryTokenBucketLimiter:
             ):
                 partition.next_maintenance_at = reclaimable_at
             return outcome
+
+
+class WrongTries:
+    """Tries for one name (an account's address, as a digest) in a window, in this process.
+
+    A try is counted when it begins, so tries sent at the same moment count too; the right
+    one forgets them all. The address limit in front stays: this one follows the account."""
+
+    def __init__(
+        self,
+        *,
+        most: int,
+        seconds: float,
+        names: int = 10_000,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._most, self._seconds, self._names, self._clock = most, seconds, names, clock
+        self._tries: OrderedDict[str, deque[float]] = OrderedDict()
+
+    def begin(self, name: str) -> int:
+        """Count one more try. 0, or the seconds to wait when none is left in the window."""
+        now = self._clock()
+        tries = self._tries.pop(name, None) or deque()
+        while tries and now - tries[0] >= self._seconds:
+            tries.popleft()
+        wait = 0
+        if len(tries) < self._most:
+            tries.append(now)
+        else:
+            wait = max(1, math.ceil(self._seconds - (now - tries[0])))
+        self._tries[name] = tries
+        while len(self._tries) > self._names:
+            self._tries.popitem(last=False)
+        return wait
+
+    def right(self, name: str) -> None:
+        self._tries.pop(name, None)
 
 
 def _header_values(scope: Scope, name: bytes) -> Iterable[bytes]:

@@ -1,6 +1,10 @@
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 
-import { isSettingsSection, SETTINGS_SECTIONS } from "../settings-sections";
+import {
+  isSettingsSection,
+  SETTINGS_SECTIONS,
+  settingsPath,
+} from "../settings-sections";
 import { SettingsSectionView } from "../sections";
 
 /** Every section address, so the static preview (output: "export") can build the page. */
@@ -11,7 +15,8 @@ export function generateStaticParams() {
 /**
  * One section of Settings, by its address (/settings/profile, /settings/team,
  * …). The organisation's sections open here too (round-2 board 7, 20 Nov
- * 2026), not in its hub.
+ * 2026), not in its hub. An old name goes to the screen that holds it now, and
+ * a name Settings never had to the list itself.
  */
 export default async function SettingsSectionPage({
   params,
@@ -19,6 +24,6 @@ export default async function SettingsSectionPage({
   params: Promise<{ section: string }>;
 }) {
   const { section } = await params;
-  if (!isSettingsSection(section)) notFound();
+  if (!isSettingsSection(section)) redirect(settingsPath(section));
   return <SettingsSectionView id={section} />;
 }

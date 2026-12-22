@@ -14,6 +14,7 @@ from fastapi import FastAPI
 from sqlalchemy import or_, select
 
 from ac_platform.http.routes import RouteContext
+from ac_platform.lead_desk import outbound
 from ac_platform.lead_desk.email import automation, inbox, providers, runner
 from ac_platform.lead_desk.email.models import EmailMailbox
 from ac_platform.lead_desk.store import SELLER_ROLES
@@ -28,7 +29,7 @@ def attach(app: FastAPI, ctx: RouteContext) -> None:
     original = app.router.lifespan_context
 
     async def run(stop: asyncio.Event) -> None:
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(verify=await outbound.trusted()) as client:
             while not stop.is_set():
                 try:
                     await automation.enroll(ctx.sessions, now=datetime.now(UTC))

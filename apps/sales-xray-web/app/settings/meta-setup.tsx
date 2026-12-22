@@ -3,12 +3,12 @@
 /**
  * Settings -> Connected apps -> Facebook and Instagram lead ads, as one guided
  * setup (owner, 22 Oct 2026: "massive update to Meta connect and review UX"):
- * connect Facebook, then choose the Pages that bring leads in Leads setup ->
- * Sources, the one place for Pages, forms and older leads (owner, 2 Nov 2026),
- * and, if wanted, send a test lead; then see what comes in. The test lead
- * never holds anything up. Only this workspace's Pages that are on are counted
- * here; off and removed ones are managed in Leads setup -> Sources (owner #254,
- * 10 Dec 2026, which also removed the "Approved by Meta" note).
+ * connect Facebook, then choose the Pages that bring leads in Lead sources, the
+ * one place for Pages, forms and older leads (owner, 2 Nov 2026), and, if
+ * wanted, send a test lead; then see what comes in. The test lead never holds
+ * anything up. Only this workspace's Pages that are on are counted here; off
+ * and removed ones are managed in Lead sources (owner #254, 10 Dec 2026, which
+ * also removed the "Approved by Meta" note).
  */
 import { Check, PlugZap, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
@@ -235,8 +235,8 @@ export function MetaSetup({
             </div>
           ) : null}
         </Step>
-        {/* Pages, forms and older leads are managed in one place, Leads setup →
-            Sources (owner, 2 Nov 2026); older leads only if asked, none by default. */}
+        {/* Pages, forms and older leads are managed in one place, Lead sources
+            (owner, 2 Nov 2026); older leads only if asked, none by default. */}
         <Step
           number={2}
           title="Choose the Pages that bring leads"
@@ -245,16 +245,16 @@ export function MetaSetup({
           <p>
             {on.length
               ? `${on.length} Page${on.length === 1 ? "" : "s"} bringing leads. New leads come in from when each was turned on.`
-              : "Turn on Pages and pick their forms in Leads setup → Sources."}
+              : "Turn on the Pages your lead ads run on and pick their forms."}
           </p>
           {pages.length ? (
             <div className={styles.row}>
               <Link
                 data-sx-feature="settings_meta_setup_open_leads_setup_sources"
                 className={styles.reviewFix}
-                href="/organisation?tab=leads&part=sources"
+                href="/settings/sources"
               >
-                Open Leads setup → Sources
+                {on.length ? "Pages and forms" : "Choose Pages"}
               </Link>
             </div>
           ) : null}

@@ -34,9 +34,6 @@ function NewAnalysisHeader({ name }: { name: string | null }) {
           ) : null}
         </span>
       </h2>
-      <p className={styles.subtitle}>
-        Bring your conversation. Leave with a clearer next step.
-      </p>
     </header>
   );
 }

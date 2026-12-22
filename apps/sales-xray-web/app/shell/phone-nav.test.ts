@@ -44,6 +44,7 @@ it("lights Ask Dipak on his library, whatever the page says (Dipak's spec, 13 No
 it("lights Growth for My Growth and Coaching (Dipak's handoff, 31 Oct 2026)", () => {
   expect(phoneTabFor("/growth", undefined)).toBe("growth");
   expect(phoneTabFor("/growth/analytics", "analyse")).toBe("growth");
+  expect(phoneTabFor("/performance", undefined)).toBe("growth");
   expect(phoneTabFor("/coaching", undefined)).toBe("growth");
   expect(phoneTabFor("/growthy", undefined)).toBeNull();
 });

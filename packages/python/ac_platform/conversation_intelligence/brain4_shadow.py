@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import functools
 import hashlib
 import json
@@ -26,7 +27,7 @@ FEATURE: Final = "brain4_shadow"
 CREATED_BY: Final = "automatic:brain4-shadow"
 MODEL_ID: Final = "gemini-3.8-flash"  # the pointer review's model and route
 MAX_OUTPUT_TOKENS: Final = 8_000  # 18 dimensions use about 2-3k
-PER_PASS: Final = 1
+PER_PASS: Final = 4  # reads under way at once
 BACKFILL_CREATED_BY: Final = "automatic:brain4-backfill"
 C4_CREATED_BY: Final = "automatic:brain4-one-pass"
 SPEND_LOCK: Final = 725_904
@@ -57,6 +58,16 @@ def gemini_body(system: str, user: str) -> dict[str, Any]:
             "thinkingConfig": {"thinkingLevel": "LOW", "includeThoughts": False},
         },
     }
+
+
+def answered_by(usage: dict[str, Any] | None) -> str:
+    """The model id that prices an answer: Flex is half of every rate, and an answer that
+    came from standard after a busy Flex is priced at standard."""
+    from ac_platform.conversation_intelligence import gemini_tiers
+
+    counted = usage or {}
+    on_flex = counted.get(gemini_tiers.FLEX_USAGE) and not counted.get(gemini_tiers.FALLBACK_USAGE)
+    return gemini_tiers.flex(MODEL_ID) if on_flex else MODEL_ID
 
 
 def prompt_sha256(system: str, user: str) -> str:
@@ -133,20 +144,23 @@ def _finish(
         refusal = admission_refusal(connection, report, now)
         if refusal is not None:
             review, reason = None, f"refused_{refusal}"
-    from ac_platform.ai_spend.ledger import OPEN_ATTEMPT_INR, price_inr
+    from ac_platform.ai_spend.ledger import OPEN_ATTEMPT_INR
+    from ac_platform.conversation_intelligence.admin_pricing import tokens_inr
 
+    model = answered_by(usage)
     input_tokens = (usage or {}).get("promptTokenCount")
     output_tokens = (usage or {}).get("candidatesTokenCount")
     if usage and type(usage.get("thoughtsTokenCount")) is int:
         output_tokens = (output_tokens or 0) + usage["thoughtsTokenCount"]
     cost = None
     if input_tokens is not None or output_tokens is not None:
-        cost, _ = price_inr("gemini", MODEL_ID, input_tokens or 0, output_tokens or 0, 0)
+        cost = tokens_inr("gemini", model, input_tokens, output_tokens, at=now)
     elif reason in AMBIGUOUS or reason in {"dispatch_unknown", "unreadable_response"}:
         cost = Decimal(OPEN_ATTEMPT_INR)
     values: dict[str, Any] = {
         "state": "saved" if review is not None else "failed",
         "reason_code": None if review is not None else (reason or "runner_error")[:64],
+        "model_id": model,
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
         "cost_inr": cost,
@@ -223,16 +237,15 @@ def _claim(
     key: tuple[UUID, str],
     *,
     environment: str,
-    flex: bool,
     storage_root: Path | None,
     test_sources: set[str] | frozenset[str],
     skipped_tenants: set[Any] | frozenset[Any],
     now: datetime,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     from ac_platform.ai_spend import guard
-    from ac_platform.ai_spend.ledger import OPEN_ATTEMPT_INR, price_inr
-    from ac_platform.conversation_intelligence import gemini_tiers
+    from ac_platform.ai_spend.ledger import OPEN_ATTEMPT_INR
     from ac_platform.conversation_intelligence import pointer_review_cli as runner
+    from ac_platform.conversation_intelligence.admin_pricing import tokens_inr
     from ac_platform.conversation_intelligence.pointer_review import (
         PointerReviewError,
         admission_refusal,
@@ -317,7 +330,8 @@ def _claim(
     # Count UTF-8 bytes conservatively and include the generation and thinking allowance.
     body = gemini_body(system, user)
     input_budget = len(json.dumps(body, ensure_ascii=False).encode())
-    estimated_inr, _ = price_inr("gemini", MODEL_ID, input_budget, MAX_OUTPUT_TOKENS * 2, 0)
+    # At standard: a busy Flex sends the request there.
+    estimated_inr = tokens_inr("gemini", MODEL_ID, input_budget, MAX_OUTPUT_TOKENS * 2, at=now)
     if not connection.scalar(text("SELECT pg_try_advisory_xact_lock(:lock)"), {"lock": SPEND_LOCK}):
         return {**line, "skipped": "another_dispatch"}, None
     reservation = max(Decimal(OPEN_ATTEMPT_INR), estimated_inr)
@@ -349,10 +363,6 @@ def _claim(
         _defer(job, attempt, now + queue.DEFER)
         return {**line, "skipped": attempt}, None
 
-    # A confirmed Flex rejection may take the standard route on the next attempt.
-    flex = flex and job.reason not in {
-        f"provider_http_{status}" for status in gemini_tiers.FLEX_RETRY_STATUSES
-    }
     job.state = "running"
     job.attempts += 1
     job.attempt_id = attempt
@@ -362,7 +372,6 @@ def _claim(
         "attempt": attempt,
         "segments": segments,
         "body": body,
-        "flex": flex,
     }
 
 
@@ -372,13 +381,15 @@ async def read_one(
     *,
     environment: str,
     call_provider: Any = None,
-    flex: bool = False,
     storage_root: Path | None = None,
     test_sources: set[str] | frozenset[str] = frozenset(),
     skipped_tenants: set[Any] | frozenset[Any] = frozenset(),
+    claiming: asyncio.Lock | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Claim one revision, make at most one submission, then save or reschedule."""
+    """Claim one revision, ask for one answer, then save or reschedule. The request goes on
+    Gemini's Flex tier (the same model at half price: nobody waits at this step), and once
+    on standard when Flex is busy."""
     from ac_platform.conversation_intelligence import pointer_review_cli as runner
     from ac_platform.conversation_intelligence.pointer_review import (
         PointerReviewError,
@@ -386,13 +397,13 @@ async def read_one(
     )
 
     started_at = now or datetime.now(UTC)
-    async with sessions() as session, session.begin():
+    # Reads under way together still pass the day's spend cap one after another.
+    async with claiming or contextlib.nullcontext(), sessions() as session, session.begin():
         line, request = await session.run_sync(
             lambda sync: _claim(
                 sync,
                 key,
                 environment=environment,
-                flex=flex,
                 storage_root=storage_root,
                 test_sources=test_sources,
                 skipped_tenants=skipped_tenants,
@@ -408,9 +419,7 @@ async def read_one(
         response = (
             await asyncio.to_thread(call_provider, body)
             if call_provider is not None
-            else await asyncio.to_thread(
-                runner._call_gemini, body, flex=request["flex"], feature=FEATURE
-            )
+            else await asyncio.to_thread(runner._call_gemini, body, flex=True, feature=FEATURE)
         )
         usage = {
             name: value
@@ -448,10 +457,7 @@ async def read_one(
             job.state, job.next_attempt_at, job.reason = "saved", None, None
             return {**line, "outcome": outcome, "rated": review["rated"]}
         ambiguous = outcome in AMBIGUOUS or outcome == "dispatch_unknown"
-        exhausted = job.attempts >= queue.MAX_ATTEMPTS
-        retry_at = (
-            None if ambiguous or exhausted else (finished_at + timedelta(minutes=2**job.attempts))
-        )
+        retry_at = None if ambiguous else queue.retry_at(job, outcome, finished_at)
         _defer(job, outcome, retry_at)
         result = {**line, "outcome": outcome}
         if retry_at is None:
@@ -474,35 +480,49 @@ async def run(
     *,
     environment: str,
     call_provider: Any = None,
-    flex: bool = False,
     storage_root: Path | None = None,
     test_sources: set[str] | frozenset[str] = frozenset(),
     skipped_tenants: set[Any] | frozenset[Any] = frozenset(),
     limit: int = PER_PASS,
     now: datetime | None = None,
 ) -> list[dict[str, Any]]:
-    """Drain up to one provider submission per timer pass; auto jobs precede backfill."""
+    """Read the due calls, up to ``limit`` at once; new calls precede backfill."""
     async with sessions() as session:
         keys = await session.run_sync(
             lambda sync: queue.due(sync.connection(), now or datetime.now(UTC), max(20, limit))
         )
-    lines = []
+    claiming = asyncio.Lock()
+    lines: list[dict[str, Any]] = []
     dispatched = 0
-    for key in keys:
-        line = await read_one(
-            sessions,
-            key,
-            environment=environment,
-            call_provider=call_provider,
-            flex=flex,
-            storage_root=storage_root,
-            test_sources=test_sources,
-            skipped_tenants=skipped_tenants,
-            now=now,
+    while keys and dispatched < limit:
+        group, keys = keys[: limit - dispatched], keys[limit - dispatched :]
+        read = await asyncio.gather(
+            *(
+                read_one(
+                    sessions,
+                    key,
+                    environment=environment,
+                    call_provider=call_provider,
+                    storage_root=storage_root,
+                    test_sources=test_sources,
+                    skipped_tenants=skipped_tenants,
+                    claiming=claiming,
+                    now=now,
+                )
+                for key in group
+            ),
+            return_exceptions=True,
         )
-        lines.append(line)
-        dispatched += "attempt" in line
-        if dispatched >= limit or line.get("stopped") == "ai_spend_feature_cap":
+        # One call's own error never drops the answers of the others under way.
+        done = [
+            {"brain4_shadow": "error", "type": type(line).__name__}
+            if isinstance(line, BaseException)
+            else line
+            for line in read
+        ]
+        lines.extend(done)
+        dispatched += sum("attempt" in line for line in done)
+        if any(line.get("stopped") == "ai_spend_feature_cap" for line in done):
             break
     return lines
 

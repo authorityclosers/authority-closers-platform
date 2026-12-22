@@ -101,11 +101,11 @@ it("retries source choices from a corner card and clears it after recovery", asy
   await act(async () => notice.action!.run());
   expect(readSourceOptions).toHaveBeenCalledTimes(2);
   expect(dismissNotice).toHaveBeenCalledWith("lead-source-choices");
-  expect(
-    document.querySelector('select[aria-label="Campaign"]')?.textContent,
-  ).toContain("Spring");
+  await openChoices("CampaignAll");
+  expect(option("Spring")).toBeDefined();
 });
 
+// Each is one row like the rest of the sheet, not a box of its own (22 Dec 2026).
 it("lists campaigns, ad sets, ads and forms by name and filters by their id", async () => {
   vi.mocked(readSourceOptions).mockResolvedValue({
     campaign: [{ value: "23861185319800791", label: "AI Video | 08 Dec" }],
@@ -113,6 +113,7 @@ it("lists campaigns, ad sets, ads and forms by name and filters by their id", as
     ad: [{ value: "A1", label: "Clip" }],
     form: [{ value: "1060168546711649", label: "1 Dec" }],
   });
+  const onApply = vi.fn();
   await act(async () =>
     root.render(
       <FilterSheet
@@ -122,25 +123,32 @@ it("lists campaigns, ad sets, ads and forms by name and filters by their id", as
         defaultWho="team"
         canPickWho
         pipes={[]}
-        onApply={() => undefined}
+        onApply={onApply}
       />,
     ),
   );
-  for (const [label, value, name] of [
-    ["Campaign", "23861185319800791", "AI Video | 08 Dec"],
-    ["Ad set", "S1", "Set one"],
-    ["Ad", "A1", "Clip"],
-    ["Form", "1060168546711649", "1 Dec"],
+  expect(document.querySelectorAll("form select")).toHaveLength(0);
+  for (const [row, key, value, name] of [
+    ["CampaignAll", "campaign", "23861185319800791", "AI Video | 08 Dec"],
+    ["Ad setAll", "ad_set", "S1", "Set one"],
+    ["AdAll", "ad", "A1", "Clip"],
+    ["FormAll", "form", "1060168546711649", "1 Dec"],
   ]) {
-    const options = [
-      ...document.querySelectorAll<HTMLOptionElement>(
-        `select[aria-label="${label}"] option`,
+    await openChoices(row);
+    const field = [...document.querySelectorAll("form > *")].find((item) =>
+      item.textContent?.startsWith(row),
+    )!;
+    expect(
+      [...field.querySelectorAll('[role="option"]')].map((item) =>
+        item.textContent?.trim(),
       ),
-    ];
-    expect(options.map((item) => [item.value, item.textContent])).toEqual([
-      ["", "All"],
-      [value, name],
-    ]);
+    ).toEqual(["All", name]);
+    await act(async () => option(name).click());
+    expect(onApply).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        more: expect.objectContaining({ [key]: value }),
+      }),
+    );
   }
 });
 

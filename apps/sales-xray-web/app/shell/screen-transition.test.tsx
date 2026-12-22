@@ -10,10 +10,13 @@ import {
   SCREEN_GIVE_UP_MS,
   SCREEN_PRESS_HOLD_MS,
   screenMove,
+  SCREEN_READY_WAIT_MS,
   takePress,
   useGlide,
   useScreenMotion,
+  useTappedPlace,
 } from "./screen-transition";
+import { forgetPlacesForTests, setKeptTabs } from "./tab-places";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -39,7 +42,7 @@ it("orders the places as the tabs do, with pages under them a step deeper", () =
   expect(placeOf("/dashboard")).toEqual({ index: 0, depth: 0 });
   expect(placeOf("/")).toEqual({ index: 0, depth: 0 });
   expect(placeOf("/leads/")).toEqual({ index: 1, depth: 0 });
-  expect(placeOf(CALL)).toEqual({ index: 4, depth: 1 });
+  expect(placeOf(CALL)).toEqual({ index: 5, depth: 1 });
   expect(placeOf("/calls")).toEqual(placeOf("/analysis/calls"));
   expect(placeOf("/organisation/insights")?.index).not.toBe(
     placeOf("/organisation")?.index,
@@ -52,6 +55,10 @@ it("orders the places as the tabs do, with pages under them a step deeper", () =
 it("moves forward along the tabs and into a page, back the other way", () => {
   expect(screenMove("/dashboard", "/leads")).toBe("forward");
   expect(screenMove("/analysis/calls", "/leads")).toBe("back");
+  // Every tab answers a tap: Ask Dipak between Leads and Calls, Growth last.
+  expect(screenMove("/leads", "/ask-dipak")).toBe("forward");
+  expect(screenMove("/analysis/calls", "/ask-dipak")).toBe("back");
+  expect(screenMove("/analysis/calls", "/growth")).toBe("forward");
   expect(screenMove("/analysis/calls", CALL)).toBe("forward");
   expect(screenMove(CALL, "/analysis/calls")).toBe("back");
   expect(screenMove("/leads", "/leads")).toBeNull();
@@ -87,6 +94,49 @@ async function mount(pathname: string) {
     unmount: () => act(async () => root.unmount()),
   };
 }
+
+function Tapped({ pathname }: { pathname: string }) {
+  const ref = useRef<HTMLElement | null>(null);
+  const standing = useScreenMotion(ref, pathname);
+  const tapped = useTappedPlace(pathname);
+  return (
+    <main ref={ref}>{`${standing ?? "page"} lit ${tapped ?? "none"}`}</main>
+  );
+}
+
+it("opens a tab that is already here as itself: its tab lights, no outline flashes", async () => {
+  vi.useFakeTimers();
+  setKeptTabs(["/leads"]);
+  window.history.replaceState(null, "", "/dashboard");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  await act(async () => root.render(<Tapped pathname="/dashboard" />));
+  await act(async () => {
+    pressScreen("/dashboard", "/leads");
+  });
+  expect(host.textContent).toBe("page lit /leads");
+  await act(async () => {
+    takePress("/leads");
+    window.history.replaceState(null, "", "/leads");
+    root.render(<Tapped pathname="/leads" />);
+  });
+  expect(host.textContent).toBe("page lit none");
+  await act(async () => vi.advanceTimersByTime(SCREEN_READY_WAIT_MS + 10));
+  expect(host.textContent).toBe("page lit none");
+  // Still not drawn after a moment: its outline stands in after all.
+  await act(async () => {
+    pressScreen("/leads", "/leads/x");
+    releasePress();
+    setKeptTabs(["/dashboard"]);
+    pressScreen("/leads", "/dashboard");
+    vi.advanceTimersByTime(SCREEN_READY_WAIT_MS + 10);
+  });
+  expect(host.textContent).toBe("/dashboard lit /dashboard");
+  await act(async () => releasePress());
+  expect(host.textContent).toBe("page lit none");
+  await act(async () => root.unmount());
+  forgetPlacesForTests();
+});
 
 it("shows the tapped place's outline at once, sliding in, until the router arrives", async () => {
   // A phone: the page area slides sideways (wide screens rise instead).
@@ -180,14 +230,54 @@ it("opens a new screen at its top, and keeps the place on a step back (tester re
   // Back (history) keeps the place the browser and the page put back.
   y = 420;
   await act(async () => {
+    // The browser has moved by the time it tells.
+    window.history.replaceState(null, "", "/settings/selling");
     window.dispatchEvent(new PopStateEvent("popstate"));
   });
   await frame.render("/settings/selling");
   expect(y).toBe(420);
+  // A sheet closed with Back stays on its page: the next screen is new.
+  await act(async () => {
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await frame.render("/leads");
+  expect(y).toBe(0);
+  await frame.render("/settings/selling");
   // A new address in the same page (a query) moves nothing.
   scrollTo.mockClear();
   await frame.render("/settings/selling");
   expect(scrollTo).not.toHaveBeenCalled();
+  await frame.unmount();
+  scrollTo.mockRestore();
+  if (realScrollY) Object.defineProperty(window, "scrollY", realScrollY);
+});
+
+it("knows a step back also when the router draws the page inside the same event", async () => {
+  let y = 0;
+  const realScrollY = Object.getOwnPropertyDescriptor(window, "scrollY");
+  Object.defineProperty(window, "scrollY", {
+    configurable: true,
+    get: () => y,
+  });
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(((
+    options: ScrollToOptions,
+  ) => {
+    y = options.top ?? y;
+  }) as typeof window.scrollTo);
+  // The router listens first and draws at once.
+  const draws: Array<() => void> = [];
+  const router = () => draws.forEach((draw) => draw());
+  window.addEventListener("popstate", router);
+  const frame = await mount("/leads");
+  await frame.render("/growth");
+  y = 420;
+  draws.push(() => void frame.render("/leads"));
+  await act(async () => {
+    window.history.replaceState(null, "", "/leads");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  expect(y).toBe(420);
+  window.removeEventListener("popstate", router);
   await frame.unmount();
   scrollTo.mockRestore();
   if (realScrollY) Object.defineProperty(window, "scrollY", realScrollY);
@@ -228,6 +318,50 @@ it("gives the page back when a press ends without a click", async () => {
   expect(frame.host.textContent).toBe("page");
   expect(takePress("/prospects")).toBe(false);
   await frame.unmount();
+});
+
+it("gives the page back at the place it was, and a new screen none of it", async () => {
+  let y = 500;
+  const realScrollY = Object.getOwnPropertyDescriptor(window, "scrollY");
+  Object.defineProperty(window, "scrollY", {
+    configurable: true,
+    get: () => y,
+  });
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(((
+    options: ScrollToOptions,
+  ) => {
+    y = options.top ?? y;
+  }) as typeof window.scrollTo);
+  const frame = await mount("/dashboard");
+  await act(async () => {
+    pressScreen("/dashboard", "/prospects");
+  });
+  // The outline is short: the browser moves the document to its top.
+  y = 0;
+  await act(async () => releasePress("/prospects"));
+  expect(frame.host.textContent).toBe("page");
+  expect(y).toBe(500);
+  // The router never arrives: the same.
+  vi.useFakeTimers();
+  await act(async () => {
+    moveScreen(() => {}, "/dashboard", "/prospects");
+  });
+  y = 0;
+  await act(async () => {
+    vi.advanceTimersByTime(SCREEN_GIVE_UP_MS);
+  });
+  expect(y).toBe(500);
+  vi.useRealTimers();
+  // The new screen arrives: it opens at its own top.
+  await act(async () => {
+    moveScreen(() => {}, "/dashboard", "/prospects");
+  });
+  y = 0;
+  await frame.render("/prospects");
+  expect(y).toBe(0);
+  await frame.unmount();
+  scrollTo.mockRestore();
+  if (realScrollY) Object.defineProperty(window, "scrollY", realScrollY);
 });
 
 it("never presses towards the place on screen", () => {

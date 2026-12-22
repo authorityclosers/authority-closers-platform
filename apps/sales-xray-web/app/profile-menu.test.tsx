@@ -100,10 +100,14 @@ it("keeps the avatar an empty circle until the profile arrives", async () => {
   await act(async () =>
     root.render(<ProfileMenu authenticated accountHref="/calls" />),
   );
-  expect(
-    host.querySelector('button[aria-expanded] > span[aria-hidden="true"]')
-      ?.textContent,
-  ).toBe("");
+  const circle = host.querySelector(
+    'button[aria-expanded] > span[aria-hidden="true"]',
+  );
+  expect(circle?.textContent).toBe("");
+  // Nothing in it at all: the style sheet draws such a circle quiet, never a
+  // solid disc of ink. Its menu opens meanwhile.
+  expect(circle?.childNodes).toHaveLength(0);
+  expect(host.querySelector("[data-pending]")).toBeNull();
 });
 
 it("keeps a neutral label when the canonical profile has no name", async () => {

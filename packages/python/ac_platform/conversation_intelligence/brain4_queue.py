@@ -17,8 +17,30 @@ from ac_platform.conversation_intelligence.models import ConversationRecording
 MAX_ATTEMPTS = 4
 STALE = timedelta(minutes=15)
 DEFER = timedelta(minutes=5)
-# Let one pass publish a read it already produced before starting a separate request.
-INITIAL_DELAY = timedelta(minutes=2)
+# A read starts the moment its report is saved. A read the plan's own facts request already
+# made is reused first, and a call that one pass is still working on is left to it (_claim).
+INITIAL_DELAY = timedelta(0)
+# A busy provider read nothing and charged nothing: such a read is asked again for a day.
+REFUSED = frozenset(
+    {
+        "connect_error",
+        "provider_http_429",
+        "provider_http_500",
+        "provider_http_502",
+        "provider_http_503",
+    }
+)
+REFUSED_FOR = timedelta(hours=24)
+REFUSED_WAIT_MINUTES = 30
+
+
+def retry_at(job: Job, outcome: str, now: datetime) -> datetime | None:
+    """When a read that brought no answer is asked again; None when it stops."""
+    wait = timedelta(minutes=min(2**job.attempts, REFUSED_WAIT_MINUTES))
+    if outcome in REFUSED:
+        return now + wait if now + wait < job.queued_at + REFUSED_FOR else None
+    return now + timedelta(minutes=2**job.attempts) if job.attempts < MAX_ATTEMPTS else None
+
 
 # The same source and transcript revision can be rendered through a newer report run.
 _READ_EXISTS = """

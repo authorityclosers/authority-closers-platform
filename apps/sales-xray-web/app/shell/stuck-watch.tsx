@@ -33,6 +33,11 @@ export function loadingOnScreen(): boolean {
   return false;
 }
 
+/** The card that says the server can't be reached is up (connection-notice.tsx).
+ *  It tries again by itself: nothing else says "slow" or asks for a reload. */
+export const cannotReach = () =>
+  document.querySelector("[data-connection-card]") !== null;
+
 export function StuckWatch() {
   useEffect(() => {
     let since: number | null = null;
@@ -42,7 +47,7 @@ export function StuckWatch() {
         since = null;
         return;
       }
-      if (!loadingOnScreen()) {
+      if (!loadingOnScreen() || cannotReach()) {
         since = null;
         if (shown) {
           shown = false;

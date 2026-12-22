@@ -13,11 +13,13 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import Engine, update
+from sqlalchemy import event as sql_event
 
 from ac_platform.lead_desk.hours import IST
 from ac_platform.lead_desk.models import Lead, LeadEvent
+from ac_platform.lead_desk.store import LeadDesk, Viewer
 from tests.database.conversation_harness import conversation_harness
-from tests.database.test_conversation_postgresql import run
+from tests.database.test_conversation_postgresql import run, seed
 from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE, later, world
 
 
@@ -427,6 +429,75 @@ def test_each_sellers_row_has_follow_ups_and_the_month(
             assert month.status_code == 200, month.text
             assert month.json()["days"] == now.astimezone(IST).day
             assert month.json()["sellers"][0]["follow_ups_done"] == 1
+
+    run(exercise())
+
+
+def test_the_sellers_table_reads_as_much_for_many_sellers_as_for_one(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """Each seller's row has their own follow-ups done; a bigger team asks the database no
+    more questions."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            now = datetime(2026, 11, 4, 12, tzinfo=UTC)
+            old, new = [
+                UUID(await here.add(f"Fictional Crowd {n}", f"98760 6706{n}")) for n in (1, 2)
+            ]
+            team = [here.seller.person_id] + [
+                (await seed(here.setup.engine, tenant_id=here.tenant_id, role="member")).person_id
+                for _ in range(3)
+            ]
+
+            def event(kind: str, lead: UUID, person: UUID, ago: int, **data: Any) -> LeadEvent:
+                return LeadEvent(
+                    id=uuid4(),
+                    tenant_id=here.tenant_id,
+                    lead_id=lead,
+                    kind=kind,
+                    actor_person_id=person,
+                    data=data,
+                    created_at=now - timedelta(minutes=ago),
+                )
+
+            out = {"via": "phone", "direction": "outgoing", "duration_seconds": 40}
+            questions: list[str] = []
+
+            def record(_conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
+                questions.append(statement)
+
+            async def table() -> tuple[dict[UUID, int], int]:
+                """Each seller's follow-ups done today, and how many reads it took."""
+                async with here.setup.sessions() as db, db.begin():
+                    viewer = Viewer(
+                        here.setup.state.person_id, here.tenant_id, "admin", "Fictional Admin"
+                    )
+                    desk = LeadDesk(db, viewer, now=now)
+                    questions.clear()
+                    sql_event.listen(here.setup.engine.sync_engine, "before_cursor_execute", record)
+                    try:
+                        seen = await desk.effort(1)
+                    finally:
+                        sql_event.remove(
+                            here.setup.engine.sync_engine, "before_cursor_execute", record
+                        )
+                return {row.person_id: row.follow_ups_done for row in seen.sellers}, len(questions)
+
+            async with here.setup.sessions() as db, db.begin():
+                db.add(event("stage", old, team[0], 200, stage="follow_up", from_stage="new"))
+                db.add(event("stage", new, team[0], 5, stage="follow_up", from_stage="new"))
+                db.add(event("call", old, team[0], 100, **out))
+            done, reads = await table()
+            assert done[team[0]] == 1
+            async with here.setup.sessions() as db, db.begin():
+                for n, person in enumerate(team[1:], start=1):
+                    # A call to a lead past New then counts; one to a lead still New does not.
+                    db.add_all(event("call", old, person, 90 - n - i, **out) for i in range(n))
+                    db.add(event("call", new, person, 60 - n, **out))
+            done, more = await table()
+            assert [done[person] for person in team] == [1, 1, 2, 3]
+            assert more == reads
 
     run(exercise())
 

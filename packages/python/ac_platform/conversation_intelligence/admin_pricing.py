@@ -11,9 +11,10 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import ROUND_CEILING, Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from ac_platform.conversation_intelligence import gemini_audio
 
@@ -294,6 +295,99 @@ PRICING_SNAPSHOTS[("openai", "gpt-6-luna:flex")] = PricingSnapshot(
 )
 
 
+_FLASH_FROM = date(2027, 1, 1)
+
+
+def _flash_2027(model: str, input_rate: str, output_rate: str) -> PricingSnapshot:
+    facts = f"Gemini API pricing facts|2026-10-20|{model}|{input_rate},{output_rate}|{_FLASH_FROM}"
+    return PricingSnapshot(
+        provider_id="gemini",
+        model_id=model,
+        pricing_ref=f"ref:pricing/{model.replace('.', '').replace(':', '-')}-20270101",
+        evidence_sha256=hashlib.sha256(facts.encode()).hexdigest(),
+        source_url="https://ai.google.dev/gemini-api/docs/pricing",
+        rate_basis="per_million_tokens",
+        evidence_release_sha=None,
+        source_date="2026-10-20",
+        input_usd_per_million_tokens=Decimal(input_rate),
+        output_usd_per_million_tokens=Decimal(output_rate),
+    )
+
+
+# A price that changes on a known day. The entry above stays as it is: approvals name it, and
+# every request before the day keeps its price. Gemini 3.8 Flash's first price ends with 2026.
+PRICE_CHANGES: dict[tuple[str, str], tuple[date, PricingSnapshot]] = {
+    ("gemini", "gemini-3.8-flash"): (
+        _FLASH_FROM,
+        _flash_2027("gemini-3.8-flash", "1.50", "7.50"),
+    ),
+    ("gemini", "gemini-3.8-flash:flex"): (
+        _FLASH_FROM,
+        _flash_2027("gemini-3.8-flash:flex", "0.75", "3.75"),
+    ),
+}
+_INDIA = ZoneInfo("Asia/Kolkata")
+
+# The listening step's own list price, for what a finished request really cost. The planning
+# rate a minute above stays the one for approvals and ceilings. The fixed prompt (about 180
+# text tokens a request) is counted at the audio rate too.
+LISTENING_INPUT_USD_PER_MILLION = Decimal("0.50")
+LISTENING_OUTPUT_USD_PER_MILLION = Decimal("1.50")
+
+
+def snapshot_on(
+    provider_id: str, model_id: str, at: datetime | date | None = None
+) -> PricingSnapshot | None:
+    """The price sheet's entry on the India day of a request (today when none is given)."""
+    if at is None:
+        at = datetime.now(UTC)
+    if isinstance(at, datetime):
+        at = (at if at.tzinfo is not None else at.replace(tzinfo=UTC)).astimezone(_INDIA).date()
+    changed = PRICE_CHANGES.get((provider_id, model_id))
+    if changed is not None and at >= changed[0]:
+        return changed[1]
+    return PRICING_SNAPSHOTS.get((provider_id, model_id))
+
+
+def tokens_inr(
+    provider_id: str,
+    model_id: str,
+    input_tokens: int | None,
+    output_tokens: int | None,
+    *,
+    at: datetime | date | None = None,
+) -> Decimal:
+    """List-price rupees of one answer on the day it was asked for."""
+    snapshot = snapshot_on(provider_id, model_id, at)
+    if snapshot is None:
+        raise ValueError("rate_unavailable")
+    dollars = (
+        Decimal(input_tokens or 0) * (snapshot.input_usd_per_million_tokens or 0)
+        + Decimal(output_tokens or 0) * (snapshot.output_usd_per_million_tokens or 0)
+    ) / _MILLION
+    return (dollars * _FX_USD_TO_INR).quantize(Decimal("0.0001"))
+
+
+def _listening_dollars(
+    usage: Mapping[str, Any] | None, *, flex: bool, audio_ms: int
+) -> tuple[Decimal, int, int] | None:
+    """What a listening request cost by its own tokens: (dollars, tokens in, tokens out)."""
+    tokens_in = _counter(usage, "promptTokenCount")
+    tokens_out = _counter(usage, "candidatesTokenCount")
+    if not tokens_in or tokens_out is None:
+        return None
+    tokens_out += _counter(usage, "thoughtsTokenCount") or 0
+    dollars = (
+        Decimal(tokens_in) * LISTENING_INPUT_USD_PER_MILLION
+        + Decimal(tokens_out) * LISTENING_OUTPUT_USD_PER_MILLION
+    ) / _MILLION
+    if flex:
+        # Flex is half of every rate; the part that went to standard is billed at standard.
+        standard = min(_counter(usage, gemini_audio.STANDARD_AUDIO_MS) or 0, audio_ms)
+        dollars *= (1 + Decimal(standard) / Decimal(audio_ms)) / 2
+    return dollars, tokens_in, tokens_out
+
+
 def _ceil_paise(value: Decimal) -> int:
     return max(0, int(value.quantize(Decimal("1"), rounding=ROUND_CEILING)))
 
@@ -314,13 +408,16 @@ def estimate_provider_usage(
     usage: Mapping[str, Any] | None,
     *,
     duration_ms: int | None = None,
+    at: datetime | date | None = None,
+    planning: bool = False,
 ) -> dict[str, Any]:
-    """Return a deterministic planning estimate, never a settlement amount."""
+    """Return a deterministic planning estimate, never a settlement amount.
+
+    ``at`` is when the request was made (now when not given): a price can change on a day.
+    ``planning`` prices audio at the approved rate a minute, for a request not yet made."""
 
     snapshot = (
-        None
-        if provider_id is None or model_id is None
-        else PRICING_SNAPSHOTS.get((provider_id, model_id))
+        None if provider_id is None or model_id is None else snapshot_on(provider_id, model_id, at)
     )
     if snapshot is None:
         return {
@@ -358,6 +455,20 @@ def estimate_provider_usage(
                 "state": "rate_unavailable",
                 "basis": None,
                 "pricing_snapshot": None,
+            }
+        heard = (
+            _listening_dollars(usage, flex=model_id != gemini_audio.MODEL, audio_ms=duration_ms)
+            if provider_id == "gemini" and model_id in gemini_audio.MODELS and not planning
+            else None
+        )
+        if heard is not None:
+            dollars, tokens_in, tokens_out = heard
+            return {
+                "paise": _ceil_paise(dollars * _FX_USD_TO_INR * _PAISE_PER_INR),
+                "state": "available",
+                "basis": "gemini_audio_input_and_output_tokens_x_list_token_rates",
+                "usage_breakdown": {"input_tokens": tokens_in, "output_tokens": tokens_out},
+                "pricing_snapshot": snapshot.as_dict(),
             }
         duration_units = Decimal(duration_ms) / (
             Decimal(60_000) if snapshot.rate_basis == "per_minute" else Decimal(3_600_000)
@@ -494,7 +605,10 @@ def estimate_provider_usage(
 __all__ = [
     "FX_SET_ON",
     "FX_USD_TO_INR",
+    "PRICE_CHANGES",
     "PRICING_SNAPSHOTS",
     "PricingSnapshot",
     "estimate_provider_usage",
+    "snapshot_on",
+    "tokens_inr",
 ]

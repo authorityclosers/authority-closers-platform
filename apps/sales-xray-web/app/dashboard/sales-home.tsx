@@ -23,7 +23,7 @@
  */
 
 import { HomeHello } from "./home-hello";
-import { ChartColumn, FileText, UsersRound, WifiOff } from "lucide-react";
+import { ChartColumn, FileText, UsersRound } from "lucide-react";
 import Link from "next/link";
 import {
   useEffect,
@@ -42,65 +42,29 @@ import { FirstRun } from "./first-run";
 import { MyTasks, SellerBlocks, useSidesAccess } from "./seller-home";
 import { MeDesk } from "./me-desk";
 import type { Side } from "../ui/side-selector";
+import type { FloorSide } from "./home-side";
 import { SetupStart } from "./home-v2";
+import { ChooseFaceLine } from "../people/choose-face-once";
 import { TeamFloor, type StageKeys } from "./team-floor";
 import {
   HomeLoadWatch,
+  keepHome,
   retryHome,
+  sharedRead,
   useHomeAutoRefresh,
   useHomeRead,
-  useOnline,
 } from "./home-load";
 import { PullMark, usePullToRefresh } from "../shell/pull-refresh";
 import { FoundersBrainLink } from "./founders-brain-link";
 import { RevenueBar } from "./revenue-bar";
 import { LeakageCard } from "./leakage-card";
 import { TeamControls } from "./team-controls";
-import {
-  readDesk,
-  readPerformance,
-  readTeam,
-  type Desk,
-  type Period,
-} from "../leads/leads-client";
+import { readDesk, readTeam, type Desk } from "../leads/leads-client";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderNotice } from "../shell/calm/older/older-notice";
-import { InCorner } from "../notice-center";
 import { ScopeRow } from "./scope-row";
 import type { HomeDesk } from "./my-day-client";
 import styles from "./sales-home.module.css";
-
-const PERIOD_EVENT = "sx:home-period";
-
-const readPeriod = (): Period => {
-  const asked = Number(
-    new URLSearchParams(window.location.search).get("period"),
-  );
-  return asked === 1 || asked === 30 ? asked : 7;
-};
-
-const onPeriod = (change: () => void) => {
-  window.addEventListener("popstate", change);
-  window.addEventListener(PERIOD_EVENT, change);
-  return () => {
-    window.removeEventListener("popstate", change);
-    window.removeEventListener(PERIOD_EVENT, change);
-  };
-};
-
-/** Today, 7 or 30 days: kept in the address, so a refresh keeps it. */
-function usePeriod(): [Period, (next: Period) => void] {
-  const period = useSyncExternalStore<Period>(onPeriod, readPeriod, () => 7);
-  return [
-    period,
-    (next) => {
-      const url = new URL(window.location.href);
-      url.searchParams.set("period", String(next));
-      window.history.replaceState(null, "", url.pathname + url.search);
-      window.dispatchEvent(new Event(PERIOD_EVENT));
-    },
-  ];
-}
 
 /** The desk, read once (and again on Retry); the last good one if a read fails. */
 function useDesk(
@@ -120,20 +84,31 @@ function useDesk(
       : { status: "loading" };
 }
 
-/** All the organisation's leads, for an owner or admin; null until read, and
- *  still null if the read fails (Home then stays as it is). */
-function useTeamLeadCount(enabled: boolean): number | null {
-  const [total, setTotal] = useState<number | null>(null);
+/** All the organisation's leads, for an owner or admin; undefined until read,
+ *  null if the read fails (Home then stays as it is). Read beside the desk, not
+ *  after it, so a new company opens on its first steps and never on the team's
+ *  page first. Revenue at risk shows the same read. */
+function useTeamLeadCount(enabled: boolean): number | null | undefined {
+  const [total, setTotal] = useState<number | null | undefined>(undefined);
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    readTeam(controller.signal).then(
-      (team) =>
+    sharedRead(
+      "team:stages",
+      (signal) => readTeam(signal),
+      controller.signal,
+    ).then(
+      (team) => {
+        if (controller.signal.aborted) return;
+        keepHome("team:stages", team);
         setTotal(
           Object.values(team.by_stage).reduce((sum, n) => sum + n, 0) +
             (team.unassigned ?? 0),
-        ),
-      () => undefined,
+        );
+      },
+      () => {
+        if (!controller.signal.aborted) setTotal((known) => known ?? null);
+      },
     );
     return () => controller.abort();
   }, [enabled]);
@@ -149,15 +124,6 @@ function stagesOf(desk: ReturnType<typeof useDesk>): StageKeys | undefined {
   return side
     ? { newKey: side.new_key, openKey: side.open_key }
     : { newKey: "new", openKey: "open_leads" };
-}
-
-/** The period's report for the team, with the period kept in the address. */
-function usePerformance() {
-  const [period, setPeriod] = usePeriod();
-  const { value, failed } = useHomeRead(`performance:${period}`, (signal) =>
-    readPerformance(period, signal),
-  );
-  return { period, setPeriod, shown: value, failed: failed && !value };
 }
 
 /** The team's Home: the floor, on the side the address names; the
@@ -236,6 +202,7 @@ function TeamHome({
   mine,
   me,
   stages,
+  undecided,
   older,
   revenue = null,
 }: {
@@ -244,11 +211,11 @@ function TeamHome({
   mine: HomeDesk | null;
   me: string | null;
   stages: StageKeys | undefined;
+  /** Home does not know yet whether this company is new. */
+  undecided: boolean;
   older?: number;
 }) {
-  const { shown } = usePerformance();
-  const [side, setSide] = useHomeSide();
-  const sellers = shown?.sellers.length ?? 0;
+  const [side, setSide] = useTeamSide();
   return (
     <TeamFloor
       side={side}
@@ -256,17 +223,25 @@ function TeamHome({
       controls={manages ? <TeamControls /> : null}
       revenue={revenue}
       manages={manages}
-      mine={mine ? <MyTasks desk={mine} side={side} team /> : null}
+      mine={
+        <>
+          {mine ? <MyTasks desk={mine} side={side} team /> : null}
+          <ChooseFaceLine />
+        </>
+      }
       me={me}
       stages={stages}
+      undecided={undecided}
       older={older}
-      more={
+      // The team's size is in the read the floor already makes (22 Dec 2026:
+      // the week's whole report was read for this one badge).
+      more={(sellers) => (
         <>
           {/* Revenue at risk, an estimate (owner, Dipak call, 18 Dec 2026). */}
           {manages ? <LeakageCard /> : null}
           <TeamMore sellers={sellers} />
         </>
-      }
+      )}
     />
   );
 }
@@ -392,6 +367,34 @@ function useHomeSide(): [Side, (next: Side) => void] {
   return [side, choose];
 }
 
+const readTeamSide = (): FloorSide => {
+  const side = new URLSearchParams(window.location.search).get("side");
+  return side === "cold" || side === "inbound" ? side : "all";
+};
+
+/** The team's lead type: both together until one is picked (22 Dec 2026), kept
+ *  in the address as your own day's side is. */
+function useTeamSide(): [FloorSide, (next: FloorSide) => void] {
+  const side = useSyncExternalStore<FloorSide>(
+    onView,
+    readTeamSide,
+    () => "all",
+  );
+  const choose = (next: FloorSide) => {
+    const params = new URLSearchParams(window.location.search);
+    if (next === "all") params.delete("side");
+    else params.set("side", next);
+    const query = params.toString();
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${window.location.pathname}${query ? `?${query}` : ""}`,
+    );
+    window.dispatchEvent(new Event(VIEW_EVENT));
+  };
+  return [side, choose];
+}
+
 type HomeView = "team" | "mine";
 
 const VIEW_EVENT = "sx:home-view";
@@ -480,7 +483,6 @@ export function SalesHome({
   );
   useHomeAutoRefresh();
   const [view, setView] = useHomeView();
-  const online = useOnline();
   // Team | Me: Team every visit for those who manage, Me only once chosen in
   // this visit, in the address so Back returns to it. Nothing switches the
   // view after Home has drawn (owner, 10 Nov 2026, his OnePlus: on Home, even
@@ -494,18 +496,19 @@ export function SalesHome({
     setSwitched(true);
     setView(next);
   };
-  const teamLeads = useTeamLeadCount(manager && !(calm && view === "team"));
   // A Viewer sees the team and works no leads (Roles B, 27 Oct 2026): the Team
   // view only, with no My day and no first steps; editing stays with managers.
   const me = desk.status === "ready" ? desk.desk.me : null;
   const works = me === null || can(me.role, "leads.work");
   const manages = me?.can_manage === true;
   // A brand-new workspace: three first steps, not empty figures (owner, #20).
-  const starting =
-    desk.status === "ready" &&
-    works &&
-    brandNew(desk.desk) &&
-    (!manager || teamLeads === 0);
+  const empty = desk.status === "ready" && works && brandNew(desk.desk);
+  const teamLeads = useTeamLeadCount(manager);
+  const starting = empty && (!manager || teamLeads === 0);
+  // Until it is known whether this company is new.
+  const undecided =
+    manager &&
+    (desk.status === "loading" || (empty && teamLeads === undefined));
   // Team | Me (owner, 31 Oct 2026): for those who manage sellers and work
   // leads, one toggle; the whole screen slides in from its side.
   const shown: HomeView =
@@ -514,8 +517,8 @@ export function SalesHome({
   // answered; My day says so itself, once the seller's sides are known too.
   const answered = desk.status !== "loading";
   useEffect(() => {
-    if (answered && (starting || shown === "team")) onDrawn?.();
-  }, [answered, starting, shown, onDrawn]);
+    if (answered && !undecided && (starting || shown === "team")) onDrawn?.();
+  }, [answered, undecided, starting, shown, onDrawn]);
   // On a computer in the New layout, Team is the callboard below (owner,
   // desktop bench, 12 Dec 2026: "Callboard", chosen over the First calls
   // Team Home of v1.121).
@@ -539,17 +542,8 @@ export function SalesHome({
         <PullMark mark={spinner} />
         <HomeLoadWatch />
         <HomeHello />
-        {/* Offline: a corner card over the page, with the other corner cards,
-          so Home never moves as it comes and goes (ux-audit, 9 Nov 2026: in
-          the page's flow it moved Home 28 to 40 px each way at 363). */}
-        {online ? null : (
-          <InCorner>
-            <p className={styles.offline} role="status">
-              <WifiOff size={16} aria-hidden="true" />
-              You&apos;re offline. Showing what was saved.
-            </p>
-          </InCorner>
-        )}
+        {/* No internet is said once, by every screen's own line
+          (shell/offline-watch.tsx). */}
         {/* Team | Me and today's date on a row of their own, as in the
           owner's chosen Home (01_Home.png, 14 Nov 2026). */}
         {manager && works ? (
@@ -561,7 +555,10 @@ export function SalesHome({
           (Team | Me, Inbound | Cold, Updated), not between them (owner, 15 Dec
           2026: "check this empty space", "making it compact"). */}
         {calm && shown === "team" ? null : (
-          <RevenueBar scope={shown === "team" ? "team" : "mine"} />
+          <RevenueBar
+            key={`revenue-${shown}`}
+            scope={shown === "team" ? "team" : "mine"}
+          />
         )}
         {manager && shown === "team" && !calm ? (
           <FoundersBrainLink drawn={answered} />
@@ -578,6 +575,7 @@ export function SalesHome({
               mine={works && desk.status === "ready" ? desk.desk : null}
               me={desk.status === "ready" ? desk.desk.me.person_id : null}
               stages={stagesOf(desk)}
+              undecided={undecided}
               older={
                 calm && desk.status === "ready" ? desk.desk.older : undefined
               }
@@ -587,6 +585,7 @@ export function SalesHome({
             <SellerHome state={desk} onDrawn={onDrawn} />
           )}
         </div>
+        {shown === "mine" && calm && answered ? <ChooseFaceLine /> : null}
         {calm && shown === "mine" && desk.status === "ready" ? (
           <OlderNotice count={desk.desk.older} />
         ) : null}

@@ -10,12 +10,14 @@
  * in the page shows it (slowNetworkScript); after that this component decides,
  * from the loading outlines on screen (aria-busy, as the stuck check reads
  * them). At 15 seconds the stuck check's card (stuck-watch.tsx) takes over,
- * with Reload, and the pill steps aside. Offline has its own line instead.
+ * with Reload, and the pill steps aside, as it does for the card that says the
+ * server can't be reached. Offline has its own line instead.
  */
+import { Wifi } from "lucide-react";
 import { useEffect } from "react";
 
 import { useNoticeShown } from "../notice-center";
-import { loadingOnScreen, STUCK_NOTICE } from "./stuck-watch";
+import { cannotReach, loadingOnScreen, STUCK_NOTICE } from "./stuck-watch";
 import styles from "./slow-network.module.css";
 import {
   LIVE_ATTRIBUTE,
@@ -25,18 +27,16 @@ import {
 
 export { SLOW_AFTER_MS, SLOW_ATTRIBUTE } from "./slow-network-script";
 
-/** Whether the pill shows: loading for 5 s or more, online, with no stuck card up. */
+/** Whether the pill shows: loading for 5 s or more, online, with no card up
+ *  that says more about it. */
 export function slowNow(
   busySince: number | null,
   now: number,
   online: boolean,
-  stuckCard: boolean,
+  cardUp: boolean,
 ): boolean {
   return (
-    busySince !== null &&
-    now - busySince >= SLOW_AFTER_MS &&
-    online &&
-    !stuckCard
+    busySince !== null && now - busySince >= SLOW_AFTER_MS && online && !cardUp
   );
 }
 
@@ -54,7 +54,14 @@ export function SlowNetwork() {
     const check = () => {
       if (!loadingOnScreen()) since = null;
       else since ??= Date.now();
-      if (slowNow(since, Date.now(), navigator.onLine !== false, stuckCard))
+      if (
+        slowNow(
+          since,
+          Date.now(),
+          navigator.onLine !== false,
+          stuckCard || cannotReach(),
+        )
+      )
         root.setAttribute(SLOW_ATTRIBUTE, "");
       else root.removeAttribute(SLOW_ATTRIBUTE);
     };
@@ -75,7 +82,7 @@ export function SlowNetwork() {
       data-capture-skip=""
       role="status"
     >
-      <span className={styles.dot} aria-hidden="true" />
+      <Wifi className={styles.mark} size={18} aria-hidden="true" />
       Slow network. Still loading…
     </div>
   );

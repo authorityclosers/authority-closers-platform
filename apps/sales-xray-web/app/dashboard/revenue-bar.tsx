@@ -13,6 +13,7 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 import { Sheet } from "../ui/sheet";
+import { homeKept, keepHome, sharedRead } from "./home-load";
 import {
   inr,
   monthName,
@@ -202,7 +203,12 @@ export function RevenueBar({
   scope: "mine" | "team";
   end?: ReactNode;
 }) {
-  const [revenue, setRevenue] = useState<Revenue | null>(null);
+  // The last answer draws the bar at once on a return to Home, so it never
+  // pushes the page down a second time.
+  const kept = `revenue:${scope}`;
+  const [revenue, setRevenue] = useState<Revenue | null>(() =>
+    homeKept<Revenue>(kept),
+  );
   const [open, setOpen] = useState(false);
   const percent = useCountUp(
     revenue && revenue.target
@@ -220,14 +226,20 @@ export function RevenueBar({
     const controller = new AbortController();
     void (async () => {
       try {
-        const read = await readRevenue(scope, controller.signal);
-        if (!controller.signal.aborted) setRevenue(read);
+        const read = await sharedRead(
+          `${kept}:${round}`,
+          (signal) => readRevenue(scope, signal),
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        keepHome(kept, read);
+        setRevenue(read);
       } catch {
         // No bar: Home is never held up by it.
       }
     })();
     return () => controller.abort();
-  }, [scope, round]);
+  }, [scope, kept, round]);
   if (!revenue || revenue.target === null || revenue.target <= 0)
     return end ? <div className={styles.endOnly}>{end}</div> : null;
   const target = revenue.target;

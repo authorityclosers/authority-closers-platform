@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from dataclasses import replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Final, Literal
@@ -44,7 +44,10 @@ if TYPE_CHECKING:
 MAX_SOURCE_STAGE_ATTEMPTS = 3
 _INFERENCE_JOB: Final = "conversation.infer_provider.v1"
 _FAILURE_OBSERVED: Final = "conversation.provider_failure_observed"
+_RETRY_ASSESSED: Final = "conversation.provider_retry_assessed"
 _VALIDATION_RETRY: Final = "conversation.gemini_audio_validation_retry"
+# The answer came back and our storage failed: it is recovered, not asked for again.
+_STORAGE_FAILED: Final = "conversation_provider_storage_failed"
 # Our own ffmpeg steps in the Gemini audio provider (gemini_audio.speech_mp3 and cut).
 # It transcodes the whole call and cuts every part of its first wave before its first
 # request, and a later recovery wave turns its own cut failure into a fallback, so an
@@ -56,6 +59,10 @@ LOCAL_FAILURES_BEFORE_SEND: Final = frozenset(
         "conversation_gemini_audio_transcoder_unavailable",
     }
 )
+
+
+class RetryTooSoon(ConversationConflict):
+    """The provider refused the last request and asked for a short wait first."""
 
 
 def provider_result_was_rejected(job: Job) -> bool:
@@ -73,6 +80,22 @@ def provider_result_was_rejected(job: Job) -> bool:
         and job.failure_detail.get("stage") == "C2"
         and job.failure_detail.get("failure_code") == PROVIDER_RESULT_VALIDATION_FAILED
         and job.failure_detail.get("code") == gemini_audio.ANSWER_TOO_LONG
+    )
+
+
+def provider_answered(job: Job) -> bool:
+    """The provider's answer to this request came back and was receipted, but no result was
+    kept from it: our check refused it or our own step after it failed. The request is over."""
+    receipt = job.provider_receipt
+    return (
+        isinstance(receipt, dict)
+        and receipt.get("schema") == "ac.sales-xray.provider-receipt/1"
+        and receipt.get("validation_state") == "provider_returned"
+        and job.dispatch_started_at is not None
+        and job.provider_idempotency_key is not None
+        and receipt.get("idempotency_key") == job.provider_idempotency_key
+        and isinstance(job.failure_detail, dict)
+        and job.failure_detail.get("failure_code") != _STORAGE_FAILED
     )
 
 
@@ -160,21 +183,49 @@ async def c2_send_outcome(database: AsyncSession, job: Job) -> Literal["none", "
     return "none" if local and not earlier else "rejected"
 
 
+async def retried_attempts(
+    database: AsyncSession, recording: ConversationRecording, checkpoint: dict[str, Any]
+) -> frozenset[str]:
+    """The attempts a person's "Try again" replaces, as reservation (run) ids.
+
+    ``require_retry_predecessor`` has already proved each of them over, and that there are
+    at most two. Their holds stay counted as spent in the budget; they only stop using up
+    the one request a call's step is allowed, or "Try again" could never be sent.
+    """
+    lineage: set[str] = set()
+    current = predecessor_id(checkpoint)
+    while current is not None and str(current) not in lineage:
+        task = await database.get(ConversationInferenceTask, current)
+        if (
+            task is None
+            or task.intent is None
+            or (task.tenant_id, task.recording_id) != (recording.tenant_id, recording.id)
+            or len(lineage) >= MAX_SOURCE_STAGE_ATTEMPTS - 1
+        ):
+            raise ConversationConflict("The previous stage is not safely retryable.")
+        lineage.add(str(current))
+        current = predecessor_id(task.intent["checkpoint"])
+    return frozenset(lineage)
+
+
 async def excused_c2_attempts(
     database: AsyncSession,
     recording: ConversationRecording,
     reservations: Sequence[Reservation],
+    *,
+    retried: Set[str] = frozenset(),
 ) -> int:
     """How many of a recording's C2 reservations do not use its provider allowance.
 
     A released reservation never reached the provider (or was reconciled as no
-    charge). A dispatched one is excused only by its own terminal task and job: our
+    charge). A dispatched one is excused by its own terminal task and job: our
     transcode failed before any request, or Gemini's answer was refused as too long
-    (owner, 17 Dec 2026). An uncertain provider outcome always counts.
+    (owner, 17 Dec 2026); or because a person's "Try again" replaces it (``retried``). Any
+    other uncertain provider outcome counts.
     """
     excused = 0
     for reservation in reservations:
-        if reservation.state == "released":
+        if reservation.state == "released" or reservation.reservation_id in retried:
             excused += 1
             continue
         try:
@@ -232,12 +283,15 @@ def stage_reservations(
     ]
 
 
-async def c2_retry_allowance_open(database: AsyncSession, recording: ConversationRecording) -> bool:
-    """Whether owner retry after the latest failed C2 can pass the provider allowance.
+async def retry_open(
+    database: AsyncSession, recording: ConversationRecording, *, now: datetime
+) -> bool:
+    """Whether to offer "Try again" on the latest failed step.
 
-    The same reservations, excused attempts and ceiling as
-    ``ConversationAuthority.validate_quote`` for the retry's new quote. Anything this
-    read cannot establish answers True: the server's own check stays the gate.
+    The same proof of the earlier attempt, reservations, excused attempts and ceiling as
+    the retry itself (``require_retry_predecessor``, ``ConversationAuthority.validate_quote``).
+    Anything else this read cannot establish answers True: the server's own check stays
+    the gate.
     """
     task = await database.scalar(
         select(ConversationInferenceTask)
@@ -250,8 +304,17 @@ async def c2_retry_allowance_open(database: AsyncSession, recording: Conversatio
         .order_by(ConversationInferenceTask.created_at.desc())
         .limit(1)
     )
-    if task is None or task.stage != "C2" or task.quote_id is None:
+    if task is None:
         return True
+    try:
+        await require_retry_predecessor(database, recording, task.run_id, now=now)
+    except RetryTooSoon:
+        pass  # a matter of seconds: the button is there, and a tap says to wait
+    except ConversationConflict:
+        return False
+    if task.stage != "C2" or task.quote_id is None:
+        return True
+    assert task.intent is not None  # require_retry_predecessor
     quoted = await database.get(ConversationQuote, task.quote_id)
     link = await database.get(ConversationPlanStageAuthorization, task.quote_id)
     plan = None if link is None else await database.get(ConversationProcessingPlan, link.plan_id)
@@ -279,7 +342,10 @@ async def c2_retry_allowance_open(database: AsyncSession, recording: Conversatio
     if len(approvals) != 1:
         return True
     used = stage_reservations(reservations, recording, approvals[0].id)
-    excused = await excused_c2_attempts(database, recording, used)
+    earlier = await retried_attempts(database, recording, task.intent["checkpoint"])
+    excused = await excused_c2_attempts(
+        database, recording, used, retried=earlier | {str(task.run_id)}
+    )
     return counted_attempts(len(used), excused, adding=True) < approvals[0].max_requests
 
 
@@ -313,6 +379,102 @@ def base_cache_key(checkpoint: dict[str, Any]) -> str:
         raise ConversationConflict("The immutable stage input is unavailable.") from None
 
 
+async def finished_retry(
+    database: AsyncSession, task: ConversationInferenceTask | None
+) -> ConversationInferenceTask | None:
+    """The completed later request for a stopped one's input, when "Try again" already did
+    this step: a later plan goes on from it instead of stopping at the first attempt."""
+    if task is None or task.state not in {"failed", "uncertain", "cancelled"} or not task.intent:
+        return task
+    base = base_cache_key(task.intent["checkpoint"])
+    later = await database.scalars(
+        select(ConversationInferenceTask)
+        .where(
+            ConversationInferenceTask.recording_id == task.recording_id,
+            ConversationInferenceTask.generation == task.generation,
+            ConversationInferenceTask.stage == task.stage,
+            ConversationInferenceTask.state == "completed",
+            ConversationInferenceTask.checkpoint_id.is_not(None),
+            ConversationInferenceTask.erased_at.is_(None),
+        )
+        .order_by(ConversationInferenceTask.created_at.desc())
+    )
+    return next(
+        (row for row in later if row.intent and base_cache_key(row.intent["checkpoint"]) == base),
+        task,
+    )
+
+
+async def _require_refusal_wait_over(
+    database: AsyncSession,
+    recording: ConversationRecording,
+    task: ConversationInferenceTask,
+    job: Job,
+    *,
+    now: datetime,
+) -> None:
+    """Keep the wait a refusal asked for, and refuse evidence that is not this request's."""
+    assert job.dispatch_started_at is not None
+
+    async def saved(action: str) -> AuditEvent | None:
+        event: AuditEvent | None = await database.scalar(
+            select(AuditEvent).where(
+                AuditEvent.tenant_id == recording.tenant_id,
+                AuditEvent.action == action,
+                AuditEvent.resource_type == "job",
+                AuditEvent.resource_id == str(job.id),
+            )
+        )
+        return event
+
+    observed = await saved(_FAILURE_OBSERVED)
+    if observed is None:
+        return
+    evidence = observed.payload
+    if (
+        evidence.get("schema") != "ac.sales_xray.provider_failure_evidence/1"
+        or evidence.get("job_id") != str(job.id)
+        or evidence.get("attempt_count") != job.attempt_count
+        or evidence.get("recovery_generation") != job.recovery_generation
+        or evidence.get("dispatch_started_at") != job.dispatch_started_at.isoformat()
+    ):
+        raise ConversationConflict("The original provider failure evidence was fenced.")
+    try:
+        observation = ProviderFailureObservation.from_dict(evidence.get("failure_observation"))
+    except ValueError:
+        raise ConversationConflict("The original provider failure evidence is invalid.") from None
+    if (
+        observation.reservation_id != str(task.run_id)
+        or observation.attempt_id != job.provider_idempotency_key
+    ):
+        raise ConversationConflict("The original provider dispatch binding changed.")
+    assessed = await saved(_RETRY_ASSESSED)
+    if assessed is None:
+        return
+    payload = assessed.payload
+    assessment = payload.get("assessment")
+    if (
+        payload.get("schema") != "ac.sales_xray.provider_retry_assessment/1"
+        or payload.get("job_id") != str(job.id)
+        or payload.get("failure_event_id") != str(observed.id)
+        or payload.get("failure_event_hash") != observed.event_hash
+        or payload.get("claim_count") != job.attempt_count
+        or payload.get("claim_limit") != job.max_attempts
+        or payload.get("recovery_generation") != job.recovery_generation
+        or not isinstance(assessment, dict)
+        or assessment.get("dispatch_authorized") is not False
+    ):
+        raise ConversationConflict("The provider outcome needs checking before retry.")
+    if assessment.get("not_before") is None:
+        return
+    try:
+        not_before = datetime.fromisoformat(assessment["not_before"])
+        if not_before.tzinfo is None or utc(now) < utc(not_before):
+            raise ValueError
+    except (TypeError, ValueError):
+        raise RetryTooSoon("This analysis is waiting before it can retry.") from None
+
+
 async def require_retry_predecessor(
     database: AsyncSession,
     recording: ConversationRecording,
@@ -320,7 +482,7 @@ async def require_retry_predecessor(
     *,
     now: datetime,
 ) -> ConversationInferenceTask:
-    """Prove terminal ownership, provider outcome and a finite source lineage."""
+    """Prove terminal ownership, that each earlier request is over, and a finite lineage."""
     first: ConversationInferenceTask | None = None
     seen: set[UUID] = set()
     current: UUID | None = run_id
@@ -352,84 +514,16 @@ async def require_retry_predecessor(
             or job.payload.get("run_id") != str(task.run_id)
         ):
             raise ConversationConflict("The previous analysis still needs reconciliation.")
-        rejected = job.provider_receipt is not None and provider_result_was_rejected(job)
-        if job.provider_receipt is not None and not rejected:
+        answered = provider_answered(job)
+        if job.provider_receipt is not None and not answered:
             raise ConversationConflict("The previous analysis still needs reconciliation.")
-        reconciled = rejected
-        if job.dispatch_started_at is not None and not reconciled and task.stage == "C2":
-            # Our own transcode failed before any request: nothing to reconcile.
-            reconciled = await c2_send_outcome(database, job) is not None
-        if job.dispatch_started_at is not None and not reconciled:
-            from ac_platform.conversation_intelligence.provider_reconciliation import (
-                has_reconciled_c2_outcome,
-            )
-
-            reconciled = await has_reconciled_c2_outcome(database, recording, task, job, now=now)
-        if job.dispatch_started_at is not None and not reconciled:
-            observed = await database.scalar(
-                select(AuditEvent).where(
-                    AuditEvent.tenant_id == recording.tenant_id,
-                    AuditEvent.action == "conversation.provider_failure_observed",
-                    AuditEvent.resource_type == "job",
-                    AuditEvent.resource_id == str(job.id),
-                )
-            )
-            assessed = await database.scalar(
-                select(AuditEvent).where(
-                    AuditEvent.tenant_id == recording.tenant_id,
-                    AuditEvent.action == "conversation.provider_retry_assessed",
-                    AuditEvent.resource_type == "job",
-                    AuditEvent.resource_id == str(job.id),
-                )
-            )
-            if observed is None or assessed is None:
-                raise ConversationConflict("The provider outcome needs checking before retry.")
-            evidence = observed.payload
-            if (
-                evidence.get("schema") != "ac.sales_xray.provider_failure_evidence/1"
-                or evidence.get("job_id") != str(job.id)
-                or evidence.get("attempt_count") != job.attempt_count
-                or evidence.get("recovery_generation") != job.recovery_generation
-                or evidence.get("dispatch_started_at") != job.dispatch_started_at.isoformat()
-            ):
-                raise ConversationConflict("The original provider failure evidence was fenced.")
-            try:
-                observation = ProviderFailureObservation.from_dict(
-                    evidence.get("failure_observation")
-                )
-            except ValueError:
-                raise ConversationConflict(
-                    "The original provider failure evidence is invalid."
-                ) from None
-            if (
-                observation.reservation_id != str(task.run_id)
-                or observation.attempt_id != job.provider_idempotency_key
-            ):
-                raise ConversationConflict("The original provider dispatch binding changed.")
-            payload = assessed.payload
-            assessment = payload.get("assessment")
-            if (
-                payload.get("schema") != "ac.sales_xray.provider_retry_assessment/1"
-                or payload.get("job_id") != str(job.id)
-                or payload.get("failure_event_id") != str(observed.id)
-                or payload.get("failure_event_hash") != observed.event_hash
-                or payload.get("claim_count") != job.attempt_count
-                or payload.get("claim_limit") != job.max_attempts
-                or payload.get("recovery_generation") != job.recovery_generation
-                or not isinstance(assessment, dict)
-                or assessment.get("state") != "transport_retry_eligible"
-                or assessment.get("dispatch_authorized") is not False
-                or not isinstance(assessment.get("not_before"), str)
-            ):
-                raise ConversationConflict("The provider outcome needs checking before retry.")
-            try:
-                not_before = datetime.fromisoformat(assessment["not_before"])
-                if not_before.tzinfo is None or utc(now) < utc(not_before):
-                    raise ValueError
-            except ValueError:
-                raise ConversationConflict(
-                    "This analysis is waiting before it can retry."
-                ) from None
+        if job.dispatch_started_at is not None and not answered:
+            # The worker gave this request up without an answer: the connection was lost,
+            # the provider refused it, or our own step before it failed. No answer can
+            # still arrive for it, so a person may ask again; that is a new request with
+            # its own approval and hold, and this one stays counted as spent. Only a plain
+            # refusal says when to come back.
+            await _require_refusal_wait_over(database, recording, task, job, now=now)
         checkpoint = task.intent.get("checkpoint")
         if not isinstance(checkpoint, dict):
             raise ConversationConflict("The immutable stage input is unavailable.")

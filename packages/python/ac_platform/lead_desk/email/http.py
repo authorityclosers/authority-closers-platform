@@ -18,7 +18,7 @@ from ac_platform.http.auth import require_safe_origin
 from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
-from ac_platform.lead_desk import outreach
+from ac_platform.lead_desk import outbound, outreach
 from ac_platform.lead_desk.email import inbox, providers, reconcile, recovery, service, webhook
 from ac_platform.lead_desk.email.content import VARIABLES, ContentError, render
 from ac_platform.lead_desk.email.models import (
@@ -213,7 +213,7 @@ def install(application: FastAPI, ctx: RouteContext) -> None:
         outcome = "cancelled"
         if not error and code:
             try:
-                async with httpx.AsyncClient() as client:
+                async with httpx.AsyncClient(verify=await outbound.trusted()) as client:
                     adapter = providers.Mailbox(cfg, client)
                     tokens = await adapter.exchange(
                         code=code,
@@ -240,7 +240,7 @@ def install(application: FastAPI, ctx: RouteContext) -> None:
     async def sync(mailbox_id: UUID, request: Request, response: Response) -> dict[str, int]:
         async with desk_for(request, response, write=True) as desk:
             await service.mailbox(desk, mailbox_id)
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(verify=await outbound.trusted()) as client:
             added = await inbox.sync_one(
                 ctx.sessions,
                 mailbox_id,
@@ -348,7 +348,10 @@ def install(application: FastAPI, ctx: RouteContext) -> None:
     async def reconcile_message(
         message_id: UUID, request: Request, response: Response
     ) -> dict[str, Any]:
-        async with desk_for(request, response, write=True) as desk, httpx.AsyncClient() as client:
+        async with (
+            desk_for(request, response, write=True) as desk,
+            httpx.AsyncClient(verify=await outbound.trusted()) as client,
+        ):
             return message_view(await reconcile.reconcile(desk, message_id, client))
 
     @router.post("/messages/{message_id}/cancel")

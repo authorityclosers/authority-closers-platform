@@ -394,3 +394,17 @@ it("does not attach a late phone refusal to an edited phone", async () => {
   expect(dialog.querySelector('[role="alert"]')).toBeNull();
   expect(document.activeElement).toBe(name);
 });
+
+// Without internet the lead waits on this phone and is added by itself.
+it("closes and says the lead is kept when there is no internet", async () => {
+  addLead.mockRejectedValue(new LeadsError("Not sent yet.", 0, true));
+  notices.shown.length = 0;
+  const onClose = vi.fn();
+  const { dialog, onAdded } = await mount(false, onClose);
+  await act(async () => type(dialog.querySelectorAll("input")[0], "asha one"));
+  await act(async () => press(dialog, "Add lead").click());
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(onAdded).not.toHaveBeenCalled();
+  expect(dialog.textContent).not.toContain("Not sent yet");
+  expect(notices.shown.at(-1)?.title).toBe("Asha One is kept on this phone");
+});

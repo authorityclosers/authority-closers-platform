@@ -38,6 +38,7 @@ from uuid import UUID
 import httpx
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from ac_platform.lead_desk import outbound
 from ac_platform.lead_desk.connectors import meta
 
 AUTH: Final[str] = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -284,14 +285,10 @@ class Ads:
         self._client = client
 
     async def _send(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
-        client = self._client or httpx.AsyncClient(timeout=20)
         try:
-            return await client.request(method, url, **kwargs)
+            return await outbound.request(self._client, method, url, seconds=20, **kwargs)
         except httpx.HTTPError:
             raise GoogleAdsApiError("Google didn't answer. Try again in a minute.") from None
-        finally:
-            if self._client is None:
-                await client.aclose()
 
     async def _token(self, **form: str) -> dict[str, Any]:
         response = await self._send(

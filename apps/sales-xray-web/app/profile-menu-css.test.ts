@@ -24,3 +24,10 @@ it("fills the top bar's circle with your face, on computers only", () => {
   const outside = css.replace(block ?? "", "");
   expect(outside).toMatch(/\.headerTrigger \.avatarInitials \{\s*width: 26px;/);
 });
+
+it("draws the circle quiet while there is nothing to put in it", () => {
+  const empty = css.match(
+    /\.headerTrigger \.avatarInitials:empty \{([^}]*)\}/,
+  )?.[1];
+  expect(empty).toMatch(/background:\s*var\(--lx-sunken\)/);
+});

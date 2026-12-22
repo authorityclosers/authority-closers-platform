@@ -205,11 +205,24 @@ it("makes the sidebar's search a quiet row that opens the command bar", () => {
   expect(
     host.querySelectorAll('button[aria-keyshortcuts^="Control+K"]'),
   ).toHaveLength(2);
-  // Home has one page: the panel lists nothing under its search and New
-  // analysis (orchestrator, 26 Oct 2026: "Home" over one row, "Home").
+  // Home has one page, so its column holds the pages people go to from there
+  // (it stood empty before): never "Home" over one row, "Home".
   const aside = host.querySelector('aside[aria-label="Sales XRay navigation"]');
   expect(ribbon(aside)[0]).toEqual(["Home", "/dashboard", "true"]);
-  expect(aside?.querySelector("[data-area-panel]")).toBeNull();
+  expect(
+    Array.from(aside?.querySelectorAll("[data-area-panel]") ?? [], (area) => [
+      area.getAttribute("aria-label"),
+      Array.from(area.querySelectorAll("a[data-place]"), (link) =>
+        link.getAttribute("href"),
+      ),
+    ]),
+  ).toEqual([
+    ["Work", ["/leads", "/chats", "/analysis/calls", "/prospects"]],
+    ["Results", ["/reports", "/coaching"]],
+  ]);
+  expect(aside?.querySelector('[data-area-panel] [aria-current="page"]')).toBe(
+    null,
+  );
   // One toggle at the ribbon's foot hides or shows the panel, with its key.
   const toggle = aside?.querySelector<HTMLButtonElement>(
     'button[aria-controls="sales-xray-sidebar-panel"]',

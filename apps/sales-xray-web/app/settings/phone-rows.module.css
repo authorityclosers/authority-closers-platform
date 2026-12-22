@@ -147,14 +147,21 @@ a.row:focus-visible {
 }
 
 .value {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   color: var(--sx-muted);
   font-size: var(--sx-text-sm);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: var(--sx-leading-20);
   text-align: end;
-  white-space: nowrap;
+}
+
+/* At larger text the name folds first, then the value; neither runs over the
+   other. */
+.name:has(~ .value) {
+  flex-shrink: 100;
+  min-width: min-content;
 }
 
 .value[data-wants] {

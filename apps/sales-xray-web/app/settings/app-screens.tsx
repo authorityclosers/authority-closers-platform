@@ -116,9 +116,7 @@ import styles from "./app-screens.module.css";
 /** The app's own logo, bare and large; our own features get their icon. */
 function Mark({ app }: { app: AppKey }) {
   const { brands, icon: Icon } = LOGOS[app];
-  const shown =
-    app === "meta_leads" ? ["facebook", "instagram"] : (brands ?? []);
-  const marks = shown.flatMap((key) => {
+  const marks = (brands ?? []).flatMap((key) => {
     const found = BRANDS.find((item) => item.key === key);
     // Instagram's colour file is a dark glyph: its own pink instead.
     return found

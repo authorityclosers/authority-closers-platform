@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, LayoutGrid } from "lucide-react";
+import { LayoutGrid } from "lucide-react";
 import Link from "next/link";
 
 import styles from "./error-page.module.css";
@@ -34,15 +34,6 @@ export default function NotFound() {
             <LayoutGrid size={15} aria-hidden="true" />
             Go to Home
           </Link>
-          <button
-            data-sx-feature="shell_error_found_go_back"
-            type="button"
-            className={styles.secondary}
-            onClick={() => window.history.back()}
-          >
-            <ArrowLeft size={15} aria-hidden="true" />
-            Go back
-          </button>
         </div>
       </section>
     </div>

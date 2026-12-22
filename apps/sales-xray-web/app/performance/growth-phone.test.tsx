@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, Activity } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -242,6 +242,76 @@ it("opens a past day from its tube, and steps the old numbers back meanwhile", a
   await act(async () => week.click());
   await settle();
   expect(reads().at(-1)).toContain("days=1");
+});
+
+it("never shows one day's numbers under another day's name", async () => {
+  // The tab stays open behind the others; its address is today's again when
+  // it is opened from the bar.
+  width(390);
+  const at = async (mode: "visible" | "hidden") => {
+    await act(async () =>
+      root.render(
+        <Activity mode={mode}>
+          <PerformanceView visual />
+        </Activity>,
+      ),
+    );
+    await settle();
+  };
+  const yesterday = shiftDay(indiaToday(), -1);
+  window.history.replaceState(null, "", `/growth?day=${yesterday}`);
+  await at("visible");
+  expect(words(named("From calls to meetings"))).toContain("100calls");
+  await at("hidden");
+  window.history.replaceState(null, "", "/growth");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async () => new Response("{}", { status: 503 })),
+  );
+  await at("visible");
+  expect(host.querySelector("strong")?.textContent).toBe("Today");
+  expect(named("From calls to meetings")).toBeNull();
+  expect(host.textContent).toContain("Growth didn't load");
+});
+
+it("opens every number, the export and each seller on a phone's Performance", async () => {
+  width(390);
+  await act(async () => root.render(<PerformanceView />));
+  await settle();
+  // Everyone, those without a call last: who has not started is seen too.
+  const cards = named("Each seller's calls")!;
+  expect(words(cards)).toContain("Meera");
+  expect(cards.textContent!.indexOf("Meera")).toBeGreaterThan(
+    cards.textContent!.indexOf("Asha"),
+  );
+  // The same page as Growth, not a table.
+  expect(named("From calls to meetings")).not.toBeNull();
+  expect(host.querySelector("table")).toBeNull();
+  expect(words(host)).toContain("Not called back");
+  expect(words(host)).toContain("Not called yet");
+  expect(
+    [...host.querySelectorAll("button")].some(
+      (button) => words(button) === "Export",
+    ),
+  ).toBe(true);
+  // One tap opens a number's list.
+  expect(
+    host.querySelector('dd[data-side="cold"] a[href*="to_call"]')?.textContent,
+  ).toBe("900");
+});
+
+it("says a seller had no calls on a day that is over, never that none came yet", async () => {
+  width(390);
+  window.history.replaceState(
+    null,
+    "",
+    `/performance?day=${shiftDay(indiaToday(), -1)}`,
+  );
+  await act(async () => root.render(<PerformanceView />));
+  await settle();
+  const cards = words(named("Each seller's calls"));
+  expect(cards).toContain("No calls");
+  expect(cards).not.toContain("No calls yet");
 });
 
 it("turns the dial by the minutes that matter most", () => {

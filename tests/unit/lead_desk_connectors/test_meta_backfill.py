@@ -12,6 +12,7 @@ import pytest
 
 from ac_platform.lead_desk.capture import normalise_phone
 from ac_platform.lead_desk.connectors import meta, meta_backfill
+from ac_platform.lead_desk.connectors.http import _covered
 
 KEY = base64.urlsafe_b64encode(b"k" * 32).decode()
 ENV = {
@@ -258,6 +259,21 @@ def test_the_pages_forms_are_kept_with_their_names_and_status() -> None:
         {"id": "f1", "name": "Enquiry", "status": "ACTIVE", "leads": 31},
         {"id": "f2", "name": "Old", "status": "", "leads": None},
     ]
+
+
+def test_the_day_a_form_was_made_reaches_the_screen() -> None:
+    made = "2026-12-01T04:30:00+00:00"
+    kept = meta_backfill.remember_forms(
+        {"page_id": "p1"},
+        [
+            {"id": "f1", "name": "Enquiry", "status": "ACTIVE", "leads": 31, "created_at": made},
+            {"id": "f2", "name": "Old", "created_at": None},
+        ],
+    )
+    # A list kept before the day was read has none until the Page is read again.
+    before = {"id": "f3", "name": "Kept before", "status": "ACTIVE", "leads": 2}
+    shown = _covered([*kept["form_list"], before], "all")
+    assert [form.model_dump(by_alias=True)["createdAt"] for form in shown] == [made, None, None]
 
 
 def phoned(n: int, sent: str) -> dict[str, Any]:

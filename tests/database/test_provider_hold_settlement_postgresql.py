@@ -8,7 +8,8 @@ Disposable loopback PostgreSQL; no provider credentials or network calls.
 from __future__ import annotations
 
 import hashlib
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -17,6 +18,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from ac_platform.ai_spend import ledger
 from ac_platform.audit.models import AuditEvent
 from ac_platform.conversation_intelligence.application import ConversationApplication
 from ac_platform.conversation_intelligence.checkpoints import SourceBinding
@@ -31,6 +33,7 @@ from ac_platform.conversation_intelligence.inference import TRANSCRIPT_RECIPE, C
 from ac_platform.conversation_intelligence.inference_worker import ConversationInferenceWorker
 from ac_platform.conversation_intelligence.models import (
     ConversationBudgetAccount,
+    ConversationInferenceTask,
     ConversationMinuteAccount,
     ConversationQuote,
 )
@@ -38,6 +41,7 @@ from ac_platform.conversation_intelligence.provider_hold_settlement import (
     ACTION,
     settle_provider_holds,
 )
+from ac_platform.outbox.models import Job
 from tests.database.test_conversation_inference_postgresql import FakeBroker
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_conversation_worker_postgresql import (  # type: ignore[attr-defined]
@@ -236,6 +240,53 @@ def test_estimate_above_the_quote_stays_on_hold(postgres_harness: Any, tmp_path:
             assert scope["skipped"] == {"estimate_above_quote": 1}
             assert await _ledger(sessions, prepared, reservation_id) == before
             assert await _events(sessions) == 0
+        finally:
+            await engine.dispose()
+
+    run(exercise())
+
+
+def test_ai_spend_counts_a_gemini_listening_step_by_its_own_tokens(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """Admin's AI spend: tokens for Gemini's listening, the length for the older services."""
+
+    async def exercise() -> None:
+        engine, sessions, _prepared, run_id = await _uncertain_hold(
+            postgres_harness, tmp_path, max_cost_paise=100
+        )
+
+        async def listening() -> ledger.SpendRow:
+            since = datetime.now(UTC) - timedelta(hours=1)
+            async with sessions() as database:
+                rows = await database.run_sync(lambda sync: ledger.read(sync.connection(), since))
+            (row,) = [row for row in rows if row.feature == "call_transcription"]
+            return row
+
+        try:
+            before = await listening()
+            assert (before.provider, before.input_tokens, before.output_tokens) == (
+                "elevenlabs",
+                0,
+                0,
+            )
+            async with sessions() as database, database.begin():
+                job = await database.scalar(
+                    select(Job)
+                    .join(ConversationInferenceTask, ConversationInferenceTask.job_id == Job.id)
+                    .where(ConversationInferenceTask.run_id == UUID(run_id))
+                )
+                job.provider_receipt = {
+                    **job.provider_receipt,
+                    "provider": "gemini",
+                    "model": "gemini-3.1-flash-lite",
+                    "usage": {"promptTokenCount": 100_000, "candidatesTokenCount": 10_000},
+                }
+            after = await listening()
+            assert (after.input_tokens, after.output_tokens) == (100_000, 10_000)
+            assert after.audio_ms == before.audio_ms
+            # 100,000 at $0.50 and 10,000 at $1.50 a million, at ₹100 a dollar.
+            assert (after.inr, after.priced) == (Decimal("6.5"), True)
         finally:
             await engine.dispose()
 

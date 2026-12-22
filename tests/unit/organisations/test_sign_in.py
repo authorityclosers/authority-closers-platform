@@ -1,6 +1,6 @@
 """Join decisions and savepoint rollback using fictional relational state."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -12,7 +12,8 @@ from ac_platform.application.settings import Settings
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import verify_audit_chain_sync
 from ac_platform.billing.order_models import BillingPeriod, BillingSubscription
-from ac_platform.identity.models import Person
+from ac_platform.http.identity_provider_facebook import FACEBOOK_ISSUER
+from ac_platform.identity.models import Person, PersonEmail, ProviderIdentity
 from ac_platform.organisations.service import OrganisationService
 from ac_platform.tenancy.models import (
     Membership,
@@ -24,7 +25,7 @@ from tests.unit.http.test_workspaces import HttpDatabase
 from tests.unit.organisations.test_service import create_org, state  # noqa: F401
 
 
-async def join(state, *, assertion=None, policy=None):  # noqa: F811
+async def join(state, *, assertion=None, proved=None, policy=None):  # noqa: F811
     await sign_in.join_at_sign_in_best_effort(
         HttpDatabase(state.session),
         state.worker_id,
@@ -35,6 +36,7 @@ async def join(state, *, assertion=None, policy=None):  # noqa: F811
             public_learner_tenant_id=state.public_id,
         ),
         assertion=assertion,
+        proved=proved,
         internal_tester_policy=policy,
     )
 
@@ -141,6 +143,58 @@ async def test_domain_join_fails_closed(state, case):  # noqa: F811
         )
         == 0
     )
+
+
+@pytest.mark.parametrize("case", ["code", "google", "facebook_added_later"])
+async def test_an_address_from_a_facebook_sign_up_joins_once_it_is_checked(state, case):  # noqa: F811
+    org = await create_org(state)
+    await set_domains(state, org.tenant_id)
+    person = state.session.get(Person, state.worker_id)
+    state.session.refresh(person)
+    later = timedelta(days=3) if case == "facebook_added_later" else timedelta(0)
+    state.session.add_all(
+        [
+            ProviderIdentity(
+                person_id=person.id,
+                issuer=FACEBOOK_ISSUER,
+                subject="1001",
+                email=person.email,
+                created_at=person.created_at + later,
+            ),
+            PersonEmail(
+                person_id=person.id,
+                email="worker@home.test",
+                source="added",
+                verified_at=datetime.now(UTC),
+            ),
+        ]
+    )
+    state.session.flush()
+    assert sign_in.UNCHECKED_ISSUER == FACEBOOK_ISSUER
+
+    def member():
+        return state.session.get(Membership, (org.tenant_id, state.worker_id))
+
+    # Signed in with their other address: nothing has checked the Facebook one yet.
+    home = SimpleNamespace(email="worker@home.test", email_verified=True, hosted_domain=None)
+    await join(state, assertion=home)
+    assert (member() is not None) == (case == "facebook_added_later")
+    if case == "code":
+        await join(state, proved="worker@home.test")
+        assert member() is None
+        await join(state, proved="Worker@Example.test")
+    elif case == "google":
+        state.session.add(
+            ProviderIdentity(
+                person_id=person.id,
+                issuer="https://accounts.google.com",
+                subject="2002",
+                email="worker@example.test",
+            )
+        )
+        state.session.flush()
+        await join(state, assertion=home)
+    assert member().role == "member" and member().status == "active"
 
 
 @pytest.mark.parametrize("hosted_domain", [None, "example.test"])

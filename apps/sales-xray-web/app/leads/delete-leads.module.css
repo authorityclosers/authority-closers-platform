@@ -439,7 +439,7 @@
 }
 
 ul:has(.pick[aria-checked="true"]) .pick[aria-checked="false"] {
-  opacity: 0.55;
+  opacity: 0.75;
 }
 
 .pick[aria-checked="true"] .name {
@@ -463,15 +463,17 @@ ul:has(.pick[aria-checked="true"]) .pick[aria-checked="false"] {
   margin-right: 6px;
 }
 
+/* Where it came from and when: the time goes to a second line rather than
+   out of the row at large text. */
 .main > .quiet {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 0 4px;
   min-width: 0;
-  overflow: hidden;
+  color: var(--sx-ink-2);
   font-size: var(--sx-text-sm);
   line-height: var(--sx-leading-20);
-  white-space: nowrap;
 }
 
 .quietText {

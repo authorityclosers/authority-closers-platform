@@ -67,6 +67,8 @@
 
 .head {
   display: flex;
+  /* As tall as its words at any text size: a long question never squeezes it. */
+  flex: none;
   align-items: center;
   gap: 12px;
   min-height: 56px;
@@ -125,6 +127,7 @@
 .who small {
   color: var(--sx-muted);
   font-size: var(--sx-text-sm);
+  text-wrap: pretty;
 }
 
 .body {
@@ -683,6 +686,14 @@
   margin: 0;
   color: var(--sx-ink-2);
   font-size: var(--sx-text-md);
+}
+
+/* Kept on this phone: when it goes. */
+.doneNote {
+  margin: -4px 0 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
 }
 
 /* Undo, beside where the lead went (in place of the corner card's). */

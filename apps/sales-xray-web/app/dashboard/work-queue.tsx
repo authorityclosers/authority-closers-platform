@@ -40,6 +40,14 @@ const EMPTY: Record<Tab, string> = {
   hot: "No hot leads yet. Returning buyers waiting for a call appear here.",
 };
 
+/** A line as its bare words, so a name is found only whole ("Om" is not in
+ *  "Come back"), in any script. */
+const inWords = (line: string) =>
+  ` ${line
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
+    .trim()} `;
+
 function QueueLead({ lead, note }: { lead: LeadRow; note?: string }) {
   return (
     <li className={styles.row}>
@@ -211,6 +219,9 @@ export function WorkQueue() {
   const stale = tab === "fresh" ? queue.stale : [];
   const empty =
     !leads.length && !tasks.length && !visits.length && !stale.length;
+  // Nothing in any list: on a phone the parts above have said so already.
+  if (!wide && empty && Object.values(queue.counts).every((n) => !n))
+    return null;
   const selected = (next: Tab) => {
     const url = new URL(window.location.href);
     url.searchParams.set("queue", next);
@@ -225,18 +236,19 @@ export function WorkQueue() {
     <AppCard
       title="Work queue"
       logo={logo}
-      summary="Your calls, follow-ups and visits, ready to work through."
+      action={
+        <button
+          data-sx-feature="home_work_queue_refresh"
+          type="button"
+          className={styles.refresh}
+          onClick={refresh}
+          disabled={busy}
+        >
+          <RefreshCw size={16} aria-hidden="true" />
+          {busy ? "Refreshing…" : "Refresh"}
+        </button>
+      }
     >
-      <button
-        data-sx-feature="home_work_queue_refresh"
-        type="button"
-        className={styles.refresh}
-        onClick={refresh}
-        disabled={busy}
-      >
-        <RefreshCw size={16} aria-hidden="true" />
-        {busy ? "Refreshing…" : "Refresh"}
-      </button>
       <div
         ref={tabStrip}
         role="tablist"
@@ -304,22 +316,32 @@ export function WorkQueue() {
         ) : null}
         <ul className={styles.rows}>
           {/* Promised work stays visible before the uncontacted backlog. */}
-          {tasks.map((task) => (
-            <li key={task.task_id} className={styles.row}>
-              <Link
-                data-sx-feature="home_queue_task_open"
-                href="/leads"
-                onClick={() => task.lead_id && handOverLead(task.lead_id)}
-                className={styles.main}
-              >
-                <strong>{task.title}</strong>
-                <small>
-                  {when(task.starts_at)}
-                  {task.lead_name ? ` · ${displayName(task.lead_name)}` : ""}
-                </small>
-              </Link>
-            </li>
-          ))}
+          {tasks.map((task) => {
+            const who = task.lead_name ? displayName(task.lead_name) : "";
+            // On a phone a row says a name once ("Call back Asha Rao" has it
+            // already), and work past its time says so in red.
+            const named = !wide && inWords(task.title).includes(inWords(who));
+            const late =
+              !wide &&
+              queue.overdue.some((item) => item.task_id === task.task_id);
+            return (
+              <li key={task.task_id} className={styles.row}>
+                <Link
+                  data-sx-feature="home_queue_task_open"
+                  href="/leads"
+                  onClick={() => task.lead_id && handOverLead(task.lead_id)}
+                  className={styles.main}
+                >
+                  <strong>{task.title}</strong>
+                  <small data-late={late || undefined}>
+                    {late ? "Late · " : ""}
+                    {when(task.starts_at)}
+                    {who && !named ? ` · ${who}` : ""}
+                  </small>
+                </Link>
+              </li>
+            );
+          })}
           {leads.map((lead) => (
             <QueueLead key={lead.lead_id} lead={lead} />
           ))}

@@ -816,7 +816,7 @@
 }
 
 /* The owner's pick M2-A (17 Nov 2026; study 02 §5 M2): an avatar before each
-   name, the stage as a dot and its word, the owner as a small avatar and a
+   name, the stage as its mark and its word, the owner as a small avatar and a
    first name. */
 .face {
   display: grid;
@@ -826,7 +826,7 @@
   margin-right: 8px;
 }
 
-.stage:has(.stageDot) {
+.stage:has(.stageMark) {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -837,12 +837,8 @@
   font-weight: 500;
 }
 
-.stageDot {
+.stageMark {
   flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--sx-muted);
 }
 
 .owner {
@@ -876,6 +872,44 @@
   text-overflow: clip;
 }
 
+/* The head's tick stands over the rows' ticks. */
+.table thead th.pick {
+  text-align: center;
+}
+
+.nameUnder {
+  display: contents;
+}
+
+/* On a computer the second line holds the tries and the place, so every row
+   is as tall as the next; the place gives way first. */
+.wrap[data-wide-table]:not([data-fit]) .nameUnder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wrap[data-wide-table]:not([data-fit]) .nameUnder:empty {
+  display: none;
+}
+
+.wrap[data-wide-table]:not([data-fit]) .nameUnder > span {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.wrap[data-wide-table]:not([data-fit]) .nameUnder > span > span {
+  padding-block: 0;
+  white-space: nowrap;
+}
+
+.wrap[data-wide-table]:not([data-fit]) .nameUnder > small {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .table [data-column="created"] {
   width: 8%;
 }
@@ -888,7 +922,7 @@
   max-width: 100%;
 }
 
-.stage:has(.stageDot) {
+.stage:has(.stageMark) {
   max-width: 100%;
   min-width: 0;
 }

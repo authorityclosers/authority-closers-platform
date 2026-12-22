@@ -3,8 +3,9 @@ New", remembered per person, a one-time invite with a way back, the company's de
 
 - The company default is the workspace setting ``desktop_ui`` (switch desktop_calm, S0):
   ``classic``, ``calm`` (the new layout) or ``choose`` (classic until a person picks; each
-  person is invited once). Owners and admins set it in Settings, Company; platform staff with
-  the admin action org.set_desktop_ui. Both go through ``LeadDesk.set_desktop_ui``.
+  person is invited once), which is also what a company that never set one has. Owners and
+  admins set it in Settings, Company; platform staff with the admin action
+  org.set_desktop_ui. Both go through ``LeadDesk.set_desktop_ui``.
 - A person's own pick beats the company default. The global kill (APP_FEATURES_OFF=
   desktop_calm) beats both; the web reads that itself.
 - The invite shows to a person with no pick of their own, in a workspace set to ``choose``,
@@ -41,7 +42,7 @@ SETTERS: Final = frozenset(roles_with("org.manage"))
 
 
 def team(config: Mapping[str, Any]) -> TeamLayout:
-    """The company default; anything unknown is classic."""
+    """The company default: "choose" when it never set one; anything unknown is classic."""
     from ac_platform.lead_desk.store import desktop_ui
 
     return desktop_ui(config)

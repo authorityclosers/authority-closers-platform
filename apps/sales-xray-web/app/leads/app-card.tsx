@@ -61,7 +61,7 @@ export function AppLogo({
   );
 }
 
-/** A status in a few plain words, with a dot that carries its colour. */
+/** A status in a few plain words, in its own colour. */
 export function StatusPill({
   tone = "neutral",
   children,
@@ -71,7 +71,6 @@ export function StatusPill({
 }) {
   return (
     <span className={styles.status} data-tone={tone}>
-      <span aria-hidden="true" />
       {children}
     </span>
   );

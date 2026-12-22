@@ -67,10 +67,14 @@ it("offers Google Play's tester link, then the app file, on the web and in the d
     (link) => link.getAttribute("href") === PLAY_OPT_IN_URL,
   );
   expect(links[play]?.textContent).toBe("Testers: install from Google Play");
-  expect(apkLinks().map((link) => link.textContent)).toEqual([
-    "No Play invite? Download the app",
+  // Apps (/apps) has the app for this computer (22 Dec 2026), and the file too.
+  expect(
+    apkLinks().map((link) => [link.textContent, link.getAttribute("href")]),
+  ).toEqual([
+    ["Install", "/apps"],
+    ["No Play invite? Download the app", ANDROID_APK_URL],
   ]);
-  expect(links.indexOf(apkLinks()[0])).toBeGreaterThan(play);
+  expect(links.indexOf(apkLinks()[1])).toBeGreaterThan(play);
 });
 
 it("links to no APK inside the Google Play app", async () => {

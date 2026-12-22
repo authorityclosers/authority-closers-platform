@@ -8,6 +8,7 @@
   --accent-text: color-mix(in oklab, var(--sx-accent) 78%, var(--sx-ink));
 
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   min-width: 0;
 }
@@ -479,8 +480,8 @@ button.stageMain:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 28px;
-  padding: 0 10px;
+  min-height: 28px;
+  padding: 3px 10px;
   border: 1px dashed color-mix(in oklab, var(--tone) 55%, var(--sx-line));
   border-radius: var(--sx-radius-pill);
   background: color-mix(in oklab, var(--tone) 8%, transparent);
@@ -1350,6 +1351,20 @@ button.templateCard:focus-visible {
 
   .columns {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* A stage's name and its line stay whole. */
+  .stageName strong,
+  .stageName small {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .fromApp {
+    flex-wrap: wrap;
+    min-height: 40px;
+    text-align: start;
   }
 
   .columns[data-pane="stages"] .adsPane,

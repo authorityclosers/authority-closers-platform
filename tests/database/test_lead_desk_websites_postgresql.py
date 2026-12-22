@@ -260,3 +260,55 @@ def test_one_line_turns_a_websites_form_into_a_lead_with_its_source(
             await setup.engine.dispose()
 
     run(exercise())
+
+
+def test_sites_nobody_added_share_one_limit(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sites that appeared by themselves take a workspace's leads together up to one limit;
+    a site a manager added keeps its own."""
+    monkeypatch.setattr(websites, "SEEN_SITES_LEADS_PER_WINDOW", 2)
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            await _organisation(setup)
+            settings = setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()})
+            install_websites_http(
+                setup.app, RouteContext(settings, setup.require_actor, setup.sessions)
+            )
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+                started = await client.post(f"{BASE}/websites/start", headers=WRITE)
+                key = started.json()["key"]
+
+                async def send(host: str, number: int) -> httpx.Response:
+                    return await client.post(
+                        f"{BASE}/site/lead",
+                        json=_lead(
+                            key,
+                            u=f"https://{host}/book",
+                            fields=[{"k": "Phone", "v": f"98765 001{number}", "r": "phone"}],
+                        ),
+                        headers=_from(f"https://{host}"),
+                    )
+
+                answers = [
+                    (await send(f"page-{n}.fictional.example.com", 10 + n)).status_code
+                    for n in range(3)
+                ]
+                assert answers == [202, 202, 429]
+                added = await client.post(
+                    f"{BASE}/websites", json={"address": "added.example.com"}, headers=WRITE
+                )
+                assert added.status_code in (200, 201), added.text
+                assert (await send("added.example.com", 20)).status_code == 202
+            async with setup.sessions() as db:
+                phones = (await db.scalars(select(Lead.phone).order_by(Lead.phone))).all()
+            assert phones == ["+919876500110", "+919876500111", "+919876500120"]
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())

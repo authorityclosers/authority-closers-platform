@@ -9,31 +9,32 @@ records it with the build's decisions.
 
 ## 1. Signals, scored with no AI (`lead_desk/dupes.py`, pure)
 
-| Signal | Normalised as | Points |
-|---|---|---|
-| Same phone (E.164) | `+91…`, from the lead's phone and other phones in its payload | Certain |
-| Same email | lower case | Certain |
-| Same source record (form or lead id) | as given | Certain |
-| Same last 10 digits of a phone | digits only | +80 |
-| Same email apart from a typo | gamil/gmial/gmai/gnail/… → gmail, a pasted "www.", Gmail dots and +tags | +70 |
-| Same name | honorifics out; romanised spellings folded (aa→a, ee→i, oo→u, w→v, ph→f, kh/gh/th/dh/bh/sh/ch, z→j, doubled letters, a final y→i); words sorted | +35 |
-| Names 92% / 85% / 75% alike | Jaro-Winkler on the folded, sorted words; a one-word name against the other's words at 0.9 | +30 / +20 / +8 |
-| Same company | Pvt, Ltd, Private, Limited and similar left out | +15 |
-| Same work email domain | not a free mail provider | +15 |
-| Same city | the state suffix and known misspellings folded | +5 |
-| Same form or campaign | as given | +5 |
-| Received within 10 minutes / the same day | | +10 / +5 |
-| Different phones (both have one) | | −40 |
-| Different emails (both have one) | | −15 |
-| Different names (both named, under 50% alike) | | −30 |
+| Signal                                        | Normalised as                                                                                                                                   | Points                                                                                             |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Same phone (E.164)                            | `+91…`, from the lead's phone and other phones in its payload                                                                                   | Certain                                                                                            |
+| Same email                                    | lower case                                                                                                                                      | Certain, unless both leads have a phone and the phones differ: then a person decides (22 Dec 2026) |
+| Same source record (form or lead id)          | as given                                                                                                                                        | Certain                                                                                            |
+| Same last 10 digits of a phone                | digits only                                                                                                                                     | +80                                                                                                |
+| Same email apart from a typo                  | gamil/gmial/gmai/gnail/… → gmail, a pasted "www.", Gmail dots and +tags                                                                         | +70                                                                                                |
+| Same name                                     | honorifics out; romanised spellings folded (aa→a, ee→i, oo→u, w→v, ph→f, kh/gh/th/dh/bh/sh/ch, z→j, doubled letters, a final y→i); words sorted | +35                                                                                                |
+| Names 92% / 85% / 75% alike                   | Jaro-Winkler on the folded, sorted words; a one-word name against the other's words at 0.9                                                      | +30 / +20 / +8                                                                                     |
+| Same company                                  | Pvt, Ltd, Private, Limited and similar left out                                                                                                 | +15                                                                                                |
+| Same work email domain                        | not a free mail provider                                                                                                                        | +15                                                                                                |
+| Same city                                     | the state suffix and known misspellings folded                                                                                                  | +5                                                                                                 |
+| Same form or campaign                         | as given                                                                                                                                        | +5                                                                                                 |
+| Received within 10 minutes / the same day     |                                                                                                                                                 | +10 / +5                                                                                           |
+| Different phones (both have one)              |                                                                                                                                                 | −40                                                                                                |
+| Different emails (both have one)              |                                                                                                                                                 | −15                                                                                                |
+| Different names (both named, under 50% alike) |                                                                                                                                                 | −30                                                                                                |
 
 **Bands:**
+
 - **Certain:** the same phone, email or source record. At intake this is already a repeat; found
   later, it goes to review like the rest.
 - **Probable (≥ 60):** the review queue.
 - **Possible (≥ 35):** a quiet hint on the lead.
 
-Two leads with different phones *and* different emails are two people until a person says
+Two leads with different phones _and_ different emails are two people until a person says
 otherwise: never above Possible.
 
 **Comparing only what can match.** Leads are compared within blocking keys: last-10 phone, folded
@@ -45,6 +46,7 @@ The thresholds are tuned on AC's own leads (section 7) before the queue is switc
 ## 2. Review queue
 
 Owners and managers see "Possible duplicates (N)":
+
 - each pair side by side, with the reasons in words ("same last 10 digits of the phone; names 92%
   alike") and what speaks against it ("different emails");
 - **Merge** or **Not the same**.
@@ -66,6 +68,7 @@ only add to the queue, never merge.
 - **Unmerge:** possible for 30 days. Every moved row's id is recorded with the merge.
 
 **As built (D3, `lead_desk/merging.py`):**
+
 - The lead merged away closes as **Junk, "Merged into another lead"** (reason key `merged`), and
   `merged_into_id` points to the kept lead. Every queue, the lead rules, alerts, the SLA and the
   reports already leave Junk out, so nothing double-counts it.
@@ -102,6 +105,7 @@ only add to the queue, never merge.
 - The API and MCP read the queue, through the AI-writes policy.
 
 **As built (D4, `lead_desk/duplicate_queue.py`):**
+
 - `GET /v1/lead-desk/duplicates` (`?band=` optional): the pairs, the likeliest first (50 at
   most), with counts by band. Owners and admins only; a seller gets 403.
 - `GET /duplicates/{pair_id}`: one pair side by side, each lead's own activity, the lead a
@@ -150,12 +154,13 @@ only add to the queue, never merge.
 **Result:** 554 leads gave 4 pairs. Intake already makes a lead with a known phone a repeat, which
 is why there are so few.
 
-| Band | Pairs | What they were |
-|---|---|---|
-| Certain | 3 | 1 pair of Meta testing-tool dummies (test data). 2 pairs with the same email and different phones: plausibly the same person each |
-| Possible | 1 | The same name and form within 10 minutes, no contact details: plausibly one entity entered twice |
+| Band     | Pairs | What they were                                                                                                                    |
+| -------- | ----- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Certain  | 3     | 1 pair of Meta testing-tool dummies (test data). 2 pairs with the same email and different phones: plausibly the same person each |
+| Possible | 1     | The same name and form within 10 minutes, no contact details: plausibly one entity entered twice                                  |
 
 **What follows:**
+
 - The scan leaves test data out.
 - 4 pairs are too few to tune thresholds by statistics. The thresholds stay as set, and each band's
   precision is measured from reviewers' decisions (Merge against Not the same). A band whose

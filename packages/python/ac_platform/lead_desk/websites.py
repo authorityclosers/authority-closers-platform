@@ -29,8 +29,9 @@ where the visit came from: the page, the referrer, the UTM tags and the ad click
 - **Spam and bots**: the browser must send an Origin that matches the page; a headless
   browser (``navigator.webdriver``), a form filled with no key press or tap in under three
   seconds, or a name that is a link is turned away and counted; each address may send only
-  a few leads (``http/rate_limits.py``), and each site at most ``SITE_LEADS_PER_WINDOW``
-  in ``SITE_WINDOW``.
+  a few leads (``http/rate_limits.py``), each site at most ``SITE_LEADS_PER_WINDOW`` in
+  ``SITE_WINDOW``, and a workspace's sites that no one added by hand together at most
+  ``SEEN_SITES_LEADS_PER_WINDOW``.
 """
 
 from __future__ import annotations
@@ -71,6 +72,7 @@ SHOWN_PAGES: Final[int] = 20
 FAST_MS: Final[int] = 3000
 SITE_WINDOW: Final[timedelta] = timedelta(minutes=10)
 SITE_LEADS_PER_WINDOW: Final[int] = 30
+SEEN_SITES_LEADS_PER_WINDOW: Final[int] = 60
 # The same person sending the same site's form again within this window is one lead
 # ("known"), not a repeat: a double tap, or a form sent again after a fix.
 RESEND_WINDOW_S: Final[int] = 30 * 60
@@ -512,20 +514,28 @@ class SiteLimiter:
     """At most ``SITE_LEADS_PER_WINDOW`` leads per site in ``SITE_WINDOW``, per process.
 
     The per-address limit sits in front (``http/rate_limits.py``); this one stops a form
-    that someone scripts from many addresses from filling the desk."""
+    that someone scripts from many addresses from filling the desk. A workspace's sites
+    that appeared by themselves also share one limit (``allow_site``)."""
 
     def __init__(self, *, most: int = 5000, clock: Any = time.monotonic) -> None:
         self._seen: OrderedDict[str, deque[float]] = OrderedDict()
         self._most = most
         self._clock = clock
 
-    def allow(self, name: str) -> bool:
+    def allow_site(self, tenant_id: UUID, host: str, *, added: bool) -> bool:
+        """One more lead from this site, within its own limit and, for a site nobody added
+        by hand, within the limit its workspace's sites like it share."""
+        return self.allow(f"{tenant_id}:{host}") and (
+            added or self.allow(f"{tenant_id}:", SEEN_SITES_LEADS_PER_WINDOW)
+        )
+
+    def allow(self, name: str, most: int = SITE_LEADS_PER_WINDOW) -> bool:
         now = self._clock()
         window = SITE_WINDOW.total_seconds()
         times = self._seen.pop(name, None) or deque()
         while times and now - times[0] > window:
             times.popleft()
-        allowed = len(times) < SITE_LEADS_PER_WINDOW
+        allowed = len(times) < most
         if allowed:
             times.append(now)
         self._seen[name] = times
@@ -1134,7 +1144,9 @@ async def file_lead(
         if site is not None:
             await _count_page(db, site, visit.path, day=day, now=now, blocked=1)
         return Filed("blocked", reason=reason)
-    if not limiter.allow(f"{source.tenant_id}:{visit.host}"):
+    if not limiter.allow_site(
+        source.tenant_id, visit.host, added=site is not None and site.added == "person"
+    ):
         raise WebsiteError(429, "Too many leads from this website just now. Try again soon.")
     desk = LeadDesk(
         db,

@@ -7,7 +7,7 @@
  * (owner, 24 Oct 2026: "things inside the cards do not fit"): the name; one
  * line with where the lead came from (or why it closed) and when we last heard
  * from them, or how long it has sat in its stage; and the next step as its one
- * chip (late in red, with a red edge; none in amber), beside the seller.
+ * chip (late in red; none in amber), beside the seller.
  *
  * Phones: a strip of stage chips with counts, one column at a time, swiped
  * sideways inside the board (never the page). Computers: columns of one fixed
@@ -34,6 +34,7 @@ import {
 } from "react";
 
 import { notify } from "../../notice-center";
+import { SlideText } from "../../report-library/call-parts";
 import { track } from "../../telemetry";
 import { tick } from "../../ui/haptics";
 import { Avatar, Button, Empty, initials } from "../../ui/kit";
@@ -108,7 +109,9 @@ export function BoardCard({
         onClick={() => onOpen(lead.lead_id)}
         aria-label={`Open ${lead.name}`}
       >
-        <span className={styles.cardName}>{lead.name}</span>
+        <span className={styles.cardName}>
+          <SlideText>{lead.name}</SlideText>
+        </span>
         {/* The time comes first in the code and is drawn second: when both
             don't fit, the context wraps out of sight whole, never cut. */}
         <span className={styles.cardMeta}>

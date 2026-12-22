@@ -758,6 +758,29 @@ export const KEPT_MESSAGE =
 export const HELD_MESSAGE =
   "Not sent yet, and this phone couldn't store it. Keep Sales XRay open: it goes as soon as Sales XRay answers.";
 
+const NO_ANSWER = "Sales XRay isn't answering. Try again.";
+
+/** How long a read waits for Sales XRay to answer, then for its words. */
+export const READ_WAIT_MS = 20_000;
+
+/** One step of a read, or "isn't answering" once it has waited long enough. */
+async function inTime<T>(step: Promise<T>, onLate: () => void): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      step,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          onLate();
+          reject(new LeadsError(NO_ANSWER, 0));
+        }, READ_WAIT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** `fresh`: a look that must not take a read already on its way (native
  *  evidence just changed it). */
 async function request<T>(
@@ -778,6 +801,15 @@ async function request<T>(
     ...init,
     headers: { accept: "application/json", ...(init.headers ?? {}) },
   };
+  // A read ends when its caller leaves or when it has waited too long.
+  const ending = new AbortController();
+  const leave = () => ending.abort();
+  if (!write) {
+    if (init.signal?.aborted) leave();
+    init.signal?.addEventListener("abort", leave, { once: true });
+    options.signal = ending.signal;
+  }
+  const settle = () => init.signal?.removeEventListener("abort", leave);
   let response: Response;
   try {
     if (write) {
@@ -794,29 +826,40 @@ async function request<T>(
     } else {
       // A read the Leads tab press already started (early-reads.ts) is
       // taken as it lands; anything else goes to the network.
-      response = await earlyFetch(`${API}${path}`, options, !fresh);
+      response = await inTime(
+        earlyFetch(`${API}${path}`, options, !fresh),
+        leave,
+      );
     }
   } catch (error) {
+    settle();
     if (error instanceof LeadsError) throw error;
     if (error instanceof DOMException && error.name === "AbortError")
       throw error;
-    throw new LeadsError("Sales XRay isn't answering. Try again.", 0);
+    throw new LeadsError(NO_ANSWER, 0);
   }
-  if (!response.ok) {
-    let detail: string | undefined;
-    try {
-      const body = (await response.json()) as { detail?: unknown };
-      if (typeof body.detail === "string") detail = body.detail;
-    } catch {
-      /* no body */
+  const words = () => inTime(response.json() as Promise<unknown>, leave);
+  try {
+    if (!response.ok) {
+      let detail: string | undefined;
+      try {
+        const body = (await words()) as { detail?: unknown };
+        if (typeof body.detail === "string") detail = body.detail;
+      } catch {
+        /* no body */
+      }
+      throw new LeadsError(
+        detail ??
+          FALLBACK[response.status] ??
+          "Something went wrong. Try again.",
+        response.status,
+      );
     }
-    throw new LeadsError(
-      detail ?? FALLBACK[response.status] ?? "Something went wrong. Try again.",
-      response.status,
-    );
+    // Names with capitals on every screen (owner, 22 Oct); stored as typed.
+    return withDisplayNames((await words()) as T, PEOPLE);
+  } finally {
+    settle();
   }
-  // Names with capitals on every screen (owner, 22 Oct); stored as typed.
-  return withDisplayNames((await response.json()) as T, PEOPLE);
 }
 
 /** Lead and person names in Lead Desk answers (not stages, sources or files). */
@@ -958,7 +1001,8 @@ export type ListMore = {
   form?: string | null;
   page?: string | null;
   import_batch?: string | null;
-  side?: LeadSide | null;
+  /** "all": both sides in one list, as Home's team numbers open it. */
+  side?: LeadSide | "all" | null;
   view?: WorkView | null;
   /** One of the organisation's stages (its key). */
   step?: string | null;
@@ -1040,7 +1084,9 @@ export function readLeads(
   const params = new URLSearchParams({ scope });
   // All Leads (view=all) is every lead on both sides; the side still counts To
   // Call and Follow-ups (owner, 2 Nov 2026).
-  for (const [key, value] of moreParams(more)) params.set(key, value);
+  // The server lists both sides when none is named.
+  for (const [key, value] of moreParams(more))
+    if (key !== "side" || value !== "all") params.set(key, value);
   if (owner) params.set("owner", owner);
   if (pipeline) params.set("pipeline", pipeline);
   if (stage) params.set("stage", stage);

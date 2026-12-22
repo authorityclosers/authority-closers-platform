@@ -36,6 +36,7 @@ from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
+from ac_platform.lead_desk import outbound
 from ac_platform.lead_desk.history import HISTORY
 from ac_platform.lead_desk.journey import mapping
 from ac_platform.lead_desk.journey import model as journeys
@@ -539,7 +540,7 @@ async def run_sender(
     """Every minute, send lead stages to the platforms businesses set up. Survives a bad tick."""
     with suppress(TimeoutError):
         await asyncio.wait_for(stop.wait(), timeout=first_delay)
-    async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+    async with httpx.AsyncClient(timeout=TIMEOUT, verify=await outbound.trusted()) as client:
         while not stop.is_set():
             try:
                 await tick(sessions, client, environment=environment)

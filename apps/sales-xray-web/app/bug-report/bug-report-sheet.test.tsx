@@ -216,6 +216,32 @@ it("sends words, the screen, device, recent errors and the picture, then thanks"
   expect(document.querySelector("dialog")?.open).toBe(false);
 });
 
+it("a report from an error card goes in one tap: the error says what went wrong", async () => {
+  captureScreen.mockResolvedValue(null);
+  const fetcher = vi.fn<typeof fetch>().mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ bug_id: "b-2", screenshot: "none" }), {
+        status: 201,
+        headers: { "content-type": "application/json" },
+      }),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  await act(async () =>
+    openBugReport({ title: "Fictional list didn't load", reference: "f-1" }),
+  );
+  await pause(450);
+  expect(button("Send report").disabled).toBe(false);
+  await submit();
+  const sent = fetcher.mock.calls.filter(
+    ([path]) => path === "/v1/bug-reports",
+  ) as [string, RequestInit][];
+  expect(sent).toHaveLength(1);
+  expect(JSON.parse(String(sent[0]![1].body)).words).toBe(
+    "Fictional list didn't load\n\n(About: Fictional list didn't load, ref f-1)",
+  );
+  expect(document.querySelector("dialog")?.textContent).toContain("Sent");
+});
+
 it("with no connection, keeps the report on the phone and says it will go later", async () => {
   captureScreen.mockResolvedValue(null);
   keep.mockResolvedValue(true);

@@ -19,6 +19,8 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from ac_platform.ai_spend import guard, ledger, policy
 from ac_platform.conversation_intelligence import brain4_queue
+from ac_platform.conversation_intelligence.admin_pricing import tokens_inr
+from ac_platform.conversation_intelligence.gemini_tiers import flex
 
 MODEL = "gemini-3.8-flash"
 BATCH_SIZE = 25
@@ -60,8 +62,8 @@ def estimate(connection: Any, *, now: datetime, days: int, environment: str) -> 
     if sample_count:
         per_read = total / sample_count
     else:
-        per_read, _ = ledger.price_inr(
-            "gemini", MODEL, DEFAULT_INPUT_TOKENS, DEFAULT_OUTPUT_TOKENS, 0
+        per_read = tokens_inr(
+            "gemini", flex(MODEL), DEFAULT_INPUT_TOKENS, DEFAULT_OUTPUT_TOKENS, at=now
         )
     uploads, tenants = connection.execute(
         text("""

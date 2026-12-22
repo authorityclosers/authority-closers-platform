@@ -1,6 +1,13 @@
 "use client";
 
-import { AudioLines, ChevronRight } from "lucide-react";
+import {
+  AudioLines,
+  ChevronRight,
+  Clock3,
+  FileText,
+  LoaderCircle,
+  TriangleAlert,
+} from "lucide-react";
 import Link from "next/link";
 import {
   useEffect,
@@ -13,7 +20,12 @@ import {
 import { callHref, type LibrarySubmission } from "../acquisition-client";
 import { unnamedCallName } from "../call-label";
 import { ownerLabel } from "../call-ownership";
-import { callDate, callTone, submissionState } from "../call-status";
+import {
+  callDate,
+  callTone,
+  submissionState,
+  type CallTone,
+} from "../call-status";
 import { formatClock } from "../lightbox/time";
 import styles from "./recent-calls.module.css";
 
@@ -31,6 +43,19 @@ function initials(name: string) {
 function callLength(seconds: number): string | null {
   if (!Number.isFinite(seconds) || seconds <= 0) return null;
   return formatClock(seconds * 1000).replace(/^0(?=\d:)/, "");
+}
+
+/** What a call's state looks like: a report, work going on, a warning, a wait. */
+const MARK: Record<CallTone, typeof FileText> = {
+  ready: FileText,
+  active: LoaderCircle,
+  attention: TriangleAlert,
+  idle: Clock3,
+};
+
+function StateMark({ tone }: { tone: CallTone }) {
+  const Mark = MARK[tone];
+  return <Mark size={14} strokeWidth={2} aria-hidden="true" />;
 }
 
 /**
@@ -156,7 +181,7 @@ export function RecentCallsList({
                   {clock ?? "—"}
                 </span>
                 <span className={styles.status} data-tone={callTone(call)}>
-                  <i aria-hidden="true" />
+                  <StateMark tone={callTone(call)} />
                   {submissionState(call)}
                 </span>
                 <ChevronRight

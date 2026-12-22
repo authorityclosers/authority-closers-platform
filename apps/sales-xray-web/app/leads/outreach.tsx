@@ -325,7 +325,11 @@ export function OutreachLine({
 }) {
   const chip = chipWords(guard);
   const why = whyWords(guard);
-  const parts = guard.words.split(" · ");
+  // A count of nothing is left out: "Touched today at 15:12 · 1 call", never
+  // "Touched today" over "0 touches this week" (a call is counted on its own).
+  const parts = guard.words
+    .split(" · ")
+    .filter((part, index) => !index || !/^0 /.test(part));
   if (tight)
     // In a lead's head (owner, live bench, 12 Dec 2026: nobody could tell
     // what "Touches" meant, and the chip and why read as clutter): the last

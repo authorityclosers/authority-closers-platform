@@ -87,6 +87,25 @@ def test_capture_retries_and_non_lead_rejection(postgres_harness: Any, tmp_path:
             )
             assert early.status_code == 409, early.text
             assert early.json()["detail"] == "This call was made before this lead was added."
+            # The phone offers a recording for 14 days: a call of ten days ago is logged like
+            # today's, one of 15 days ago is not.
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead)
+                    .where(Lead.id == UUID(lead))
+                    .values(created_at=datetime.now(UTC) - timedelta(days=20))
+                )
+            for days, answer in ((10, 200), (15, 422)):
+                late = await here.client.post(
+                    f"{BASE}/recording-call",
+                    json=command
+                    | {
+                        "command_id": str(uuid4()),
+                        "started_at": (datetime.now(UTC) - timedelta(days=days)).isoformat(),
+                    },
+                    headers=WRITE,
+                )
+                assert late.status_code == answer, late.text
             # A changed owner removes the old seller's right to send this recording.
             async with here.setup.sessions() as db, db.begin():
                 await db.execute(

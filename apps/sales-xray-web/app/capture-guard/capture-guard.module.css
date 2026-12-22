@@ -598,8 +598,6 @@
   font-size: var(--sx-text-sm);
   font-weight: 800;
   line-height: var(--sx-leading-20);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .recWords p {

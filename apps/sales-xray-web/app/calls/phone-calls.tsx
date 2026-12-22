@@ -26,8 +26,10 @@ import { RecordedCallsCard } from "../leads/recorded-calls";
 import { UnknownCallsCard } from "../leads/unknown-calls-card";
 import { OldCallsCard } from "./old-calls/old-calls-card";
 import { Skeleton } from "../ui/kit";
+import type { ActivityItem } from "../leads/leads-client";
 import {
   CallRows,
+  dayLabel,
   filterTitle,
   inFilter,
   rowFromActivity,
@@ -47,6 +49,18 @@ export { callLine, callsFilter, dayLabel, weekCalls } from "./call-rows";
 /** Calls on the Calls page; the rest are in My work, with notes and moves. */
 export const SHOWN_CALLS = 6;
 const MY_WORK = "/leads?tab=work";
+
+/** The calls under each day's name, newest day first. */
+function byDay(items: readonly ActivityItem[], now: Date) {
+  const days: { label: string; items: ActivityItem[] }[] = [];
+  for (const item of items) {
+    const label = dayLabel(item.event.at, now);
+    const last = days.at(-1);
+    if (last?.label === label) last.items.push(item);
+    else days.push({ label, items: [item] });
+  }
+  return days;
+}
 
 /** Three rows in the list's final shape while the calls load. */
 export function CallRowsSkeleton({
@@ -90,7 +104,16 @@ export function PhoneCalls({
 } = {}) {
   const go = useGo();
   // Calls reads its calls again while a report on them is being made.
-  const [week, retry] = useWeekActivity(filter, true);
+  const [week, retry, next] = useWeekActivity(filter, true);
+  // A number's next calls, below the ones shown.
+  const [reading, setReading] = useState<"idle" | "busy" | "failed">("idle");
+  const readNext = () => {
+    setReading("busy");
+    next().then(
+      () => setReading("idle"),
+      () => setReading("failed"),
+    );
+  };
   const settled = week.status !== "loading";
   useEffect(() => {
     if (settled) onSettled?.();
@@ -198,6 +221,23 @@ export function PhoneCalls({
             Call a lead
           </Link>
         </div>
+      ) : day?.day === "week" ? (
+        // Seven days of calls: a heading for each day, as Calls has.
+        byDay(items, now).map(({ label, items: calls }) => (
+          <section
+            key={label}
+            className={styles.dayGroup}
+            aria-label={`Calls, ${label}`}
+          >
+            <h3>{label}</h3>
+            <DayCallRows
+              items={calls}
+              answers={answers}
+              theirs={theirs}
+              label={`${label}, newest first`}
+            />
+          </section>
+        ))
       ) : day ? (
         <DayCallRows
           items={items}
@@ -221,6 +261,21 @@ export function PhoneCalls({
         <Link className={styles.all} href={MY_WORK}>
           See all in My work
         </Link>
+      ) : null}
+      {filter && week.status === "ready" && week.more ? (
+        <button
+          data-sx-feature="calls_day_more"
+          type="button"
+          className={styles.all}
+          disabled={reading === "busy"}
+          onClick={readNext}
+        >
+          {reading === "busy"
+            ? "Loading more…"
+            : reading === "failed"
+              ? "Didn't load. Try again"
+              : "Show more calls"}
+        </button>
       ) : null}
       {narrowed ? null : <UnknownCallsCard onSave={setUnknown} />}
       {unknown ? (

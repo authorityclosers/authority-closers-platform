@@ -8,6 +8,7 @@ import {
   COMMAND_SEARCH_DELAY_MS,
   CommandBar,
   matchCommands,
+  tileBeside,
   type Command,
 } from "./command-bar";
 
@@ -137,6 +138,35 @@ it("moves through the results with the arrow keys, round the ends", async () => 
   expect(two.run).toHaveBeenCalledTimes(1);
 });
 
+it("keeps the row the arrow keys reach in view", async () => {
+  const seen = vi
+    .spyOn(Element.prototype, "scrollIntoView")
+    .mockImplementation(() => {});
+  const bar = await render([command("One"), command("Two")]);
+  await bar.press("ArrowDown");
+  expect(seen).toHaveBeenCalledWith({ block: "nearest" });
+  expect(seen.mock.contexts[0]).toBe(
+    document.querySelector('[role="option"][aria-selected="true"]'),
+  );
+  seen.mockRestore();
+});
+
+it("moves up and down by rows where the choices are tiles", () => {
+  // Three across: 0 1 2, then 3 4 5, then 6.
+  const tiles = Array.from({ length: 7 }, (_, at) => {
+    const tile = document.createElement("div");
+    tile.getBoundingClientRect = () =>
+      new DOMRect((at % 3) * 100, Math.floor(at / 3) * 50, 90, 40);
+    return tile;
+  });
+  expect(tileBeside(tiles, 1, true)).toBe(4);
+  expect(tileBeside(tiles, 4, false)).toBe(1);
+  expect(tileBeside(tiles, 5, true)).toBe(6);
+  expect(tileBeside(tiles, 6, true)).toBe(-1);
+  // Not laid out: the caller takes the next one in the list.
+  expect(tileBeside([document.createElement("div")], 0, true)).toBe(-1);
+});
+
 it("asks for leads after a short pause, from two letters, and adds them", async () => {
   vi.useFakeTimers();
   const asha = command("Asha Fictional", "Leads", { hint: "New · Pune" });
@@ -201,6 +231,12 @@ it("keeps the search sheet one height while a search answers", () => {
   expect(results).not.toContain("min-height");
   expect(results).not.toContain("max-height");
   expect(results).toContain("overflow-y: auto;");
+  // Nor as a corner card comes and goes, on a computer: the sheet's room for
+  // it is taken back.
+  const computer = css.slice(css.indexOf("@media (min-width: 900px)"));
+  expect(/\n {2}\.results \{([^}]*)\}/.exec(computer)?.[1]).toContain(
+    "margin-bottom: calc(-1 * var(--sx-sheet-room, 0px));",
+  );
 });
 
 it("lets filler words in what was typed pass, and finds by them alone", () => {

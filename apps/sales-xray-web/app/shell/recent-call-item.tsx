@@ -1,7 +1,16 @@
 "use client";
 
 import { appOrigin } from "../app-origin";
-import { Ellipsis, ExternalLink, Link2, Pencil, Trash2 } from "lucide-react";
+import {
+  CircleAlert,
+  Ellipsis,
+  ExternalLink,
+  FileText,
+  Link2,
+  Pencil,
+  Phone,
+  Trash2,
+} from "lucide-react";
 import Link from "next/link";
 import {
   useEffect,
@@ -32,6 +41,27 @@ function initials(name: string): string {
   return letters.toUpperCase() || "·";
 }
 const noSubscription = () => () => {};
+
+/** How the call stands, as the row's icon in line with the pages' icons above:
+ *  a report, one being written (three moving bars), one that needs a look, or
+ *  just a call. The row's words say it to a screen reader. */
+function Mark({ tone = "idle" }: { tone?: ShellRecentCall["tone"] }) {
+  const Icon =
+    tone === "ready" ? FileText : tone === "attention" ? CircleAlert : Phone;
+  return (
+    <span className={styles.mark} data-tone={tone} aria-hidden="true">
+      {tone === "active" ? (
+        <>
+          <i />
+          <i />
+          <i />
+        </>
+      ) : (
+        <Icon size={15} strokeWidth={1.75} />
+      )}
+    </span>
+  );
+}
 
 /**
  * One call in the sidebar's Recents: hover reveals a ⋯ menu (rename, copy
@@ -259,21 +289,7 @@ export function RecentCallItem({
     >
       {editing ? (
         <form className={styles.renameForm} onSubmit={saveRename}>
-          <span
-            className={styles.mark}
-            data-tone={call.tone ?? "idle"}
-            aria-hidden="true"
-          >
-            {call.tone === "active" ? (
-              <>
-                <i />
-                <i />
-                <i />
-              </>
-            ) : (
-              <i />
-            )}
-          </span>
+          <Mark tone={call.tone} />
           <input
             data-sx-feature="shell_recent_call_item_call_name"
             ref={inputRef}
@@ -305,21 +321,7 @@ export function RecentCallItem({
           data-current={current ? "" : undefined}
           aria-current={current ? "page" : undefined}
         >
-          <span
-            className={styles.mark}
-            data-tone={call.tone ?? "idle"}
-            aria-hidden="true"
-          >
-            {call.tone === "active" ? (
-              <>
-                <i />
-                <i />
-                <i />
-              </>
-            ) : (
-              <i />
-            )}
-          </span>
+          <Mark tone={call.tone} />
           <span
             className={styles.name}
             data-unnamed={call.name === UNTITLED ? "" : undefined}

@@ -172,7 +172,7 @@
   height: 36px;
   border-radius: 10px;
   background: var(--sx-accent-soft);
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 .text {
@@ -234,14 +234,6 @@
   font-weight: 750;
   line-height: var(--sx-leading-28);
   letter-spacing: -0.015em;
-}
-
-.header p {
-  margin: 0;
-  color: var(--sx-ink-2);
-  font-size: var(--sx-text-sm);
-  line-height: var(--sx-leading-20);
-  opacity: 0.82;
 }
 
 /* The way back, a chevron with a full tap target, on phones only (the side
@@ -389,7 +381,6 @@
     text-align: center;
   }
 
-  .header p,
   .scope {
     display: none;
   }
@@ -429,6 +420,23 @@
 :global(body:has([data-calm-panel]:not([data-collapsed]) [data-calm-section]))
   .back {
   display: inline-grid;
+}
+
+/* A narrow computer (a small laptop, half a screen): beside the list the page
+   itself had 230 px left. The list steps aside here too, and the way back
+   shows by the title. */
+@media (min-width: 900px) and (max-width: 1139.98px) {
+  .shell:not([data-section="index"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shell:not([data-section="index"]) .nav {
+    display: none;
+  }
+
+  .shell:not([data-section="index"]) .back {
+    display: inline-grid;
+  }
 }
 
 @media (max-width: 899.98px) {

@@ -9,7 +9,9 @@ import {
   GROWTH_VIEWS,
   hourSlots,
   PulseTiles,
+  sellerEffort,
   SpeedTile,
+  tileLinks,
 } from "./growth-visual";
 import type { Effort, SellerEffort, SideEffort } from "./performance-client";
 
@@ -160,14 +162,17 @@ it("draws G1's four tiles from the real totals, with no table", () => {
   expect(
     host.querySelector('[data-growth-view="tiles"]')?.textContent,
   ).not.toMatch(/Inbound|Cold/);
-  // Only what is above zero needs attention.
-  const needs = [...host.querySelectorAll("li[data-tone]")].map(
-    (row) => row.textContent,
-  );
-  expect(needs).toEqual([
+  // Only what is above zero needs attention, and each opens its own list.
+  const needs = [...host.querySelectorAll("[data-need]")];
+  expect(needs.map((row) => row.textContent)).toEqual([
     "Late follow-ups55",
     "Not called yet1,027",
     "Missed calls3",
+  ]);
+  expect(needs.map((row) => row.getAttribute("href"))).toEqual([
+    "/leads?view=follow_ups&when=late",
+    "/leads?view=to_call&side=all",
+    "/analysis/calls?day=today&team=1&outcome=missed",
   ]);
   // Sellers by calls, names with capitals; a tap opens their day.
   const rows = [
@@ -185,6 +190,26 @@ it("draws G1's four tiles from the real totals, with no table", () => {
   );
   act(() => (rows[1] as HTMLButtonElement).click());
   expect(opened).toHaveBeenCalledWith(effort.sellers[0]);
+});
+
+it("opens the calls each number counts, for the period on screen", () => {
+  const week = tileLinks({ ...effort, days: 7 }, null);
+  expect(week.attempted).toBe("/analysis/calls?day=week&team=1");
+  expect(week.missed).toBe("/analysis/calls?day=week&team=1&outcome=missed");
+  // A recording is looked for on the day itself.
+  expect(week.recordings).toBe(
+    "/analysis/calls?day=today&team=1&outcome=no_recording",
+  );
+  // One seller, from their sheet.
+  const own = sellerEffort(effort.sellers[0]!, 7);
+  expect(tileLinks(own, "p-2").connected).toBe(
+    "/analysis/calls?day=week&person=p-2&outcome=connected",
+  );
+  // Calls lists no month and no older day: the number opens every call.
+  expect(tileLinks({ ...effort, days: 22 }, null).attempted).toBe(
+    "/analysis/calls",
+  );
+  expect(tileLinks(effort, null, "2026-11-02").missed).toBeNull();
 });
 
 it("keeps the tiles whole with nothing yet: no dash, no squeezed total", () => {

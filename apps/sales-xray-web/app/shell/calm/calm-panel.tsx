@@ -65,6 +65,12 @@ import styles from "./calm-shell.module.css";
 
 /** A row's icon, by its section and key. Sub rows have none. */
 const ICONS: Record<string, LucideIcon> = {
+  "home:follow-ups": CalendarClock,
+  "home:never": PhoneCall,
+  "home:board": Kanban,
+  "home:review": Flag,
+  "home:ready": FileText,
+  "home:growth": TrendingUp,
   "shortcuts:add-lead": UserPlus,
   "shortcuts:upload": UploadCloud,
   "shortcuts:invite": UsersRound,
@@ -149,7 +155,8 @@ const RECENT_ICONS: Record<RecentKind, LucideIcon> = {
 };
 
 /** Home's panel (owner, desktop bench, 12 Dec 2026: Recent in place of
- *  Shortcuts): what you opened last, one click back to it. */
+ *  Shortcuts): what you opened last, one click back to it. Nothing opened
+ *  yet, nothing said: Home's own pages stand above it. */
 function Recents({
   list,
   pathname,
@@ -160,6 +167,7 @@ function Recents({
   search: string;
 }) {
   const here = `${pathname ?? ""}${search ? `?${search}` : ""}`;
+  if (!list.length) return null;
   return (
     <div
       className={styles.section}
@@ -170,30 +178,24 @@ function Recents({
       <p className={styles.sectionTitle} aria-hidden="true">
         Recent
       </p>
-      {list.length ? (
-        list.map((recent) => {
-          const Icon = RECENT_ICONS[recent.kind] ?? FileText;
-          return (
-            <ScreenLink
-              data-sx-feature="shell_recents_item_open"
-              key={recent.href}
-              className={styles.row}
-              href={recent.href}
-              prefetch={false}
-              data-calm-row={`recents:${recent.kind}`}
-              aria-current={recent.href === here ? "page" : undefined}
-            >
-              <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
-              <span className={styles.rowLabel}>{recent.title}</span>
-              <span className={styles.rowAge}>{recentAge(recent.at)}</span>
-            </ScreenLink>
-          );
-        })
-      ) : (
-        <p className={styles.note}>
-          Leads, calls and pages you open show here, one click away.
-        </p>
-      )}
+      {list.map((recent) => {
+        const Icon = RECENT_ICONS[recent.kind] ?? FileText;
+        return (
+          <ScreenLink
+            data-sx-feature="shell_recents_item_open"
+            key={recent.href}
+            className={styles.row}
+            href={recent.href}
+            prefetch={false}
+            data-calm-row={`recents:${recent.kind}`}
+            aria-current={recent.href === here ? "page" : undefined}
+          >
+            <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+            <span className={styles.rowLabel}>{recent.title}</span>
+            <span className={styles.rowAge}>{recentAge(recent.at)}</span>
+          </ScreenLink>
+        );
+      })}
     </div>
   );
 }
@@ -298,14 +300,6 @@ export function CalmPanel({
       onPointerLeave={onPointerLeave}
     >
       {head ? <div className={styles.panelHead}>{head}</div> : null}
-      {recents ? (
-        <Recents
-          key={`recents:${peek ?? ""}`}
-          list={recents}
-          pathname={pathname}
-          search={search}
-        />
-      ) : null}
       {sections.map((section, index) => (
         <div
           key={`${peek ?? ""}:${section.key}`}
@@ -338,6 +332,14 @@ export function CalmPanel({
           {section.key === "results" ? extra : null}
         </div>
       ))}
+      {recents ? (
+        <Recents
+          key={`recents:${peek ?? ""}`}
+          list={recents}
+          pathname={pathname}
+          search={search}
+        />
+      ) : null}
       {sections.some((section) => section.key === "shortcuts") ? (
         <div data-calm-home-panel="" />
       ) : null}

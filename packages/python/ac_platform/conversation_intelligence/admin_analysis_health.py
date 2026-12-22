@@ -159,6 +159,7 @@ def version_rows(
             receipt.get("model") if isinstance(receipt.get("model"), str) else None,
             receipt.get("usage") if isinstance(receipt.get("usage"), dict) else None,
             duration_ms=duration if isinstance(duration, int) else None,
+            at=job.dispatch_started_at or job.created_at,
         )
         if isinstance(estimate.get("paise"), int):
             group["paise"] += estimate["paise"]
@@ -374,6 +375,7 @@ class AdminAnalysisHealth:
                 receipt.get("model") if isinstance(receipt.get("model"), str) else None,
                 receipt.get("usage") if isinstance(receipt.get("usage"), dict) else None,
                 duration_ms=durations.get(target),
+                at=job.dispatch_started_at or job.created_at,
             )
             if isinstance(estimate.get("paise"), int):
                 cost_paise += estimate["paise"]

@@ -69,8 +69,7 @@ export const TEAM_LAYOUT_OPTIONS: readonly {
 ];
 
 export const LAYOUT_INVITE_ID = "layout-invite";
-export const LAYOUT_INVITE_TITLE =
-  "Try the new layout: everything one click away.";
+export const LAYOUT_INVITE_TITLE = "Try the new layout";
 
 export type LayoutHere = Readonly<{
   /** A computer (900 px and wider), signed in, in a workspace, not killed. */
@@ -286,7 +285,9 @@ export function LayoutSync() {
       tone: "info",
       title: LAYOUT_INVITE_TITLE,
       message:
-        "You can go back to the classic layout any time from the You menu.",
+        "Everything one click away. You can go back to the classic layout any time from the You menu.",
+      // Asked once: the way in stays on the line the card folds to.
+      pillAction: true,
       action: {
         label: "Try it",
         icon: "none",

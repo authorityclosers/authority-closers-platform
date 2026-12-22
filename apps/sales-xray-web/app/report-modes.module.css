@@ -1750,4 +1750,10 @@
   .navRow > .toolbar > button {
     flex: 1 1 0;
   }
+
+  /* Beside the section tabs it takes only what its words need, so no tab is
+     cut (900 to 1279 px, where both share this row). */
+  .navRow > nav ~ .toolbar {
+    flex: none;
+  }
 }

@@ -17,11 +17,15 @@
   delivery statuses on the webhook.
 
 Sending happens in the WhatsApp loop (runner.py), one pass at a time across API processes.
+Each person is saved on their own (22 Dec 2026): that their message is on its way, then what
+came of it. After a restart the campaign goes on with the people still waiting; a message that
+was on its way at that moment is marked "not confirmed" and is never sent again by itself.
 A campaign is live, paused or ended; a broadcast ends by itself once everyone is done.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -31,7 +35,7 @@ from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ac_platform.lead_desk import outreach
 from ac_platform.lead_desk.models import (
@@ -71,6 +75,9 @@ SKIP_WORDS: Final[dict[str, str]] = {
     "outreach_limit": "held by the outreach limits",
 }
 OUTREACH_LIMIT: Final = "outreach_limit"
+# A person whose message is on its way. Due again (inbox.IN_FLIGHT later) only when a restart
+# came in between: then it is settled, never sent a second time.
+SENDING: Final = "sending"
 
 
 # ----- checking what a manager asks for ---------------------------------------------------
@@ -493,149 +500,206 @@ def _system(
 
 
 async def send_due(
-    db: AsyncSession,
+    sessions: async_sessionmaker[AsyncSession],
     cfg: cloud.WhatsAppConfig,
     api: cloud.Cloud,
     *,
     now: datetime,
     store: Any = None,
+    stop: asyncio.Event | None = None,
 ) -> dict[str, int]:
     """Send what is due, at each campaign's pace; stop whoever replied, moved stage, said
-    STOP or left; end a broadcast once nobody is waiting."""
+    STOP or left; end a broadcast once nobody is waiting. ``stop`` ends the pass after the
+    person being sent to; the next pass goes on from there."""
     out = {"sent": 0, "failed": 0, "stopped": 0, "ended": 0}
     budget = SEND_LIMIT_PER_TICK
-    campaigns = (
-        await db.scalars(select(LeadWhatsAppCampaign).where(LeadWhatsAppCampaign.status == "live"))
-    ).all()
-    for campaign in campaigns:
-        if budget <= 0:
-            break
-        number = await db.get(LeadWhatsAppNumber, campaign.number_id)
-        if number is None or number.status != "active":
-            continue
-        pace = max(1, -(-campaign.per_minute * TICK_SECONDS // 60))
-        rows = (
+    async with sessions() as db:
+        live = (
             await db.scalars(
-                select(LeadWhatsAppCampaignLead)
-                .where(
-                    LeadWhatsAppCampaignLead.campaign_id == campaign.id,
-                    LeadWhatsAppCampaignLead.status == "waiting",
-                    LeadWhatsAppCampaignLead.next_at <= now,
-                )
-                .order_by(LeadWhatsAppCampaignLead.next_at)
-                .limit(min(pace, budget))
-                .with_for_update(skip_locked=True)
+                select(LeadWhatsAppCampaign).where(LeadWhatsAppCampaign.status == "live")
             )
         ).all()
-        business = await inbox.business_name(db, number) if rows else ""
-        rules = inbox.number_config(number)["first_reply"]
-        for row in rows:
-            budget -= 1
-            lead = await db.get(Lead, row.lead_id)
-            reason = await _stop_reason(db, campaign, row, lead, rules, now=now)
-            if reason:
-                row.status, row.reason, row.next_at, row.updated_at = (
-                    "skipped" if reason in ("no_yes", "no_whatsapp") else "stopped",
-                    reason,
-                    None,
-                    now,
-                )
-                out["stopped"] += 1
+    for campaign in live:
+        if budget <= 0:
+            break
+        async with sessions() as db:
+            number = await db.get(LeadWhatsAppNumber, campaign.number_id)
+            if number is None or number.status != "active":
                 continue
-            assert lead is not None
-            if row.proof is None:
-                _, row.proof = await _proof(db, lead, rules, now=now)
-                if row.proof is None and (campaign.audience or {}).get("agreed_at"):
-                    row.proof = {
-                        "how": "A manager confirmed people who reach you agreed to WhatsApp",
-                        "at": str((campaign.audience or {}).get("agreed_at")),
-                        "by": (campaign.audience or {}).get("agreed_by"),
-                    }
-            step = (campaign.steps or [])[row.step]
-            desk = _system(db, campaign, number, now)
-            # The outreach limits (v1.95): an automation waits on a warning too, so a lead the
-            # guard holds waits (or is skipped when waiting can't help), with the reason
-            # (outreach.py). Only once the workspace saved its limits: until then they show.
-            held, limits, _ = await outreach.check_lead(
-                db, campaign.tenant_id, lead, "whatsapp", "automation", now
-            )
-            if held.verdict != "ok" and (limits.saved or held.opted_out):
-                wait = held.quiet_until or held.next_ok_at
-                if wait is not None and not held.opted_out and wait <= now + LONGEST:
-                    # Waiting helps (sending hours, a day or week limit, a rest): it waits.
-                    row.next_at, row.reason, row.updated_at = wait, OUTREACH_LIMIT, now
-                else:
-                    row.status, row.reason, row.next_at, row.updated_at = (
-                        "skipped",
-                        OUTREACH_LIMIT,
-                        None,
-                        now,
+            pace = max(1, -(-campaign.per_minute * TICK_SECONDS // 60))
+            due = (
+                await db.scalars(
+                    select(LeadWhatsAppCampaignLead.id)
+                    .where(
+                        LeadWhatsAppCampaignLead.campaign_id == campaign.id,
+                        LeadWhatsAppCampaignLead.status == "waiting",
+                        LeadWhatsAppCampaignLead.next_at <= now,
                     )
-                out["stopped"] += 1
-                continue
-            if row.reason == OUTREACH_LIMIT:
-                row.reason = None
-            try:
-                message = await inbox.send(
-                    desk,
-                    cfg,
-                    api,
-                    lead.id,
-                    command_id=uuid5(row.id, f"step-{row.step}"),
-                    number_id=number.id,
-                    body=None,
-                    template=step["template"],
-                    language=step["language"],
-                    values=fill_values(step.get("values") or [], lead, business),
-                    auto="drip" if campaign.kind == "sequence" else "broadcast",
-                    media_id=UUID(step["media_id"]) if step.get("media_id") else None,
-                    store=store,
-                    campaign_id=campaign.id,
-                    campaign_step=row.step,
+                    .order_by(LeadWhatsAppCampaignLead.next_at)
+                    .limit(min(pace, budget))
                 )
-            except DeskError as error:
-                row.status, row.reason, row.next_at, row.updated_at = (
-                    "failed",
-                    "refused",
-                    None,
-                    now,
+            ).all()
+            business = await inbox.business_name(db, number) if due else ""
+        for row_id in due:
+            if stop is not None and stop.is_set():
+                return out
+            budget -= 1
+            async with sessions() as db:
+                came_of_it = await _send_one(
+                    db, cfg, api, campaign.id, row_id, business, now=now, store=store
                 )
-                log.warning("whatsapp campaign %s step not sent: %s", campaign.id, error)
-                out["failed"] += 1
-                continue
-            row.last_message_id = message.id
-            row.updated_at = now
-            if message.status == "failed":
-                row.status, row.reason, row.next_at = (
-                    "failed",
-                    (message.error_code or "")[:32],
-                    None,
-                )
-                out["failed"] += 1
-                continue
-            out["sent"] += 1
-            nxt = row.step + 1
-            if nxt < len(campaign.steps or []):
-                gap = int(campaign.steps[nxt].get("after_minutes") or 0) - int(
-                    step.get("after_minutes") or 0
-                )
-                row.step, row.next_at = nxt, now + timedelta(minutes=gap)
-            else:
-                row.status, row.next_at = "done", None
+                await db.commit()
+            if came_of_it is not None:
+                out[came_of_it] += 1
         if campaign.kind == "broadcast":
-            waiting = await db.scalar(
-                select(func.count())
-                .select_from(LeadWhatsAppCampaignLead)
-                .where(
-                    LeadWhatsAppCampaignLead.campaign_id == campaign.id,
-                    LeadWhatsAppCampaignLead.status == "waiting",
-                )
-            )
-            if not waiting:
-                campaign.status, campaign.ended_at, campaign.updated_at = "ended", now, now
-                out["ended"] += 1
-    await db.flush()
+            async with sessions() as db, db.begin():
+                out["ended"] += await _end_when_done(db, campaign.id, now)
     return out
+
+
+async def _end_when_done(db: AsyncSession, campaign_id: UUID, now: datetime) -> bool:
+    waiting = await db.scalar(
+        select(func.count())
+        .select_from(LeadWhatsAppCampaignLead)
+        .where(
+            LeadWhatsAppCampaignLead.campaign_id == campaign_id,
+            LeadWhatsAppCampaignLead.status == "waiting",
+        )
+    )
+    campaign = await db.get(LeadWhatsAppCampaign, campaign_id, with_for_update=True)
+    if waiting or campaign is None or campaign.status != "live":
+        return False
+    campaign.status, campaign.ended_at, campaign.updated_at = "ended", now, now
+    return True
+
+
+def _next_step(
+    campaign: LeadWhatsAppCampaign, row: LeadWhatsAppCampaignLead, now: datetime
+) -> None:
+    steps = campaign.steps or []
+    nxt = row.step + 1
+    if nxt < len(steps):
+        gap = int(steps[nxt].get("after_minutes") or 0) - int(
+            steps[row.step].get("after_minutes") or 0
+        )
+        row.step, row.next_at = nxt, now + timedelta(minutes=gap)
+    else:
+        row.status, row.next_at = "done", None
+
+
+async def _send_one(
+    db: AsyncSession,
+    cfg: cloud.WhatsAppConfig,
+    api: cloud.Cloud,
+    campaign_id: UUID,
+    row_id: UUID,
+    business: str,
+    *,
+    now: datetime,
+    store: Any,
+) -> str | None:
+    """One person's due step: sent, failed or stopped, or None when it is no longer due (the
+    campaign was paused or ended meanwhile). Commits right before the message leaves; the
+    caller commits what came of it."""
+    row = await db.scalar(
+        select(LeadWhatsAppCampaignLead)
+        .where(
+            LeadWhatsAppCampaignLead.id == row_id,
+            LeadWhatsAppCampaignLead.status == "waiting",
+            LeadWhatsAppCampaignLead.next_at <= now,
+        )
+        .with_for_update(skip_locked=True)
+    )
+    campaign = await db.get(LeadWhatsAppCampaign, campaign_id)
+    if row is None or campaign is None or campaign.status != "live":
+        return None
+    number = await db.get(LeadWhatsAppNumber, campaign.number_id)
+    if number is None or number.status != "active":
+        return None
+    row.updated_at = now
+    if row.reason == SENDING:
+        message = await db.get(LeadWhatsAppMessage, row.last_message_id)
+        if message is not None and message.status == "queued":
+            message.status, message.status_at = "failed", now
+            message.error_code = inbox.INTERRUPTED
+            message.error_title = inbox.NOT_CONFIRMED
+        row.reason = None
+        _next_step(campaign, row, now)
+        if row.status == "done":
+            row.status, row.reason = "failed", inbox.INTERRUPTED
+        return "failed"
+    rules = inbox.number_config(number)["first_reply"]
+    lead = await db.get(Lead, row.lead_id)
+    reason = await _stop_reason(db, campaign, row, lead, rules, now=now)
+    if reason:
+        row.status, row.reason, row.next_at = (
+            "skipped" if reason in ("no_yes", "no_whatsapp") else "stopped",
+            reason,
+            None,
+        )
+        return "stopped"
+    assert lead is not None
+    if row.proof is None:
+        _, row.proof = await _proof(db, lead, rules, now=now)
+        if row.proof is None and (campaign.audience or {}).get("agreed_at"):
+            row.proof = {
+                "how": "A manager confirmed people who reach you agreed to WhatsApp",
+                "at": str((campaign.audience or {}).get("agreed_at")),
+                "by": (campaign.audience or {}).get("agreed_by"),
+            }
+    step = (campaign.steps or [])[row.step]
+    # The outreach limits (v1.95): an automation waits on a warning too, so a lead the
+    # guard holds waits (or is skipped when waiting can't help), with the reason
+    # (outreach.py). Only once the workspace saved its limits: until then they show.
+    held, limits, _ = await outreach.check_lead(
+        db, campaign.tenant_id, lead, "whatsapp", "automation", now
+    )
+    if held.verdict != "ok" and (limits.saved or held.opted_out):
+        wait = held.quiet_until or held.next_ok_at
+        if wait is not None and not held.opted_out and wait <= now + LONGEST:
+            # Waiting helps (sending hours, a day or week limit, a rest): it waits.
+            row.next_at, row.reason = wait, OUTREACH_LIMIT
+        else:
+            row.status, row.reason, row.next_at = "skipped", OUTREACH_LIMIT, None
+        return "stopped"
+
+    async def on_its_way(message: LeadWhatsAppMessage) -> None:
+        row.reason, row.next_at, row.last_message_id = SENDING, now + inbox.IN_FLIGHT, message.id
+        await db.commit()
+
+    try:
+        message = await inbox.send(
+            _system(db, campaign, number, now),
+            cfg,
+            api,
+            lead.id,
+            command_id=uuid5(row.id, f"step-{row.step}"),
+            number_id=number.id,
+            body=None,
+            template=step["template"],
+            language=step["language"],
+            values=fill_values(step.get("values") or [], lead, business),
+            auto="drip" if campaign.kind == "sequence" else "broadcast",
+            media_id=UUID(step["media_id"]) if step.get("media_id") else None,
+            store=store,
+            campaign_id=campaign.id,
+            campaign_step=row.step,
+            before=on_its_way,
+        )
+    except DeskError as error:
+        row.status, row.reason, row.next_at = "failed", "refused", None
+        log.warning("whatsapp campaign %s step not sent: %s", campaign.id, error)
+        return "failed"
+    came_of_it = "failed" if message.status == "failed" else "sent"
+    await db.refresh(row, with_for_update=True)
+    if row.status != "waiting":
+        return came_of_it  # the campaign was ended while this message was on its way
+    row.last_message_id, row.reason = message.id, None
+    if came_of_it == "failed":
+        row.status, row.reason, row.next_at = "failed", (message.error_code or "")[:32], None
+    else:
+        _next_step(campaign, row, now)
+    return came_of_it
 
 
 async def _stop_reason(
@@ -714,6 +778,7 @@ async def numbers(db: AsyncSession, campaign: LeadWhatsAppCampaign) -> dict[str,
                 .where(
                     LeadWhatsAppCampaignLead.campaign_id == campaign.id,
                     LeadWhatsAppCampaignLead.reason.is_not(None),
+                    LeadWhatsAppCampaignLead.reason != SENDING,
                 )
                 .group_by(LeadWhatsAppCampaignLead.reason)
             )
