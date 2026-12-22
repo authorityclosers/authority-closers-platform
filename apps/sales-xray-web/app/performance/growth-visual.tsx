@@ -487,9 +487,12 @@ export function PulseTiles({
  *  part that connected filled in; most calls first, a tap opens their day. */
 export function SellerRows({
   sellers: all,
+  face,
   onOpen,
 }: {
   sellers: readonly SellerEffort[];
+  /** Each row's face, where the page has the room for it. */
+  face?: (seller: SellerEffort) => ReactNode;
   onOpen?: (seller: SellerEffort) => void;
 }) {
   const sellers = [...all].sort((a, b) => sellerCalls(b) - sellerCalls(a));
@@ -518,9 +521,15 @@ export function SellerRows({
                 data-sx-feature="performance_growth_visual_seller"
                 type="button"
                 className={styles.sellerRow}
+                data-face={face ? "" : undefined}
                 onClick={() => onOpen?.(seller)}
                 disabled={!onOpen}
               >
+                {face ? (
+                  <span className={styles.sellerFace} aria-hidden="true">
+                    {face(seller)}
+                  </span>
+                ) : null}
                 <span className={styles.sellerTop}>
                   <span className={styles.sellerName}>
                     {displayName(seller.name)}

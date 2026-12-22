@@ -7,6 +7,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+  position: relative;
   min-width: 0;
   container: tasks-page / inline-size;
 }
@@ -15,25 +16,15 @@
   box-sizing: border-box;
 }
 
+/* The top bar already says the page's name, on a phone and on a computer. */
 .title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   margin: 0;
-  color: var(--sx-ink);
-  font-size: var(--sx-text-xl);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: var(--sx-leading-28);
-}
-
-/* A phone's top bar already says the page's name. */
-@media (max-width: 899.98px) {
-  .title {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* The page's one main action, as wide as the lists on a phone. */
@@ -368,20 +359,26 @@
 /* ---------- On a computer: the lists stand side by side ---------- */
 
 @container tasks-page (min-width: 44rem) {
-  .title {
-    grid-column: 1;
-    grid-row: 1;
-    align-self: center;
-  }
-
+  /* In line with the lists' own headings, at the right end. */
   .add {
-    grid-column: 1;
-    grid-row: 1;
-    justify-self: end;
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    right: 0;
     gap: 8px;
     width: auto;
     min-height: 44px;
     padding: 0 18px 0 6px;
+  }
+
+  .group h2 {
+    min-height: 44px;
+    align-items: center;
+  }
+
+  /* While they load, or with none: under the same line. */
+  .page > :not(.add, .title, .groups) {
+    margin-top: 52px;
   }
 
   .add > span {

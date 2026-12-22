@@ -3909,8 +3909,15 @@ button.chip {
 /* Large text: the number drops under its name, never over it. */
 .hero[data-side][data-look="one"] .stats > .stat {
   flex-wrap: wrap;
-  gap: 0 12px;
-  padding-left: 10px;
+  gap: 0 8px;
+  padding-left: 6px;
+}
+
+/* A narrow phone: a count in thousands stays on its name's line. */
+@container (max-width: 8.6rem) {
+  .hero[data-side][data-look="one"] .stats > .stat .statName svg {
+    display: none;
+  }
 }
 
 .hero[data-side][data-look="one"] .stats > .stat strong {
@@ -5474,6 +5481,7 @@ button.chip {
     .floor:has(> .side > .moneyBlock > *)
     .today
     > .head {
+    box-sizing: border-box;
     width: 100cqi;
   }
 

@@ -2321,9 +2321,10 @@ a.nextName:active::after,
 }
 
 /* What you promised, whole: two lines at most. */
-.followWhy {
+.cardText > .followWhy {
   display: -webkit-box;
   min-width: 0;
+  white-space: normal;
   overflow: hidden;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);

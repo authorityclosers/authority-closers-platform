@@ -42,11 +42,22 @@
   box-shadow: none;
 }
 
-.wait {
-  min-height: 330px;
+/* A card taller than what it shows keeps it in the middle. */
+.card:is([data-at="talk"], [data-at="hours"]) > section {
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: center;
+  height: 100%;
+}
+
+.card:is([data-at="talk"], [data-at="hours"]) {
+  align-content: stretch;
 }
 
 @media (min-width: 1100px) {
+  .desk:not([data-own]) {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
   .card[data-at="speed"],
   .card[data-at="talk"],
   .card[data-at="hours"] {
@@ -74,5 +85,16 @@
 
   .desk[data-own] .card[data-at="outcomes"] {
     grid-column: span 12;
+  }
+}
+
+/* The dial grows with its card. */
+@media (min-width: 1360px) {
+  .card[data-at="speed"] > section:first-child > svg {
+    width: 262px;
+  }
+
+  .card[data-at="speed"] > section:first-child > span:last-child {
+    column-gap: 22px;
   }
 }

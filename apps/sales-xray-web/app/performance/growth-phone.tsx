@@ -893,7 +893,11 @@ export function GrowthDesk({
         <div className={desk.card} data-at="sellers">
           <section className={styles.block} aria-labelledby="growth-sellers">
             <h2 id="growth-sellers">Each seller</h2>
-            <SellerRows sellers={effort.sellers} onOpen={onOpen} />
+            <SellerRows
+              sellers={effort.sellers}
+              face={(seller) => <Face seller={seller} />}
+              onOpen={onOpen}
+            />
           </section>
         </div>
       ) : null}
