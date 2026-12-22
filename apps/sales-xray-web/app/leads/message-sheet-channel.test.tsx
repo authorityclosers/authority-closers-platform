@@ -148,6 +148,8 @@ it("puts the message for a missed follow-up first when the time has passed", asy
   expect(chips()[0]).toEqual(["Introduction", "true"]);
 });
 
+const came = { kind: "captured", at: "2026-11-20T08:00:00Z" } as const;
+
 it("calls a follow-up passed only when a set time has gone by", () => {
   const now = Date.parse("2026-12-01T10:00:00Z");
   const lead = {
@@ -155,12 +157,37 @@ it("calls a follow-up passed only when a set time has gone by", () => {
     stage: "interested",
     next_action_at: "2026-12-01T08:00:00Z",
   } as const;
-  expect(followUpPassed(lead, now)).toBe(true);
+  const passed = (change: object = {}) =>
+    followUpPassed({ ...lead, ...change }, [came], now);
+  expect(passed()).toBe(true);
   // A few minutes late is still on time; a first call or a retry is no promise.
+  expect(passed({ next_action_at: "2026-12-01T09:55:00Z" })).toBe(false);
+  expect(passed({ stage: "new" })).toBe(false);
+  expect(passed({ why_kind: "retry" })).toBe(false);
+  expect(passed({ next_action_at: null })).toBe(false);
+});
+
+// An enquiry sent again makes the lead due at that moment, with no time set
+// with the person: nothing to be sorry for.
+it("does not call it passed when they only asked again", () => {
+  const now = Date.parse("2026-12-01T10:00:00Z");
+  const lead = {
+    why_kind: "due",
+    stage: "interested",
+    next_action_at: "2026-12-01T08:00:00Z",
+  } as const;
+  const again = (at: string) => [{ kind: "repeat", at } as const, came];
+  expect(followUpPassed(lead, again("2026-12-01T08:00:00Z"), now)).toBe(false);
+  expect(followUpPassed(lead, again("2026-12-01T07:59:58Z"), now)).toBe(false);
+  // They asked again on another day: the time set with them did pass.
+  expect(followUpPassed(lead, again("2026-11-28T08:00:00Z"), now)).toBe(true);
+  // The lead's own last enquiry says the same; with no history, never sorry.
   expect(
-    followUpPassed({ ...lead, next_action_at: "2026-12-01T09:55:00Z" }, now),
+    followUpPassed(
+      { ...lead, last_enquiry_at: "2026-12-01T08:00:00Z" },
+      [came],
+      now,
+    ),
   ).toBe(false);
-  expect(followUpPassed({ ...lead, stage: "new" }, now)).toBe(false);
-  expect(followUpPassed({ ...lead, why_kind: "retry" }, now)).toBe(false);
-  expect(followUpPassed({ ...lead, next_action_at: null }, now)).toBe(false);
+  expect(followUpPassed(lead, [], now)).toBe(false);
 });

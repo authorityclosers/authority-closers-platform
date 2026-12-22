@@ -6569,7 +6569,7 @@ export function LeadCard({
           myName={setup.myName || me?.name || ""}
           org={setup.org}
           preset={messaging?.preset}
-          late={followUpPassed(lead)}
+          late={followUpPassed(lead, detail.events)}
           channel={messaging?.channel}
           manager={detail.can_assign}
           outreach={detail.outreach ?? null}

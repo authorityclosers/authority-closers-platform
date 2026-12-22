@@ -2932,17 +2932,31 @@ export function smsHref(phone: string, text: string): string {
 }
 
 /** The time set to talk to this lead has passed: a follow-up or an answer
- *  that is due, never a new lead's first call or a retry. */
+ *  that is due, never a new lead's first call or a retry. An enquiry sent
+ *  again makes a lead due too, at that very moment, with no time set with
+ *  them: that is no passed follow-up. Without the history it says no. */
 export function followUpPassed(
-  lead: Pick<LeadRow, "why_kind" | "stage" | "next_action_at">,
+  lead: Pick<
+    LeadRow,
+    "why_kind" | "stage" | "next_action_at" | "last_enquiry_at"
+  >,
+  history: readonly Pick<LeadEvent, "kind" | "at">[],
   now = Date.now(),
 ): boolean {
-  return (
-    lead.why_kind === "due" &&
-    lead.stage !== "new" &&
-    !!lead.next_action_at &&
-    Date.parse(lead.next_action_at) <= now - 15 * 60_000
-  );
+  if (
+    lead.why_kind !== "due" ||
+    lead.stage === "new" ||
+    !lead.next_action_at ||
+    !history.length
+  )
+    return false;
+  const due = Date.parse(lead.next_action_at);
+  const atThatMoment = (at: string | null | undefined) =>
+    !!at && Math.abs(Date.parse(at) - due) <= 5_000;
+  const askedAgain =
+    atThatMoment(lead.last_enquiry_at) ||
+    history.some((event) => event.kind === "repeat" && atThatMoment(event.at));
+  return !askedAgain && due <= now - 15 * 60_000;
 }
 
 /** How a seller greets a lead: the first word of a real name, or "there". */
