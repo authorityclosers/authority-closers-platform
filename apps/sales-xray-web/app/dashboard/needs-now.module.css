@@ -7,8 +7,10 @@
 @media (max-width: 899.98px) {
   .card {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     min-width: 0;
+    container-type: inline-size;
     padding: 14px;
     border: 1px solid transparent;
     border-radius: 24px;
@@ -30,9 +32,10 @@
 
 .head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
   min-height: 24px;
   padding-inline: 2px;
 }
@@ -218,6 +221,22 @@
   line-height: var(--sx-leading-20);
   text-wrap: balance;
   text-shadow: 0 1px 2px color-mix(in oklab, black 24%, transparent);
+}
+
+/* Large text: the job's name keeps whole words, so its picture gives way. */
+@container (max-width: 17rem) {
+  .mark {
+    display: none;
+  }
+
+  .strip {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 8px;
+  }
+
+  .rest .name {
+    font-size: min(var(--sx-text-xs), 4.6cqi);
+  }
 }
 
 /* The same glass in the app's green: the one thing to press. */
