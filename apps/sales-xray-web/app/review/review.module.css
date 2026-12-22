@@ -272,22 +272,8 @@
   min-width: 0;
   overflow: hidden;
   font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-/* 44 px to tap, the look kept slim. */
-@media (pointer: coarse) {
-  .topLine a,
-  .topLine button {
-    position: relative;
-  }
-
-  .topLine a::after,
-  .topLine button::after {
-    position: absolute;
-    inset: -7px -4px;
-    content: "";
-  }
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .counter {
