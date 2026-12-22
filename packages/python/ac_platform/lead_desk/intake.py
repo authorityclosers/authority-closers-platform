@@ -1401,6 +1401,9 @@ class Intake:
         )
         country = (await self.desk.settings())[1]["default_country"]
         reps = await self.desk._reps()
+        # The rest of a long list was there before today: its leads come in without a bell line
+        # for each. A row added once the list is read rings as ever.
+        self.desk.quiet = config.get(sheet_rows.REST) is True
         outcomes: list[str] = []
         leads: list[Lead | None] = []
         filed = waiting = 0
@@ -1437,6 +1440,7 @@ class Intake:
                     outcome = "known"
             outcomes.append(outcome)
             leads.append(lead)
+        self.desk.quiet = False
         result = _result(outcomes, leads)
         source.received += result.created + outcomes.count("repeat")
         source.last_received_at = self.desk.now
@@ -1453,6 +1457,7 @@ class Intake:
             ),
             sheet_rows.MORE: waiting > 0,
             sheet_rows.LEARNING: learning and waiting > 0,
+            sheet_rows.REST: waiting > 0,
             sheet_rows.DIGEST: digest,
             sheet_rows.READ: len(sheet.rows),
         }

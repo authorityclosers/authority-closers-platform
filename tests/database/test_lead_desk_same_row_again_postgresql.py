@@ -19,12 +19,13 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import func, select
 
-from ac_platform.lead_desk import sheet_rows, sheet_sync
+from ac_platform.lead_desk import bell, sheet_rows, sheet_sync
 from ac_platform.lead_desk.connectors import google_pull, meta_backfill
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.intake import Intake
 from ac_platform.lead_desk.models import Lead, LeadEvent, LeadSource
 from ac_platform.lead_desk.store import LeadDesk, Viewer
+from ac_platform.product_updates.models import Notification
 from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_conversation_submission_http_postgresql import _setup
@@ -97,6 +98,14 @@ class Desk:
                 )
             )
             return lead.stage, lead.revision, lead.repeats, int(asked or 0)
+
+    async def rung(self) -> set[str | None]:
+        """The leads the bell has a line for."""
+        async with self.setup.sessions() as db:
+            lines = select(Notification.href).where(
+                Notification.tenant_id == self.tenant, Notification.kind.in_(bell.KINDS)
+            )
+            return set((await db.scalars(lines)).all())
 
     async def people(self) -> int:
         async with self.setup.sessions() as db:
@@ -309,13 +318,13 @@ def test_every_row_of_a_long_sheet_comes_in(
     postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(sheet_rows, "PASS_ROWS", 3)
-    rows = "\n".join(["name,phone", *(f"Fictional {n},98000 003{n:02d}" for n in range(8))])
-    reads = iter([True, False, True, True, True])
+    rows = ["name,phone", *(f"Fictional {n},98000 003{n:02d}" for n in range(8))]
+    reads = iter([True, False, True, True, True, True])
 
     async def fetch(_: str) -> bytes:
         if not next(reads):
             raise DeskError(502, "Google Sheets is not answering. Try again in a minute.")
-        return rows.encode()
+        return "\n".join(rows).encode()
 
     async def exercise() -> None:
         desk = await _desk(postgres_harness, tmp_path)
@@ -323,6 +332,7 @@ def test_every_row_of_a_long_sheet_comes_in(
             source_id = await desk.source(
                 "sheet", url="https://docs.google.com/x", sheet_id="x", gid="0"
             )
+            before = await desk.rung()
             start = datetime.now(UTC)
             made = [
                 await sheet_sync.sync_due(
@@ -338,6 +348,13 @@ def test_every_row_of_a_long_sheet_comes_in(
                 config = (await db.get(LeadSource, source_id)).config
             assert config[sheet_rows.MORE] is False and config["problem"] is None
             assert config["synced_at"] == (start + timedelta(minutes=12)).timestamp()
+            # The first rows ring as leads that just came in, the rest of the list does not,
+            # and a row added after it does again.
+            assert len(await desk.rung() - before) == 3
+            rows.append("Fictional 8,98000 00308")
+            later = start + timedelta(minutes=23)
+            assert await sheet_sync.sync_due(desk.setup.sessions, later, fetch=fetch) == 1
+            assert len(await desk.rung() - before) == 4
         finally:
             await desk.setup.engine.dispose()
 

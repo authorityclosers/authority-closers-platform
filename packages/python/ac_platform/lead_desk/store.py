@@ -995,6 +995,8 @@ class LeadDesk:
         # Per routing split, the leads it gave each person, read once and kept current
         # as this request gives more out (an import gives many).
         self._split_given: dict[str, Counter[UUID]] | None = None
+        # While a long list comes in, no bell line for each of its leads (Intake.file_sheet).
+        self.quiet = False
         self._meta_forms: tuple[routing_rules.FormChoice, ...] | None = None
         # What the last auto-reassign sweep did (reassign_guard.Tally; the API logs it).
         self.reassign_tally = reassign_guard.Tally()
@@ -3777,6 +3779,7 @@ class LeadDesk:
             and side != HISTORY
             and lead_side(lead.pipeline) != "cold"
             and arrived > self.now - NEW_LEAD_FRESH
+            and not self.quiet
         ):
             await self._tell_new_lead(lead, config)
         return lead, "created"
@@ -4195,6 +4198,10 @@ class LeadDesk:
         if not (self.viewer.can_manage or lead.owner_person_id == self.viewer.person_id):
             raise DeskError(403, "Only the lead's owner or a manager can move it.")
         if lead.revision != revision:
+            # Sent twice at once: the other one saved it while this one waited for the lead.
+            seen = await self._command_seen(command_id)
+            if seen is not None and seen.lead_id == lead_id:
+                return None
             raise DeskError(409, "This lead changed. Check it and try again.")
         return lead
 
@@ -5129,6 +5136,7 @@ class LeadDesk:
             and person_id != previous
             and person_id not in {actor, self.viewer.person_id}
             and lead_side(lead.pipeline) != "cold"
+            and not self.quiet
         ):
             self._tell_new_owner(lead, person_id, event)
         return event

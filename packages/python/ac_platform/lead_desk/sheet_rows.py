@@ -28,6 +28,7 @@ KEEP_GONE: Final[int] = 2 * 86400
 
 ROWS, GONE, MORE, DIGEST, READ = "rows", "rows_gone", "more", "digest", "read"
 LEARNING = "learning"  # an older connection's first reading, until its last row
+REST = "rest"  # part of a long list is still to come, also after a try that failed
 
 
 def person(row: Mapping[str, Any], default_country: str) -> str | None:
@@ -113,6 +114,7 @@ __all__ = [
     "MORE",
     "PASS_ROWS",
     "READ",
+    "REST",
     "ROWS",
     "SHEET_BYTES",
     "SHEET_ROWS",
