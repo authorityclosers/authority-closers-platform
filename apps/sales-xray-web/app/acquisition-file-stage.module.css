@@ -325,6 +325,25 @@ li[data-selected="true"] > .pick {
     grid-template-rows: auto minmax(300px, 40dvh) auto;
   }
 
+  /* On a phone it runs off the screen; here it fades out on both sides, as it
+     does while the call is analysed. */
+  .voice {
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      transparent,
+      black 9%,
+      black 91%,
+      transparent
+    );
+    mask-image: linear-gradient(
+      90deg,
+      transparent,
+      black 9%,
+      black 91%,
+      transparent
+    );
+  }
+
   .below {
     min-height: 0;
     padding-top: 16px;
