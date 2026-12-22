@@ -98,6 +98,23 @@ export function returnAddress(id: string): string {
   return CALLS_PATH;
 }
 
+/** The report just left for its list, for a few seconds. */
+let lastRead: { id: string; at: number } | null = null;
+const LAST_READ_MS = 10_000;
+
+/** A report is left for its list: the list opens at that call again. */
+export function leaveForList(id: string) {
+  lastRead = { id, at: Date.now() };
+}
+
+/** Whether this is the call that was just read; true once. */
+export function takeLastRead(id: string): boolean {
+  if (lastRead?.id !== id) return false;
+  const fresh = Date.now() - lastRead.at < LAST_READ_MS;
+  lastRead = null;
+  return fresh;
+}
+
 /** Where an opened call stands among the reports of its list. */
 export type CallPlace = Readonly<{
   /** The report above it in the list, and the one under it. */

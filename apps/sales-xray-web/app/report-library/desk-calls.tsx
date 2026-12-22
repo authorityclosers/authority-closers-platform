@@ -6,6 +6,7 @@
  */
 import { Bookmark, ChevronRight, FileText, Phone } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 
 import { callPath } from "../analysis-routes";
 import type { DisplayDates } from "../display-dates";
@@ -20,6 +21,7 @@ import {
   verdictLine,
 } from "./call-words";
 import { avatarTone, firstName, initials } from "./face";
+import { takeLastRead } from "./list-address";
 import {
   MY_CALLS,
   SAVED_LABEL,
@@ -131,8 +133,17 @@ export function DeskCallRow({
   const reading = row.report?.state === "reading";
   const line = row.ready ? happened(row) : null;
   const seller = row.owner ?? "You";
+  const box = useRef<HTMLElement>(null);
+  // Back from its report: the list stands at this call, not at its top.
+  useEffect(() => {
+    if (!takeLastRead(row.id)) return;
+    requestAnimationFrame(() =>
+      box.current?.scrollIntoView?.({ block: "center" }),
+    );
+  }, [row.id]);
   return (
     <article
+      ref={box}
       className={styles.row}
       data-report-card={row.id}
       data-source={row.source}

@@ -60,6 +60,7 @@ import {
   placeInList,
   rememberReturn,
   returnAddress,
+  takeLastRead,
 } from "./list-address";
 import { NO_FILTERS, type ReportRow } from "./report-filter";
 import { ReportNeighbours, ReportPager } from "./report-pager";
@@ -207,6 +208,23 @@ describe("the report's own row", () => {
     const tiles = host.querySelectorAll("nav[aria-label='More calls'] a");
     expect(tiles).toHaveLength(1);
     expect(tiles[0].textContent).toContain("Example 4");
+  });
+
+  it("tells the list which call was just read, on either way back", async () => {
+    shelveReports(IDENTITY, { rows: ROWS, complete: true });
+    rememberReturn("/analysis/calls", id(2));
+    await show(2);
+    host.addEventListener("click", (event) => event.preventDefault());
+    await act(async () => link("Calls")?.click());
+    expect(takeLastRead(id(2))).toBe(true);
+    expect(takeLastRead(id(2))).toBe(false);
+    // The browser's own Back, and only when it leads to the list.
+    window.history.replaceState(null, "", "/analysis/calls");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(takeLastRead(id(2))).toBe(true);
+    window.history.replaceState(null, "", "/leads");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(takeLastRead(id(2))).toBe(false);
   });
 
   it("reads the list quietly when the report was opened another way", async () => {

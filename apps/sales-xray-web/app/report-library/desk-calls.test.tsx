@@ -58,7 +58,7 @@ vi.mock("../display-clock", () => ({
 
 import { firstSentence } from "./call-words";
 import { sellersOf } from "./desk-calls";
-import { returnAddress } from "./list-address";
+import { leaveForList, returnAddress, takeLastRead } from "./list-address";
 import type { ReportRow } from "./report-filter";
 import { ReportLibrary } from "./report-library";
 import { forgetReports, type readReports } from "./report-rows";
@@ -226,5 +226,24 @@ describe("Calls on a computer", () => {
     await act(async () => everyone?.click());
     expect(shown()).toHaveLength(3);
     expect(window.location.search).toBe("");
+  });
+
+  it("stands at the call that was just read, once", async () => {
+    const at: (string | null)[] = [];
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      at.push(this.getAttribute("data-report-card"));
+    };
+    try {
+      leaveForList(id(2));
+      await open();
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, 40));
+      });
+      expect(at).toEqual([id(2)]);
+      expect(takeLastRead(id(2))).toBe(false);
+    } finally {
+      Element.prototype.scrollIntoView = before;
+    }
   });
 });

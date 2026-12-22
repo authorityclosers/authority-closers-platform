@@ -24,7 +24,12 @@ import { CALLS_PAGE_NAME } from "../calls-page-name";
 import { useDisplayDates } from "../display-clock";
 import { useDesk } from "../ui/desk";
 import { avatarTone, initials } from "./face";
-import { placeInList, rememberReturn, returnAddress } from "./list-address";
+import {
+  leaveForList,
+  placeInList,
+  rememberReturn,
+  returnAddress,
+} from "./list-address";
 import type { ReportRow } from "./report-filter";
 import {
   readReports,
@@ -129,6 +134,14 @@ function PagerRow({ id }: { id: string }) {
       controller.abort();
     };
   }, [identity, missing, timeZone, viewerId]);
+  // The browser's own Back leads to the same place in the list.
+  useEffect(() => {
+    const back = () => {
+      if (window.location.pathname === CALLS_PATH) leaveForList(id);
+    };
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, [id]);
   return (
     <nav className={styles.row} aria-label="This call in the list">
       <Link
@@ -136,7 +149,9 @@ function PagerRow({ id }: { id: string }) {
         className={styles.back}
         href={address}
         onClick={(event) => {
-          if (!plainClick(event) || !listIsBehind()) return;
+          if (!plainClick(event)) return;
+          leaveForList(id);
+          if (!listIsBehind()) return;
           event.preventDefault();
           window.history.back();
         }}
