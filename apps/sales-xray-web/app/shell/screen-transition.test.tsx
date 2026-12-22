@@ -252,6 +252,37 @@ it("opens a new screen at its top, and keeps the place on a step back (tester re
   if (realScrollY) Object.defineProperty(window, "scrollY", realScrollY);
 });
 
+it("knows a step back also when the router draws the page inside the same event", async () => {
+  let y = 0;
+  const realScrollY = Object.getOwnPropertyDescriptor(window, "scrollY");
+  Object.defineProperty(window, "scrollY", {
+    configurable: true,
+    get: () => y,
+  });
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(((
+    options: ScrollToOptions,
+  ) => {
+    y = options.top ?? y;
+  }) as typeof window.scrollTo);
+  // The router listens first and draws at once.
+  const draws: Array<() => void> = [];
+  const router = () => draws.forEach((draw) => draw());
+  window.addEventListener("popstate", router);
+  const frame = await mount("/leads");
+  await frame.render("/growth");
+  y = 420;
+  draws.push(() => void frame.render("/leads"));
+  await act(async () => {
+    window.history.replaceState(null, "", "/leads");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  expect(y).toBe(420);
+  window.removeEventListener("popstate", router);
+  await frame.unmount();
+  scrollTo.mockRestore();
+  if (realScrollY) Object.defineProperty(window, "scrollY", realScrollY);
+});
+
 it("shows the outline on the press, and the click only navigates", async () => {
   const frame = await mount("/dashboard");
   await act(async () => {

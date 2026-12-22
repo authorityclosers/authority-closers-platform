@@ -79,11 +79,15 @@ export function offerScroll(restore: () => void) {
   giveBack = restore;
 }
 
-/** Puts the shown tab's scroll back, once. False: a new screen, no place. */
-export function restoreScroll(): boolean {
+/** Puts the shown tab's scroll back, once. False: a new screen, no place.
+ *  With Back the browser scrolls too, just after the page is drawn, to the
+ *  place it kept for the address: that was taken with the next screen's outline
+ *  up, at or near the top. The tab's own place then follows in the same frame. */
+export function restoreScroll(back = false): boolean {
   const restore = giveBack;
   giveBack = null;
   restore?.();
+  if (restore && back) window.requestAnimationFrame(restore);
   return restore !== null;
 }
 

@@ -358,6 +358,38 @@ it("keeps the place a tab was left at when Back scrolls it for the page before",
   Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
 });
 
+it("has the last word on a tab's place when the browser scrolls too, on Back", async () => {
+  const app = await mount("/dashboard");
+  const scrollTo = vi.fn();
+  Object.defineProperty(window, "scrollTo", {
+    configurable: true,
+    value: scrollTo,
+  });
+  await app.go("/leads");
+  restoreScroll();
+  Object.defineProperty(window, "scrollY", { configurable: true, value: 640 });
+  document.dispatchEvent(new Event("scroll"));
+  await app.go("/growth");
+  restoreScroll();
+  await app.go("/leads");
+  scrollTo.mockClear();
+  expect(restoreScroll(true)).toBe(true);
+  expect(scrollTo).toHaveBeenCalledOnce();
+  // The browser's own scroll follows, to the place it kept for the address.
+  Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
+  document.dispatchEvent(new Event("scroll"));
+  await act(
+    () => new Promise((done) => window.requestAnimationFrame(() => done())),
+  );
+  expect(scrollTo).toHaveBeenCalledTimes(2);
+  expect(scrollTo).toHaveBeenLastCalledWith({
+    left: 0,
+    top: 640,
+    behavior: "instant",
+  });
+  await app.unmount();
+});
+
 it("offers no place for a tab that opens for the first time, also when effects run twice", async () => {
   const host = document.createElement("div");
   document.body.append(host);

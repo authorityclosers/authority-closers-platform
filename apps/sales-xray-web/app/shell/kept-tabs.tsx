@@ -362,16 +362,20 @@ function KeptTab({
       closeHiddenModals();
       return;
     }
-    if (away.current)
+    if (away.current) {
+      // As it was when it was left, whatever scrolls while it is put back.
+      const left = new Map(spots.current);
       offerScroll(() => {
-        for (const [target, [left, top]] of spots.current)
+        if (!box.isConnected) return;
+        for (const [target, [x, y]] of left)
           if (target instanceof Element && target.isConnected)
-            target.scrollTo({ left, top, behavior: "instant" });
-        const [left, top] = spots.current.get(document) ?? [0, 0];
-        window.scrollTo({ left, top, behavior: "instant" });
+            target.scrollTo({ left: x, top: y, behavior: "instant" });
+        const [x, y] = left.get(document) ?? [0, 0];
+        window.scrollTo({ left: x, top: y, behavior: "instant" });
       });
+    }
     away.current = false;
-  }, [shown]);
+  }, [shown, box]);
 
   return (
     <Activity mode={shown ? "visible" : "hidden"}>

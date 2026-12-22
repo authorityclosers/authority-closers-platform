@@ -323,8 +323,10 @@ export function useScreenMotion(
     const onPop = () => {
       popped.current = samePath(window.location.pathname);
     };
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    // Before the router's own: it draws the page it goes back to at once.
+    window.addEventListener("popstate", onPop, { capture: true });
+    return () =>
+      window.removeEventListener("popstate", onPop, { capture: true });
   }, []);
 
   const shown = useRef(pathname);
@@ -341,7 +343,7 @@ export function useScreenMotion(
     // the old scroll down to the new page's end, and the router doesn't move
     // a page whose top is still on screen, under the bar. A tab that was
     // kept (kept-tabs.tsx) opens where it was left instead.
-    if (!restoreScroll() && !back) toTop();
+    if (!restoreScroll(back) && !back) toTop();
     // The outline already moved the screen; the page simply takes its place.
     if (tappedFrom.current === from) {
       tappedFrom.current = null;
