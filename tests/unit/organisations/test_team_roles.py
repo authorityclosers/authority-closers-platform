@@ -2,8 +2,8 @@
 
 - An Admin changes roles and removes people among the roles below their own (Sales
   manager, Seller, Viewer); Admin and Finance stay the owner's to give or take.
-- Removing someone revokes the API keys they made there and ends the platform apps
-  acting as them; nothing of another organisation changes.
+- Removing someone revokes the API keys they made there and ends every app connection
+  they gave there; nothing of another organisation changes.
 
 Fictional SQLite rows; the PostgreSQL proofs (leads, trial seats, resend) live in
 tests/database/test_organisation_team_postgresql.py.
@@ -227,16 +227,18 @@ async def test_removal_revokes_their_keys_and_app_connections_only_here(state):
     assert fresh(IntegrationApiKey, kept_there).revoked_at is None
     assert fresh(IntegrationOAuthGrant, personal_grant).revoked_by == "member_removed"
     assert fresh(IntegrationOAuthToken, token).revoked_at is not None
-    # The company's own app stays connected (an owner decision, not this fix).
-    assert fresh(IntegrationOAuthGrant, company_grant).revoked_at is None
+    # The company's own app works with the role of who connected it, so it ends with them too
+    # (22 Dec 2026); an owner or admin connects it again.
+    assert fresh(IntegrationOAuthGrant, company_grant).revoked_by == "member_removed"
     audit = state.session.scalar(
         select(AuditEvent).where(
             AuditEvent.request_id == str(command),
             AuditEvent.action == "organisation.member_removed",
         )
     )
-    assert audit.payload["released"] == {
-        "api_keys_revoked": [str(theirs)],
-        "app_connections_ended": [str(personal_grant)],
-        "open_leads_unassigned": 0,
-    }
+    released = audit.payload["released"]
+    assert released["api_keys_revoked"] == [str(theirs)]
+    assert sorted(released["app_connections_ended"]) == sorted(
+        [str(personal_grant), str(company_grant)]
+    )
+    assert released["open_leads_unassigned"] == 0
