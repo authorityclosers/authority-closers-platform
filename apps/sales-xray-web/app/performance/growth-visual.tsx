@@ -194,8 +194,8 @@ export const NEEDS: Record<NeedKey, { words: string; Icon: LucideIcon }> = {
   recordings: { words: "No recording", Icon: MicOff },
 };
 
-/** The list a need counts: the leads waiting on the side with more of them,
- *  the missed calls, or today's calls without a recording. */
+/** The list a need counts: the leads waiting, on both sides when both have
+ *  some, the missed calls, or today's calls without a recording. */
 export function needHref(
   key: NeedKey,
   effort: Effort,
@@ -210,10 +210,10 @@ export function needHref(
   } = {},
 ): string {
   const leads = (pick: "late" | "backlog", query: Record<string, string>) =>
-    leadsHref(effort.cold[pick] > effort.inbound[pick] ? "cold" : "inbound", {
-      ...query,
-      ...(person ? { seller: person } : {}),
-    });
+    leadsHref(
+      !effort.cold[pick] ? "inbound" : effort.inbound[pick] ? "all" : "cold",
+      { ...query, ...(person ? { seller: person } : {}) },
+    );
   if (key === "late")
     return leads("late", { view: "follow_ups", when: "late" });
   if (key === "backlog") return leads("backlog", { view: "to_call" });

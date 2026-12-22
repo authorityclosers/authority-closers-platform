@@ -600,6 +600,19 @@ a.tile:focus-visible {
   }
 }
 
+/* A computer: the four totals stand on one line, the one beside a ring too. */
+@media (min-width: 900px) {
+  @container (max-width: 180px) {
+    .tile > .figure {
+      align-self: start;
+    }
+
+    .tile .side {
+      align-self: end;
+    }
+  }
+}
+
 /* A computer: the four tiles in one row, as wide as the page's other cards. */
 @media (min-width: 1200px) {
   .tiles {

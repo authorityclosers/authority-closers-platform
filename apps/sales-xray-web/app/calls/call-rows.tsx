@@ -323,7 +323,9 @@ const NOT_OUT = new Set(["incoming", "missed", "rejected", "blocked"]);
  *  it, except where the number counts missed calls or missing recordings. */
 export function inFilter(item: ActivityItem, filter: CallsFilter): boolean {
   if (filter.side && item.side && item.side !== filter.side) return false;
-  if (filter.outcome === "missed") return item.event.direction === "missed";
+  // Not picked up, or cut by the seller: as the number counts them.
+  if (filter.outcome === "missed")
+    return ["missed", "rejected"].includes(item.event.direction ?? "");
   if (filter.outcome === "no_recording")
     return readCallReady(item.report)?.state === "no_recording";
   if (NOT_OUT.has(item.event.direction ?? "")) return false;

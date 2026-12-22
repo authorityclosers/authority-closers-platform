@@ -170,8 +170,8 @@ it("draws G1's four tiles from the real totals, with no table", () => {
     "Missed calls3",
   ]);
   expect(needs.map((row) => row.getAttribute("href"))).toEqual([
-    "/leads?view=follow_ups&when=late",
-    "/leads?view=to_call&side=cold",
+    "/leads?view=follow_ups&when=late&side=all",
+    "/leads?view=to_call&side=all",
     "/analysis/calls?day=today&team=1&outcome=missed",
   ]);
   // Sellers by calls, names with capitals; a tap opens their day.

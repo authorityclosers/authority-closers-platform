@@ -23,7 +23,6 @@ import {
   type Effort,
   type EffortDays,
   type SellerEffort,
-  type SideEffort,
 } from "./performance-client";
 import {
   DayRhythm,

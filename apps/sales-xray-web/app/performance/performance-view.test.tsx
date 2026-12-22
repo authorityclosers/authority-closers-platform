@@ -259,8 +259,8 @@ it("shows an owner Growth's pictures, every number, then each seller", async () 
       link.getAttribute("href"),
     ]),
   ).toEqual([
-    ["late", "/leads?view=follow_ups&when=late"],
-    ["backlog", "/leads?view=to_call&side=cold"],
+    ["late", "/leads?view=follow_ups&when=late&side=all"],
+    ["backlog", "/leads?view=to_call&side=all"],
     ["missed", "/analysis/calls?day=today&team=1&outcome=missed"],
     ["recordings", "/analysis/calls?day=today&team=1&outcome=no_recording"],
   ]);
@@ -297,7 +297,7 @@ it("shows an owner Growth's pictures, every number, then each seller", async () 
     "/analysis/calls?day=today&person=00000000-0000-4000-8000-000000000001&outcome=missed",
   );
   expect(card?.querySelector('[data-need="late"]')?.getAttribute("href")).toBe(
-    "/leads?view=follow_ups&when=late&seller=00000000-0000-4000-8000-000000000001",
+    "/leads?view=follow_ups&when=late&seller=00000000-0000-4000-8000-000000000001&side=all",
   );
   // Breaks: red unless set; ≈ next to a call from the app's Call button.
   const gap = card?.querySelector('[aria-label="3 longest breaks"] li');
