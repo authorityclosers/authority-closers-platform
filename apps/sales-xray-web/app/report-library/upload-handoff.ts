@@ -7,9 +7,19 @@
  */
 
 let handed: readonly File[] = [];
+const takers = new Set<() => void>();
 
 export function handOverRecording(...files: File[]): void {
   handed = files;
+  takers.forEach((take) => take());
+}
+
+/** New analysis, while it is open, hears that recordings have come. */
+export function onHandedRecordings(take: () => void): () => void {
+  takers.add(take);
+  return () => {
+    takers.delete(take);
+  };
 }
 
 /** The recordings waiting for New analysis, once: taking them clears them. */
@@ -37,5 +47,21 @@ export const RECORDING_KINDS = [
   "CAF",
   "WMA",
 ] as const;
+/** The same files for the computer: "Open with" on a recording offers the
+ *  installed app (app/manifest.ts). */
+export const RECORDING_TYPES: Record<string, string[]> = {
+  "audio/mpeg": [".mp3"],
+  "audio/wav": [".wav"],
+  "audio/mp4": [".m4a"],
+  "audio/aac": [".aac"],
+  "audio/ogg": [".ogg", ".opus"],
+  "audio/flac": [".flac"],
+  "audio/amr": [".amr"],
+  "audio/3gpp": [".3gp"],
+  "audio/webm": [".webm"],
+  "audio/aiff": [".aiff", ".aif"],
+  "audio/x-caf": [".caf"],
+  "audio/x-ms-wma": [".wma"],
+};
 export const RECORDING_ACCEPT = `audio/*,${RECORDING_KINDS.map((kind) => `.${kind.toLowerCase()}`).join(",")},.aif`;
 export const RECORDING_FORMATS = RECORDING_KINDS.join(" · ");

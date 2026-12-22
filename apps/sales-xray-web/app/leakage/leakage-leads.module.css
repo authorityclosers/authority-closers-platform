@@ -1,0 +1,399 @@
+/* The leads behind a number (leakage-leads.tsx): each one a card on the page,
+   with its two moments and what lay between them. */
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  border: var(--sx-tile-edge);
+  border-radius: 20px;
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+  container: lead / inline-size;
+}
+
+.open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  align-items: start;
+  padding: 14px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.open:active {
+  background: var(--sx-fill-soft);
+}
+
+.open:focus-visible,
+.call:focus-visible,
+.more:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.who {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.who strong {
+  overflow: hidden;
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-20);
+}
+
+.by {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
+}
+
+.by > :last-child {
+  min-width: 0;
+}
+
+/* ---------- How it ended ---------- */
+.result {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  text-align: end;
+}
+
+.result b {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.result[data-result="paid"] b {
+  color: var(--lx-home-emerald);
+}
+
+.result[data-result="open"] b {
+  color: var(--lx-home-sky);
+}
+
+.result small {
+  max-width: 9.5rem;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-20);
+}
+
+/* ---------- Two moments, and the time between ---------- */
+.way {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.end {
+  display: grid;
+  font-variant-numeric: tabular-nums;
+}
+
+.end small {
+  min-height: 16px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.end b {
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  white-space: nowrap;
+}
+
+.end > span {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+}
+
+.end[data-to] {
+  text-align: end;
+}
+
+.end[data-to] small:empty {
+  display: none;
+}
+
+/* The wait is a stream from one moment to the other: it runs on, thinner,
+   when nothing ever came. */
+.wait {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 28px;
+  place-items: center;
+}
+
+.wait i {
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--lx-home-rose) 14%, transparent),
+    color-mix(in oklab, var(--lx-home-rose) 48%, transparent)
+  );
+}
+
+.wait[data-open] i {
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--lx-home-rose) 48%, transparent),
+    color-mix(in oklab, var(--lx-home-rose) 8%, transparent)
+  );
+}
+
+/* Time passed, and nobody was late. */
+.wait[data-calm] i {
+  background: var(--sx-fill-strong);
+}
+
+.wait em {
+  position: relative;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--sx-elevated);
+  box-shadow: 0 0 0 1px
+    color-mix(in oklab, var(--lx-home-rose) 34%, transparent);
+  color: var(--lx-home-rose);
+  font-size: var(--sx-text-xs);
+  font-style: normal;
+  font-weight: 750;
+  line-height: var(--sx-leading-16);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.row[data-good] .wait i {
+  background: color-mix(in oklab, var(--lx-home-emerald) 32%, transparent);
+}
+
+.row[data-good] .wait em {
+  box-shadow: 0 0 0 1px
+    color-mix(in oklab, var(--lx-home-emerald) 34%, transparent);
+  color: var(--lx-home-emerald);
+}
+
+/* ---------- A score as five steps ---------- */
+.score {
+  display: inline-flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.score > span {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.score i {
+  width: 22px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--sx-fill-strong);
+}
+
+.score i[data-on] {
+  background: var(--lx-home-rose);
+}
+
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 4px 14px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.note > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ---------- What was said ---------- */
+.heard {
+  margin: -2px 14px 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.said {
+  margin: -2px 14px 14px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.call {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  min-height: 36px;
+  margin: -4px 14px 12px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+}
+
+/* ---------- An objection's two parts ---------- */
+.part {
+  padding: 4px 4px 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.part b {
+  color: var(--sx-ink);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.part:not(:first-child) {
+  padding-top: 14px;
+}
+
+.more {
+  min-height: 48px;
+  padding: 0 20px;
+  border: var(--sx-tile-edge);
+  border-radius: 999px;
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+}
+
+.more:disabled {
+  color: var(--sx-muted);
+  cursor: default;
+}
+
+.none {
+  margin: 0;
+  padding: 24px 16px;
+  border: var(--sx-tile-edge);
+  border-radius: 20px;
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-align: center;
+}
+
+/* A computer's row: who, the two moments and the end side by side. */
+@media (min-width: 900px) {
+  @container lead (min-width: 44rem) {
+    .open {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(8rem, 0.6fr);
+      align-items: center;
+      gap: 6px 28px;
+      padding: 12px 18px;
+    }
+
+    .way {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .score {
+      grid-column: 2;
+    }
+
+    .result {
+      grid-column: 3;
+      grid-row: 1;
+    }
+
+    .note {
+      grid-column: 2 / -1;
+    }
+
+    .heard,
+    .said,
+    .call {
+      margin-inline: 18px;
+    }
+  }
+
+  .open:hover {
+    background: var(--sx-fill-soft);
+  }
+
+  .more {
+    justify-self: center;
+    min-width: 260px;
+    min-height: 44px;
+  }
+}

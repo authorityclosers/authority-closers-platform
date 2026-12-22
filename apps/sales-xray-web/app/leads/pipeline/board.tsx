@@ -28,15 +28,18 @@ import {
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type DragEvent,
+  type ReactNode,
 } from "react";
 
 import { notify } from "../../notice-center";
 import { SlideText } from "../../report-library/call-parts";
 import { track } from "../../telemetry";
 import { tick } from "../../ui/haptics";
+import { DidntLoad } from "../../ui/didnt-load";
 import { Avatar, Button, Empty, initials } from "../../ui/kit";
 import { LeadsError, type LeadRow } from "../leads-client";
 import {
@@ -113,7 +116,7 @@ export function BoardCard({
           <SlideText>{lead.name}</SlideText>
         </span>
         {/* The time comes first in the code and is drawn second: when both
-            don't fit, the context wraps out of sight whole, never cut. */}
+            don't fit, the context goes under it whole, never cut. */}
         <span className={styles.cardMeta}>
           <span
             className={styles.cardTime}
@@ -303,6 +306,7 @@ export function PipelineBoard({
   onCall,
   refreshKey = 0,
   initialBoard = null,
+  tools = null,
 }: {
   filters: BoardFilters;
   canManage: boolean;
@@ -313,6 +317,8 @@ export function PipelineBoard({
   refreshKey?: number;
   /** A board already read (review fixtures). */
   initialBoard?: Board | null;
+  /** On a phone, at the end of the stages' row: the filter. */
+  tools?: ReactNode;
 }) {
   const [board, setBoard] = useState<Board | null>(initialBoard);
   const [failed, setFailed] = useState(false);
@@ -326,6 +332,9 @@ export function PipelineBoard({
   const [current, setCurrent] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
   const scroller = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLElement>(null);
+  // A tapped stage whose column is still on its way into view.
+  const heading = useRef<string | null>(null);
   // Computers: how many stages are out of view on each side of the columns.
   const [edges, setEdges] = useState({ left: 0, right: 0 });
   const measure = useCallback(() => {
@@ -357,6 +366,10 @@ export function PipelineBoard({
 
   // Read the board: on opening, when the filters change, after a move, on Retry.
   const load = useCallback(() => setReads((count) => count + 1), []);
+  const onScreen = useRef(false);
+  useEffect(() => {
+    onScreen.current = !!board;
+  }, [board]);
   useEffect(() => {
     const controller = new AbortController();
     readBoard(JSON.parse(key) as BoardFilters, controller.signal).then(
@@ -369,6 +382,8 @@ export function PipelineBoard({
         if (reason instanceof DOMException && reason.name === "AbortError")
           return;
         setFailed(true);
+        // A first read says so on the page itself, with its own Try again.
+        if (!onScreen.current) return;
         notify({
           id: "board-failed",
           tone: "error",
@@ -405,9 +420,43 @@ export function PipelineBoard({
   const columns = board?.groups.flatMap((group) => group.columns) ?? [];
   const shown = current ?? columns[0]?.step ?? null;
 
+  // The pressed tab names the column under it, so it always stands in full,
+  // also after a swipe to a later stage. Only the strip moves (scrollIntoView
+  // could move the page too), to the start of a tab, where it snaps anyway.
+  const placed = useRef(false);
+  useLayoutEffect(() => {
+    const box = strip.current;
+    if (!box) return;
+    const edge = box.getBoundingClientRect();
+    const tabs = Array.from(box.querySelectorAll("button"), (tab) => ({
+      chosen: tab.getAttribute("aria-pressed") === "true",
+      left: tab.getBoundingClientRect().left - edge.left,
+      right: tab.getBoundingClientRect().right - edge.left,
+    }));
+    const chosen = tabs.find((tab) => tab.chosen);
+    if (!chosen || !edge.width) return;
+    const over = chosen.right - edge.width;
+    const by =
+      chosen.left < -1
+        ? chosen.left
+        : over > 1
+          ? (tabs.find((tab) => tab.left >= over)?.left ?? chosen.left)
+          : 0;
+    const glides =
+      placed.current &&
+      !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    placed.current = true;
+    if (by)
+      box.scrollTo?.({
+        left: box.scrollLeft + Math.min(by, chosen.left),
+        behavior: glides ? "smooth" : "auto",
+      });
+  }, [shown, board]);
+
   // Phones: the chosen chip's column scrolls into view inside the board.
   const show = (step: string) => {
     setCurrent(step);
+    heading.current = step;
     // Stage keys are letters, digits and underscores: safe in a selector.
     const target = scroller.current?.querySelector<HTMLElement>(
       `[data-step="${step}"]`,
@@ -429,14 +478,25 @@ export function PipelineBoard({
           )
           .map((entry) => (entry.target as HTMLElement).dataset.step)
           .find(Boolean);
+        // The stages passed on the way to a tapped one press no tab.
+        if (heading.current && best !== heading.current) return;
+        heading.current = null;
         if (best) setCurrent(best);
       },
       { root, threshold: [0.6] },
     );
+    // A finger on the columns takes over from the tap.
+    const taken = () => {
+      heading.current = null;
+    };
+    root.addEventListener("pointerdown", taken, { passive: true });
     root
       .querySelectorAll("[data-step]")
       .forEach((element) => seen.observe(element));
-    return () => seen.disconnect();
+    return () => {
+      seen.disconnect();
+      root.removeEventListener("pointerdown", taken);
+    };
   }, [board]);
   // The edge counts: measured when the board draws and whenever it is resized.
   useEffect(() => {
@@ -566,13 +626,30 @@ export function PipelineBoard({
       : ("blocked" as const);
   };
 
+  // Nothing on screen yet and the read failed: its own Try again in place of
+  // ghosts that sweep for ever. The ghosts come back while it tries.
+  if (!board && failed)
+    return (
+      <DidntLoad
+        what="The board"
+        note="Your leads are safe."
+        onRetry={() => {
+          setFailed(false);
+          load();
+        }}
+      />
+    );
+
   if (!board)
     return (
       <div className={styles.board} aria-busy="true" data-loading="">
-        <div className={styles.strip} aria-hidden="true">
-          {[0, 1, 2, 3].map((index) => (
-            <span key={index} className={styles.chipSkeleton} />
-          ))}
+        <div className={styles.stripRow}>
+          <div className={styles.strip} aria-hidden="true">
+            {[0, 1, 2, 3].map((index) => (
+              <span key={index} className={styles.chipSkeleton} />
+            ))}
+          </div>
+          {tools}
         </div>
         <div className={styles.columns}>
           {[0, 1, 2].map((index) => (
@@ -583,23 +660,23 @@ export function PipelineBoard({
             </div>
           ))}
         </div>
-        {failed ? (
-          <p className={styles.columnEmpty}>The board will appear here.</p>
-        ) : null}
       </div>
     );
 
   if (board.total === 0 && !filters.q && !filters.owner && !filters.source)
     return (
-      <Empty
-        icon={Users}
-        title="No leads yet"
-        text={
-          canManage
-            ? "Add your first lead with +, or connect your ad form in Sources."
-            : "Add your first lead with +."
-        }
-      />
+      <>
+        {tools ? <div className={styles.stripRow}>{tools}</div> : null}
+        <Empty
+          icon={Users}
+          title="No leads yet"
+          text={
+            canManage
+              ? "Add your first lead with +, or connect your ad form in Sources."
+              : "Add your first lead with +."
+          }
+        />
+      </>
     );
 
   const active = board.groups.find((group) => group.group === "active");
@@ -623,35 +700,38 @@ export function PipelineBoard({
 
   return (
     <div className={styles.board} data-dragging={dragging ? "" : undefined}>
-      <nav className={styles.strip} aria-label="Stages">
-        {board.groups.map((group) => (
-          <div
-            key={group.group}
-            className={styles.stripGroup}
-            data-group={group.group}
-          >
-            {group.columns.map((item) => (
-              <button
-                key={item.step}
-                type="button"
-                className={styles.stripChip}
-                data-group={group.group}
-                aria-pressed={shown === item.step}
-                onClick={() => show(item.step)}
-              >
-                <span>{item.label}</span>
-                <span className={styles.count}>{item.count}</span>
-                {item.overdue ? (
+      <div className={styles.stripRow}>
+        <nav ref={strip} className={styles.strip} aria-label="Stages">
+          {board.groups.map((group) => (
+            <div
+              key={group.group}
+              className={styles.stripGroup}
+              data-group={group.group}
+            >
+              {group.columns.map((item) => (
+                <button
+                  key={item.step}
+                  type="button"
+                  className={styles.stripChip}
+                  data-group={group.group}
+                  aria-pressed={shown === item.step}
+                  aria-label={`${item.label}, ${item.count}${item.overdue ? `, ${item.overdue} late` : ""}`}
+                  onClick={() => show(item.step)}
+                >
+                  <span>{item.label}</span>
                   <span
-                    className={styles.dot}
-                    aria-label={`${item.overdue} late`}
-                  />
-                ) : null}
-              </button>
-            ))}
-          </div>
-        ))}
-      </nav>
+                    className={styles.count}
+                    data-late={item.overdue ? "" : undefined}
+                  >
+                    {item.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
+        {tools}
+      </div>
       <div
         className={styles.columnsWrap}
         data-fade-left={edges.left ? "" : undefined}

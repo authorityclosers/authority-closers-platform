@@ -124,17 +124,36 @@ let host: HTMLElement;
 let root: Root;
 let sent: { path: string; method: string; body: unknown }[];
 let refuse = 0;
+/** What the server says of the apps; a test may say something else. */
+let apps: Record<string, unknown>[];
+/** The Pages of lead ads (/meta/status). */
+let pages: Record<string, unknown>[];
 
 beforeEach(() => {
   forgetApps();
   Object.assign(seen, { desk: false, trips: [], notices: [] });
   sent = [];
   refuse = 0;
+  apps = health.apps;
+  pages = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
       const path = String(input).replace("/v1/lead-desk", "").split("?")[0];
       const method = init.method ?? "GET";
+      if (path === "/v1/me/sales-xray-workspaces")
+        return Response.json({
+          selected_tenant_id: "t-1",
+          workspaces: [
+            {
+              tenant_id: "t-1",
+              kind: "organisation",
+              name: "Brightline Sandbox",
+              role: "owner",
+              sales_xray_enabled: true,
+            },
+          ],
+        });
       if (refuse) return Response.json({ detail: "No" }, { status: refuse });
       if (method !== "GET")
         sent.push({
@@ -142,7 +161,17 @@ beforeEach(() => {
           method,
           body: init.body ? JSON.parse(String(init.body)) : null,
         });
-      if (path === "/integrations/health") return Response.json(health);
+      if (path === "/integrations/health")
+        return Response.json({ ...health, apps });
+      if (path === "/integrations/phone_calls/test")
+        return Response.json({
+          testId: null,
+          status: "passed",
+          words: "Every phone sent its calls.",
+          steps: [],
+        });
+      if (path === "/meta/status")
+        return Response.json({ configured: true, pages });
       return Response.json(whatsapp());
     }),
   );
@@ -254,4 +283,374 @@ it("gives every screen's address one title", () => {
   );
   expect(new Set(paths).size).toBe(paths.length);
   for (const path of paths) expect(subScreenAt(path)?.title).toBeTruthy();
+});
+
+// ---------- A computer has the same screens (23 Dec 2026) ----------
+
+const connected = (more: Record<string, unknown> = {}) => ({
+  ...health.apps[0],
+  ...more,
+});
+const facts = () =>
+  [...host.querySelectorAll("dl > div")].map((item) => [
+    item.querySelector("dt")?.textContent,
+    item.querySelector("dd")?.textContent,
+  ]);
+
+it("shows a number's name, how good it is and each time on a computer", async () => {
+  const [number] = health.apps[0].connections!;
+  apps = [
+    connected({
+      words: "1 number connected. Last automatic reply 18 Dec, 1:42 pm.",
+      connections: [
+        {
+          ...number,
+          detail: "Brightline Coaching · quality red · auto: first reply",
+        },
+      ],
+      lastEvent: { at: NOW, words: "Message from a lead" },
+      webhook: { lastDeliveryAt: NOW },
+    }),
+  ];
+  seen.desk = true;
+  await show("whatsapp");
+  const head = host.querySelector("header")!;
+  expect(head.textContent).toContain("Brightline Coaching · Low quality");
+  // Its replies have a row of their own.
+  expect(head.textContent).not.toContain("auto:");
+  // What came in last is the last delivery: one line, not two.
+  expect(facts()).toEqual([
+    ["Message from a lead", "just now"],
+    ["Last automatic reply", "18 Dec, 1:42 pm"],
+    ["Went wrong", "just now"],
+  ]);
+  expect(host.textContent).toContain(
+    "Meta bills your business for its messages; Sales XRay adds nothing.",
+  );
+  for (const part of ["replies", "templates", "test", "sending", "not-leads"])
+    expect(hrefs()).toContain(`/settings/apps/whatsapp/${part}`);
+  expect(button("Connect again")).toBeTruthy();
+  expect(button("Connect another number")).toBeTruthy();
+  expect(button("Disconnect")).toBeTruthy();
+});
+
+it("keeps a phone's head to the number, what is wrong and two times", async () => {
+  const [number] = health.apps[0].connections!;
+  apps = [
+    connected({
+      connections: [{ ...number, detail: "Brightline Coaching · quality red" }],
+      lastEvent: { at: NOW, words: "Message from a lead" },
+      webhook: { lastDeliveryAt: NOW },
+    }),
+  ];
+  await show("whatsapp");
+  expect(host.querySelector("header")!.textContent).not.toContain("quality");
+  expect(facts().map(([name]) => name)).toEqual([
+    "Message from a lead",
+    "Last delivery",
+  ]);
+  expect(host.textContent).not.toContain("Meta bills your business");
+});
+
+it("says why an app can't do its whole job, open on a computer, with where to fix it", async () => {
+  apps = [
+    connected({
+      blockers: [
+        {
+          short: "Only your test phones get messages",
+          reason: "Sending is limited to test phones.",
+          fix: "Choose who gets messages.",
+          page: "/settings/apps/whatsapp/sending",
+          action: "Choose who",
+        },
+      ],
+    }),
+  ];
+  seen.desk = true;
+  await show("whatsapp");
+  const what = host.querySelector('[aria-label="What to do"]')!;
+  expect(what.querySelector("button")?.getAttribute("aria-expanded")).toBe(
+    "true",
+  );
+  expect(what.textContent).toContain("Sending is limited to test phones.");
+  expect(what.textContent).toContain("Choose who gets messages.");
+  // The head's button connects again, so the fix has its own link here.
+  expect(what.querySelector("a")?.getAttribute("href")).toBe(
+    "/settings/apps/whatsapp/sending",
+  );
+});
+
+it("gives a WhatsApp number we connect together a way to ask us on a computer", async () => {
+  apps = [
+    {
+      app: "whatsapp",
+      name: "WhatsApp",
+      state: "not_connected",
+      words:
+        "To connect your own WhatsApp number, message us and we'll set it up with you.",
+      configured: true,
+      connect: null,
+      connections: [],
+      tests: [],
+    },
+  ];
+  seen.desk = true;
+  await show("whatsapp");
+  expect(host.textContent).toContain("message us and we'll set it up with you");
+  const ask = [...host.querySelectorAll("a")].find(
+    (link) => link.textContent === "Ask us",
+  );
+  expect(ask?.getAttribute("href")).toMatch(/^mailto:/);
+  // Nothing to set, and nothing about Meta's bill, before there is a number.
+  expect(host.textContent).not.toContain("Meta bills your business");
+  expect(hrefs()).toHaveLength(1);
+});
+
+it("lists every phone with what it last did, and leads to the fix of one that stopped", async () => {
+  apps = [
+    {
+      app: "phone_calls",
+      name: "Phone call logging (Sales XRay app)",
+      state: "problem",
+      words: "Call logging is off on Asha's Redmi 13.",
+      configured: true,
+      connections: [
+        {
+          id: "p-1",
+          label: "Asha · Redmi 13",
+          detail: "Call log off · synced 18 Dec, 1:42 pm",
+          state: "problem",
+          words: "Turn on Log work calls.",
+          fix: { method: "GET", path: "/settings/selling" },
+        },
+        {
+          id: "p-2",
+          label: "Ravi · Galaxy A15",
+          detail: "Call log on · synced 18 Dec, 2:10 pm",
+          state: "ready",
+        },
+      ],
+      tests: [{ kind: "report", label: "Check the phones", needs: [] }],
+    },
+  ];
+  seen.desk = true;
+  await show("phone-calls");
+  expect(host.textContent).toContain(
+    "Call log off · synced 18 Dec, 1:42 pm · Turn on Log work calls.",
+  );
+  expect(host.textContent).toContain("Call log on · synced 18 Dec, 2:10 pm");
+  expect(hrefs()).toEqual(["/settings/selling", "/settings/devices"]);
+  // A check that asks nothing runs from its row, and says there how it went.
+  await tap(button("Check the phones"));
+  expect(sent).toEqual([
+    { path: "/integrations/phone_calls/test", method: "POST", body: {} },
+  ]);
+  expect(host.querySelector('[role="status"]')?.textContent).toContain(
+    "Every phone sent its calls.",
+  );
+});
+
+it("keeps a check on a screen of its own on a phone", async () => {
+  const check = { kind: "check", label: "Check the connection", needs: [] };
+  const reply = {
+    kind: "send_reply",
+    label: "Send a test reply",
+    needs: [],
+    confirm: true,
+  };
+  apps = [
+    {
+      app: "google_ads",
+      name: "Google Ads lead forms",
+      state: "ready",
+      words: "1 form sends leads.",
+      configured: true,
+      connections: [{ id: "g-1", label: "Weekend batch", state: "ready" }],
+      tests: [check, reply],
+    },
+  ];
+  await show("google-ads");
+  expect(button("Check the connection")).toBeUndefined();
+  expect(hrefs()).toContain("/settings/apps/google-ads/test");
+  await show("google-ads/test");
+  expect(button("Check the connection")).toBeTruthy();
+  expect(button("Send a test reply")?.disabled).toBe(true);
+  // A computer has the check on the app's screen, and asks here for the yes.
+  seen.desk = true;
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await show("google-ads/test");
+  expect(button("Check the connection")).toBeUndefined();
+  expect(button("Send a test reply")?.disabled).toBe(true);
+});
+
+it("says all of a single connection in the head on a computer, once, with its fix", async () => {
+  apps = [
+    {
+      app: "phone_calls",
+      name: "Phone call logging (Sales XRay app)",
+      state: "problem",
+      words: "Call logging is off on Asha's Redmi 13.",
+      configured: true,
+      connections: [
+        {
+          id: "p-1",
+          label: "Asha · Redmi 13",
+          detail: "Call log off · synced 18 Dec, 1:42 pm",
+          state: "problem",
+          words: "Turn on Log work calls.",
+          fix: { method: "GET", path: "/settings/selling" },
+        },
+      ],
+      tests: [],
+    },
+  ];
+  seen.desk = true;
+  await show("phone-calls");
+  const head = host.querySelector("header")!;
+  expect(head.textContent).toContain("Call log off · synced 18 Dec, 1:42 pm");
+  expect(head.textContent).toContain("Turn on Log work calls.");
+  expect(head.querySelector("a")?.getAttribute("href")).toBe(
+    "/settings/selling",
+  );
+  expect(host.textContent!.split("Asha · Redmi 13")).toHaveLength(2);
+  expect(host.querySelector('[aria-label="Connected"]')).toBeNull();
+});
+
+const LEAD_ADS = {
+  app: "meta_leads",
+  name: "Facebook & Instagram lead ads",
+  state: "not_connected",
+  words: "Bring in the leads from your lead ads.",
+  configured: true,
+  connect: { method: "GET", path: "/v1/lead-desk/meta/connect" },
+  connections: [],
+  tests: [],
+};
+
+it("shows lead ads' steps before the trip to Facebook, and no approval box", async () => {
+  apps = [
+    // An older server still sends the review (owner #254, 10 Dec 2026:
+    // "Remove this no need now").
+    {
+      ...LEAD_ADS,
+      review: {
+        state: "approved",
+        since: "2026-11-02",
+        worksNow: "Meta approved Sales XRay.",
+      },
+    },
+  ];
+  seen.desk = true;
+  await show("lead-ads");
+  const steps = host.querySelector('[aria-label="Set up lead ads"]')!;
+  expect(
+    [...steps.querySelectorAll("li")].map((step) => step.textContent),
+  ).toEqual([
+    expect.stringContaining("Tick every Page your lead ads run on."),
+    expect.stringContaining("Choose the Pages that bring leads"),
+    expect.stringContaining("stays out of your reports"),
+  ]);
+  expect(host.textContent).not.toMatch(/approv/i);
+  expect(seen.trips).toEqual([]);
+  await tap(button("Connect"));
+  expect(seen.trips).toEqual(["/v1/lead-desk/meta/connect"]);
+});
+
+const adsPage = (pageId: string, name: string, more = {}) => ({
+  pageId,
+  name,
+  active: true,
+  received: 0,
+  lastPulledAt: null,
+  forms: "all",
+  formsCovered: [],
+  problem: null,
+  ...more,
+});
+
+it("counts only the Pages that are on here, and says which forms bring leads", async () => {
+  apps = [
+    {
+      ...LEAD_ADS,
+      state: "ready",
+      words: "1 Page connected.",
+      connections: [{ id: "101", label: "Fictional Homes", state: "ready" }],
+    },
+  ];
+  pages = [
+    adsPage("101", "Fictional Homes", { received: 12 }),
+    adsPage("102", "Other Business Page", { active: false, received: 40 }),
+    adsPage("104", "Removed Page", { removed: true, received: 7 }),
+  ];
+  seen.desk = true;
+  await show("lead-ads");
+  expect(facts()).toEqual([["Leads so far", "12"]]);
+  expect(host.textContent).toContain("All forms, new ones too");
+  expect(host.textContent).not.toContain("Other Business Page");
+  expect(host.textContent).not.toContain("Removed Page");
+  expect(button("Check for new leads now")).toBeTruthy();
+});
+
+it("says a check whose time has passed comes in a moment, never in the past", async () => {
+  apps = [
+    {
+      ...LEAD_ADS,
+      state: "ready",
+      words: "1 Page connected.",
+      connections: [{ id: "101", label: "Fictional Homes", state: "ready" }],
+      nextPullAt: new Date(Date.now() - 14 * 60_000).toISOString(),
+    },
+  ];
+  pages = [adsPage("101", "Fictional Homes")];
+  await show("lead-ads");
+  expect(host.textContent).toContain("Next check in a moment");
+  expect(host.textContent).not.toMatch(/Next check \d+ min ago/);
+});
+
+it("lists how to let us in at Meta under one heading on a computer", async () => {
+  apps = [
+    {
+      ...LEAD_ADS,
+      state: "problem",
+      words: "Meta hasn't let Sales XRay read this Page's leads.",
+      connections: [{ id: "101", label: "Fictional Homes", state: "problem" }],
+    },
+  ];
+  pages = [
+    adsPage("101", "Fictional Homes", {
+      problem: { kind: "lead_access", text: "Not allowed yet." },
+    }),
+  ];
+  seen.desk = true;
+  await show("lead-ads");
+  const help = host.querySelector('[aria-label="Allow Sales XRay in Meta"]')!;
+  expect(help.querySelector("button")?.getAttribute("aria-expanded")).toBe(
+    "true",
+  );
+  expect(help.querySelectorAll("ol li")).toHaveLength(4);
+  expect(help.querySelector("summary")).toBeNull();
+});
+
+it("sends you to choose Pages when Facebook is connected and none is on", async () => {
+  apps = [LEAD_ADS];
+  pages = [adsPage("102", "Other Business Page", { active: false })];
+  seen.desk = true;
+  await show("lead-ads");
+  expect(host.textContent).toContain(
+    "Connected. Turn on the Pages that bring leads.",
+  );
+  expect(
+    [...host.querySelectorAll("a")]
+      .find((link) => link.textContent === "Choose Pages")
+      ?.getAttribute("href"),
+  ).toBe("/settings/sources");
+  expect(host.querySelector('[aria-label="Set up lead ads"]')).toBeNull();
+});
+
+it("says which workspace a test runs in on a computer", async () => {
+  seen.desk = true;
+  await show("whatsapp/test");
+  await act(async () => undefined);
+  expect(host.textContent).toContain("Runs in Brightline Sandbox");
 });

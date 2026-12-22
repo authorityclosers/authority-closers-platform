@@ -751,6 +751,67 @@ it("shows a seller's next lead in the Work inbox and counts the list it opens", 
   }
 });
 
+// The day's queue stops at 30 leads of both types: a long Cold list fills it, and
+// Needs attention then showed one lead while four follow-ups were late.
+it("keeps every late lead in Needs attention when the day's queue is full", async () => {
+  desktopUi.calm = true;
+  try {
+    const late = (name: string, id: number) => ({
+      ...row(name, {
+        stage: "follow_up",
+        stage_label: "Follow-up",
+        why: "Follow-up due",
+        why_kind: "due",
+        next_action_at: "2026-10-22T04:30:00Z",
+        overdue: true,
+      }),
+      lead_id: `10000000-0000-4000-8000-${String(id).padStart(12, "0")}`,
+    });
+    const mine = {
+      ...desk(
+        Array.from({ length: 30 }, (_, at) => ({
+          ...row(`cold ${at}`),
+          lead_id: `20000000-0000-4000-8000-${String(at).padStart(12, "0")}`,
+          side: "cold",
+        })),
+      ),
+      sides: {
+        inbound: sideDay({
+          counts: { new: 0, open_leads: 0, follow_ups_today: 4 },
+          next_lead: late("asha late", 1),
+        }),
+        cold: sideDay(),
+      },
+    };
+    answer({
+      "/v1/lead-desk": mine,
+      "/v1/lead-desk?fresh=1": mine,
+      "/v1/lead-desk/sides?scope=mine": { inbound: true, cold: true },
+      "/v1/lead-desk/tasks?view=today": { tasks: [], counts: {} },
+      "/v1/lead-desk/tasks?view=overdue": { tasks: [], counts: {} },
+      [FOLLOW_UPS]: page(4),
+      "/v1/lead-desk/leads?scope=mine&side=inbound&due=late&view=to_call&fresh=1":
+        {
+          ...page(4),
+          leads: ["asha late", "bina late", "chetan late", "divya late"].map(
+            (name, at) => late(name, at + 1),
+          ),
+        },
+    });
+    await mount(false);
+    for (let tick = 0; tick < 8; tick += 1)
+      await act(async () => Promise.resolve());
+    expect(inboxNames()).toEqual([
+      "asha late",
+      "bina late",
+      "chetan late",
+      "divya late",
+    ]);
+  } finally {
+    desktopUi.calm = false;
+  }
+});
+
 it("leaves tomorrow's follow-up out of Needs attention and draws no empty plan", async () => {
   desktopUi.calm = true;
   try {

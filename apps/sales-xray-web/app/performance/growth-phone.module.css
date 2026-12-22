@@ -110,7 +110,7 @@
 }
 
 /* The counts share one column, as wide as the longest; the water gives way to
-   the words on a narrow phone and at large text. */
+   the words on a narrow phone, at large text and beside a week's long counts. */
 .stream {
   --water: clamp(40px, 100cqi - 10.25rem - 56px, 112px);
 
@@ -121,11 +121,20 @@
   column-gap: 10px;
 }
 
+@supports (grid-template-columns: subgrid) {
+  .stream {
+    grid-template-columns:
+      minmax(40px, var(--water)) auto 18px minmax(min-content, 1fr)
+      auto;
+  }
+}
+
+/* The water fills its own column, however wide that comes out. */
 .stream > svg {
   position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  width: var(--water);
+  inset: 0;
+  grid-column: 1 / 2;
+  width: 100%;
   height: 100%;
   overflow: visible;
 }

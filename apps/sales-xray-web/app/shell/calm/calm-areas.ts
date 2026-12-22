@@ -237,7 +237,8 @@ export function calmPanel(
         { key: "all", label: "All calls", href: "/analysis/calls" },
         {
           key: "review",
-          label: "Needs review",
+          // As the page names what it shows.
+          label: "Need a look",
           href: "/analysis/calls?tab=review",
           also: ["/analysis/calls?status=attention"],
         },
@@ -325,7 +326,7 @@ export function calmPanel(
       if (works(viewer))
         items.push({
           key: "add-lead",
-          label: "Add a lead",
+          label: "Add lead",
           href: "/leads#add=lead",
           action: "add-lead",
         });
@@ -361,7 +362,7 @@ export function homePages(viewer: CalmViewer): CalmSection[] {
   items.push(
     {
       key: "review",
-      label: "Calls to review",
+      label: "Calls that need a look",
       href: "/analysis/calls?tab=review",
     },
     { key: "ready", label: "Reports", href: "/analysis/calls?tab=ready" },
@@ -377,8 +378,14 @@ function resultsPages(viewer: CalmViewer): CalmItem[] {
   const role = viewer.role;
   const finance = org && !works(viewer) && !seesTeam(viewer);
   const items: CalmItem[] = [
-    { key: "overview", label: "Overview", href: "/reports" },
+    { key: "overview", label: "Results", href: "/reports" },
   ];
+  if (seesTeam(viewer))
+    items.push({
+      key: "leakage",
+      label: "Revenue leakage",
+      href: "/reports/leakage",
+    });
   if (org && !finance)
     items.push({
       key: "growth",
@@ -457,6 +464,7 @@ const FIXTURES: Record<string, string> = {
   "report-library": "/analysis/calls",
   "ask-dipak": "/ask-dipak",
   reports: "/reports",
+  leakage: "/reports/leakage",
   growth: "/growth",
   coaching: "/coaching",
   insights: "/organisation/insights",

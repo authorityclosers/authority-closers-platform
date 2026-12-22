@@ -92,6 +92,35 @@ describe("page matrix (AUT-1663)", () => {
     expect(list("finance").every((row) => !("owner_name" in row))).toBe(true);
   });
 
+  it("answers Revenue leakage for those who see the team, each amount as it multiplies", () => {
+    const read = (role) =>
+      answer(
+        fixtureFor(role, now),
+        role,
+        "GET",
+        "/v1/lead-desk/leakage",
+        "?period=quarter",
+      );
+    for (const role of ["owner", "admin", "manager", "viewer"])
+      expect(read(role).status).toBe(200);
+    for (const role of ["member", "finance", "personal"])
+      expect(read(role).status).toBe(403);
+    const { reasons, headline, can_manage } = read("owner").body;
+    expect(can_manage).toBe(true);
+    expect(read("viewer").body.can_manage).toBe(false);
+    for (const item of reasons)
+      if (item.amount !== null)
+        expect(item.amount).toBe(
+          Math.round((item.per_month * item.gap * item.value) / 100),
+        );
+    expect(headline.amount).toBe(
+      reasons.reduce((sum, item) => sum + (item.amount ?? 0), 0),
+    );
+    expect(headline.possible_amount - headline.now_amount).toBe(
+      headline.amount,
+    );
+  });
+
   it("names where each known fault is tracked, matched by route and role", () => {
     for (const [key, reason] of Object.entries(KNOWN)) {
       expect(key).toMatch(/^\/[^|]*\|(\*|guest|member|admin|owner|personal)$/);

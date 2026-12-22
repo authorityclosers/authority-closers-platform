@@ -21,7 +21,7 @@ import { HomeLeadHost } from "./home-lead";
 import { retryHome } from "./home-load";
 import { SIDE_WORD } from "./home-side";
 import type { HomeDesk, HomeSide } from "./my-day-client";
-import { useFollowUpCount } from "./overdue";
+import { QUEUE_FULL, useFollowUpCount, useLateLeads } from "./overdue";
 import {
   MyTasks,
   PendingAction,
@@ -280,10 +280,13 @@ function WorkInbox({
   own,
   tasks,
   loading,
+  lateLeft = 0,
   onOther = null,
 }: {
   side: Side;
   queue: LeadRow[];
+  /** Late leads past the ones read here. */
+  lateLeft?: number;
   own: HomeSide | null;
   tasks: ListedTask[] | null;
   loading: boolean;
@@ -317,9 +320,10 @@ function WorkInbox({
   };
   // Each number is the length of the list it opens, also where the day's queue
   // holds only its first leads.
+  const first = Math.max(firsts.length, own?.counts?.new ?? 0);
   const total: Record<Tab, number | "wait" | null> = {
-    priority: priority.length,
-    first: Math.max(firsts.length, own?.counts?.new ?? 0),
+    priority: priority.length + (first - firsts.length) + lateLeft,
+    first,
     follow: planned,
     tasks: taskRows.length,
   };
@@ -551,9 +555,18 @@ export function MeDesk({
           ),
           ...tasks,
         ];
+  // The day's queue holds only its first leads: read this side's late ones
+  // where it was cut short, so Needs attention never leaves one out.
+  const queued = desk?.queue ?? [];
+  const lateLeads = useLateLeads(shown, queued.length >= QUEUE_FULL);
+  const known = new Set(queued.map((lead) => lead.lead_id));
+  const queue = [
+    ...queued,
+    ...(lateLeads?.leads ?? []).filter((lead) => !known.has(lead.lead_id)),
+  ];
   const rows = buildRows(
     shown,
-    desk?.queue ?? [],
+    queue,
     own?.next_lead ?? null,
     own?.upcoming ?? [],
     all,
@@ -588,7 +601,8 @@ export function MeDesk({
         <NextUp lead={own?.next_lead ?? null} />
         <WorkInbox
           side={shown}
-          queue={desk?.queue ?? []}
+          queue={queue}
+          lateLeft={lateLeads ? lateLeads.total - lateLeads.leads.length : 0}
           own={own}
           tasks={all}
           loading={desk === null}

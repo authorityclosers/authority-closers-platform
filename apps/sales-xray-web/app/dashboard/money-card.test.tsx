@@ -24,6 +24,10 @@ vi.mock("../shell/calm/desktop-ui", async (original) => ({
   useDesktopUi: () => desktopUi.calm,
 }));
 
+import {
+  WorkspaceAccessProvider,
+  type WorkspaceAccessValue,
+} from "../workspace-access";
 import { resetHomeReads } from "./home-load";
 import type { FloorSide } from "./home-side";
 import {
@@ -226,7 +230,57 @@ it("holds its place while it counts, and leaves it when the read fails", async (
   expect(card()).toBeNull();
 });
 
-it("lets those who manage change what a win is worth, and both figures follow", async () => {
+// Revenue leakage is a company's report on everybody's leads: from there on it
+// says why and how much, and holds what one sale is worth.
+it.each(["owner", "manager"] as const)(
+  "opens Revenue leakage from the title and from the estimate's line (%s)",
+  async (role) => {
+    answer(ALL);
+    const access: WorkspaceAccessValue = {
+      status: "ready",
+      authenticated: true,
+      context: { personId: "p", sessionId: "s", tenantId: "org-one" },
+      workspaces: [
+        {
+          tenant_id: "org-one",
+          kind: "organisation",
+          name: "Fictional Company",
+          role,
+          sales_xray_enabled: true,
+        },
+      ],
+      retry: () => {},
+    };
+    await act(async () =>
+      root.render(
+        <WorkspaceAccessProvider value={access}>
+          <MoneyCard side="all" />
+        </WorkspaceAccessProvider>,
+      ),
+    );
+    await settle();
+    const title = host.querySelector(
+      '[data-sx-feature="home_money_open_leakage"]',
+    );
+    expect(title?.getAttribute("href")).toBe("/reports/leakage");
+    expect(title?.textContent).toBe("Money in your leads");
+    // The figures are an estimate of their own: they open nothing.
+    const card = host.querySelector("[data-money]");
+    expect(card?.textContent).toContain("₹2.9 LSlipping away");
+    expect(card?.textContent).toContain("₹1.8 LCan still come");
+    expect(title?.closest("section")?.querySelectorAll("a")).toHaveLength(6);
+    expect(
+      host
+        .querySelector('[data-sx-feature="home_money_change_deal"]')
+        ?.getAttribute("href"),
+    ).toBe("/reports/leakage?basis=1&change=1");
+    expect(host.textContent).toContain("Estimate · 5 wins in 100, ₹1 L a win");
+    // Every count keeps its own list.
+    expect(cells()[1]?.[2]).toBe("/leads?tab=all&due=late&side=all");
+  },
+);
+
+it("keeps the small sheet where there is no Revenue leakage: change what a win is worth, and both figures follow", async () => {
   answer(ALL);
   await draw();
   const change = host.querySelector<HTMLButtonElement>(

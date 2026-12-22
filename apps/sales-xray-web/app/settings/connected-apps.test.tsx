@@ -23,11 +23,6 @@ vi.mock("../sign-in-connect", () => ({
   goToProvider: (url: string) => seen.trips.push(url),
 }));
 vi.mock("../ui/brand-tile", () => ({ BrandTile: () => null }));
-vi.mock("../organisation/integrations/integrations-panel", () => ({
-  IntegrationsPanel: ({ parts }: { parts: string[] }) => (
-    <p data-testid="integrations-part">{parts.join(",")}</p>
-  ),
-}));
 
 import {
   ConnectedApps,
@@ -207,6 +202,9 @@ const button = (scope: ParentNode, text: string) =>
   [...scope.querySelectorAll("button")].find((item) =>
     item.textContent?.includes(text),
   );
+/** Where a card leads: the app's own screen (app-screens.tsx). */
+const leadsTo = (app: string) =>
+  card(app).querySelector("a[data-card-main]")?.getAttribute("href");
 
 it("draws card outlines first, then one card per app with its status and one main action", async () => {
   let release: (value: Response) => void = () => undefined;
@@ -252,7 +250,7 @@ it("draws card outlines first, then one card per app with its status and one mai
   // A problem shows the app's own words about it.
   expect(card("whatsapp").textContent).toContain("Needs attention");
   expect(card("whatsapp").textContent).toContain("Meta says the token expired");
-  expect(button(card("meta_leads"), "Manage")).toBeTruthy();
+  expect(leadsTo("meta_leads")).toBe("/settings/apps/lead-ads");
   expect(button(card("google_ads"), "Connect")).toBeTruthy();
   expect(
     card("sign-in-facebook").querySelector("a")?.getAttribute("href"),
@@ -449,43 +447,25 @@ it("tries AI replies with a sample message and shows the draft it would send", a
   );
 });
 
-it("manages an app in a sheet: its connections, disconnect on a second press, and its settings", async () => {
+// 23 Dec 2026: an app's connections, settings and Disconnect are on its own
+// screen on a computer too (app-screens.test.tsx); a card opens it.
+it("opens each app's own screen from its card, never a sheet", async () => {
   await act(async () => root.render(<ConnectedApps />));
   await flush();
-  await act(async () => button(card("whatsapp"), "Manage")!.click());
-  let sheet = host.querySelector("dialog")!;
   expect(
-    sheet.querySelector('[data-testid="integrations-part"]')?.textContent,
-  ).toBe("whatsapp");
-  await act(async () =>
-    sheet.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click(),
-  );
-  // The kit sheet slides away, then closes.
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 700)));
-  expect(host.querySelector("dialog")?.open ?? false).toBe(false);
-  await act(async () => button(card("meta_leads"), "Manage")!.click());
-  await flush();
-  sheet = host.querySelector("dialog")!;
-  // Lead ads are a guided setup; its Pages come from the health read when
-  // /meta/status can't be read. Pages, forms and older leads are managed in
-  // one place, Lead sources (owner, 2 Nov 2026): the sheet sends there, by the
-  // name that screen has now, and switches nothing itself.
-  expect(sheet.textContent).toContain("1 Page bringing leads");
-  expect(sheet.querySelector('a[href="/settings/sources"]')?.textContent).toBe(
-    "Pages and forms",
-  );
-  expect(sheet.textContent).not.toContain("Leads setup");
-  expect(sheet.textContent).not.toContain("Switch off");
-  expect(calls.some((call) => call.key.startsWith("POST"))).toBe(false);
+    ["meta_leads", "google_ads", "whatsapp", "phone_calls", "ai_replies"].map(
+      leadsTo,
+    ),
+  ).toEqual([
+    "/settings/apps/lead-ads",
+    "/settings/apps/google-ads",
+    "/settings/apps/whatsapp",
+    "/settings/apps/phone-calls",
+    "/settings/ai-replies",
+  ]);
+  expect(host.querySelector("dialog")).toBeNull();
 });
 
-const PENDING = {
-  state: "pending",
-  since: "2026-10-19",
-  worksNow:
-    "Until Meta approves Sales XRay, only people added to our Meta app as testers can connect a Page, and only test leads come through.",
-  after: "Once Meta approves it, any business can connect its own Pages here.",
-};
 const AD_LEADS_WAIT = {
   short: "Meta approval pending: test leads only for now",
   reason:
@@ -495,7 +475,7 @@ const AD_LEADS_WAIT = {
   action: "Add a Website form",
 };
 
-it("sets lead ads up step by step, with no Meta approval box (owner #254)", async () => {
+it("opens lead ads' steps before the trip to Facebook", async () => {
   routes["GET /v1/lead-desk/integrations/health"] = () =>
     Response.json({
       ...HEALTH,
@@ -506,38 +486,21 @@ it("sets lead ads up step by step, with no Meta approval box (owner #254)", asyn
           connections: [],
           lastEvent: null,
           tests: [],
-          review: PENDING,
           blockers: [AD_LEADS_WAIT],
         },
       ],
     });
-  routes["GET /v1/lead-desk/meta/status"] = () =>
-    Response.json({ configured: true, pages: [] });
   await act(async () => root.render(<ConnectedApps />));
   await flush();
   expect(card("meta_leads").textContent).toContain(
     "Meta approval pending: test leads only for now",
   );
-  // Set up opens the steps first; the trip to Facebook waits for step 1.
-  await act(async () => button(card("meta_leads"), "Set up")!.click());
-  await flush();
+  const setUp = [...card("meta_leads").querySelectorAll("a")].find(
+    (item) => item.textContent === "Set up",
+  );
+  expect(setUp?.getAttribute("href")).toBe("/settings/apps/lead-ads");
+  expect(button(card("meta_leads"), "Connect")).toBeUndefined();
   expect(seen.trips).toEqual([]);
-  const sheet = host.querySelector("dialog")!;
-  // "Remove this no need now" (owner #254, 10 Dec 2026): even when an older
-  // server still sends the review, the sheet shows no approval box.
-  expect(sheet.querySelector('[aria-label="Meta approval"]')).toBeNull();
-  expect(sheet.textContent).not.toContain("Waiting for Meta’s approval");
-  expect(sheet.textContent).not.toContain("Approved by Meta");
-  // Connect, the Pages that bring leads (in Lead sources), and the
-  // test lead last and optional; older leads only when asked, there.
-  const steps = [...sheet.querySelectorAll("ol > li")];
-  expect(steps.map((step) => step.getAttribute("data-state"))).toEqual([
-    "now",
-    "later",
-    "later",
-  ]);
-  await act(async () => button(sheet, "Connect Facebook")!.click());
-  expect(seen.trips).toEqual(["/v1/lead-desk/meta/connect"]);
 });
 
 it("lists only the Pages that are on here in the test lead's Page picker, the first one picked", async () => {
@@ -695,39 +658,7 @@ it("shows the WhatsApp assisted setup line when self-serve is unavailable", asyn
   const whatsapp = card("whatsapp");
   expect(whatsapp.textContent).toContain(words);
   expect(button(whatsapp, "Connect")).toBeFalsy();
-  await act(async () => whatsapp.click());
-  expect(host.querySelector("dialog")?.textContent).toContain(words);
-});
-
-it("lists each reason with its fix in the manage sheet", async () => {
-  routes["GET /v1/lead-desk/integrations/health"] = () =>
-    Response.json({
-      ...HEALTH,
-      apps: [
-        {
-          ...HEALTH.apps[1],
-          blockers: [
-            {
-              short: "No Instagram account on your Pages",
-              reason:
-                "None of your connected Pages has an Instagram professional account.",
-              fix: "Link one to the Page in Meta Business Suite, then connect again.",
-              page: "/leads?tab=sources",
-              action: "Open lead sources",
-            },
-          ],
-        },
-      ],
-    });
-  await act(async () => root.render(<ConnectedApps />));
-  await flush();
-  await act(async () => button(card("whatsapp"), "Manage")!.click());
-  const part = host.querySelector('[aria-label="Not working fully yet"]')!;
-  expect(part.textContent).toContain("has an Instagram professional account");
-  expect(part.textContent).toContain("Link one to the Page");
-  expect(part.querySelector("a")?.getAttribute("href")).toBe(
-    "/leads?tab=sources",
-  );
+  expect(leadsTo("whatsapp")).toBe("/settings/apps/whatsapp");
 });
 
 it("leads an app that needs attention with Reconnect, the one filled button", async () => {
@@ -815,9 +746,11 @@ it("opens an app from anywhere on its card, and marks a passed test", async () =
   await flush();
   // The card's own tap target comes last, under its buttons.
   const open = [
-    ...card("phone_calls").querySelectorAll<HTMLButtonElement>("button"),
+    ...card("phone_calls").querySelectorAll<HTMLElement>("a, button"),
   ].at(-1)!;
-  expect(open.textContent).toBe("Manage Phone call logging (Sales XRay app)");
+  expect(open.getAttribute("aria-label")).toBe(
+    "Phone call logging (Sales XRay app)",
+  );
   await act(async () =>
     button(card("phone_calls"), "Check the phones")!.click(),
   );
@@ -826,8 +759,13 @@ it("opens an app from anywhere on its card, and marks a passed test", async () =
   expect(
     button(card("phone_calls"), "Check the phones")!.querySelector("svg"),
   ).not.toBeNull();
-  await act(async () => open.click());
-  expect(host.querySelector("dialog")).not.toBeNull();
+  const opened: string[] = [];
+  open.addEventListener("click", (event) => {
+    event.preventDefault();
+    opened.push(open.getAttribute("href")!);
+  });
+  await act(async () => card("phone_calls").querySelector("h3")!.click());
+  expect(opened).toEqual(["/settings/apps/phone-calls"]);
 });
 
 it("keeps one result at a time, shown once", async () => {
@@ -1076,7 +1014,14 @@ it("opens an app card from its edges too, and leaves its own buttons theirs", as
     });
   await act(async () => root.render(<ConnectedApps />));
   await flush();
-  // Its test button runs the test; the sheet stays shut.
+  const phones =
+    card("phone_calls").querySelector<HTMLAnchorElement>("a[data-card-main]")!;
+  const went: string[] = [];
+  phones.addEventListener("click", (event) => {
+    event.preventDefault();
+    went.push(phones.getAttribute("href")!);
+  });
+  // Its test button runs the test; the card's screen stays shut.
   await act(async () =>
     button(card("phone_calls"), "Check the phones")!.click(),
   );
@@ -1084,11 +1029,12 @@ it("opens an app card from its edges too, and leaves its own buttons theirs", as
   expect(calls.some((call) => call.key.endsWith("/phone_calls/test"))).toBe(
     true,
   );
+  expect(went).toEqual([]);
   expect(host.querySelector("dialog")).toBeNull();
   // A click on the card itself (its padding, past the cover's grid area)
   // opens it as the cover does.
   await act(async () => card("phone_calls").click());
-  expect(host.querySelector("dialog")).not.toBeNull();
+  expect(went).toEqual(["/settings/apps/phone-calls"]);
   // A card set up on its own page goes there, as its cover link does.
   const stages = card("lead_stages");
   const cover = stages.querySelector<HTMLAnchorElement>("a[data-card-main]")!;

@@ -1,0 +1,213 @@
+/* The leakage report's settings (leakage-settings.tsx): five equal pills, a
+   stepper a line, one amount, the holidays. */
+.form {
+  display: grid;
+  gap: 22px;
+  padding: 4px 0 12px;
+}
+
+.block {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.block h3,
+.name {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.block > p {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-wrap: pretty;
+}
+
+.pills {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pills button {
+  min-width: 0;
+  min-height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+  color: var(--sx-ink-2);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  touch-action: manipulation;
+  transition: background-color 160ms linear;
+}
+
+.pills button[aria-pressed="true"] {
+  background: var(--lx-home-primary);
+  color: var(--sx-gloss-ink);
+}
+
+.lines {
+  display: grid;
+  gap: 12px;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: 44px minmax(4.75em, auto) 44px;
+  align-items: center;
+  border-radius: 14px;
+  background: var(--sx-fill);
+}
+
+.stepper button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--sx-ink);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.stepper button:disabled {
+  color: var(--sx-muted);
+  cursor: default;
+  opacity: 0.55;
+}
+
+.stepper output {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.amount {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 54px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.amount:focus-within {
+  box-shadow: var(--sx-focus-ring);
+}
+
+.amount input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: inherit;
+  outline: none;
+}
+
+.amount input::placeholder {
+  color: var(--sx-muted);
+  opacity: 0.6;
+}
+
+.amount input[aria-invalid] {
+  color: var(--lx-home-rose);
+}
+
+.hours {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 2px 10px;
+  min-height: 44px;
+  color: var(--sx-ink);
+  text-decoration: none;
+}
+
+.set {
+  grid-row: 2;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-20);
+}
+
+.hours > svg {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--sx-muted);
+}
+
+.save {
+  width: 100%;
+}
+
+/* While the settings are read: the same form, its values still to come. */
+.form[aria-busy="true"] output,
+.form[aria-busy="true"] .set,
+.form[aria-busy="true"] .pills button[aria-pressed="true"] {
+  color: transparent;
+}
+
+.form[aria-busy="true"] .pills button[aria-pressed="true"] {
+  background: var(--sx-fill);
+  color: var(--sx-ink-2);
+}
+
+.pills button:focus-visible,
+.stepper button:focus-visible,
+.hours:focus-visible {
+  outline: none;
+  border-radius: 14px;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .stepper button:not(:disabled):hover {
+    background: var(--sx-fill);
+  }
+
+  .hours:hover > svg {
+    color: var(--sx-ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pills button {
+    transition: none;
+  }
+}

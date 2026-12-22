@@ -154,7 +154,7 @@ it("loads real activity only when Usage opens and preserves the balance and dest
   );
   expect(pane.textContent).toContain("45 of 60 min available");
   expect(pane.querySelector('a[href="/dashboard"]')?.textContent).toBe(
-    "Open Dashboard",
+    "Open Home",
   );
   expect(window.location.hash).toBe("#usage");
   expect(calls.every(({ init }) => (init.method ?? "GET") === "GET")).toBe(

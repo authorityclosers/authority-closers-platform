@@ -51,7 +51,9 @@ beforeEach(() => {
   reads.health.mockResolvedValue({
     apps: [{ state: "not_connected", connections: [] }],
   });
-  reads.notify.mockResolvedValue({ working_hours: "10:30–7:00, Mon–Sat" });
+  reads.notify.mockResolvedValue({
+    working_hours: "10:30 am–7:00 pm, Mon–Sat",
+  });
   reads.team.mockResolvedValue({
     people: [
       { name: "Rohan Fictional", state: "phone_pending" },

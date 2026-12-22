@@ -2,8 +2,9 @@
 
 /**
  * Reports, /reports (owner, 25 Oct 2026: "all report kinds in one place, with
- * types, categories and intelligence"): what stands out first, each a figure
- * with its words, from real numbers only; then every kind of report by
+ * types, categories and intelligence"): Revenue leakage on top for those who
+ * see the team (owner, 23 Dec 2026), then what stands out, each a figure with
+ * its words, from real numbers only; then every kind of report by
  * category (calls, leads, team), one row each with its live figures beside its
  * name, one tap from its full view. A row without a figure says its name only.
  * Sellers see their own; owners and admins also see the team's.
@@ -41,6 +42,7 @@ import { waCall, type SlaReport } from "../leads/whatsapp-client";
 import { dismissNotice, notify } from "../notice-center";
 import { useDesk } from "../ui/desk";
 import { Skeleton } from "../ui/kit";
+import { LeakageCard, LeakageRow } from "./leakage-card";
 import { readReport, reportReadMessage, reportStatus } from "./report-read";
 import styles from "./reports.module.css";
 
@@ -306,7 +308,8 @@ function cards(data: ReportsData): Card[] {
       kind: "team",
       icon: BarChart3,
       tone: "blue",
-      title: "Team insights",
+      // The page's own name, and the menus'.
+      title: "Insights",
       line: null,
       href: "/organisation/insights",
       team: true,
@@ -485,10 +488,13 @@ export function useReportsData(
 export function ReportsHub({
   manager,
   data,
+  leakage = false,
 }: {
   /** Owners and admins: the team's reports too. */
   manager: boolean;
   data: ReportsData;
+  /** Revenue leakage is there for this person; "still": its room, unread. */
+  leakage?: boolean | "still";
 }) {
   const [asked, setKind] = useKind();
   // A computer shows every kind on one screen: nothing to pick there.
@@ -534,6 +540,13 @@ export function ReportsHub({
           ))}
         </div>
       )}
+      {leakage && kind !== "calls" ? (
+        leakage === "still" ? (
+          <LeakageRow line={undefined} />
+        ) : (
+          <LeakageCard />
+        )
+      ) : null}
       {kind === "all" ? (
         <section className={styles.group} aria-labelledby="standout-title">
           <h2 id="standout-title">What stands out</h2>

@@ -34,6 +34,7 @@ const PLACES: readonly (readonly [
   ["/analysis/new", "/analysis/calls"],
   ["/analysis", "/analysis/calls"],
   // Results and what it opens.
+  ["/reports/leakage", "/reports", "Revenue leakage", true],
   ["/reports", "/dashboard", "Results"],
   ["/coaching/guide", "/coaching", "Dipak’s answers", true],
   ["/coaching", "/growth", "Coaching"],

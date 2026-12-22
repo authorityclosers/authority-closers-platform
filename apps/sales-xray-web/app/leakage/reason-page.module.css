@@ -1,0 +1,1264 @@
+/* What opens when a number of the revenue leakage report is tapped
+   (reason-page.tsx): one tile with the amount, the two groups as two glasses
+   on one scale with what is missing between them, the sum, the checks, and
+   the leads. Each part is one surface on the page's ground. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 26px;
+  min-width: 0;
+  color: var(--sx-ink);
+}
+
+/* The bar says the page's name; the heading stays for a screen reader. */
+.name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.page h2 {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-24);
+  text-wrap: pretty;
+}
+
+.page button,
+.page a {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.page button:focus-visible,
+.page a:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* ---------- The amount, one sentence, what to do ---------- */
+.hero {
+  --tone: var(--lx-home-rose);
+
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px 14px;
+  align-items: center;
+  padding: 16px;
+  border: var(--sx-tile-edge);
+  border-radius: 26px;
+  background:
+    radial-gradient(
+      circle at 8% -20%,
+      color-mix(in oklab, var(--tone) 20%, transparent),
+      transparent 62%
+    ),
+    var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+}
+
+.hero[data-tone="count"] {
+  --tone: var(--lx-home-violet);
+}
+
+.hero[data-tone="wait"] {
+  --tone: var(--lx-home-orange);
+}
+
+.hero[data-tone="won"] {
+  --tone: var(--lx-home-emerald);
+}
+
+.hero[data-tone="ghost"] {
+  --tone: var(--sx-muted);
+}
+
+.hero > * {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.hero > .icon {
+  grid-column: 1;
+}
+
+.hero > .figure {
+  grid-column: 2;
+}
+
+.icon {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border-radius: 18px;
+  background: linear-gradient(
+    160deg,
+    color-mix(in oklab, var(--tone) 12%, var(--sx-elevated)),
+    color-mix(in oklab, var(--tone) 26%, var(--sx-elevated))
+  );
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 8px 16px -10px color-mix(in oklab, var(--tone) 70%, transparent);
+  color: var(--tone);
+}
+
+.figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  min-width: 0;
+}
+
+.figure strong {
+  font-size: var(--sx-text-3xl);
+  font-weight: 820;
+  letter-spacing: -0.03em;
+  line-height: var(--sx-leading-36);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.figure > span {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.story {
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+  line-height: var(--sx-leading-24);
+  text-wrap: pretty;
+}
+
+.story b {
+  font-weight: 750;
+}
+
+.why {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
+  text-wrap: pretty;
+}
+
+.range {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.only {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.only a {
+  flex: none;
+  margin-inline-start: auto;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.doings {
+  display: grid;
+  gap: 4px;
+}
+
+.hero > .doings {
+  margin-bottom: -4px;
+}
+
+.doings a {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-align: center;
+  text-decoration: none;
+}
+
+.doings a svg {
+  flex: none;
+}
+
+/* The second one is a quiet line under the first. */
+.doings a:not([data-first]) {
+  min-height: 36px;
+  padding-block: 4px;
+  background: none;
+  color: var(--sx-ink-2);
+}
+
+.doings a[data-first] {
+  background: var(--sx-gloss);
+  box-shadow: var(--sx-gloss-depth);
+  color: var(--sx-gloss-ink);
+}
+
+.doings a:active,
+.glass:active,
+.factor:active {
+  transform: var(--sx-press-sink);
+}
+
+/* ---------- Everything that shows how ---------- */
+.how,
+.proof {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 26px;
+  min-width: 0;
+}
+
+.how:empty {
+  display: none;
+}
+
+.block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* ---------- Two glasses and the rise between them ---------- */
+.pair {
+  --vessel: 172px;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(62px, 0.6fr) minmax(0, 1fr);
+  align-items: start;
+  padding: 18px 10px 16px;
+  border: var(--sx-tile-edge);
+  border-radius: 26px;
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+}
+
+/* The others in two rates: as they came, and as they are compared. */
+.mix {
+  grid-column: 1 / -1;
+  margin: 12px auto 0;
+  max-width: 34em;
+  padding: 0 6px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.mix b {
+  color: var(--sx-ink);
+  font-weight: 700;
+}
+
+.glass {
+  --tone: var(--lx-home-rose);
+
+  display: grid;
+  min-width: 0;
+  justify-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: none;
+  color: var(--sx-ink);
+  cursor: pointer;
+  font: inherit;
+  text-align: center;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.glass[data-side="compared"] {
+  --tone: var(--lx-home-emerald);
+}
+
+/* Still loading: neither the good one nor the bad one. */
+.glass[data-side="ghost"] {
+  --tone: var(--sx-muted);
+}
+
+.vessel {
+  position: relative;
+  display: block;
+  width: min(100%, 112px);
+  height: var(--vessel);
+  margin-bottom: 10px;
+  overflow: hidden;
+  border-radius: 14px 14px 30px 30px;
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, white 46%, transparent),
+      transparent 40%
+    ),
+    color-mix(in oklab, var(--tone) 9%, var(--sx-elevated));
+  box-shadow: 0 16px 26px -16px
+    color-mix(in oklab, var(--tone) 60%, transparent);
+}
+
+/* The light down one side, over the liquid and the empty part alike. */
+.vessel::after {
+  position: absolute;
+  z-index: 2;
+  inset: 9px auto 18px 10px;
+  width: 8px;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 90%, transparent),
+    color-mix(in oklab, white 12%, transparent)
+  );
+  content: "";
+}
+
+.liquid {
+  position: absolute;
+  inset: auto 0 0;
+  display: block;
+  width: 100%;
+  height: calc(var(--level) * 100%);
+  fill: color-mix(in oklab, var(--tone) 74%, var(--sx-elevated));
+}
+
+/* The far side of the surface, seen through the glass. */
+.liquid path:first-child {
+  fill: color-mix(in oklab, var(--tone) 40%, var(--sx-elevated));
+}
+
+/* Too few results to say more yet: a paler picture. */
+.glass[data-early] :is(.liquid, .deep) {
+  opacity: 0.55;
+}
+
+/* The liquid is deeper towards the bottom. An empty glass has none of it. */
+.deep {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--level) * 88%);
+  border-radius: 0 0 30px 30px;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in oklab, var(--tone) 44%, transparent)
+  );
+  box-shadow: inset 0 -16px 20px -14px
+    color-mix(in oklab, black 26%, transparent);
+}
+
+/* The glass's own rim, over the liquid too. */
+.vessel::before {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px
+    color-mix(in oklab, var(--tone) 32%, transparent);
+  content: "";
+}
+
+/* What the fuller glass has and this one hasn't. */
+.missing {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(var(--level) * 100%);
+  height: calc((var(--other) - var(--level)) * 96%);
+  border-top: 2px solid
+    color-mix(in oklab, var(--lx-home-emerald) 62%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--lx-home-emerald) 22%, transparent),
+    color-mix(in oklab, var(--lx-home-emerald) 7%, transparent)
+  );
+}
+
+.glass strong {
+  font-size: var(--sx-text-2xl);
+  font-weight: 820;
+  letter-spacing: -0.03em;
+  line-height: var(--sx-leading-36);
+  font-variant-numeric: tabular-nums;
+}
+
+/* "13 of 79" on one line, as tall as the glass beside it. */
+.glass[data-early] strong {
+  font-size: var(--sx-text-xl);
+  white-space: nowrap;
+}
+
+.glass small {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-20);
+  font-variant-numeric: tabular-nums;
+}
+
+.glass b {
+  margin-top: 4px;
+  color: var(--tone);
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+  text-wrap: balance;
+}
+
+.between {
+  position: relative;
+  display: grid;
+  height: var(--vessel);
+  place-items: center;
+}
+
+/* A rise from this glass's level to the other's. */
+.rise {
+  position: absolute;
+  inset: 0 2px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--lx-home-emerald) 6%, transparent),
+    color-mix(in oklab, var(--lx-home-emerald) 40%, transparent)
+  );
+  clip-path: polygon(
+    0 calc((1 - var(--low) * 0.96) * 100%),
+    100% calc((1 - var(--high) * 0.96) * 100%),
+    100% calc((1 - var(--low) * 0.96) * 100%)
+  );
+}
+
+.more {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(var(--high) * 100% + 6px);
+  display: grid;
+  justify-items: center;
+  color: var(--lx-home-emerald);
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+  line-height: var(--sx-leading-16);
+}
+
+.more strong {
+  font-size: var(--sx-text-xl);
+  font-weight: 820;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+  font-variant-numeric: tabular-nums;
+}
+
+.vs {
+  max-width: 100%;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* ---------- The sum ---------- */
+.sum {
+  display: grid;
+  gap: 12px;
+  container: sum / inline-size;
+}
+
+.factors {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+}
+
+.term {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 5px;
+  color: var(--sx-muted);
+}
+
+.term > svg {
+  flex: none;
+}
+
+.factor {
+  display: grid;
+  flex: 1 1 auto;
+  align-self: stretch;
+  align-content: start;
+  justify-items: center;
+  gap: 2px;
+  padding: 12px 8px 8px;
+  border: var(--sx-tile-edge);
+  border-radius: 18px;
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+  color: var(--sx-ink);
+  cursor: pointer;
+  font: inherit;
+  text-align: center;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.factor strong {
+  font-size: min(var(--sx-text-xl), 5.9cqi);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.factor small {
+  color: var(--sx-ink-2);
+  font-size: min(var(--sx-text-xs), 4.3cqi);
+  line-height: var(--sx-leading-16);
+  text-wrap: balance;
+}
+
+.factor svg {
+  align-self: end;
+  margin-top: 4px;
+  color: var(--sx-muted);
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.factor[aria-expanded="true"] {
+  background: color-mix(
+    in oklab,
+    var(--lx-home-emerald) 10%,
+    var(--sx-elevated)
+  );
+}
+
+.factor[aria-expanded="true"] svg {
+  color: var(--lx-home-emerald);
+  transform: rotate(180deg);
+}
+
+.total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0 8px;
+  margin: 0;
+}
+
+.total > span {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xl);
+  font-weight: 700;
+  line-height: var(--sx-leading-28);
+}
+
+.total strong {
+  font-size: var(--sx-text-2xl);
+  font-weight: 820;
+  letter-spacing: -0.03em;
+  line-height: var(--sx-leading-36);
+  font-variant-numeric: tabular-nums;
+}
+
+.total small {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.said {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-top: -12px;
+}
+
+.said[data-open] {
+  grid-template-rows: 1fr;
+  margin-top: 0;
+}
+
+.said > div {
+  min-height: 0;
+  overflow: clip;
+}
+
+.answer {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: color-mix(
+    in oklab,
+    var(--lx-home-emerald) 9%,
+    var(--sx-elevated)
+  );
+}
+
+.answer p {
+  margin: 0;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-wrap: pretty;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.answer button,
+.all {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  padding: 6px 8px 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sx-elevated);
+  box-shadow: var(--sx-shadow-1);
+  color: var(--sx-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.all {
+  justify-self: center;
+  padding-inline: 18px;
+}
+
+/* ---------- How sure ---------- */
+.checks,
+.people {
+  display: grid;
+  margin: 0;
+  padding: 4px 14px;
+  border: var(--sx-tile-edge);
+  border-radius: 22px;
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+  list-style: none;
+}
+
+.checks li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 7px 0;
+  font-size: var(--sx-text-sm);
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
+}
+
+.checks li + li,
+.people li + li {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.checks small {
+  display: block;
+  margin-top: 2px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+  text-wrap: pretty;
+}
+
+.checks b {
+  font-weight: 750;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.mark {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--lx-home-emerald-soft);
+  color: var(--lx-home-emerald);
+}
+
+.checks li[data-state="no"] .mark {
+  background: var(--lx-home-orange-soft);
+  color: var(--lx-home-orange);
+}
+
+.checks li[data-state="no"] b {
+  color: var(--lx-home-orange);
+}
+
+.checks li[data-state="later"] {
+  color: var(--sx-ink-2);
+}
+
+.checks li[data-state="later"] .mark {
+  background: var(--sx-fill);
+  color: var(--sx-muted);
+}
+
+.ring {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: var(--lx-home-orange-soft);
+  stroke-width: 5;
+  transform: rotate(-90deg);
+}
+
+.ring circle + circle {
+  stroke: var(--lx-home-orange);
+  stroke-linecap: round;
+}
+
+/* ---------- Bands ---------- */
+.bands {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 16px 12px 14px;
+  border: var(--sx-tile-edge);
+  border-radius: 22px;
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+  container: bands / inline-size;
+  list-style: none;
+}
+
+.bands li {
+  --tone: var(--lx-home-rose);
+
+  display: grid;
+  flex: 1 1 0;
+  align-content: start;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
+  text-align: center;
+}
+
+.bands li[data-tone="good"] {
+  --tone: var(--lx-home-emerald);
+}
+
+.bands li[data-tone="between"] {
+  --tone: var(--sx-muted);
+}
+
+.bands strong {
+  min-height: 1.5em;
+  font-size: min(var(--sx-text-md), 5.4cqi);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-24);
+  font-variant-numeric: tabular-nums;
+}
+
+.bar {
+  position: relative;
+  display: block;
+  width: min(100%, 44px);
+  height: 92px;
+  margin-bottom: 6px;
+  overflow: hidden;
+  border-radius: 10px 10px 16px 16px;
+  background: color-mix(in oklab, var(--tone) 10%, var(--sx-elevated));
+}
+
+.bar i {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--level) * 100%);
+  border-radius: 8px 8px 0 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--tone) 62%, var(--sx-elevated)),
+    color-mix(in oklab, var(--tone) 84%, var(--sx-elevated))
+  );
+}
+
+.bands b {
+  font-size: min(var(--sx-text-xs), 4.2cqi);
+  font-weight: 700;
+  line-height: var(--sx-leading-16);
+}
+
+.bands small {
+  color: var(--sx-ink-2);
+  font-size: min(var(--sx-text-xs), 3.9cqi);
+  line-height: var(--sx-leading-16);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- What became of everyone who said it ---------- */
+.endings {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: var(--sx-tile-edge);
+  border-radius: 22px;
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+}
+
+.stream {
+  display: flex;
+  height: 16px;
+  gap: 3px;
+}
+
+.stream i {
+  flex-basis: 0;
+  min-width: 6px;
+  border-radius: 6px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--tone) 64%, var(--sx-elevated)),
+    color-mix(in oklab, var(--tone) 86%, var(--sx-elevated))
+  );
+}
+
+.stream i:first-child {
+  border-start-start-radius: 999px;
+  border-end-start-radius: 999px;
+}
+
+.stream i:last-child {
+  border-start-end-radius: 999px;
+  border-end-end-radius: 999px;
+}
+
+.endings [data-end] {
+  --tone: var(--sx-muted);
+}
+
+.endings [data-end="paid"] {
+  --tone: var(--lx-home-emerald);
+}
+
+.endings [data-end="declined"] {
+  --tone: var(--lx-home-rose);
+}
+
+.endings [data-end="no_response"] {
+  --tone: var(--lx-home-orange);
+}
+
+.endings [data-end="open"] {
+  --tone: var(--lx-home-sky);
+}
+
+.endings ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.endings ul:has(> li:nth-child(3):last-child) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.endings li {
+  display: grid;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.endings li strong {
+  color: var(--tone);
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- By person ---------- */
+.people li > * {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  min-height: 60px;
+  box-sizing: border-box;
+  grid-template-columns: 36px minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: start;
+}
+
+.people li > button {
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.people svg {
+  color: var(--sx-muted);
+}
+
+.person {
+  display: grid;
+  min-width: 0;
+}
+
+.person strong {
+  overflow: hidden;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.person small {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-20);
+}
+
+.people b {
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.nobody {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sx-fill);
+}
+
+/* ---------- The leads ---------- */
+.leads {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  outline: none;
+  scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 68px);
+}
+
+.leads > header {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pick {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 4px 6px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(
+    in oklab,
+    var(--lx-home-emerald) 12%,
+    var(--sx-elevated)
+  );
+  color: var(--sx-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 4px;
+  border-radius: 18px;
+  background: var(--sx-fill);
+}
+
+.tabs button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--sx-ink-2);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  text-wrap: balance;
+}
+
+.tabs button[aria-pressed="true"] {
+  background: var(--sx-elevated);
+  box-shadow: var(--sx-shadow-1);
+  color: var(--sx-ink);
+  font-weight: 750;
+}
+
+/* ---------- Dark: the same glass, less light on it ---------- */
+:global(:root[data-theme="dark"]) .vessel {
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, white 8%, transparent),
+      transparent 40%
+    ),
+    color-mix(in oklab, var(--tone) 14%, var(--sx-elevated));
+}
+
+:global(:root[data-theme="dark"]) .vessel::after {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 34%, transparent),
+    color-mix(in oklab, white 4%, transparent)
+  );
+}
+
+/* ---------- A phone ---------- */
+@media (max-width: 899.98px) {
+  .factor svg {
+    width: 13px;
+  }
+}
+
+/* ---------- A computer ---------- */
+@media (min-width: 900px) {
+  /* As wide as the report it opened from. */
+  .page {
+    gap: 30px;
+    max-width: 1480px;
+  }
+
+  .hero {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px 22px;
+    padding: 24px 28px;
+  }
+
+  .hero > * {
+    grid-column: 2;
+  }
+
+  .hero > .icon {
+    grid-column: 1;
+    grid-row: 1 / span 5;
+    align-self: center;
+    width: 72px;
+    height: 72px;
+    border-radius: 24px;
+  }
+
+  .hero > .doings {
+    grid-column: 3;
+    grid-row: 1 / span 5;
+    align-self: center;
+    min-width: 236px;
+  }
+
+  .only a {
+    margin-inline-start: 8px;
+  }
+
+  .how {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 30px 26px;
+  }
+
+  .how > :only-child,
+  .how > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .pair {
+    --vessel: 264px;
+
+    align-content: center;
+    padding: 28px 24px 24px;
+  }
+
+  .vessel {
+    width: min(100%, 148px);
+  }
+
+  /* Beside the sum and the checks the glasses fill their tile. */
+  .how:has(.sum) .pair {
+    --vessel: 360px;
+  }
+
+  .factors {
+    gap: 8px;
+  }
+
+  .term {
+    gap: 8px;
+  }
+
+  .factor {
+    padding: 16px 10px 10px;
+  }
+
+  /* Two parts side by side end at the same line: the shorter one grows. */
+  .how > .block {
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: stretch;
+  }
+
+  .bands li {
+    grid-template-rows: auto minmax(120px, 1fr) auto auto;
+    align-content: stretch;
+  }
+
+  .bar {
+    align-self: stretch;
+    width: min(100%, 72px);
+    height: auto;
+  }
+
+  .endings {
+    align-content: center;
+  }
+
+  /* Alone in its row, the people stand in two columns. */
+  .how > .block:last-child:nth-child(odd) .people:has(li + li) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 44px;
+  }
+
+  .how > .block:last-child:nth-child(odd) .people li:nth-child(2) {
+    border-top: 0;
+  }
+
+  .endings ul {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .leads > header {
+    justify-content: start;
+  }
+
+  .tabs {
+    justify-self: start;
+    grid-template-columns: repeat(2, minmax(190px, auto));
+  }
+
+  .doings a:hover,
+  .pick:hover,
+  .answer button:hover {
+    filter: brightness(1.04);
+  }
+
+  .people li > button:hover strong {
+    color: var(--lx-home-emerald);
+  }
+}
+
+/* ---------- It fills once, then stands still ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .said {
+    transition:
+      grid-template-rows 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      margin-top 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .answer {
+    animation: fade 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .liquid,
+  .deep {
+    animation: pour 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .glass[data-side="compared"] :is(.liquid, .deep) {
+    animation-delay: 55ms;
+  }
+
+  .rise,
+  .more,
+  .missing {
+    animation: fade 420ms cubic-bezier(0.22, 1, 0.36, 1) 220ms both;
+  }
+
+  .bar i {
+    transform-origin: bottom;
+    animation: grow 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes pour {
+    from {
+      transform: translateY(100%);
+    }
+  }
+
+  @keyframes grow {
+    from {
+      transform: scaleY(0);
+    }
+  }
+
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+}

@@ -57,6 +57,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { LeakyPipe } from "../../leakage/leaky-pipe";
 import { ScreenLink } from "../screen-link";
 import { litItem, type CalmItem, type CalmSection } from "./calm-areas";
 import { recentAge, type Recent, type RecentKind } from "./recents";
@@ -99,6 +100,7 @@ const ICONS: Record<string, LucideIcon> = {
   "results:growth": TrendingUp,
   "results:coaching": Sparkles,
   "results:insights": Search,
+  "results:leakage": LeakyPipe,
   "results:numbers": ClipboardList,
   "results:messages": SendHorizontal,
   "company:team": Users,

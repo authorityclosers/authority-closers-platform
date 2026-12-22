@@ -15,6 +15,7 @@ vi.mock("../notice-center", () => ({
 import { notify, dismissNotice } from "../notice-center";
 import { moreParams, readSourceOptions } from "./leads-client";
 import { resetBackCloseForTests } from "../ui/back-close";
+import { ArrivedPick } from "./arrived-pick";
 import {
   ActiveFilters,
   FilterSheet,
@@ -23,6 +24,7 @@ import {
   filtersOn,
   type LeadFilters,
 } from "./lead-filters";
+import { StagePicker } from "./work-views";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -101,7 +103,7 @@ it("retries source choices from a corner card and clears it after recovery", asy
   await act(async () => notice.action!.run());
   expect(readSourceOptions).toHaveBeenCalledTimes(2);
   expect(dismissNotice).toHaveBeenCalledWith("lead-source-choices");
-  await openChoices("CampaignAll");
+  await openChoices("CampaignAny");
   expect(option("Spring")).toBeDefined();
 });
 
@@ -129,10 +131,10 @@ it("lists campaigns, ad sets, ads and forms by name and filters by their id", as
   );
   expect(document.querySelectorAll("form select")).toHaveLength(0);
   for (const [row, key, value, name] of [
-    ["CampaignAll", "campaign", "23861185319800791", "AI Video | 08 Dec"],
-    ["Ad setAll", "ad_set", "S1", "Set one"],
-    ["AdAll", "ad", "A1", "Clip"],
-    ["FormAll", "form", "1060168546711649", "1 Dec"],
+    ["CampaignAny", "campaign", "23861185319800791", "AI Video | 08 Dec"],
+    ["Ad setAny", "ad_set", "S1", "Set one"],
+    ["AdAny", "ad", "A1", "Clip"],
+    ["FormAny", "form", "1060168546711649", "1 Dec"],
   ]) {
     await openChoices(row);
     const field = [...document.querySelectorAll("form > *")].find((item) =>
@@ -142,7 +144,7 @@ it("lists campaigns, ad sets, ads and forms by name and filters by their id", as
       [...field.querySelectorAll('[role="option"]')].map((item) =>
         item.textContent?.trim(),
       ),
-    ).toEqual(["All", name]);
+    ).toEqual(["Any", name]);
     await act(async () => option(name).click());
     expect(onApply).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -598,13 +600,7 @@ it("names one seller in Assigned to, and its chip says whose leads they are", as
         '[role="listbox"][aria-label="Assigned to"] [role="option"]',
       ),
     ].map((item) => item.textContent?.trim()),
-  ).toEqual([
-    "All sellers",
-    "Mine",
-    "Farah Shaikh",
-    "Rahul Joshi",
-    "Unassigned",
-  ]);
+  ).toEqual(["Any", "Mine", "Farah Shaikh", "Rahul Joshi", "Unassigned"]);
   await act(async () => option("Farah Shaikh").click());
   expect(onApply).toHaveBeenLastCalledWith({ ...NONE, owner: "p1" });
   await act(async () => root.unmount());
@@ -681,4 +677,43 @@ it("counts Interested in as a filter, with its chip and its address", () => {
   expect(filtersOn(on, "team")).toBe(1);
   expect(filterNames(on, "team")).toEqual(["Interested in"]);
   expect(moreParams(on.more)).toEqual([["interest", "Fictional Course A"]]);
+});
+
+// The sheet said "All stages", "Any day", "All sellers", "Every source", "Any"
+// and "All" for one and the same thing (22 Dec 2026).
+it("says Any on every row that filters nothing", async () => {
+  await act(async () =>
+    root.render(
+      <FilterSheet
+        open
+        onClose={() => undefined}
+        filters={NONE}
+        defaultWho="team"
+        canPickWho
+        pipes={PIPES}
+        onApply={() => undefined}
+        sellers={[{ id: "p1", name: "Farah Shaikh" }]}
+        index={{
+          stage: (
+            <StagePicker
+              inline
+              stages={[]}
+              side="inbound"
+              value={null}
+              onChange={() => undefined}
+            />
+          ),
+          came: <ArrivedPick inline more={{}} onChange={() => undefined} />,
+          tag: null,
+        }}
+      />,
+    ),
+  );
+  const rows = [
+    ...document.querySelectorAll<HTMLElement>(
+      '[data-sx-feature="leads_filter_index"] button[aria-haspopup="listbox"]',
+    ),
+  ].map((item) => item.textContent?.trim() ?? "");
+  expect(rows.length).toBeGreaterThan(6);
+  expect(rows.filter((row) => !row.endsWith("Any"))).toEqual([]);
 });

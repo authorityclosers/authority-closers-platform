@@ -29,7 +29,7 @@ function reword(text: string): string {
   const moved = /^Moved by (.+?)\.?$/.exec(text);
   if (moved) return `Reassigned by ${moved[1]}.`;
   // The lead rules' own reasons (lead_desk/routing.py), never their shorthand
-  // (Redmi QA on production, 14 Nov 2026: "webhook: swamini deshpande (rule 1)").
+  // (Redmi QA on production, 14 Nov 2026: "webhook: asha fictional (rule 1)").
   const routed = /^.*: (.+?) \(rule (\d+)\)\.?$/.exec(text);
   if (routed)
     return `Given to ${routed[1]
@@ -69,31 +69,48 @@ function reword(text: string): string {
     : sentence;
 }
 
-/** The lead rules' note for an owner, reworded for people; null when none. */
-export function ownerNote(reason: string | null | undefined): string | null {
+/** The lead rules' note for an owner, reworded for people; null when none.
+ *  `you`: the owner is the viewer, whose name reads "You" beside it; `byYou`:
+ *  the viewer moved the lead. */
+export function ownerNote(
+  reason: string | null | undefined,
+  you = false,
+  byYou = false,
+): string | null {
   const text = reason?.trim();
   if (!text) return null;
   const late = /^No call in (\d+) minutes?\.\s*/i.exec(text);
   const rest = late ? text.slice(late[0].length) : text;
   const note = [
     late ? `Moved on after ${late[1]} min with no call.` : "",
-    rest ? reword(rest) : "",
+    byYou && /^Moved by ./.test(rest)
+      ? "Reassigned by you."
+      : rest
+        ? reword(rest)
+        : "",
   ]
     .filter(Boolean)
     .join(" ");
-  return note || null;
+  if (!note) return null;
+  return you ? note.replace("because they ", "because you ") : note;
 }
 
-/** How fast the first call came, or that none has yet. */
-export function firstCallWords(
+/**
+ * How fast somebody first got in touch, or that nobody has called yet. The
+ * server's first contact is a call, a message or the owner's own note, so it is
+ * never called a call here; `tried`: there are calls it did not count as one.
+ */
+export function firstContactWords(
   minutes: number | null | undefined,
   cameIn: string,
+  tried = false,
 ): string {
-  if (minutes == null) return `Not called yet · came in ${cameIn}`;
-  if (minutes < 1) return "Called within a minute of coming in";
-  if (minutes < 60) return `Called ${minutes} min after it came in`;
+  if (minutes == null)
+    return tried ? `Came in ${cameIn}` : `Not called yet · came in ${cameIn}`;
+  if (minutes < 1) return "First contact within a minute of coming in";
+  if (minutes < 60) return `First contact ${minutes} min after it came in`;
   const hours = Math.round(minutes / 60);
   if (hours < 48)
-    return `Called ${hours} hour${hours === 1 ? "" : "s"} after it came in`;
-  return `Called ${Math.round(hours / 24)} days after it came in`;
+    return `First contact ${hours} hour${hours === 1 ? "" : "s"} after it came in`;
+  return `First contact ${Math.round(hours / 24)} days after it came in`;
 }

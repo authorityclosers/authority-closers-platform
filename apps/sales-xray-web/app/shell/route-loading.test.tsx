@@ -45,6 +45,8 @@ it("loads every place with its own outline, never New analysis", () => {
   expect(routeLoadingKind("/growth")).toBe("growth");
   expect(routeLoadingKind("/ask-dipak")).toBe("ask");
   expect(routeLoadingKind("/reports")).toBe("reports");
+  // Under Results, with an outline and a name of its own.
+  expect(routeLoadingKind("/reports/leakage")).toBe("leakage");
   expect(routeLoadingKind("/leads")).toBe("leads");
   expect(routeLoadingKind("/leads/")).toBe("leads");
   expect(routeLoadingKind("/chats")).toBe("chats");

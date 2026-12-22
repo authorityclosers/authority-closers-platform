@@ -25,10 +25,7 @@ def reminder_key(tenant: UUID, day: date) -> str:
 
 # Honest about when it comes (phone personas ph1-53, 1 Nov 2026: no card for today's five
 # calls without a recording, because it comes only at 19:00).
-BODY = (
-    "Comes at 7 pm for that day's calls, counted again each time you open it. Today's "
-    "calls without a recording show at the top of Calls as they happen."
-)
+BODY = "Comes at 7 pm. Today's are in Calls."
 
 
 def words(count: int, day: date) -> tuple[str, str]:

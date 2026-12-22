@@ -46,6 +46,7 @@ export const PROTECTED = [
   "/organisation/invites",
   "/account",
   "/prospects",
+  "/reports/leakage",
 ];
 
 /** A person in the fixture organisation (Neha Kulkarni, a member). */
@@ -67,7 +68,7 @@ const WHOLE = {
 
 /** Pages drawn in the app shell (navigation rail on wide windows). */
 export const SHELL_PAGE =
-  /^\/(dashboard|analysis(\/.*)?|calls|organisation(\/.*)?|account(\/.*)?|settings(\/.*)?|prospects(\/.*)?|coaching)?$/;
+  /^\/(dashboard|analysis(\/.*)?|calls|organisation(\/.*)?|account(\/.*)?|settings(\/.*)?|prospects(\/.*)?|reports\/leakage|coaching)?$/;
 
 /** The audit must fail these with every stylesheet blocked (its proof). */
 export const NEGATIVE_CONTROL = ["/dashboard", "/analysis/calls", "/login"];

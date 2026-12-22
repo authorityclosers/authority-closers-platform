@@ -21,6 +21,7 @@ import {
 import {
   isRelativeUpdateHref,
   parseNotifications,
+  serverNow,
   type UpdateNotification,
 } from "./updates-client";
 import type { useShellUpdates } from "./updates-store";
@@ -29,7 +30,7 @@ import { ringNewLead } from "./new-lead-ring";
 import type { SxEventId } from "../sounds/library";
 import { playEvent } from "../sounds/player";
 
-type Updates = ReturnType<typeof useShellUpdates>;
+type Updates = Omit<ReturnType<typeof useShellUpdates>, "refresh">;
 
 /** How long the banner stays; the bell keeps the line. */
 export const ACTIVITY_BANNER_MS = 8_000;
@@ -112,14 +113,14 @@ let raiser: Raiser | null = null;
 function cameWhen(createdAt: string): string | undefined {
   const at = Date.parse(createdAt);
   if (Number.isNaN(at)) return undefined;
-  const age = recentAge(at);
+  const age = recentAge(at, serverNow());
   return age === "now" ? age : `${age} ago`;
 }
 
 /** The newest of these lines not shown on this device yet; the others wait in
     the bell, and none of them pops later. */
 function raiseNewest(to: Raiser, entries: readonly UpdateNotification[]) {
-  const fresh = eligibleEvents(entries).filter(
+  const fresh = eligibleEvents(entries, serverNow()).filter(
     (event) => !poppedBefore(`${to.contextKey}:${event.id}`),
   );
   rememberPopped(fresh.map((event) => `${to.contextKey}:${event.id}`));

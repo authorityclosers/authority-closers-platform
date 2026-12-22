@@ -13,12 +13,12 @@ import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import parse_qsl, unquote
 from uuid import UUID
 
 import structlog
-from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 from sqlalchemy import select
@@ -206,6 +206,15 @@ from ac_platform.lead_desk.contracts import (
 )
 from ac_platform.lead_desk.imports import ImportBook
 from ac_platform.lead_desk.intake import MAX_FILE_BYTES, Intake
+from ac_platform.lead_desk.leakage import service as leakage_engine
+from ac_platform.lead_desk.leakage import settings as leakage_settings
+from ac_platform.lead_desk.leakage.contracts import (
+    LeakageLeads,
+    LeakageReport,
+    LeakageSettingsCommand,
+    LeakageSettingsView,
+    PeriodKey,
+)
 from ac_platform.lead_desk.sides import Side, SideNumbers, side_numbers
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.lead_desk.vocabulary import STAGES
@@ -213,9 +222,25 @@ from ac_platform.lead_desk.work_views import FollowUpWhen, WorkView
 from ac_platform.tenancy.models import Membership, Organisation
 
 PRIVATE = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
+LEAKAGE_FILTERS = frozenset({"period", "start", "end", "person", "course", "source"})
 events_log = structlog.get_logger(__name__)  # stdlib info lines don't reach the journal
 _CAPTURE_MAX = 64 * 1024
 _FILE_NAME = re.compile(r"[^\w .()\-]+")
+
+
+def _leakage_asked(
+    period: PeriodKey = "quarter",
+    start: date | None = None,
+    end: date | None = None,
+    person: UUID | None = None,
+    course: Annotated[str | None, Query(max_length=200)] = None,
+    source: Annotated[str | None, Query(max_length=200)] = None,
+) -> leakage_engine.Asked:
+    """The report's period and filters, the same on every address of it."""
+    return leakage_engine.Asked(period, start, end, person, course or None, source or None)
+
+
+LeakageAsked = Annotated[leakage_engine.Asked, Depends(_leakage_asked)]
 
 
 class _Active(BaseModel):
@@ -1105,6 +1130,56 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         no_query(request, frozenset({"days"}))
         async with desk_for(request, response) as lead_desk:
             return await revenue_engine.breakdown(lead_desk, days)
+
+    # ----- revenue leakage (owner, 22 Dec 2026) -----------------------------------------
+
+    @router.get("/leakage", response_model=LeakageReport, response_model_by_alias=True)
+    async def read_leakage(
+        request: Request,
+        response: Response,
+        asked: LeakageAsked,
+    ) -> LeakageReport:
+        """What goes wrong with the leads the company already gets, and what it could earn
+        more without it, measured on its own leads (whoever sees the team)."""
+        no_query(request, LEAKAGE_FILTERS)
+        async with desk_for(request, response) as lead_desk:
+            return await leakage_engine.report(lead_desk, asked)
+
+    @router.get("/leakage/leads", response_model=LeakageLeads, response_model_by_alias=True)
+    async def read_leakage_leads(
+        request: Request,
+        response: Response,
+        asked: LeakageAsked,
+        key: str,
+        group: leakage_engine.Group = "affected",
+        after: int = 0,
+    ) -> LeakageLeads:
+        """The leads behind one number of the report, forty at a time: those with the
+        problem, those it is compared with, or those that wait now."""
+        no_query(request, LEAKAGE_FILTERS | {"key", "group", "after"})
+        async with desk_for(request, response) as lead_desk:
+            return await leakage_engine.leads(lead_desk, asked, key=key, group=group, after=after)
+
+    @router.get(
+        "/leakage/settings", response_model=LeakageSettingsView, response_model_by_alias=True
+    )
+    async def read_leakage_settings(request: Request, response: Response) -> LeakageSettingsView:
+        """What the report counts by: how long a lead takes to buy, when one is quiet, the
+        calls a lead should get, a sale's usual value and the days off."""
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return await leakage_settings.show(lead_desk)
+
+    @router.put(
+        "/leakage/settings", response_model=LeakageSettingsView, response_model_by_alias=True
+    )
+    async def write_leakage_settings(
+        command: LeakageSettingsCommand, request: Request, response: Response
+    ) -> LeakageSettingsView:
+        """An owner or admin sets what the report counts by; a field left out stays."""
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return await leakage_settings.save(lead_desk, command)
 
     @router.put(
         "/leads/{lead_id}/deal-amount", response_model=LeadDetail, response_model_by_alias=True

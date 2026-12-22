@@ -5,11 +5,12 @@
  * bottom sheet with Lead type and a From–To calendar. Choices are a draft
  * until "Show N reports" applies them; closing (×, a tap outside, Back) keeps
  * what was applied before. The button counts the reports the draft would show
- * and refuses a range with only one date ("Select an end date").
+ * and refuses a range with only one date ("Select an end date"). The calendar
+ * unfolds at a tap on From or To, so the sheet opens at its two choices.
  */
 
 import { CalendarDays } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Picker } from "../ui/picker";
 import { Sheet } from "../ui/sheet";
@@ -29,6 +30,9 @@ import {
 } from "./report-filter";
 import { RangeCalendar, monthOf, type CalendarMonth } from "./range-calendar";
 import styles from "./report-library.module.css";
+
+/** How long the calendar takes to unfold (.calendarFold). */
+const UNFOLD_MS = 300;
 
 type Draft = {
   leadType: LeadTypeFilter | null;
@@ -101,6 +105,27 @@ function FilterBody({
     monthOf(applied.to ?? applied.from ?? today),
   );
   const [refused, setRefused] = useState(false);
+  // Folded until From or To is tapped; half a range is still being picked.
+  const [picking, setPicking] = useState(
+    () => Boolean(applied.from) !== Boolean(applied.to),
+  );
+  const calendar = useRef<HTMLDivElement>(null);
+  // Unfolded, the whole month is in sight above the two buttons.
+  useEffect(() => {
+    if (!picking) return;
+    const still = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    const timer = window.setTimeout(
+      () =>
+        calendar.current?.scrollIntoView?.({
+          block: "nearest",
+          behavior: still ? "auto" : "smooth",
+        }),
+      still ? 0 : UNFOLD_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [picking]);
   const labelId = useId();
   const rangeId = useId();
   const partial = Boolean(draft.from) !== Boolean(draft.to);
@@ -189,10 +214,11 @@ function FilterBody({
                 type="button"
                 className={styles.slot}
                 data-slot={slot}
-                aria-pressed={draft.picking === slot}
-                onClick={() =>
-                  setDraft((current) => ({ ...current, picking: slot }))
-                }
+                aria-pressed={picking && draft.picking === slot}
+                onClick={() => {
+                  setPicking(true);
+                  setDraft((current) => ({ ...current, picking: slot }));
+                }}
               >
                 <span className={styles.slotName}>
                   {slot === "from" ? "From" : "To"}
@@ -211,44 +237,57 @@ function FilterBody({
             );
           })}
         </div>
-        <RangeCalendar
-          month={month}
-          from={draft.from}
-          to={draft.to}
-          today={today}
-          onMonth={setMonth}
-          onPick={(day) => {
-            setRefused(false);
-            setDraft((current) => ({ ...current, ...pickDay(current, day) }));
-          }}
-        />
-        <div className={styles.calendarFoot}>
-          <p className={styles.hint} aria-live="polite" data-date-hint="">
-            {refused
-              ? "Select an end date"
-              : !draft.from
-                ? "Tap a start date, then an end date."
-                : !draft.to
-                  ? "Now select an end date."
-                  : "Date range selected."}
-          </p>
-          <button
-            type="button"
-            className={styles.quiet}
-            onClick={() => {
-              setRefused(false);
-              setDraft((current) => ({
-                ...current,
-                from: null,
-                to: null,
-                picking: "from",
-              }));
-              setMonth(monthOf(today));
-            }}
-          >
-            Clear dates
-          </button>
-        </div>
+        {picking ? (
+          <div ref={calendar} className={styles.calendarFold}>
+            <RangeCalendar
+              month={month}
+              from={draft.from}
+              to={draft.to}
+              today={today}
+              onMonth={setMonth}
+              onPick={(day) => {
+                setRefused(false);
+                setDraft((current) => ({
+                  ...current,
+                  ...pickDay(current, day),
+                }));
+              }}
+            />
+          </div>
+        ) : null}
+        {picking || draft.from || draft.to ? (
+          <div className={styles.calendarFoot}>
+            {picking ? (
+              <p className={styles.hint} aria-live="polite" data-date-hint="">
+                {refused
+                  ? "Select an end date"
+                  : !draft.from
+                    ? "Tap a start date, then an end date."
+                    : !draft.to
+                      ? "Now select an end date."
+                      : "Date range selected."}
+              </p>
+            ) : null}
+            {draft.from || draft.to ? (
+              <button
+                type="button"
+                className={styles.quiet}
+                onClick={() => {
+                  setRefused(false);
+                  setDraft((current) => ({
+                    ...current,
+                    from: null,
+                    to: null,
+                    picking: "from",
+                  }));
+                  setMonth(monthOf(today));
+                }}
+              >
+                Clear dates
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
       <div className={styles.sheetActions}>
         <button
@@ -258,6 +297,7 @@ function FilterBody({
             setRefused(false);
             setDraft({ leadType: null, from: null, to: null, picking: "from" });
             setMonth(monthOf(today));
+            setPicking(false);
           }}
         >
           Reset all

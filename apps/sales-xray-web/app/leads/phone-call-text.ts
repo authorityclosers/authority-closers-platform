@@ -4,6 +4,7 @@
  * button. The lead's History shows them.
  */
 
+import { lengthWords } from "../report-library/call-words";
 import type { LeadEvent } from "./leads-client";
 
 /** 3:12, the way a phone's call log shows talk time. */
@@ -12,7 +13,9 @@ export function clockTime(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
-/** A call the seller's phone logged by itself, made outside the lead's Call button. */
+/** A call the seller's phone logged by itself, made outside the lead's Call
+ *  button. Its length in words, as Calls says it: "7:06" beside the row's own
+ *  "2:24 pm" read as a second time of day. */
 export function phoneCallText(
   event: LeadEvent,
   who: string,
@@ -22,17 +25,21 @@ export function phoneCallText(
       title: `${who} called · Not confirmed`,
       detail: "Pick what happened in the after-call question.",
     };
-  const talk = event.duration_seconds ? clockTime(event.duration_seconds) : "";
+  const talk = event.duration_seconds
+    ? lengthWords(event.duration_seconds)
+    : "";
+  const own = who === "You";
+  const theirs = own ? "your" : `${who}'s`;
   switch (event.direction) {
     case "incoming":
       return {
-        title: `They called ${who}${talk ? ` · ${talk}` : ""}`,
+        title: `They called ${own ? "you" : who}${talk ? ` · ${talk}` : ""}`,
         detail: "From the phone's call log",
       };
     case "missed":
       return {
         title: "Missed call from them",
-        detail: `On ${who}'s phone. Call them back.`,
+        detail: `On ${theirs} phone. Call them back.`,
       };
     case "rejected":
       return {
@@ -42,14 +49,14 @@ export function phoneCallText(
     case "blocked":
       return {
         title: "Their call was blocked",
-        detail: `On ${who}'s phone`,
+        detail: `On ${theirs} phone`,
       };
     default:
       return {
         title: `${who} called · ${talk || (event.connected === true || event.outcome === "connected" ? "Connected" : "Not connected")}`,
         detail:
           event.ring_seconds != null
-            ? `Rang about ${event.ring_seconds}s`
+            ? `Rang about ${lengthWords(event.ring_seconds)}`
             : "From the phone dialer",
       };
   }

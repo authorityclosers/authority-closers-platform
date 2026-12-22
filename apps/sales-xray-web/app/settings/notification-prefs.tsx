@@ -367,7 +367,7 @@ export function NotificationPrefs() {
           icon={ClockAlert}
           tone="leads"
           title="Missed follow-up"
-          sub="At 12, 2, 4 and 6"
+          sub="At 12, 2, 4 and 6 pm"
           control={onOff("missed_follow_up", "Missed follow-up")}
         />
         {prefs.manager ? (
@@ -438,7 +438,7 @@ export function NotificationPrefs() {
         >
           {flip("follow_up_due", "Follow-up due")}
         </Row>
-        <Row title="Missed follow-up" line="What is late, at 12, 2, 4 and 6">
+        <Row title="Missed follow-up" line="What is late, at 12, 2, 4 and 6 pm">
           {flip("missed_follow_up", "Missed follow-up")}
         </Row>
         {prefs.manager ? (

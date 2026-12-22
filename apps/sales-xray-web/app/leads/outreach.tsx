@@ -37,7 +37,7 @@ import {
   type OverrideReason,
   type TouchView,
 } from "./leads-client";
-import { clockTime } from "./phone-call-text";
+import { lengthWords } from "../report-library/call-words";
 import { WhatsAppGlyph } from "./whatsapp-glyph";
 import styles from "./outreach.module.css";
 
@@ -818,7 +818,7 @@ export function TouchLine({
             ? touch.call.outcome === "not_connected"
               ? "Not connected"
               : touch.call.outcome === "connected"
-                ? `Connected${touch.call.duration_seconds ? ` · ${clockTime(touch.call.duration_seconds)}` : ""}`
+                ? `Connected${touch.call.duration_seconds ? ` · ${lengthWords(touch.call.duration_seconds)}` : ""}`
                 : "Not confirmed"
             : touch.channel === "call"
               ? // A call is never "Sent" (owner, live bench, 12 Dec 2026).
@@ -826,7 +826,7 @@ export function TouchLine({
               : (STATUS_WORDS[touch.status] ?? touch.status)}
         </span>
         {touch.call?.ring_seconds != null ? (
-          <span>Rang about {touch.call.ring_seconds}s</span>
+          <span>Rang about {lengthWords(touch.call.ring_seconds)}</span>
         ) : null}
         {source ? <span>{source}</span> : null}
         {touch.replied_at ? (
@@ -850,6 +850,7 @@ export function TouchSheet({
   name,
   guard,
   last,
+  called = false,
   onClose,
 }: {
   open: boolean;
@@ -858,6 +859,8 @@ export function TouchSheet({
   guard?: OutreachGuard | null;
   /** The last touch's channel, for the counter line's icon. */
   last?: OutreachChannel | null;
+  /** The lead has calls this list, which began later, may not hold. */
+  called?: boolean;
   onClose: () => void;
 }) {
   const [pages, setPages] = useState<{
@@ -912,7 +915,11 @@ export function TouchSheet({
         </p>
       ) : null}
       {mine && !mine.touches.length ? (
-        <p className={styles.small}>No calls or messages with {name} yet.</p>
+        <p className={styles.small}>
+          {called
+            ? "Earlier calls are in Calls & activity."
+            : `No calls or messages with ${name} yet.`}
+        </p>
       ) : null}
       {mine?.touches.length ? (
         <ol className={styles.list}>

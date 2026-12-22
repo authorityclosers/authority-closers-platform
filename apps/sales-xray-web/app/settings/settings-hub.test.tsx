@@ -365,7 +365,9 @@ it("works out what call recording needs", () => {
 
 it("puts who gets new leads first on an owner's computer, opening the split (v1.94)", async () => {
   width(true);
-  reads.notify.mockResolvedValue({ working_hours: "10:30–7:00, Mon–Sat" });
+  reads.notify.mockResolvedValue({
+    working_hours: "10:30 am–7:00 pm, Mon–Sat",
+  });
   await act(async () => root.render(inOrg("owner")));
   await settle();
   const first = host.querySelector<HTMLAnchorElement>(
@@ -460,7 +462,9 @@ it("lists every setting on an owner's phone, leads first, with its value", async
 });
 
 it("shows each value as its own read answers, one slow read holding back only its row", async () => {
-  reads.notify.mockResolvedValue({ working_hours: "10:30–7:00, Mon–Sat" });
+  reads.notify.mockResolvedValue({
+    working_hours: "10:30 am–7:00 pm, Mon–Sat",
+  });
   let answer: (value: unknown) => void = () => undefined;
   reads.team.mockReturnValue(
     new Promise((resolve) => {

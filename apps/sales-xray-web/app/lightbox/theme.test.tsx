@@ -42,6 +42,11 @@ function mediaQuery(initial: boolean) {
   };
 }
 
+/** What the window's edge takes: the first tag in the head counts. */
+const windowColour = () =>
+  document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    ?.content;
+
 function radio(value: string) {
   return host.querySelector<HTMLInputElement>(
     `input[type="radio"][value="${value}"]`,
@@ -63,6 +68,7 @@ afterEach(async () => {
   html.removeAttribute("data-theme");
   html.removeAttribute("data-theme-preference");
   html.style.colorScheme = "";
+  document.head.innerHTML = "";
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -110,6 +116,15 @@ describe("pre-paint theme script", () => {
     expect(html.style.colorScheme).toBe("dark");
   });
 
+  it("gives the window's edge the page's dark ground before the first paint, over the page's own tag", () => {
+    document.head.innerHTML = '<meta name="theme-color" content="#f2f3f7">';
+    run();
+    expect(windowColour()).toBe("#f2f3f7");
+    localStorage.setItem(THEME_STORAGE_KEY, "dark");
+    run();
+    expect(windowColour()).toBe("#000000");
+  });
+
   it("is light for an unknown or old System value, even on a dark device", () => {
     mediaQuery(true);
     localStorage.setItem(THEME_STORAGE_KEY, "system");
@@ -153,7 +168,11 @@ describe("ThemeProvider and ThemeControl", () => {
     expect(radio("light").checked).toBe(true);
     expect(html.getAttribute("data-theme")).toBe("light");
 
+    expect(windowColour()).toBe("#f2f3f7");
+
     await act(async () => radio("dark").click());
+    expect(windowColour()).toBe("#000000");
+    expect(document.head.querySelectorAll("meta").length).toBe(1);
     expect(radio("dark").checked).toBe(true);
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
     expect(html.getAttribute("data-theme")).toBe("dark");

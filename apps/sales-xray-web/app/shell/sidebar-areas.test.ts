@@ -58,7 +58,16 @@ it("adds Team for an organisation, with every hub section by role", () => {
         ["Plan & billing"],
       ],
     ],
-    ["Results", [["Results"], ["Growth"], ["Coaching"], ["Ask Dipak"]]],
+    [
+      "Results",
+      [
+        ["Results"],
+        ["Revenue leakage"],
+        ["Growth"],
+        ["Coaching"],
+        ["Ask Dipak"],
+      ],
+    ],
   ]);
   const team = owner[2].pages;
   expect(team.map((page) => [page.href, page.hubTab ?? null])).toEqual([
@@ -201,4 +210,24 @@ it("lights Team on a person's page, not the group's first row", () => {
     true,
   );
   expect(rowPlaceFor("growth", "/growth")).toBe("growth");
+});
+
+// It counts everybody's leads: only for those who may see the team.
+it("has Revenue leakage under Results for those who see the team, lit alone on its page", () => {
+  const results = (manager: boolean, organisation = true) =>
+    sidebarAreas({ organisation, team: organisation, manager })
+      .find((area) => area.key === "results")!
+      .pages.map((page) => [page.key, page.href]);
+  expect(results(true)).toContainEqual(["leakage", "/reports/leakage"]);
+  expect(results(false).map(([key]) => key)).not.toContain("leakage");
+  expect(results(true, false).map(([key]) => key)).not.toContain("leakage");
+
+  const lit = (path: string) => {
+    const place = rowPlaceFor("dashboard", path);
+    return ["dashboard", "reports", "leakage", "growth"].filter((key) =>
+      pageHere(key, place, path.startsWith("/reports")),
+    );
+  };
+  expect(lit("/reports/leakage")).toEqual(["leakage"]);
+  expect(lit("/reports")).toEqual(["reports"]);
 });

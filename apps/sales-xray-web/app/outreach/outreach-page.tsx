@@ -67,7 +67,7 @@ export function OutreachRoute() {
       >
         <SignedOutWelcome
           title="Sign in to see outreach"
-          text="Every message sent to your leads, and who sent it."
+          text="Every call and message to your leads, and whose it was."
         />
       </AcquisitionShell>
     );

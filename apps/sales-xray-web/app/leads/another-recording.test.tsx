@@ -155,7 +155,7 @@ it("adds a call already uploaded to this lead as a call of its own", async () =>
   await act(async () => undefined);
   const list = document.querySelector('[aria-label="Uploaded calls"]');
   expect(list?.textContent).toContain("Rajesh other number");
-  expect(list?.textContent).toContain("30:00");
+  expect(list?.textContent).toContain("30 min");
   expect(list?.textContent).not.toContain("Asha");
   const add = [...document.querySelectorAll("button")].find((button) =>
     button.textContent?.startsWith("Add to Rajesh"),

@@ -315,8 +315,8 @@ export function SellerSections({
                           <span className={family.rowTitle}>Outreach</span>
                           <span className={family.rowSub}>
                             {isYou
-                              ? "Every message you sent"
-                              : `Every message ${firstName} sent`}
+                              ? "Your calls and messages"
+                              : `${firstName}'s calls and messages`}
                           </span>
                         </span>
                         <ChevronRight

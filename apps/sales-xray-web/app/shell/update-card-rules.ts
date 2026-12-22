@@ -31,6 +31,29 @@ export function eligibleUpdate(notes: readonly UpdateNote[]) {
  */
 export const EVENT_BANNER_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * A new lead is news for half an hour. One that came earlier, while the app
+ * was closed, waits in the bell with its time: it never drops in as new hours
+ * later.
+ */
+export const LEAD_BANNER_MAX_AGE_MS = 30 * 60 * 1000;
+
+/**
+ * The words of a lead that has just come, to the workspace or to you. The same
+ * kinds also carry work that waits ("Asha needs an owner", "Call this lead
+ * now"): that stays news for the day, like every other line.
+ */
+const COMES_NEW = /^New lead:|\bis your lead now$/i;
+const LEAD_LINES: ReadonlySet<UpdateNotification["kind"]> = new Set([
+  "lead_new",
+  "lead_assigned",
+]);
+
+const bannerAge = (entry: UpdateNotification) =>
+  LEAD_LINES.has(entry.kind) && COMES_NEW.test(entry.title.trim())
+    ? LEAD_BANNER_MAX_AGE_MS
+    : EVENT_BANNER_MAX_AGE_MS;
+
 export function eligibleEvents(
   entries: readonly UpdateNotification[],
   now = Date.now(),
@@ -40,6 +63,6 @@ export function eligibleEvents(
       entry.kind !== "updates" &&
       !entry.read &&
       entry.urgent &&
-      !(now - Date.parse(entry.created_at) > EVENT_BANNER_MAX_AGE_MS),
+      !(now - Date.parse(entry.created_at) > bannerAge(entry)),
   );
 }

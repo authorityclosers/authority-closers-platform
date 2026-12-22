@@ -84,6 +84,15 @@
     grid-column: span 6;
   }
 
+  /* Nobody has called: how sales are going has the row to itself. */
+  .desk[data-quiet] {
+    grid-template-rows: none;
+  }
+
+  .desk[data-quiet] .card[data-at="outcomes"] {
+    grid-column: span 12;
+  }
+
   /* One seller's own page: no team beside the hours. */
   .desk[data-own] .card[data-at="sides"] {
     grid-column: span 7;

@@ -57,6 +57,187 @@ const CALLS = [
 
 const IST = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" });
 
+/**
+ * Revenue leakage for the fixture company (/reports/leakage): two reasons with an
+ * amount, one still counting, one lead that waits now. Every amount is leads a
+ * month x the gap in 100 x what a sale is worth, as the server gives it.
+ */
+function leakageReport(now, canManage) {
+  const day = (ago) => IST.format(new Date(now - ago * 86_400_000));
+  const value = 45_000;
+  const reason = (key, category, part) => {
+    const gap = part.compared.rate - part.affected.rate;
+    const amount = part.shown
+      ? Math.round((part.per_month * gap * value) / 100)
+      : null;
+    return {
+      key,
+      category,
+      state: part.shown ? "shown" : "few_leads",
+      amount,
+      more_sales: amount === null ? null : (part.per_month * gap) / 100,
+      leads: part.affected.leads,
+      counted: part.affected.leads,
+      per_month: part.per_month,
+      open: 0,
+      affected: { ...part.affected, open: 0 },
+      compared: { ...part.compared, open: 0 },
+      gap,
+      value,
+      checks: [
+        {
+          key: "affected",
+          ok: part.shown,
+          have: part.affected.leads,
+          need: 30,
+        },
+        { key: "compared", ok: true, have: part.compared.leads, need: 30 },
+        { key: "results", ok: true, have: 330, need: 60 },
+        { key: "gap", ok: true, have: null, need: null },
+        { key: "value", ok: true, have: null, need: null },
+      ],
+      figure: part.figure,
+      figure_kind: part.figure === null ? null : "minutes",
+      target: part.figure === null ? null : 60,
+      bands: [],
+      people: [
+        {
+          person_id: uuid(3),
+          leads: part.affected.leads,
+          amount,
+          figure: part.figure,
+        },
+      ],
+    };
+  };
+  const reasons = [
+    reason("late_first_call", "process", {
+      shown: true,
+      per_month: 50,
+      affected: { leads: 150, paid: 9, rate: 6 },
+      compared: { leads: 200, paid: 30, rate: 15 },
+      figure: 330,
+    }),
+    reason("payment_options", "business", {
+      shown: true,
+      per_month: 20,
+      affected: { leads: 60, paid: 3, rate: 5 },
+      compared: { leads: 80, paid: 12, rate: 15 },
+      figure: null,
+    }),
+    reason("no_next_step", "process", {
+      shown: false,
+      per_month: 7,
+      affected: { leads: 21, paid: 1, rate: 4.8 },
+      compared: { leads: 240, paid: 30, rate: 12.5 },
+      figure: null,
+    }),
+  ];
+  const amount = reasons.reduce((sum, item) => sum + (item.amount ?? 0), 0);
+  const of = (category) => reasons.filter((item) => item.category === category);
+  const hours = {
+    set: true,
+    days: [0, 1, 2, 3, 4, 5],
+    start: "10:00",
+    end: "19:00",
+    days_off: [],
+  };
+  return {
+    schema: "lead-desk/1",
+    now: new Date(now).toISOString(),
+    can_manage: canManage,
+    period: {
+      key: "quarter",
+      start: day(136),
+      end: day(46),
+      finished: true,
+      monthly: true,
+      days: 91,
+    },
+    filters: {
+      people: [{ person_id: uuid(3), name: "Neha Kulkarni", photo_url: null }],
+      courses: [{ key: "example course", label: "Example course", leads: 420 }],
+      sources: [{ key: "example form", label: "Example form", leads: 420 }],
+      person_id: null,
+      course: null,
+      source: null,
+    },
+    headline: {
+      state: "money",
+      amount,
+      now_amount: 14 * value,
+      possible_amount: 14 * value + amount,
+      percent: Math.round((amount / (14 * value)) * 100),
+      more_sales: amount / value,
+      leads: 231,
+      need_now: 6,
+      usual_amounts: 0,
+    },
+    categories: ["process", "skill", "business"].map((key) => ({
+      key,
+      leads: of(key).reduce((sum, item) => sum + item.leads, 0),
+      amount: of(key).some((item) => item.amount !== null)
+        ? of(key).reduce((sum, item) => sum + (item.amount ?? 0), 0)
+        : null,
+      reasons: of(key).length,
+    })),
+    reasons,
+    act_now: [
+      {
+        key: "never_called",
+        leads: 6,
+        from_file: 0,
+        oldest_at: new Date(now - 3 * 86_400_000).toISOString(),
+      },
+    ],
+    objections: [],
+    skills: [],
+    people: [
+      {
+        person_id: uuid(3),
+        had: 420,
+        leads: 231,
+        amount,
+        reasons: reasons.map((item) => ({
+          key: item.key,
+          leads: item.leads,
+          amount: item.amount,
+          figure: item.figure,
+        })),
+      },
+    ],
+    sources: [],
+    recovery: null,
+    won_back: null,
+    basis: {
+      start: day(136),
+      end: day(46),
+      outcome_days: 45,
+      leads: 420,
+      paid: 42,
+      not_paid: 288,
+      no_result: 90,
+      not_leads: 12,
+      from_file: 0,
+      calls: 610,
+      calls_heard: 340,
+      calls_rated: 300,
+      need: 60,
+      have: 330,
+      hours,
+      first_call_minutes: 60,
+      first_call_set: true,
+      grace_minutes: 60,
+      quiet_days: 7,
+      routine_tries: null,
+      value,
+      value_from: "own",
+      value_deals: 42,
+      cut: false,
+    },
+  };
+}
+
 /** One role's answers at a fixed time, keyed by path (and path?query). */
 export function fixtureFor(role, now = Date.now()) {
   if (role === "guest") return {};
@@ -247,6 +428,9 @@ export function fixtureFor(role, now = Date.now()) {
       logo_url: null,
     },
   });
+  // Revenue leakage counts everybody's leads: for those who read the team's.
+  if (team)
+    table["/v1/lead-desk/leakage"] = leakageReport(now, role !== "viewer");
   for (const call of calls.filter((item) => item.has_report))
     table[`/v1/conversation/acquisition/submissions/${call.id}/report`] = {
       report: {
@@ -279,6 +463,11 @@ export function answer(table, role, method, pathname, search) {
     return { status: 401, body: { detail: "Sign in to continue." } };
   if (method !== "GET" && method !== "HEAD")
     return { status: 409, body: { detail: "The page matrix does not write." } };
+  if (pathname === "/v1/lead-desk/leakage" && !(pathname in table))
+    return {
+      status: 403,
+      body: { detail: "Only people who see the team can open this." },
+    };
   const body = table[`${pathname}${search}`] ?? table[pathname];
   if (pathname === "/v1/organisation" && role === "personal")
     return { status: 404, body: { detail: "No organisation selected." } };

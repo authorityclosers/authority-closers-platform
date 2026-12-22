@@ -55,6 +55,8 @@ import { OfflineWatch } from "./shell/offline-watch";
 import { ShellWorker } from "./shell/shell-worker";
 import { SlowNetwork } from "./shell/slow-network";
 import { slowNetworkScript } from "./shell/slow-network-script";
+import { WINDOW_COLOUR } from "./window-colour";
+
 export const metadata: Metadata = {
   title: "Sales XRay · Authority Closers",
   description:
@@ -71,10 +73,9 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f2f3f7" },
-    { media: "(prefers-color-scheme: dark)", color: "#000000" },
-  ],
+  // Light until the page says otherwise (lightbox/theme.ts): the device's own
+  // setting does not decide.
+  themeColor: WINDOW_COLOUR.light,
 };
 export default async function Layout({
   children,

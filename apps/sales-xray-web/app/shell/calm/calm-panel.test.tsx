@@ -124,7 +124,7 @@ describe("the calm side panel", () => {
       "Follow-ups today",
       "Never called",
       "Board",
-      "Calls to review",
+      "Calls that need a look",
       "Reports",
       "Growth",
     ]);
@@ -142,13 +142,13 @@ describe("the calm side panel", () => {
       ],
     });
     expect(rows().map(([text]) => text)).toEqual([
-      "Calls to review",
+      "Calls that need a look",
       "Reports",
       "Synthetic Leadnow",
     ]);
   });
 
-  it("opens Add a lead in place", () => {
+  it("opens Add lead in place", () => {
     const onAddLead = vi.fn();
     render({ sections: calmPanel("home", SELLER), onAddLead });
     const add = host.querySelector<HTMLButtonElement>(

@@ -72,7 +72,7 @@ async function until(ready: () => boolean) {
 
 /** Signed in to a fictional organisation with this role. */
 const orgAccess = (
-  role: "member" | "manager" | "owner",
+  role: "owner" | "admin" | "manager" | "member" | "viewer",
 ): WorkspaceAccessValue => ({
   status: "ready",
   authenticated: true,
@@ -508,11 +508,35 @@ it("lists the pages that are not phone tabs, organisation pages only in one", as
     "/prospects",
     "/coaching",
     "/reports",
+    "/reports/leakage",
     "/organisation/insights",
   ]);
   // The website has no phone calls to offer.
   expect(document.body.textContent).not.toContain("Calls on this phone");
 });
+
+// It counts everybody's leads: for those who see the team, never a salesperson.
+it.each([
+  ["owner", true],
+  ["admin", true],
+  ["manager", true],
+  ["viewer", true],
+  ["member", false],
+] as const)(
+  "lists Revenue leakage after Results for %s: %s",
+  async (role, listed) => {
+    asPhone(true);
+    const sheet = await open({ organisation: true }, orgAccess(role));
+    const pages = [
+      ...sheet.querySelectorAll<HTMLAnchorElement>(
+        'nav[aria-label="More pages"] a',
+      ),
+    ].map((link) => [link.textContent, link.getAttribute("href")]);
+    const results = pages.findIndex(([, href]) => href === "/reports");
+    expect(pages[results + 1]?.[1] === "/reports/leakage").toBe(listed);
+    expect(pages.some(([name]) => name === "Revenue leakage")).toBe(listed);
+  },
+);
 
 it("keeps the phone pages and workspace list off the computer's card", async () => {
   asPhone(false);

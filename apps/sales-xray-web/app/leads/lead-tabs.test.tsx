@@ -138,7 +138,7 @@ it("puts the call history and the latest note on one page, no tabs (lead page P5
     card.compareDocumentPosition(timeline!) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
   // The honest count beside the title.
-  expect(card.textContent).toContain("Tried 1 time, talked once");
+  expect(card.textContent).toContain("Called once, talked once");
   // Newest first, one row each, the day and time under the title.
   const rows = [
     ...card.querySelectorAll<HTMLElement>('ol[aria-label="History"] > li'),

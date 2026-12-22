@@ -413,7 +413,7 @@ export function AddLeadDialog({
   return (
     <Sheet
       open={open}
-      title="Add a lead"
+      title="Add lead"
       onClose={close}
       wide="center"
       footer={

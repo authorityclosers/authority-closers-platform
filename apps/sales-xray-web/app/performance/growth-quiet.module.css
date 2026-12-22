@@ -1,0 +1,101 @@
+/* Growth before the first call: one line, and yesterday under it in grey. */
+.quiet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 52px;
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--lx-home-emerald) 14%, transparent);
+  color: var(--lx-home-emerald);
+}
+
+.line > b {
+  flex: 1;
+  min-width: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  line-height: var(--sx-leading-20);
+}
+
+.line > a {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--lx-home-emerald) 14%, transparent);
+  color: var(--lx-home-emerald);
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.line > a:active {
+  transform: scale(0.97);
+}
+
+.line > a:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* Yesterday: the same picture without its colour, so nobody reads it as today. */
+.before {
+  --lx-home-emerald: var(--sx-ink-3);
+  --lx-home-sky: var(--sx-ink-3);
+  --lx-home-violet: var(--sx-ink-3);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+
+.before > h3 {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+/* Yesterday's room while it is read, so what stands below doesn't move. */
+.room {
+  min-height: 306px;
+  border-radius: 24px;
+  background: color-mix(in oklab, var(--sx-ink) 3%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .before {
+    animation: arrive 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}

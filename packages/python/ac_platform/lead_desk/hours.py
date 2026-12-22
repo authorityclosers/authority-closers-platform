@@ -16,10 +16,11 @@ minute by the API (see ``push.attach``).
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime, time, timedelta
-from typing import Any
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any, Final
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -42,6 +43,12 @@ class WorkHours:
     # Breaks the team takes every work day (lunch), inside the hours: a gap between a
     # seller's calls there is not red (Leads redesign section 6, 30 Oct 2026).
     breaks: tuple[tuple[time, time], ...] = ()
+    # Holidays and other days the whole team is off: no work time, as a weekly day off.
+    days_off: tuple[date, ...] = ()
+
+
+# A year of holidays and more; the form offers fewer.
+DAYS_OFF_KEPT: Final = 60
 
 
 def _clock(value: Any) -> time | None:
@@ -72,7 +79,23 @@ def parse(config: Mapping[str, Any]) -> WorkHours | None:
             begins, ends = _clock(item.get("start")), _clock(item.get("end"))
             if begins is not None and ends is not None and start <= begins < ends <= end:
                 breaks.append((begins, ends))
-    return WorkHours(picked, start, end, raw.get("pause_leads") is True, tuple(sorted(breaks)))
+    return WorkHours(
+        picked,
+        start,
+        end,
+        raw.get("pause_leads") is True,
+        tuple(sorted(breaks)),
+        _dates(raw.get("days_off")),
+    )
+
+
+def _dates(value: Any) -> tuple[date, ...]:
+    found: set[date] = set()
+    for item in value if isinstance(value, list) else ():
+        if isinstance(item, str):
+            with contextlib.suppress(ValueError):
+                found.add(date.fromisoformat(item))
+    return tuple(sorted(found))[-DAYS_OFF_KEPT:]
 
 
 def as_config(hours: WorkHours | None) -> dict[str, Any] | None:
@@ -89,7 +112,33 @@ def as_config(hours: WorkHours | None) -> dict[str, Any] | None:
             {"start": begins.strftime("%H:%M"), "end": ends.strftime("%H:%M")}
             for begins, ends in hours.breaks
         ]
+    if hours.days_off:
+        config["days_off"] = [day.isoformat() for day in hours.days_off]
     return config
+
+
+def works(hours: WorkHours, day: date) -> bool:
+    """Whether the team works that day at all."""
+    return day.weekday() in hours.days and day not in hours.days_off
+
+
+def day_spans(hours: WorkHours, day: date) -> list[tuple[time, time]]:
+    """That day's work hours with the breaks cut out; none on a day off."""
+    if not works(hours, day):
+        return []
+    spans = [(hours.start, hours.end)]
+    for rest_start, rest_end in hours.breaks:
+        cut: list[tuple[time, time]] = []
+        for low, high in spans:
+            if rest_end <= low or rest_start >= high:
+                cut.append((low, high))
+                continue
+            if low < rest_start:
+                cut.append((low, rest_start))
+            if rest_end < high:
+                cut.append((rest_end, high))
+        spans = cut
+    return spans
 
 
 def inside(hours: WorkHours | None, at: datetime) -> bool:
@@ -97,7 +146,7 @@ def inside(hours: WorkHours | None, at: datetime) -> bool:
     if hours is None:
         return True
     local = at.astimezone(IST)
-    return local.weekday() in hours.days and hours.start <= local.time() < hours.end
+    return works(hours, local.date()) and hours.start <= local.time() < hours.end
 
 
 def next_start(hours: WorkHours, at: datetime) -> datetime:
@@ -105,14 +154,15 @@ def next_start(hours: WorkHours, at: datetime) -> datetime:
     if inside(hours, at):
         return at
     local = at.astimezone(IST)
-    for ahead in range(8):
+    # Every week has a work day, and a day off takes away one of them at most.
+    for ahead in range(8 + 7 * len(hours.days_off)):
         day = local.date() + timedelta(days=ahead)
-        if day.weekday() not in hours.days:
+        if not works(hours, day):
             continue
         begins = datetime.combine(day, hours.start, tzinfo=IST)
         if begins > local:
             return begins.astimezone(UTC)
-    return at  # unreachable: some day in the next week is a work day
+    return at  # unreachable: some day soon is a work day
 
 
 def working_minutes(hours: WorkHours | None, since: datetime, until: datetime) -> float:
@@ -127,34 +177,23 @@ def working_minutes(hours: WorkHours | None, since: datetime, until: datetime) -
     begin, end = since.astimezone(IST), until.astimezone(IST)
     total = 0.0
     day = begin.date()
-    # Two weeks is far past any wait the sweep asks about; older counts as that.
-    for _ in range(15):
+    # Two weeks is far past any wait the sweep asks about; older counts as that. Days off
+    # come on top, so a wait over a long closing goes on when the team is back.
+    for _ in range(15 + len(hours.days_off)):
         if day > end.date():
             break
-        if day.weekday() in hours.days:
-            spans = [(hours.start, hours.end)]
-            for rest_start, rest_end in hours.breaks:
-                cut: list[tuple[time, time]] = []
-                for low, high in spans:
-                    if rest_end <= low or rest_start >= high:
-                        cut.append((low, high))
-                        continue
-                    if low < rest_start:
-                        cut.append((low, rest_start))
-                    if rest_end < high:
-                        cut.append((rest_end, high))
-                spans = cut
-            for low, high in spans:
-                opens = max(datetime.combine(day, low, tzinfo=IST), begin)
-                shuts = min(datetime.combine(day, high, tzinfo=IST), end)
-                if shuts > opens:
-                    total += (shuts - opens).total_seconds() / 60
+        for low, high in day_spans(hours, day):
+            opens = max(datetime.combine(day, low, tzinfo=IST), begin)
+            shuts = min(datetime.combine(day, high, tzinfo=IST), end)
+            if shuts > opens:
+                total += (shuts - opens).total_seconds() / 60
         day += timedelta(days=1)
     return total
 
 
 def opening_words(hours: WorkHours, at: datetime) -> str:
-    """'at 9:30 AM', 'tomorrow at 9:30 AM' or 'on Monday at 9:30 AM', in India time."""
+    """'at 9:30 AM', 'tomorrow at 9:30 AM' or 'on Monday at 9:30 AM', in India time; after a
+    closing of more than a week the date, 'on 16 November at 9:30 AM'."""
     begins = next_start(hours, at).astimezone(IST)
     clock = begins.strftime("%I:%M %p").lstrip("0")
     days = (begins.date() - at.astimezone(IST).date()).days
@@ -162,6 +201,8 @@ def opening_words(hours: WorkHours, at: datetime) -> str:
         return f"at {clock}"
     if days == 1:
         return f"tomorrow at {clock}"
+    if days > 7:
+        return f"on {begins.day} {begins:%B} at {clock}"
     return f"on {DAY_NAMES[begins.weekday()]} at {clock}"
 
 

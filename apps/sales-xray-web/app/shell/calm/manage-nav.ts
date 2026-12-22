@@ -61,7 +61,7 @@ export const MANAGE_SECTIONS: readonly Section[] = [
     key: "connections",
     label: "Connections",
     href: "/settings/apps",
-    also: ["/settings/pulse"],
+    also: ["/settings/pulse", "/settings/apps/*"],
     edit: ["leads.manage"],
   },
   {

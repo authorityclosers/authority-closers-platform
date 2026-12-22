@@ -319,7 +319,7 @@ function useTeamRules() {
       if (workChanged) {
         current = await saveWorkHours(
           current.settings.revision,
-          hoursPayload(hours),
+          hoursPayload(hours, current.settings.work_hours),
         );
         setTeam(current);
       }

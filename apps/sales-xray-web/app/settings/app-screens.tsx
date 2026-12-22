@@ -1,17 +1,15 @@
 "use client";
 
 /**
- * Connected apps on a phone: each app is a screen of its own, and each of its
- * parts a screen inside it (owner, 18 Dec 2026, on the one long sheet:
- * "so much clutter"; picks from the Codex boards of that evening).
+ * Connected apps: each app is a screen of its own, and each of its parts a
+ * screen inside it (owner, 18 Dec 2026, on the one long sheet: "so much
+ * clutter"; picks from the Codex boards of that evening). A phone and a
+ * computer have the same screens (23 Dec 2026).
  *
  * An app's screen answers one question first, does it work: the logo, what is
  * connected, one plain line and at most one filled button, the fix. Under it
  * the newest activity as numbers, then a row for each part. Disconnecting is
  * last and quiet, and says what stops before it does anything.
- *
- * A computer keeps its cards and sheet (connected-apps.tsx); there one of
- * these addresses opens that app's sheet.
  */
 import {
   CalendarClock,
@@ -39,7 +37,14 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { BRANDS } from "../brands/brand-registry";
 import { useAppConnect, type ConnectOutcome } from "../leads/app-connect";
@@ -60,6 +65,7 @@ import { useDispatchPolicy } from "../leads/whatsapp-dispatch-policy";
 import { useNotLeads } from "../leads/whatsapp-not-leads";
 import {
   problem,
+  QUALITY,
   readable,
   TEMPLATE_STATUS,
   useAutoReplies,
@@ -80,14 +86,15 @@ import {
   appReturnNotice,
   cardWords,
   connectApp,
-  ConnectedApps,
   LOGOS,
   MORE,
   Outcome,
   outcomeSearch,
   POLL_LIMIT,
   POLL_MS,
+  RunsIn,
   TestForm,
+  useWorkspaceName,
 } from "./connected-apps";
 import {
   ago,
@@ -98,9 +105,15 @@ import {
   type AppHealth,
   type AppKey,
   type Connection,
+  type TestOffer,
   type TestResult,
 } from "./connected-apps-client";
-import { checkPages, LeadAccessHelp, pagesFrom } from "./meta-setup";
+import {
+  checkPages,
+  formsWords,
+  LeadAccessHelp,
+  pagesFrom,
+} from "./meta-setup";
 import {
   PhoneAction,
   PhoneChoice,
@@ -108,6 +121,7 @@ import {
   PhoneLink,
   PhoneRows,
   PhoneRowsGhost,
+  RowsOnDesk,
 } from "./phone-rows";
 import styles from "./app-screens.module.css";
 
@@ -243,6 +257,12 @@ function Failed({ words, again }: { words: string; again: () => void }) {
 
 type Stat = { value: string; label: string };
 
+/** When we look again. One whose time has passed is about to run. */
+function nextCheck(at: string | null): string | null {
+  const when = ago(at);
+  return when && !when.startsWith("in ") ? "in a moment" : when;
+}
+
 function statsOf(app: AppHealth): Stat[] {
   const stats: Stat[] = [];
   const event = ago(app.lastEvent?.at ?? null);
@@ -250,11 +270,75 @@ function statsOf(app: AppHealth): Stat[] {
     stats.push({ value: event, label: app.lastEvent.words });
   const delivery = ago(app.lastDeliveryAt);
   if (delivery) stats.push({ value: delivery, label: "Last delivery" });
-  const next = ago(app.nextPullAt);
+  const next = nextCheck(app.nextPullAt);
   if (next && stats.length < 2)
     stats.push({ value: next, label: "Next check" });
   return stats;
 }
+
+/** When it last went wrong, beside what went wrong. */
+function wentWrong(app: AppHealth): Stat[] {
+  const at = app.state === "problem" ? ago(app.lastError?.at ?? null) : null;
+  return at ? [{ value: at, label: "Went wrong" }] : [];
+}
+
+/** All that is known about when, a line each: a computer has the room. */
+function factsOf(app: AppHealth): Stat[] {
+  const facts: Stat[] = [];
+  const add = (label: string, at: string | null) => {
+    const value = ago(at);
+    if (value) facts.push({ value, label });
+  };
+  if (app.lastEvent) add(app.lastEvent.words, app.lastEvent.at);
+  // Most often what came in last is that delivery: said once.
+  if (app.lastDeliveryAt !== app.lastEvent?.at)
+    add("Last delivery", app.lastDeliveryAt);
+  const next = nextCheck(app.nextPullAt);
+  if (next) facts.push({ value: next, label: "Next check" });
+  // Its own line says so while nothing is wrong.
+  const reply =
+    app.state === "problem"
+      ? /Last automatic reply (.+?)\.?$/.exec(app.words)?.[1]
+      : null;
+  if (reply) facts.push({ value: reply, label: "Last automatic reply" });
+  return [...facts, ...wentWrong(app)];
+}
+
+/**
+ * The connections with a row of their own: several, or one to look at. A
+ * computer says all of a single one in the head.
+ */
+const listed = (app: AppHealth, desk: boolean): Connection[] =>
+  app.connections.filter(
+    (item, _, all) => all.length > 1 || (!desk && (item.words || item.fix)),
+  );
+
+/**
+ * What else is known of a number, a Page or a phone, for a computer. A WhatsApp
+ * number's replies have a row of their own, and how good Meta finds the number
+ * is said in words.
+ */
+function detailsOf(
+  app: AppHealth,
+  item: Connection,
+): { words: string; tone?: string }[] {
+  const parts = item.detail?.split(" · ") ?? [];
+  // A Page's leads and forms stand beside it.
+  if (app.app === "meta_leads") return [];
+  if (app.app !== "whatsapp") return parts.map((words) => ({ words }));
+  return parts
+    .filter((part) => !/^(auto: .+|no automatic replies)$/.test(part))
+    .map((part) => {
+      const rating = /^quality (\w+)$/.exec(part)?.[1].toUpperCase();
+      return (rating && QUALITY[rating]) || { words: part };
+    });
+}
+
+/** A name in one piece as far as it goes: a long handle turns at its dots. */
+const turning = (name: string): ReactNode[] =>
+  (name.match(/[^._@-]*[._@-]?/g) ?? [])
+    .filter(Boolean)
+    .flatMap((part, index) => (index ? [<wbr key={index} />, part] : [part]));
 
 function Hero({
   app,
@@ -268,6 +352,7 @@ function Hero({
   action?: ReactNode;
   stats?: Stat[];
 }) {
+  const desk = useDesk();
   const blocker = app.blockers[0];
   const wrong = app.state === "problem" || Boolean(blocker);
   const good = app.state === "ready" && !blocker;
@@ -275,15 +360,23 @@ function Hero({
     words ??
     (app.state === "problem" || !blocker ? cardWords(app) : blocker.short);
   const one = app.connections.length === 1 ? app.connections[0] : null;
+  const known = desk && one ? detailsOf(app, one) : [];
+  const said = desk && one?.words !== line ? one?.words : null;
+  // We connect a company's own number with them: its words say to message us.
+  const assisted =
+    desk &&
+    app.app === "whatsapp" &&
+    app.state === "not_connected" &&
+    !app.connect;
   const button =
     action !== undefined ? (
       action
-    ) : app.state === "not_set_up" ? (
+    ) : app.state === "not_set_up" || assisted ? (
       <a
         data-sx-feature="settings_app_ask_us"
         className={styles.primary}
         href={`mailto:support@authorityclosers.com?subject=${encodeURIComponent(
-          `Please switch on ${app.name}`,
+          `Please ${assisted ? "connect" : "switch on"} ${app.name}`,
         )}`}
       >
         Ask us
@@ -314,11 +407,32 @@ function Hero({
       >
         Connect
       </button>
+    ) : desk && one?.fix ? (
+      <Link
+        data-sx-feature="settings_app_fix"
+        className={styles.primary}
+        href={one.fix}
+      >
+        Fix
+      </Link>
     ) : null;
   return (
     <header className={styles.hero} data-state={app.state}>
       <Mark app={app.app} />
-      {one ? <p className={styles.who}>{one.label}</p> : null}
+      {one ? (
+        <p className={styles.who}>{desk ? turning(one.label) : one.label}</p>
+      ) : null}
+      {known.length ? (
+        <p className={styles.known}>
+          {known.map((part, index) => (
+            <Fragment key={part.words}>
+              {index ? " · " : null}
+              <span data-tone={part.tone}>{part.words}</span>
+            </Fragment>
+          ))}
+        </p>
+      ) : null}
+      {said ? <p className={styles.known}>{said}</p> : null}
       <p
         className={styles.state}
         data-tone={wrong ? "warn" : good ? "good" : undefined}
@@ -347,7 +461,10 @@ function Hero({
 
 /** Why it can't do its whole job yet, and what to do about each. */
 function WhatToDo({ app }: { app: AppHealth }) {
+  const desk = useDesk();
   if (!app.blockers.length) return null;
+  // The first one's button is the head's, unless that one connects again.
+  const leads = desk && app.state === "problem" && app.connect ? 0 : 1;
   return (
     <PhoneRows name="What to do">
       {app.blockers.map((item, index) => (
@@ -356,11 +473,12 @@ function WhatToDo({ app }: { app: AppHealth }) {
           icon={Info}
           tone="problem"
           title={index ? item.short : "What to do"}
+          startsOpen={desk}
         >
           <div className={styles.why}>
             <p>{item.reason}</p>
             <p>{item.fix}</p>
-            {item.page && item.action && index ? (
+            {item.page && item.action && index >= leads ? (
               <Link
                 data-sx-feature="settings_app_blocker_open"
                 className={styles.textLink}
@@ -378,19 +496,25 @@ function WhatToDo({ app }: { app: AppHealth }) {
 
 /** More than one Page or number, or one that needs a look. */
 function Connections({ app }: { app: AppHealth }) {
-  const listed = app.connections.filter(
-    (item, _, all) => all.length > 1 || item.words || item.fix,
-  );
-  if (!listed.length) return null;
+  const desk = useDesk();
+  const items = listed(app, desk);
+  if (!items.length) return null;
+  const about = (item: Connection) =>
+    desk
+      ? detailsOf(app, item)
+          .map((part) => part.words)
+          .join(" · ")
+      : item.detail;
   return (
-    <PhoneRows label="Connected">
-      {listed.map((item) => (
+    // The head counts them; without a heading the two columns start as one.
+    <PhoneRows name="Connected" label={desk ? undefined : "Connected"}>
+      {items.map((item) => (
         <PhoneLink
           key={item.id}
           icon={Link2}
           tone={item.state === "problem" ? "problem" : "company"}
           title={item.label}
-          sub={[item.detail, item.words].filter(Boolean).join(" · ") || null}
+          sub={[about(item), item.words].filter(Boolean).join(" · ") || null}
           value={item.fix ? "Fix" : null}
           href={item.fix ?? undefined}
         />
@@ -463,16 +587,48 @@ function Disconnect({ app, onGone }: { app: AppHealth; onGone: () => void }) {
   );
 }
 
-const testRow = (app: AppHealth) =>
-  app.tests.length && app.state !== "not_set_up" ? (
-    <PhoneLink
-      key="test"
-      icon={Send}
-      tone="leads"
-      title={app.tests.length > 1 ? "Send a test" : app.tests[0].label}
-      href={`${appHref(app.app)}/test`}
-    />
-  ) : null;
+/** A test that needs a phone, a form or a yes before it runs. */
+const asks = (offer: TestOffer) =>
+  offer.needs.length > 0 || Boolean(offer.confirm);
+
+/**
+ * Its tests. A phone has them on a screen of their own; on a computer a check
+ * that asks nothing runs from its row, and how it went stands under it.
+ */
+function TestRows({ app }: { app: AppHealth }) {
+  const desk = useDesk();
+  const { result, run, clear } = useAppTest(app.app);
+  if (!app.tests.length || app.state === "not_set_up") return null;
+  const check = desk ? app.tests.find((offer) => !asks(offer)) : undefined;
+  const rest = app.tests.filter((offer) => offer !== check);
+  return (
+    <>
+      {check ? (
+        <PhoneAction
+          icon={Send}
+          tone="leads"
+          title={check.label}
+          busy={result?.status === "waiting"}
+          feature="settings_app_check"
+          onTap={() => void run({})}
+        />
+      ) : null}
+      {check && result ? (
+        <li className={styles.result}>
+          <Outcome result={result} onDismiss={clear} />
+        </li>
+      ) : null}
+      {rest.length ? (
+        <PhoneLink
+          icon={Send}
+          tone="leads"
+          title={rest.length > 1 ? "Send a test" : rest[0].label}
+          href={`${appHref(app.app)}/test`}
+        />
+      ) : null}
+    </>
+  );
+}
 
 const anotherRow = (app: AppHealth, title: string) =>
   app.connect && app.connections.length ? (
@@ -520,6 +676,7 @@ function sendingWords(number: WaNumber | undefined): string | null {
 
 function WhatsAppParts({ app }: { app: AppHealth }) {
   const { value: status } = useWhatsApp();
+  const desk = useDesk();
   if (!status) return <PhoneRowsGhost rows={[5]} />;
   if (!status.numbers.length) return null;
   const [number] = status.numbers;
@@ -527,7 +684,7 @@ function WhatsAppParts({ app }: { app: AppHealth }) {
     (item) => item.status === "APPROVED",
   ).length;
   const at = appHref("whatsapp");
-  return (
+  const rows = (
     <PhoneRows name="WhatsApp settings">
       <PhoneLink
         icon={MessageCircleReply}
@@ -543,7 +700,7 @@ function WhatsAppParts({ app }: { app: AppHealth }) {
         sub={approved ? `${approved} approved` : "None approved yet"}
         href={`${at}/templates`}
       />
-      {testRow(app)}
+      <TestRows app={app} />
       <PhoneLink
         icon={ShieldCheck}
         tone="calls"
@@ -554,6 +711,16 @@ function WhatsAppParts({ app }: { app: AppHealth }) {
       <PhoneLink icon={UserRoundX} title="Not leads" href={`${at}/not-leads`} />
       {anotherRow(app, "Connect another number")}
     </PhoneRows>
+  );
+  return desk ? (
+    <>
+      {rows}
+      <p className={styles.quiet}>
+        Meta bills your business for its messages; Sales XRay adds nothing.
+      </p>
+    </>
+  ) : (
+    rows
   );
 }
 
@@ -658,15 +825,61 @@ function ChatParts({ app }: { app: AppHealth }) {
         />
       ))}
       <PhoneRows name="More">
-        {testRow(app)}
+        <TestRows app={app} />
         {anotherRow(app, "Connect another Page")}
       </PhoneRows>
     </>
   );
 }
 
-function LeadAds({ app, again }: { app: AppHealth; again: () => void }) {
-  const { value: read, again: readPages } = useLeadPages();
+const STEPS = [
+  {
+    title: "Sign in with Facebook",
+    sub: "Tick every Page your lead ads run on.",
+  },
+  {
+    title: "Choose the Pages that bring leads",
+    sub: "New leads come in from when each is turned on.",
+  },
+  {
+    title: "Send a test lead, if you like",
+    sub: "It is marked as a test and stays out of your reports.",
+  },
+];
+
+/** What connecting asks, before the trip to Facebook. */
+function Steps() {
+  return (
+    <PhoneRows name="Set up lead ads">
+      {STEPS.map((step, index) => (
+        <PhoneLink
+          key={step.title}
+          compact
+          face={
+            <span className={styles.step} aria-hidden="true">
+              {index + 1}
+            </span>
+          }
+          title={step.title}
+          sub={step.sub}
+        />
+      ))}
+    </PhoneRows>
+  );
+}
+
+function LeadAds({
+  app,
+  again,
+  children,
+}: {
+  app: AppHealth;
+  again: () => void;
+  /** What stands last (Disconnect). */
+  children: ReactNode;
+}) {
+  const { value: read, failed, again: readPages } = useLeadPages();
+  const desk = useDesk();
   const [checking, setChecking] = useState(false);
   const pages = (read ?? pagesFrom(app)).filter((page) => !page.removed);
   const on = pages.filter((page) => page.active);
@@ -678,6 +891,7 @@ function LeadAds({ app, again }: { app: AppHealth; again: () => void }) {
     ? [
         ...(read ? [{ value: String(received), label: "Leads so far" }] : []),
         ...(last ? [{ value: last, label: "Last lead" }] : []),
+        ...(desk ? wentWrong(app) : []),
       ]
     : [];
   const check = async () => {
@@ -708,90 +922,119 @@ function LeadAds({ app, again }: { app: AppHealth; again: () => void }) {
             }
           : {})}
       />
-      <WhatToDo app={app} />
-      {closed ? (
-        <PhoneRows name="Allow Sales XRay in Meta">
-          <PhoneFold
-            icon={ShieldCheck}
-            tone="problem"
-            title="Allow Sales XRay in Meta"
-            sub={wrong.map((page) => page.name).join(", ")}
-          >
-            <div className={styles.why}>
-              <LeadAccessHelp />
-            </div>
-          </PhoneFold>
-        </PhoneRows>
-      ) : null}
-      {pages.length ? (
-        <PhoneRows name="Lead ads settings">
-          <PhoneLink
-            icon={Layers}
-            tone="company"
-            title="Pages and forms"
-            sub={
-              on.length === 1
-                ? on[0].name
-                : `${on.length} of ${pages.length} Pages on`
-            }
-            href="/settings/sources"
-          />
-          {on.length ? (
-            <PhoneAction
-              icon={RefreshCw}
-              tone="calls"
-              title={checking ? "Checking…" : "Check for new leads now"}
+      <Parts>
+        <WhatToDo app={app} />
+        {closed ? (
+          <PhoneRows name="Allow Sales XRay in Meta">
+            <PhoneFold
+              icon={ShieldCheck}
+              tone="problem"
+              title="Allow Sales XRay in Meta"
+              sub={wrong.map((page) => page.name).join(", ")}
+              startsOpen={desk}
+            >
+              <div className={styles.why}>
+                <LeadAccessHelp plain={desk} />
+              </div>
+            </PhoneFold>
+          </PhoneRows>
+        ) : null}
+        {pages.length ? (
+          <PhoneRows name="Lead ads settings">
+            <PhoneLink
+              icon={Layers}
+              tone="company"
+              title="Pages and forms"
               sub={
-                ago(app.nextPullAt)
-                  ? `Next check ${ago(app.nextPullAt)}`
-                  : "Checked every 10 minutes"
+                on.length !== 1
+                  ? `${on.length} of ${pages.length} Pages on`
+                  : desk && read
+                    ? formsWords(on[0])
+                    : on[0].name
               }
-              busy={checking}
-              feature="settings_leadads_check"
-              onTap={() => void check()}
+              href="/settings/sources"
             />
-          ) : null}
-          {on.length ? testRow(app) : null}
-          <PhoneLink
-            icon={History}
-            title="Older leads and ad spend"
-            href="/settings/sources"
-          />
-          {anotherRow(app, "Connect another Page")}
-        </PhoneRows>
-      ) : null}
+            {on.length ? (
+              <PhoneAction
+                icon={RefreshCw}
+                tone="calls"
+                title={checking ? "Checking…" : "Check for new leads now"}
+                sub={
+                  nextCheck(app.nextPullAt)
+                    ? `Next check ${nextCheck(app.nextPullAt)}`
+                    : "Checked every 10 minutes"
+                }
+                busy={checking}
+                feature="settings_leadads_check"
+                onTap={() => void check()}
+              />
+            ) : null}
+            {on.length ? <TestRows app={app} /> : null}
+            <PhoneLink
+              icon={History}
+              title="Older leads and ad spend"
+              href="/settings/sources"
+            />
+            {anotherRow(app, "Connect another Page")}
+          </PhoneRows>
+        ) : desk && app.connect ? (
+          read || failed ? (
+            <Steps />
+          ) : (
+            <PhoneRowsGhost rows={[3]} />
+          )
+        ) : null}
+        {children}
+      </Parts>
     </>
   );
 }
 
+/** Everything under an app's head; beside it on a computer. */
+function Parts({ children }: { children: ReactNode }) {
+  return <div className={styles.parts}>{children}</div>;
+}
+
 function OneApp({ app, again }: { app: AppHealth; again: () => void }) {
+  const desk = useDesk();
   const chat = app.app === "messenger" || app.app === "instagram";
   const on = app.state === "ready" || app.state === "problem";
+  const last = <Disconnect app={app} onGone={again} />;
+  if (app.app === "meta_leads")
+    return (
+      <div className={`${styles.screen} ${styles.app}`}>
+        <LeadAds app={app} again={again}>
+          {last}
+        </LeadAds>
+      </div>
+    );
   return (
-    <div className={styles.screen}>
-      {app.app === "meta_leads" ? (
-        <LeadAds app={app} again={again} />
-      ) : (
-        <>
-          <Hero app={app} stats={on ? statsOf(app) : []} />
-          <WhatToDo app={app} />
-        </>
-      )}
-      {app.app === "meta_leads" ? null : <Connections app={app} />}
-      {app.app === "whatsapp" ? (
-        <WhatsAppParts app={app} />
-      ) : chat ? (
-        app.connections.length ? (
-          <ChatParts app={app} />
-        ) : null
-      ) : app.app === "meta_leads" ? null : (
-        <PhoneRows name={`${app.name} settings`}>
-          {moreRow(app)}
-          {testRow(app)}
-          {anotherRow(app, "Connect another")}
-        </PhoneRows>
-      )}
-      <Disconnect app={app} onGone={again} />
+    // Not connected yet: the little there is stands in one column.
+    <div
+      className={`${styles.screen} ${styles.app}`}
+      data-alone={on ? undefined : ""}
+    >
+      <Hero app={app} stats={desk ? factsOf(app) : on ? statsOf(app) : []} />
+      <Parts>
+        <WhatToDo app={app} />
+        <Connections app={app} />
+        {app.app === "whatsapp" ? (
+          app.connections.length ? (
+            <WhatsAppParts app={app} />
+          ) : null
+        ) : chat ? (
+          app.connections.length ? (
+            <ChatParts app={app} />
+          ) : null
+        ) : (
+          <PhoneRows name={`${app.name} settings`}>
+            {moreRow(app)}
+            <TestRows app={app} />
+            {anotherRow(app, "Connect another")}
+          </PhoneRows>
+        )}
+        {last}
+      </Parts>
     </div>
   );
 }
@@ -855,24 +1098,33 @@ function useAppTest(app: AppKey) {
   return { result, run, clear: () => setResult(undefined) };
 }
 
+/** The workspace a test runs in; only a computer reads and shows it. */
+function RunsHere() {
+  return <RunsIn workspace={useWorkspaceName()} />;
+}
+
 function AppTest({ app }: { app: AppHealth }) {
   const { result, run, clear } = useAppTest(app.app);
+  const desk = useDesk();
   if (!app.tests.length)
     return (
       <p className={styles.quiet}>
         Connect {app.name} first, then test it here.
       </p>
     );
+  // A computer runs the check that asks nothing from the app's own screen.
+  const asking = desk ? app.tests.filter(asks) : [];
+  const offers = asking.length ? asking : app.tests;
   return (
     <div className={styles.screen}>
-      {app.tests.map((offer) => (
+      {offers.map((offer) => (
         <section
           key={offer.kind}
           className={styles.form}
           data-card=""
           aria-label={offer.label}
         >
-          {app.tests.length > 1 ? <h2>{offer.label}</h2> : null}
+          {offers.length > 1 ? <h2>{offer.label}</h2> : null}
           <TestForm
             app={app}
             offer={offer}
@@ -882,6 +1134,7 @@ function AppTest({ app }: { app: AppHealth }) {
         </section>
       ))}
       {result ? <Outcome result={result} onDismiss={clear} /> : null}
+      {desk ? <RunsHere /> : null}
     </div>
   );
 }
@@ -1858,7 +2111,7 @@ function ChatPart({ part }: { part: string }) {
 
 /* ---------- The address ---------- */
 
-function PhoneScreen({ app: key, part }: { app: AppKey; part: string | null }) {
+function OneScreen({ app: key, part }: { app: AppKey; part: string | null }) {
   const { value: health, failed, refused, again } = useHealth();
   // Back from WhatsApp's or Facebook's sign-in in the phone's browser.
   const finished = (card: string) => (outcome: ConnectOutcome) => {
@@ -1890,9 +2143,14 @@ function PhoneScreen({ app: key, part }: { app: AppKey; part: string | null }) {
         again={again}
       />
     ) : (
-      <div className={styles.screen} aria-busy="true">
+      <div
+        className={part ? styles.screen : `${styles.screen} ${styles.app}`}
+        aria-busy="true"
+      >
         {part ? null : <div className={styles.heroGhost} aria-hidden="true" />}
-        <PhoneRowsGhost rows={[4]} label="Loading the app" />
+        <Parts>
+          <PhoneRowsGhost rows={[4]} label="Loading the app" />
+        </Parts>
       </div>
     );
   return part ? <AppTest app={app} /> : <OneApp app={app} again={again} />;
@@ -1900,10 +2158,12 @@ function PhoneScreen({ app: key, part }: { app: AppKey; part: string | null }) {
 
 /** The screen at /settings/apps/<slug>. */
 export function AppScreen({ slug }: { slug: string }) {
-  const desk = useDesk();
   const [name, part] = slug.split("/");
   const app = appAt(name);
   if (!app) return null;
-  if (desk) return <ConnectedApps opens={app} />;
-  return <PhoneScreen key={slug} app={app} part={part ?? null} />;
+  return (
+    <RowsOnDesk>
+      <OneScreen key={slug} app={app} part={part ?? null} />
+    </RowsOnDesk>
+  );
 }

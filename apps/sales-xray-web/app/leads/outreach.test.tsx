@@ -430,7 +430,7 @@ it("shows measured call outcome and ring time instead of delivery Sent", async (
     ),
   );
   expect(host.textContent).toContain("Not connected");
-  expect(host.textContent).toContain("Rang about 39s");
+  expect(host.textContent).toContain("Rang about 39 s");
   expect(host.textContent).not.toContain("Sent");
 });
 
@@ -470,7 +470,7 @@ it("names a call touch an outgoing call from the phone dialer (Play review)", as
   const row = document.body.querySelector("li")!;
   expect(row.querySelector("strong")!.textContent).toMatch(/^Outgoing call · /);
   expect(row.textContent).toContain(
-    "Connected · 0:22Rang about 3sFrom the phone dialer",
+    "Connected · 22 sRang about 3 sFrom the phone dialer",
   );
   expect(row.textContent).not.toContain("Sent");
 });

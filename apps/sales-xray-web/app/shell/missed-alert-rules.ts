@@ -18,7 +18,7 @@ export type MissedLead = Readonly<{
   lineId: string;
   leadId: string;
   name: string;
-  /** "Meta ad · 7:42 PM": where it came from and when. */
+  /** "Meta ad · 7:42 pm": where it came from and when. */
   detail: string;
   href: string;
 }>;
@@ -40,18 +40,26 @@ export function leadSource(line: UpdateNotification): string {
   return from ? from[1].trim() : "";
 }
 
-/** "7:42 PM", as the phone's alert says it (India time). */
-export function clockText(iso: string): string {
+const INDIA = "Asia/Kolkata";
+
+/** "7:42 pm" (India time), as every other time in the app; given the time now,
+ *  "Yesterday, 7:42 pm" for one from the day before. */
+export function clockText(iso: string, now?: number): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return "";
-  return new Intl.DateTimeFormat("en-IN", {
+  const clock = new Intl.DateTimeFormat("en-IN", {
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
-    timeZone: "Asia/Kolkata",
+    timeZone: INDIA,
   })
     .format(at)
-    .replace(/\s?(am|pm)$/i, (_, half: string) => ` ${half.toUpperCase()}`);
+    .replace(/\s?(am|pm)$/i, (_, half: string) => ` ${half.toLowerCase()}`);
+  const day = (time: Date) =>
+    time.toLocaleDateString("en-CA", { timeZone: INDIA });
+  return now !== undefined && day(at) !== day(new Date(now))
+    ? `Yesterday, ${clock}`
+    : clock;
 }
 
 /**
@@ -79,7 +87,7 @@ export function missedLead(
   if (!line?.href) return null;
   const leadId = line.href.slice(LEAD_LINK.length).split(/[&#]/)[0] ?? "";
   if (!leadId) return null;
-  const detail = [leadSource(line), clockText(line.created_at)]
+  const detail = [leadSource(line), clockText(line.created_at, now)]
     .filter(Boolean)
     .join(" · ");
   return {

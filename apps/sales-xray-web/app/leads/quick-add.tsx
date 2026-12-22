@@ -299,7 +299,7 @@ export function QuickAddBar({
 }) {
   const [add, nameRef] = useQuickAdd(pipeline, onAdded, onPasteRows);
   return (
-    <div className={styles.quickAdd} role="group" aria-label="Add a lead">
+    <div className={styles.quickAdd} role="group" aria-label="Add lead">
       <NameBox add={add} inputRef={nameRef} />
       <PhoneBox add={add} />
       <input

@@ -92,7 +92,7 @@ it("offers to save a work call's number, and stops asking for Not a lead", async
   await act(async () => root.render(<UnknownCallsCard onSave={onSave} />));
   expect(host.textContent).toContain("Save as a lead?");
   expect(host.textContent).toContain("stay on your phone");
-  expect(host.textContent).toContain("You called · 3:12");
+  expect(host.textContent).toContain("You called · 3 min 12 s");
   expect(host.textContent).toContain("2 calls");
   await act(async () => button("Save")[0].click());
   expect(onSave).toHaveBeenCalledWith("+919123456789");

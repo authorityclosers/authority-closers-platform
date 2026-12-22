@@ -20,9 +20,9 @@ export type UncheckedCall = Readonly<{
   eventId: string;
   leadId: string;
   name: string;
-  /** "3:40 PM", India time, as the phone's own alerts say it. */
+  /** "3:40 pm", India time. */
   clock: string;
-  /** "2 min call · 3:40 PM". */
+  /** "2 min call · 3:40 pm". */
   detail: string;
   href: string;
   /** Every call this card covers: none of them asks again. */
@@ -83,7 +83,7 @@ export function uncheckedCall(
   };
 }
 
-/** "Your call with Asha at 3:40 PM wasn't checked". */
+/** "Your call with Asha at 3:40 pm wasn't checked". */
 export function headline(call: UncheckedCall): string {
   return call.clock
     ? `Your call with ${call.name} at ${call.clock} wasn't checked`

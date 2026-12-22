@@ -83,3 +83,56 @@ it("has no See more with three or fewer, and opens to a line it's asked to show"
   );
   expect(rows()).toBe(5);
 });
+
+// Your own rows say "You", as Assigned to does over them (22 Dec 2026); the
+// same rows keep the name for everybody else.
+it("says You for what the viewer did, and the name for a teammate", async () => {
+  const mine = { ...note(9), actor_person_id: "p1" } as LeadEvent;
+  const theirs = { ...note(8), actor_person_id: "p2" } as LeadEvent;
+  await act(async () =>
+    root.render(<History events={[mine, theirs]} me="p1" shown={3} />),
+  );
+  const said = [...host.querySelectorAll('li[data-kind="note"]')].map(
+    (row) => row.textContent ?? "",
+  );
+  expect(said[0]).toContain("You added a note");
+  expect(said[1]).toContain("Kavya Fictional added a note");
+  await act(async () =>
+    root.render(<History events={[mine]} me="p2" shown={3} />),
+  );
+  expect(host.textContent).toContain("Kavya Fictional added a note");
+});
+
+// An owner comes as a name alone: it is "you" on the viewer's own lead only.
+it("says a lead of the viewer's was assigned to you, and why in the same words", async () => {
+  const given = {
+    kind: "assigned",
+    at: "2026-11-09T09:30:00Z",
+    owner_name: "Kavya Fictional",
+    allocation_reason: "0 open leads (fewest)",
+  } as LeadEvent;
+  const task = {
+    kind: "task",
+    at: "2026-11-09T09:20:00Z",
+    task_action: "reassigned",
+    task_kind: "call_back",
+    owner_name: "Kavya Fictional",
+  } as LeadEvent;
+  await act(async () =>
+    root.render(
+      <History events={[given, task]} me="p1" mine="Kavya Fictional" />,
+    ),
+  );
+  expect(host.textContent).toContain("Assigned to you");
+  expect(host.textContent).toContain(
+    "Picked automatically because you had the fewest open leads.",
+  );
+  expect(host.textContent).toContain(
+    "The task “Call back” went to you with the lead",
+  );
+  await act(async () =>
+    root.render(<History events={[given, task]} me="p1" />),
+  );
+  expect(host.textContent).toContain("Assigned to Kavya Fictional");
+  expect(host.textContent).toContain("because they had the fewest open leads.");
+});

@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { UploadPolicy } from "../acquisition-client";
 import { displayName } from "../display-name";
+import { lengthWords } from "../report-library/call-words";
 import { Badge, Button } from "../ui/kit";
 import { Sheet } from "./sheet-frame";
 import { LeadsError, readLead, when, type LeadDetail } from "./leads-client";
@@ -32,19 +33,18 @@ import {
   type PendingRecording,
   type PendingRecordings,
 } from "./native-phone";
-import { clockTime } from "./phone-call-text";
 import { readUploadPolicy, runRecordingUpload } from "./simulated-call";
 import styles from "./leads.module.css";
 
 type RowState = "waiting" | "reading" | "running" | "done" | "error";
 
-/** "You called · 2:14 · Today 2:44 AM", or "They called · …". */
+/** "You called · 2 min 14 s · today 2:44 am", or "They called · …". */
 export function recordedLine(
   item: PendingRecording,
   now: Date = new Date(),
 ): string {
   const who = item.direction === "incoming" ? "They called" : "You called";
-  return `${who} · ${clockTime(item.seconds)} · ${when(new Date(item.startedMs).toISOString(), now)}`;
+  return `${who} · ${lengthWords(item.seconds)} · ${when(new Date(item.startedMs).toISOString(), now)}`;
 }
 
 /** The calls whose recording can be analysed now: found, readable and not silent. */

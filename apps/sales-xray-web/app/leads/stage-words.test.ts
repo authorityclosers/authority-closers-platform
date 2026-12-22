@@ -85,8 +85,19 @@ it("says what a task is and what happened to it, never only Updated", () => {
     task_kind: "call_back",
     due_at: "2026-10-27T09:30:00Z",
   });
-  expect(added.title).toBe("Kavya Fictional added the task “Call back”");
-  expect(added.detail).toMatch(/^Due .*27 Oct .*[ap]m$/);
+  // When it is for is part of its words: under them stands only when it
+  // happened (the row read "Due today 2:39 pm · 2:24 pm").
+  expect(added.title).toMatch(
+    /^Kavya Fictional added the task “Call back” for 27 Oct .*[ap]m$/,
+  );
+  expect(added.detail).toBeUndefined();
+  expect(
+    task({
+      task_action: "snoozed",
+      task_kind: "call_back",
+      due_at: "2026-10-27T09:30:00Z",
+    }).title,
+  ).toMatch(/^Kavya Fictional moved the task “Call back” to 27 Oct .*[ap]m$/);
   // One that went with its lead names who has it now, also when that is the
   // person who moved it, and nobody when the lead has no owner yet.
   const moved = { task_action: "reassigned", task_kind: "call_back" } as const;

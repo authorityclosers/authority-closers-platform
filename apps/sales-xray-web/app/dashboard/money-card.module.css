@@ -51,6 +51,28 @@
   line-height: var(--sx-leading-24);
 }
 
+/* The title opens the report behind it: 44 px around its line. */
+.why {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.why::after {
+  position: absolute;
+  inset: -14px -10px -6px;
+  content: "";
+}
+
+.why svg {
+  flex: none;
+  color: var(--lx-home-emerald);
+}
+
 /* The rule under the title; a person who may change the deal taps it: 44 px
    around a 20 px line. */
 .rule {
@@ -75,9 +97,14 @@ button.rule {
   cursor: pointer;
 }
 
-button.rule::after {
+a.rule {
+  text-decoration: none;
+}
+
+button.rule::after,
+a.rule::after {
   position: absolute;
-  inset: -12px -8px;
+  inset: 0 -8px -24px;
   content: "";
 }
 
@@ -471,6 +498,7 @@ button.rule::after {
 
 @media (prefers-reduced-motion: reduce) {
   .cells li > a,
+  a.glass,
   .quick button {
     transition: none;
   }

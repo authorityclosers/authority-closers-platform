@@ -1,0 +1,643 @@
+/* The leaking pipe (leakage-pipe.tsx). One glass tube behind the rows; the
+   water, each leak and the reason's valve belong to its row, so the picture
+   grows with the text. */
+.pipe {
+  --tube: 44px;
+  --deep: color-mix(in oklab, var(--lx-home-emerald) 88%, var(--sx-elevated));
+  --lit: color-mix(in oklab, var(--lx-home-emerald) 62%, var(--sx-elevated));
+  --glass: color-mix(in oklab, var(--lx-home-emerald) 9%, var(--sx-elevated));
+  --rim: color-mix(in oklab, var(--lx-home-emerald) 24%, transparent);
+
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.leaks,
+.rest {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.leaks {
+  position: relative;
+}
+
+/* The glass: walls bright at the edges, clear in the middle. It comes in over
+   the card's edge and ends round, under the last leak. */
+.leaks::before {
+  position: absolute;
+  inset: -14px auto 0 0;
+  width: var(--tube);
+  border-radius: 0 0 18px 18px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--lx-home-emerald) 18%, var(--sx-elevated)),
+    var(--glass) 24%,
+    var(--glass) 72%,
+    color-mix(in oklab, var(--lx-home-emerald) 16%, var(--sx-elevated))
+  );
+  box-shadow:
+    inset 0 0 0 1px var(--rim),
+    0 8px 18px -12px
+      color-mix(in oklab, var(--lx-home-emerald) 60%, transparent);
+  content: "";
+}
+
+/* The light the glass catches, over the water. */
+.leaks::after {
+  position: absolute;
+  inset: -14px auto 12px 10px;
+  z-index: 1;
+  width: 5px;
+  border-radius: 5px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 62%, transparent),
+    color-mix(in oklab, white 22%, transparent)
+  );
+  content: "";
+  pointer-events: none;
+}
+
+/* A leak's own colour is livelier than the words' tone: it is light. */
+.leak,
+.quiet {
+  --tone: var(--lx-home-orange);
+  --soft: var(--lx-home-orange-soft);
+  --flow: color-mix(in oklab, var(--lx-focus-on-film) 58%, var(--tone));
+
+  min-width: 0;
+}
+
+.leak[data-tone="skill"],
+.quiet[data-tone="skill"] {
+  --tone: var(--lx-home-violet);
+  --soft: var(--lx-home-violet-soft);
+  --flow: color-mix(in oklab, var(--lx-missed-on-film) 82%, var(--tone));
+}
+
+.leak[data-tone="business"],
+.quiet[data-tone="business"] {
+  --tone: var(--lx-home-sky);
+  --soft: var(--lx-home-sky-soft);
+  --flow: color-mix(in oklab, white 26%, var(--lx-home-sky));
+}
+
+.leak > :is(a, div) {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--tube) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  box-sizing: border-box;
+  min-height: 86px;
+  padding: 10px 4px 24px 0;
+  color: var(--sx-ink);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.leak:first-child > :is(a, div) {
+  padding-top: 14px;
+}
+
+.piece {
+  position: absolute;
+  inset: 0 4px 0 0;
+}
+
+.leak:first-child .piece {
+  top: -14px;
+}
+
+/* The pipe's end: the water stands in its round. */
+.leak:last-child .piece {
+  overflow: hidden;
+  border-end-start-radius: 18px;
+}
+
+.piece > svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: visible;
+}
+
+.piece > .across {
+  display: none;
+}
+
+/* Two rows' water meets at whole pixels: no darker spot where they overlap. */
+.piece rect:not(.run) {
+  shape-rendering: crispEdges;
+}
+
+.deep {
+  stop-color: var(--deep);
+}
+
+.lit {
+  stop-color: var(--lit);
+}
+
+.clear {
+  stop-color: var(--flow);
+  stop-opacity: 0;
+}
+
+.leaving {
+  stop-color: var(--flow);
+}
+
+.gone {
+  stop-color: color-mix(in oklab, var(--flow) 34%, var(--sx-elevated));
+}
+
+/* The leak on its way to the amount, as thick as its share. */
+.run {
+  width: calc(100% - 49px);
+}
+
+/* The light that runs along it now and then. */
+.stream {
+  position: absolute;
+  right: 4px;
+  bottom: 6px;
+  left: calc(var(--tube) + 12px);
+  height: var(--leak);
+  overflow: hidden;
+  border-radius: 99px;
+}
+
+.stream::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklab, white 62%, transparent),
+    transparent
+  );
+  content: "";
+  transform: translateX(-100%);
+}
+
+/* The reason sits on the pipe as its valve. */
+.valve {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(
+    160deg,
+    var(--sx-elevated),
+    color-mix(in oklab, var(--tone) 14%, var(--sx-elevated))
+  );
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in oklab, var(--tone) 34%, transparent),
+    0 5px 12px -5px color-mix(in oklab, var(--tone) 58%, transparent);
+  color: var(--tone);
+}
+
+.words {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.words strong {
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.words small,
+.worth small {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+  text-wrap: balance;
+}
+
+.worth {
+  display: grid;
+  justify-items: end;
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.worth strong {
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-24);
+}
+
+/* ---------- The rest, in place ---------- */
+.rest {
+  margin-top: 6px;
+}
+
+.quiet > a {
+  display: grid;
+  grid-template-columns: var(--tube) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 60px;
+  padding: 9px 4px 9px 0;
+  border-top: 1px solid var(--sx-hairline);
+  color: var(--sx-ink);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--tone);
+}
+
+.all {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--sx-accent);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.leak > a:focus-visible,
+.quiet > a:focus-visible,
+.all:focus-visible {
+  border-radius: 14px;
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.leak > a:active :is(.words, .worth),
+.quiet > a:active :is(.words, .worth),
+.all:active {
+  opacity: 0.6;
+}
+
+/* ---------- Dark: the water is lit from inside ---------- */
+:global(:root[data-theme="dark"]) .pipe {
+  --deep: color-mix(in oklab, var(--lx-home-emerald) 46%, black);
+  --lit: color-mix(in oklab, var(--lx-home-emerald) 72%, black);
+  --glass: color-mix(in oklab, var(--lx-home-emerald) 7%, var(--sx-surface));
+}
+
+:global(:root[data-theme="dark"]) .leaks::after {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 34%, transparent),
+    color-mix(in oklab, white 10%, transparent)
+  );
+}
+
+:global(:root[data-theme="dark"]) .stream::after {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklab, white 30%, transparent),
+    transparent
+  );
+}
+
+/* ---------- Still: while it is read, and with nothing in it ---------- */
+.leak[data-tone="still"] {
+  --tone: var(--lx-home-emerald);
+}
+
+.leak[data-tone="still"] i {
+  display: block;
+  width: 72%;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--sx-hairline);
+}
+
+.leak[data-tone="still"] .words {
+  gap: 8px;
+}
+
+.leak[data-tone="still"] .words i + i {
+  width: 44%;
+  height: 10px;
+}
+
+.leak[data-tone="still"] .worth i {
+  width: 52px;
+  height: 14px;
+}
+
+/* ---------- Before the first lead: the pipe is there, and dry ---------- */
+.dry {
+  --tone: var(--lx-home-emerald);
+
+  display: block;
+  width: min(100%, 440px);
+  height: auto;
+  margin-inline: auto;
+  color: color-mix(in oklab, var(--tone) 72%, var(--sx-muted));
+}
+
+.dryGlass {
+  fill: color-mix(in oklab, var(--tone) 9%, var(--sx-elevated));
+  stroke: color-mix(in oklab, var(--tone) 26%, transparent);
+  stroke-width: 1.5;
+  rx: 16px;
+}
+
+.dryLight {
+  fill: color-mix(in oklab, white 62%, transparent);
+  rx: 2.5px;
+}
+
+.dryWay {
+  fill: none;
+  stroke: color-mix(in oklab, var(--tone) 24%, var(--sx-elevated));
+  stroke-width: 6;
+}
+
+.dryValve {
+  fill: var(--sx-elevated);
+  stroke: color-mix(in oklab, var(--tone) 30%, transparent);
+  stroke-width: 1.5;
+}
+
+:global(:root[data-theme="dark"]) .dryLight {
+  fill: color-mix(in oklab, white 16%, transparent);
+}
+
+/* ---------- A computer: the pipe lies across ---------- */
+@media (min-width: 900px) {
+  .leaks {
+    grid-template-columns: repeat(var(--many), minmax(0, 1fr));
+  }
+
+  .leaks::before {
+    inset: 0 0 auto;
+    width: auto;
+    height: var(--tube);
+    border-radius: 0;
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--lx-home-emerald) 18%, var(--sx-elevated)),
+      var(--glass) 24%,
+      var(--glass) 72%,
+      color-mix(in oklab, var(--lx-home-emerald) 16%, var(--sx-elevated))
+    );
+  }
+
+  .leaks::after {
+    inset: 10px 0 auto;
+    width: auto;
+    height: 5px;
+    border-radius: 0;
+    background: linear-gradient(
+      90deg,
+      color-mix(in oklab, white 22%, transparent),
+      color-mix(in oklab, white 62%, transparent) 50%,
+      color-mix(in oklab, white 22%, transparent)
+    );
+  }
+
+  .leak > :is(a, div),
+  .leak:first-child > :is(a, div) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    align-content: start;
+    align-items: start;
+    justify-items: center;
+    row-gap: 6px;
+    height: 100%;
+    min-height: 0;
+    padding: calc(var(--tube) + 34px) 10px 12px;
+    text-align: center;
+  }
+
+  .piece,
+  .leak:first-child .piece {
+    inset: 0 0 auto;
+    height: calc(var(--tube) + 34px);
+  }
+
+  .leak:last-child .piece {
+    border-radius: 0;
+  }
+
+  .piece > .down {
+    display: none;
+  }
+
+  .piece > .across {
+    display: block;
+  }
+
+  .stream {
+    display: none;
+  }
+
+  .valve {
+    width: 48px;
+    height: 48px;
+    margin-top: -4px;
+  }
+
+  .valve > svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .worth {
+    grid-row: 2;
+    justify-items: center;
+    text-align: center;
+  }
+
+  .worth strong {
+    font-size: var(--sx-text-2xl);
+    letter-spacing: -0.02em;
+    line-height: var(--sx-leading-36);
+  }
+
+  .words {
+    grid-row: 3;
+    align-content: start;
+    justify-items: center;
+  }
+
+  .words strong {
+    font-size: var(--sx-text-md);
+    line-height: var(--sx-leading-24);
+    text-wrap: balance;
+  }
+
+  .leak > a {
+    border-radius: 18px;
+    transition: background 160ms ease-out;
+  }
+
+  .leak > a:hover {
+    background: linear-gradient(
+      180deg,
+      transparent 60px,
+      color-mix(in oklab, var(--tone) 7%, transparent)
+    );
+  }
+
+  .rest {
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    column-gap: 28px;
+    margin-top: 12px;
+  }
+
+  .quiet > a:hover .words strong {
+    color: var(--tone);
+  }
+
+  .leak[data-tone="still"] .words {
+    width: 100%;
+  }
+
+  .leak[data-tone="still"] .worth i {
+    width: 84px;
+    height: 26px;
+    margin: 5px 0;
+  }
+}
+
+/* ---------- Motion ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .leaks::before {
+    animation: glass-in 300ms ease-out both;
+  }
+
+  .piece {
+    animation: pour-down 460ms cubic-bezier(0.22, 1, 0.36, 1) var(--in) both;
+  }
+
+  .stream {
+    animation: leak-out 420ms cubic-bezier(0.22, 1, 0.36, 1)
+      calc(var(--in) + 180ms) both;
+    transform-origin: 0 50%;
+  }
+
+  .stream::after {
+    animation: run-on 5.2s linear calc(var(--in) * 6 + 1.2s) infinite;
+  }
+
+  .valve {
+    animation: valve-in 360ms cubic-bezier(0.22, 1, 0.36, 1)
+      calc(var(--in) + 80ms) both;
+  }
+
+  .leak:not([data-tone="still"]) :is(.words, .worth) {
+    animation: words-in 360ms cubic-bezier(0.22, 1, 0.36, 1)
+      calc(var(--in) + 120ms) both;
+  }
+
+  .quiet {
+    animation: words-in 320ms cubic-bezier(0.22, 1, 0.36, 1) var(--in) both;
+  }
+
+  .pipe[data-still] i {
+    animation: still-breathe 900ms ease-in-out infinite alternate;
+  }
+}
+
+@media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
+  .piece {
+    animation-name: pour-across;
+  }
+}
+
+@keyframes glass-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pour-down {
+  from {
+    clip-path: inset(0 0 100%);
+  }
+  to {
+    clip-path: inset(-1px 0 -1px);
+  }
+}
+
+@keyframes pour-across {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 -1px 0 -1px);
+  }
+}
+
+@keyframes leak-out {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+
+@keyframes run-on {
+  0% {
+    transform: translateX(-100%);
+  }
+  38%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes valve-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes words-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes still-breathe {
+  from {
+    opacity: 0.45;
+  }
+}

@@ -58,8 +58,9 @@ export function ImportReceipt({
           From {from} · just now · in {into}
         </p>
       </div>
-      {result.import_id ? (
+      {result.import_id && (created || result.updated) ? (
         <a
+          className={styles.open}
           href={`/leads?view=all&side=${result.side === "cold" ? "cold" : "inbound"}&import_batch=${encodeURIComponent(result.import_id)}${history ? "&created=history" : ""}`}
         >
           View leads from this file

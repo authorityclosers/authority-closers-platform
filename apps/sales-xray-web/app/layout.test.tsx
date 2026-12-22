@@ -64,8 +64,6 @@ it("draws under phone notches and keeps zoom allowed (native-wrapper ready)", as
   // Pinch zoom stays available: no maximumScale or userScalable lock.
   expect(viewport).not.toHaveProperty("maximumScale");
   expect(viewport).not.toHaveProperty("userScalable");
-  expect(viewport.themeColor).toEqual([
-    { media: "(prefers-color-scheme: light)", color: "#f2f3f7" },
-    { media: "(prefers-color-scheme: dark)", color: "#000000" },
-  ]);
+  // Light whatever the device says, until the page's own theme takes over.
+  expect(viewport.themeColor).toBe("#f2f3f7");
 });

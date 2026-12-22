@@ -91,10 +91,16 @@ export class OrgApiError extends Error {
   constructor(
     readonly status: number,
     detail?: string,
+    /** The refusal's own name ("seats_full"), when the server gives one. */
+    readonly code?: string,
   ) {
     super(detail || "That change was not saved. Try again.");
   }
 }
+
+/** Every seat is taken: this person can't be added until one is free. */
+export const seatsFull = (error: unknown) =>
+  error instanceof OrgApiError && error.code === "seats_full";
 
 /** True when the organisation API is not deployed on this server yet. */
 export const notLive = (error: unknown) =>
@@ -127,7 +133,11 @@ async function call(
   });
   if (!response.ok) {
     const problem = obj(await response.json().catch(() => null));
-    throw new OrgApiError(response.status, text(problem.detail) ?? undefined);
+    throw new OrgApiError(
+      response.status,
+      text(problem.detail) ?? undefined,
+      text(problem.code) ?? undefined,
+    );
   }
   return response.status === 204 ? null : response.json();
 }

@@ -4,7 +4,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { LeadRow } from "./leads-client";
-import { fitColumns, LeadsTable, stepDay, wideColumns } from "./leads-table";
+import {
+  fitColumns,
+  LeadsTable,
+  stepDay,
+  wideColumns,
+  wideStretch,
+  wideWidth,
+} from "./leads-table";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -303,7 +310,7 @@ it("fits Name and the key columns to the pane's width", () => {
   expect(fitColumns(736, shown, order, false)).toBeNull();
 });
 
-// Pick M2-A at 1280 (17 Nov 2026: "Akash Jadh", "New Lea"): every name and
+// Pick M2-A at 1280 (17 Nov 2026: "Ravi Samp", "New Lea"): every name and
 // stage word whole; the lowest-value columns go first where the pane is short.
 it("keeps a whole name in a computer's pane, dropping Created, then Last call", () => {
   const all = [
@@ -351,6 +358,35 @@ it("keeps a whole name in a computer's pane, dropping Created, then Last call", 
   expect(wideColumns(620, all, true)).toEqual(["name", "stage", "next"]);
   // Whole numbers take more room than the last four digits.
   expect(wideColumns(882, all, true, true)).not.toContain("created");
+});
+
+// A big desk screen (22 Dec 2026: at 1920 the name stood 630 px wide beside
+// 80 px of phone): the spare width goes to every column in its share.
+it("shares a big screen's spare width between the columns", () => {
+  const all = [
+    "name",
+    "phone",
+    "stage",
+    "owner",
+    "source",
+    "next",
+    "last",
+    "created",
+  ] as const;
+  // The width isn't known yet, and 1440 x 900: as measured.
+  expect(wideStretch(0, all, true)).toBe(1);
+  expect(wideStretch(1042, wideColumns(1042, all, true), true)).toBe(1);
+  // 1920 x 1080: 1530 px of pane.
+  const stretch = wideStretch(1530, all, true);
+  const others = all.reduce(
+    (sum, column) =>
+      sum + Math.floor((wideWidth(column, false) ?? 0) * stretch),
+    0,
+  );
+  const name = 1530 - 44 - others;
+  expect(stretch).toBeGreaterThan(1.2);
+  expect(name).toBeGreaterThan(320);
+  expect(name).toBeLessThan(420);
 });
 
 it("says a next step's day, short", () => {

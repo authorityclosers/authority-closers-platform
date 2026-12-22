@@ -42,7 +42,7 @@ describe("missedLead", () => {
       lineId: "n1",
       leadId: "00000000-0000-4000-8000-000000000001",
       name: "Rohan Deshmukh",
-      detail: "Meta ad · 7:42 PM",
+      detail: "Meta ad · 7:42 pm",
       href: "/leads?lead=00000000-0000-4000-8000-000000000001",
     });
   });
@@ -60,7 +60,7 @@ describe("missedLead", () => {
       new Set(),
     );
     expect(found?.name).toBe("Sanjay Patil");
-    expect(found?.detail).toBe("Meta ad · 7:42 PM");
+    expect(found?.detail).toBe("Meta ad · 7:42 pm");
   });
 
   it("never nags twice, and skips read, old and other lines", () => {
@@ -109,8 +109,14 @@ describe("the phone", () => {
     expect(stepsLeft(all)).toEqual([]);
   });
 
-  it("says the time as the phone alert does", () => {
-    expect(clockText("2026-11-17T14:12:00Z")).toBe("7:42 PM");
-    expect(clockText("2026-11-17T03:35:00Z")).toBe("9:05 AM");
+  it("says the time as the app does, and yesterday when it was", () => {
+    expect(clockText("2026-11-17T14:12:00Z")).toBe("7:42 pm");
+    expect(clockText("2026-11-17T03:35:00Z")).toBe("9:05 am");
+    expect(clockText("2026-11-17T14:12:00Z", NOW)).toBe("7:42 pm");
+    // The next morning in India.
+    expect(
+      missedLead([line({})], Date.parse("2026-11-18T03:30:00Z"), new Set())
+        ?.detail,
+    ).toBe("Meta ad · Yesterday, 7:42 pm");
   });
 });

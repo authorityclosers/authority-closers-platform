@@ -68,6 +68,7 @@ import {
   readOrganisationSettings,
   readPendingInvites,
   saveOrganisationSettings,
+  seatsFull,
   type PendingInvite,
 } from "../organisation/organisation-api";
 import { can, roleLabel } from "../organisation/roles";
@@ -189,6 +190,34 @@ export function joinedWith(role: string): {
     href: "/settings/plan",
     works: false,
   };
+}
+
+/** Why these people got no invite, and what to do about it: a taken seat is
+ *  not a wrong address. */
+export function notInvited(emails: readonly string[], reason: unknown): string {
+  const who = emails.join(", ");
+  if (seatsFull(reason))
+    return `Every seat is taken, so ${who} ${emails.length === 1 ? "has" : "have"} no invite yet. Invite them from Team when a seat is free.`;
+  if (reason instanceof OrgApiError && reason.status < 500)
+    return `We couldn’t invite ${who}. ${reason.message}`;
+  return `We couldn’t invite ${who} just now. Try again, or invite them later from Team.`;
+}
+
+/** The same for a list of refusals: the addresses refused for one reason
+ *  together, each reason on a line of its own, in the order they came. */
+export function whyNotInvited(
+  refused: readonly { email: string; reason: unknown }[],
+): string {
+  const together = new Map<string, { emails: string[]; reason: unknown }>();
+  for (const { email, reason } of refused) {
+    const key = notInvited([], reason);
+    const same = together.get(key);
+    if (same) same.emails.push(email);
+    else together.set(key, { emails: [email], reason });
+  }
+  return [...together.values()]
+    .map(({ emails, reason }) => notInvited(emails, reason))
+    .join("\n");
 }
 
 /** Leads per workspace, or null: the choice works without the counts. */
@@ -764,22 +793,27 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
     if (!valid.length) return go("first");
     setBusy(true);
     const sent: string[] = [];
-    const refused: string[] = [];
+    const refused: { email: string; reason: unknown }[] = [];
+    let full: unknown = null;
     for (const email of valid) {
+      // With every seat taken, the rest would be refused the same way.
+      if (full) {
+        refused.push({ email, reason: full });
+        continue;
+      }
       try {
         await addMember(email, "member");
         sent.push(email);
-      } catch {
-        refused.push(email);
+      } catch (reason) {
+        refused.push({ email, reason });
+        if (seatsFull(reason)) full = reason;
       }
     }
     setInvited((list) => [...list, ...sent]);
     setBusy(false);
     if (refused.length) {
-      setInviteText(refused.join(", "));
-      setFieldError(
-        `We couldn’t invite ${refused.join(", ")}. Check the address, or invite them later from Team.`,
-      );
+      setInviteText(refused.map(({ email }) => email).join(", "));
+      setFieldError(whyNotInvited(refused));
       return;
     }
     setInviteText("");
@@ -1451,7 +1485,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                   onClick={() => exit("done", ADD_LEAD_HREF)}
                 >
                   <UserPlus size={16} aria-hidden="true" />
-                  Add a lead
+                  Add lead
                 </button>
               ) : null
             ) : path === "business" ? (

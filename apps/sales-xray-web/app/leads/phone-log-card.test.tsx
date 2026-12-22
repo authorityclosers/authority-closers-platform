@@ -347,7 +347,10 @@ describe("a phone-logged call in the lead's History", () => {
         event({ direction: "outgoing", duration_seconds: 192 }),
         "Asha",
       ),
-    ).toEqual({ title: "Asha called · 3:12", detail: "From the phone dialer" });
+    ).toEqual({
+      title: "Asha called · 3 min 12 s",
+      detail: "From the phone dialer",
+    });
     expect(phoneCallText(event({ direction: "outgoing" }), "Asha").title).toBe(
       "Asha called · Not connected",
     );
@@ -356,13 +359,24 @@ describe("a phone-logged call in the lead's History", () => {
         event({ direction: "incoming", duration_seconds: 65 }),
         "Asha",
       ).title,
-    ).toBe("They called Asha · 1:05");
+    ).toBe("They called Asha · 1 min 5 s");
     expect(phoneCallText(event({ direction: "missed" }), "Asha")).toEqual({
       title: "Missed call from them",
       detail: "On Asha's phone. Call them back.",
     });
     expect(phoneCallText(event({ direction: "rejected" }), "Asha").title).toBe(
       "Asha cut their call",
+    );
+  });
+  it("speaks to the viewer about their own calls", () => {
+    expect(
+      phoneCallText(
+        event({ direction: "incoming", duration_seconds: 426 }),
+        "You",
+      ).title,
+    ).toBe("They called you · 7 min 6 s");
+    expect(phoneCallText(event({ direction: "missed" }), "You").detail).toBe(
+      "On your phone. Call them back.",
     );
   });
   it("keeps an explicit manual connected result without inventing talk seconds", () => {

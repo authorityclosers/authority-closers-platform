@@ -2481,7 +2481,7 @@ section.pane {
   }
 
   .head[data-lead-head] .factRow > p[data-meta-time] > .factMark {
-    height: var(--sx-leading-20);
+    height: calc(var(--sx-text-sm) * var(--sx-leading-20));
   }
 
   .head[data-lead-head] .factRow > .factAge {
@@ -2508,9 +2508,16 @@ section.pane {
     flex: 1 1 160px;
   }
 
+  /* As tall as the follow-up beside it: "Late" over its date makes that two
+     lines, and a 44 px button centred on it started lower. */
   .head[data-lead-head] [data-lead-tags] {
+    align-self: stretch;
     flex-wrap: wrap;
     max-width: 100%;
+  }
+
+  .head[data-lead-head] [data-lead-tags]:not([data-has-tags]) > button {
+    align-self: stretch;
   }
 }
 

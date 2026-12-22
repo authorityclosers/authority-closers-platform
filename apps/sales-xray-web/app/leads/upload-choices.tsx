@@ -91,10 +91,10 @@ export function UploadChoicesFields({
           />
           <small className={styles.help}>
             {value.side === "cold"
-              ? "For bulk cold databases."
+              ? "A list you call. They have not asked yet."
               : value.side === "history"
                 ? "Leads you worked before. They keep their date, stage and salesperson, stay out of everyone's lists, and count in Analytics."
-                : "Only for records that came from real enquiries."}
+                : "People who asked: a form, an ad, a call or a message."}
           </small>
         </div>
       )}

@@ -11,8 +11,8 @@
 import { UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { lengthWords } from "../report-library/call-words";
 import { Button } from "../ui/kit";
-import { clockTime } from "./phone-call-text";
 import { displayPhone, when } from "./leads-client";
 import {
   ignoreNumber,
@@ -25,12 +25,13 @@ import styles from "./leads.module.css";
 
 const SHOWN = 3;
 
-/** "3:12 · today 10:42 AM", "Missed · today 10:42 AM", plus "· 2 calls". */
+/** "You called · 3 min 12 s · today 10:42 am", "Missed · today 10:42 am", plus
+ *  "· 2 calls". */
 export function unknownLine(call: UnknownCall, now: Date = new Date()): string {
   const what =
     call.direction === "missed"
       ? "Missed"
-      : `${call.direction === "incoming" ? "They called" : "You called"} · ${clockTime(call.seconds)}`;
+      : `${call.direction === "incoming" ? "They called" : "You called"} · ${lengthWords(call.seconds)}`;
   const many = call.count > 1 ? ` · ${call.count} calls` : "";
   return `${what} · ${when(new Date(call.lastMs).toISOString(), now)}${many}`;
 }

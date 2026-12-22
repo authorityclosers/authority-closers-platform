@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { hoursDraft, hoursShort } from "../organisation/setup/work-hours-card";
 import type { Team } from "./leads-client";
 import { TakingSwitch } from "./taking-switch";
 import { WorkHoursPanel } from "./team-view";
@@ -137,4 +138,22 @@ it("tells the seller when new leads wait for work hours", async () => {
   expect(host.textContent).toContain(
     "Outside work hours. New leads wait until",
   );
+});
+
+it("says am and pm in the row that names the work hours", () => {
+  const hours = {
+    start: "09:30",
+    end: "19:30",
+    pause_leads: false,
+    breaks: [],
+    inside: true,
+    next_start: null,
+  };
+  expect(hoursShort(hoursDraft({ ...hours, days: [0, 1, 2, 3, 4, 5] }))).toBe(
+    "Mon–Sat 9:30\u00a0am–7:30\u00a0pm",
+  );
+  expect(
+    hoursShort(hoursDraft({ ...hours, days: [0, 1, 2, 3, 4, 5, 6] })),
+  ).toBe("Daily 9:30\u00a0am–7:30\u00a0pm");
+  expect(hoursShort(hoursDraft(null))).toBe("Not set");
 });

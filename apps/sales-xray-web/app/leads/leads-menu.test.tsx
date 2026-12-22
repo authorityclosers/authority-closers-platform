@@ -133,13 +133,13 @@ it("keeps Notes, off the Leads strip, first in the menu, for a seller too", asyn
   expect(notes.onPick).toHaveBeenCalled();
 });
 
-it("links Outreach under Manage leads: every message sent, by whom (v1.95)", async () => {
+it("links Outreach under Manage leads: every call and message, by whom (v1.95)", async () => {
   await act(async () =>
     root.render(<LeadsMenu open onClose={() => {}} items={[]} />),
   );
   const link = host.querySelector<HTMLAnchorElement>('a[href="/outreach"]');
   expect(link?.textContent).toContain("Outreach");
-  expect(link?.textContent).toContain("Every message sent, by whom");
+  expect(link?.textContent).toContain("Every call and message, by whom");
   expect(
     Array.from(host.querySelectorAll("h3"), (el) => el.textContent),
   ).toEqual(["Manage leads"]);

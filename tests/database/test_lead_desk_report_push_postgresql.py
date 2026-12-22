@@ -18,6 +18,7 @@ from sqlalchemy import Engine, select
 
 from ac_platform.conversation_intelligence.acquisition_library import report_state
 from ac_platform.lead_desk import report_push
+from ac_platform.lead_desk.hours import IST
 from ac_platform.lead_desk.models import LeadDeskSettings, LeadEvent
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
@@ -185,8 +186,11 @@ def test_report_state_on_call_rows(postgres_harness: Any, tmp_path: Path) -> Non
 
     async def exercise() -> None:
         async with world(postgres_harness, tmp_path) as here:
-            lead = await here.add("Fictional Rows", "98760 84101")
             now = datetime.now(UTC)
+            # Calls lists today's, and one was six minutes ago (main at 00:02 IST, 23 Dec 2026).
+            if (now - timedelta(minutes=7)).astimezone(IST).date() != now.astimezone(IST).date():
+                pytest.skip("the call would be yesterday's, just after midnight")
+            lead = await here.add("Fictional Rows", "98760 84101")
             ready = await report(here, now - timedelta(minutes=5), report=True, seconds=61)
             # An analysis not started yet (an active plan needs a real acceptance; the
             # reading rule is in test_report_state_rules).

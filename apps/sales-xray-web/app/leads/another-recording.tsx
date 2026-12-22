@@ -19,9 +19,9 @@ import {
   type LibrarySubmission,
 } from "../acquisition-client";
 import { notify } from "../notice-center";
+import { lengthWords } from "../report-library/call-words";
 import { Button } from "../ui/kit";
 import { LeadsError, when, type LeadDetail } from "./leads-client";
-import { clockTime } from "./phone-call-text";
 import { Sheet } from "./sheet-frame";
 import { linkUploadedCall } from "./simulated-call";
 import { notifyLeadEvidenceChanged } from "./use-phone-evidence-refresh";
@@ -210,7 +210,7 @@ export function LinkUploadedCall({
                           <span>
                             <strong>{callName(call)}</strong>
                             <small>
-                              {clockTime(call.durationSeconds)} ·{" "}
+                              {lengthWords(call.durationSeconds)} ·{" "}
                               {when(call.createdAt)}
                             </small>
                           </span>

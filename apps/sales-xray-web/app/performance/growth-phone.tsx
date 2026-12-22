@@ -4,8 +4,8 @@
  * Growth on a phone (owner, 18 Dec 2026, on the old one: "no design at all").
  * Each number once, each with a picture of what it means:
  * - SpeedDial: how soon a new lead gets its first call, fast to slow.
- * - Funnel: calls flowing down to meetings, one stream of water.
  * - Needs: what is slipping, an icon each.
+ * - Funnel: calls flowing down to meetings, one stream of water.
  * - Home's own seller cards, then talk time as faces in bubbles sized by share.
  * - HourWave: when the calls happen.
  * - SideGlass: Inbound and Cold, one glass parted where their calls part.
@@ -40,6 +40,7 @@ import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { tick } from "../ui/haptics";
 import desk from "./growth-desk.module.css";
 import styles from "./growth-phone.module.css";
+import { GrowthQuiet } from "./growth-quiet";
 import {
   attention,
   both,
@@ -834,6 +835,8 @@ export function GrowthPhone({
   const working = effort.sellers
     .filter((seller) => sellerCalls(seller) > 0)
     .sort((a, b) => sellerCalls(b) - sellerCalls(a));
+  // Nobody has called: one line, not a page of noughts.
+  const quiet = both(effort, "attempted") === 0;
   // Performance has everyone, those without a call last; Growth who called.
   const cards = every
     ? [...working, ...effort.sellers.filter((seller) => !sellerCalls(seller))]
@@ -844,8 +847,16 @@ export function GrowthPhone({
         minutes={effort.inbound.first_call_minutes}
         past={day !== null}
       />
-      <Funnel effort={effort} day={day} />
+      {/* What waits comes before what was done, as on a computer: high on the
+          page, its last number is never under the round +. */}
       <Needs effort={effort} day={day} />
+      {quiet ? (
+        <GrowthQuiet period={period} day={day}>
+          {(yesterday, on) => <Funnel effort={yesterday} day={on} />}
+        </GrowthQuiet>
+      ) : (
+        <Funnel effort={effort} day={day} />
+      )}
       {effort.team && cards.length ? (
         <>
           <section className={styles.block} aria-labelledby="growth-sellers">
@@ -871,15 +882,17 @@ export function GrowthPhone({
         </>
       ) : null}
       {/* Calls by the hour are kept for today and yesterday only. */}
-      {rhythm.status === "ready" && !rhythm.slots.length ? null : (
+      {quiet || (rhythm.status === "ready" && !rhythm.slots.length) ? null : (
         <HourWave rhythm={rhythm} period={period} past={day !== null} />
       )}
-      <SideGlass
-        key={every ? "every" : "some"}
-        effort={effort}
-        open={every}
-        past={day !== null}
-      />
+      {quiet && !every ? null : (
+        <SideGlass
+          key={every ? "every" : "some"}
+          effort={effort}
+          open={every}
+          past={day !== null}
+        />
+      )}
     </>
   );
 }
@@ -902,16 +915,28 @@ export function GrowthDesk({
   const working = effort.sellers.filter((seller) => sellerCalls(seller) > 0);
   const talked =
     working.filter((seller) => both(seller, "talk_seconds") > 0).length > 1;
+  // Nobody has called: one line and yesterday, no empty cards.
+  const quiet = both(effort, "attempted") === 0;
   return (
-    <div className={desk.desk} data-own={effort.team ? undefined : ""}>
+    <div
+      className={desk.desk}
+      data-own={effort.team ? undefined : ""}
+      data-quiet={quiet || undefined}
+    >
       <div className={desk.card} data-at="speed">
         <SpeedDial minutes={effort.inbound.first_call_minutes} past={false} />
         <Needs effort={effort} day={null} />
       </div>
       <div className={desk.card} data-at="funnel">
-        <Funnel effort={effort} day={null} />
+        {quiet ? (
+          <GrowthQuiet period={period}>
+            {(yesterday, on) => <Funnel effort={yesterday} day={on} />}
+          </GrowthQuiet>
+        ) : (
+          <Funnel effort={effort} day={null} />
+        )}
       </div>
-      {effort.team && effort.sellers.length ? (
+      {effort.team && effort.sellers.length && !quiet ? (
         <div className={desk.card} data-at="sellers">
           <section className={styles.block} aria-labelledby="growth-sellers">
             <h2 id="growth-sellers">Each seller</h2>
@@ -928,15 +953,18 @@ export function GrowthDesk({
           <TalkBubbles sellers={working} />
         </div>
       ) : null}
-      {rhythm.status === "ready" && !rhythm.slots.length ? null : (
+      {quiet || (rhythm.status === "ready" && !rhythm.slots.length) ? null : (
         <div className={desk.card} data-at="hours">
           <HourWave rhythm={rhythm} period={period} past={false} />
         </div>
       )}
-      <div className={desk.card} data-at="sides">
-        <SideGlass effort={effort} />
-      </div>
-      {outcomes ? (
+      {quiet ? null : (
+        <div className={desk.card} data-at="sides">
+          <SideGlass effort={effort} />
+        </div>
+      )}
+      {/* Before the first call, today against all of yesterday reads as a loss. */}
+      {outcomes && !(quiet && period === "1") ? (
         <div className={desk.card} data-at="outcomes">
           {outcomes}
         </div>

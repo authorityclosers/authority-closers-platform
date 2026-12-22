@@ -463,6 +463,7 @@
   border-radius: 6px;
   cursor: pointer;
   color: var(--lx-muted);
+  font-family: inherit;
   transition: all 140ms ease;
 }
 
@@ -2857,9 +2858,13 @@ span.homeName {
   min-width: 0;
 }
 
+/* Room over and under the letters is part of the line, so what hides a long
+   name never cuts a sign above or below it (कंपनी). */
 .homeName small,
 .homeName b {
   overflow: hidden;
+  margin-block: -4px;
+  padding-block: 4px;
   color: var(--lx-ink);
   line-height: 1;
   text-overflow: ellipsis;
@@ -2874,7 +2879,7 @@ span.homeName {
 }
 
 .homeName b {
-  margin-top: 3px;
+  margin-top: -1px;
   font-size: min(var(--sx-text-xl), 19px);
   font-weight: 800;
   letter-spacing: 0.02em;

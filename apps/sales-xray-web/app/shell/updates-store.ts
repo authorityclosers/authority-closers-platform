@@ -188,6 +188,9 @@ export function useShellUpdates(authenticated = true, enabled = true) {
   }, [key, enabled]);
   const actions = useMemo(
     () => ({
+      /** Reads both lists again, now. */
+      refresh: () =>
+        key !== null && owner === key ? shared.refresh() : Promise.resolve(),
       markSeen: (keys: string[]) =>
         key !== null && owner === key
           ? shared.markSeen(keys)

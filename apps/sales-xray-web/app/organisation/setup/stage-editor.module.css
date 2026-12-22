@@ -15,14 +15,22 @@
 }
 
 @media (min-width: 900px) {
+  /* Side by side where both have their room. In less (1280 px beside the side
+     lists) the stages come first, their names whole, the preview under them. */
   .editor {
-    grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
-    align-items: start;
+    display: flex;
+    flex-wrap: wrap-reverse;
+    align-items: flex-end;
     gap: 24px;
+  }
+
+  .listPane {
+    flex: 999 1 360px;
   }
 
   /* It stops where the page starts, so its card is level with the list's. */
   .previewPane {
+    flex: 1 1 320px;
     position: sticky;
     top: 8px;
     order: 0;

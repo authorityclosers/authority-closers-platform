@@ -142,6 +142,6 @@ it("drops team facts and ignores late answers after the role changes", async () 
   await act(async () => root.render(<LiveHub manager={false} />));
   await act(async () => answer(REPORTS_FIXTURE.performance!));
   expect(host.textContent).not.toContain("6 won");
-  expect(host.textContent).not.toContain("Team insights");
+  expect(host.textContent).not.toContain("Insights");
   expect(host.textContent).toContain("19 reports");
 });

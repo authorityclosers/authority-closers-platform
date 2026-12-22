@@ -640,6 +640,27 @@
   font-weight: 400;
 }
 
+/* The month unfolds at a tap on From or To, the sheet growing with it; it is
+   scrolled to stand clear of the two buttons (.sheetActions). */
+.calendarFold {
+  display: grid;
+  grid-template-rows: 1fr;
+  scroll-margin-block-end: 96px;
+  animation: calendar-unfold 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.calendarFold > .calendar {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@keyframes calendar-unfold {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
 .calendar {
   padding: 6px 0 4px;
   border: 1px solid var(--sx-line);
@@ -782,6 +803,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .calendarFold {
+    animation: none;
+  }
+
   .primary,
   .secondary,
   .tab,

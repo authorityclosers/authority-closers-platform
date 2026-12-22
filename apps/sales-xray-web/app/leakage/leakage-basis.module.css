@@ -1,0 +1,97 @@
+/* "How we work this out" (leakage-basis.tsx): one fact a row, its icon beside
+   its figure and one plain line under it; how the leads ended as three tiles. */
+.facts {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+  padding: 4px 0 12px;
+  list-style: none;
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: start;
+  gap: 2px 12px;
+  min-width: 0;
+}
+
+.icon {
+  display: grid;
+  grid-row: 1 / span 4;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--lx-teal-soft);
+  color: var(--lx-teal);
+}
+
+.fact strong {
+  min-width: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.fact p {
+  grid-column: 2;
+  min-width: 0;
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.results {
+  display: grid;
+  grid-column: 2;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 6px 0 2px;
+}
+
+.results > div {
+  --tone: var(--sx-ink);
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 4px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--tone) 8%, transparent);
+  text-align: center;
+}
+
+.results > div[data-result="paid"] {
+  --tone: var(--lx-home-emerald);
+  background: color-mix(in oklab, var(--tone) 16%, transparent);
+}
+
+.results dt {
+  order: 1;
+  min-width: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+}
+
+.results dd {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+}
+
+.change {
+  width: 100%;
+}

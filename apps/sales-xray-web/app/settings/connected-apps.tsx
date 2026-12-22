@@ -3,8 +3,9 @@
 /**
  * Settings -> Connected apps (owner, 20 Oct): "one clean grid. Each app is one
  * card with a logo, a one-line status, one primary action (Connect / Manage),
- * and a Test button with the result inline. No long forms on the page; details
- * open in a sheet." Health and tests come from /v1/lead-desk/integrations
+ * and a Test button with the result inline. No long forms on the page." Each
+ * app's details are its own screen (app-screens.tsx); a test that asks for
+ * something first opens in a sheet. Health and tests: /v1/lead-desk/integrations
  * (connected-apps-client.ts); sign-in providers from /v1/me/sign-in-methods.
  */
 import { controlChoiceValue } from "../ui/kit";
@@ -18,11 +19,13 @@ import {
   type ReactNode,
 } from "react";
 import {
+  Check,
   CheckCircle2,
   ChevronRight,
   Hourglass,
   Loader2,
   Lock,
+  Minus,
   PhoneCall,
   PlugZap,
   RefreshCw,
@@ -37,7 +40,6 @@ import {
 import { notify } from "../notice-center";
 import { useAppConnect, type ConnectOutcome } from "../leads/app-connect";
 import { readSalesXrayWorkspaces } from "../sales-xray-workspaces";
-import { IntegrationsPanel } from "../organisation/integrations/integrations-panel";
 import { goToProvider } from "../sign-in-connect";
 import { parseSignInMethods, type ConnectOption } from "../sign-in-methods";
 import { Badge, Button, Empty, Skeleton, type Tone } from "../ui/kit";
@@ -47,7 +49,6 @@ import { wholeCard } from "../ui/whole-card";
 import {
   ago,
   AppsError,
-  disconnect,
   followTest,
   readForms,
   readHealth,
@@ -55,9 +56,8 @@ import {
   type AppHealth,
   type AppKey,
   type AppState,
-  type Blocker,
-  type Connection,
   type MetaForm,
+  type StepState,
   type TestOffer,
   type TestResult,
 } from "./connected-apps-client";
@@ -66,7 +66,6 @@ import { Sheet } from "../ui/sheet";
 import { useDesk } from "../ui/desk";
 import { appHref } from "./app-screen-links";
 import { keepHealth } from "./apps-store";
-import { MetaSetup } from "./meta-setup";
 import { GoogleFilesCard } from "./google-files-card";
 import { PhoneRowsGhost } from "./phone-rows";
 import styles from "./connected-apps.module.css";
@@ -92,7 +91,7 @@ const STATUS: Record<AppState, { label: string; tone: Tone }> = {
   off: { label: "Off", tone: "neutral" },
 };
 
-// Where an app's full settings live, for what the sheet doesn't hold itself.
+// Where an app's full settings live, for what its own screen doesn't hold.
 export const MORE: Partial<Record<AppKey, { href: string; label: string }>> = {
   meta_leads: { href: "/settings/sources", label: "Older leads and ad spend" },
   google_ads: { href: "/settings/sources", label: "Forms and lead sources" },
@@ -104,8 +103,8 @@ export const MORE: Partial<Record<AppKey, { href: string; label: string }>> = {
   ai_replies: { href: "/settings/ai-replies", label: "AI replies settings" },
 };
 
-// Set up step by step in its sheet, so Meta's review and each step show before
-// the trip to Facebook (owner, 22 Oct 2026).
+// Set up step by step on its own screen, so each step shows before the trip to
+// Facebook (owner, 22 Oct 2026).
 const GUIDED = new Set<AppKey>(["meta_leads"]);
 
 const NEED_LABELS: Record<string, string> = {
@@ -281,11 +280,44 @@ type Loaded =
   | { state: "members" }
   | { state: "ready"; apps: AppHealth[]; checkedAt: string | null };
 type Running = TestResult & { polls?: number };
-type SheetState = {
-  app: AppKey;
-  mode: "manage" | "test";
-  offer?: TestOffer;
-} | null;
+type SheetState = { app: AppKey; offer: TestOffer } | null;
+
+/** The workspace these apps belong to, by name: a test runs there. */
+export function useWorkspaceName(attempt = 0): string | null {
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    readSalesXrayWorkspaces(controller.signal).then(
+      (choices) =>
+        setName(
+          choices.workspaces.find(
+            (item) => item.tenant_id === choices.selected_tenant_id,
+          )?.name ?? null,
+        ),
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [attempt]);
+  return name;
+}
+
+/** Where a test runs, by name. */
+export function RunsIn({ workspace }: { workspace: string | null }) {
+  return workspace ? (
+    <p className={styles.runsIn}>
+      Runs in <strong>{workspace}</strong>, with its own Pages, numbers and
+      leads.
+    </p>
+  ) : null;
+}
+
+// Each step of a test with what became of it, as a mark (a computer).
+const STEP_MARK: Record<StepState, LucideIcon> = {
+  done: Check,
+  waiting: Hourglass,
+  failed: X,
+  skipped: Minus,
+};
 
 /** How a test went, inside its card (or the sheet), as it happens. */
 export function Outcome({
@@ -295,6 +327,7 @@ export function Outcome({
   result: Running;
   onDismiss?: () => void;
 }) {
+  const desk = useDesk();
   const Icon =
     result.status === "waiting"
       ? Loader2
@@ -321,13 +354,20 @@ export function Outcome({
         {result.draft ? <q className={styles.draft}>{result.draft}</q> : null}
         {result.steps.length ? (
           <ol className={styles.steps}>
-            {result.steps.map((step) => (
-              <li key={step.label} data-state={step.state}>
-                <span aria-hidden="true" />
-                {step.label}
-                {step.words ? <em> · {step.words}</em> : null}
-              </li>
-            ))}
+            {result.steps.map((step) => {
+              const Mark = STEP_MARK[step.state];
+              return (
+                <li key={step.label} data-state={step.state}>
+                  {desk ? (
+                    <Mark size={14} strokeWidth={2.5} aria-hidden="true" />
+                  ) : (
+                    <span aria-hidden="true" />
+                  )}
+                  {step.label}
+                  {step.words ? <em> · {step.words}</em> : null}
+                </li>
+              );
+            })}
           </ol>
         ) : null}
       </div>
@@ -350,7 +390,6 @@ function AppCard({
   app,
   result,
   lead = false,
-  onManage,
   onTest,
   onDismiss,
 }: {
@@ -358,14 +397,14 @@ function AppCard({
   /** The page's first Connect: drawn solid green, the page's one (board 15). */
   lead?: boolean;
   result: Running | undefined;
-  onManage: () => void;
   onTest: (offer: TestOffer) => void;
   onDismiss: () => void;
 }) {
   const titleId = useId();
-  // A phone opens the app's own screen (app-screens.tsx); its tests are there.
+  // It opens the app's own screen (app-screens.tsx). A phone's row has room for
+  // one action, so its tests are there; a computer has them here too.
   const desk = useDesk();
-  const screen = desk ? null : appHref(app.app);
+  const screen = appHref(app.app);
   // Set up on a page of its own (lead stages): not set up, never "not
   // connected", as an app would be (phone personas ph1-55, 1 Nov 2026).
   const status =
@@ -444,10 +483,10 @@ function AppCard({
         )}
         variant="secondary"
         className={styles.tinted}
-        onClick={() => (GUIDED.has(app.app) ? onManage() : connectApp(app))}
+        onClick={() => connectApp(app)}
       >
         <PlugZap size={15} aria-hidden="true" />
-        {GUIDED.has(app.app) ? "Set up" : "Connect"}
+        Connect
       </Button>
     ) : null;
   const testable = desk && offer && app.state !== "not_set_up";
@@ -475,8 +514,8 @@ function AppCard({
       </div>
       <p className={styles.words}>{cardWords(app)}</p>
       {app.blockers.length ? (
-        // Why it can't do its whole job yet: one quiet line; the sheet says why
-        // and what to do.
+        // Why it can't do its whole job yet: one quiet line; its own screen says
+        // why and what to do.
         <p className={styles.reviewLine}>
           <Hourglass size={13} aria-hidden="true" />
           {app.blockers[0].short}
@@ -523,17 +562,7 @@ function AppCard({
           aria-label={app.name}
           data-card-main=""
         />
-      ) : (
-        <button
-          data-sx-feature="settings_connected_apps_manage"
-          type="button"
-          className={styles.open}
-          onClick={onManage}
-          data-card-main=""
-        >
-          <span className={styles.hidden}>Manage {app.name}</span>
-        </button>
-      )}
+      ) : null}
     </article>
   );
 }
@@ -781,309 +810,44 @@ export function TestForm({
   );
 }
 
-function ConnectionRow({
-  item,
-  onDisconnect,
-}: {
-  item: Connection;
-  onDisconnect: (item: Connection) => Promise<void>;
-}) {
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  return (
-    <li className={styles.connection} data-state={item.state}>
-      <div className={styles.connectionText}>
-        <strong>{item.label}</strong>
-        {item.detail || item.words ? (
-          <span>{[item.detail, item.words].filter(Boolean).join(" · ")}</span>
-        ) : null}
-        {item.fix ? (
-          <Link
-            data-sx-feature="settings_connected_apps_how_to_fix"
-            className={styles.fixLink}
-            href={item.fix}
-          >
-            How to fix
-          </Link>
-        ) : null}
-      </div>
-      {item.disconnect ? (
-        <Button
-          data-sx-feature="settings_connected_apps_disconnect"
-          variant="ghost"
-          disabled={busy}
-          onClick={async () => {
-            if (!confirming) {
-              setConfirming(true);
-              return;
-            }
-            setBusy(true);
-            await onDisconnect(item);
-            setBusy(false);
-            setConfirming(false);
-          }}
-        >
-          {busy
-            ? "Disconnecting…"
-            : confirming
-              ? `Disconnect ${item.label}?`
-              : "Disconnect"}
-        </Button>
-      ) : null}
-    </li>
-  );
-}
-
-/** Why an app can't do its whole job yet, each with the one thing to do now. */
-export function Blockers({ blockers }: { blockers: Blocker[] }) {
-  if (!blockers.length) return null;
-  return (
-    <section className={styles.sheetPart} aria-label="Not working fully yet">
-      <h3>Not working fully yet</h3>
-      <ul className={styles.blockers}>
-        {blockers.map((item) => (
-          <li key={item.reason}>
-            <p className={styles.blockerReason}>{item.reason}</p>
-            <p className={styles.blockerFix}>{item.fix}</p>
-            {item.page && item.action ? (
-              <Link
-                data-sx-feature="settings_apps_blocker_open"
-                href={item.page}
-                className={styles.more}
-              >
-                {item.action} ›
-              </Link>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className={styles.fact}>
-      <dt>{label}</dt>
-      <dd>{children}</dd>
-    </div>
-  );
-}
-
-function ManageSheet({
+/** What a test asks for before it runs, and how it went. */
+function TestSheet({
   open,
   app,
-  mode,
   offer,
   result,
   workspace,
   onClose,
   onRun,
   onDismiss,
-  onChanged,
 }: {
   open: boolean;
   app: AppHealth;
-  mode: "manage" | "test";
-  offer?: TestOffer;
+  offer: TestOffer;
   result: Running | undefined;
   workspace: string | null;
   onClose: () => void;
-  onRun: (offer: TestOffer, body: Record<string, unknown>) => void;
+  onRun: (body: Record<string, unknown>) => void;
   onDismiss: () => void;
-  onChanged: () => void;
 }) {
-  const desk = useDesk();
-  const status = STATUS[app.state];
-  const more = MORE[app.app];
-  // A phone's row has room for one action, so every test is in here too.
-  const offers =
-    mode === "test" && offer
-      ? [offer]
-      : app.tests.filter(
-          (item) =>
-            item.needs.length ||
-            item.confirm ||
-            (!desk && app.state !== "not_set_up"),
-        );
-  const guided = mode === "manage" && GUIDED.has(app.app);
-  const runsIn =
-    offers.length && workspace ? (
-      <p className={styles.runsIn}>
-        Runs in <strong>{workspace}</strong>, with its own Pages, numbers and
-        leads.
-      </p>
-    ) : null;
-  const tests = offers.map((item) => (
-    <section
-      key={item.kind}
-      className={styles.sheetPart}
-      aria-label={item.label}
-    >
-      {mode === "manage" && !guided ? <h3>{item.label}</h3> : null}
-      <TestForm
-        app={app}
-        offer={item}
-        running={result?.status === "waiting"}
-        onRun={(body) => onRun(item, body)}
-      />
-    </section>
-  ));
-  const outcome =
-    result && (mode === "test" || offers.length) ? (
-      <Outcome result={result} onDismiss={onDismiss} />
-    ) : null;
-  async function drop(item: Connection) {
-    try {
-      await disconnect(item.disconnect!);
-      notify({
-        id: `connected-app-${app.app}`,
-        tone: "success",
-        title: `${item.label} disconnected`,
-        message: `${app.name} no longer reaches Sales XRay from it.`,
-        timeout: 6000,
-      });
-      onChanged();
-    } catch (error) {
-      notify({
-        id: `connected-app-${app.app}`,
-        tone: "error",
-        title: `${item.label} wasn’t disconnected`,
-        message:
-          error instanceof AppsError
-            ? error.message
-            : "Check your connection and try again.",
-      });
-    }
-  }
   return (
     <Sheet
       data-sx-feature="settings_connected_apps_sheet"
       open={open}
-      title={
-        mode === "test" && offer ? `${offer.label} · ${app.name}` : app.name
-      }
+      title={`${offer.label} · ${app.name}`}
       lead={<BrandTile {...LOGOS[app.app]} size={36} />}
       onClose={onClose}
     >
-      {guided ? (
-        <MetaSetup
+      <RunsIn workspace={workspace} />
+      <section className={styles.sheetPart} aria-label={offer.label}>
+        <TestForm
           app={app}
-          passed={result?.status === "passed"}
-          onConnect={() => connectApp(app)}
-          onChanged={onChanged}
-          test={
-            <>
-              {runsIn}
-              {tests}
-              {outcome}
-            </>
-          }
+          offer={offer}
+          running={result?.status === "waiting"}
+          onRun={onRun}
         />
-      ) : null}
-      {mode === "manage" && !guided ? (
-        <>
-          <div className={styles.sheetStatus}>
-            <Badge tone={status.tone}>{status.label}</Badge>
-            <span>{app.words}</span>
-          </div>
-          {app.lastError ? (
-            <p className={styles.problem}>
-              {app.lastError.words}
-              {ago(app.lastError.at) ? (
-                <em> · {ago(app.lastError.at)}</em>
-              ) : null}
-            </p>
-          ) : null}
-          <Blockers blockers={app.blockers} />
-          <dl className={styles.facts}>
-            {app.lastEvent ? (
-              <Fact label="Last activity">
-                {app.lastEvent.words} · {ago(app.lastEvent.at)}
-              </Fact>
-            ) : null}
-            {app.lastDeliveryAt ? (
-              <Fact label="Last delivery">{ago(app.lastDeliveryAt)}</Fact>
-            ) : null}
-            {app.nextPullAt ? (
-              <Fact label="Next check">{ago(app.nextPullAt)}</Fact>
-            ) : null}
-          </dl>
-          {app.connections.length ? (
-            <section className={styles.sheetPart} aria-label="Connected">
-              <h3>Connected</h3>
-              <ul className={styles.connections}>
-                {app.connections.map((item) => (
-                  <ConnectionRow
-                    key={item.id}
-                    item={item}
-                    onDisconnect={drop}
-                  />
-                ))}
-              </ul>
-            </section>
-          ) : null}
-          {app.connect ? (
-            <div>
-              <Button
-                data-sx-feature={
-                  app.app === "whatsapp"
-                    ? "settings_whatsapp_connect"
-                    : "settings_apps_connect"
-                }
-                data-sx-value={controlChoiceValue(
-                  [
-                    "meta_leads",
-                    "whatsapp",
-                    "messenger",
-                    "instagram",
-                    "google_ads",
-                    "phone_calls",
-                    "webhook_sources",
-                    "ai_replies",
-                    "lead_stages",
-                  ],
-                  app.app,
-                )}
-                onClick={() => connectApp(app)}
-              >
-                <PlugZap size={15} aria-hidden="true" />
-                {app.connections.length ? "Connect another" : "Connect"}
-              </Button>
-            </div>
-          ) : null}
-        </>
-      ) : null}
-      {guided ? null : (
-        <>
-          {runsIn}
-          {tests}
-          {outcome}
-        </>
-      )}
-      {mode === "manage" && app.app === "whatsapp" ? (
-        <section className={styles.sheetPart} aria-label="WhatsApp settings">
-          <IntegrationsPanel parts={["whatsapp"]} />
-        </section>
-      ) : null}
-      {mode === "manage" &&
-      (app.app === "messenger" || app.app === "instagram") ? (
-        <section
-          className={styles.sheetPart}
-          aria-label="Messenger and Instagram settings"
-        >
-          <IntegrationsPanel parts={["social"]} />
-        </section>
-      ) : null}
-      {mode === "manage" && more ? (
-        <Link
-          data-sx-feature="settings_apps_help_open"
-          href={more.href}
-          className={styles.more}
-        >
-          {more.label} ›
-        </Link>
-      ) : null}
+      </section>
+      {result ? <Outcome result={result} onDismiss={onDismiss} /> : null}
     </Sheet>
   );
 }
@@ -1110,27 +874,20 @@ function FixFirst({ app }: { app: AppHealth }) {
   );
 }
 
-export function ConnectedApps({
-  opens,
-}: {
-  /** The app whose sheet is open at first (its address, on a computer). */
-  opens?: AppKey;
-} = {}) {
+export function ConnectedApps() {
   const desk = useDesk();
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [signIn, setSignIn] = useState<ConnectOption[]>([]);
   const [tests, setTests] = useState<Partial<Record<AppKey, Running>>>({});
-  const [sheet, setSheet] = useState<SheetState>(
-    opens ? { app: opens, mode: "manage" } : null,
-  );
+  // A test that asks for something first (a computer; a phone's is a screen).
+  const [sheet, setSheet] = useState<SheetState>(null);
   // The last sheet's app stays drawn while the sheet slides away (ui/sheet).
   const [drawn, setDrawn] = useState<SheetState>(null);
   if (sheet && sheet !== drawn) setDrawn(sheet);
   const lastRead = useRef(0);
-  // Which workspace these apps belong to: tests run there, so it is named.
-  const [workspace, setWorkspace] = useState<string | null>(null);
+  const workspace = useWorkspaceName(attempt);
   // Read once from the address; the chips render only after the apps load,
   // so the first paint never depends on it.
   const [show, setShow] = useState<Show | null>(readShow);
@@ -1211,20 +968,6 @@ export function ConnectedApps({
       );
     return () => controller.abort();
   }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    readSalesXrayWorkspaces(controller.signal).then(
-      (choices) =>
-        setWorkspace(
-          choices.workspaces.find(
-            (item) => item.tenant_id === choices.selected_tenant_id,
-          )?.name ?? null,
-        ),
-      () => undefined,
-    );
-    return () => controller.abort();
-  }, [attempt]);
 
   // Back from WhatsApp's or Messenger's sign-in in the phone's browser: the app
   // reopens this page with the hand-off, and the connect finishes here.
@@ -1545,12 +1288,9 @@ export function ConnectedApps({
                         result={
                           sheet?.app === app.app ? undefined : tests[app.app]
                         }
-                        onManage={() =>
-                          setSheet({ app: app.app, mode: "manage" })
-                        }
                         onTest={(offer) =>
                           offer.needs.length || offer.confirm
-                            ? setSheet({ app: app.app, mode: "test", offer })
+                            ? setSheet({ app: app.app, offer })
                             : void run(app.app, {})
                         }
                         onDismiss={() => dismiss(app.app)}
@@ -1577,17 +1317,15 @@ export function ConnectedApps({
         ) : null}
       </div>
       {open && drawn ? (
-        <ManageSheet
+        <TestSheet
           open={sheet !== null}
           app={open}
-          mode={drawn.mode}
           offer={drawn.offer}
           result={tests[open.app]}
           workspace={workspace}
           onClose={() => setSheet(null)}
-          onRun={(_, body) => void run(open.app, body)}
+          onRun={(body) => void run(open.app, body)}
           onDismiss={() => dismiss(open.app)}
-          onChanged={() => setAttempt((value) => value + 1)}
         />
       ) : null}
     </div>

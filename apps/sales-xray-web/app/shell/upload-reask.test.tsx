@@ -151,7 +151,7 @@ async function tap(label: string) {
 it("names the call, turns uploads on step by step, then opens the lead", async () => {
   await show();
   expect(host.textContent).toContain(
-    "Your call with Asha Patil at 3:40 PM wasn't checked",
+    "Your call with Asha Patil at 3:40 pm wasn't checked",
   );
   expect(host.textContent).toContain("2 min call");
   await tap("Turn uploads on");

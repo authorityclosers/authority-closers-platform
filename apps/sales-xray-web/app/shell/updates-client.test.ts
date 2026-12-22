@@ -9,6 +9,7 @@ import {
   markUpdatesSeen,
   markNotificationsRead,
   isRelativeUpdateHref,
+  serverNow,
 } from "./updates-client";
 
 const note = {
@@ -200,6 +201,32 @@ it("uses exactly the four same-origin endpoints and validates each receipt", asy
   await expect(markUpdatesSeen([note.key])).rejects.toThrow(
     "invalid_seen_response",
   );
+});
+
+it("tells the time by the server's last answer, whatever the device's clock says", async () => {
+  const answered = async (date: string | null) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json(
+          { notifications: [], unread_count: 0 },
+          date ? { headers: { date } } : undefined,
+        ),
+      ),
+    );
+    await readNotifications();
+    return Math.round((Date.now() - serverNow()) / 60_000);
+  };
+  const minutes = (off: number) =>
+    new Date(Date.now() + off * 60_000).toUTCString();
+  // This device is two hours ahead of the server, then two behind it.
+  expect(await answered(minutes(-120))).toBe(120);
+  expect(await answered(minutes(120))).toBe(-120);
+  // The same time, but for the seconds the answer took.
+  expect(await answered(new Date(Date.now() - 5_000).toUTCString())).toBe(0);
+  // An answer without a time: the device's own clock.
+  expect(await answered(minutes(-120))).toBe(120);
+  expect(await answered(null)).toBe(0);
 });
 
 // v0.93: "Fixed: <your report>" shows; a kind this app does not know is left out.

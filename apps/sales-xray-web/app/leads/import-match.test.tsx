@@ -325,6 +325,36 @@ it("shows the pairs on a computer, with the counts and the Advanced sheet", asyn
   expect(host!.querySelector('[aria-label="Your columns"]')).not.toBeNull();
 });
 
+it("goes back to the question before, with its answer, then to the file", async () => {
+  await mount(true);
+  await press("A second phone numberKept on the lead");
+  await press("Next question");
+  await press("Open Leads");
+  await press("Next question");
+  expect(host!.textContent).toContain("Question 3 of 3");
+  expect(host!.textContent).toContain("Who is 'Rohit P' in your team?");
+  // Back (the phone's, the arrow and the button are one): the question before.
+  await press("Back");
+  expect(host!.textContent).toContain("Question 2 of 3");
+  const on = () =>
+    [
+      ...host!.querySelectorAll('[data-import-match] [aria-pressed="true"]'),
+    ].map((item) => item.textContent);
+  expect(on()).toEqual(["Open Leads"]);
+  await press("Back");
+  expect(host!.textContent).toContain("Question 1 of 3");
+  expect(host!.textContent).toContain("What is in 'Alternate No'?");
+  expect(on()).toEqual(["A second phone numberKept on the lead"]);
+  // On again, one by one: nothing is asked twice.
+  await press("Next question");
+  expect(host!.textContent).toContain("Question 2 of 3");
+  await press("Next question");
+  expect(host!.textContent).toContain("Question 3 of 3");
+  expect(host!.textContent).toContain("Who is 'Rohit P' in your team?");
+  for (let back = 0; back < 3; back += 1) await press("Back");
+  expect(host!.querySelector("[data-import-read]")).not.toBeNull();
+});
+
 it("asks the phone's questions one at a time and imports with the answers", async () => {
   await mount(true);
   expect(host!.querySelector("[data-match-card]")?.textContent).toContain(
@@ -344,9 +374,11 @@ it("asks the phone's questions one at a time and imports with the answers", asyn
   await press("Next question");
   expect(host!.textContent).toContain("Who is 'Rohit P' in your team?");
   await press("Skip for now");
-  expect(host!.textContent).toContain(
-    "No questions: every column is accounted for.",
-  );
+  // No question left: said once, in the line under the matched columns.
+  expect(host!.textContent).not.toContain("Question ");
+  expect(
+    host!.textContent?.split(/every column is accounted for/i),
+  ).toHaveLength(2);
   await press("Continue");
   // Check, then Assign (I4-A) with the phone's summary line.
   await press("Continue");

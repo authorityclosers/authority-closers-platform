@@ -57,6 +57,8 @@ let sent: { method: string; path: string; body?: unknown }[];
 let organisations: unknown[];
 let invites: unknown[];
 let profileExtra: Record<string, unknown>;
+/** What the server says to an invite it does not send. */
+let refusal: (email: string) => Response | null;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -69,6 +71,7 @@ beforeEach(() => {
   organisations = [];
   invites = [];
   profileExtra = {};
+  refusal = () => null;
   window.localStorage.clear();
   host = document.createElement("div");
   document.body.append(host);
@@ -135,7 +138,8 @@ beforeEach(() => {
           tenant_id: INVITED_ORG,
           role: "member",
         });
-      if (path === "/v1/organisation/members") return json({});
+      if (path === "/v1/organisation/members")
+        return refusal(JSON.parse(String(init?.body)).email) ?? json({});
       if (path === "/v1/context")
         return json({ tenant_id: JSON.parse(String(init?.body)).tenant_id });
       if (path === "/v1/lead-desk/journey/templates")
@@ -348,6 +352,98 @@ it("sets up a business one question at a time, then adds the first lead", async 
   expect(readSetupMark(PERSON)).toBe("done");
 });
 
+/** A new business at its invite step. */
+async function atTheTeamStep() {
+  await act(async () => root.render(<SetupFlow />));
+  await settle();
+  await press("For my business");
+  await press("Create my business");
+  await press("Real estate");
+  await press("Sales manager");
+  await press("Skip for now");
+  expect(heading()).toBe("Who sells with you?");
+}
+
+it("says the seats are taken, not that an address is wrong", async () => {
+  const asked: string[] = [];
+  refusal = (email) => {
+    asked.push(email);
+    return asked.length < 2
+      ? null
+      : json({ code: "seats_full", detail: "Every seat is taken." }, 409);
+  };
+  await atTheTeamStep();
+  await type(
+    "textarea",
+    "ravi@bright-homes.example, meera@bright-homes.example, karan@bright-homes.example",
+  );
+  await press("Send 3 invites");
+
+  expect(heading()).toBe("Who sells with you?");
+  expect(host.textContent).toContain(
+    "Every seat is taken, so meera@bright-homes.example, karan@bright-homes.example have no invite yet. Invite them from Team when a seat is free.",
+  );
+  expect(host.textContent).not.toContain("Check the address");
+  // The third would be refused the same way: it is not asked.
+  expect(asked).toEqual([
+    "ravi@bright-homes.example",
+    "meera@bright-homes.example",
+  ]);
+  expect(host.querySelector('[aria-label="Invited"]')?.textContent).toBe(
+    "ravi@bright-homes.example",
+  );
+  // The way on is there.
+  await press("Continue");
+  expect(heading()).toBe("Add your first lead");
+  expect(host.textContent).toContain("1 invite sent");
+});
+
+it("gives each refused address its own reason, never the last one's", async () => {
+  // The page was opened again: two are invited already, the third finds no seat.
+  refusal = (email) =>
+    email.startsWith("karan")
+      ? json({ code: "seats_full", detail: "Every seat is taken." }, 409)
+      : json(
+          {
+            code: "resource_conflict",
+            detail: "A pending invite already exists for this email.",
+          },
+          409,
+        );
+  await atTheTeamStep();
+  await type(
+    "textarea",
+    "ravi@bright-homes.example, meera@bright-homes.example, karan@bright-homes.example",
+  );
+  await press("Send 3 invites");
+  const said = host
+    .querySelector("textarea")!
+    .getAttribute("aria-describedby")!;
+  expect(document.getElementById(said)?.textContent).toBe(
+    [
+      "We couldn’t invite ravi@bright-homes.example, meera@bright-homes.example. A pending invite already exists for this email.",
+      "Every seat is taken, so karan@bright-homes.example has no invite yet. Invite them from Team when a seat is free.",
+    ].join("\n"),
+  );
+});
+
+it("gives the server's own reason for any other refused invite", async () => {
+  refusal = () =>
+    json(
+      {
+        code: "resource_conflict",
+        detail: "A pending invite already exists for this email.",
+      },
+      409,
+    );
+  await atTheTeamStep();
+  await type("textarea", "ravi@bright-homes.example");
+  await press("Send invite");
+  expect(host.textContent).toContain(
+    "We couldn’t invite ravi@bright-homes.example. A pending invite already exists for this email.",
+  );
+});
+
 it("tells someone starting with their own calls about the free trial", async () => {
   await act(async () => root.render(<SetupFlow />));
   await settle();
@@ -433,7 +529,7 @@ it("leads someone who joined only to what their role may open", async () => {
   await press("Skip for now");
   expect(host.textContent).toContain("You joined as their finance person.");
   expect(host.textContent).toContain("Open Plan & billing");
-  for (const refused of ["Leads", "Add a lead", "Analyse a recorded call"])
+  for (const refused of ["Leads", "Add lead", "Analyse a recorded call"])
     expect(host.textContent).not.toContain(refused);
 });
 

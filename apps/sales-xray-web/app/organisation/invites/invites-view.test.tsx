@@ -159,6 +159,8 @@ it("says plainly when the linked invitation isn't open for this account", async 
     "That invitation isn’t open for this account",
   );
   expect(host.textContent).toContain("No invitations waiting");
+  // The way on names the page as every menu does.
+  expect(host.querySelector('a[href="/"]')?.textContent).toBe("Go to Home");
   expect(buttons()).toHaveLength(0);
 });
 

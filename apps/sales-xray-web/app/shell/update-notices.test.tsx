@@ -3,7 +3,11 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AppAlert } from "../ui/alerts";
-import type { UpdateNote, UpdateNotification } from "./updates-client";
+import {
+  readNotifications,
+  type UpdateNote,
+  type UpdateNotification,
+} from "./updates-client";
 const mocks = vi.hoisted(() => ({
   raise: vi.fn(),
   clear: vi.fn(),
@@ -61,6 +65,8 @@ const note: UpdateNote = {
 const HOUR = 60 * 60 * 1000;
 const hoursAgo = (hours: number) =>
   new Date(Date.now() - hours * HOUR).toISOString();
+// A lead is news for half an hour (update-card-rules.ts).
+const minutesAgo = (minutes: number) => hoursAgo(minutes / 60);
 const event: UpdateNotification = {
   id: "fictional-event",
   kind: "lead_assigned",
@@ -68,7 +74,7 @@ const event: UpdateNotification = {
   body: "New from your website form.",
   href: "/leads",
   urgent: true,
-  created_at: hoursAgo(1),
+  created_at: minutesAgo(12),
   read: false,
 };
 const markSeen = vi.fn().mockResolvedValue(undefined);
@@ -170,7 +176,7 @@ it("raises a page's early lines by the bell's rules, once, and clears them as th
     notifications_status: "loading" as const,
   };
   await act(async () => root.render(render(waiting)));
-  const older = { ...event, id: "older", created_at: hoursAgo(2) };
+  const older = { ...event, id: "older", created_at: minutesAgo(20) };
   await act(async () => raiseNotificationLines([event, older]));
   const id = `event:${key}:fictional-event`;
   expect(raised().map((alert) => alert.id)).toEqual([id]);
@@ -344,5 +350,76 @@ it("pops a line once on this device, however many pages load after it", async ()
     );
     expect(raised()).toHaveLength(1);
   }
-  expect(raised()[0].when).toBe("1h ago");
+  expect(raised()[0].when).toBe("12m ago");
+});
+
+it("a lead from hours ago never drops in as new when the app opens; the bell keeps it", async () => {
+  const morning = { ...event, id: "morning", created_at: hoursAgo(5) };
+  const came = { ...morning, id: "came", kind: "lead_new" as const };
+  await act(async () =>
+    root.render(
+      <UpdateNotices
+        updates={{
+          ...updates,
+          notes: [],
+          notifications: [came, morning],
+          unread_count: 2,
+        }}
+        contextKey={`account-${account}`}
+        openNews={vi.fn()}
+        openEvent={vi.fn()}
+      />,
+    ),
+  );
+  await act(async () => raiseNotificationLines([came, morning]));
+  expect(raised()).toEqual([]);
+  expect(mocks.sounds).toEqual([]);
+  expect(markRead).not.toHaveBeenCalled();
+});
+
+it("drops a new lead in on a device whose clock is hours ahead", async () => {
+  // By the server the lead came a minute ago; this clock says two hours.
+  const server = Date.now() - 2 * HOUR;
+  const now = (date?: string) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json(
+          { notifications: [], unread_count: 0 },
+          date ? { headers: { date } } : undefined,
+        ),
+      ),
+    );
+  now(new Date(server).toUTCString());
+  await readNotifications();
+  try {
+    await act(async () =>
+      root.render(
+        <UpdateNotices
+          updates={{
+            ...updates,
+            notes: [],
+            notifications: [
+              {
+                ...event,
+                id: "clock",
+                created_at: new Date(server - 60_000).toISOString(),
+              },
+            ],
+            unread_count: 1,
+          }}
+          contextKey={`account-${account}`}
+          openNews={vi.fn()}
+          openEvent={vi.fn()}
+        />,
+      ),
+    );
+    expect(raised().map((alert) => [alert.title, alert.when])).toEqual([
+      ["Neha Fictional is your lead now", "1m ago"],
+    ]);
+  } finally {
+    now();
+    await readNotifications();
+    vi.unstubAllGlobals();
+  }
 });

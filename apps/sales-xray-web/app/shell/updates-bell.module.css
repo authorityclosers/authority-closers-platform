@@ -22,6 +22,11 @@
     height: 44px;
   }
 }
+@media (min-width: 900px) {
+  .trigger {
+    font-family: inherit;
+  }
+}
 .trigger:focus-visible {
   outline: 2px solid var(--lx-teal);
   outline-offset: 2px;
@@ -42,6 +47,7 @@
 
 .body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -240,17 +246,6 @@ li[data-unread="true"] .words strong {
   -webkit-line-clamp: 5;
 }
 
-/* A phone's column is narrow: the title is read whole, its line up to three. */
-@media (max-width: 599.98px) {
-  .words strong {
-    -webkit-line-clamp: 5;
-  }
-
-  .row:not([data-tone="brain"]) .words small {
-    -webkit-line-clamp: 3;
-  }
-}
-
 .side {
   display: grid;
   justify-items: end;
@@ -292,9 +287,64 @@ li[data-unread="true"] .words strong {
   color: var(--sx-gloss-ink);
 }
 
+/* A phone's row is narrow, more so at large text: the words have all of it,
+   read whole. The time stands beside the chip, the button beside the last
+   words when both fit and under them when they don't. */
+@media (max-width: 599.98px) {
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 14px;
+    padding-inline-start: 70px;
+  }
+
+  .icon {
+    position: absolute;
+    top: 14px;
+    left: 16px;
+  }
+
+  .words,
+  .side {
+    display: contents;
+  }
+
+  .side time {
+    order: 1;
+    margin-inline-start: auto;
+  }
+
+  .words strong {
+    display: block;
+    flex: 1 0 100%;
+    order: 2;
+    overflow-wrap: anywhere;
+  }
+
+  /* A title with no line under it has the button beside itself. */
+  .words strong:not(:has(~ small)) {
+    flex: 0 1 auto;
+  }
+
+  .words small {
+    display: block;
+    flex: 0 1 auto;
+    order: 3;
+    overflow-wrap: anywhere;
+  }
+
+  .go {
+    flex: none;
+    order: 4;
+    margin-block-start: 4px;
+    margin-inline-start: auto;
+  }
+}
+
 /* The switch: v1.90 Home pills, solid deep green when chosen. */
 .pills {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 3px;
   border-radius: var(--sx-radius-pill);
@@ -321,6 +371,14 @@ li[data-unread="true"] .words strong {
   }
 }
 
+/* All four fit a 360 px phone at large text. */
+@media (max-width: 599.98px) {
+  .pill {
+    flex: none;
+    padding: 0 min(14px, 2.7vw);
+  }
+}
+
 .pill[aria-pressed="true"] {
   background: var(--sx-gloss);
   box-shadow: var(--sx-gloss-depth);
@@ -341,9 +399,22 @@ li[data-unread="true"] .words strong {
   font-weight: 600;
 }
 
-.quiet {
-  margin: 0;
-  color: var(--sx-muted);
+.retry {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1.5px solid var(--lx-home-emerald);
+  border-radius: var(--sx-radius-pill);
+  background: transparent;
+  color: var(--lx-home-emerald);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.retry:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .empty {

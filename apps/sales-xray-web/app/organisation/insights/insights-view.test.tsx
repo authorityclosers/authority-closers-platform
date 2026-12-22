@@ -107,6 +107,31 @@ async function searchPeople(value: string) {
   });
 }
 
+it("leads from an empty Insights to every call, and then to a first one", async () => {
+  const nothing = {
+    ...fixture.overview,
+    totals: { ...fixture.overview.totals, calls: 0 },
+  };
+  const page = (filters: typeof DEFAULT_FILTERS) => (
+    <InsightsView
+      key={filters.range}
+      view="overview"
+      filters={filters}
+      initial={{ status: 200, body: nothing }}
+      initialCalls={{ status: 200, body: fixture.calls }}
+    />
+  );
+  await render(page(DEFAULT_FILTERS));
+  expect(host.textContent).toContain("No calls with a report in this time");
+  expect(button("Show all calls")).toBeDefined();
+  await render(page({ ...DEFAULT_FILTERS, range: "all" }));
+  expect(host.textContent).toContain("No call has a report yet");
+  expect(button("Show all calls")).toBeUndefined();
+  expect(host.querySelector('a[href="/analysis/new"]')?.textContent).toBe(
+    "Analyse a call",
+  );
+});
+
 it.each([51, 125])(
   "reaches all %i returned people in source order and folds with focus",
   async (size) => {

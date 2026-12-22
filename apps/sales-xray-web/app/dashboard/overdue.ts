@@ -53,3 +53,19 @@ export function useFollowUpCount(side: Side): number | "wait" | null {
   );
   return read.value ?? (read.failed ? null : "wait");
 }
+
+/** The day's queue stops at this many leads, both lead types together. */
+export const QUEUE_FULL = 30;
+
+/** Your own late leads on one lead type, for a day whose queue was cut short: a
+ *  long Cold list fills it and leaves Inbound's late ones out. Null while not
+ *  asked, not read, or failed. */
+export function useLateLeads(side: Side, asked: boolean): LeadPage | null {
+  const path = `/leads?scope=mine${sideParam(side)}${LATE_LEADS}&fresh=1`;
+  const read = useHomeRead<LeadPage | null>(
+    asked ? `late:${path}` : "late:none",
+    async (signal) =>
+      asked ? await deskRequest<LeadPage>(path, { signal }) : null,
+  );
+  return asked ? (read.value ?? null) : null;
+}

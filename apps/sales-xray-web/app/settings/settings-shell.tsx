@@ -203,6 +203,7 @@ function ScreenFrame({
               aria-label={title.back.label}
               title={title.back.label}
               data-settings-back=""
+              data-inside={inside ? "" : undefined}
             >
               <ChevronLeft size={24} aria-hidden="true" />
             </Link>

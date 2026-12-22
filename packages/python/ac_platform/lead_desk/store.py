@@ -178,6 +178,7 @@ from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.journey import pipelines, signals, transitions
 from ac_platform.lead_desk.journey.engine import not_undone
 from ac_platform.lead_desk.journey.templates import MILESTONE_WORDS
+from ac_platform.lead_desk.leakage import settings as leakage_settings
 from ac_platform.lead_desk.list_tools import (
     attribution,
     contact_numbers,
@@ -621,6 +622,7 @@ def hours_view(hours: work_hours.WorkHours | None, now: datetime) -> WorkHoursVi
             BreakTime(start=begins.strftime("%H:%M"), end=ends.strftime("%H:%M"))
             for begins, ends in hours.breaks
         ),
+        days_off=hours.days_off,
     )
 
 
@@ -5021,6 +5023,8 @@ class LeadDesk:
             lead.next_action_at = self.now
         repeat = {
             "source": source,
+            # The move back from Lost writes its own source on the same line.
+            **({"asked_from": source} if reopened else {}),
             "source_label": source_label or SOURCE_LABELS.get(source, source),
             "reopened": reopened,
             "to_inbound": to_inbound,
@@ -8642,9 +8646,15 @@ class LeadDesk:
         if current != command.expected_revision:
             raise DeskError(409, "Someone changed these settings. Reload and try again.")
         config = {**DEFAULT_SETTINGS, **(row.config if row else {})}
-        # Set breaks (lunch); an app that doesn't send them keeps the ones set before.
+        # Breaks (lunch) and days off; an app that doesn't send them keeps the ones set before.
+        before = work_hours.parse(config)
+        if command.days_off is not None:
+            days_off = tuple(sorted(set(command.days_off)))
+        elif before is not None:
+            days_off = before.days_off
+        else:
+            days_off = leakage_settings.read(config).days_off
         if command.breaks is None:
-            before = work_hours.parse(config)
             breaks = before.breaks if before else ()
         else:
             breaks = tuple(
@@ -8655,7 +8665,7 @@ class LeadDesk:
             raise DeskError(422, "A break sits inside work hours. Pick its time again.")
         hours = (
             work_hours.WorkHours(
-                command.days, start, end, command.pause_leads, tuple(sorted(breaks))
+                command.days, start, end, command.pause_leads, tuple(sorted(breaks)), days_off
             )
             if command.days
             else None

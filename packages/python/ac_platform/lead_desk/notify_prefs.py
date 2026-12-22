@@ -132,9 +132,10 @@ _DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 
 def _clock(value: Any) -> str:
+    """A time as the rest of the app says it: 9:30 am."""
     text = value.strftime("%H:%M")
     hours, minutes = (int(part) for part in text.split(":"))
-    return f"{hours % 12 or 12}:{minutes:02d}"
+    return f"{hours % 12 or 12}:{minutes:02d} {'am' if hours < 12 else 'pm'}"
 
 
 def hours_words(config: Mapping[str, Any]) -> str | None:

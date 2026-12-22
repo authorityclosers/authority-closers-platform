@@ -69,7 +69,7 @@ describe("the story so far", () => {
       NOW,
     );
     expect(lines[0]).toBe("Came in 3 days ago from Facebook ad.");
-    expect(lines[1]).toBe("Tried 3 times, talked once.");
+    expect(lines[1]).toBe("Called 3 times, talked once.");
     expect(lines[2]).toBe("Last talk 3 h ago: Site visit booked.");
     expect(lines[3]).toMatch(/^Now: Site visit booked, next call tomorrow /);
   });
@@ -102,7 +102,7 @@ describe("the story so far", () => {
       NOW,
     );
     expect(lines).not.toContain("Not called yet.");
-    expect(lines[1]).toBe("Tried 1 time, talked once.");
+    expect(lines[1]).toBe("Called once, talked once.");
     expect(lines[2]).toMatch(
       /^Last talk .+: 1\u00a0min 22\u00a0s on the phone\.$/,
     );
@@ -129,7 +129,7 @@ describe("one rule for talked (phone personas, 1 Nov 2026)", () => {
       ),
       NOW,
     ).join(" ");
-    expect(withTranscript).toContain("Tried 6 times, talked once");
+    expect(withTranscript).toContain("Called 6 times, talked once");
     const dialOnly = storyLines(
       detail([{ kind: "call", at, duration_seconds: 60 }], 1),
       NOW,
