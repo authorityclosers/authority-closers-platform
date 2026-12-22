@@ -104,7 +104,7 @@ import { CallLens } from "../ui/call-lens/call-lens";
 import { initials } from "../ui/kit";
 import { SlideText } from "../report-library/call-parts";
 import { SideSelector, type Side } from "../ui/side-selector";
-import type { FloorSide } from "./home-side";
+import { SIDE_WORD, type FloorSide } from "./home-side";
 import { ChooseFaceLine } from "../people/choose-face-once";
 import { SlotLayout } from "../ui/slots/slot-layout";
 import { SELLER_HOME } from "./home-slots/plans";
@@ -749,13 +749,22 @@ export function NextCall({
   side,
   own,
   state = "ready",
+  other = null,
+  onSide,
 }: {
   side: Side;
   own: HomeSide | null;
   state?: "ready" | "loading" | "error";
+  /** The seller's other lead type, when they work both: with nobody left here
+   *  but someone there, the card leads on to it instead of saying all is done. */
+  other?: HomeSide | null;
+  onSide?: (side: Side) => void;
 }) {
   const cold = side === "cold";
   const lead = state === "ready" ? (own?.next_lead ?? null) : null;
+  const next = cold ? "inbound" : "cold";
+  const waiting = other?.next_lead && onSide ? other : null;
+  const left = waiting?.to_call_today?.left ?? 0;
   const [held, setHeld] = useState(false);
   const [later, setLater] = useState(false);
   const go = useGo();
@@ -926,20 +935,42 @@ export function NextCall({
               <i />
               <Sparkles size={26} strokeWidth={2} />
             </span>
-            <p className={styles.nextName}>You&apos;re all caught up</p>
-            <p className={styles.nextWhy}>
-              {cold
-                ? "No cold leads to call right now. New ones show here as they come."
-                : "No new leads right now. New ones show here as they come."}
-            </p>
-            <Link
-              data-sx-feature="home_seller_open_leads"
-              className={styles.tonal}
-              href={leadsHref(side, {})}
-            >
-              Open Leads
-              <ArrowRight size={18} strokeWidth={2.4} aria-hidden="true" />
-            </Link>
+            {waiting && onSide ? (
+              <>
+                <p className={styles.nextName}>{SIDE_WORD[side]} is done</p>
+                <p className={styles.nextWhy}>
+                  {left > 0
+                    ? `${left} ${SIDE_WORD[next]} ${left === 1 ? "lead" : "leads"} left to call today.`
+                    : `${displayName(waiting.next_lead?.name ?? "")} is next in ${SIDE_WORD[next]}.`}
+                </p>
+                <button
+                  data-sx-feature="home_seller_next_side"
+                  type="button"
+                  className={styles.tonal}
+                  onClick={() => onSide(next)}
+                >
+                  Go to {SIDE_WORD[next]}
+                  <ArrowRight size={18} strokeWidth={2.4} aria-hidden="true" />
+                </button>
+              </>
+            ) : (
+              <>
+                <p className={styles.nextName}>You&apos;re all caught up</p>
+                <p className={styles.nextWhy}>
+                  {cold
+                    ? "No cold leads to call right now. New ones show here as they come."
+                    : "No new leads right now. New ones show here as they come."}
+                </p>
+                <Link
+                  data-sx-feature="home_seller_open_leads"
+                  className={styles.tonal}
+                  href={leadsHref(side, {})}
+                >
+                  Open Leads
+                  <ArrowRight size={18} strokeWidth={2.4} aria-hidden="true" />
+                </Link>
+              </>
+            )}
           </div>
         )}
       </section>
@@ -2072,6 +2103,13 @@ export function SellerBlocks({
                 side={shown}
                 own={own}
                 state={ready ? "ready" : state}
+                other={
+                  access?.inbound && access.cold
+                    ? (desk?.sides?.[shown === "cold" ? "inbound" : "cold"] ??
+                      null)
+                    : null
+                }
+                onSide={onSide}
               />
             ),
             list: ready ? (

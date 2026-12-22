@@ -862,3 +862,52 @@ it("opens a follow-up's own list: later today Due Today, after midnight Upcoming
     vi.useRealTimers();
   }
 });
+
+// 22 Dec 2026: "You're all caught up" on Inbound while Cold still had leads.
+it("leads on to the other lead type when one is done, and says all caught up only when both are", async () => {
+  const day = (next: ReturnType<typeof row> | null, left: number) =>
+    ({
+      ...side(
+        next,
+        { new: 0, open_leads: left, follow_ups_today: 0 },
+        numbers(4, 2, 60, 0),
+      ),
+      to_call_today: { left, called: 4 },
+    }) as unknown as HomeSide;
+  const onSide = vi.fn();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <NextCall
+        side="inbound"
+        own={day(null, 0)}
+        other={day(row("ravi sample", "31"), 12)}
+        onSide={onSide}
+      />,
+    ),
+  );
+  expect(host.textContent).toContain("Inbound is done");
+  expect(host.textContent).toContain("12 Cold leads left to call today.");
+  expect(host.textContent).not.toContain("caught up");
+  await act(async () =>
+    [...host.querySelectorAll("button")]
+      .find((button) => button.textContent?.startsWith("Go to Cold"))!
+      .click(),
+  );
+  expect(onSide).toHaveBeenCalledWith("cold");
+
+  await act(async () =>
+    root.render(
+      <NextCall
+        side="inbound"
+        own={day(null, 0)}
+        other={day(null, 0)}
+        onSide={onSide}
+      />,
+    ),
+  );
+  expect(host.textContent).toContain("You're all caught up");
+  expect(host.querySelector('a[href="/leads"]')).not.toBeNull();
+});
