@@ -236,14 +236,6 @@
   letter-spacing: -0.015em;
 }
 
-.header p {
-  margin: 0;
-  color: var(--sx-ink-2);
-  font-size: var(--sx-text-sm);
-  line-height: var(--sx-leading-20);
-  opacity: 0.82;
-}
-
 /* The way back, a chevron with a full tap target, on phones only (the side
    list leads back on a computer). */
 .back {
@@ -389,7 +381,6 @@
     text-align: center;
   }
 
-  .header p,
   .scope {
     display: none;
   }
