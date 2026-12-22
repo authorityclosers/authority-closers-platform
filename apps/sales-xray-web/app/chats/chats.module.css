@@ -1009,6 +1009,20 @@
   position: relative;
 }
 
+/* A phone's open chat is the screen itself, held to what can be seen: with the
+   keyboard open the name stays at the top and the reply box stands on the
+   keys, instead of the page growing and scrolling as a whole. */
+@media (max-width: 899.98px) {
+  .root[data-open="thread"] {
+    position: fixed;
+    z-index: 1;
+    inset: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+    height: auto;
+    min-height: 0;
+    margin: 0;
+  }
+}
+
 .panelPane {
   display: flex;
   min-width: 0;
@@ -1021,7 +1035,9 @@
 
 @media (min-width: 1200px) {
   .root[data-panel="open"] {
-    grid-template-columns: minmax(280px, 340px) minmax(0, 1fr) 320px;
+    grid-template-columns:
+      clamp(256px, 32%, 340px) minmax(0, 1fr)
+      clamp(248px, 30%, 320px);
   }
 }
 
@@ -2167,6 +2183,70 @@
   .filterRow {
     margin: -2px -12px;
     padding: 2px 12px;
+  }
+}
+
+/* Beside an open chat the filters take two whole lines: All, Waiting and the
+   name filter, then whose chats and which app. Nothing slides out of sight. */
+@media (min-width: 900px) {
+  .root[data-open="thread"] .filterRow {
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .root[data-open="thread"] .segment {
+    flex: 1 1 calc(100% - 48px);
+  }
+
+  .root[data-open="thread"] .segmentItem {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+
+  .root[data-open="thread"] .filterRow > .chip {
+    order: 1;
+    justify-content: center;
+    width: 40px;
+    padding: 0;
+  }
+
+  .root[data-open="thread"] .chipWord,
+  .root[data-open="thread"] .pickChip > svg {
+    display: none;
+  }
+
+  .root[data-open="thread"] .pickChip {
+    order: 2;
+    flex: 1 1 0;
+    min-width: max-content;
+  }
+
+  .root[data-open="thread"] .pickChip > :last-child,
+  .root[data-open="thread"] .pickChip button {
+    flex: 1;
+    width: 100%;
+  }
+}
+
+/* List, chat and lead side by side on a small computer: the face already
+   carries the app's mark, so its name gives its room to the seller and the
+   wait, and a message may use most of the chat's width. */
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+  .root[data-panel="open"] .rowMeta:has(.owner) .channelTag[data-app] {
+    display: none;
+  }
+
+  .root[data-panel="open"] .bubble {
+    max-width: 90%;
+  }
+
+  .root[data-panel="open"] .messages {
+    padding-inline: 12px;
   }
 }
 

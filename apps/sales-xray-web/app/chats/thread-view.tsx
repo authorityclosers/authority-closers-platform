@@ -572,10 +572,10 @@ export function ThreadView({
               TEAM_CHAT_LABEL
             ) : phone ? (
               <SlideText>
-                {placeWords(detail?.place ?? thread.place, phone)}
+                {placeWords(detail?.place ?? thread.place, true)}
               </SlideText>
             ) : (
-              placeWords(detail?.place ?? thread.place, phone)
+              placeWords(detail?.place ?? thread.place, leadShown)
             )}
           </small>
         </span>

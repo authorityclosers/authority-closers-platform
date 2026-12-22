@@ -194,7 +194,7 @@ export function ThreadFilters({
           onClick={() => setSearching(true)}
         >
           <ListFilter size={13} aria-hidden="true" />
-          Name
+          <span className={styles.chipWord}>Name</span>
         </button>
       </div>
     </div>
@@ -300,7 +300,11 @@ function ThreadRow({
           </span>
           <span className={styles.rowMeta}>
             {/* Owner, 22 Oct: which app each chat is on, in words. */}
-            <span className={styles.channelTag} data-channel={thread.channel}>
+            <span
+              className={styles.channelTag}
+              data-channel={thread.channel}
+              data-app={thread.waId || gone ? undefined : ""}
+            >
               <ChannelMark channel={thread.channel} size={13} />
               {thread.waId
                 ? TEAM_CHAT_LABEL
