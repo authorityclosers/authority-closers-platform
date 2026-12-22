@@ -268,11 +268,7 @@ export function ProfileMenu({
           }
           onClick={() => setOpen((value) => !value)}
         >
-          <span
-            className={styles.avatarInitials}
-            data-empty={authenticated && !profile ? "" : undefined}
-            aria-hidden="true"
-          >
+          <span className={styles.avatarInitials} aria-hidden="true">
             {authenticated ? (
               <AccountAvatarImage
                 key={profileEmail}
