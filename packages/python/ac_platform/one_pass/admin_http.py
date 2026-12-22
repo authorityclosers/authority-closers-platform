@@ -42,13 +42,16 @@ from sqlalchemy import select, text
 
 from ac_platform.ai_spend.policy import environment_name
 from ac_platform.audit.service import AuditRepository
-from ac_platform.conversation_intelligence import provider_admin
+from ac_platform.conversation_intelligence import gemini_tiers, provider_admin
 from ac_platform.conversation_intelligence.application import (
     ConversationApplication,
     ConversationError,
 )
 from ac_platform.conversation_intelligence.hosted_runtime import load_pinned_approval
-from ac_platform.conversation_intelligence.models import ConversationProviderConfiguration
+from ac_platform.conversation_intelligence.models import (
+    ConversationProviderActivation,
+    ConversationProviderConfiguration,
+)
 from ac_platform.conversation_intelligence.provider_admin import (
     OWNER_CONFIRM_WORD,
     ConversationProviderAdmin,
@@ -74,7 +77,15 @@ _BENCH_CALL = re.compile(r"^[a-z]{2}-[0-9]{2}$")
 
 class PrepareCommand(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    tier: Literal["standard", "flex", "one_pass", "one_pass_flex", "luna", "luna_flex"] = "standard"
+    tier: Literal[
+        "standard",
+        "flex",
+        "one_pass",
+        "one_pass_flex",
+        "luna",
+        "luna_listening_flex",
+        "luna_flex",
+    ] = "standard"
 
 
 class SettingsCommand(BaseModel):
@@ -142,14 +153,6 @@ def _transcription(row: Any) -> dict[str, Any] | None:
     return None if route is None else {"provider": route.provider_id, "model": route.model_id}
 
 
-def _uses_flex(row: Any) -> bool:
-    try:
-        config = parse_registry_config(row.configuration)
-    except (ProviderRegistryError, TypeError, ValueError):
-        return False
-    return any(route.model_id.endswith(":flex") for route in config.routes)
-
-
 def _uses_one_pass(row: Any) -> bool:
     try:
         config = parse_registry_config(row.configuration)
@@ -169,15 +172,94 @@ def _uses_openai(row: Any) -> bool:
     return any(route.provider_id == "openai" for route in config.routes)
 
 
-# The prepared configurations: (name, Prepare's tier, flex, one pass, Luna, Root's profile).
-_TIERS = (
-    ("gemini", "standard", False, False, False, c2_route.PROFILE_ID),
-    ("gemini_flex", "flex", True, False, False, c2_route.FLEX_PROFILE_ID),
-    ("one_pass", "one_pass", False, True, False, c2_route.ONE_PASS_PROFILE_ID),
-    ("one_pass_flex", "one_pass_flex", True, True, False, c2_route.ONE_PASS_FLEX_PROFILE_ID),
-    ("luna", "luna", False, True, True, c2_route.LUNA_PROFILE_ID),
-    ("luna_flex", "luna_flex", True, True, True, c2_route.LUNA_FLEX_PROFILE_ID),
+# The prepared configurations: (name, Prepare's tier, the derivation's options, Root's profile).
+_TIERS: tuple[tuple[str, str, dict[str, Any], str], ...] = (
+    ("gemini", "standard", {}, c2_route.PROFILE_ID),
+    ("gemini_flex", "flex", {"flex": True}, c2_route.FLEX_PROFILE_ID),
+    ("one_pass", "one_pass", {"one_pass": True}, c2_route.ONE_PASS_PROFILE_ID),
+    (
+        "one_pass_flex",
+        "one_pass_flex",
+        {"flex": True, "one_pass": True},
+        c2_route.ONE_PASS_FLEX_PROFILE_ID,
+    ),
+    ("luna", "luna", {"one_pass": True, "luna": True}, c2_route.LUNA_PROFILE_ID),
+    (
+        "luna_listening_flex",
+        "luna_listening_flex",
+        {"one_pass": True, "luna": True, "listening_flex": True},
+        c2_route.LUNA_LISTENING_FLEX_PROFILE_ID,
+    ),
+    (
+        "luna_flex",
+        "luna_flex",
+        {"flex": True, "one_pass": True, "luna": True},
+        c2_route.LUNA_FLEX_PROFILE_ID,
+    ),
 )
+
+
+async def _saved_rows(auth: Any, actor: Any) -> dict[int, Any]:
+    """The newest saved provider configurations, by revision."""
+    rows = await auth.database.scalars(
+        select(ConversationProviderConfiguration)
+        .where(ConversationProviderConfiguration.tenant_id == actor.tenant_id)
+        .order_by(ConversationProviderConfiguration.revision.desc())
+        .limit(64)
+    )
+    return {row.revision: row for row in rows.all()}
+
+
+async def _classic_row(database: Any, tenant_id: UUID, rows: dict[int, Any], active: Any) -> Any:
+    """The Scribe configuration every choice here derives from: the active one while it is on
+    Scribe, else the one last in use, which is the one that is sealed (a newer one may be
+    saved and never used), else the newest saved. The production data change picks the same
+    one (scripts/data-changes/one-pass-flex-production.py)."""
+
+    def scribe(row: Any) -> bool:
+        return (_transcription(row) or {}).get("provider") not in (None, "gemini")
+
+    if active is not None and scribe(active):
+        return active
+    used = await database.scalars(
+        select(ConversationProviderConfiguration)
+        .join(
+            ConversationProviderActivation,
+            ConversationProviderActivation.configuration_id == ConversationProviderConfiguration.id,
+        )
+        .where(
+            ConversationProviderActivation.tenant_id == tenant_id,
+            ConversationProviderConfiguration.tenant_id == tenant_id,
+        )
+        .order_by(ConversationProviderActivation.sequence.desc())
+        .limit(64)
+    )
+    newest = (row for _, row in sorted(rows.items(), reverse=True))
+    return next((row for row in (*used.all(), *newest) if scribe(row)), None)
+
+
+def _luna_entry(row: Any) -> Any:
+    """The configuration's OpenAI GPT-6 Luna entry, or None."""
+    try:
+        config = parse_registry_config(row.configuration)
+    except (AttributeError, ProviderRegistryError, TypeError, ValueError):
+        return None
+    luna = ("openai", c2_route.LUNA_MODEL)
+    return next(
+        (item for item in config.providers if (item.provider_id, item.model_id) == luna), None
+    )
+
+
+def _derive(classic: Any, active: Any, choice: dict[str, Any]) -> Any:
+    """One choice derived from the Scribe configuration. Where that one has no OpenAI entry,
+    a Luna choice takes the entry of the configuration in use: the production data change
+    keeps it there only, and the seal script reads it from there too."""
+    borrow = choice.get("luna") and _luna_entry(classic) is None
+    return c2_route.derive_configuration(
+        parse_registry_config(classic.configuration),
+        openai=_luna_entry(active) if borrow else None,
+        **choice,
+    )
 
 
 async def _transcription_view(auth: Any, actor: Any, settings: Any) -> dict[str, Any]:
@@ -193,46 +275,18 @@ async def _transcription_view(auth: Any, actor: Any, settings: Any) -> dict[str,
             bundle = None
     current = await service.current(actor, bundle=bundle) or {}
     activation = current.get("activation") or {}
-    rows = {
-        row.revision: row
-        for row in (
-            await auth.database.scalars(
-                select(ConversationProviderConfiguration)
-                .where(ConversationProviderConfiguration.tenant_id == actor.tenant_id)
-                .order_by(ConversationProviderConfiguration.revision.desc())
-                .limit(64)
-            )
-        ).all()
-    }
+    rows = await _saved_rows(auth, actor)
     options = {item["revision"]: item for item in current.get("activation_options") or []}
-    active = rows.get(activation.get("revision"))
+    active = rows.get(activation.get("revision") or 0)
     in_use = None if active is None else _transcription(active)
-    # The classic configuration both Gemini ones derive from: the active one while it is
-    # on Scribe, else the newest saved configuration that is.
-    classic = (
-        active
-        if active is not None and in_use is not None and in_use["provider"] != "gemini"
-        else next(
-            (
-                row
-                for _, row in sorted(rows.items(), reverse=True)
-                if (_transcription(row) or {}).get("provider") not in (None, "gemini")
-            ),
-            None,
-        )
-    )
+    classic = await _classic_row(auth.database, actor.tenant_id, rows, active)
     tiers: dict[str, Any] = {}
-    for tier, _, flex, one_pass, luna, profile_id in _TIERS:
+    for tier, _, choice, profile_id in _TIERS:
         derived = None
         unavailable = None if classic is not None else "no_classic_configuration"
         if classic is not None:
             try:
-                derived = c2_route.derive_configuration(
-                    parse_registry_config(classic.configuration),
-                    flex=flex,
-                    one_pass=one_pass,
-                    luna=luna,
-                )
+                derived = _derive(classic, active, choice)
             except c2_route.SealError as error:
                 # e.g. Luna needs an OpenAI GPT-6 Luna entry, added in Providers first.
                 derived, unavailable = None, str(error)
@@ -247,7 +301,9 @@ async def _transcription_view(auth: Any, actor: Any, settings: Any) -> dict[str,
             None,
         )
         tiers[tier] = {
-            "model": c2_route.MODEL + (":flex" if flex else ""),
+            "model": gemini_tiers.flex(c2_route.MODEL)
+            if choice.get("flex") or choice.get("listening_flex")
+            else c2_route.MODEL,
             "profile_id": profile_id,
             "unavailable": unavailable,
             "configuration_sha256": None if derived is None else derived.digest,
@@ -263,7 +319,9 @@ async def _transcription_view(auth: Any, actor: Any, settings: Any) -> dict[str,
             "revision": active.revision,
             "configuration_sha256": active.configuration_sha256,
             "transcription": in_use,
-            "flex": _uses_flex(active),
+            "flex": bool(provider_admin.flex_tasks(active)),
+            # Which steps wait in the half-price queue: a move that adds one is the owner's.
+            "flex_tasks": sorted(provider_admin.flex_tasks(active)),
             "one_pass": _uses_one_pass(active),
             "openai": _uses_openai(active),
         },
@@ -473,41 +531,29 @@ def install_one_pass_admin_http(application: FastAPI, ctx: RouteContext) -> None
         command: PrepareCommand | None = None,
     ) -> dict[str, Any]:
         """Save today's Scribe configuration with C2 on Gemini 3.1 Flash-Lite (``flex``:
-        C2, C4 and C5 on Gemini Flex; ``one_pass``: C4 as the one-pass request) as a new
-        provider revision. Nothing changes until Root seals it and the owner switches."""
+        C2, C4 and C5 on Gemini Flex; ``one_pass``: C4 as the one-pass request;
+        ``luna_listening_flex``: ``luna`` with only C2 on Flex) as a new provider revision.
+        Nothing changes until Root seals it and the owner switches."""
         try:
             require_safe_origin(request, settings)
         except DomainError:
             raise HTTPException(403, "Use this Admin page to continue.") from None
         actor = await admit(request, response, auth)
         tier_name = "standard" if command is None else command.tier
-        name, _, flex, one_pass, luna, _ = next(item for item in _TIERS if item[1] == tier_name)
+        name, _, choice, _ = next(item for item in _TIERS if item[1] == tier_name)
         view = await _transcription_view(auth, actor, settings)
         tier = view[name]
         if tier["saved_revision"] is not None:
             return view
         if tier["configuration_sha256"] is None:
             raise HTTPException(409, "There is no Scribe configuration to start from.")
-        classic = next(
-            (
-                row
-                for row in (
-                    await auth.database.scalars(
-                        select(ConversationProviderConfiguration)
-                        .where(ConversationProviderConfiguration.tenant_id == actor.tenant_id)
-                        .order_by(ConversationProviderConfiguration.revision.desc())
-                        .limit(64)
-                    )
-                ).all()
-                if (_transcription(row) or {}).get("provider") not in (None, "gemini")
-            ),
-            None,
-        )
-        if classic is None:
-            raise HTTPException(409, "There is no Scribe configuration to start from.")
-        derived = c2_route.derive_configuration(
-            parse_registry_config(classic.configuration), flex=flex, one_pass=one_pass, luna=luna
-        )
+        # The view's own starting point: what is saved is the digest the page showed.
+        rows = await _saved_rows(auth, actor)
+        active = rows.get((view["active"] or {}).get("revision") or 0)
+        classic = await _classic_row(auth.database, actor.tenant_id, rows, active)
+        derived = None if classic is None else _derive(classic, active, choice)
+        if derived is None or derived.digest != tier["configuration_sha256"]:
+            raise HTTPException(409, "The provider configurations changed. Reload this page.")
         service = provider_admin.ConversationProviderAdmin(ConversationApplication(auth.database))
         try:
             await service.save(

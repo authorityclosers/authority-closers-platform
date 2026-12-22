@@ -3,22 +3,27 @@
 /**
  * C2 transcription on Gemini 3.1 Flash-Lite, the Flex routes and one pass in the
  * plan (owner, 21 Oct 2026: "So at least get this on prod now!!!", then "build B
- * ... one-pass in the sealed plan"). Four configurations, all derived from today's
+ * ... one-pass in the sealed plan"). The configurations are all derived from today's
  * Scribe one: standard (only C2 on Flash-Lite), Flex (C2, C4 and C5 on Gemini Flex,
- * half price, standard after five minutes of queueing), and each of those with C4
- * as the one-pass request (one read gives the facts, call data and pointer review).
+ * half price, standard after five minutes of queueing), each of those with C4
+ * as the one-pass request (one read gives the facts, call data and pointer review),
+ * and one pass with the report on Luna: standard, only the hearing on Flex, or all of it.
  * Three steps each, all audited:
  * 1. Prepare: the configuration is saved as a provider revision (nothing changes).
  * 2. Root seals that revision's digest (docs/ops/ONE-PASS-PRODUCTION.md).
  * 3. The owner switches: type the confirm word and give the reason (signed in
- *    within ten minutes). Back to Scribe, or from Flex to standard, is one click.
+ *    within ten minutes). Back to Scribe, or any step off Flex, is one click.
  */
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { send } from "../lib/client-api";
 import { kitStyles } from "../ui/kit";
-import type { GeminiTier, Transcription } from "./one-pass-data";
+import {
+  FLEX_STEPS,
+  type GeminiTier,
+  type Transcription,
+} from "./one-pass-data";
 import styles from "./one-pass.module.css";
 
 const ACTIVATE = "/v1/admin/conversation/providers/activate";
@@ -34,8 +39,15 @@ type TierId =
   | "one_pass"
   | "one_pass_flex"
   | "luna"
+  | "luna_listening_flex"
   | "luna_flex";
-type Tier = { id: TierId; label: string; state: GeminiTier };
+type Tier = { id: TierId; label: string; note?: string; state: GeminiTier };
+
+/** The steps a choice puts in the half-price queue. */
+function flexSteps(id: TierId): string[] {
+  if (id === "luna_listening_flex") return ["asr"];
+  return id.endsWith("flex") ? FLEX_STEPS : [];
+}
 
 export function TranscriptionSwitch({ view }: { view: Transcription }) {
   const router = useRouter();
@@ -48,12 +60,13 @@ export function TranscriptionSwitch({ view }: { view: Transcription }) {
   const onFlex = Boolean(view.active?.flex);
   const onOnePass = Boolean(view.active?.onePass);
   const onOpenAI = Boolean(view.active?.openai);
-  const isLuna = (id: TierId | null) => id === "luna" || id === "luna_flex";
+  const isLuna = (id: TierId | null) => Boolean(id?.startsWith("luna"));
   // The owner's action is needed only to add what the active configuration lacks
-  // (Flash-Lite, Flex, one pass or OpenAI); dropping one is a click, as on the server.
+  // (Flash-Lite, a step on Flex, one pass or OpenAI); dropping one is a click, as on
+  // the server.
   const needsOwner = (id: TierId) =>
     !onGemini ||
-    (id.endsWith("flex") && !onFlex) ||
+    flexSteps(id).some((step) => !view.active?.flexTasks.includes(step)) ||
     ((id.startsWith("one_pass") || isLuna(id)) && !onOnePass) ||
     (isLuna(id) && !onOpenAI);
   // Onto OpenAI, the owner confirms its DPA is signed; otherwise the one-pass word.
@@ -83,6 +96,12 @@ export function TranscriptionSwitch({ view }: { view: Transcription }) {
       id: "luna",
       label: "One pass and report on OpenAI GPT-6 Luna (the cheapest)",
       state: view.luna,
+    },
+    {
+      id: "luna_listening_flex",
+      label: "Hear long phone calls at half price (report stays fast)",
+      note: "Calls someone adds by hand and short calls stay on the normal, fast tier.",
+      state: view.lunaListeningFlex,
     },
     {
       id: "luna_flex",
@@ -141,6 +160,9 @@ export function TranscriptionSwitch({ view }: { view: Transcription }) {
         return (
           <div key={tier.id} className={styles.reason}>
             <strong>{tier.label}</strong>
+            {tier.note ? (
+              <small className={styles.note}>{tier.note}</small>
+            ) : null}
             {active ? (
               <small className={styles.note}>In use.</small>
             ) : tier.state.savedRevision === null && tier.state.unavailable ? (
