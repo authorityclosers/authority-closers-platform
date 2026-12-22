@@ -28,7 +28,7 @@ from ac_platform.conversation_intelligence.synthetic_import_models import (
     ConversationSyntheticRecord,
 )
 from ac_platform.identity.models import Person
-from ac_platform.lead_desk import enquiry_dates, imports, intake_memory, sheet_rows
+from ac_platform.lead_desk import enquiry_dates, imports, intake_memory, outbound, sheet_rows
 from ac_platform.lead_desk.capture import (
     CRM_EXPORTS,
     FIELDS,
@@ -1460,7 +1460,9 @@ class Intake:
     async def _fetch_sheet(url: str) -> bytes:
         try:
             async with (
-                httpx.AsyncClient(timeout=15, follow_redirects=True) as client,
+                httpx.AsyncClient(
+                    timeout=15, follow_redirects=True, verify=await outbound.trusted()
+                ) as client,
                 client.stream("GET", url) as response,
             ):
                 host = response.url.host or ""
