@@ -9,6 +9,7 @@ import { LogIn, Snowflake } from "lucide-react";
 import type { CSSProperties, KeyboardEvent } from "react";
 
 import { trackControlChange } from "../telemetry-controls";
+import { controlChoiceValue } from "../ui/kit";
 import type { FloorSide } from "./home-side";
 import styles from "./floor-sides.module.css";
 
@@ -41,7 +42,11 @@ export function FloorSides({
     if (!step) return;
     event.preventDefault();
     const next = OPTIONS[(at + step + OPTIONS.length) % OPTIONS.length].key;
-    trackControlChange(feature, "change", next);
+    trackControlChange(
+      feature,
+      "change",
+      controlChoiceValue(["all", "inbound", "cold"], next),
+    );
     onChange(next);
     event.currentTarget.parentElement
       ?.querySelector<HTMLButtonElement>(`[data-side="${next}"]`)
@@ -66,7 +71,7 @@ export function FloorSides({
             data-side={key}
             data-sx-feature={feature}
             data-sx-kind={feature ? "change" : undefined}
-            data-sx-value={key}
+            data-sx-value={controlChoiceValue(["all", "inbound", "cold"], key)}
             className={styles.option}
             onClick={() => {
               if (key !== value) onChange(key);

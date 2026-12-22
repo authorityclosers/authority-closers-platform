@@ -5218,7 +5218,7 @@ button.chip {
    bar where the number goes (a dash once it gives up); zero, a quiet grey 0;
    red, tinted. */
 .leadStrip .leadChip {
-  grid-template-rows: 28px auto;
+  grid-template-rows: minmax(28px, auto) auto;
   align-content: start;
   padding-top: 12px;
 }
@@ -5227,7 +5227,7 @@ button.chip {
   display: grid;
   place-items: center;
   min-width: 28px;
-  height: 28px;
+  min-height: 28px;
 }
 
 .leadStrip .leadChip strong[data-wait] {
