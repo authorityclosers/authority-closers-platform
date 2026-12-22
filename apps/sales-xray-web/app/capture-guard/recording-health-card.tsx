@@ -13,6 +13,7 @@ import {
 } from "../leads/native-phone";
 import { openCaptureSetup } from "../capture-setup/capture-setup-gate";
 import { newCallHref } from "../new-call-navigation";
+import { SlideText } from "../report-library/call-parts";
 import styles from "./capture-guard.module.css";
 
 /** How a state reads at a glance: fine, needs a look, or not known yet. */
@@ -65,9 +66,11 @@ export function RecordingHealthView({
         data-state={checking ? "checking" : (health?.state ?? "unknown")}
       >
         <strong>
-          {checking
-            ? "Checking call recording…"
-            : (health?.title ?? "Recording status unavailable")}
+          <SlideText>
+            {checking
+              ? "Checking call recording…"
+              : (health?.title ?? "Recording status unavailable")}
+          </SlideText>
         </strong>
         <p>
           {checking
