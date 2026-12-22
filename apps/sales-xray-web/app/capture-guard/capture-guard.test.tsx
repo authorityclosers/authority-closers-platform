@@ -120,7 +120,7 @@ it("keeps a matched phone recording over a missing deadline, then shows its repo
   vi.mocked(readCaptureGuard).mockResolvedValue(guard);
   await render(<AutoCaptureState eventId="event" />);
   // A native waiting job already has a matched file; a server deadline cannot undo it.
-  expect(host.textContent).toContain("Recording: arrived · Waiting to upload");
+  expect(host.textContent).toContain("Recording found · waiting to upload");
   expect(host.textContent).not.toContain("Fix recording");
   vi.mocked(readCaptureGuard).mockResolvedValue({
     ...guard,
@@ -131,7 +131,7 @@ it("keeps a matched phone recording over a missing deadline, then shows its repo
       new CustomEvent("sx-phone", { detail: { event: "recordings" } }),
     );
   });
-  expect(host.textContent).toContain("Recording: arrived · Report ready");
+  expect(host.textContent).toBe("Report ready");
   expect(host.textContent).not.toContain("Waiting to upload");
 });
 it("keeps an older app's native state when server evidence is unavailable", async () => {
@@ -466,7 +466,11 @@ it("tracks each call from dialled to its report, or where it is stuck", () => {
   expect(trackFor(null, null, true)?.done).toBe(-1);
   expect(trackFor(null, null)).toBeNull();
 });
-it("shows the seven steps, the stuck one and its fix", async () => {
+it("says where the call is beside its voice, with its one fix", async () => {
+  const voice = () =>
+    host
+      .querySelector('[role="status"] [data-state]')
+      ?.getAttribute("data-state");
   await render(
     <CallTrack
       track={{
@@ -477,12 +481,12 @@ it("shows the seven steps, the stuck one and its fix", async () => {
       }}
     />,
   );
-  expect(host.querySelectorAll("i")).toHaveLength(7);
-  expect(host.querySelectorAll("i[data-done]")).toHaveLength(3);
-  expect(host.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe(
-    "Stuck at Waiting, step 4 of 7",
+  // Held on the phone: the voice rests, the words say why, one way on.
+  expect(voice()).toBe("rest");
+  expect(host.querySelector('[role="status"]')?.textContent).toBe(
+    "Waiting for call minutes",
   );
-  expect(host.textContent).toContain("Stuck · Waiting for call minutes");
+  expect(host.querySelector("i")).toBeNull();
   expect(host.querySelector("a")?.textContent).toBe("Fix uploads");
   await act(async () => root?.unmount());
   host.remove();
@@ -494,25 +498,23 @@ it("shows the seven steps, the stuck one and its fix", async () => {
     />,
   );
   expect(host.querySelector("a")).toBeNull();
-  expect(host.textContent).toContain("Analysing");
+  expect(host.textContent).toBe("Analysing");
+  expect(voice()).toBe("working");
   await act(async () => root?.unmount());
   host.remove();
-  // A short call ends after Analysing: no dot waits on a report.
+  // A short call is done with its transcript: nothing still works on it.
   await render(
     <CallTrack
       track={{
         done: 5,
         stuck: false,
         ended: true,
+        recording: "arrived",
         label: "Short call · transcript and lead details",
       }}
     />,
   );
-  expect(host.querySelectorAll("i[data-done]")).toHaveLength(6);
-  expect(host.querySelector("i[data-now]")).toBeNull();
-  expect(host.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe(
-    "Done after Analysing, no report",
-  );
+  expect(voice()).toBe("done");
 });
 it("a list row with no capture evidence says nothing", async () => {
   vi.mocked(autoCaptureStates).mockResolvedValue([]);
@@ -528,7 +530,7 @@ it("retains measured recording time and ignores invalid timestamps", () => {
   expect(parseRecorder({ ...base, newestMs: -1 })?.newestMs).toBeUndefined();
   expect(parseRecorder(base)?.newestMs).toBeUndefined();
 });
-it("says a call's recording arrived, is waiting or wasn't found", async () => {
+it("knows a call's recording arrived, is waiting or wasn't found, and says it once", async () => {
   // Competitor teardown, item 7, 1 Nov 2026.
   expect(trackFor(null, serverCall({ state: "waiting" }))?.recording).toBe(
     "waiting",
@@ -541,10 +543,22 @@ it("says a call's recording arrived, is waiting or wasn't found", async () => {
   );
   await render(
     <CallTrack
-      track={{ done: 0, stuck: false, label: "Waiting", recording: "waiting" }}
+      track={trackFor(null, serverCall({ state: "waiting" }))!}
+      links={false}
     />,
   );
-  expect(host.querySelector("small")?.textContent).toBe("Recording: waiting");
+  expect(host.querySelector("small")?.textContent).toBe(
+    "Waiting for recording",
+  );
+  await act(async () => root?.unmount());
+  host.remove();
+  await render(
+    <CallTrack
+      track={trackFor(null, serverCall({ state: "missing" }))!}
+      links={false}
+    />,
+  );
+  expect(host.querySelector("small")?.textContent).toBe("No recording");
   await act(async () => root?.unmount());
   host.remove();
   await render(
@@ -557,9 +571,7 @@ it("says a call's recording arrived, is waiting or wasn't found", async () => {
       }}
     />,
   );
-  expect(host.querySelector("small")?.textContent).toBe(
-    "Recording: arrived · Report ready",
-  );
+  expect(host.querySelector("small")?.textContent).toBe("Report ready");
 });
 // Owner, 3 Nov 2026: on his OnePlus, Google's Phone app recorded both calls to the
 // lead "testing" and kept them, and the rows said "Waiting for recording" for two hours.
@@ -710,7 +722,7 @@ it("analyses the matched recording on this call from the lead row", async () => 
   await render(
     <AutoCaptureState eventId="event" connected confirmation="call_log" />,
   );
-  expect(host.textContent).toContain("Recording: arrived");
+  expect(host.textContent).toContain("Recording found");
   const analyse = [...host.querySelectorAll("button")].find(
     (button) => button.textContent === "Analyse this call’s recording",
   );
