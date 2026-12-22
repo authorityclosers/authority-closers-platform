@@ -22,6 +22,11 @@
   gap: 14px;
 }
 
+/* A name alone stands in the middle of its icon. */
+.head:not(:has(.summary)) {
+  align-items: center;
+}
+
 .headText {
   display: grid;
   min-width: 0;

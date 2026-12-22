@@ -130,7 +130,6 @@
 .search input:focus-visible,
 .stages button:focus-visible,
 .button:focus-visible,
-.back:focus-visible,
 .callLink:focus-visible {
   outline: none;
   box-shadow: var(--sx-focus-ring);
@@ -208,13 +207,16 @@
 }
 
 .role {
-  grid-area: role;
-  align-self: start;
   min-width: 0;
   color: var(--sx-muted);
   font-size: var(--sx-text-sm);
   line-height: var(--sx-leading-20);
   overflow-wrap: anywhere;
+}
+
+.row .role {
+  grid-area: role;
+  align-self: start;
 }
 
 /* Heard on a call and not yet said to be right. */
@@ -406,10 +408,6 @@
 
 /* ---------- One prospect ---------- */
 
-.back {
-  display: none;
-}
-
 .who {
   display: flex;
   align-items: center;
@@ -479,6 +477,10 @@
   font-weight: 500;
 }
 
+.known section > div:has(> [data-fact]) {
+  gap: 6px;
+}
+
 /* What is still to be asked: a pill to fill it in, its name whole. */
 .known section > div button {
   max-width: none;
@@ -499,6 +501,7 @@
 
 /* Heard on a call, not yet said to be right: a card with its one answer. */
 .known > div > div:has(> button) {
+  flex-wrap: nowrap;
   padding: 10px 10px 10px 16px;
   border: var(--sx-tile-edge);
   border-radius: var(--sx-tile-radius);
@@ -509,6 +512,7 @@
 }
 
 .known > div > div > button {
+  flex: none;
   min-height: 36px;
   padding: 0 16px;
   border: 0;
@@ -630,22 +634,6 @@
     min-height: 36px;
   }
 
-  .back {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    justify-self: start;
-    min-height: 36px;
-    padding: 0 14px 0 8px;
-    border: 1px solid var(--sx-line);
-    border-radius: var(--sx-radius-pill);
-    background: var(--sx-surface);
-    color: var(--sx-ink);
-    font-size: var(--sx-text-sm);
-    font-weight: 600;
-    text-decoration: none;
-  }
-
   .callLink {
     width: 36px;
     height: 36px;
@@ -657,7 +645,6 @@
     background: var(--sx-fill-soft);
   }
 
-  .back:hover,
   .button:hover {
     background: var(--sx-fill-soft);
   }
@@ -702,7 +689,7 @@
   }
 
   .nameLine,
-  .role,
+  .row .role,
   .last > :first-child,
   .last small {
     grid-area: auto;
@@ -717,7 +704,7 @@
     align-self: center;
   }
 
-  .role {
+  .row .role {
     overflow: hidden;
     font-size: var(--sx-text-xs);
     line-height: var(--sx-leading-16);

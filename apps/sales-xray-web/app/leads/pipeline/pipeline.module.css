@@ -915,6 +915,7 @@
 
 .panel {
   display: grid;
+  align-content: start;
   min-width: 0;
   gap: 10px;
   padding: 14px;
@@ -1200,6 +1201,7 @@
 
   .dashboard {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
   }
 
   .dashHead,

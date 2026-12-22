@@ -22,6 +22,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { InitialSessionProvider } from "../initial-session";
+import { resetStepsForTests, STEP_KEY } from "../shell/step-back";
 import { WorkspaceAccessContext } from "../workspace-access";
 import { LeadsRoute } from "./leads-page";
 import type { ServerLeads } from "./leads-seed";
@@ -103,6 +104,8 @@ let root: Root;
 
 beforeEach(() => {
   forgetSideNumbers();
+  resetStepsForTests();
+  window.history.replaceState(null, "", "/leads");
   window.localStorage.clear();
   vi.stubGlobal(
     "fetch",
@@ -171,6 +174,47 @@ it("says a view's name once, in the phone's top bar, whose Back shows the list",
   );
   expect(host.querySelectorAll("[data-lead-row]")).toHaveLength(2);
   expect(barTitle()).toBeUndefined();
+});
+
+it("keeps Back beside Analytics on a phone, over the page's own tools", async () => {
+  query = "tab=numbers";
+  await draw();
+  expect(barTitle()).toBe("Analytics");
+  await act(async () =>
+    host.querySelector<HTMLAnchorElement>("[data-phone-back]")!.click(),
+  );
+  expect(barTitle()).toBeUndefined();
+});
+
+it("shows Back and the name in a computer's bar for a view inside Leads", async () => {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    media,
+    matches: media.includes("min-width"),
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+  }));
+  query = "tab=work";
+  await draw();
+  const back = host.querySelector<HTMLAnchorElement>(
+    '[data-sx-feature="page_header_back"]',
+  );
+  expect(back?.textContent).toBe("Back to Leads");
+});
+
+it("goes back to the page that opened a view, Home for Home's tasks", async () => {
+  const back = vi.spyOn(window.history, "back").mockReturnValue(undefined);
+  query = "tab=tasks";
+  // A page of the app stands behind this one.
+  window.history.replaceState({ [STEP_KEY]: 2 }, "", "/leads?tab=tasks");
+  await draw();
+  expect(barTitle()).toBe("Tasks");
+  await act(async () =>
+    host.querySelector<HTMLAnchorElement>("[data-phone-back]")!.click(),
+  );
+  expect(back).toHaveBeenCalledTimes(1);
+  back.mockRestore();
 });
 
 it("opens export, outreach and notes from the list's own menu", async () => {

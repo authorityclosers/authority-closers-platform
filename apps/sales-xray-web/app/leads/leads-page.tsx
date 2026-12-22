@@ -258,6 +258,7 @@ import type { LeadFace } from "./list-view";
 import styles from "./leads.module.css";
 import { OPEN_ADD_EVENT, setViewedLeadsSide } from "../shell/shell-store";
 import { usePhoneHead } from "../shell/phone-head";
+import { cameFromTheApp } from "../shell/step-back";
 import { LEADS_SIDES_WAIT_MS, useSideNumbers } from "./side-numbers";
 
 type Manage = "team" | "sources" | "stages" | "numbers";
@@ -1125,7 +1126,7 @@ export function LeadsRoute({
         : fromAddressPipeline
       : null;
   // Tabs and filters change the address in place, so Back never steps
-  // through them; a settings page is a step of its own, so Back returns.
+  // through them; a view with its own Back is a step of its own.
   const go = (next: string) => {
     if (next === NOTES) {
       router.push(viewHref(NOTES));
@@ -1137,21 +1138,28 @@ export function LeadsRoute({
       next === "team" ||
       next === "sources" ||
       next === "stages" ||
-      next === "numbers"
+      next === "numbers" ||
+      next === TEST
     ) {
       pushedSettings.current = true;
       window.history.pushState(null, "", href);
     } else window.history.replaceState(null, "", href);
   };
-  const leaveSettings = () => {
+  // Back from a view inside Leads: to the list it was opened from, to the page
+  // that linked to it (Home's Tasks), or to the list when nothing is behind.
+  const leaveView = () => {
+    if (!pushedSettings.current && cameFromTheApp()) {
+      window.history.back();
+      return;
+    }
     setPicked({ view: OPENING_STAGE, at: addressKey });
     if (pushedSettings.current) {
       pushedSettings.current = false;
       window.history.back();
     } else window.history.replaceState(null, "", viewHref(OPENING_STAGE));
   };
-  // A view inside Leads (Tasks, My work, Analytics) has one head: a phone's top
-  // bar carries Back, its name and the settings; a computer's bar its name.
+  // A view inside Leads (Tasks, My work, Analytics) has one head, the top bar:
+  // Back and its name, and on a phone the settings too.
   const inside = manage
     ? MANAGE_TITLE[manage]
     : tasks
@@ -1178,13 +1186,15 @@ export function LeadsRoute({
     [],
   );
   usePhoneHead(
-    inside
-      ? {
-          title: inside,
-          onBack: manage ? leaveSettings : () => go(OPENING_STAGE),
-          tools: manage ? undefined : settingsButton,
-        }
-      : null,
+    !inside
+      ? null
+      : wide
+        ? { title: inside, up: LEADS_PATH, from: "Leads" }
+        : {
+            title: inside,
+            onBack: leaveView,
+            tools: manage ? undefined : settingsButton,
+          },
   );
   // Start the first stage page beside the desk, using the confirmed directory
   // role only to choose the request. The API still enforces its normal access.
@@ -2364,43 +2374,37 @@ export function LeadsRoute({
             {inApp ? <PhoneSetupBar /> : null}
             {manage ? (
               <div className={styles.wideOnly}>
-                <PageHeader
-                  title={MANAGE_TITLE[manage]}
-                  back={{ href: viewHref(OPENING_STAGE), label: "Leads" }}
-                  context={[
-                    desk.sandbox ? (
-                      <Badge key="label">Test leads</Badge>
-                    ) : desk.call_mode === "simulated" ? (
-                      <Badge key="label">Sample calls</Badge>
-                    ) : null,
-                  ]}
-                  actions={
-                    <>
-                      {/* On a computer the header's tools share this row (owner,
-                      25 Oct 2026: the top half of Leads was empty space). */}
-                      <TakingSwitch
-                        key={`taking-head-${desk.me.taking_leads !== false}`}
-                        initial={desk.me.taking_leads !== false}
-                        place="chip"
-                        pausedUntil={desk.me.paused_until ?? null}
-                        onChanged={refresh}
-                      />
-                      {settingsButton}
-                      <Button onClick={() => begin("menu", setMenu)}>
-                        <Plus size={14} aria-hidden="true" />
-                        Add leads
-                      </Button>
-                      <Button
-                        variant="primary"
-                        onClick={() => void callToCall()}
-                        disabled={desk.counts.open === 0}
-                      >
-                        <PhoneCall size={14} aria-hidden="true" />
-                        Start calling
-                      </Button>
-                    </>
-                  }
-                />
+                {/* The bar says the name and has Back; the tools stay here. */}
+                <header className={styles.viewTools}>
+                  <h1 className={styles.srOnly}>{MANAGE_TITLE[manage]}</h1>
+                  {desk.sandbox ? (
+                    <Badge>Test leads</Badge>
+                  ) : desk.call_mode === "simulated" ? (
+                    <Badge>Sample calls</Badge>
+                  ) : null}
+                  <div className={styles.viewActions}>
+                    <TakingSwitch
+                      key={`taking-head-${desk.me.taking_leads !== false}`}
+                      initial={desk.me.taking_leads !== false}
+                      place="chip"
+                      pausedUntil={desk.me.paused_until ?? null}
+                      onChanged={refresh}
+                    />
+                    {settingsButton}
+                    <Button onClick={() => begin("menu", setMenu)}>
+                      <Plus size={14} aria-hidden="true" />
+                      Add leads
+                    </Button>
+                    <Button
+                      variant="primary"
+                      onClick={() => void callToCall()}
+                      disabled={desk.counts.open === 0}
+                    >
+                      <PhoneCall size={14} aria-hidden="true" />
+                      Start calling
+                    </Button>
+                  </div>
+                </header>
               </div>
             ) : (
               <>

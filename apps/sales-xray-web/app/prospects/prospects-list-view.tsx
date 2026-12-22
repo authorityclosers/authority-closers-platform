@@ -21,15 +21,15 @@ import styles from "./prospects-page.module.css";
 
 const calls = (count: number) => `${count} ${count === 1 ? "call" : "calls"}`;
 
-/** "Today 1:12 pm" as its day and its time: a phone's row has room for the day. */
+/** "20 Dec, 6:00 pm" as its day and its time: a phone's row has room for the
+ *  day alone. */
 function DayAndTime({ at }: { at: string }) {
   const words = whenWords(at);
-  const clock = words.search(/\d{1,2}:\d{2}/);
-  if (clock < 1) return words;
+  const day = words.replace(/,?\s+\d{1,2}:\d{2}.*$/, "");
   return (
     <span>
-      {words.slice(0, clock).trim()}
-      <span className={styles.clock}> {words.slice(clock)}</span>
+      {day}
+      <span className={styles.clock}>{words.slice(day.length)}</span>
     </span>
   );
 }

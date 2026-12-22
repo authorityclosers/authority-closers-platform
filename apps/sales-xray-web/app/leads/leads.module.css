@@ -3807,6 +3807,24 @@ a.repName {
   display: contents;
 }
 
+/* A computer's tools over a view inside Leads (Team, Analytics). */
+.viewTools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+}
+
+.viewActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
 /* Taking new leads (UX study item 8): a switch in the header on wide screens,
    a slim row under the next call on phones. */
 .taking {
@@ -8329,13 +8347,19 @@ fieldset.form {
 }
 
 @media (min-width: 900px) {
-  .headLayout .layoutSwitch {
+  .headLayout .layoutSwitch.layoutSwitch {
+    margin-right: 0;
     padding: 2px;
   }
 
   .headLayout .layoutSwitch button {
     min-height: 32px;
     padding: 0 10px;
+  }
+
+  /* Select is as high as the row's other tools, clear of the first card. */
+  .listHead .listTools .selectToggle {
+    min-height: 36px;
   }
 }
 
@@ -8835,8 +8859,9 @@ fieldset.form {
    2026; study 02 §5 M2: "the main column grows to the window"): Leads' own
    side padding goes, so at 1280 the table has 882 px and every column. */
 @media (min-width: 900px) {
-  .root:has([data-wide-table]),
-  .root[data-table-chosen] {
+  /* Every view, not the table alone: List and Table, and Analytics after them,
+     start at one line under the bar's name. */
+  .root {
     padding-inline: 0;
   }
 

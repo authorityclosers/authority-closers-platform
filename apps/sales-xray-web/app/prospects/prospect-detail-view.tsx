@@ -1,12 +1,13 @@
 "use client";
 
-import { ChevronLeft, FileText, Phone, RefreshCw } from "lucide-react";
+import { FileText, Phone, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { AcquisitionShell } from "../acquisition-shell";
 import { talkWords } from "../report-library/call-parts";
 import { whenWords } from "../outreach/outreach-words";
+import { usePhoneHead } from "../shell/phone-head";
 import { useWorkspaceAccess } from "../workspace-access";
 import {
   fetchProspectDetail,
@@ -22,6 +23,13 @@ import { ProspectsGhost } from "./prospects-list-view";
 import styles from "./prospects-page.module.css";
 import { useLatestCallReport } from "../prospect-latest-call";
 import { prospectRow } from "../prospect-brief-model";
+
+/** What the bar at the top says here. */
+const HEAD = {
+  up: "/prospects",
+  from: "Prospects",
+  feature: "prospects_prospect_detail_back_to_prospects",
+};
 
 export function ProspectDetailView({ prospectId }: { prospectId: string }) {
   const access = useWorkspaceAccess();
@@ -129,6 +137,9 @@ export function ProspectDetailView({ prospectId }: { prospectId: string }) {
       });
   };
 
+  // Back stands in the top bar, on a phone and on a computer.
+  usePhoneHead(HEAD);
+
   const prospect =
     authenticated && loadedContext === contextKey
       ? detail?.prospect
@@ -166,16 +177,6 @@ export function ProspectDetailView({ prospectId }: { prospectId: string }) {
       active="prospects"
     >
       <div className={styles.page}>
-        <Link
-          data-sx-feature="prospects_prospect_detail_back_to_prospects"
-          href="/prospects"
-          className={styles.back}
-          aria-label="Back to Prospects"
-        >
-          <ChevronLeft size={18} aria-hidden="true" />
-          Prospects
-        </Link>
-
         {visibleError ? (
           <div className={informationStyles.cornerError} role="alert">
             <span>{visibleError}</span>
