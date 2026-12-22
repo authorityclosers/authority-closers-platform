@@ -5,9 +5,9 @@
  * and there Back used to do nothing or leave the app.
  */
 
-type HistoryEntry = { url?: string | null };
+type HistoryEntry = { url?: string | null; key?: string };
 type AppNavigation = {
-  currentEntry?: { index: number } | null;
+  currentEntry?: { index: number; key?: string } | null;
   entries?: () => HistoryEntry[];
 };
 
@@ -32,6 +32,32 @@ export const plainTap = (event: {
 
 let step = 0;
 
+/**
+ * The history entries this tab has shown a page of the app on, by the
+ * browser's own key for each. After a full load (a refresh, a new version)
+ * the browser lists the step before without its address; its key still tells.
+ */
+const SHOWN = "sx-shown-steps";
+const shownSteps = (): unknown[] => {
+  try {
+    const kept: unknown = JSON.parse(sessionStorage.getItem(SHOWN) ?? "[]");
+    return Array.isArray(kept) ? kept : [];
+  } catch {
+    return [];
+  }
+};
+function keepShown() {
+  const { navigation } = window as Window & { navigation?: AppNavigation };
+  const key = navigation?.currentEntry?.key;
+  const kept = shownSteps();
+  if (!key || kept.includes(key)) return;
+  try {
+    sessionStorage.setItem(SHOWN, JSON.stringify([...kept.slice(-49), key]));
+  } catch {
+    // Storage is off: Back goes one step up instead.
+  }
+}
+
 const stateOf = (): Record<string, unknown> => {
   const state: unknown = window.history.state;
   return state && typeof state === "object"
@@ -44,6 +70,7 @@ const stateOf = (): Record<string, unknown> => {
  * phones whose browser cannot list its history. Called as each page shows.
  */
 export function markStep() {
+  keepShown();
   const known = stateOf()[STEP_KEY];
   if (typeof known === "number") {
     step = known;
@@ -63,10 +90,11 @@ export function cameFromTheApp(): boolean {
   const { navigation } = window as Window & { navigation?: AppNavigation };
   if (navigation?.entries) {
     const index = navigation.currentEntry?.index ?? -1;
-    const before = index > 0 ? navigation.entries()[index - 1]?.url : null;
+    const before = index > 0 ? navigation.entries()[index - 1] : null;
     if (!before) return false;
+    if (!before.url) return !!before.key && shownSteps().includes(before.key);
     try {
-      const url = new URL(before);
+      const url = new URL(before.url);
       return (
         url.origin === window.location.origin && !NOT_A_PLACE.test(url.pathname)
       );

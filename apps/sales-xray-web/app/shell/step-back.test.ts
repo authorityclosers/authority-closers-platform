@@ -24,6 +24,7 @@ beforeEach(() => {
 
 afterEach(() => {
   delete (window as Win).navigation;
+  sessionStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -92,5 +93,30 @@ it("stays the visit's first page after going up in its place", () => {
   });
   stepBack("/coaching", { replace });
   expect(replace).toHaveBeenCalledOnce();
+  expect(cameFromTheApp()).toBe(false);
+});
+
+it("still goes back one step after a full load, when the browser hides the address before", () => {
+  const at = (index: number) => {
+    const entries = ["a", "b", "c"].map((key, n) => ({
+      key,
+      url: n === index ? `${window.location.origin}/leads/notes` : null,
+    }));
+    (window as Win).navigation = {
+      currentEntry: { ...entries[index], index },
+      entries: () => entries,
+    };
+  };
+  // Leads was shown on "a"; Notes opens on "b" with a full load.
+  at(0);
+  markStep();
+  at(1);
+  resetStepsForTests();
+  markStep();
+  expect(cameFromTheApp()).toBe(true);
+  // A step the app never showed (signing in) is not one to go back to.
+  sessionStorage.clear();
+  at(2);
+  markStep();
   expect(cameFromTheApp()).toBe(false);
 });
