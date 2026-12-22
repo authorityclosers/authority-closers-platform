@@ -42,3 +42,24 @@ it("keeps it for the same person, and never shows it to another", () => {
   claimTyped(null);
   expect(localStorage.getItem("sx:typed-by")).toBe("person-2");
 });
+
+it("keeps a Recent list for each company, and clears every one at log out", () => {
+  const recent = () => localStorage.getItem("sx.recents") ?? "";
+  claimTyped("person-1", "company-a");
+  recordRecent("/leads/lead-1", "Fictional Meera", "lead");
+  keepDraft("note:lead-1", "Asked for the fee sheet");
+  claimTyped("person-1", "company-b");
+  expect(recent()).toBe("");
+  recordRecent("/leads/lead-2", "Fictional Ravi", "lead");
+  claimTyped("person-1", "company-a");
+  expect(recent()).toContain("Fictional Meera");
+  expect(recent()).not.toContain("Fictional Ravi");
+  // The person's own words are theirs in every company.
+  expect(readDraft("note:lead-1")).toBe("Asked for the fee sheet");
+  claimTyped("person-1", "company-b");
+  expect(recent()).toContain("Fictional Ravi");
+  forgetTyped();
+  expect(
+    Object.keys(localStorage).filter((key) => key.startsWith("sx.recents")),
+  ).toEqual([]);
+});

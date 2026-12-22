@@ -27,7 +27,7 @@ export function rememberAccess<T extends Choices>(
   now = Date.now(),
 ): void {
   // Another person's drafts go before a page can show them.
-  claimTyped(choices.person_id);
+  claimTyped(choices.person_id, choices.selected_tenant_id);
   try {
     if (choices.selected_tenant_id === null) return;
     window.localStorage.setItem(
