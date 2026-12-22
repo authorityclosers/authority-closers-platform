@@ -101,7 +101,7 @@ export function MentorComposer({
   const [sent, setSent] = useState(false);
   const sentTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(sentTimer.current), []);
-  const { supported, listening, toggle, stop } = useDictation({
+  const { supported, listening, opening, toggle, stop } = useDictation({
     language: voiceLanguage ?? language,
     onWords: (transcript) => {
       if (transcript) {
@@ -249,7 +249,9 @@ export function MentorComposer({
           role="status"
         >
           {listening
-            ? "Listening… tap Stop when finished."
+            ? opening
+              ? "Opening the microphone…"
+              : "Listening… tap Stop when finished."
             : compact && !supported
               ? "Review your question, then Send."
               : "Browser speech. Review your words, then Send."}

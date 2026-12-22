@@ -27,6 +27,8 @@ export type Recognition = {
     | null;
   onerror: (() => void) | null;
   onend: (() => void) | null;
+  /** The microphone is open. Some WebViews never say so. */
+  onstart?: (() => void) | null;
   start: () => void;
   abort: () => void;
   stop?: () => void;
@@ -41,11 +43,17 @@ const speechOf = () => {
   return win.SpeechRecognition ?? win.webkitSpeechRecognition;
 };
 
+/** Slower than this to open, and the person is told to wait: on a phone's first
+    tap the question "allow the microphone?" comes in between. */
+export const SLOW_START_MS = 500;
+/** Where nothing ever says the microphone is open, it counts as open by now. */
+export const SURELY_OPEN_MS = 6000;
+
 /** Whether this browser or app turns speech into text at all. */
 export const speechAvailable = () => Boolean(speechOf());
 
 function drop(active: Recognition) {
-  active.onresult = active.onerror = active.onend = null;
+  active.onresult = active.onerror = active.onend = active.onstart = null;
   try {
     active.abort();
   } catch {
@@ -70,17 +78,26 @@ export function useDictation({
     () => false,
   );
   const [listening, setListening] = useState(false);
+  /** Tapped, but the microphone isn't open yet: words said now are lost. */
+  const [opening, setOpening] = useState(false);
   const recognition = useRef<Recognition | null>(null);
+  const wait = useRef<number | undefined>(undefined);
+  const opened = useCallback(() => {
+    window.clearTimeout(wait.current);
+    setOpening(false);
+  }, []);
 
   /** Stops at once; words still on their way are ignored. */
   const stop = useCallback(() => {
     const active = recognition.current;
     recognition.current = null;
     if (active) drop(active);
+    opened();
     setListening(false);
-  }, []);
+  }, [opened]);
   useEffect(
     () => () => {
+      window.clearTimeout(wait.current);
       const active = recognition.current;
       recognition.current = null;
       if (active) drop(active);
@@ -114,6 +131,7 @@ export function useDictation({
       active.interimResults = false;
       active.onresult = (event) => {
         if (recognition.current !== active) return;
+        opened();
         onWords(
           Array.from(event.results, (result) => result[0]?.transcript ?? "")
             .join(" ")
@@ -129,16 +147,24 @@ export function useDictation({
       active.onend = () => {
         if (recognition.current === active) {
           recognition.current = null;
+          opened();
           setListening(false);
         }
       };
+      active.onstart = () => {
+        if (recognition.current === active) opened();
+      };
       active.start();
       setListening(true);
+      wait.current = window.setTimeout(() => {
+        setOpening(true);
+        wait.current = window.setTimeout(opened, SURELY_OPEN_MS);
+      }, SLOW_START_MS);
     } catch {
       stop();
       onFail("failed");
     }
   };
 
-  return { supported, listening, toggle, stop };
+  return { supported, listening, opening, toggle, stop };
 }

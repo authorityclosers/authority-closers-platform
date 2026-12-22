@@ -195,7 +195,7 @@ export function AskDipakFixture({ pick }: { pick: string | null }) {
         retry: () => {},
       }}
     >
-      <AcquisitionShell authenticated active="coaching" pageName={COPY.title}>
+      <AcquisitionShell authenticated active="ask" pageName={COPY.title}>
         <AskDipakName />
         {mentor ? (
           mentor === "checkin" ? (

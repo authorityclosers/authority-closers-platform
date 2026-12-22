@@ -2547,9 +2547,14 @@
 }
 .chat .starterGroup > button,
 .starterGroup > a {
-  width: 208px;
+  width: max-content;
   animation: none;
   scroll-snap-align: none;
+}
+/* As wide as its question needs for two lines: never cut with dots. */
+.starterGroup span {
+  display: block;
+  max-width: 28ch;
 }
 @keyframes adMarquee {
   to {

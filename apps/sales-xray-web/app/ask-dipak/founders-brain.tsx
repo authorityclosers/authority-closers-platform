@@ -928,7 +928,7 @@ function Voicebox({
   const field = useRef<HTMLTextAreaElement>(null);
   const fieldId = useId();
   const hintId = useId();
-  const { supported, listening, toggle } = useDictation({
+  const { supported, listening, opening, toggle } = useDictation({
     language: voice,
     onWords: (words) => {
       if (words)
@@ -986,7 +986,9 @@ function Voicebox({
       >
         {error ||
           (listening
-            ? "Listening… Pause or tap Stop, and your words appear here."
+            ? opening
+              ? "Opening the microphone…"
+              : "Listening… Pause or tap Stop, and your words appear here."
             : "Your team gets this in your words. You can change it later.")}
       </p>
       {between}
