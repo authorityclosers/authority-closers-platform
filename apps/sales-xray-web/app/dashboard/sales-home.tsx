@@ -515,7 +515,9 @@ export function SalesHome({
     manager && (view === "team" || !works) ? "team" : "mine";
   // Founders Brain asks on the team's view: under Team | Me on a phone, beside
   // the greeting on a computer.
-  const brain = manager && shown === "team";
+  // Today's question on the team's Home; a seller's has it while there is an
+  // answer to read.
+  const brain = !manager || shown === "team";
   // The first steps and the team's view are drawn once the desk has
   // answered; My day says so itself, once the seller's sides are known too.
   const answered = desk.status !== "loading";
@@ -554,7 +556,7 @@ export function SalesHome({
         {manager && works ? (
           <ScopeRow value={view} onChange={chooseView} />
         ) : null}
-        {/* Founders Brain: today's question, where the owner looks first. */}
+        {/* Founders Brain, where people look first. */}
         {brain && !calm ? <FoundersBrainLink drawn={answered} /> : null}
         {/* The month's revenue against its target, above both modes
           (capture-setup session, 31 Oct 2026). */}

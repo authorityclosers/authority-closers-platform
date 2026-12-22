@@ -29,8 +29,14 @@
   margin: 0;
 }
 
+/* The dial in the middle of its room, what is waiting along the foot. */
 .card[data-at="speed"] {
-  align-content: space-between;
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-content: stretch;
+}
+
+.card[data-at="speed"] > section:first-child {
+  align-self: center;
 }
 
 /* What needs someone, on the card itself: a line over it, no second card. */

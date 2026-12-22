@@ -41,9 +41,12 @@ export function HomeOutline({ manager }: { manager: boolean }) {
           </div>
         </>
       ) : (
-        <div className={styles.mode} data-mode="mine" data-still="">
-          <SellerOutline access={sides} />
-        </div>
+        <>
+          <FoundersBrainOutline />
+          <div className={styles.mode} data-mode="mine" data-still="">
+            <SellerOutline access={sides} />
+          </div>
+        </>
       )}
     </div>
   );

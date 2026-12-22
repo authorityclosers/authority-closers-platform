@@ -8,7 +8,12 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { keepBrain, parseKept, readKept } from "../ask-dipak/brain-kept";
+import {
+  keepBrain,
+  markSeen,
+  parseKept,
+  readKept,
+} from "../ask-dipak/brain-kept";
 import { WorkspaceAccessContext } from "../workspace-access";
 import { FoundersBrainLink, FoundersBrainOutline } from "./founders-brain-link";
 
@@ -170,4 +175,43 @@ it("holds its place in Home's outline only where it was there before", async () 
   expect(host.childElementCount).toBe(1);
   // No words or counts before the page knows who is looking.
   expect(host.textContent).toBe("");
+});
+
+/** The same brain for someone who only reads it. */
+const answered = (at: string | null) => {
+  const made = brain(1, { can_edit: false });
+  return {
+    ...made,
+    questions: made.questions.map((question, index) =>
+      index === 1 && at
+        ? { ...question, answer: "Fictional answer", answered_at: at }
+        : question,
+    ),
+  };
+};
+
+it("shows a seller an answer they have not read, until they open the answers", async () => {
+  await draw(false);
+  await answer(answered("2026-12-20T10:00:00Z"));
+  expect(link()?.textContent).toBe(
+    "New answer: Who should we never sell to?Read",
+  );
+  expect(link()?.getAttribute("href")).toBe("/ask-dipak?view=brain&from=home");
+  // The next opening keeps its place from the first frame.
+  await act(async () => root.render(null));
+  await draw(true);
+  expect(link()?.textContent).toBe("Read");
+  // Opened: nothing is new any more.
+  markSeen("t:p", Date.parse("2026-12-21T10:00:00Z"));
+  await act(async () => root.render(null));
+  await draw(true);
+  expect(link()).toBeNull();
+  await act(async () => root.render(<FoundersBrainOutline />));
+  expect(host.childElementCount).toBe(0);
+});
+
+it("shows a seller nothing while no question has its answer", async () => {
+  await draw(false);
+  await answer(answered(null));
+  expect(link()).toBeNull();
 });
