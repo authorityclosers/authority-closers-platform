@@ -4,6 +4,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { headSaid } from "../../shell/phone-head";
 import { WorkspaceAccessContext } from "../../workspace-access";
 import { PersonView } from "./person-view";
 import { fictionalCoaching } from "../../coaching/coaching.fixture";
@@ -389,9 +390,16 @@ it("gives invited people a profile with an honest empty state", async () => {
   expect(document.body.textContent).toContain("Revoke invitation");
 });
 
-it("gives a phone's top bar the person's name", async () => {
+it("leaves the name and Back to the top bar, so the page says neither again", async () => {
   await show(ashaId);
   expect(host.querySelector("[data-bar]")?.textContent).toBe("Asha Menon");
+  expect(headSaid()).toMatchObject({
+    up: "/settings/team",
+    from: "Team",
+    feature: "org_people_person_back_to_team",
+  });
+  expect(host.querySelector('a[href="/settings/team"]')).toBeNull();
+  expect(host.querySelectorAll("h1")).toHaveLength(1);
 });
 
 it("says so when the person isn't in this organisation", async () => {

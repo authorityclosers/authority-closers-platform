@@ -324,6 +324,12 @@ button.row:active {
 }
 
 @media (max-width: 899.98px) {
+  /* The first row stands as far under the bar as on every page beside it. */
+  .index,
+  .outline {
+    padding-top: 12px;
+  }
+
   .outline {
     display: grid;
   }

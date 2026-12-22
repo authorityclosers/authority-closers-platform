@@ -2,9 +2,7 @@
 
 import { can, mayManage, ROLE_HINT, roleLabel, rolesToGive } from "../roles";
 import {
-  ArrowLeft,
   Building2,
-  ChevronLeft,
   ChevronRight,
   Phone,
   ShieldCheck,
@@ -256,7 +254,8 @@ function PersonPage({
 
   const member =
     members.status === "ready" ? findMember(members.value, id) : null;
-  // A phone's top bar says whose page it is; blank until the name is known.
+  // The top bar says whose page it is, with Back before it, on a phone and on
+  // a computer; blank until the name is known.
   usePhoneHead({
     title: member
       ? memberName(member)
@@ -264,6 +263,8 @@ function PersonPage({
         ? ""
         : "Person",
     up: "/settings/team",
+    from: "Team",
+    feature: "org_people_person_back_to_team",
   });
   const personId = member?.personId ?? (member ? null : id);
   const isYou = personId === viewerId;
@@ -342,25 +343,6 @@ function PersonPage({
     : null;
   return (
     <>
-      <Link
-        data-sx-feature="org_people_person_back_to_team"
-        href="/settings/team"
-        className={styles.backLink}
-        aria-label="Back to Team"
-      >
-        <ArrowLeft size={18} aria-hidden="true" className={styles.backArrow} />
-        <ChevronLeft
-          size={24}
-          aria-hidden="true"
-          className={styles.backChevron}
-        />
-        <span className={styles.backTeam}>Team</span>
-        {/* A computer's title row is the person (the hero then skips the
-            name); on a phone the top bar says it, with the same Back. */}
-        {member ? (
-          <span className={styles.backName}>{memberName(member)}</span>
-        ) : null}
-      </Link>
       {member ? (
         <PersonHeader
           request={request}
