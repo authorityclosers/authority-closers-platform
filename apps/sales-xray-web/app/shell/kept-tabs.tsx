@@ -236,7 +236,12 @@ export function KeptTabs({
   }, [slots]);
   const owed = shown && shown.url !== url ? shown.url : null;
   useLayoutEffect(() => {
-    if (owed) window.history.replaceState(null, "", owed);
+    if (!owed) return;
+    // The path as this page has it: the phone apps' end in a slash, and a
+    // reload there needs it.
+    const { pathname: path } = window.location;
+    const query = owed.split("?")[1];
+    window.history.replaceState(null, "", query ? `${path}?${query}` : path);
   }, [owed]);
   // Drawn without the App Router (tests, static previews): nothing to keep.
   if (layout === null) return children;

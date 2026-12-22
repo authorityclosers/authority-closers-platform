@@ -151,6 +151,18 @@ it("returns to the filter a tab was left on, and opens a link's own list anew", 
   await app.unmount();
 });
 
+it("gives the phone apps' addresses back with their closing slash", async () => {
+  const app = await mount("/dashboard/");
+  await app.go("/leads/");
+  await app.go("/leads/?tab=all");
+  await app.go("/growth/");
+  await app.go("/leads/");
+  expect(window.location.pathname + window.location.search).toBe(
+    "/leads/?tab=all",
+  );
+  await app.unmount();
+});
+
 it("comes back to an address the page changed without telling the router", async () => {
   const app = await mount("/dashboard");
   await app.go("/analysis/calls");
