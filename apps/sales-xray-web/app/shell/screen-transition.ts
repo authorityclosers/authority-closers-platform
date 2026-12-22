@@ -31,6 +31,8 @@ import {
   type RefObject,
 } from "react";
 
+import { placeReady, restoreScroll } from "./tab-places";
+
 export type ScreenMove = "forward" | "back";
 
 /**
@@ -42,8 +44,11 @@ const PLACES = [
   "/dashboard",
   "/leads",
   "/chats",
+  "/ask-dipak",
   "/analysis/new",
   "/analysis/calls",
+  "/growth",
+  "/reports",
   "/prospects",
   "/coaching",
   "/organisation/insights",
@@ -104,6 +109,9 @@ const settled = () => window.dispatchEvent(new Event(SCREEN_SETTLED_EVENT));
 
 /** How long an outline may stand in before the old screen comes back. */
 export const SCREEN_GIVE_UP_MS = 12_000;
+/** A place that is already here (placeReady) opens as itself: its outline
+ *  stands in only if it is still not drawn after this long. */
+export const SCREEN_READY_WAIT_MS = 140;
 /** A press shows its outline at once; with no click by then, it lets go. */
 export const SCREEN_PRESS_HOLD_MS = 1_200;
 
@@ -214,10 +222,14 @@ export function useScreenMotion(
   const [going, setGoing] = useState<{ to: string; from: string } | null>(null);
   // The address a tap moved away from: its arrival needs no second motion.
   const tappedFrom = useRef<string | null>(null);
+  // A tapped place that is already here: its outline waits for this timer.
+  const readyWait = useRef<number | null>(null);
   useEffect(() => {
-    const onGoing = (event: Event) => {
-      const detail = (event as CustomEvent<unknown>).detail as Going | null;
-      if (!detail || typeof detail.to !== "string") return;
+    const clearWait = () => {
+      if (readyWait.current !== null) window.clearTimeout(readyWait.current);
+      readyWait.current = null;
+    };
+    const standIn = (detail: Going) => {
       const from = window.location.pathname;
       tappedFrom.current = from;
       // The outline is on screen before this returns...
@@ -243,15 +255,33 @@ export function useScreenMotion(
         easing: EASE_OUT,
       });
     };
+    const onGoing = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail as Going | null;
+      if (!detail || typeof detail.to !== "string") return;
+      clearWait();
+      // Already here: the screen itself comes next, never a flash of its
+      // outline first. The tab lights at once either way (useTappedPlace).
+      if (placeReady(detail.to)) {
+        const from = window.location.pathname;
+        readyWait.current = window.setTimeout(() => {
+          readyWait.current = null;
+          if (window.location.pathname === from) standIn(detail);
+        }, SCREEN_READY_WAIT_MS);
+        return;
+      }
+      standIn(detail);
+    };
     // A press that never became a tap: the page comes back.
     const onBack = (event: Event) => {
       const to = (event as CustomEvent<unknown>).detail;
+      clearWait();
       tappedFrom.current = null;
       setGoing((current) => (current && current.to === to ? null : current));
     };
     window.addEventListener(SCREEN_GOING_EVENT, onGoing);
     window.addEventListener(SCREEN_BACK_EVENT, onBack);
     return () => {
+      clearWait();
       window.removeEventListener(SCREEN_GOING_EVENT, onGoing);
       window.removeEventListener(SCREEN_BACK_EVENT, onBack);
     };
@@ -291,8 +321,9 @@ export function useScreenMotion(
     // down, showed its title, back arrow and intro scrolled off). The outline
     // or the new page is shorter than the old one, so the browser only cuts
     // the old scroll down to the new page's end, and the router doesn't move
-    // a page whose top is still on screen, under the bar.
-    if (!back) toTop();
+    // a page whose top is still on screen, under the bar. A tab that was
+    // kept (kept-tabs.tsx) opens where it was left instead.
+    if (!restoreScroll() && !back) toTop();
     // The outline already moved the screen; the page simply takes its place.
     if (tappedFrom.current === from) {
       tappedFrom.current = null;
@@ -306,6 +337,41 @@ export function useScreenMotion(
     });
   }, [pageRef, pathname]);
   return standing;
+}
+
+/**
+ * The place just pressed, until the router draws a new address (null: none):
+ * its tab lights with the press, also when no outline stands in.
+ */
+export function useTappedPlace(pathname: string | null): string | null {
+  const [tapped, setTapped] = useState<{ to: string; from: string } | null>(
+    null,
+  );
+  useEffect(() => {
+    const onGoing = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail as Going | null;
+      if (!detail || typeof detail.to !== "string") return;
+      setTapped({ to: detail.to, from: window.location.pathname });
+    };
+    const onBack = (event: Event) => {
+      const to = (event as CustomEvent<unknown>).detail;
+      setTapped((current) => (current && current.to === to ? null : current));
+    };
+    window.addEventListener(SCREEN_GOING_EVENT, onGoing);
+    window.addEventListener(SCREEN_BACK_EVENT, onBack);
+    return () => {
+      window.removeEventListener(SCREEN_GOING_EVENT, onGoing);
+      window.removeEventListener(SCREEN_BACK_EVENT, onBack);
+    };
+  }, []);
+  if (tapped !== null && tapped.from !== pathname) setTapped(null);
+  const to = tapped !== null && tapped.from === pathname ? tapped.to : null;
+  useEffect(() => {
+    if (!to) return;
+    const timer = window.setTimeout(() => setTapped(null), SCREEN_GIVE_UP_MS);
+    return () => window.clearTimeout(timer);
+  }, [to]);
+  return to;
 }
 
 /**

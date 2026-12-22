@@ -17,25 +17,39 @@
  */
 import { useEffect, useRef } from "react";
 
+import type { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
+
 import { startEarlyReads } from "../early-reads";
 import { useAppRouter } from "./app-router";
+import { markPlaceAsked } from "./tab-places";
 
-/** In the order people move to them most. */
+/** The five tabs, in the order people move to them most, then the two places
+ *  one tap under them. */
 export const PREFETCH_PLACES = [
   "/leads",
-  "/analysis/calls",
   "/dashboard",
+  "/analysis/calls",
+  "/growth",
+  "/ask-dipak",
   "/chats",
   "/analysis/new",
-  "/prospects",
-  "/coaching",
 ] as const;
+
+/**
+ * The whole page, not just its loading outline: its code and its layout are
+ * here before the tap, so the tap waits for nothing. A page moved to inside
+ * the app never carries anyone's data (server-reads.ts), so keeping it is
+ * safe; its data is read by the page itself.
+ */
+const WHOLE = { kind: "full" as PrefetchKind.FULL };
 
 // A link asked for again within this time is still fresh in Next's cache.
 const FRESH_MS = 30_000;
 const asked = new Map<string, number>();
 
-type Router = { prefetch: (href: string) => void };
+type Router = {
+  prefetch: (href: string, options?: { kind: PrefetchKind }) => void;
+};
 
 function samePage(href: string) {
   return (
@@ -44,6 +58,8 @@ function samePage(href: string) {
   );
 }
 
+const WHOLE_PLACES: ReadonlySet<string> = new Set(PREFETCH_PLACES);
+
 /** Prefetch an app address once per FRESH_MS; with `warm`, start its reads. */
 export function prefetchPlace(router: Router, href: string, warm = false) {
   if (!href.startsWith("/") || href.startsWith("//") || samePage(href)) return;
@@ -51,7 +67,11 @@ export function prefetchPlace(router: Router, href: string, warm = false) {
   if (now - (asked.get(href) ?? 0) > FRESH_MS) {
     asked.set(href, now);
     try {
-      router.prefetch(href);
+      if (WHOLE_PLACES.has(href)) {
+        router.prefetch(href, WHOLE);
+        // Next prefetches nothing in development.
+        if (process.env.NODE_ENV === "production") markPlaceAsked(href, now);
+      } else router.prefetch(href);
     } catch {
       // A prefetch is only a head start; the tap still navigates.
     }

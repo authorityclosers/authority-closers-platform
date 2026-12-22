@@ -10,10 +10,13 @@ import {
   SCREEN_GIVE_UP_MS,
   SCREEN_PRESS_HOLD_MS,
   screenMove,
+  SCREEN_READY_WAIT_MS,
   takePress,
   useGlide,
   useScreenMotion,
+  useTappedPlace,
 } from "./screen-transition";
+import { forgetPlacesForTests, setKeptTabs } from "./tab-places";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -39,7 +42,7 @@ it("orders the places as the tabs do, with pages under them a step deeper", () =
   expect(placeOf("/dashboard")).toEqual({ index: 0, depth: 0 });
   expect(placeOf("/")).toEqual({ index: 0, depth: 0 });
   expect(placeOf("/leads/")).toEqual({ index: 1, depth: 0 });
-  expect(placeOf(CALL)).toEqual({ index: 4, depth: 1 });
+  expect(placeOf(CALL)).toEqual({ index: 5, depth: 1 });
   expect(placeOf("/calls")).toEqual(placeOf("/analysis/calls"));
   expect(placeOf("/organisation/insights")?.index).not.toBe(
     placeOf("/organisation")?.index,
@@ -52,6 +55,10 @@ it("orders the places as the tabs do, with pages under them a step deeper", () =
 it("moves forward along the tabs and into a page, back the other way", () => {
   expect(screenMove("/dashboard", "/leads")).toBe("forward");
   expect(screenMove("/analysis/calls", "/leads")).toBe("back");
+  // Every tab answers a tap: Ask Dipak between Leads and Calls, Growth last.
+  expect(screenMove("/leads", "/ask-dipak")).toBe("forward");
+  expect(screenMove("/analysis/calls", "/ask-dipak")).toBe("back");
+  expect(screenMove("/analysis/calls", "/growth")).toBe("forward");
   expect(screenMove("/analysis/calls", CALL)).toBe("forward");
   expect(screenMove(CALL, "/analysis/calls")).toBe("back");
   expect(screenMove("/leads", "/leads")).toBeNull();
@@ -87,6 +94,49 @@ async function mount(pathname: string) {
     unmount: () => act(async () => root.unmount()),
   };
 }
+
+function Tapped({ pathname }: { pathname: string }) {
+  const ref = useRef<HTMLElement | null>(null);
+  const standing = useScreenMotion(ref, pathname);
+  const tapped = useTappedPlace(pathname);
+  return (
+    <main ref={ref}>{`${standing ?? "page"} lit ${tapped ?? "none"}`}</main>
+  );
+}
+
+it("opens a tab that is already here as itself: its tab lights, no outline flashes", async () => {
+  vi.useFakeTimers();
+  setKeptTabs(["/leads"]);
+  window.history.replaceState(null, "", "/dashboard");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  await act(async () => root.render(<Tapped pathname="/dashboard" />));
+  await act(async () => {
+    pressScreen("/dashboard", "/leads");
+  });
+  expect(host.textContent).toBe("page lit /leads");
+  await act(async () => {
+    takePress("/leads");
+    window.history.replaceState(null, "", "/leads");
+    root.render(<Tapped pathname="/leads" />);
+  });
+  expect(host.textContent).toBe("page lit none");
+  await act(async () => vi.advanceTimersByTime(SCREEN_READY_WAIT_MS + 10));
+  expect(host.textContent).toBe("page lit none");
+  // Still not drawn after a moment: its outline stands in after all.
+  await act(async () => {
+    pressScreen("/leads", "/leads/x");
+    releasePress();
+    setKeptTabs(["/dashboard"]);
+    pressScreen("/leads", "/dashboard");
+    vi.advanceTimersByTime(SCREEN_READY_WAIT_MS + 10);
+  });
+  expect(host.textContent).toBe("/dashboard lit /dashboard");
+  await act(async () => releasePress());
+  expect(host.textContent).toBe("page lit none");
+  await act(async () => root.unmount());
+  forgetPlacesForTests();
+});
 
 it("shows the tapped place's outline at once, sliding in, until the router arrives", async () => {
   // A phone: the page area slides sideways (wide screens rise instead).

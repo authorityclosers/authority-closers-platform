@@ -58,7 +58,10 @@ const config: NextConfig = {
   // web build an event ran on (telemetry.ts releaseLabel). Not a secret.
   env: { NEXT_PUBLIC_AC_RELEASE_ID: process.env.AC_RELEASE_ID ?? "" },
   experimental: {
-    staleTimes: { dynamic: 30 },
+    // A screen opened once opens again without a trip to the server: a page
+    // moved to inside the app carries its code and layout only, never data
+    // (server-reads.ts), and reads its own data as it opens.
+    staleTimes: { dynamic: 3600, static: 3600 },
     // Each route downloads close to only the CSS it imports. The default merge
     // put every page's styles (Calls, Coaching, reports, sign-in…) in front of
     // the first paint of Leads: 1.18 MB of CSS on a phone's cold start (owner

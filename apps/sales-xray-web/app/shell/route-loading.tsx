@@ -41,6 +41,18 @@ const NewAnalysisSkeleton = dynamic(
     loading: () => <OutlineLoading />,
   },
 );
+const AskDipakLoading = dynamic(
+  () =>
+    import("../ask-dipak/ask-dipak-page").then(
+      (module) => module.AskDipakSkeleton,
+    ),
+  {
+    loading: () => <OutlineLoading pageName="Ask Dipak" />,
+  },
+);
+const ReportsLoading = dynamic(() => import("../reports/loading"), {
+  loading: () => <OutlineLoading active="dashboard" />,
+});
 const CallLoading = dynamic(
   () => import("../analysis/calls/[callId]/loading"),
   {
@@ -54,7 +66,8 @@ const ChatsSkeleton = dynamic(
   () =>
     import("../chats/chats-skeleton").then((module) => module.ChatsSkeleton),
   {
-    loading: () => <OutlineLoading />,
+    // Full screen on a phone, as Chats itself: no bars that then vanish.
+    loading: () => <OutlineLoading active="chats" immersive />,
   },
 );
 const CoachingLoading = dynamic(() => import("../coaching/loading"), {
@@ -70,7 +83,7 @@ const GrowthLoading = dynamic(
   () =>
     import("../performance/performance-page").then((module) => {
       function GrowthSkeleton() {
-        return <module.PerformanceSkeleton title="Growth" />;
+        return <module.PerformanceSkeleton title="Growth" visual />;
       }
       return GrowthSkeleton;
     }),
@@ -112,6 +125,8 @@ export type RouteLoadingKind =
   | "call"
   | "dashboard"
   | "growth"
+  | "ask"
+  | "reports"
   | "leads"
   | "chats"
   | "calls"
@@ -139,6 +154,8 @@ export function routeLoadingKind(pathname: string | null): RouteLoadingKind {
   if (callIdFromPath(route) !== null) return "call";
   if (under(route, "/dashboard")) return "dashboard";
   if (under(route, "/growth")) return "growth";
+  if (under(route, "/ask-dipak")) return "ask";
+  if (under(route, "/reports")) return "reports";
   if (under(route, "/leads")) return "leads";
   if (under(route, "/chats")) return "chats";
   if (under(route, "/analysis") || under(route, "/calls")) return "calls";
@@ -173,10 +190,12 @@ function SettingsLoading() {
 /** The shared outline, in the frame with the right place lit. */
 function OutlineLoading({
   active,
+  immersive,
   pageName,
   variant = "list",
 }: {
-  active?: "dashboard" | "insights" | "organisation" | "review";
+  active?: "dashboard" | "chats" | "insights" | "organisation" | "review";
+  immersive?: boolean;
   /** The page's own name in the top bar while it loads. */
   pageName?: string;
   variant?: SkeletonVariant;
@@ -187,6 +206,7 @@ function OutlineLoading({
       authenticated={access?.authenticated === true}
       loading={!access}
       active={active}
+      immersive={immersive}
       pageName={pageName}
     >
       <PageSkeleton variant={variant} />
@@ -209,6 +229,10 @@ export function RouteLoading({ pathname }: { pathname?: string }) {
       return <DashboardLoading />;
     case "growth":
       return <GrowthLoading />;
+    case "ask":
+      return <AskDipakLoading />;
+    case "reports":
+      return <ReportsLoading />;
     case "leads":
       return <LeadsSkeleton />;
     case "chats":

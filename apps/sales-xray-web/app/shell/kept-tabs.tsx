@@ -1,0 +1,360 @@
+"use client";
+
+/**
+ * A tab you have been on stays as you left it: its rows, its filters, what
+ * you typed and your place on the page are there the moment you come back,
+ * while the page reads what is new.
+ *
+ * Each of the five tabs opened inside the app is drawn into a box of its own
+ * and stays mounted when you leave. The box leaves the document, so nothing
+ * on another screen (its styles, its measuring, a screen reader) meets it,
+ * and React stops its effects, so nothing polls behind your back. Coming
+ * back puts the box in place and starts the effects again.
+ *
+ * - The same address, or the tab's own link: the tab as it was left. Any
+ *   other address (a tile that opens a filtered list, a link with a lead)
+ *   opens the page anew, so what the link asked for is what you see.
+ * - The address the tab was left on returns with it.
+ * - A tab left with a sheet open, or with a lead open over it for another
+ *   tab, starts afresh: neither is a place to come back to.
+ * - Another person, another session or another company: every kept tab goes.
+ * - The page the app was opened on is drawn in place, as the server sent it;
+ *   it is kept from the second visit on.
+ */
+import { LayoutRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import {
+  NavigationPromisesContext,
+  PathParamsContext,
+  PathnameContext,
+  SearchParamsContext,
+} from "next/dist/shared/lib/hooks-client-context.shared-runtime";
+import {
+  Activity,
+  useContext,
+  useEffect,
+  useInsertionEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { createPortal } from "react-dom";
+
+import {
+  keepsAddress,
+  offerScroll,
+  setKeptTabs,
+  tabPlaceOf,
+  type TabPlace,
+} from "./tab-places";
+
+export type KeptSlot = { id: number; place: TabPlace; url: string };
+
+export type KeptState = {
+  pathname: string | null;
+  url: string;
+  owner: string | null;
+  slots: readonly KeptSlot[];
+  /** The slot on screen; null: the page is drawn in place. */
+  showing: number | null;
+  count: number;
+};
+
+/** The address as the tabs compare it: no trailing slash (the phone apps'
+ *  pages have one), the query as it stands. */
+export function addressOf(
+  pathname: string | null,
+  search: { toString(): string } | string | null,
+): string {
+  // Written one way, whoever wrote it ("a+b" and "a%20b" are the same words).
+  const query =
+    typeof search === "string"
+      ? new URLSearchParams(search).toString()
+      : (search?.toString() ?? "");
+  const path = (pathname ?? "").replace(/(.)\/$/, "$1");
+  return query ? `${path}?${query}` : path;
+}
+
+/** What is kept and what shows after a move, a filter or a new owner. */
+export function nextKept(
+  state: KeptState,
+  to: { pathname: string | null; url: string; owner: string | null },
+  /** The shown tab as it is being left: its own address, where the page
+   *  changed it by itself, and whether it can come back as it is. */
+  left: { url: string | null; whole: boolean } = { url: null, whole: true },
+): KeptState {
+  const moved = to.pathname !== state.pathname;
+  const mine =
+    state.owner === to.owner
+      ? state.slots
+      : state.slots.filter((slot) => slot.id === state.showing);
+  const slots = !moved
+    ? mine
+    : mine.flatMap((slot) => {
+        if (slot.id !== state.showing) return [slot];
+        if (!left.whole) return [];
+        return [left.url === null ? slot : { ...slot, url: left.url }];
+      });
+  const at = { pathname: to.pathname, url: to.url, owner: to.owner };
+  // The page changed its own address (a filter, a lead opened over it).
+  if (!moved)
+    return {
+      ...state,
+      ...at,
+      slots:
+        to.url === state.url
+          ? slots
+          : slots.map((slot) =>
+              slot.id === state.showing ? { ...slot, url: to.url } : slot,
+            ),
+    };
+  const place = tabPlaceOf(to.pathname);
+  if (!place) return { ...state, ...at, slots, showing: null };
+  // Another tab: a lead left open over the last one is done with.
+  const others = slots.filter(
+    (slot) => slot.place === place || keepsAddress(slot.url),
+  );
+  const known = others.find((slot) => slot.place === place);
+  if (
+    known &&
+    (known.url === to.url || (to.url === place && keepsAddress(known.url)))
+  )
+    return { ...state, ...at, slots: others, showing: known.id };
+  const id = state.count + 1;
+  return {
+    ...at,
+    slots: [
+      ...others.filter((slot) => slot.place !== place),
+      { id, place, url: to.url },
+    ],
+    showing: id,
+    count: id,
+  };
+}
+
+// Each kept page's own element while it is on screen.
+const boxes = new Map<number, HTMLElement>();
+
+/** The tab being left: a modal doesn't outlive leaving the document, so a page
+ *  with one open can't come back as it is. */
+const leaving = (id: number | null) => ({
+  url: id === null ? null : (addresses.get(id) ?? null),
+  whole: id === null || !boxes.get(id)?.querySelector("dialog[open]"),
+});
+
+// The address bar as each kept page last left it. Pages may change it without
+// the router (a search typed, a view picked), which then never hears of it.
+const addresses = new Map<number, string>();
+
+/** Notes the address bar while a tab shows, whoever changes it. */
+function watchAddress(id: number, place: TabPlace): () => void {
+  const note = () => {
+    const { pathname, search } = window.location;
+    if (tabPlaceOf(pathname) !== place) return;
+    addresses.set(id, addressOf(pathname, search.slice(1)));
+  };
+  note();
+  const { navigation } = window as Window & { navigation?: EventTarget };
+  if (navigation) {
+    navigation.addEventListener("currententrychange", note);
+    return () => navigation.removeEventListener("currententrychange", note);
+  }
+  // Where the browser doesn't tell: once what a tap or a key did has settled.
+  let timer: number | undefined;
+  const soon = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(note, 350);
+  };
+  document.addEventListener("click", soon, true);
+  document.addEventListener("keyup", soon, true);
+  return () => {
+    window.clearTimeout(timer);
+    document.removeEventListener("click", soon, true);
+    document.removeEventListener("keyup", soon, true);
+  };
+}
+
+export function KeptTabs({
+  slot,
+  owner,
+  children,
+}: {
+  /** The page area's own element, where the shown tab's box goes. */
+  slot: RefObject<HTMLElement | null>;
+  /** Whose screens these are: person, session and company. */
+  owner: string | null;
+  children: ReactNode;
+}) {
+  const layout = useContext(LayoutRouterContext);
+  const pathname = useContext(PathnameContext);
+  const search = useContext(SearchParamsContext);
+  const url = addressOf(pathname, search);
+  const [state, setState] = useState<KeptState>(() => ({
+    pathname,
+    url,
+    owner,
+    slots: [],
+    showing: null,
+    count: 0,
+  }));
+  let now = state;
+  if (
+    state.pathname !== pathname ||
+    state.url !== url ||
+    state.owner !== owner
+  ) {
+    now = nextKept(state, { pathname, url, owner }, leaving(state.showing));
+    setState(now);
+  }
+  const { slots, showing } = now;
+  useEffect(() => {
+    setKeptTabs(
+      slots.filter((kept) => keepsAddress(kept.url)).map((kept) => kept.place),
+    );
+  }, [slots]);
+  useEffect(() => () => setKeptTabs([]), []);
+  // The tab's own link brought it back: the address it was left on returns
+  // too. The router follows (null: Next keeps its own state on the entry).
+  const shown = slots.find((kept) => kept.id === showing);
+  const shownId = shown?.id;
+  const shownPlace = shown?.place;
+  useEffect(() => {
+    if (shownId === undefined || shownPlace === undefined) return;
+    return watchAddress(shownId, shownPlace);
+    // Each new address the router draws is noted too.
+  }, [shownId, shownPlace, url]);
+  useEffect(() => {
+    const here = new Set(slots.map((kept) => kept.id));
+    for (const id of addresses.keys()) if (!here.has(id)) addresses.delete(id);
+  }, [slots]);
+  const owed = shown && shown.url !== url ? shown.url : null;
+  useLayoutEffect(() => {
+    if (owed) window.history.replaceState(null, "", owed);
+  }, [owed]);
+  // Drawn without the App Router (tests, static previews): nothing to keep.
+  if (layout === null) return children;
+  return (
+    <>
+      {showing === null ? children : null}
+      {slots.map((kept) => (
+        <KeptTab
+          key={kept.id}
+          id={kept.id}
+          slot={slot}
+          shown={kept.id === showing}
+          settled={kept.url === url}
+        >
+          {children}
+        </KeptTab>
+      ))}
+    </>
+  );
+}
+
+function newBox(): HTMLElement {
+  const box = document.createElement("div");
+  box.setAttribute("data-kept-tab", "");
+  // No box of its own in the layout: the page is the page area's child.
+  box.style.display = "contents";
+  return box;
+}
+
+type Spot = readonly [left: number, top: number];
+
+function KeptTab({
+  id,
+  slot,
+  shown,
+  settled,
+  children,
+}: {
+  id: number;
+  slot: RefObject<HTMLElement | null>;
+  shown: boolean;
+  /** The router's address is this tab's own again. */
+  settled: boolean;
+  children: ReactNode;
+}) {
+  const [box] = useState(newBox);
+  const layout = useContext(LayoutRouterContext);
+  const pathname = useContext(PathnameContext);
+  const search = useContext(SearchParamsContext);
+  const params = useContext(PathParamsContext);
+  const promises = useContext(NavigationPromisesContext);
+  const live = useMemo(
+    () => ({ layout, pathname, search, params, promises }),
+    [layout, pathname, search, params, promises],
+  );
+  // Away, or until its address is back: the page stays on the address it had.
+  const [held, setHeld] = useState(live);
+  const follows = shown && settled;
+  if (follows && held !== live) setHeld(live);
+  const at = follows ? live : held;
+
+  // With the other changes to the page, before anything measures it.
+  useInsertionEffect(() => {
+    if (!shown) return;
+    slot.current?.appendChild(box);
+    boxes.set(id, box);
+    return () => {
+      boxes.delete(id);
+      box.remove();
+    };
+  }, [shown, slot, box, id]);
+
+  // Where the page and its own lists were scrolled to.
+  const spots = useRef(new Map<Element | Document, Spot>());
+  useEffect(() => {
+    if (!shown) return;
+    const onScroll = ({ target }: Event) => {
+      if (!box.isConnected) return;
+      if (target === document)
+        spots.current.set(document, [window.scrollX, window.scrollY]);
+      else if (
+        target instanceof Element &&
+        (box.contains(target) || target.contains(box))
+      )
+        spots.current.set(target, [target.scrollLeft, target.scrollTop]);
+    };
+    document.addEventListener("scroll", onScroll, {
+      capture: true,
+      passive: true,
+    });
+    return () =>
+      document.removeEventListener("scroll", onScroll, { capture: true });
+  }, [shown, box]);
+  const seen = useRef(false);
+  useLayoutEffect(() => {
+    if (!shown) return;
+    if (seen.current)
+      offerScroll(() => {
+        for (const [target, [left, top]] of spots.current)
+          if (target instanceof Element && target.isConnected)
+            target.scrollTo({ left, top, behavior: "instant" });
+        const [left, top] = spots.current.get(document) ?? [0, 0];
+        window.scrollTo({ left, top, behavior: "instant" });
+      });
+    seen.current = true;
+  }, [shown]);
+
+  return (
+    <Activity mode={shown ? "visible" : "hidden"}>
+      {createPortal(
+        <LayoutRouterContext.Provider value={at.layout}>
+          <PathnameContext.Provider value={at.pathname}>
+            <SearchParamsContext.Provider value={at.search}>
+              <PathParamsContext.Provider value={at.params}>
+                <NavigationPromisesContext.Provider value={at.promises}>
+                  {children}
+                </NavigationPromisesContext.Provider>
+              </PathParamsContext.Provider>
+            </SearchParamsContext.Provider>
+          </PathnameContext.Provider>
+        </LayoutRouterContext.Provider>,
+        box,
+      )}
+    </Activity>
+  );
+}
