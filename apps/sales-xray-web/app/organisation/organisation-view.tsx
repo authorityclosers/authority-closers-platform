@@ -112,7 +112,7 @@ import { can, mayManage, ROLE_HINT, ROLE_LABEL, rolesToGive } from "./roles";
 import styles from "./organisation.module.css";
 import { ReceiptActivitySection } from "./receipt-activity";
 import {
-  captureBadge,
+  phoneChip,
   needsAction,
   SetupStepsSheet,
   useCaptureTeam,
@@ -1961,7 +1961,7 @@ function MembersPanel({
                 className={styles.seatsLink}
                 href="/settings/plan"
               >
-                See seats in Plan &amp; usage
+                See seats in Plan &amp; billing
               </Link>
             ) : null}
             {invalid ? (
@@ -2196,7 +2196,7 @@ function MembersPanel({
             const phone = member.personId
               ? (capture?.get(member.personId) ?? null)
               : null;
-            const badge = phone ? captureBadge(phone) : null;
+            const badge = phone ? phoneChip(phone) : null;
             const leave = member.personId
               ? availability.get(member.personId)
               : undefined;
@@ -2255,17 +2255,7 @@ function MembersPanel({
                     .filter(Boolean)
                     .join(" · ")}
                   away={away}
-                  phone={
-                    member.status === "invited" || !badge
-                      ? null
-                      : {
-                          label:
-                            phone?.state === "set_up"
-                              ? "Phone ready"
-                              : badge.label,
-                          tone: badge.tone,
-                        }
-                  }
+                  phone={member.status === "invited" ? null : badge}
                   invited={member.status === "invited"}
                   disabled={busy || confirming !== null}
                   onMore={
@@ -2357,9 +2347,7 @@ function MembersPanel({
                       </span>
                     ) : badge ? (
                       <span className={family.chip} data-tone={badge.tone}>
-                        {phone?.state === "set_up"
-                          ? "Phone ready"
-                          : badge.label}
+                        {badge.label}
                       </span>
                     ) : null}
                   </span>

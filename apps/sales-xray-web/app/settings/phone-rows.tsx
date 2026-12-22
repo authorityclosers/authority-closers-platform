@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type MouseEvent, type ReactNode } from "react";
 
 import { useDesk } from "../ui/desk";
 import styles from "./phone-rows.module.css";
@@ -100,6 +100,7 @@ export function PhoneFold({
   long = false,
   control,
   open,
+  startsOpen = false,
   feature = "settings_row_open",
   onToggle,
   children,
@@ -122,6 +123,8 @@ export function PhoneFold({
   long?: boolean;
   control?: ReactNode;
   open?: boolean;
+  /** The link that led here was about this row: it is open already. */
+  startsOpen?: boolean;
   /** data-sx-feature for the product's usage count. */
   feature?: string;
   onToggle?: (open: boolean) => void;
@@ -129,7 +132,7 @@ export function PhoneFold({
 }) {
   const desk = useDesk();
   const id = useId();
-  const [tapped, setTapped] = useState(false);
+  const [tapped, setTapped] = useState(startsOpen);
   const shown = open ?? tapped;
   if (desk) return <>{children}</>;
   const head = (
@@ -247,8 +250,10 @@ export function PhoneLink({
   title,
   sub,
   value,
+  wants = false,
   href,
   away = false,
+  onOpen,
   feature = "settings_row_link",
 }: {
   icon?: LucideIcon;
@@ -257,9 +262,13 @@ export function PhoneLink({
   title: ReactNode;
   sub?: ReactNode;
   value?: string | null;
+  /** The value is waiting for you: amber. */
+  wants?: boolean;
   href?: string;
   /** It leaves the app: a store, a file, an email. */
   away?: boolean;
+  /** Starts it in place where the phone app can (a sign-in in its browser). */
+  onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void;
   /** data-sx-feature for the product's usage count. */
   feature?: string;
 }) {
@@ -270,7 +279,11 @@ export function PhoneLink({
         {title}
         {sub ? <small className={styles.sub}>{sub}</small> : null}
       </span>
-      {value ? <span className={styles.value}>{value}</span> : null}
+      {value ? (
+        <span className={styles.value} data-wants={wants || undefined}>
+          {value}
+        </span>
+      ) : null}
       {href ? (
         <ChevronRight size={16} aria-hidden="true" className={styles.next} />
       ) : null}
@@ -284,6 +297,7 @@ export function PhoneLink({
           href={href}
           rel="noopener"
           className={styles.row}
+          onClick={onOpen}
         >
           {inside}
         </a>

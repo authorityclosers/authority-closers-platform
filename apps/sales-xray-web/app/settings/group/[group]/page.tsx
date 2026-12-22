@@ -1,9 +1,10 @@
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 
 import {
   GROUP_SLUG,
   SETTINGS_GROUPS,
   groupBySlug,
+  settingsPath,
 } from "../../settings-sections";
 import { SettingsGroupView } from "../../settings-hub";
 
@@ -24,6 +25,6 @@ export default async function SettingsGroupPage({
 }) {
   const { group } = await params;
   const found = groupBySlug(group);
-  if (!found) notFound();
+  if (!found) redirect(settingsPath(group));
   return <SettingsGroupView group={found} />;
 }

@@ -27,6 +27,7 @@ import own from "../capture-setup/capture-setup.module.css";
 import { named } from "../capture-setup/product-name";
 import { useIPhoneApp } from "../in-app-client";
 import { inPhoneApp, setupStatus } from "../leads/native-phone";
+import { CopyButton } from "../settings/copy-button";
 import { PhoneRows, PhoneRowsGhost } from "../settings/phone-rows";
 import { useDesk } from "../ui/desk";
 import { Sheet } from "../ui/sheet";
@@ -295,6 +296,18 @@ export function captureBadge(row: CaptureTeamRow): {
   return { label: BADGE[row.state], tone: TONE[row.state] };
 }
 
+/** Team's word for a person's phone: ready only when nothing about it needs anyone. */
+export function phoneChip(row: CaptureTeamRow): {
+  label: string;
+  tone?: string;
+} {
+  if (!needsAction(row)) return { label: "Phone ready", tone: "good" };
+  const badge = captureBadge(row);
+  return badge.tone === "good"
+    ? { label: "Call logging off", tone: "amber" }
+    : badge;
+}
+
 /** Refresh phone state while the admin keeps Phones open; scope every result to its account. */
 export function useCaptureTeam(on = true): {
   team: CaptureTeam | null;
@@ -342,6 +355,14 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
  * (there is no link to send: the steps are said plainly). Your own row opens
  * the setup on this phone instead.
  */
+/** The same steps as a message to send, for a team that is not in the room. */
+const STEPS_MESSAGE = [
+  "Set up Sales XRay on your phone:",
+  "1. Open Sales XRay.",
+  "2. Settings, Selling, Phone setup, then Set up.",
+  "3. Allow call recording and place the 10-second test call.",
+].join("\n");
+
 export function SetupStepsSheet({
   rows,
   open,
@@ -378,6 +399,12 @@ export function SetupStepsSheet({
           <li>Settings, Selling, Phone setup, then Set up.</li>
           <li>Allow call recording and place the 10-second test call.</li>
         </ol>
+        <CopyButton
+          text={STEPS_MESSAGE}
+          label="Copy the steps to send"
+          words="Copy the steps to send"
+          variant="primary"
+        />
         <p className={family.hint}>
           Their line here reads Ready once a call&apos;s recording arrives.
         </p>

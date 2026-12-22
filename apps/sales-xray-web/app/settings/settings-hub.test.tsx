@@ -28,7 +28,8 @@ vi.mock("next/link", () => ({
     <a {...props} href={href} />
   ),
 }));
-vi.mock("../capture-setup/capture-setup-client", () => ({
+vi.mock("../capture-setup/capture-setup-client", async (original) => ({
+  ...(await original<object>()),
   readCaptureSetup: reads.setup,
   readCaptureTeam: reads.team,
 }));
@@ -141,15 +142,15 @@ afterEach(async () => {
   host.remove();
 });
 
-const inOrg = (role: "owner" | "member") => (
+const inOrg = (role: "owner" | "member", tenantId = "t1") => (
   <WorkspaceAccessContext.Provider
     value={{
       status: "ready",
       authenticated: true,
-      context: { personId: "p", sessionId: "s", tenantId: "t1" },
+      context: { personId: "p", sessionId: "s", tenantId },
       workspaces: [
         {
-          tenant_id: "t1",
+          tenant_id: tenantId,
           kind: "organisation",
           name: "Fictional Homes",
           role,
@@ -168,17 +169,24 @@ const settle = () =>
     for (let n = 0; n < 6; n++) await Promise.resolve();
   });
 
-it("gives an owner the setup hero, one green button and a card for each group", async () => {
+it("gives an owner the setup hero, a button for each step left and a card for each group", async () => {
   await act(async () => root.render(inOrg("owner")));
   await settle();
   expect(host.querySelector("[data-hub]")?.getAttribute("data-hub")).toBe(
     "owner",
   );
   expect(host.textContent).toContain("Your company is 2 of 5 set up");
-  // Exactly one solid button: the next step's.
+  // Every step left is one tap away (22 Dec 2026); the next one is the solid one.
   const buttons = host.querySelectorAll('a[data-sx-feature^="setup_"]');
-  expect([...buttons].map((link) => link.textContent)).toEqual(["Connect"]);
-  expect(buttons[0]?.getAttribute("href")).toBe("/settings/apps");
+  expect(
+    [...buttons].map((link) => [link.textContent, link.getAttribute("href")]),
+  ).toEqual([
+    ["Connect", "/settings/apps"],
+    ["Set hours", "/settings/lead-rules?part=hours"],
+    ["Set up phones", "/settings/phones"],
+  ]);
+  expect(host.querySelectorAll("li[data-next]")).toHaveLength(1);
+  expect(buttons[0]?.closest("li[data-next]")).not.toBeNull();
   // Short lines from the same reads.
   const line = (slug: string) =>
     host.querySelector(`a[data-group="${slug}"] [class*="line"]`)?.textContent;
@@ -337,8 +345,12 @@ const width = (desk: boolean) =>
 // loses sales first on top, with what each is set to now.
 const phoneRows = () =>
   [...host.querySelectorAll<HTMLAnchorElement>("[data-settings-index] a")].map(
-    (link) => link.getAttribute("href")?.replace("/settings/", ""),
+    (link) => link.getAttribute("data-section") ?? undefined,
   );
+const phoneHref = (id: string) =>
+  host
+    .querySelector(`[data-settings-index] a[data-section="${id}"]`)
+    ?.getAttribute("href");
 const phoneValue = (id: string) => {
   const value = host.querySelector<HTMLElement>(
     `[data-settings-index] a[data-section="${id}"] [class*="value"]`,
@@ -379,14 +391,47 @@ it("lists every setting on an owner's phone, leads first, with its value", async
       new Set(SETTINGS_SECTIONS.map((section) => section.id)),
     );
     expect(phoneRows()).toHaveLength(SETTINGS_SECTIONS.length);
-    expect(phoneValue("lead-rules")).toEqual(["Percent", false]);
+    // Not set yet: the row says so and opens right at the hours.
+    expect(phoneValue("lead-rules")).toEqual(["Set hours", true]);
+    expect(phoneHref("lead-rules")).toBe("/settings/lead-rules?part=hours");
+    expect(phoneHref("apps")).toBe("/settings/apps");
     expect(phoneValue("apps")).toEqual(["None yet", true]);
     expect(phoneValue("phones")).toEqual(["1 of 2 ready", true]);
     expect(phoneValue("team")).toEqual(["6 people", false]);
     expect(phoneValue("organisation")).toBeNull();
+    // Who you are here.
+    expect(phoneValue("profile")).toEqual(["Owner", false]);
     expect(host.querySelector("h1")?.textContent).toBe("Settings");
     const out = [...host.querySelectorAll("button")].at(-1);
     expect(out?.textContent).toBe("Sign out");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("shows each value as its own read answers, one slow read holding back only its row", async () => {
+  reads.notify.mockResolvedValue({ working_hours: "10:30–7:00, Mon–Sat" });
+  let answer: (value: unknown) => void = () => undefined;
+  reads.team.mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve;
+    }),
+  );
+  try {
+    width(false);
+    // A company this page has shown nothing of yet.
+    await act(async () => root.render(inOrg("owner", "t2")));
+    await settle();
+    expect(phoneValue("lead-rules")).toEqual(["Percent", false]);
+    expect(phoneHref("lead-rules")).toBe("/settings/lead-rules");
+    expect(phoneValue("team")).toEqual(["6 people", false]);
+    expect(phoneValue("phones")).toBeNull();
+    answer({
+      people: [{ name: "Asha Fictional", state: "set_up" }],
+      missingToday: 0,
+    });
+    await settle();
+    expect(phoneValue("phones")).toEqual(["1 of 1 ready", false]);
   } finally {
     vi.unstubAllGlobals();
   }

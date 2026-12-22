@@ -35,6 +35,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useSalesXraySignOut } from "../account-navigation";
 import { useTheme } from "../lightbox/theme-provider";
+import { roleLabel } from "../organisation/roles";
 import { accountInitials } from "../shell/account-initials";
 import { useShellProfile } from "../shell/profile-store";
 import { AccountAvatarImage } from "../speaker-avatar";
@@ -51,12 +52,13 @@ import {
   sectionById,
   type SettingsSectionId,
 } from "./settings-sections";
-import { useSetup } from "./setup-checklist";
+import { HOURS_HREF, INVITE_HREF, useSetup } from "./setup-checklist";
 import { ThemePills } from "./theme-pills";
 import styles from "./settings-index.module.css";
 
 type Tone = "leads" | "calls" | "company" | "me";
-type Value = { text: string; wants?: boolean } | null;
+/** What a row is set to; one that waits for you may open right at the fix. */
+type Value = { text: string; wants?: boolean; href?: string } | null;
 type Card = {
   /** Said only where who it is for changes. */
   label?: string;
@@ -166,8 +168,17 @@ function useValues(
   kind: "owner" | "personal",
 ): Partial<Record<SettingsSectionId, Value>> {
   const canHere = useCanHere();
-  const signedIn = useWorkspaceAccess()?.authenticated === true;
-  const facts = useLast("facts", useSetup()?.facts ?? null);
+  const access = useWorkspaceAccess();
+  const signedIn = access?.authenticated === true;
+  const here = access?.workspaces?.find(
+    (workspace) => workspace.tenant_id === access.context?.tenantId,
+  );
+  const setup = useSetup();
+  // What was known a moment ago stays until each read answers again.
+  const facts = {
+    ...useLast("facts", setup?.whole ? setup.facts : null),
+    ...setup?.facts,
+  };
   const split = useLast(
     "split",
     splitValue(
@@ -178,6 +189,9 @@ function useValues(
   const ai = useLast("ai", useAiAppsValue());
   const values: Partial<Record<SettingsSectionId, Value>> = {
     "lead-rules": split ? { text: split } : null,
+    // The bar above names the company; this says what you are in it.
+    profile:
+      here?.kind === "organisation" ? { text: roleLabel(here.role) } : null,
     "ai-apps": ai ? { text: ai } : null,
     notifications: recording
       ? recording.kind === "on"
@@ -193,24 +207,30 @@ function useValues(
         ? { text: recording.app }
         : null,
   };
-  if (facts?.appsConnected !== undefined)
+  if (facts.appsConnected !== undefined)
     values.apps = facts.appsConnected
       ? { text: `${facts.appsConnected} on` }
       : { text: "None yet", wants: true };
-  if (facts?.phonesTotal !== undefined)
+  if (facts.phonesTotal !== undefined)
     values.phones = {
       text: facts.phonesTotal
         ? `${facts.phonesReady ?? 0} of ${facts.phonesTotal} ready`
         : "None yet",
       wants: (facts.phonesReady ?? 0) < facts.phonesTotal,
     };
-  if (facts?.people !== undefined)
+  if (facts.people !== undefined)
     values.team =
       facts.people + (facts.invited ?? 0) > 1
         ? { text: `${facts.people} people` }
-        : { text: "Invite", wants: true };
-  if (facts?.companyDone === false)
+        : { text: "Invite", wants: true, href: INVITE_HREF };
+  if (facts.companyDone === false)
     values.organisation = { text: "Add logo", wants: true };
+  if (facts.hoursSet === false)
+    values["lead-rules"] = {
+      text: "Set hours",
+      wants: true,
+      href: HOURS_HREF,
+    };
   return values;
 }
 
@@ -240,7 +260,7 @@ function Row({ id, value }: { id: SettingsSectionId; value?: Value }) {
   return (
     <li>
       <Link
-        href={`/settings/${id}`}
+        href={value?.href ?? `/settings/${id}`}
         prefetch={false}
         className={styles.row}
         data-section={id}

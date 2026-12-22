@@ -5,9 +5,9 @@
  * and mobile are bad"; he loves the v1.90 Home look). Board pick C, "Summary
  * first", for both people who open it:
  *
- * - An owner, admin or manager: one hero with the setup ring, the next step
- *   and one green button; then a card for each company group under "For
- *   everyone" and one card under "Just me". Each card is a dark icon tile, the
+ * - An owner, admin or manager: one hero with the setup ring and a button for
+ *   every step left, the next one green; then a card for each company group
+ *   under "For everyone" and one card under "Just me". Each card is a dark icon tile, the
  *   group's name and one short line; it opens the group's page, or the section
  *   itself when the group has only one.
  * - A seller (or a personal workspace): one hero when call recording matters
@@ -18,6 +18,7 @@
  * Nothing here deletes anything; every section keeps its own address.
  */
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ChevronRight,
   LogOut,
@@ -64,7 +65,12 @@ import {
   SettingsIndex,
   SettingsIndexOutline,
 } from "./settings-index";
-import { SetupHero, useSetup, type SetupFacts } from "./setup-checklist";
+import {
+  SetupHero,
+  SetupOutline,
+  useSetup,
+  type SetupFacts,
+} from "./setup-checklist";
 import { ThemePills } from "./theme-pills";
 import { LayoutChoice } from "../shell/layout-choice/layout-choice";
 import styles from "./settings-hub.module.css";
@@ -292,7 +298,7 @@ function OwnerHub() {
     mine.find(({ group }) => group === "This phone")?.sections ?? [];
   return (
     <>
-      <SetupHero setup={setup} />
+      {setup?.whole ? <SetupHero setup={setup} /> : <SetupOutline />}
       <SplitCard />
       {company.length > 0 ? (
         <section className={styles.block} aria-label="For everyone">
@@ -690,6 +696,15 @@ export function SettingsHub() {
   );
 }
 
+/** A group with nothing in it for you (a shared link): the screen that has yours. */
+function Elsewhere({ group }: { group: SettingsGroup }) {
+  const router = useRouter();
+  const to =
+    group === "Calls & phones" ? "/settings/call-uploads" : "/settings";
+  useEffect(() => router.replace(to), [router, to]);
+  return <HubOutline />;
+}
+
 /**
  * A group's own page (/settings/group/<slug>): its sections as rows, each
  * with one line on what it is for. "Just me" lists "This phone" too, then
@@ -698,9 +713,12 @@ export function SettingsHub() {
 export function SettingsGroupView({ group }: { group: SettingsGroup }) {
   const groups = useVisibleGroups();
   const desk = useDesk();
+  const kind = useHubKind();
   const listed = (name: SettingsGroup) =>
     groups.find((entry) => entry.group === name)?.sections ?? [];
   const shown = groupPageGroups(group);
+  if (shown.every((name) => listed(name).length === 0))
+    return kind === "unknown" ? <HubOutline /> : <Elsewhere group={group} />;
   if (!desk)
     return (
       <SettingsGroupIndex

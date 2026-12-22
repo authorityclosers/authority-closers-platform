@@ -87,20 +87,26 @@ const inOrg = (role: "owner" | "member") => (
   </WorkspaceAccessContext.Provider>
 );
 
-it("says how much is set up and links the next step with one button", async () => {
+it("says how much is set up, with a button for every step left", async () => {
   await act(async () => root.render(inOrg("owner")));
   await act(async () => {
     for (let n = 0; n < 4; n++) await Promise.resolve();
   });
-  // sx-redesign pick C (owner, 21 Nov 2026): the ring, the next step, one button.
+  // The ring, then each step left, one tap from here (22 Dec 2026).
   expect(host.textContent).toContain("Your company is 3 of 5 set up");
-  expect(host.textContent).toContain("Next step");
   expect(host.textContent).toContain("Connect where your leads come from");
+  expect(host.textContent).toContain("Turn on phone setup for Rohan Fictional");
+  // The next one first, as the solid button.
+  expect(host.querySelector("li[data-next] a")?.textContent).toBe("Connect");
+  expect(host.querySelectorAll("li[data-next]")).toHaveLength(1);
   const links = [...host.querySelectorAll("a")].map((link) => [
     link.textContent,
     link.getAttribute("href"),
   ]);
-  expect(links).toEqual([["Connect", "/settings/apps"]]);
+  expect(links).toEqual([
+    ["Connect", "/settings/apps"],
+    ["Set up phones", "/settings/phones"],
+  ]);
   expect(
     host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow"),
   ).toBe("3");

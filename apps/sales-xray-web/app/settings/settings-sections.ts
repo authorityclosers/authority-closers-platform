@@ -461,22 +461,105 @@ export const isSettingsSection = (
 export const sectionById = (id: SettingsSectionId) =>
   SETTINGS_SECTIONS.find((section) => section.id === id) as SettingsSection;
 
-/** The account dialog's old section names (#settings/<name>, /account#<name>). */
-const LEGACY: Record<string, SettingsSectionId> = {
+/**
+ * What a setting was called before, or what people type for it: the account
+ * dialog's old names (#settings/<name>, /account#<name>), saved links and old
+ * messages. Each opens the screen that holds it now, never a missing page.
+ */
+const OLD_NAMES: Record<string, string> = {
+  // You
   general: "profile",
-  profile: "profile",
+  account: "profile",
+  me: "profile",
+  name: "profile",
+  photo: "profile",
+  theme: "profile",
+  appearance: "profile",
+  language: "profile",
+  password: "security",
+  login: "security",
+  "sign-in": "security",
+  signin: "security",
+  availability: "selling",
+  leave: "selling",
+  "work-calls": "selling",
+  assistants: "ai-apps",
+  chatgpt: "ai-apps",
+  claude: "ai-apps",
+  mcp: "ai-apps",
+  // This phone
+  phone: "notifications",
+  alerts: "notifications",
+  reminders: "notifications",
+  permissions: "notifications",
+  "phone-setup": "notifications",
+  "capture-setup": "notifications",
+  uploads: "call-uploads",
+  "auto-upload": "call-uploads",
+  recordings: "call-uploads",
+  app: "devices",
+  // Calls
+  calls: "group/calls-phones",
+  recording: "group/calls-phones",
+  ai: "call-ai",
+  analysis: "call-ai",
+  minutes: "analysis-time",
+  time: "analysis-time",
+  // Leads
+  leads: "group/leads",
+  rules: "lead-rules",
+  routing: "lead-rules",
+  split: "lead-rules",
+  hours: "lead-rules",
+  "working-hours": "lead-rules",
+  limits: "lead-rules",
+  forms: "sources",
+  imports: "sources",
+  sheets: "sources",
+  "lead-sources": "sources",
+  pipeline: "stages",
+  "lead-stages": "stages",
+  // Connected apps
+  connections: "apps",
+  "connected-apps": "apps",
+  whatsapp: "apps/whatsapp",
+  facebook: "apps/lead-ads",
+  meta: "apps/lead-ads",
+  "lead-ads": "apps/lead-ads",
+  instagram: "apps/instagram",
+  messenger: "apps/messenger",
+  "google-ads": "apps/google-ads",
+  websites: "apps/websites",
+  messages: "ai-replies",
+  mailbox: "email",
+  integrations: "developers",
+  api: "developers",
+  webhooks: "developers",
+  vitals: "pulse",
+  "vitals-os": "pulse",
+  // The company
+  members: "team",
+  people: "team",
+  users: "team",
+  roles: "team",
+  invites: "team",
+  company: "organisation",
+  organization: "organisation",
+  workspace: "organisation",
   usage: "plan",
   billing: "plan",
-  security: "security",
-  help: "help",
+  invoices: "plan",
+  seats: "plan",
+  subscription: "plan",
+  support: "help",
 };
 
-/** The address of a section, from a new or an old section name; Settings itself without one. */
+/** The address of a section, from a new or an old name; Settings itself without one. */
 export function settingsPath(section?: string | null): string {
   const name = (section ?? "").trim().toLowerCase();
   if (isSettingsSection(name)) return `/settings/${name}`;
-  const legacy = LEGACY[name];
-  return legacy ? `/settings/${legacy}` : "/settings";
+  const now = Object.hasOwn(OLD_NAMES, name) ? OLD_NAMES[name] : null;
+  return now ? `/settings/${now}` : "/settings";
 }
 
 /** Where an old /account address points: its #section or ?section=. */

@@ -224,6 +224,27 @@
   box-shadow: var(--sx-focus-ring);
 }
 
+/* Both words stay whole beside the row's name at 360 px and larger text. */
+@media (max-width: 899.98px) {
+  .look {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .look .rowName {
+    flex: 1 0 auto;
+  }
+
+  .pills {
+    margin-left: auto;
+  }
+
+  .pill {
+    gap: 5px;
+    padding: 0 10px;
+  }
+}
+
 /* Sign out: red words, never a primary button. */
 .signOut {
   border: 0;

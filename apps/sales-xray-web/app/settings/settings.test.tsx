@@ -13,6 +13,9 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("not found");
   },
+  redirect: (to: string) => {
+    throw new Error(`go to ${to}`);
+  },
 }));
 vi.mock("next/link", () => ({
   default: ({
@@ -47,7 +50,8 @@ vi.mock("./connected-apps", () => ({
   ConnectedApps: () => <p data-testid="connected-apps">apps grid</p>,
 }));
 // The hub's own reads answer nothing here (settings-hub.test.tsx has them).
-vi.mock("../capture-setup/capture-setup-client", () => ({
+vi.mock("../capture-setup/capture-setup-client", async (original) => ({
+  ...(await original<object>()),
   readCaptureSetup: () => Promise.reject(new Error("offline")),
   readCaptureTeam: () => Promise.reject(new Error("offline")),
 }));
@@ -149,6 +153,49 @@ it("maps every section, and the old account sections, to an address of its own",
   // The subtitle names no way in the page may not list (Apple: judge, 21 Nov 2026).
   expect(sectionById("security").hint).toBe("How you sign in, and signing out");
   expect(currentSection("/settings")).toBeNull();
+});
+
+it("opens the right screen from an old address, never a missing page", async () => {
+  for (const [old, now] of [
+    ["calls", "/settings/group/calls-phones"],
+    ["members", "/settings/team"],
+    ["integrations", "/settings/developers"],
+    ["connections", "/settings/apps"],
+    ["whatsapp", "/settings/apps/whatsapp"],
+    ["facebook", "/settings/apps/lead-ads"],
+    ["working-hours", "/settings/lead-rules"],
+    ["company", "/settings/organisation"],
+    ["phone-setup", "/settings/notifications"],
+    ["constructor", "/settings"],
+  ])
+    expect(settingsPath(old), old).toBe(now);
+  const { SUB_SCREENS } = await import("./settings-subscreens");
+  const { default: Section } = await import("./[section]/page");
+  const { default: Inside } = await import("./[section]/[...screen]/page");
+  const { default: Group } = await import("./group/[group]/page");
+  const at = (page: Promise<unknown>) =>
+    page.then(
+      () => "opened",
+      (error: Error) => error.message,
+    );
+  expect(await at(Section({ params: Promise.resolve({ section: "calls" }) })))
+    // The group's own page.
+    .toBe("go to /settings/group/calls-phones");
+  expect(
+    await at(Section({ params: Promise.resolve({ section: "team" }) })),
+  ).toBe("opened");
+  expect(
+    await at(
+      Inside({
+        params: Promise.resolve({ section: "apps", screen: ["nothing"] }),
+      }),
+    ),
+  ).toBe("go to /settings/apps");
+  expect(
+    await at(Group({ params: Promise.resolve({ group: "nonsense" }) })),
+  ).toBe("go to /settings");
+  // Every old name leads to a screen that is here.
+  expect(SUB_SCREENS.some((screen) => screen.slug === "lead-ads")).toBe(true);
 });
 
 it("shows the hub: a card for each group, every section still in the side list", async () => {
