@@ -1,21 +1,32 @@
 "use client";
 
 /**
- * Tasks (owner, 24 Oct 2026; work-memory engine): the seller's own promises, in
- * three lists: Overdue, Today and Upcoming, earliest first. Done takes a task
- * off with an Undo; Later moves it by 15 minutes, an hour, to this evening or
- * tomorrow. A tap anywhere else opens the lead. + adds one (owner order, 30
- * Oct 2026, fix 4), and the list then shows the tab it landed in. A task of
- * your own has no lead (migration 0147): its row says so and opens nothing.
+ * Tasks: a person's own promises on one page, the late ones first, then today's,
+ * then what is coming. Each row has its tick, its words (a tap changes them),
+ * its time (a tap moves it) and its lead (a tap opens the lead). Done takes a
+ * task off with an Undo. A task of your own has no lead (migration 0147), so
+ * its row has none to open. Home's "N overdue" lands on Overdue, the first
+ * group (?tasks=overdue).
  */
 
-import { Check, Clock, CloudOff, ListTodo, MapPin, Plus } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  CloudOff,
+  ListTodo,
+  MapPin,
+  Plus,
+} from "lucide-react";
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { displayName } from "../display-name";
 import { notify } from "../notice-center";
-import { Button, Empty, Segmented, Skeleton } from "../ui/kit";
+import { SlideText } from "../report-library/call-parts";
+import { tick } from "../ui/haptics";
+import { Button, Empty, Skeleton } from "../ui/kit";
 import { ActionSheet } from "./action-sheet";
 import { InlineEmpty } from "./desk-view";
 import { useListLoadWatch } from "./load-watch";
@@ -29,35 +40,31 @@ import {
   type ListedTask,
   type TaskSnoozeChoice,
 } from "./leads-client";
-import {
-  BUCKETS,
-  SNOOZES,
-  bucketFor,
-  bucketLabel,
-  dueWords,
-  kindOf,
-} from "./task-words";
+import { BUCKETS, SNOOZES, dueWords, kindOf } from "./task-words";
 import { useTasksChanged } from "./tasks-changed";
-import styles from "./tasks.module.css";
+import styles from "./tasks-page.module.css";
+import sheet from "./tasks.module.css";
 
 const AddTaskSheet = dynamic(
   () => import("./add-task-sheet").then((module) => module.AddTaskSheet),
   { ssr: false },
 );
 
-type Loaded = TaskList & { view: TaskBucket; round: number };
+const EditTaskSheet = dynamic(
+  () => import("./edit-task-sheet").then((module) => module.EditTaskSheet),
+  { ssr: false },
+);
+
+type Lists = Record<TaskBucket, TaskList>;
+
+/** How many of what is coming show at first; the rest is one tap away. */
+const COMING = 8;
+/** How long a ticked row takes to leave (tasks-page.module.css). */
+const LEAVES = 420;
 
 /** A write the phone kept counts as made: it goes when Sales X-Ray answers. */
 function kept(reason: unknown): reason is LeadsError {
   return reason instanceof LeadsError && reason.kept === true;
-}
-
-/** The task's lead, once: not when the title already names them ("Call back
- *  Asha"); "Your own" for a task on no lead. */
-function leadWords(task: { title: string; lead_name: string | null }): string {
-  if (!task.lead_name) return "Your own";
-  const name = displayName(task.lead_name);
-  return task.title.toLowerCase().includes(name.toLowerCase()) ? "" : name;
 }
 
 /** Whose a task is when it isn't the viewer's own: "for Priya" (orchestrator, owner
@@ -81,35 +88,33 @@ export function TasksView({
   /** The viewer: a task that isn't theirs says whose it is. */
   me?: string | null;
 }) {
-  // Home's "N overdue" opens Overdue (?tasks=overdue); Today otherwise.
-  const [view, setView] = useState<TaskBucket>(() => {
-    if (typeof window === "undefined") return "today";
-    const asked = new URLSearchParams(window.location.search).get("tasks");
-    return asked === "overdue" || asked === "upcoming" ? asked : "today";
-  });
   const [round, setRound] = useState(0);
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  // A read that failed: its words, for the list's own Try again.
+  const [lists, setLists] = useState<Lists | null>(null);
+  // A read that failed: its words, for the page's own Try again.
   const [failed, setFailed] = useState<{
-    view: TaskBucket;
     round: number;
     message: string;
   } | null>(null);
   // Taken off this list while the change is on its way (or kept on the phone).
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  // Ticked a moment ago: the row says so, then leaves.
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [later, setLater] = useState<ListedTask | null>(null);
+  const [changing, setChanging] = useState<ListedTask | null>(null);
+  const [whole, setWhole] = useState(false);
   // A new form each time + opens it.
   const [adding, setAdding] = useState({ open: false, round: 0 });
 
   useEffect(() => {
     const controller = new AbortController();
-    readTasks(view, controller.signal).then(
-      (list) => setLoaded({ ...list, view, round }),
+    Promise.all(
+      BUCKETS.map(({ key }) => readTasks(key, controller.signal)),
+    ).then(
+      ([overdue, today, upcoming]) => setLists({ overdue, today, upcoming }),
       (reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError")
           return;
         setFailed({
-          view,
           round,
           message:
             reason instanceof LeadsError
@@ -119,21 +124,24 @@ export function TasksView({
       },
     );
     return () => controller.abort();
-  }, [view, round]);
+  }, [round]);
 
-  const shown = loaded && loaded.view === view ? loaded : null;
-  const failure =
-    failed && failed.view === view && failed.round === round ? failed : null;
+  const failure = failed && failed.round === round ? failed : null;
   // Never loading boxes for ever (simplify pass, 2 Nov 2026): a slow or failed
   // read says so in the corner card with Retry, as the Leads list does.
   useListLoadWatch({
-    question: `tasks:${view}`,
-    waiting: !shown && !failure,
+    question: "tasks",
+    waiting: !lists && !failure,
     failed: !!failure,
-    showing: !!shown,
+    showing: !!lists,
     onRetry: () => setRound((value) => value + 1),
   });
-  const tasks = (shown?.tasks ?? []).filter((task) => !gone.has(task.task_id));
+  const groups = BUCKETS.map((bucket) => ({
+    ...bucket,
+    tasks: (lists?.[bucket.key].tasks ?? []).filter(
+      (task) => !gone.has(task.task_id),
+    ),
+  })).filter((group) => group.tasks.length > 0);
   const reload = () => setRound((value) => value + 1);
   // A task added from the header's + or a lead lists at once (218, 219).
   useTasksChanged(reload);
@@ -161,8 +169,38 @@ export function TasksView({
     }
   };
 
+  const leaving = useRef(new Set<number>());
+  useEffect(() => {
+    const timers = leaving.current;
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, []);
+  /** The tick fills and the row closes up, then it is off the page. */
+  const leave = (task: ListedTask) => {
+    const mark = (on: boolean) =>
+      setTicked((value) => {
+        const next = new Set(value);
+        if (on) next.add(task.task_id);
+        else next.delete(task.task_id);
+        return next;
+      });
+    mark(true);
+    const timer = window.setTimeout(() => {
+      leaving.current.delete(timer);
+      hide(task, true);
+      mark(false);
+    }, LEAVES);
+    leaving.current.add(timer);
+    return () => {
+      window.clearTimeout(timer);
+      leaving.current.delete(timer);
+      mark(false);
+      hide(task, false);
+    };
+  };
+
   const done = async (task: ListedTask) => {
-    hide(task, true);
+    tick();
+    const back = leave(task);
     try {
       const after = await taskAction(task, "done");
       notify({
@@ -172,7 +210,7 @@ export function TasksView({
         action: { label: "Undo", run: () => void undo(after) },
         timeout: 6000,
       });
-      reload();
+      window.setTimeout(reload, LEAVES);
     } catch (reason) {
       if (kept(reason)) {
         notify({
@@ -183,7 +221,7 @@ export function TasksView({
         });
         return;
       }
-      hide(task, false);
+      back();
       notify({
         id: `task-done-failed-${task.task_id}`,
         tone: "error",
@@ -231,144 +269,96 @@ export function TasksView({
     (choice) => choice.key !== "evening" || hour < 17,
   );
 
+  const add = () =>
+    setAdding((form) => ({ open: true, round: form.round + 1 }));
+
   return (
-    <section className={styles.tasks} aria-labelledby="tasks-heading">
-      {/* The screen's own title, so its one h1: the page had none, and the
-          title read as a heading-sized label over the lists' switch (QA
-          robot 62d680b6, 9 Nov 2026, /leads?tab=tasks at 360, seen 104
-          times). The same class: it looks as it did. */}
+    <section className={styles.page} aria-labelledby="tasks-heading">
       <h1 id="tasks-heading" className={styles.title}>
         Tasks
       </h1>
-      <div className={styles.head}>
-        <Segmented
-          label="Which tasks"
-          items={BUCKETS.map((bucket) => ({
-            key: bucket.key,
-            label: bucketLabel(bucket, shown?.counts ?? loaded?.counts ?? null),
-          }))}
-          value={view}
-          onChange={setView}
-        />
-        <button
-          type="button"
-          className={styles.add}
-          aria-label="Add task"
-          aria-haspopup="dialog"
-          onClick={() =>
-            setAdding((form) => ({ open: true, round: form.round + 1 }))
-          }
-        >
-          <Plus size={20} aria-hidden="true" />
-        </button>
-      </div>
-      {failure && !shown ? (
+      <button
+        type="button"
+        className={styles.add}
+        data-sx-feature="tasks_add"
+        aria-haspopup="dialog"
+        onClick={add}
+      >
+        <span aria-hidden="true">
+          <Plus size={20} strokeWidth={2.4} />
+        </span>
+        Add task
+      </button>
+      {failure && !lists ? (
         <InlineEmpty
           icon={CloudOff}
           title={failure.message}
           text="Your tasks are safe. Try again in a moment."
           action={<Button onClick={reload}>Try again</Button>}
         />
-      ) : !shown ? (
+      ) : !lists ? (
         <ol className={styles.list} aria-busy="true">
           {Array.from({ length: 5 }, (_, index) => (
-            <li key={index} className={styles.skeleton}>
-              <Skeleton width={32} height={32} />
-              <Skeleton width="60%" height={14} />
+            <li key={index} className={styles.waiting}>
+              <Skeleton width={26} height={26} radius="pill" />
+              <span>
+                <Skeleton width="62%" height={14} />
+                <Skeleton width="38%" height={12} />
+              </span>
             </li>
           ))}
         </ol>
-      ) : tasks.length === 0 ? (
+      ) : groups.length === 0 ? (
         <Empty
           icon={ListTodo}
-          title={
-            view === "overdue"
-              ? "Nothing overdue"
-              : view === "today"
-                ? "Nothing due today"
-                : "Nothing coming up"
-          }
-          text="Add one with +."
+          title="No tasks"
+          text="A file to send, a meeting, a message: add it and your phone reminds you."
         />
       ) : (
-        <ol
-          className={styles.list}
-          aria-label={`${view} tasks, earliest first`}
-        >
-          {tasks.map((task) => {
-            const kind = kindOf(task.kind);
-            const Icon = kind.icon;
-            const leadId = task.lead_id;
-            const body = (
-              <>
-                <span
-                  className={styles.icon}
-                  data-kind={task.kind}
-                  aria-hidden="true"
-                >
-                  <Icon size={16} />
-                </span>
-                <span className={styles.text}>
-                  <strong>{task.title}</strong>
-                  <span>
-                    {[kind.label, leadWords(task), forWhom(task, me)]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                  {task.location ? (
-                    <small>
-                      <MapPin size={12} aria-hidden="true" /> {task.location}
-                    </small>
-                  ) : null}
-                  {task.note ? <small>{task.note}</small> : null}
-                </span>
-                <time
-                  dateTime={task.starts_at}
-                  data-late={task.overdue ? "" : undefined}
-                >
-                  {dueWords(task, now())}
-                </time>
-              </>
-            );
+        <div className={styles.groups} data-count={groups.length}>
+          {groups.map(({ key, label, tasks }) => {
+            const shown =
+              key === "upcoming" && !whole ? tasks.slice(0, COMING) : tasks;
             return (
-              <li key={task.task_id} className={styles.item}>
-                {leadId ? (
+              <section
+                key={key}
+                className={styles.group}
+                data-bucket={key}
+                aria-labelledby={`tasks-${key}`}
+              >
+                <h2 id={`tasks-${key}`}>
+                  {label} <b>{tasks.length}</b>
+                </h2>
+                <ol className={styles.list}>
+                  {shown.map((task) => (
+                    <Row
+                      key={task.task_id}
+                      task={task}
+                      ticked={ticked.has(task.task_id)}
+                      whose={forWhom(task, me)}
+                      due={dueWords(task, now())}
+                      onDone={() => void done(task)}
+                      onLater={() => setLater(task)}
+                      onChange={() => setChanging(task)}
+                      onOpen={onOpen}
+                    />
+                  ))}
+                </ol>
+                {shown.length < tasks.length ? (
                   <button
                     type="button"
-                    className={styles.row}
-                    data-lead-row=""
-                    onClick={() => onOpen(leadId)}
+                    className={styles.more}
+                    data-sx-feature="tasks_show_all_coming"
+                    onClick={() => setWhole(true)}
                   >
-                    {body}
+                    Show all {tasks.length}
+                    <ChevronDown size={18} aria-hidden="true" />
                   </button>
-                ) : (
-                  <span className={styles.row} data-static="">
-                    {body}
-                  </span>
-                )}
-                <span className={styles.acts}>
-                  <button
-                    type="button"
-                    className={styles.act}
-                    aria-label={`Later: ${task.title}`}
-                    onClick={() => setLater(task)}
-                  >
-                    <Clock size={18} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.act}
-                    data-done=""
-                    aria-label={`Done: ${task.title}`}
-                    onClick={() => void done(task)}
-                  >
-                    <Check size={18} aria-hidden="true" />
-                  </button>
-                </span>
-              </li>
+                ) : null}
+              </section>
             );
           })}
-        </ol>
+        </div>
       )}
       <ActionSheet
         open={!!later}
@@ -376,12 +366,12 @@ export function TasksView({
         sub={later?.title}
         onClose={() => setLater(null)}
       >
-        <div className={styles.choices}>
+        <div className={sheet.choices}>
           {snoozes.map((choice) => (
             <button
               key={choice.key}
               type="button"
-              className={styles.choice}
+              className={sheet.choice}
               onClick={() => later && void snooze(later, choice.key)}
             >
               {choice.label}
@@ -394,14 +384,119 @@ export function TasksView({
           key={adding.round}
           open={adding.open}
           onClose={() => setAdding((form) => ({ ...form, open: false }))}
-          onAdded={(at) => {
+          onAdded={() => {
             setAdding((form) => ({ ...form, open: false }));
-            // The list shows the tab the new task landed in.
-            setView(bucketFor(at, now()));
             reload();
           }}
         />
       ) : null}
+      {changing ? (
+        <EditTaskSheet
+          key={changing.task_id}
+          task={changing}
+          onClose={() => setChanging(null)}
+          onChanged={reload}
+          now={now}
+        />
+      ) : null}
     </section>
+  );
+}
+
+function Row({
+  task,
+  ticked,
+  whose,
+  due,
+  onDone,
+  onLater,
+  onChange,
+  onOpen,
+}: {
+  task: ListedTask;
+  ticked: boolean;
+  /** "for Priya" when it isn't the viewer's own. */
+  whose: string;
+  due: string;
+  onDone: () => void;
+  onLater: () => void;
+  onChange: () => void;
+  onOpen: (leadId: string) => void;
+}) {
+  const kind = kindOf(task.kind);
+  const leadId = task.lead_id;
+  return (
+    <li
+      className={styles.item}
+      data-ticked={ticked ? "" : undefined}
+      data-late={task.overdue ? "" : undefined}
+    >
+      <div>
+        <button
+          type="button"
+          className={styles.tick}
+          data-sx-feature="tasks_done"
+          aria-label={`Done: ${task.title}`}
+          disabled={ticked}
+          onClick={onDone}
+        >
+          <span>
+            <Check size={16} strokeWidth={3} aria-hidden="true" />
+          </span>
+        </button>
+        <div className={styles.body}>
+          <button
+            type="button"
+            className={styles.words}
+            data-sx-feature="tasks_change"
+            aria-label={`Change: ${task.title}`}
+            onClick={onChange}
+          >
+            <strong>{task.title}</strong>
+            {task.note ? <small>{task.note}</small> : null}
+            {task.location ? (
+              <small>
+                <MapPin size={13} aria-hidden="true" />
+                {task.location}
+              </small>
+            ) : null}
+          </button>
+          <div className={styles.facts}>
+            <button
+              type="button"
+              className={styles.when}
+              data-sx-feature="tasks_later"
+              aria-label={`Later: ${task.title}`}
+              onClick={onLater}
+            >
+              <Clock size={14} strokeWidth={2.4} aria-hidden="true" />
+              <time dateTime={task.starts_at}>{due}</time>
+            </button>
+            {leadId && task.lead_name ? (
+              <button
+                type="button"
+                className={styles.lead}
+                data-lead-row=""
+                data-sx-feature="tasks_open_lead"
+                onClick={() => onOpen(leadId)}
+              >
+                <SlideText>{displayName(task.lead_name)}</SlideText>
+                <ChevronRight size={14} strokeWidth={2.4} aria-hidden="true" />
+              </button>
+            ) : null}
+            {whose ? <span className={styles.whose}>{whose}</span> : null}
+          </div>
+        </div>
+        <span
+          className={styles.kind}
+          data-kind={task.kind}
+          title={kind.label}
+          role="img"
+          aria-label={kind.label}
+        >
+          <kind.icon size={18} strokeWidth={2} aria-hidden="true" />
+        </span>
+      </div>
+    </li>
   );
 }

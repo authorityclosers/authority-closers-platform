@@ -1,0 +1,521 @@
+/* Tasks: one page, three short lists (late, today, coming). A row is its tick,
+   its words and its two facts (when, and whose lead). Tokens only. */
+
+.page {
+  --tone: var(--lx-home-emerald);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  container: tasks-page / inline-size;
+}
+
+.page * {
+  box-sizing: border-box;
+}
+
+.title {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+}
+
+/* The page's one main action, as wide as the lists on a phone. */
+.add {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 16px 8px 10px;
+  border: 1px solid var(--sx-line);
+  border-radius: 999px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--sx-dur-base) var(--sx-ease-out);
+}
+
+.add > span {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink, var(--sx-surface));
+}
+
+.add:active {
+  transform: scale(0.985);
+}
+
+.page button:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* ---------- A list ---------- */
+
+.groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  min-width: 0;
+}
+
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.group[data-bucket="overdue"] {
+  --tone: var(--lx-home-rose);
+}
+
+.group[data-bucket="upcoming"] {
+  --tone: var(--lx-home-sky);
+}
+
+.group h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding-inline: 4px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-24);
+}
+
+.group h2 b {
+  color: var(--tone);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 24px;
+  background:
+    linear-gradient(var(--sx-glass-fill), var(--sx-glass-fill)) padding-box,
+    linear-gradient(
+        160deg,
+        var(--sx-glass-rim-hi),
+        var(--sx-glass-rim-lo) 40%,
+        var(--sx-glass-rim-lo)
+      )
+      border-box;
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 1px 2px color-mix(in oklab, var(--lx-film) 6%, transparent),
+    0 18px 36px -22px color-mix(in oklab, var(--lx-film) 45%, transparent);
+  list-style: none;
+  overflow: hidden;
+}
+
+/* ---------- A task ---------- */
+
+.item {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+.item > div {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 44px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.item + .item {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+/* A 48 px tap around a 26 px ring. */
+.tick {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tick > span {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 2px solid color-mix(in oklab, var(--tone) 62%, transparent);
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--tone) 6%, transparent);
+  color: transparent;
+}
+
+.item[data-ticked] .tick > span {
+  border-color: var(--sx-accent);
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink, var(--sx-surface));
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 0 8px;
+}
+
+/* The words, a tap changes them. */
+.words {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.words strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+}
+
+.words small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.words small svg {
+  flex: none;
+}
+
+.item[data-ticked] .words strong {
+  color: var(--sx-muted);
+  text-decoration: line-through;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 14px;
+  min-width: 0;
+}
+
+/* When, and whose lead: 24 px lines with a 40 px tap. */
+.when,
+.lead {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.when::after,
+.lead::after {
+  position: absolute;
+  inset: -8px -6px;
+  content: "";
+}
+
+.when {
+  flex: none;
+  color: var(--tone);
+  font-variant-numeric: tabular-nums;
+}
+
+.lead svg {
+  flex: none;
+  color: var(--sx-muted);
+}
+
+.whose {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.kind {
+  display: grid;
+  width: 44px;
+  height: 52px;
+  place-items: center;
+  color: var(--sx-muted);
+}
+
+/* Off the list: the tick fills, then the row closes up. */
+.item[data-ticked] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 240ms var(--sx-ease-out) 180ms,
+    opacity 200ms ease 180ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item[data-ticked],
+  .add {
+    transition: none;
+  }
+}
+
+.more {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--sx-accent);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+}
+
+.waiting {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: center;
+  gap: 13px;
+  min-height: 72px;
+  padding: 0 16px 0 13px;
+}
+
+.waiting > span:last-child {
+  display: grid;
+  gap: 8px;
+}
+
+.waiting + .waiting {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+/* ---------- On a computer: the lists stand side by side ---------- */
+
+@container tasks-page (min-width: 44rem) {
+  .title {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .add {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: end;
+    gap: 8px;
+    width: auto;
+    min-height: 44px;
+    padding: 0 18px 0 6px;
+  }
+
+  .add > span {
+    width: 32px;
+    height: 32px;
+  }
+
+  .groups {
+    align-items: start;
+  }
+
+  .groups[data-count="1"] {
+    max-width: 46rem;
+  }
+
+  .groups[data-count="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .groups[data-count="3"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container tasks-page (min-width: 62rem) {
+  .groups[data-count="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Change a task ---------- */
+
+.edit {
+  display: grid;
+  gap: 14px;
+}
+
+.edit *,
+.editFoot * {
+  box-sizing: border-box;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field > span {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.field :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--sx-line);
+  border-radius: 14px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+  appearance: none;
+}
+
+.field textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.field :is(input, textarea):focus-visible {
+  border-color: var(--sx-accent);
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.field input[aria-invalid="true"] {
+  border-color: var(--sx-bad);
+}
+
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kinds button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--sx-line);
+  border-radius: 999px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.kinds button[aria-pressed="true"] {
+  border-color: var(--sx-accent);
+  background: var(--sx-accent-soft);
+  color: var(--sx-accent);
+}
+
+.editFoot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+}
+
+.remove {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: 999px;
+  background: none;
+  color: var(--sx-bad);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+}
+
+.remove:disabled {
+  opacity: 0.5;
+}
+
+.saveTask {
+  width: 100%;
+  min-height: 48px;
+}
