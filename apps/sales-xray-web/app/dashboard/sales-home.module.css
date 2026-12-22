@@ -882,6 +882,11 @@
   text-align: center;
 }
 
+/* Dark: the badge is a light green, so its number is dark. */
+:global(:root[data-theme="dark"]) .wayCount {
+  color: color-mix(in oklab, var(--look) 14%, black);
+}
+
 /* Phones: no white box behind each one; a bigger icon over a smaller, quieter
    name (owner, 18 Dec 2026: "the text and its icon don't match ... smaller
    text, a bigger icon", "the three white boxes aren't needed"). */

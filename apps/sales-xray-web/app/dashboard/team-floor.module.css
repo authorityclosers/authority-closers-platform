@@ -968,22 +968,6 @@ a.row:focus-visible {
   white-space: nowrap;
 }
 
-.foot i {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-}
-
-/* Green means connected only: Not connected is a filled grey dot, Unknown a
-   hollow one. */
-.foot i[data-dot="off"] {
-  background: var(--sx-muted);
-}
-
-.foot i[data-dot="unknown"] {
-  box-shadow: inset 0 0 0 2px var(--sx-muted);
-}
-
 /* A value on its way: a quiet bar after 150 ms, pulsing gently. */
 .wait {
   display: inline-block;
@@ -1377,10 +1361,6 @@ a.row:focus-visible {
   grid-template-columns: none;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
-}
-
-.foot i[data-dot="on"] {
-  background: var(--lx-home-primary);
 }
 
 /* owner 15 Nov: on a phone the time alone (the sync icon says updated), so Controls never covers it */
@@ -1962,16 +1942,13 @@ button.chip {
 .explainBar i + i {
   animation-delay: 120ms;
 }
-.explainBar i[data-k="on"],
-.explainRows i[data-k="on"] {
+.explainBar i[data-k="on"] {
   background: var(--lx-home-primary);
 }
-.explainBar i[data-k="off"],
-.explainRows i[data-k="off"] {
+.explainBar i[data-k="off"] {
   background: color-mix(in oklab, var(--sx-ink-2) 45%, transparent);
 }
-.explainBar i[data-k="unknown"],
-.explainRows i[data-k="unknown"] {
+.explainBar i[data-k="unknown"] {
   background: var(--sx-line);
 }
 @keyframes barGrow {
@@ -1992,21 +1969,20 @@ button.chip {
   border-bottom: 1px solid var(--sx-hairline);
 }
 .explainRows dt {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
   font-weight: 700;
-}
-.explainRows dt i {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
 }
 .explainRows dd {
   margin: 0;
   font-size: var(--sx-text-xl);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+/* The numbers wear the bar's colours, so its parts need no key. */
+.explainRows > [data-k="on"] dd {
+  color: var(--lx-home-emerald);
+}
+.explainRows > [data-k="unknown"] dd {
+  color: var(--sx-muted);
 }
 .explainRows dd small {
   margin-left: 8px;
@@ -4471,6 +4447,7 @@ button.chip {
   grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px 12px;
+  box-sizing: border-box;
   min-height: 68px;
   padding: 12px 14px 12px 12px;
   border-radius: 18px;

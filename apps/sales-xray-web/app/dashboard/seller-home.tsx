@@ -1470,11 +1470,9 @@ export function UpcomingFollowUps({
           <h2 id="follow-ups-title">
             {team ? "My follow-ups" : "Upcoming follow-ups"}
           </h2>
-          <small>
-            {rows.length
-              ? "Calls you promised, next first"
-              : "Calls you promised your leads show here"}
-          </small>
+          {rows.length ? null : (
+            <small>Calls you promised your leads show here</small>
+          )}
         </span>
         {rows.length ? (
           <span className={styles.headPill} data-tone="amber">

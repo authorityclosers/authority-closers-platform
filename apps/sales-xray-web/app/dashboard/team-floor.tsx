@@ -1834,32 +1834,23 @@ function ExplainSheet({
             ) : null}
           </div>
           <dl className={styles.explainRows}>
-            <div>
-              <dt>
-                <i data-k="on" />
-                Connected
-              </dt>
+            <div data-k="on">
+              <dt>Connected</dt>
               <dd>
                 {connected}
                 <small>{pct(connected)}%</small>
               </dd>
             </div>
-            <div>
-              <dt>
-                <i data-k="off" />
-                Not connected
-              </dt>
+            <div data-k="off">
+              <dt>Not connected</dt>
               <dd>
                 {notConnected}
                 <small>{pct(notConnected)}%</small>
               </dd>
             </div>
             {unknown ? (
-              <div>
-                <dt>
-                  <i data-k="unknown" />
-                  Unknown
-                </dt>
+              <div data-k="unknown">
+                <dt>Unknown</dt>
                 <dd>
                   {unknown}
                   <small>{pct(unknown)}%</small>
@@ -1898,21 +1889,15 @@ function ExplainSheet({
             <i data-k="off" style={{ width: `${100 - leadShare}%` }} />
           </div>
           <dl className={styles.explainRows}>
-            <div>
-              <dt>
-                <i data-k="on" />
-                Called today
-              </dt>
+            <div data-k="on">
+              <dt>Called today</dt>
               <dd>
                 {leadsCalled}
                 <small>{leadShare}%</small>
               </dd>
             </div>
-            <div>
-              <dt>
-                <i data-k="off" />
-                Not called yet
-              </dt>
+            <div data-k="off">
+              <dt>Not called yet</dt>
               <dd>
                 {leadsOpen - leadsCalled}
                 <small>{100 - leadShare}%</small>
@@ -2205,7 +2190,6 @@ function FloorHero({
             href={`${calls}&outcome=known`}
             data-unknown=""
           >
-            <i data-dot="unknown" aria-hidden="true" />
             <span>Unknown</span>
             <b>{count(unknown)}</b>
           </Link>
