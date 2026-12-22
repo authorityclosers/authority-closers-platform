@@ -299,7 +299,8 @@
 
 .step {
   display: grid;
-  min-height: 60px;
+  box-sizing: border-box;
+  min-height: 64px;
   grid-template-columns: 36px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
@@ -355,7 +356,8 @@ button.step:disabled {
 
 .sample {
   display: grid;
-  min-height: 76px;
+  box-sizing: border-box;
+  min-height: 84px;
   grid-template-columns: 52px minmax(0, 1fr) auto;
   align-items: center;
   gap: 14px;
@@ -391,15 +393,11 @@ button.step:disabled {
     min-height: 104px;
     padding: 20px;
   }
-
-  .start > .sample .words strong {
-    white-space: normal;
-  }
 }
 
-/* Hints wrap to a second line rather than end mid-sentence. */
-.sample .words span,
-.step .words span {
+/* Words wrap to a second line rather than end mid-sentence. */
+.sample .words :is(strong, span),
+.step .words :is(strong, span) {
   white-space: normal;
 }
 

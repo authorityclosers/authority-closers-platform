@@ -288,6 +288,29 @@ const figures = () => {
 
 // Owner and Dipak, 31 Oct 2026: the team's floor, one lead type at a time,
 // counts not shares, today's calls, what needs the owner, each seller's day.
+it("keeps every part of Home apart from the others, before and after Team | Me", async () => {
+  const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  answer({
+    "/v1/lead-desk": owner(desk([])),
+    "/v1/lead-desk/team": team({ new: 4, not_connected: 3, won: 3 }),
+    "/v1/lead-desk/performance/sellers*": effort(true),
+    ...counts("all", 4, 18, 2, 9),
+  });
+  await mount(true);
+  for (const name of ["Me", "Team", "Me"]) {
+    const option = [...host.querySelectorAll('[role="radio"]')].find(
+      (radio) => radio.textContent?.trim() === name,
+    ) as HTMLElement | undefined;
+    expect(option).toBeTruthy();
+    await act(async () => option?.click());
+  }
+  const twice = said.mock.calls.filter(([message]) =>
+    String(message).includes("same key"),
+  );
+  said.mockRestore();
+  expect(twice).toEqual([]);
+});
+
 it("gives an owner both lead types first, then either one alone", async () => {
   answer({
     "/v1/lead-desk": owner(desk([])),

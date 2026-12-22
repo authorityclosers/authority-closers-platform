@@ -503,7 +503,7 @@ export function SetupStart({
           </span>
           <span className={styles.words}>
             <small>Sample</small>
-            <strong>See what a call report shows</strong>
+            <strong>See a call report</strong>
           </span>
           <ChevronRight size={18} aria-hidden="true" />
         </Link>

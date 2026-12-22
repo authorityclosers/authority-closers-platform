@@ -547,7 +547,10 @@ export function SalesHome({
           (Team | Me, Inbound | Cold, Updated), not between them (owner, 15 Dec
           2026: "check this empty space", "making it compact"). */}
         {calm && shown === "team" ? null : (
-          <RevenueBar key={shown} scope={shown === "team" ? "team" : "mine"} />
+          <RevenueBar
+            key={`revenue-${shown}`}
+            scope={shown === "team" ? "team" : "mine"}
+          />
         )}
         {manager && shown === "team" && !calm ? (
           <FoundersBrainLink drawn={answered} />
