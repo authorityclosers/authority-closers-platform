@@ -13,16 +13,14 @@ import { useRef, type ReactNode } from "react";
 
 import type { ReportLanguage } from "../report-language";
 import { tick } from "../ui/haptics";
+import { controlChoiceValue } from "../ui/kit";
 import styles from "./call-choices.module.css";
 
 /** The second language in its own letters, and in English for who reads that. */
-const SECOND: Record<
-  ReportLanguage,
-  { own: string; name: string; code: string } | null
-> = {
+const SECOND: Record<ReportLanguage, { own: string; name: string } | null> = {
   en: null,
-  "hi-Deva+en": { own: "हिन्दी", name: "Hindi", code: "hi_deva_en" },
-  "mr-Deva+en": { own: "मराठी", name: "Marathi", code: "mr_deva_en" },
+  "hi-Deva+en": { own: "हिन्दी", name: "Hindi" },
+  "mr-Deva+en": { own: "मराठी", name: "Marathi" },
 };
 
 export function LanguageChoice({
@@ -68,7 +66,10 @@ export function LanguageChoice({
               key={language}
               data-sx-feature="analysis_studio_report_language"
               data-sx-kind="change"
-              data-sx-value={SECOND[language]!.code}
+              data-sx-value={controlChoiceValue(
+                { "hi-Deva+en": "hi_deva_en", "mr-Deva+en": "mr_deva_en" },
+                language,
+              )}
               data-key={language}
               className={styles.second}
               type="button"
