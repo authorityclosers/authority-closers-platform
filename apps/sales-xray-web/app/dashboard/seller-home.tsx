@@ -102,7 +102,9 @@ import { callLogStatus, inPhoneApp } from "../leads/native-phone";
 import { notify } from "../notice-center";
 import { CallLens } from "../ui/call-lens/call-lens";
 import { initials } from "../ui/kit";
+import { SlideText } from "../report-library/call-parts";
 import { SideSelector, type Side } from "../ui/side-selector";
+import type { FloorSide } from "./home-side";
 import { SlotLayout } from "../ui/slots/slot-layout";
 import { SELLER_HOME } from "./home-slots/plans";
 import { homeKept, keepHome, retryHome } from "./home-load";
@@ -128,10 +130,14 @@ import { talkOrDash } from "./talk-time";
 
 /** Which lead types this seller works: GET /sides (Leads session, 31 Oct). */
 type SidesAccess = { inbound: boolean; cold: boolean };
+const SIDES_KEY = "sides:mine";
 
 /** Both types, until an owner access setting exists (handoff: owner decides). */
 export function useSidesAccess(enabled = true): SidesAccess | null {
-  const [access, setAccess] = useState<SidesAccess | null>(null);
+  // What it was last time, at once; the read only refreshes it.
+  const [access, setAccess] = useState<SidesAccess | null>(() =>
+    homeKept<SidesAccess>(SIDES_KEY),
+  );
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
@@ -139,15 +145,18 @@ export function useSidesAccess(enabled = true): SidesAccess | null {
       inbound?: { leads?: number };
       cold?: { imported?: number };
     }>("/sides?scope=mine", { signal: controller.signal }).then(
-      (sides) =>
-        setAccess({
+      (sides) => {
+        const next = {
           inbound: (sides?.inbound?.leads ?? 0) > 0,
           cold: (sides?.cold?.imported ?? 0) > 0,
-        }),
+        };
+        keepHome<SidesAccess>(SIDES_KEY, next);
+        setAccess(next);
+      },
       () => {
         // Not known: Inbound alone, the default, with no selector.
         if (!controller.signal.aborted)
-          setAccess({ inbound: true, cold: false });
+          setAccess((known) => known ?? { inbound: true, cold: false });
       },
     );
     return () => controller.abort();
@@ -155,10 +164,14 @@ export function useSidesAccess(enabled = true): SidesAccess | null {
   return access;
 }
 
-/** A Leads list address, on the side picked (Leads opens on Inbound, To Call). */
-export function leadsHref(side: Side, query: Record<string, string>): string {
+/** A Leads list address, on the side picked, or both (Leads opens on Inbound,
+ *  To Call). */
+export function leadsHref(
+  side: FloorSide,
+  query: Record<string, string>,
+): string {
   const params = new URLSearchParams(query);
-  if (side === "cold") params.set("side", "cold");
+  if (side !== "inbound") params.set("side", side);
   const text = params.toString();
   return text ? `/leads?${text}` : "/leads";
 }
@@ -1271,7 +1284,7 @@ function AllClear({
   call = true,
   line,
 }: {
-  side: Side;
+  side: FloorSide;
   call?: boolean;
   /** One quiet line under All clear: what will show here. */
   line?: string;
@@ -1300,7 +1313,10 @@ function AllClear({
   );
 }
 
-type Upcoming = HomeSide["upcoming"][number];
+type Upcoming = HomeSide["upcoming"][number] & {
+  /** Its lead type, where both are listed together. */
+  side?: Side;
+};
 
 /** A follow-up's stage in its Leads colour (journey/stage-look.ts), so a
  *  stage looks the same on Home as in Leads (owner, live bench, 11 Dec 2026).
@@ -1327,7 +1343,7 @@ function FollowRow({
   onLater,
 }: {
   lead: Upcoming;
-  side: Side;
+  side: FloorSide;
   onLater: (lead: Upcoming) => void;
 }) {
   const call = useRef<HTMLAnchorElement>(null);
@@ -1353,7 +1369,9 @@ function FollowRow({
         className={`${styles.rowText} ${styles.cardText}`}
         href={`/leads?lead=${lead.lead_id}`}
       >
-        <strong>{displayName(lead.name)}</strong>
+        <strong>
+          <SlideText>{displayName(lead.name)}</SlideText>
+        </strong>
         {lead.stage_label ? (
           <span
             className={styles.followStage}
@@ -1395,8 +1413,8 @@ export function UpcomingFollowUps({
   own,
   team = false,
 }: {
-  side: Side;
-  own: HomeSide | null;
+  side: FloorSide;
+  own: { upcoming: Upcoming[] } | null;
   /** On the Team Home, beside the team's overdue count: say these are yours. */
   team?: boolean;
 }) {
@@ -1460,7 +1478,7 @@ export function UpcomingFollowUps({
             <FollowRow
               key={lead.lead_id}
               lead={lead}
-              side={side}
+              side={lead.side ?? side}
               onLater={setLater}
             />
           ))}
@@ -2092,15 +2110,28 @@ export function SellerBlocks({
   );
 }
 
+/** The viewer's next follow-ups on the lead type shown; both types' together,
+ *  soonest first, each knowing its own. */
+function nextFollowUps(sides: HomeDesk["sides"], side: FloorSide): Upcoming[] {
+  const of = (one: Side): Upcoming[] =>
+    (sides?.[one]?.upcoming ?? []).map((lead) => ({ ...lead, side: one }));
+  if (side !== "all") return of(side);
+  return [...of("inbound"), ...of("cold")].sort(
+    (a, b) => timeOf(a.next_action_at) - timeOf(b.next_action_at),
+  );
+}
+
 /** The owner's own work on the Team Home: three of today's tasks and the next
- *  two follow-ups on the side shown (Dipak: owners have their tasks too). */
+ *  two follow-ups on the lead type shown (Dipak: owners have their tasks too).
+ *  What is empty is one quiet line under what isn't (22 Dec 2026: two tall "All
+ *  clear" cards pushed the team's work down the phone). */
 export function MyTasks({
   desk,
   side,
   team = false,
 }: {
   desk: HomeDesk;
-  side: Side;
+  side: FloorSide;
   /** On the Team Home, not the owner's own Me. */
   team?: boolean;
 }) {
@@ -2116,24 +2147,78 @@ export function MyTasks({
           ),
           ...tasks,
         ];
+  const upcoming = nextFollowUps(desk.sides, side);
+  // Still being read: the quiet line's own height, so most days nothing moves.
+  const waiting = shown === null && !failed;
+  const noTasks = waiting || (shown !== null && !shown.length);
   return (
     <>
-      <TodayTasks
-        title="My tasks"
-        tasks={shown}
-        failed={failed}
-        onDone={done}
-        onRetry={reload}
-        onAdded={reload}
-        side={side}
-        onMoved={reload}
-        me={desk.me?.person_id ?? null}
-      />
-      <UpcomingFollowUps
-        side={side}
-        own={desk.sides?.[side] ?? null}
-        team={team}
-      />
+      {noTasks ? null : (
+        <TodayTasks
+          title="My tasks"
+          tasks={shown}
+          failed={failed}
+          onDone={done}
+          onRetry={reload}
+          onAdded={reload}
+          side={side === "cold" ? "cold" : "inbound"}
+          onMoved={reload}
+          me={desk.me?.person_id ?? null}
+        />
+      )}
+      {upcoming.length ? (
+        <UpcomingFollowUps side={side} own={{ upcoming }} team={team} />
+      ) : null}
+      {noTasks ? (
+        <NothingMine
+          words={
+            waiting
+              ? null
+              : upcoming.length
+                ? "No tasks today"
+                : "No tasks or follow-ups today"
+          }
+          onAdded={reload}
+        />
+      ) : null}
     </>
+  );
+}
+
+/** Your own work when there is none: one line, and Add task. */
+function NothingMine({
+  words,
+  onAdded,
+}: {
+  /** Null while it is being read. */
+  words: string | null;
+  onAdded: () => void;
+}) {
+  const [adding, setAdding] = useState(false);
+  return (
+    <section className={styles.nothingMine} aria-label="My tasks">
+      <Link data-sx-feature="home_seller_see_all_tasks" href="/leads?tab=tasks">
+        <ListChecks size={18} strokeWidth={2.2} aria-hidden="true" />
+        <span aria-busy={words === null || undefined}>
+          {words ?? "My tasks"}
+        </span>
+      </Link>
+      <button
+        data-sx-feature="home_seller_add_task"
+        type="button"
+        onClick={() => setAdding(true)}
+      >
+        <Plus size={16} strokeWidth={2.5} aria-hidden="true" />
+        Add task
+      </button>
+      <AddTaskSheet
+        open={adding}
+        onClose={() => setAdding(false)}
+        onAdded={() => {
+          setAdding(false);
+          onAdded();
+        }}
+      />
+    </section>
   );
 }

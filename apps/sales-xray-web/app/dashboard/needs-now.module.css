@@ -60,8 +60,14 @@
 .open {
   position: relative;
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
   color: var(--lx-home-emerald);
   font-size: var(--sx-text-sm);
   font-weight: 650;
@@ -303,16 +309,21 @@
   box-shadow: var(--sx-focus-ring);
 }
 
-.clear {
+/* Nothing waiting: the title's line says so, and that is the whole card. */
+.head .clear {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 8px;
-  min-height: 64px;
-  margin: 0;
+  min-width: 0;
   color: var(--lx-home-emerald);
   font-size: var(--sx-text-sm);
-  font-weight: 700;
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+  white-space: normal;
+}
+
+.head .clear > svg {
+  flex: none;
 }
 
 /* The same heights as the real strip and row, so nothing moves. */
