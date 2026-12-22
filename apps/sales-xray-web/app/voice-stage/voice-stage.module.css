@@ -57,6 +57,20 @@
   opacity: 0.5;
 }
 
+/* On a computer the picture ends inside the page: the haze thins out to
+   nothing on every side long before its own edge. */
+@media (min-width: 900px) {
+  .stage::before {
+    inset: -14% -16%;
+    mask-image: radial-gradient(
+      50% 50% at 50% 50%,
+      black 22%,
+      color-mix(in oklab, black 46%, transparent) 58%,
+      transparent
+    );
+  }
+}
+
 .stage[data-phase="picked"]::before {
   opacity: 0.44;
 }
