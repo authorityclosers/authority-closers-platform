@@ -1,126 +1,218 @@
+/* Adding a call: the call's voice in the middle, its name over it, the few
+   choices and the one button under it (owner, 22 Dec 2026). One centred column
+   that fills the screen; the voice takes what is left, from edge to edge. */
 .stage {
+  --call-ease: cubic-bezier(0.22, 1, 0.36, 1);
   display: grid;
   min-width: 0;
-  gap: 12px;
-}
-
-/* A compact, purposeful drop target: one row on wide screens. */
-.dropArea {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  min-height: 150px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 18px 18px 20px;
-  border: 1px dashed var(--lx-teal-edge);
-  border-radius: 14px;
-  background: var(--lx-surface);
+  flex: 1 0 auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(220px, 1fr) auto;
   color: var(--lx-ink);
   text-align: center;
-  transition:
-    background-color 150ms ease,
-    border-color 150ms ease;
 }
 
-.dropArea[data-drag-active="true"] {
-  border-color: var(--lx-teal);
-  background: var(--lx-teal-tint);
-}
-
-.dropArea:focus-within {
-  border-color: var(--lx-teal);
-}
-
-.cloud {
+/* ---------- The call: its name, its length and size ---------- */
+.call {
   position: relative;
   display: grid;
-  width: 58px;
-  height: 58px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--lx-teal-soft);
-  color: var(--lx-teal);
-}
-
-.cloud::after {
-  position: absolute;
-  inset: -8px;
-  border: 1px solid var(--lx-teal-edge);
-  border-radius: 50%;
-  animation: upload-halo 3.2s ease-out infinite;
-  content: "";
-  pointer-events: none;
-}
-
-/* The empty drop area's wave: a strip, not the analysis screen's full height. */
-.uploadMark {
-  width: 36px;
-  height: 36px;
-  overflow: visible;
-}
-
-.uploadOrbit {
-  transform-origin: 32px 32px;
-  animation: upload-orbit 16s linear infinite;
-}
-
-.uploadCloud {
-  animation: cloud-breathe 3.2s ease-in-out infinite;
-}
-
-.uploadArrow {
-  animation: arrow-rise 2.4s ease-in-out infinite;
-}
-
-@keyframes upload-orbit {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes cloud-breathe {
-  0%,
-  100% {
-    opacity: 0.82;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-@keyframes arrow-rise {
-  0%,
-  100% {
-    transform: translateY(2px);
-  }
-  50% {
-    transform: translateY(-2px);
-  }
-}
-@keyframes upload-halo {
-  0% {
-    opacity: 0.45;
-    transform: scale(0.87);
-  }
-  70%,
-  100% {
-    opacity: 0;
-    transform: scale(1.16);
-  }
-}
-
-.dropCopy {
-  display: grid;
+  min-width: 0;
+  min-height: 4rem;
+  align-content: center;
   justify-items: center;
   gap: 2px;
 }
 
-.dropCopy strong {
-  font-size: var(--sx-text-md);
-  font-weight: 750;
-  line-height: var(--sx-leading-24);
+.names {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.name {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0 48px;
+  border: 0;
+  background: transparent;
+  color: var(--lx-ink);
+  font: 650 var(--sx-text-md) / var(--sx-leading-24) var(--lx-font-ui);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+button.name {
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.facts {
+  color: var(--lx-muted);
+  font: var(--sx-text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.length {
+  animation: fact-in 420ms var(--call-ease) both;
+}
+
+.problem {
+  color: var(--lx-danger);
+  font-weight: 650;
+}
+
+.remove {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--lx-muted);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.remove:hover:not(:disabled) {
+  background: var(--lx-danger-soft);
+  color: var(--lx-danger);
+}
+
+/* Several calls: one slim row of names that slides sideways. */
+.names[data-several="true"] {
+  display: flex;
+  width: auto;
+  max-width: calc(100% + 2 * var(--call-gutter, 0px));
+  justify-content: safe center;
+  gap: 8px;
+  margin-inline: calc(-1 * var(--call-gutter, 0px));
+  padding: 4px var(--call-gutter, 0px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.names[data-several="true"]::-webkit-scrollbar {
+  display: none;
+}
+
+.names[data-several="true"] > li {
+  display: inline-flex;
+  max-width: 15rem;
+  flex: 0 0 auto;
+  align-items: center;
+  border-radius: var(--sx-radius-pill);
+  background: var(--lx-surface);
+  box-shadow: var(--sx-shadow-1);
+  transition:
+    background-color 300ms var(--call-ease),
+    box-shadow 300ms var(--call-ease);
+}
+
+.names[data-several="true"] > li[data-selected="true"] {
+  background: color-mix(
+    in oklab,
+    var(--lx-home-primary) 13%,
+    var(--lx-surface)
+  );
+  box-shadow: inset 0 0 0 1.5px
+    color-mix(in oklab, var(--lx-home-primary) 42%, transparent);
+}
+
+.pick {
+  display: grid;
+  min-width: 0;
+  min-height: 40px;
+  align-content: center;
+  padding: 0 0 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--lx-ink-3);
+  cursor: pointer;
+  font: 600 var(--sx-text-sm) / var(--sx-leading-20) var(--lx-font-ui);
+  text-align: left;
+}
+
+.pick > span {
+  padding-right: 14px;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, black calc(100% - 14px), transparent);
+  white-space: nowrap;
+}
+
+li[data-selected="true"] > .pick {
+  color: var(--sx-primary-ink);
+}
+
+.pick > small {
+  color: var(--lx-danger);
+  font: var(--sx-text-meta);
+}
+
+.names[data-several="true"] .remove {
+  position: static;
+  width: 36px;
+  height: 40px;
+  flex: 0 0 36px;
+  margin-left: -8px;
+  transform: none;
+}
+
+/* ---------- The voice ---------- */
+.voice {
+  position: relative;
+  min-width: 0;
+  min-height: 220px;
+  margin-inline: calc(-1 * var(--call-gutter, 0px));
+}
+
+/* ---------- Under it ---------- */
+.below {
+  display: grid;
+  min-width: 0;
+  min-height: 15rem;
+  align-content: end;
+  justify-items: center;
+  gap: 4px;
+}
+
+/* Before there is a call the voice has more of the screen; the button stands
+   where Analyse will. */
+.stage[data-has-files="false"] .below {
+  min-height: 0;
+}
+
+.start {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding-bottom: 20px;
+}
+
+.headline {
+  color: var(--lx-ink);
+  font: 740 var(--sx-text-xl) / var(--sx-leading-28) var(--lx-font-ui);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.limits {
+  color: var(--lx-muted);
+  font: var(--sx-text-label);
+  text-wrap: balance;
+}
+
+.timeLeft {
+  color: var(--lx-muted);
+  font: var(--sx-text-label);
 }
 
 /* A touch screen has nothing to drop: it reads what a tap does (phone
@@ -128,90 +220,72 @@
 .forTouch {
   display: none;
 }
+
 @media (hover: none) and (pointer: coarse) {
   .forMouse {
     display: none;
   }
+
   .forTouch {
     display: inline;
   }
 }
 
 .browse {
-  min-height: 32px;
-  padding: 1px 7px;
-  border: 0;
-  background: transparent;
-  color: var(--lx-teal);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--sx-text-sm);
-  font-weight: 750;
-}
-
-/* Wide screens: mark | copy | limits in one calm row. */
-@media (min-width: 760px) {
-  .stage:not([data-has-files="true"]) .dropArea {
-    flex-direction: row;
-    justify-content: flex-start;
-    gap: 18px;
-    padding: 20px 24px;
-    text-align: left;
-  }
-
-  .stage:not([data-has-files="true"]) .dropCopy {
-    justify-items: start;
-  }
-
-  .stage:not([data-has-files="true"]) .browse {
-    padding-inline: 0;
-  }
-
-  .stage:not([data-has-files="true"]) .facts {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
-    margin: 0 0 0 auto;
-  }
-}
-
-/* Why no file can be chosen now, under the button that is off. */
-/* The time left, over Choose a file (orchestrator, 13 Nov 2026). */
-.timeLeft {
-  color: var(--sx-accent);
-  font: var(--sx-text-label);
+  max-width: 440px;
 }
 
 .blocked {
   max-width: 34ch;
   margin: 0;
-  color: var(--sx-muted);
-  font-size: var(--sx-text-sm);
-  line-height: var(--sx-leading-20);
-  text-align: center;
+  color: var(--lx-muted);
+  font: var(--sx-text-secondary);
 }
 
-.browse:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+/* One quiet line under the button, over the button's own ground. */
+.under {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  max-width: 100%;
+  min-height: 44px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
 }
 
-.browse:focus-visible,
-.clear:focus-visible,
-.select:focus-visible,
+.quiet {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: transparent;
+  color: var(--lx-ink-3);
+  cursor: pointer;
+  font: 600 var(--sx-text-sm) / var(--sx-leading-20) var(--lx-font-ui);
+}
+
+.quiet:hover:not(:disabled) {
+  color: var(--lx-ink);
+}
+
+.quiet:disabled,
+.remove:disabled,
+.pick:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.name:focus-visible,
+.pick:focus-visible,
 .remove:focus-visible,
-.pagination button:focus-visible {
+.quiet:focus-visible {
   outline: 3px solid var(--lx-closing);
   outline-offset: 2px;
-}
-
-.browse:disabled,
-.clear:disabled,
-.select:disabled,
-.remove:disabled,
-.pagination button:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
 }
 
 .fileInput {
@@ -223,779 +297,76 @@
   pointer-events: none;
 }
 
-.facts {
-  display: flex;
-  max-width: 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 6px 17px;
-  margin-top: 4px;
-  color: var(--lx-muted);
-  font-size: var(--sx-text-xs);
-  line-height: var(--sx-leading-16);
+/* A recording held over the page: the voice leans in, the words say it. */
+.voice {
+  transition: transform 420ms var(--call-ease);
 }
 
-.facts span {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  white-space: nowrap;
+.stage[data-drag-active="true"] .voice {
+  transform: scale(1.04);
 }
 
-.facts svg {
-  flex: 0 0 auto;
-  color: var(--lx-closing);
-}
-
-.stage[data-has-files="true"] .dropArea {
-  min-height: 106px;
-  flex-direction: row;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  gap: 8px 12px;
-  padding: 13px 18px;
-  text-align: left;
-}
-
-.stage[data-has-files="true"] .cloud {
-  width: 42px;
-  height: 42px;
-}
-
-.stage[data-has-files="true"] .dropCopy {
-  justify-items: start;
-}
-
-.stage[data-has-files="true"] .dropCopy strong {
-  font-size: var(--sx-text-md);
-}
-
-.stage[data-has-files="true"] .browse {
-  min-height: 24px;
-  padding: 0;
-  font-size: var(--sx-text-xs);
-}
-
-.stage[data-has-files="true"] .facts {
-  width: 100%;
-  justify-content: flex-start;
-  margin: 0;
-  padding-left: 54px;
-  font-size: var(--sx-text-xs);
-}
-
-.selection {
-  display: grid;
-  min-width: 0;
-  gap: 8px;
-}
-
-.selectionHeader {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.selectionHeader > div {
-  display: grid;
-  min-width: 0;
-  gap: 1px;
-}
-
-.selectionHeader strong {
-  color: var(--lx-ink);
-  font-size: var(--sx-text-md);
-  font-weight: 760;
-}
-
-.selectionHeader small {
-  overflow: hidden;
-  color: var(--lx-muted);
-  font-size: var(--sx-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.clear {
-  flex: 0 0 auto;
-  padding: 4px 2px;
-  border: 0;
-  background: transparent;
-  color: var(--lx-muted);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--sx-text-xs);
-}
-
-.clear:hover {
-  color: var(--lx-danger);
-}
-
-.fileList {
-  display: grid;
-  min-width: 0;
-  gap: 7px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.fileCard {
-  display: flex;
-  min-width: 0;
-  min-height: 60px;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 9px;
-  border: 1px solid var(--lx-line);
-  border-radius: 11px;
-  background: var(--lx-surface);
-  box-shadow: var(--lx-shadow-1);
-}
-
-.fileCard[data-selected="true"] {
-  border-color: var(--lx-teal-edge);
-  background: var(--lx-teal-tint);
-}
-
-.fileIcon {
-  display: grid;
-  width: 39px;
-  height: 39px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--lx-teal-soft);
-  color: var(--lx-teal);
-}
-
-.fileCopy {
-  display: grid;
-  min-width: 0;
-  flex: 1 1 auto;
-  gap: 2px;
-}
-
-.fileCopy strong {
-  overflow: hidden;
-  color: var(--lx-ink);
-  font-size: var(--sx-text-xs);
-  font-weight: 740;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Size, length and why it can't be sent: whole at any text size. */
-.fileCopy small {
-  color: var(--lx-muted);
-  font-size: var(--sx-text-xs);
-  overflow-wrap: anywhere;
-}
-
-.selectedBadge,
-.select {
-  display: inline-flex;
-  min-height: 30px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 3px 10px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: var(--lx-teal-soft);
-  color: var(--lx-strength-ink);
-  font: inherit;
-  font-size: var(--sx-text-xs);
-  font-weight: 750;
-}
-
-.select {
-  border-color: var(--lx-line);
-  background: var(--lx-surface);
-  color: var(--lx-closing-ink);
-  cursor: pointer;
-}
-
-.select:hover:not(:disabled) {
-  background: var(--lx-closing-soft);
-}
-
-.remove {
-  display: grid;
-  width: 27px;
-  height: 27px;
-  flex: 0 0 auto;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--lx-muted);
-  cursor: pointer;
-}
-
-.remove:hover:not(:disabled) {
-  background: var(--lx-danger-soft);
-  color: var(--lx-danger);
-}
-
-.pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--lx-muted);
-  font-size: var(--sx-text-xs);
-}
-
-.pagination button {
-  padding: 3px 5px;
-  border: 0;
-  background: transparent;
-  color: var(--lx-closing);
-  cursor: pointer;
-  font: inherit;
-  font-weight: 700;
-}
-
-@media (min-width: 1024px) and (max-height: 1100px) {
-  .stage[data-has-files="true"] {
-    gap: 5px;
+/* The first-call guide stands over the stage on a phone: the voice gives it
+   the room, so the one button stays in sight. */
+@media (max-width: 899.98px) {
+  :global(*):has(> :global([data-guide-slot]:not(:empty))) .stage {
+    grid-template-rows: auto minmax(110px, 1fr) auto;
   }
 
-  .stage[data-has-files="true"] .dropArea {
-    min-height: 55px;
-    gap: 3px 8px;
-    padding: 5px 10px;
-  }
-
-  .stage[data-has-files="true"] .cloud {
-    width: 29px;
-    height: 29px;
-  }
-
-  .stage[data-has-files="true"] .dropCopy strong {
-    font-size: var(--sx-text-xs);
-  }
-
-  .stage[data-has-files="true"] .browse {
-    min-height: 17px;
-    font-size: var(--sx-text-xs);
-  }
-
-  .stage[data-has-files="true"] .facts {
-    gap: 2px 8px;
-    padding-left: 37px;
-    font-size: var(--sx-text-xs);
-  }
-
-  .stage[data-has-files="true"] .facts svg {
-    width: 12px;
-    height: 12px;
-  }
-
-  .stage[data-has-files="true"] .selection,
-  .stage[data-has-files="true"] .fileList {
-    gap: 4px;
-  }
-
-  .stage[data-has-files="true"] .selectionHeader {
-    min-height: 23px;
-  }
-
-  .stage[data-has-files="true"] .selectionHeader strong {
-    font-size: var(--sx-text-xs);
-  }
-
-  .stage[data-has-files="true"] .selectionHeader small {
-    display: none;
-  }
-
-  .stage[data-has-files="true"] .fileCard {
-    min-height: 43px;
-    padding: 3px 6px;
-  }
-
-  .stage[data-has-files="true"] .fileIcon {
-    width: 29px;
-    height: 29px;
-  }
-
-  .stage[data-has-files="true"] .fileIcon svg {
-    width: 19px;
-    height: 19px;
-  }
-
-  .stage[data-has-files="true"] .selectedBadge,
-  .stage[data-has-files="true"] .select {
-    min-height: 24px;
-    padding: 2px 7px;
-    font-size: var(--sx-text-xs);
-  }
-
-  .stage[data-has-files="true"] .remove {
-    width: 22px;
-    height: 22px;
+  :global(*):has(> :global([data-guide-slot]:not(:empty))) .voice {
+    min-height: 110px;
   }
 }
 
-@media (min-width: 1024px) and (max-height: 800px) {
+/* ---------- A computer: the same column, a set height for the voice ---------- */
+@media (min-width: 900px) {
   .stage {
-    gap: 8px;
+    flex: 0 0 auto;
+    grid-template-rows: auto minmax(300px, 40dvh) auto;
   }
 
-  .dropArea {
-    min-height: 132px;
-    gap: 6px;
-    padding: 10px 14px;
+  /* On a phone it runs off the screen; here it fades out on both sides, as it
+     does while the call is analysed. */
+  .voice {
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      transparent,
+      black 9%,
+      black 91%,
+      transparent
+    );
+    mask-image: linear-gradient(
+      90deg,
+      transparent,
+      black 9%,
+      black 91%,
+      transparent
+    );
   }
 
-  .cloud {
-    width: 48px;
-    height: 48px;
-  }
-
-  .cloud svg {
-    width: 29px;
-    height: 29px;
-  }
-
-  .facts {
-    gap: 4px 10px;
-    margin-top: 3px;
-    font-size: var(--sx-text-xs);
-  }
-
-  .stage[data-has-files="true"] .dropArea {
-    min-height: 78px;
-    gap: 4px 8px;
-    padding: 7px 11px;
-  }
-
-  .stage[data-has-files="true"] .cloud {
-    width: 31px;
-    height: 31px;
-  }
-
-  .stage[data-has-files="true"] .facts {
-    padding-left: 39px;
-    font-size: var(--sx-text-xs);
-  }
-
-  .selection {
-    gap: 5px;
-  }
-
-  .fileList {
-    gap: 5px;
-  }
-
-  .fileCard {
-    min-height: 49px;
-    padding: 4px 7px;
-  }
-
-  .fileIcon {
-    width: 32px;
-    height: 32px;
+  .below {
+    min-height: 0;
+    padding-top: 16px;
   }
 }
 
-@media (max-width: 600px) {
-  .dropArea {
-    min-height: 180px;
-    padding: 16px 11px;
-  }
-
-  .facts {
-    font-size: var(--sx-text-xs);
-  }
-
-  .stage[data-has-files="true"] .facts {
-    padding-left: 0;
-  }
-
-  .fileCard {
-    gap: 6px;
-  }
-
-  .selectedBadge,
-  .select {
-    padding: 3px 6px;
+@keyframes fact-in {
+  from {
+    opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dropArea {
+  .length {
+    animation: none;
+  }
+
+  .voice,
+  .names[data-several="true"] > li {
     transition: none;
   }
-  .cloud::after,
-  .uploadOrbit,
-  .uploadCloud,
-  .uploadArrow {
-    animation: none;
-  }
-}
 
-/* Empty state: one calm, centred drop target. */
-.stage[data-has-files="false"] .dropArea {
-  display: flex;
-  min-height: 260px;
-  box-sizing: border-box;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 40px 24px;
-  border: 1.5px dashed var(--lx-teal-edge);
-  border-radius: 16px;
-  background: var(--lx-surface);
-  text-align: center;
-  transition:
-    border-color 160ms ease,
-    background-color 160ms ease;
-}
-.stage[data-has-files="false"] .dropArea:hover,
-.stage[data-has-files="false"] .dropArea[data-drag-active="true"] {
-  border-color: var(--lx-teal);
-  background: var(--lx-teal-tint);
-}
-.stage[data-has-files="false"] .dropCopy {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-}
-.stage[data-has-files="false"] .dropCopy strong {
-  color: var(--lx-ink);
-  font-size: var(--sx-text-md);
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-.limits {
-  color: var(--lx-muted);
-  font-size: var(--sx-text-xs);
-}
-.stage[data-has-files="false"] .browse {
-  margin-top: 10px;
-  padding: 10px 20px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--lx-teal);
-  color: var(--lx-on-teal);
-  font-size: var(--sx-text-sm);
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color 140ms ease;
-}
-.stage[data-has-files="false"] .browse:hover:not(:disabled) {
-  background: var(--lx-teal-hover);
-}
-
-/* ---------- With files: the recording leads, "add another" follows ----------
-   The doubled class lifts these above the compact-height tuning earlier on. */
-.stage.stage[data-has-files="true"] {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  text-align: left;
-}
-.stage.stage[data-has-files="true"] .selection {
-  order: -1;
-  gap: 10px;
-}
-.stage.stage[data-has-files="true"] .selectionHeader {
-  min-height: 24px;
-}
-/* A quiet label, not caps (r17: no eyebrow caps). */
-.stage.stage[data-has-files="true"] .selectionHeader strong {
-  color: var(--lx-ink-3);
-  font-size: var(--sx-text-xs);
-  font-weight: 600;
-}
-.stage.stage[data-has-files="true"] .selectionHeader small {
-  display: none;
-}
-.stage.stage[data-has-files="true"] .clear {
-  padding: 5px 10px;
-  border-radius: var(--lx-radius-pill);
-  color: var(--lx-muted);
-  font-size: var(--sx-text-xs);
-  font-weight: 600;
-  transition: background-color var(--lx-dur-quick) var(--lx-ease-quick);
-}
-.stage.stage[data-has-files="true"] .clear:hover:not(:disabled) {
-  background: var(--lx-danger-soft);
-  color: var(--lx-danger);
-}
-.stage.stage[data-has-files="true"] .fileList {
-  gap: 10px;
-}
-.stage.stage[data-has-files="true"] .fileCard {
-  min-height: 88px;
-  gap: 16px;
-  padding: 16px;
-  border: 1px solid var(--lx-line);
-  border-radius: 18px;
-  background: var(--lx-surface);
-  box-shadow: var(--lx-shadow-2);
-  animation: card-in var(--lx-dur-reveal) var(--lx-ease-move) both;
-  transition:
-    border-color var(--lx-dur-move) var(--lx-ease-quick),
-    box-shadow var(--lx-dur-move) var(--lx-ease-quick),
-    transform var(--lx-dur-move) var(--lx-ease-move);
-}
-.stage.stage[data-has-files="true"]
-  .fileCard:not([data-selected="true"]):hover {
-  transform: translateY(-1px);
-}
-.stage.stage[data-has-files="true"] .fileCard[data-selected="true"] {
-  border-color: var(--lx-teal-edge);
-  background: var(--lx-surface);
-  box-shadow:
-    0 0 0 4px var(--lx-teal-tint),
-    var(--lx-shadow-2);
-}
-/* The recording as a document: one teal tile with a live equaliser. */
-.stage.stage[data-has-files="true"] .fileIcon {
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
-  background: var(--lx-teal);
-  color: var(--lx-on-teal);
-}
-.stage.stage[data-has-files="true"] .fileIcon svg {
-  width: 26px;
-  height: 26px;
-}
-.stage.stage[data-has-files="true"]
-  .fileCard[data-selected="true"]
-  .fileIcon
-  path {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: equalise 1.1s ease-in-out infinite alternate;
-}
-.stage.stage[data-has-files="true"] .fileIcon path:nth-child(2) {
-  animation-delay: -0.3s;
-}
-.stage.stage[data-has-files="true"] .fileIcon path:nth-child(3) {
-  animation-delay: -0.6s;
-}
-.stage.stage[data-has-files="true"] .fileIcon path:nth-child(4) {
-  animation-delay: -0.15s;
-}
-.stage.stage[data-has-files="true"] .fileIcon path:nth-child(5) {
-  animation-delay: -0.45s;
-}
-.stage.stage[data-has-files="true"] .fileIcon path:nth-child(6) {
-  animation-delay: -0.75s;
-}
-.stage.stage[data-has-files="true"] .fileCopy {
-  gap: 4px;
-}
-/* The chosen call's wave runs under its name, the card's full width. */
-.stage.stage[data-has-files="true"] .fileCard[data-selected="true"] {
-  flex-wrap: wrap;
-  row-gap: 12px;
-}
-/* The name gives way, so only the wave starts a new row. */
-.stage.stage[data-has-files="true"] .fileCard[data-selected="true"] .fileCopy {
-  flex: 1 1 0;
-}
-.fileWave {
-  display: block;
-  flex: 1 0 100%;
-  min-width: 0;
-}
-.stage.stage[data-has-files="true"] .fileCopy strong {
-  color: var(--lx-ink);
-  font-size: var(--sx-text-md);
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-.stage.stage[data-has-files="true"] .fileCopy small {
-  color: var(--lx-muted);
-  font-size: var(--sx-text-xs);
-}
-.stage.stage[data-has-files="true"] .selectedBadge,
-.stage.stage[data-has-files="true"] .select {
-  min-height: 28px;
-  padding: 0 11px;
-  font-size: var(--sx-text-xs);
-}
-.stage.stage[data-has-files="true"] .selectedBadge svg {
-  animation: tick-in var(--lx-dur-reveal) var(--lx-ease-pop) both;
-}
-.stage.stage[data-has-files="true"] .remove {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  transition: background-color var(--lx-dur-quick) var(--lx-ease-quick);
-}
-/* "Add another": a slim, quiet drop row. */
-/* The limits take their own line when they don't fit beside "Add another"
-   (they ran past the card's edge at 1440 with the privacy card beside it). */
-.stage.stage[data-has-files="true"] .dropArea {
-  min-height: 62px;
-  flex-direction: row;
-  flex-wrap: wrap;
-  row-gap: 6px;
-  align-items: center;
-  gap: 14px;
-  padding: 10px 16px;
-  border: 1.5px dashed var(--lx-line-strong);
-  border-radius: 16px;
-  background: transparent;
-  transition:
-    border-color var(--lx-dur-move) var(--lx-ease-quick),
-    background-color var(--lx-dur-move) var(--lx-ease-quick);
-}
-.stage.stage[data-has-files="true"] .dropArea:hover,
-.stage.stage[data-has-files="true"] .dropArea[data-drag-active="true"] {
-  border-color: var(--lx-teal);
-  background: var(--lx-teal-tint);
-}
-.stage.stage[data-has-files="true"] .cloud {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  transition: transform var(--lx-dur-move) var(--lx-ease-pop);
-}
-.stage.stage[data-has-files="true"] .dropArea:hover .cloud {
-  transform: rotate(90deg);
-}
-.stage.stage[data-has-files="true"] .cloud::after {
-  display: none;
-}
-.stage.stage[data-has-files="true"] .dropCopy {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 2px 8px;
-}
-.stage.stage[data-has-files="true"] .dropCopy strong {
-  color: var(--lx-ink);
-  font-size: var(--sx-text-sm);
-  font-weight: 650;
-}
-.stage.stage[data-has-files="true"] .browse {
-  min-height: 0;
-  padding: 0;
-  font-size: var(--sx-text-xs);
-  font-weight: 650;
-}
-.stage.stage[data-has-files="true"] .facts {
-  width: auto;
-  min-width: 0;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin: 0 0 0 auto;
-  padding: 0;
-  font-size: var(--sx-text-xs);
-}
-.stage.stage[data-has-files="true"] .facts svg {
-  width: 14px;
-  height: 14px;
-}
-@keyframes card-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.99);
+  .stage[data-drag-active="true"] .voice {
+    transform: none;
   }
-}
-@keyframes equalise {
-  from {
-    transform: scaleY(0.55);
-  }
-  to {
-    transform: scaleY(1.05);
-  }
-}
-@keyframes tick-in {
-  from {
-    opacity: 0;
-    transform: scale(0.4) rotate(-20deg);
-  }
-}
-@media (max-width: 1180px) {
-  .stage.stage[data-has-files="true"] .facts span:first-child {
-    display: none;
-  }
-}
-@media (max-width: 700px) {
-  .stage.stage[data-has-files="true"] .dropArea {
-    flex-wrap: wrap;
-  }
-  .stage.stage[data-has-files="true"] .facts {
-    width: 100%;
-    margin: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .stage.stage[data-has-files="true"] .fileCard,
-  .stage.stage[data-has-files="true"] .fileIcon path,
-  .stage.stage[data-has-files="true"] .selectedBadge svg {
-    animation: none;
-  }
-}
-
-.stage.stage[data-has-files="true"] .dropCopy strong {
-  white-space: nowrap;
-}
-
-/* Phones: the file's name keeps the row ("Disco…" at 390); "Selected"
-   shows as its check, and the word stays for screen readers. */
-@media (max-width: 480px) {
-  .stage.stage[data-has-files="true"] .fileCard {
-    gap: 10px;
-    padding: 12px;
-  }
-
-  .stage.stage[data-has-files="true"] .fileIcon {
-    width: 40px;
-    height: 40px;
-    border-radius: 12px;
-  }
-
-  .stage.stage[data-has-files="true"] .selectedBadge {
-    gap: 0;
-    padding: 6px;
-    font-size: 0;
-  }
-
-  .stage.stage[data-has-files="true"] .fileCopy strong {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-}
-
-/* ---------- v1.96 device polish ----------
-   Choose a file is the page's one main action: Home's deep green pill (it was
-   a teal rounded rectangle beside the guide's teal Next), 44 px to a finger. */
-.stage[data-has-files="false"] .browse {
-  min-height: 44px;
-  padding: 10px 24px;
-  border-radius: var(--sx-radius-pill);
-  background: var(--sx-gloss);
-  box-shadow: var(--sx-gloss-depth);
-  color: var(--sx-gloss-ink);
-}
-
-.stage[data-has-files="false"] .browse:hover:not(:disabled) {
-  background: var(--sx-gloss);
-  filter: brightness(1.06);
-}
-
-.timeLeft {
-  color: var(--sx-primary-ink);
 }

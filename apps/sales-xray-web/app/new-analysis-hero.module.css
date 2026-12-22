@@ -1,143 +1,41 @@
-.hero {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  font-size: var(--sx-text-xl);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--lx-ink);
-}
-
-/* No entrance motion: the page's loading screen draws this same heading, so
-   it simply stays put when the page arrives (owner, 11 Oct). */
-.line {
-  display: inline-block;
-}
-
-.name {
-  color: var(--sx-accent);
-}
-
+/* What is left when analysis can't run, under the page's one button. */
 .footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 4px;
-  color: var(--lx-muted);
-  font-size: var(--sx-text-xs);
-}
-
-.allowance {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.allowance svg {
-  color: var(--lx-teal);
-}
-
-/* The steps wrap at large text instead of widening the column (the test
-   robot, 42137527, 1 Nov 2026: at 200 % text this row was 400 px in a 328 px
-   page and pushed the heading past its edge). */
-.trail {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
+  justify-content: center;
+  gap: 4px 8px;
   margin: 0;
-  padding: 0;
-  list-style: none;
+  color: var(--lx-muted);
+  font: var(--sx-text-secondary);
+  text-align: center;
 }
 
-/* Where the row holds both, the steps keep its end whether the minutes line has
-   come yet or not, so they never jump across when it arrives (the test robot,
-   8c687b6a, 3 Nov 2026). */
-@media (min-width: 720px) {
-  .trail {
-    margin-left: auto;
-  }
-}
-
-.trail li {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.trail li + li::before {
-  margin-right: 4px;
-  color: var(--lx-line-strong);
-  content: "›";
-}
-
-/* Phones: the three steps as three columns, each number over its name, so
-   none wraps alone behind a stray "›" at large text (Redmi QA on the owner's
-   production build, 13 Nov 2026, 363 px at 130 %). The numbers keep the
-   order. */
-@media (max-width: 719.98px) {
-  .trail {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-    width: 100%;
-  }
-
-  .trail li {
-    flex-direction: column;
-    gap: 4px;
-    text-align: center;
-  }
-
-  .trail li + li::before {
-    display: none;
-  }
-}
-
-.number {
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--lx-teal-soft);
-  color: var(--lx-teal);
-  font-size: var(--sx-text-2xs);
-  font-weight: 700;
-}
-
-@media (max-width: 720px) {
-  .title {
-    font-size: var(--sx-text-md);
-  }
+.footer svg {
+  flex: none;
+  color: var(--sx-primary-ink);
 }
 
 .moreMinutes {
   display: inline-flex;
-  align-items: center;
   min-height: 44px;
-  margin-left: 6px;
+  align-items: center;
   padding: 0 4px;
-  color: var(--sx-accent);
-  font-weight: 600;
+  color: var(--sx-primary-ink);
+  font-weight: 650;
   text-decoration: none;
 }
 
 /* ---------- v1.96 device polish: the first-call guide in the page ----------
-   guide-overlay.tsx draws the open guide here: under the header in the
-   column, and on a wide screen in a 340 px column at the right of the page's
-   column, so it never covers the upload, the steps or Recent calls. */
+   guide-overlay.tsx draws the open guide here: over the voice in the column,
+   and on a wide screen in a 340 px column at the right of the page's column,
+   so it never covers the page. */
 .guideSlot:empty {
   display: none;
+}
+
+.guideSlot:not(:empty) {
+  margin-bottom: 8px;
 }
 
 @media (min-width: 1200px) {
@@ -152,9 +50,4 @@
     right: 0;
     width: 340px;
   }
-}
-
-/* The name in Home's green ink, not the teal accent. */
-.name {
-  color: var(--sx-primary-ink);
 }

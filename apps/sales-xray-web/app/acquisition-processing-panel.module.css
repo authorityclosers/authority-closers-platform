@@ -1,410 +1,88 @@
-/* Analysis progress, Pulse-calm: one headline, three steps that move, the
-   file on one quiet line and one reassurance line. Fixed sizes: text 12-15
-   px, rows at least 40 px, controls 32 px (44 px on touch). */
+/*
+ * The wait for a report (owner, 22 Dec 2026: "made in a proper and revamped and
+ * perfected way"): one screen from the first byte to the report. The call's
+ * voice takes whatever room is left between its name and the words, edge to
+ * edge on a phone, and every line of words keeps its height, so nothing moves
+ * but the voice. Everything stands on one centre line.
+ */
 .panel {
   display: grid;
-  align-content: center;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(220px, 1fr) auto auto auto auto;
   width: 100%;
-  max-width: 560px;
+  max-width: 760px;
   min-width: 0;
-  min-height: calc(100dvh - var(--lx-topbar-h, 64px) - 150px);
+  min-height: 100%;
   margin-inline: auto;
+  container-type: inline-size;
   color: var(--lx-ink);
   font-family: var(--lx-font-ui);
-  font-size: var(--sx-text-xs);
-  line-height: var(--sx-leading-16);
-  text-align: left;
-}
-
-/* ---------- Headline ---------- */
-
-.head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-/* A longer status (failed, paused) reads from the top, beside its sign. */
-.panel[data-phase="attention"] .head {
-  align-items: flex-start;
-}
-
-.signal {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--lx-teal-soft);
-  color: var(--lx-teal);
-}
-
-.signal[data-phase="attention"] {
-  background: var(--lx-warning-soft);
-  color: var(--lx-warning);
-}
-
-.signal[data-phase="example"],
-.signal[data-phase="ready"] {
-  background: var(--lx-sunken);
-  color: var(--lx-muted);
-}
-
-/* Working: a small equaliser, the call being listened to (static when
-   motion is reduced). */
-.eq {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 14px;
-}
-
-.eq i {
-  width: 2.5px;
-  height: 100%;
-  border-radius: 2px;
-  background: currentColor;
-  transform-origin: center;
-  animation: eq-bar 1.1s ease-in-out infinite;
-}
-
-.eq i:nth-child(2) {
-  animation-delay: -0.35s;
-}
-
-.eq i:nth-child(3) {
-  animation-delay: -0.7s;
-}
-
-.eq i:nth-child(4) {
-  animation-delay: -0.2s;
-}
-
-@keyframes eq-bar {
-  0%,
-  100% {
-    transform: scaleY(0.35);
-  }
-  50% {
-    transform: scaleY(1);
-  }
-}
-
-/* Working: one soft pulse, the only motion on the screen. */
-.signal > i {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.signal[data-phase="working"] > i {
-  animation: progress-pulse 1.6s var(--lx-ease-move, ease-in-out) infinite;
-}
-
-@keyframes progress-pulse {
-  0%,
-  100% {
-    transform: scale(0.8);
-    opacity: 0.55;
-  }
-  50% {
-    transform: scale(1.15);
-    opacity: 1;
-  }
-}
-
-.headCopy {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.headCopy h2 {
-  margin: 0;
-  font-size: var(--sx-text-md);
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  line-height: var(--sx-leading-24);
-}
-
-.headCopy p {
-  margin: 0;
-  color: var(--lx-muted);
-  font-size: var(--sx-text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Needing attention, the headline comes from the status copy (the reason
-   and any safe retry); it takes this panel's scale and theme colours. */
-.panel .headCopy h3 {
-  margin: 0;
-  color: var(--lx-ink);
-  font-size: var(--sx-text-md);
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  line-height: var(--sx-leading-24);
-}
-
-.panel .headCopy p {
-  margin: 0;
-  color: var(--lx-muted);
-  font-size: var(--sx-text-xs);
-  line-height: var(--sx-leading-16);
-}
-
-.panel .headCopy p:first-child:not(:only-child) {
-  margin-bottom: 2px;
-  color: var(--lx-warning);
-  font-size: var(--sx-text-xs);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-/* ---------- Steps ---------- */
-
-.steps {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--lx-line);
-  border-radius: var(--lx-radius-md);
-  background: var(--lx-surface);
-  list-style: none;
-}
-
-.step {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  min-height: 56px;
-  box-sizing: border-box;
-  padding: 10px 14px;
-}
-
-.step + .step {
-  border-top: 1px solid var(--lx-line-soft);
-}
-
-.marker {
-  display: grid;
-  width: 20px;
-  height: 20px;
-  box-sizing: border-box;
-  place-items: center;
-  border: 1.5px solid var(--lx-line-strong);
-  border-radius: 50%;
-  color: var(--lx-on-teal);
-}
-
-.step[data-state="done"] .marker {
-  border-color: var(--lx-teal);
-  background: var(--lx-teal);
-}
-
-.step[data-state="active"] .marker {
-  border-color: var(--lx-teal);
-  box-shadow: inset 0 0 0 4px var(--lx-surface);
-  background: var(--lx-teal);
-}
-
-.step[data-state="attention"] .marker {
-  border-color: var(--lx-warning);
-  background: var(--lx-warning-soft);
-  color: var(--lx-warning);
-}
-
-.stepCopy {
-  display: grid;
-  min-width: 0;
-  gap: 1px;
-}
-
-.stepCopy strong {
   font-size: var(--sx-text-sm);
-  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  text-align: center;
 }
 
-.stepCopy span {
-  overflow: hidden;
-  color: var(--lx-muted);
-  font-size: var(--sx-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* The screen's height reaches the panel through the page's own boxes. */
+:global(.studio-main):has(.panel.panel.panel) > :global(*),
+:global(.studio-main):has(.panel.panel.panel) > :global(*) > :global(*) {
+  flex: 1 0 auto;
+  align-content: stretch;
+  align-items: stretch;
 }
 
-.step[data-state="waiting"] strong {
-  color: var(--lx-ink-3);
-}
-
-.stepStatus {
-  color: var(--lx-muted);
-  font-size: var(--sx-text-xs);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.step[data-state="done"] .stepStatus {
-  color: var(--lx-teal);
-}
-
-.step[data-state="active"] .stepStatus {
-  color: var(--lx-ink);
-  font-weight: 600;
-}
-
-.step[data-state="attention"] .stepStatus {
-  color: var(--lx-warning);
-  font-weight: 600;
-}
-
-/* ---------- Saved work and actions ---------- */
-
-.savedWork {
+:global(.studio-upload):has(> .panel.panel.panel) {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  color: var(--lx-ink-3);
-  font-size: var(--sx-text-xs);
+  flex-direction: column;
 }
 
-.savedWork svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--lx-teal);
+:global(.studio-upload) > .panel {
+  flex: 1 0 auto;
 }
 
-.savedWork strong {
-  color: var(--lx-ink);
-  font-weight: 600;
-}
+/* ---------- The call's name ---------- */
 
-.savedWork p {
-  margin: 0;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-/* The page's own buttons at the panel's one control height; deletion quiet. */
-.actions :global(:is(.primary-button, .secondary-button)) {
-  min-height: var(--sx-control-h);
-  padding-block: 0;
-}
-
-/* One teal accent (the studio's global button is the legacy cobalt). */
-.actions :global(.primary-button) {
-  border-radius: var(--sx-radius-sm);
-  background: var(--sx-accent);
-  color: var(--sx-accent-ink);
-  font-size: var(--sx-text-sm);
-}
-
-.actions :global(.text-button) {
-  color: var(--sx-muted);
-}
-
-.confirm {
-  display: grid;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--sx-line);
-  border-left: 3px solid var(--sx-bad);
-  border-radius: var(--sx-radius-md);
-  background: var(--sx-bad-soft);
-  color: var(--sx-ink);
-  font-size: var(--sx-text-sm);
-}
-
-.confirm p {
-  margin: 0;
-}
-
-.danger,
-.keep {
-  min-height: var(--sx-control-h);
-  padding: 0 12px;
-  border: 1px solid var(--sx-bad);
-  border-radius: var(--sx-radius-sm);
-  background: var(--sx-bad);
-  /* The on-accent ink reads on the danger fill in both themes. */
-  color: var(--sx-accent-ink);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.keep {
-  border-color: var(--sx-line-strong);
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-}
-
-.danger:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.danger:focus-visible,
-.keep:focus-visible {
-  outline: 2px solid var(--sx-accent);
-  outline-offset: 2px;
-}
-
-/* ---------- File ---------- */
-
-/* The call being analysed leads the panel, its actions in the ⋯ menu. */
+/* The name stands on the centre line; a long one takes the empty side before
+   it has to slide, and the menu keeps its place. */
 .file {
-  display: flex;
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto minmax(44px, 1fr);
   align-items: center;
-  gap: 8px;
   min-width: 0;
-  min-height: 40px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--lx-line-soft);
+  min-height: 44px;
   color: var(--lx-muted);
-}
-
-.file svg {
-  flex: none;
 }
 
 .file strong {
-  overflow: hidden;
+  grid-column: 2;
   min-width: 0;
   color: var(--lx-ink-3);
-  font-size: var(--sx-text-xs);
+  font-size: var(--sx-text-sm);
   font-weight: 600;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .file small {
-  flex: none;
-  font-size: var(--sx-text-xs);
+  grid-column: 3;
+  margin-inline-start: 8px;
+  font-size: var(--sx-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .more {
-  position: relative;
-  margin-left: auto;
+  position: absolute;
+  top: 50%;
+  right: 0;
+  translate: 0 -50%;
 }
 
 .more summary {
   display: grid;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   place-items: center;
-  border-radius: var(--lx-radius-sm);
+  border-radius: 999px;
   color: var(--lx-muted);
   cursor: pointer;
   list-style: none;
@@ -416,175 +94,617 @@
 
 .more summary:hover,
 .more[open] summary {
-  background: var(--lx-sunken);
+  background: var(--sx-fill);
   color: var(--lx-ink);
 }
 
 .more summary:focus-visible {
   outline: 2px solid var(--lx-teal);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .menu {
   position: absolute;
   z-index: 20;
+  top: calc(100% + 4px);
   right: 0;
-  bottom: calc(100% + 6px);
   display: grid;
-  min-width: 200px;
-  gap: 4px;
+  min-width: 220px;
   padding: 6px;
-  border: 1px solid var(--lx-line);
-  border-radius: var(--lx-radius-md);
-  background: var(--lx-surface);
-  box-shadow: var(--lx-shadow-2, var(--lx-shadow-1));
+  border-radius: 18px;
+  background: var(--lx-elevated);
+  box-shadow: var(--sx-shadow-float, var(--lx-shadow-2));
+  animation: menu-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: 100% 0;
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
 }
 
 /* The studio's buttons become quiet menu rows here (scoped strongly enough
    to win over the app's global button styles). */
 .panel .more .menu > :global(*) {
   justify-content: flex-start;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
-  min-height: 32px;
+  min-height: 44px;
   box-sizing: border-box;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 0;
-  border-radius: var(--lx-radius-sm);
+  border-radius: 12px;
   background: transparent;
   box-shadow: none;
   color: var(--lx-ink);
-  font-size: var(--sx-text-xs);
+  font-size: var(--sx-text-sm);
   font-weight: 500;
+  text-align: start;
 }
 
 .panel .more .menu > :global(*):hover {
-  background: var(--lx-sunken);
+  background: var(--sx-fill);
+}
+
+/* Words only, so every row starts on one line. */
+.panel .more .menu > :global(*) > :global(svg) {
+  display: none;
+}
+
+/* ---------- The voice ---------- */
+
+.voice {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ---------- The words ---------- */
+
+.words {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 8px;
+}
+
+/* Why it stopped reads as its own lines under the headline. */
+.words > :global(div) {
+  display: grid;
+  gap: 8px;
+}
+
+/* As large as one line of the longest step takes, at any text size. */
+.words h2,
+.panel .words h3 {
+  margin: 0;
+  color: var(--lx-ink);
+  font-size: min(var(--sx-text-2xl), 8.4cqi);
+  font-weight: 740;
+  letter-spacing: -0.025em;
+  line-height: var(--sx-leading-36);
+  text-wrap: balance;
+}
+
+.words p,
+.panel .words p {
+  margin: 0;
+  color: var(--lx-muted);
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-24);
+  text-wrap: balance;
+}
+
+/* The old words leave upward first, then the new ones rise in: one place, one
+   height, never two lines over each other. */
+.swap {
+  position: relative;
+  display: inline-block;
+  min-width: 1ch;
+  min-height: 1lh;
+}
+
+.swap > span {
+  display: inline-block;
+  animation: words-in 420ms cubic-bezier(0.22, 1, 0.36, 1) 130ms both;
+}
+
+.swap::before {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: max-content;
+  max-width: 92cqi;
+  translate: -50% 0;
+  animation: words-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
+  content: attr(data-before);
+  pointer-events: none;
+}
+
+@keyframes words-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes words-out {
+  to {
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+/* What is being said, or what the step does: two lines from the start. */
+.heard {
+  width: min(100%, 34rem);
+  min-width: 0;
+  margin: 14px auto 0;
+}
+
+.saved {
+  margin: 6px 0 0;
+  color: var(--lx-muted);
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+  line-height: var(--sx-leading-24);
+  text-wrap: balance;
+}
+
+/* ---------- The three steps ---------- */
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 34rem);
+  margin: 18px auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  color: var(--lx-muted);
+  container-type: inline-size;
+  transition: color 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.icon {
+  width: 24px;
+  height: 24px;
+  margin-bottom: 4px;
+}
+
+.step strong {
+  max-width: 100%;
+  font-size: min(var(--sx-text-sm), 16cqi);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  white-space: nowrap;
+}
+
+/* One line high whether or not there is a time yet. */
+.step small {
+  min-height: 1lh;
+  color: var(--lx-muted);
+  font-size: min(var(--sx-text-xs), 14cqi);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-16);
+}
+
+.step[data-state="active"] {
+  color: var(--lx-ink);
+}
+
+.step[data-state="active"] strong {
+  font-weight: 740;
+}
+
+.step[data-state="active"] .icon,
+.step[data-state="done"] .icon {
+  color: var(--lx-teal);
+}
+
+.step[data-state="attention"],
+.step[data-state="attention"] small {
+  color: var(--lx-warning);
+}
+
+/* A call saved without a report: the steps it skipped are no trouble. */
+.steps[data-saved-short] .step[data-state="attention"],
+.steps[data-saved-short] .step[data-state="attention"] small {
+  color: var(--lx-muted);
+}
+
+.tick {
+  stroke-width: 2.4;
+  stroke-dasharray: 1;
+  animation: draw 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* The current step's sign does what the step does: hears, finds, writes. */
+.bars path {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.step[data-state="active"] .bars path {
+  animation: hear 1.3s ease-in-out infinite;
+}
+
+.step[data-state="active"] .bars path:nth-child(2) {
+  animation-delay: -0.9s;
+}
+
+.step[data-state="active"] .bars path:nth-child(3) {
+  animation-delay: -0.35s;
+}
+
+.step[data-state="active"] .bars path:nth-child(4) {
+  animation-delay: -0.65s;
+}
+
+.step[data-state="active"] .bars path:nth-child(5) {
+  animation-delay: -0.15s;
+}
+
+@keyframes hear {
+  0%,
+  100% {
+    transform: scaleY(0.55);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.gem {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.step[data-state="active"] .gem {
+  fill: currentColor;
+  animation: find 1.8s ease-in-out infinite;
+}
+
+@keyframes find {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.72);
+  }
+  35%,
+  70% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.step[data-state="active"] .lines path {
+  stroke-dasharray: 1;
+  animation: write 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite both;
+}
+
+.step[data-state="active"] .lines path:nth-child(2) {
+  animation-delay: 0.28s;
+}
+
+.step[data-state="active"] .lines path:nth-child(3) {
+  animation-delay: 0.56s;
+}
+
+@keyframes write {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  30%,
+  78% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  90%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+/* ---------- The foot: one button, or the line that they can leave ---------- */
+
+.foot {
+  display: grid;
+  align-content: end;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding-top: 18px;
 }
 
 .note {
+  align-self: center;
   margin: 0;
   color: var(--lx-muted);
-  font-size: var(--sx-text-xs);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-wrap: balance;
 }
 
-@media (pointer: coarse) {
-  .more summary {
-    width: 44px;
-    height: 44px;
-  }
+.note span {
+  display: inline-block;
+}
 
-  .panel .more .menu > :global(*) {
-    min-height: 44px;
+.note[data-gone] {
+  visibility: hidden;
+}
+
+.main {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+}
+
+.main > :global(div) {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  justify-items: stretch;
+}
+
+.main > :global(div) > :global(div) {
+  display: block;
+  margin: 0;
+}
+
+.panel .main > :global(:is(a, button)),
+.panel .main button[data-sx-feature="analysis_retry_status_retry"],
+.confirm button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 420px;
+  min-height: 56px;
+  margin-inline: auto;
+  box-sizing: border-box;
+  padding: 8px 24px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-gloss);
+  box-shadow: var(--sx-gloss-depth);
+  color: var(--sx-gloss-ink);
+  font: 700 var(--sx-text-md) / var(--sx-leading-24) var(--lx-font-ui);
+  letter-spacing: -0.01em;
+  text-align: center;
+  text-decoration: none;
+  text-wrap: balance;
+  white-space: normal;
+  cursor: pointer;
+  transition:
+    filter 220ms ease,
+    transform 160ms ease;
+}
+
+.panel .main > :global(:is(a, button)):active,
+.panel
+  .main
+  button[data-sx-feature="analysis_retry_status_retry"]:active:not(:disabled),
+.confirm button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) {
+  .panel .main > :global(:is(a, button)):hover,
+  .panel
+    .main
+    button[data-sx-feature="analysis_retry_status_retry"]:hover:not(:disabled),
+  .confirm button:hover:not(:disabled) {
+    filter: brightness(1.06);
   }
 }
 
-@media (max-width: 720px) {
+/* Its words alone: they say it whole. */
+.panel :is(.main, .others) :global(:is(a, button) > svg) {
+  display: none;
+}
+
+/* The other ways on, quiet beside each other. */
+.others {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 8px;
+  min-width: 0;
+}
+
+.panel .others > :global(:is(a, button)) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--lx-ink-3);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.panel .others > :global(:is(a, button)):hover {
+  background: var(--sx-fill);
+  color: var(--lx-ink);
+}
+
+.panel .others > :global(:is(a, button)):focus-visible {
+  outline: 2px solid var(--lx-teal);
+  outline-offset: 2px;
+}
+
+/* What did not go through, and its reference for the AC team. */
+.words[role="alert"] {
+  gap: 8px;
+}
+
+.words[role="alert"] > :global(:is(p, button)) {
+  width: fit-content;
+  max-width: 34rem;
+  margin-inline: auto;
+}
+
+.panel .main :global(:is(a, button)):focus-visible,
+.confirm button:focus-visible {
+  outline: 2px solid var(--lx-teal);
+  outline-offset: 3px;
+}
+
+.panel .main :global(button):disabled,
+.confirm button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.confirm {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* The question takes the place of the lines, so both answers are in reach. */
+.panel:has(.confirm) :is(.heard, .saved) {
+  display: none;
+}
+
+/* The same for a retry's approval: who processes the call, its terms and the
+   button stand together, whole, where the steps were. */
+.panel:has(.main details) .steps {
+  display: none;
+}
+
+.confirm p {
+  margin: 0;
+  color: var(--lx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  line-height: var(--sx-leading-24);
+  text-wrap: balance;
+}
+
+.confirm > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.confirm .keep {
+  background: var(--sx-fill-strong);
+  box-shadow: none;
+  color: var(--lx-ink);
+}
+
+.confirm .danger {
+  background: var(--lx-danger);
+  box-shadow: none;
+  color: var(--lx-surface);
+}
+
+/* The report rises next: the words step back as the light opens. */
+.panel[data-opening] :is(.file, .words, .heard, .steps, .foot) {
+  animation: step-back 360ms cubic-bezier(0.4, 0, 1, 1) 480ms both;
+}
+
+@keyframes step-back {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Phones: the voice runs from one edge of the screen to the other. */
+@media (max-width: 899.98px) {
+  :global(.xray-app[data-variant="standalone"]):has(.panel) {
+    width: 100vw;
+    max-width: none;
+    margin-inline: calc(50% - 50vw);
+  }
+
+  :global(.xray-app[data-variant="standalone"]) .voice {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+  }
+
+  /* Clear of the tab bar's curve and its shadow. */
+  .foot {
+    padding-bottom: 8px;
+  }
+}
+
+/* A computer has the room: the voice keeps one size and the whole stands in
+   the middle of the page. */
+@media (min-width: 900px) {
   .panel {
-    align-content: start;
-    min-height: 0;
-    padding-top: 8px;
+    grid-template-rows: auto clamp(300px, 42vh, 380px) auto auto auto auto;
+    align-content: center;
   }
 
-  /* Phones wrap the step's description instead of cutting it off. */
-  .stepCopy span {
-    white-space: normal;
-  }
-}
-
-/* Narrow phones: a step's status goes under its words, which keep the width. */
-@media (max-width: 479.98px) {
-  .step {
-    grid-template-columns: 20px minmax(0, 1fr);
-    row-gap: 2px;
-  }
-
-  .stepStatus {
-    grid-column: 2;
-  }
-
-  .stepStatus:empty {
-    display: none;
+  /* On a phone it runs off the screen; here it fades out on both sides. */
+  .voice {
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      transparent,
+      black 9%,
+      black 91%,
+      transparent
+    );
+    mask-image: linear-gradient(
+      90deg,
+      transparent,
+      black 9%,
+      black 91%,
+      transparent
+    );
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .signal[data-phase="working"] > i,
-  .eq i {
+  .menu,
+  .swap > span,
+  .tick,
+  .step[data-state="active"] .bars path,
+  .step[data-state="active"] .gem,
+  .step[data-state="active"] .lines path,
+  .panel[data-opening] :is(.file, .words, .heard, .steps, .foot) {
     animation: none;
   }
-}
 
-/* Phones (owner, Admin #15, 26 Oct 2026: "has to scroll down to check"):
-   the three steps are one row, each a mark, its name and its time, so the
-   result above stays in view. The descriptions wait for wider screens. */
-@media (max-width: 720px) {
-  .steps {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .swap::before {
+    content: none;
   }
 
   .step {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    gap: 4px;
-    min-height: 0;
-    padding: 10px 6px;
-    text-align: center;
-  }
-
-  .step + .step {
-    border-top: 0;
-    border-left: 1px solid var(--lx-line-soft);
-  }
-
-  .stepCopy span {
-    display: none;
-  }
-
-  .stepCopy strong {
-    font-size: var(--sx-text-xs);
-    line-height: var(--sx-leading-16);
-  }
-
-  .stepStatus {
-    grid-column: auto;
-  }
-
-  /* Each column sizes its own words (Dipak's Redmi 13, 360 px at large text,
-     11 Dec 2026: "Listening" ran into "Understanding", "Preparing your report"
-     took three lines and "Done · 0:48" squeezed). The name and time follow the
-     phone's text size until the column is full, then stop growing, so a name
-     keeps to one or two lines inside its own column with room on both sides. */
-  .step {
-    container-type: inline-size;
-    padding: 12px 4px;
-  }
-
-  .stepCopy {
-    width: 100%;
-  }
-
-  .stepCopy strong {
-    font-size: min(var(--sx-text-xs), 13.5cqi);
-    line-height: var(--sx-leading-28);
-    overflow-wrap: break-word;
-    text-wrap: balance;
-  }
-
-  .stepStatus {
-    font-size: min(var(--sx-text-xs), 12.5cqi);
-  }
-
-  /* A saved short call: the steps it skipped read as skipped, not as
-     trouble. */
-  .steps[data-saved-short] .step[data-state="attention"] .marker {
-    border-color: var(--lx-line-strong);
-    background: transparent;
-    color: var(--lx-muted);
-  }
-
-  .steps[data-saved-short] .step[data-state="attention"] .stepStatus {
-    color: var(--lx-muted);
-    font-weight: 500;
+    transition: none;
   }
 }

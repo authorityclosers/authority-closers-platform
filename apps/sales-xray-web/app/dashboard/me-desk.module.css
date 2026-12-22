@@ -313,7 +313,8 @@
     display: none;
   }
 
-  :global(html[data-ui="calm"]) .pair > * {
+  /* A closed sheet beside the cards stays closed. */
+  :global(html[data-ui="calm"]) .pair > :not(dialog) {
     display: flex;
     flex-direction: column;
   }

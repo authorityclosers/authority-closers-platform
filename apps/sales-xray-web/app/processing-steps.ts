@@ -11,17 +11,24 @@ export const PROCESSING_STEPS = [
   {
     id: "C2",
     title: "Listening",
+    /** The one or two words that fit under its icon on the narrowest phone. */
+    short: "Listening",
+    headline: "Listening to your call",
     description: "Writing down what was said, and who said it",
   },
   {
     id: "C4",
     title: "Finding what matters",
-    description: "Finding key moments, objections and next steps",
+    short: "Key moments",
+    headline: "Finding what matters",
+    description: "The key moments, objections and next steps",
   },
   {
     id: "C5",
     title: "Writing your report",
-    description: "Putting it all into your report",
+    short: "Report",
+    headline: "Writing your report",
+    description: "What went well, and what to try next time",
   },
 ] as const;
 

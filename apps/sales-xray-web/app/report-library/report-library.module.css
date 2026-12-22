@@ -1022,6 +1022,12 @@
   overflow-wrap: anywhere;
 }
 
+/* A report being made: the call's own voice, at the chip's icon size. */
+.rowChips .beingMade {
+  width: 14px;
+  height: 14px;
+}
+
 .rowChips {
   grid-area: chips;
   display: flex;

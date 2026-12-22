@@ -91,9 +91,7 @@ it("turns Choose a file off and says why when no file can be analysed", async ()
 it("offers accessible local browse and only supplied file limits", async () => {
   await renderStage();
   expect(host.textContent).toContain("Drop your call recording here");
-  expect(host.textContent).toContain(
-    "Audio or video recordings · up to 100 MB · 60 min per call",
-  );
+  expect(host.textContent).toContain("Up to 100 MB · 60 min per call");
   expect(host.textContent).toContain("Choose a file");
   const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
   const click = vi.spyOn(input, "click").mockImplementation(() => {});
@@ -112,7 +110,7 @@ it("has a phone's words for a phone, and never says click (ph2-30)", async () =>
   );
   expect(host.textContent).not.toMatch(/click/i);
   await renderStage({ files: [first] });
-  expect(host.textContent).toContain("Choose another file");
+  expect(host.textContent).toContain("Add another recording");
   expect(host.textContent).not.toMatch(/click/i);
 });
 
@@ -148,18 +146,15 @@ it.each([
   },
 );
 
-it("shows local file facts and selects or removes one file without claiming a duration", async () => {
-  await renderStage({ files: [first, second], selectedFile: first });
-  expect(host.textContent).toContain("2 files added");
-  expect(host.textContent).toContain("Analysed one after another");
-  expect(host.textContent).not.toContain("42 min");
-  const cards = host.querySelectorAll("li");
-  expect(cards).toHaveLength(2);
-  expect(cards[0]?.getAttribute("data-selected")).toBe("true");
-  await act(async () =>
-    cards[1]?.querySelector<HTMLButtonElement>("button")?.click(),
-  );
-  expect(callbacks.onSelect).toHaveBeenCalledWith(second);
+it("shows one chosen call by its name and size, with one cross to remove it", async () => {
+  await renderStage({ files: [first], selectedFile: first });
+  const rows = host.querySelectorAll('ul[aria-label="Added audio files"] li');
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.textContent).toContain("Discovery call.m4a");
+  // Its length is said once it is measured, never guessed.
+  expect(host.querySelector("small")?.textContent).toBe("2 KB");
+  // One call has nothing to count, choose between or clear.
+  expect(host.textContent).not.toMatch(/added|Selected|Clear all|Ready/);
   await act(async () =>
     host
       .querySelector<HTMLButtonElement>(
@@ -168,12 +163,66 @@ it("shows local file facts and selects or removes one file without claiming a du
       .click(),
   );
   expect(callbacks.onRemove).toHaveBeenCalledWith(first);
+});
+
+it("shows several calls as one row of names: tap one to send it first, remove one, or clear all", async () => {
+  await renderStage({ files: [first, second, third], selectedFile: first });
+  const rows = host.querySelectorAll('ul[aria-label="Added audio files"] li');
+  // Every name is in the row, which slides: no pages to turn.
+  expect(rows).toHaveLength(3);
+  expect(rows[0]?.getAttribute("data-selected")).toBe("true");
+  expect(rows[0]?.querySelector("button")?.getAttribute("aria-pressed")).toBe(
+    "true",
+  );
+  await act(async () =>
+    rows[1]?.querySelector<HTMLButtonElement>("button")?.click(),
+  );
+  expect(callbacks.onSelect).toHaveBeenCalledWith(second);
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        'button[aria-label="Remove Closing call.mp3"]',
+      )!
+      .click(),
+  );
+  expect(callbacks.onRemove).toHaveBeenCalledWith(third);
   await act(async () =>
     [...host.querySelectorAll<HTMLButtonElement>("button")]
       .find((button) => button.textContent === "Clear all")!
       .click(),
   );
   expect(callbacks.onClear).toHaveBeenCalledOnce();
+});
+
+it("asks which call goes first when none is chosen", async () => {
+  await renderStage({ files: [first, second], selectedFile: null });
+  expect(host.querySelector("small")?.textContent).toBe(
+    "Choose which one goes first",
+  );
+});
+
+it("says why a call can't be sent, in the limit's own megabytes", async () => {
+  const large = new File(["1"], "Long call.wav", { type: "audio/wav" });
+  Object.defineProperty(large, "size", { value: 104_000_000 });
+  await renderStage({ files: [large], selectedFile: large });
+  expect(host.querySelector("small")?.textContent).toBe(
+    "104.0 MB · Over size limit",
+  );
+});
+
+it("puts the call's own choices under its voice, and nothing before there is a call", async () => {
+  await renderStage({ children: <p id="choices">Report language</p> });
+  expect(host.querySelector("#choices")).toBeNull();
+  await renderStage({
+    files: [first],
+    selectedFile: first,
+    children: <p id="choices">Report language</p>,
+  });
+  const voice = host.querySelector('[role="img"]')!;
+  const under = host.querySelector("#choices")!;
+  expect(
+    voice.compareDocumentPosition(under) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
 });
 
 it("forwards dropped files locally without an upload or analysis action", async () => {
@@ -188,24 +237,6 @@ it("forwards dropped files locally without an upload or analysis action", async 
   expect(drop.defaultPrevented).toBe(true);
   expect(callbacks.onAddFiles).toHaveBeenCalledWith([first, second]);
   expect(host.textContent).not.toContain("Processing");
-});
-
-it("shows four files at a time and keeps the rest a tap away", async () => {
-  const fourth = new File(["4"], "Fourth call.mp3", { type: "audio/mpeg" });
-  const fifth = new File(["5"], "Fifth call.mp3", { type: "audio/mpeg" });
-  await renderStage({
-    files: [first, second, fourth, fifth, third],
-    selectedFile: null,
-  });
-  expect(host.querySelectorAll("li")).toHaveLength(4);
-  await act(async () =>
-    [...host.querySelectorAll<HTMLButtonElement>("button")]
-      .find((button) => button.textContent === "Next")!
-      .click(),
-  );
-  expect(host.querySelectorAll("li")).toHaveLength(1);
-  expect(host.textContent).toContain("Closing call.mp3");
-  expect(host.textContent).toContain("Files 5–5 of 5");
 });
 
 it("disables browse, selection, removal and drop during an active action", async () => {
@@ -227,20 +258,22 @@ it("disables browse, selection, removal and drop during an active action", async
   expect(callbacks.onAddFiles).not.toHaveBeenCalled();
 });
 
-it("draws no wave before there is a file, then the chosen file's own", async () => {
+it("keeps one voice on screen: humming before there is a call, then the chosen call's", async () => {
   await renderStage();
-  // A wave stands for a real recording (simplify pass, owner approved
-  // 2 Nov 2026): the empty drop area has none.
-  expect(host.querySelector('[data-state="idle"]')).toBeNull();
+  const voice = () => host.querySelectorAll('[role="img"]');
+  expect(voice()).toHaveLength(1);
+  const before = voice()[0]!;
+  expect(before.getAttribute("data-phase")).toBe("picked");
+  expect(before.getAttribute("aria-label")).toBe(
+    "Waiting for a call recording",
+  );
   await renderStage({ files: [first], selectedFile: first });
-  // The drop area gives the wave to the chosen file's card, which keeps its
-  // room from the start (the motif until the file is measured).
-  expect(
-    host.querySelector(
-      '[aria-label="Add sales call audio files"] [data-state]',
-    ),
-  ).toBeNull();
-  const card = host.querySelector('li[data-selected="true"]')!;
-  expect(card.querySelector('[role="img"][data-compact]')).not.toBeNull();
-  expect(host.querySelectorAll('li [role="img"]')).toHaveLength(1);
+  expect(voice()).toHaveLength(1);
+  expect(voice()[0]?.getAttribute("data-phase")).toBe("picked");
+  expect(voice()[0]?.getAttribute("aria-label")).toBe("Your call's voice");
+  // The same picture, not a new one: it never flashes as a call is chosen.
+  expect(voice()[0]).toBe(before);
+  // It rests only when nothing can be added.
+  await renderStage({ blocked: "Analysis minutes used up." });
+  expect(voice()[0]?.getAttribute("data-phase")).toBe("rest");
 });

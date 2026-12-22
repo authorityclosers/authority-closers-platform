@@ -20,6 +20,7 @@ import { useWorkspaceAccess } from "../workspace-access";
 import { CallRecordingAttach } from "./call-recording-attach";
 import { PLAY_LISTING } from "../app-compatibility-provider";
 import { RecordingFix } from "../capture-guard/recording-fix";
+import { VoiceMark, type VoiceMarkState } from "../voice-stage/voice-mark";
 import styles from "../capture-guard/capture-guard.module.css";
 
 const labels: Record<string, string> = {
@@ -112,22 +113,14 @@ export function CaptureStateLabel({
     </span>
   );
 }
-/** Every call's way to its Report (owner, 30 Oct 2026: "I need each single call getting tracked"). */
-export const TRACK_STEPS = [
-  "Dialled",
-  "Recorded",
-  "Matched",
-  "Waiting",
-  "Uploaded",
-  "Analysing",
-  "Report ready",
-] as const;
+/** Every call's way to its Report (owner, 30 Oct 2026: "I need each single call getting tracked"):
+ *  dialled, recorded, matched, waiting, uploaded, analysing, report ready. */
 export type Track = {
   /** Stable call ownership keeps an active attachment alive through status refreshes. */
   target?: { leadId: string; eventId: string };
   /** The local queue has the exact recording and supports an explicit start. */
   analyse?: { id: string; eventId: string };
-  /** The last step done (0 = dialled); the next one is where the call is, or is stuck. */
+  /** The last step done (0 = dialled, 6 = report ready); the next one is where the call is, or is stuck. */
   done: number;
   label: string;
   stuck: boolean;
@@ -468,7 +461,24 @@ function captureTrack(
   return null;
 }
 
-/** Dots for the seven steps, where the call is, and its one fix. links: false inside a row that is a link. */
+/** How the call's voice looks: at work while its recording is sent and heard,
+ *  settled once that is done, at rest while it waits. */
+function trackVoice(track: Track): VoiceMarkState {
+  if (track.stuck) return "rest";
+  if (track.done >= 6 || (track.ended && track.recording === "arrived"))
+    return "done";
+  return track.done === 3 || track.done === 4 ? "working" : "rest";
+}
+
+/** The call's own words: the recording once it is found, then only what happens with it. */
+function trackWords({ recording, done, stuck, label }: Track): string {
+  if (recording === "not found") return "No recording";
+  return recording === "arrived" && done === 2 && !stuck
+    ? `Recording found · ${label[0].toLowerCase()}${label.slice(1)}`
+    : label;
+}
+
+/** Where the call is on its way to a Report, in one line, and its one fix. links: false inside a row that is a link. */
 export function CallTrack({
   track,
   links = true,
@@ -476,39 +486,17 @@ export function CallTrack({
   track: Track;
   links?: boolean;
 }) {
-  const at = TRACK_STEPS[Math.min(track.done + 1, TRACK_STEPS.length - 1)];
   return (
     <span
       className={styles.track}
       data-stuck={track.stuck || undefined}
       data-missing={track.stuck && track.done === 0 ? "true" : undefined}
     >
-      {track.done >= 0 ? (
-        <span
-          className={styles.steps}
-          role="img"
-          aria-label={
-            track.done >= TRACK_STEPS.length - 1
-              ? "All 7 steps done"
-              : track.ended
-                ? `Done after ${TRACK_STEPS[track.done]}, no report`
-                : `${track.stuck ? "Stuck at" : "Now at"} ${at}, step ${track.done + 2} of 7`
-          }
-        >
-          {TRACK_STEPS.map((step, index) => (
-            <i
-              key={step}
-              data-done={index <= track.done || undefined}
-              data-now={(!track.ended && index === track.done + 1) || undefined}
-            />
-          ))}
-        </span>
-      ) : null}
       <small role="status">
-        {track.recording && track.recording !== "arrived"
-          ? // Waiting or not found: the recording is the whole story.
-            `Recording: ${track.recording}`
-          : `${track.recording ? "Recording: arrived · " : ""}${track.stuck ? "Stuck · " : ""}${track.label}`}
+        {track.done >= 0 ? (
+          <VoiceMark state={trackVoice(track)} className={styles.voice} />
+        ) : null}
+        <span>{trackWords(track)}</span>
       </small>
       {links ? (
         <CaptureRepair

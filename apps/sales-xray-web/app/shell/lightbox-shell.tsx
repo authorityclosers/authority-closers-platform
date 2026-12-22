@@ -234,11 +234,8 @@ function pageHeading(
   stage: LightboxShellProps["heroStage"],
   previewHero: boolean,
 ): PageHeading | null {
-  if (stage === "ready")
-    return {
-      title: "Ready to analyse",
-      description: "Your call is saved. Start analysis to get your report.",
-    };
+  // The page itself says the rest, once.
+  if (stage === "ready") return { title: "Ready to analyse" };
   if (stage === "processing")
     return previewHero
       ? {

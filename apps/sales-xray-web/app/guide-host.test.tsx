@@ -15,6 +15,16 @@ import {
 } from "./workspace-access";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/analysis/new" }));
+const calls = vi.hoisted(() => ({ read: vi.fn() }));
+vi.mock("./dashboard/dashboard-data", () => ({ readCallSummary: calls.read }));
+/** What the saved calls count to: how many have their report. */
+const reports = (completed: number) =>
+  calls.read.mockResolvedValue({
+    total: completed,
+    processing: 0,
+    completed,
+    needsAttention: 0,
+  });
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -24,6 +34,8 @@ let host: HTMLDivElement;
 let page: HTMLDivElement;
 beforeEach(() => {
   localStorage.clear();
+  calls.read.mockReset();
+  reports(0);
   host = document.createElement("div");
   page = document.createElement("div");
   document.body.append(host, page);
@@ -161,7 +173,7 @@ it("follows upload → processing → report, even when processing finishes betw
   store.update({ stepId: "upload", status: "active" });
   await show();
   await setPage(
-    '<div role="group" aria-label="Add sales call audio files"><button>Choose a file</button></div>',
+    '<div role="group"><button data-guide-here="">Choose a file</button></div>',
   );
   expect(step()).toBe("upload");
   expect(document.querySelector("[data-guide-coach]")).not.toBeNull();
@@ -380,6 +392,96 @@ it("does not auto-start for unknown, guest, or disabled workspace access", async
     ),
   );
   expect(step()).toBe("welcome");
+});
+
+const signedIn: WorkspaceAccessValue = {
+  status: "ready",
+  authenticated: true,
+  context: {
+    personId: "fictional-a",
+    sessionId: "session",
+    tenantId: "workspace",
+  },
+  retry: () => {},
+  workspaces: [
+    {
+      tenant_id: "workspace",
+      kind: "organisation",
+      name: "Fictional Homes",
+      role: "member",
+      sales_xray_enabled: true,
+    },
+  ],
+};
+async function openNewAnalysis() {
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <WorkspaceAccessContext.Provider value={signedIn}>
+        <FirstCallGuide />
+        <GuideSwitch />
+      </WorkspaceAccessContext.Provider>,
+    ),
+  );
+}
+const guideSwitch = () =>
+  document.querySelector<HTMLButtonElement>("[data-switch]")!;
+
+it("stays closed by itself where there are reports, and is off in the menu from then on", async () => {
+  reports(42);
+  await openNewAnalysis();
+  expect(calls.read).toHaveBeenCalledTimes(1);
+  expect(step()).toBeUndefined();
+  expect(guideSwitch().textContent).toBe("Off");
+  // Remembered: the next visit asks nothing.
+  await openNewAnalysis();
+  expect(calls.read).toHaveBeenCalledTimes(1);
+  expect(step()).toBeUndefined();
+});
+
+it("waits for the count before it opens, and stays closed when the count can't be read", async () => {
+  let answer: (summary: unknown) => void = () => {};
+  calls.read.mockReturnValue(new Promise((done) => (answer = done)));
+  await openNewAnalysis();
+  expect(step()).toBeUndefined();
+  await act(async () =>
+    answer({ total: 1, processing: 1, completed: 0, needsAttention: 0 }),
+  );
+  expect(step()).toBe("welcome");
+  // A server that fails, or has no such read: closed, and asked again later.
+  calls.read.mockRejectedValue(new Error("offline"));
+  await openNewAnalysis();
+  expect(step()).toBeUndefined();
+  calls.read.mockResolvedValue(null);
+  await openNewAnalysis();
+  expect(step()).toBeUndefined();
+  reports(0);
+  await openNewAnalysis();
+  expect(step()).toBe("welcome");
+});
+
+it("always opens once it is turned on from the menu, whatever the count", async () => {
+  reports(42);
+  await openNewAnalysis();
+  await act(async () => guideSwitch().click());
+  expect(guideSwitch().textContent).toBe("On");
+  expect(step()).toBe("welcome");
+  calls.read.mockClear();
+  await openNewAnalysis();
+  expect(step()).toBe("welcome");
+  expect(calls.read).not.toHaveBeenCalled();
+});
+
+it("opens where it was left, without asking", async () => {
+  new GuideProgressStore("fictional-a", FIRST_CALL_GUIDE).update({
+    stepId: "upload",
+    status: "active",
+  });
+  reports(42);
+  await openNewAnalysis();
+  expect(step()).toBe("upload");
+  expect(calls.read).not.toHaveBeenCalled();
 });
 
 it("versioned What's new definitions use the same engine without sharing progress", async () => {

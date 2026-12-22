@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Sequence
+from contextlib import suppress
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -28,6 +29,7 @@ from ac_platform.conversation_intelligence.application import (
     ConversationNotFound,
 )
 from ac_platform.conversation_intelligence.call_map import CALL_MAP_FAILURE_CODES
+from ac_platform.conversation_intelligence.early_transcript import withheld_early
 from ac_platform.conversation_intelligence.guest_ownership import GuestOwnership, SubmissionScope
 from ac_platform.conversation_intelligence.inference import (
     ConversationInference,
@@ -124,6 +126,8 @@ _PLAN_FAILURE_CODES = frozenset(
     }
 )
 _FAILURE_CODE_PATTERN = re.compile(r"^conversation_[a-z][a-z0-9_]{0,127}$")
+
+_TRANSCRIPT_WITH_REPORT = "The transcript will appear with your sales report."
 
 
 def _run_state(
@@ -504,7 +508,10 @@ class AcquisitionReports:
         actor: ActorContext | None = None,
         shared_identity_locks: bool = False,
         allow_organisation_read: bool = False,
+        early: bool = False,
     ) -> dict[str, Any]:
+        """`early`: also while the report is being made, once the listening step is saved,
+        for the person who added the call. A report's own transcript always comes first."""
         _, recording = await self.recording(
             submission_id,
             token=token,
@@ -512,11 +519,27 @@ class AcquisitionReports:
             shared_identity_locks=shared_identity_locks,
             allow_organisation_read=allow_organisation_read,
         )
-        return await self.render_transcript(recording)
+        own: SubmissionScope | None = None
+        if early:
+            # Reading a colleague's call through the organisation starts with its report:
+            # the ownership port is asked here without that optional read grant.
+            with suppress(ConversationNotFound):
+                own = await self.ownership.require_submission_owner(
+                    submission_id,
+                    token=token,
+                    actor=actor,
+                    shared_identity_locks=shared_identity_locks,
+                )
+        return await self.render_transcript(recording, early=own)
 
-    async def render_transcript(self, recording: ConversationRecording) -> dict[str, Any]:
-        """The post-authorization transcript projection, withheld per the recording's marks."""
+    async def render_transcript(
+        self, recording: ConversationRecording, *, early: SubmissionScope | None = None
+    ) -> dict[str, Any]:
+        """The post-authorization transcript projection, withheld per the recording's marks.
 
+        `early`: the scope of the person's own call, whose report may still be on its way."""
+
+        heard = False
         recovered = await RetainedC5RecoveryService(self.application).latest_for_recording(
             recording
         )
@@ -532,45 +555,112 @@ class AcquisitionReports:
                     ConversationCheckpoint.erased_at.is_(None),
                 )
             )
-            if checkpoint is None or checkpoint.payload is None:
-                raise ConversationConflict("The recovered transcript is unavailable.")
-            try:
-                verified_checkpoint(checkpoint, binding_for(recording))
-            except (KeyError, TypeError, ValueError):
-                raise ConversationConflict(
-                    "The recovered transcript binding is unavailable."
-                ) from None
-            transcript = checkpoint.payload
-            if not isinstance(transcript, dict):
-                raise ConversationConflict("The recovered transcript is unavailable.")
-            source = await ConversationInference(self.application).plan_transcription(recording)
-            if (
-                transcript.get("source_sha256") != recording.source_sha256
-                or transcript.get("duration_ms") != source.duration_ms
-            ):
-                raise ConversationConflict("The recovered transcript's source measurement differs.")
-            try:
-                transcript = project_transcript_for_playback(
-                    transcript, duration_ms=source.duration_ms
-                )
-            except AlignmentError:
-                raise ConversationConflict(
-                    "The recovered transcript's playback bounds are unavailable."
-                ) from None
+            transcript = await self._checked_transcript(recording, checkpoint, name="recovered")
         else:
             draft = await self._draft(recording)
-            if draft is None:
-                raise ConversationNotFound("The transcript will appear with your sales report.")
-            _, transcript = await self.reports.validated(draft, recording)
-            await self.reports._canonical_draft(draft, recording)
+            if draft is not None:
+                _, transcript = await self.reports.validated(draft, recording)
+                await self.reports._canonical_draft(draft, recording)
+            elif early is not None:
+                transcript = await self._heard_transcript(early, recording)
+                heard = True
+            else:
+                raise ConversationNotFound(_TRANSCRIPT_WITH_REPORT)
+        shown = {
+            name: transcript[name]
+            for name in ("source_sha256", "revision", "timebase_id", "duration_ms", "segments")
+        }
         return await self._withheld(
-            recording,
-            transcript["revision"],
-            {
-                name: transcript[name]
-                for name in ("source_sha256", "revision", "timebase_id", "duration_ms", "segments")
-            },
+            recording, transcript["revision"], withheld_early(shown) if heard else shown
         )
+
+    async def _checked_transcript(
+        self,
+        recording: ConversationRecording,
+        checkpoint: ConversationCheckpoint | None,
+        *,
+        name: str,
+    ) -> dict[str, Any]:
+        """A saved listening result as a transcript: its binding, source and bounds checked."""
+        if checkpoint is None or checkpoint.payload is None:
+            raise ConversationConflict(f"The {name} transcript is unavailable.")
+        try:
+            verified_checkpoint(checkpoint, binding_for(recording))
+        except (KeyError, TypeError, ValueError):
+            raise ConversationConflict(f"The {name} transcript binding is unavailable.") from None
+        transcript = checkpoint.payload
+        if not isinstance(transcript, dict):
+            raise ConversationConflict(f"The {name} transcript is unavailable.")
+        source = await ConversationInference(self.application).plan_transcription(recording)
+        if (
+            transcript.get("source_sha256") != recording.source_sha256
+            or transcript.get("duration_ms") != source.duration_ms
+        ):
+            raise ConversationConflict(f"The {name} transcript's source measurement differs.")
+        try:
+            return project_transcript_for_playback(transcript, duration_ms=source.duration_ms)
+        except AlignmentError:
+            raise ConversationConflict(
+                f"The {name} transcript's playback bounds are unavailable."
+            ) from None
+
+    async def _heard_transcript(
+        self, scope: SubmissionScope, recording: ConversationRecording
+    ) -> dict[str, Any]:
+        """The words the report being made is written from, once their step is finished.
+
+        Only while that analysis is running: a call that is waiting, stopped or
+        cancelled has no transcript to show, as before."""
+        plan = await self._current_plan(scope, recording)
+        if plan is None or plan.state != "active":
+            raise ConversationNotFound(_TRANSCRIPT_WITH_REPORT)
+        checkpoint_id = next(
+            (
+                item.task.checkpoint_id
+                for item in await read_selected_executions(
+                    self.database, recording, scope.processing_lease_id, plan, []
+                )
+                if item.task.stage == "C2"
+                and item.task.state == "completed"
+                and item.task.checkpoint_id is not None
+            ),
+            None,
+        )
+        if checkpoint_id is None:
+            raise ConversationNotFound(_TRANSCRIPT_WITH_REPORT)
+        checkpoint = await self.database.scalar(
+            select(ConversationCheckpoint).where(
+                ConversationCheckpoint.id == checkpoint_id,
+                ConversationCheckpoint.recording_id == recording.id,
+                ConversationCheckpoint.tenant_id == recording.tenant_id,
+                ConversationCheckpoint.person_id == recording.person_id,
+                ConversationCheckpoint.stage == "C2",
+                ConversationCheckpoint.erased_at.is_(None),
+            )
+        )
+        return await self._checked_transcript(recording, checkpoint, name="early")
+
+    async def _current_plan(
+        self, scope: SubmissionScope, recording: ConversationRecording
+    ) -> ConversationProcessingPlan | None:
+        """The analysis this call is on now: its newest plan on this lease and recording."""
+        result: ConversationProcessingPlan | None = await self.database.scalar(
+            select(ConversationProcessingPlan)
+            .where(
+                ConversationProcessingPlan.recording_id == recording.id,
+                ConversationProcessingPlan.tenant_id == recording.tenant_id,
+                ConversationProcessingPlan.person_id == recording.person_id,
+                ConversationProcessingPlan.processing_lease_id == scope.processing_lease_id,
+                ConversationProcessingPlan.generation == recording.generation,
+                ConversationProcessingPlan.erased_at.is_(None),
+            )
+            .order_by(
+                ConversationProcessingPlan.created_at.desc(),
+                ConversationProcessingPlan.id.desc(),
+            )
+            .limit(1)
+        )
+        return result
 
     async def waveform(
         self,
@@ -630,22 +720,7 @@ class AcquisitionReports:
             )
             .limit(1)
         )
-        plan = await self.database.scalar(
-            select(ConversationProcessingPlan)
-            .where(
-                ConversationProcessingPlan.recording_id == recording.id,
-                ConversationProcessingPlan.tenant_id == recording.tenant_id,
-                ConversationProcessingPlan.person_id == recording.person_id,
-                ConversationProcessingPlan.processing_lease_id == scope.processing_lease_id,
-                ConversationProcessingPlan.generation == recording.generation,
-                ConversationProcessingPlan.erased_at.is_(None),
-            )
-            .order_by(
-                ConversationProcessingPlan.created_at.desc(),
-                ConversationProcessingPlan.id.desc(),
-            )
-            .limit(1)
-        )
+        plan = await self._current_plan(scope, recording)
         executions = [
             StageExecution(row[0], row[1], row[2])
             for row in (

@@ -256,7 +256,10 @@ it("each connected call shows its way to a Report; missed calls and reports don'
     ...container.querySelectorAll<HTMLAnchorElement>("a[data-sx-action]"),
   ];
   expect(rows[0].textContent).toContain("Uploaded");
-  expect(rows[0].querySelectorAll("i[data-done]")).toHaveLength(5);
+  // Its voice is at work while the server hears it.
+  expect(
+    rows[0].querySelector('[role="status"] [data-state="working"]'),
+  ).not.toBeNull();
   // A row is one link: the state line adds none.
   expect(rows[0].querySelector("a")).toBeNull();
   expect(rows[1].querySelector('[role="img"]')).toBeNull();

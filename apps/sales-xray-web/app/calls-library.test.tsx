@@ -922,7 +922,7 @@ it("clears the root upload status only once the exact uploaded call lists a read
   });
   expect(
     host.querySelector('[data-upload-indicator="saved"]')?.textContent,
-  ).toContain("Analysis started");
+  ).toContain("Your call report is on its way");
 
   await act(async () => window.dispatchEvent(new Event("focus")));
   await flush();

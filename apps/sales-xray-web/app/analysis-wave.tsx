@@ -81,6 +81,8 @@ export async function withWaveMorph(update: () => void) {
     document as Document & {
       startViewTransition?: (callback: () => void) => {
         updateCallbackDone: Promise<void>;
+        ready?: Promise<void>;
+        finished?: Promise<void>;
       };
     }
   ).startViewTransition;
@@ -91,9 +93,12 @@ export async function withWaveMorph(update: () => void) {
     update();
     return;
   }
-  await start
-    .call(document, () => flushSync(update))
-    .updateCallbackDone.catch(() => update());
+  const move = start.call(document, () => flushSync(update));
+  // A second change can come before the first has moved: the browser then skips
+  // the first one's movement and says so on these two. The change still stands.
+  move.ready?.catch(() => {});
+  move.finished?.catch(() => {});
+  await move.updateCallbackDone.catch(() => update());
 }
 
 export type WaveState =

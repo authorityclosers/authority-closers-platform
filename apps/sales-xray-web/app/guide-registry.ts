@@ -33,7 +33,8 @@ export function eligibleGuideSteps(
   );
 }
 
-const UPLOAD = '[role="group"][aria-label="Add sales call audio files"]';
+// The page's one button: Choose a file, then Analyse.
+const UPLOAD = "[data-guide-here]";
 const PROGRESS = 'section[aria-label="Analysis progress"]';
 const REPORT = "[data-report-modes]";
 
@@ -65,7 +66,7 @@ export const FIRST_CALL_GUIDE: GuideDefinition = {
     {
       id: "upload",
       title: "Add a recording",
-      body: "Choose a file and pick the call’s recording, then answer the privacy and language questions to start.",
+      body: "Choose a file and pick the call’s recording. Then agree to the terms and press Analyse.",
       visual: "listen",
       target: UPLOAD,
       href: "/analysis/new",

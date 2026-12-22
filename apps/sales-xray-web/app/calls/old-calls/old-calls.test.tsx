@@ -298,6 +298,49 @@ it("analyses sure and likely matches by itself under standing consent, never the
   );
 });
 
+it("keeps the calls' voice at work while it looks and sends, then settles", async () => {
+  localStorage.setItem("sx:old-calls:agreed", "1");
+  const voice = () =>
+    document
+      .querySelector("[data-phase] > section > [data-state]")
+      ?.getAttribute("data-state");
+  type Outcome = Awaited<ReturnType<typeof scanOldCalls>>;
+  let found: (outcome: Outcome) => void = () => undefined;
+  vi.mocked(scanOldCalls).mockReturnValue(
+    new Promise<Outcome>((resolve) => (found = resolve)),
+  );
+  vi.mocked(readAutoAnalysis).mockResolvedValue({
+    schema: "sales-xray-auto-analysis/1",
+    state: "on",
+    can_start: true,
+  });
+  let sent = () => undefined as void;
+  vi.mocked(runRecordingUpload).mockImplementationOnce(
+    ({ lead }) => new Promise((resolve) => (sent = () => resolve(lead))),
+  );
+  act(() =>
+    root.render(<OldCallsSheet open entry="card" onClose={() => undefined} />),
+  );
+  await settle();
+  expect(document.body.textContent).toContain("Looking for your old calls");
+  // What it reads, and that nothing has left the phone yet, stay said.
+  expect(document.body.textContent).toContain("Nothing is uploaded yet.");
+  expect(voice()).toBe("working");
+  await act(async () => found(scanned()));
+  await settle();
+  expect(document.body.textContent).toContain("Analysing your 2 old calls");
+  expect(voice()).toBe("working");
+  // Only the call on its way has the voice beside it, not the ones waiting.
+  expect(
+    [...document.querySelectorAll("ol > li")].map(
+      (row) => !!row.querySelector('small [data-state="working"]'),
+    ),
+  ).toEqual([true, false]);
+  await act(async () => sent());
+  await settle();
+  expect(voice()).toBe("done");
+});
+
 it("finds the phone number in a recording's name for Assign to a lead, leaving the recorder's clock out", () => {
   // MIUI, as on the Redmi test (25 Nov 2026): contact or number, the number in brackets, then the call's start.
   expect(numberInName("Rohan Test(00919000000555)_20261125174118.mp3")).toBe(

@@ -13,7 +13,7 @@
  * call twice. Every step is counted in sx.old_calls, never a name or number.
  */
 
-import { CheckCircle2, FileAudio, Search } from "lucide-react";
+import { FileAudio, Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { UploadPolicy } from "../../acquisition-client";
@@ -39,6 +39,7 @@ import {
 } from "../../settings/auto-analysis-client";
 import { track, type TelemetryEvents } from "../../telemetry";
 import { Button } from "../../ui/kit";
+import { VoiceMark } from "../../voice-stage/voice-mark";
 import {
   markAgreed,
   markHandled,
@@ -387,13 +388,12 @@ export function OldCallsSheet({
       <div className={styles.sheet} data-phase={phase}>
         {phase === "scanning" ? (
           <section className={styles.hero} aria-live="polite">
+            <VoiceMark className={styles.voice} />
             <h2>Looking for your old calls</h2>
-            <ol className={styles.scanSteps}>
-              <li>Your call history: lead calls with no recording</li>
-              <li>Your recordings folder: the last {LOOK_BACK_DAYS} days</li>
-              <li>Matching each call to its recording…</li>
-            </ol>
-            <p className={styles.note}>Nothing is uploaded yet.</p>
+            <p className={styles.note}>
+              In your call history and the last {LOOK_BACK_DAYS} days of
+              recordings. Nothing is uploaded yet.
+            </p>
           </section>
         ) : null}
 
@@ -574,13 +574,10 @@ export function OldCallsSheet({
 
         {phase === "running" || phase === "done" ? (
           <section className={styles.hero} aria-live="polite">
-            {phase === "done" ? (
-              <CheckCircle2
-                className={styles.doneIcon}
-                size={36}
-                aria-hidden="true"
-              />
-            ) : null}
+            <VoiceMark
+              className={styles.voice}
+              state={phase === "done" ? "done" : "working"}
+            />
             <h2>
               {phase === "running"
                 ? `Analysing your ${running.length === 1 ? "old call" : `${running.length} old calls`}`
@@ -676,6 +673,9 @@ function CallLine({ call, state }: { call: OldCall; state?: RowState }) {
       </small>
       {state ? (
         <small className={styles.state} data-state={state}>
+          {state === "reading" || state === "uploading" ? (
+            <VoiceMark className={styles.rowVoice} />
+          ) : null}
           {ROW_WORDS[state]}
         </small>
       ) : (

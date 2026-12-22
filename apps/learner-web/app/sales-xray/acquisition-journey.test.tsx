@@ -19,6 +19,7 @@ import {
   submissionId,
   transcript,
 } from "../../../sales-xray-web/tests/acquisition-fixture";
+import { StandInXhr } from "../../../sales-xray-web/tests/stand-in-xhr";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -101,6 +102,9 @@ beforeEach(() => {
     randomUUID: () => submissionId,
     subtle: { digest: async () => new Uint8Array(32).buffer },
   });
+  // The recording goes by XMLHttpRequest (its share is shown); the answers
+  // below serve it too.
+  vi.stubGlobal("XMLHttpRequest", StandInXhr);
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string, init: RequestInit = {}) => {
@@ -303,7 +307,9 @@ it("runs the actual learner upload and report journey under one Academy main and
   for (const { path, init } of requests) {
     expect(path).toMatch(/^\/v1\//);
     expect(init.credentials).toBe("same-origin");
-    expect(init.redirect).toBe("error");
+    // The recording's own request refuses a redirect by the address its answer
+    // came from (sales-xray-web/app/upload-transport.test.ts).
+    if (init.method !== "PUT") expect(init.redirect).toBe("error");
   }
   await act(async () => root.unmount());
   root = createRoot(host);
