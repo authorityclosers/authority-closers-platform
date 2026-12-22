@@ -272,22 +272,8 @@
   min-width: 0;
   overflow: hidden;
   font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-/* 44 px to tap, the look kept slim. */
-@media (pointer: coarse) {
-  .topLine a,
-  .topLine button {
-    position: relative;
-  }
-
-  .topLine a::after,
-  .topLine button::after {
-    position: absolute;
-    inset: -7px -4px;
-    content: "";
-  }
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .counter {
@@ -406,10 +392,7 @@
   font-weight: 600;
 }
 
-/* 44 px to tap, and nothing around it moves. */
 .more summary {
-  margin-block: -14px;
-  padding-block: 14px;
   color: var(--sx-ink-2);
   font-size: var(--sx-text-xs);
   font-weight: 600;
@@ -444,7 +427,6 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  container-type: inline-size;
 }
 
 .verdict {
@@ -457,7 +439,7 @@
   background: var(--sx-paper);
   color: var(--sx-ink);
   font: inherit;
-  font-size: min(var(--sx-text-md), 6cqi);
+  font-size: var(--sx-text-md);
   font-weight: 650;
   cursor: pointer;
   touch-action: manipulation;
@@ -465,7 +447,7 @@
 
 .verdict small {
   color: var(--sx-muted);
-  font-size: min(var(--sx-text-xs), 4.4cqi);
+  font-size: var(--sx-text-xs);
   font-weight: 500;
 }
 
