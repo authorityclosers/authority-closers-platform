@@ -1048,6 +1048,11 @@
 
 /* Computers: the brain and what it knows on the left, the question beside. */
 @media (min-width: 900px) {
+  /* The founder's lines stand in the middle, like the words above them. */
+  .facts {
+    justify-content: center;
+  }
+
   :has(> .screen) {
     width: 100%;
     max-width: 1040px;
