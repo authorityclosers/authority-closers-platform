@@ -510,11 +510,19 @@ async def run(
                     now=now,
                 )
                 for key in group
-            )
+            ),
+            return_exceptions=True,
         )
-        lines.extend(read)
-        dispatched += sum("attempt" in line for line in read)
-        if any(line.get("stopped") == "ai_spend_feature_cap" for line in read):
+        # One call's own error never drops the answers of the others under way.
+        done = [
+            {"brain4_shadow": "error", "type": type(line).__name__}
+            if isinstance(line, BaseException)
+            else line
+            for line in read
+        ]
+        lines.extend(done)
+        dispatched += sum("attempt" in line for line in done)
+        if any(line.get("stopped") == "ai_spend_feature_cap" for line in done):
             break
     return lines
 

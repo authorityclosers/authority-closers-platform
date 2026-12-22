@@ -140,6 +140,50 @@ def test_due_calls_are_read_four_at_a_time(monkeypatch: pytest.MonkeyPatch) -> N
     assert most == 3
 
 
+def test_one_calls_own_error_does_not_drop_the_answers_of_the_others(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(brain4_queue, "due", lambda *_: list(KEYS[:4]))
+    saved = []
+
+    async def read_one(_sessions: Any, key: Any, **_options: Any) -> dict[str, Any]:
+        if key == KEYS[0]:
+            raise RuntimeError("fictional")
+        await asyncio.sleep(0.01)
+        saved.append(key)
+        return {"attempt": str(key[0]), "outcome": "saved"}
+
+    monkeypatch.setattr(brain4_shadow, "read_one", read_one)
+    lines = asyncio.run(brain4_shadow.run(_sessions, environment="development"))
+    assert saved == KEYS[1:4]
+    assert lines[0] == {"brain4_shadow": "error", "type": "RuntimeError"}
+
+
+def test_a_watch_that_ends_early_still_saves_the_answers_under_way(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runner, "WATCH_EVERY_SECONDS", 0.01)
+    looks = iter([[KEYS[0]], ConnectionError("fictional")])
+
+    def due(*_: Any) -> list[Any]:
+        found = next(looks)
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    monkeypatch.setattr(brain4_queue, "due", due)
+    finished = []
+
+    async def shadow(_sessions: Any, _environment: str, **_options: Any) -> None:
+        await asyncio.sleep(0.1)
+        finished.append(True)
+
+    monkeypatch.setattr(runner, "_brain4_shadow", shadow)
+    with pytest.raises(ConnectionError):
+        asyncio.run(runner._brain4_watch(_sessions, "development", 5))
+    assert finished == [True]
+
+
 def test_a_report_saved_between_two_passes_is_read_at_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

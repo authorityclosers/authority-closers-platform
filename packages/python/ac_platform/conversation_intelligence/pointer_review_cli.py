@@ -782,18 +782,21 @@ async def _brain4_watch(sessions: Any, environment: str, seconds: float, **optio
     loop = asyncio.get_running_loop()
     until = loop.time() + seconds
     reads: set[asyncio.Task[None]] = set()
-    while loop.time() < until:
-        await asyncio.sleep(WATCH_EVERY_SECONDS)
-        reads = {read for read in reads if not read.done()}
-        if len(reads) >= brain4_shadow.PER_PASS:
-            continue
-        async with sessions() as session:
-            due = await session.run_sync(
-                lambda sync: brain4_queue.due(sync.connection(), datetime.now(UTC), 1)
-            )
-        if due:
-            reads.add(asyncio.create_task(_brain4_shadow(sessions, environment, **options)))
-    await asyncio.gather(*reads)
+    try:
+        while loop.time() < until:
+            await asyncio.sleep(WATCH_EVERY_SECONDS)
+            reads = {read for read in reads if not read.done()}
+            if len(reads) >= brain4_shadow.PER_PASS:
+                continue
+            async with sessions() as session:
+                due = await session.run_sync(
+                    lambda sync: brain4_queue.due(sync.connection(), datetime.now(UTC), 1)
+                )
+            if due:
+                reads.add(asyncio.create_task(_brain4_shadow(sessions, environment, **options)))
+    finally:
+        # Whatever ends the watch, an answer that was asked for is saved.
+        await asyncio.gather(*reads)
 
 
 def _inner(arguments: argparse.Namespace) -> int:
