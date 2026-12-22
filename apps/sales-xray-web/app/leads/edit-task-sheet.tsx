@@ -3,7 +3,8 @@
 /**
  * A task, opened from Tasks: its words, kind, time and note, all to change in
  * one place. Save sends only what changed; Remove takes the task away, with an
- * Undo in the notice that says so.
+ * Undo in the notice that says so. A task somebody changed, finished or removed
+ * in the meantime stays as they left it, and the notice says that instead.
  */
 
 import { Trash2 } from "lucide-react";
@@ -21,6 +22,13 @@ import {
 import { changeTask, type TaskEdit } from "./task-client";
 import { TASK_KINDS, dueWords, localInput, quickTimes } from "./task-words";
 import styles from "./tasks-page.module.css";
+
+/** What happened to a task in the meantime, by how it stands now. */
+const MEANWHILE: Record<ListedTask["status"], string> = {
+  open: "changed",
+  done: "finished",
+  cancelled: "removed",
+};
 
 /** What the form changed, and nothing else. */
 export function editOf(
@@ -75,20 +83,37 @@ export function EditTaskSheet({
       message: reason instanceof LeadsError ? reason.message : "Try again.",
     });
 
+  /** The server left the task as it is: it is no longer the one shown here. */
+  const elsewhere = (heading: string, after: Pick<ListedTask, "status">) =>
+    notify({
+      id: `task-change-${task.task_id}`,
+      tone: "info",
+      title: heading,
+      message: `This task was ${MEANWHILE[after.status]} elsewhere.`,
+    });
+
   const save = async () => {
     if (busy || !title.trim()) return;
     if (same) return shut();
     setBusy(true);
     try {
       const after = await changeTask(task, edit);
-      notify({
-        id: `task-change-${task.task_id}`,
-        tone: "success",
-        title: edit.starts_at
-          ? `Saved for ${dueWords(after, now())}`
-          : "Task saved",
-        timeout: 3000,
-      });
+      // Saved when what was sent came back, on a task that is still open.
+      const missing = editOf(after, { title, kind, at, note });
+      if (
+        after.status !== "open" ||
+        Object.keys(edit).some((field) => field in missing)
+      )
+        elsewhere("Not saved", after);
+      else
+        notify({
+          id: `task-change-${task.task_id}`,
+          tone: "success",
+          title: edit.starts_at
+            ? `Saved for ${dueWords(after, now())}`
+            : "Task saved",
+          timeout: 3000,
+        });
       onChanged();
       shut();
     } catch (reason) {
@@ -102,19 +127,21 @@ export function EditTaskSheet({
     setBusy(true);
     try {
       const after = await taskAction(task, "cancel");
-      notify({
-        id: `task-removed-${task.task_id}`,
-        tone: "success",
-        title: `Removed: ${task.title}`,
-        action: {
-          label: "Undo",
-          run: () =>
-            void taskAction(after, "undo").then(onChanged, (reason) =>
-              failed("Not brought back", reason),
-            ),
-        },
-        timeout: 6000,
-      });
+      if (after.status !== "cancelled") elsewhere("Not removed", after);
+      else
+        notify({
+          id: `task-removed-${task.task_id}`,
+          tone: "success",
+          title: `Removed: ${task.title}`,
+          action: {
+            label: "Undo",
+            run: () =>
+              void taskAction(after, "undo").then(onChanged, (reason) =>
+                failed("Not brought back", reason),
+              ),
+          },
+          timeout: 6000,
+        });
       onChanged();
       shut();
     } catch (reason) {

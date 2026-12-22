@@ -55,6 +55,7 @@ const TASK: ListedTask = {
 let container: HTMLDivElement;
 let root: Root;
 const changed = vi.fn();
+let closed = vi.fn<() => void>();
 
 const field = (feature: string) =>
   document.querySelector<HTMLInputElement>(`[data-sx-feature="${feature}"]`)!;
@@ -75,6 +76,8 @@ async function type(feature: string, value: string) {
 }
 
 beforeEach(async () => {
+  // Its own for each test: the last sheet may still be sliding away.
+  closed = vi.fn<() => void>();
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
     this.open = true;
   };
@@ -85,7 +88,7 @@ beforeEach(async () => {
     root.render(
       <EditTaskSheet
         task={TASK}
-        onClose={() => {}}
+        onClose={closed}
         onChanged={changed}
         now={() => NOW}
       />,
@@ -144,6 +147,68 @@ it("keeps the form open with its words when the save fails", async () => {
     title: "Not saved",
     message: "This task changed.",
   });
+});
+
+it("counts the server's own way to write a time and an emptied note as saved", async () => {
+  const at = new Date(2026, 9, 25, 10, 0);
+  calls.change.mockResolvedValue({
+    ...TASK,
+    starts_at: at.toISOString().replace(".000Z", "+00:00"),
+    note: null,
+  });
+  await type("tasks_edit_when", localInput(at));
+  await type("tasks_edit_note", " ");
+  await act(async () => field("tasks_edit_save").click());
+  expect(calls.change.mock.calls[0][1]).toEqual({
+    starts_at: at.toISOString(),
+    note: "",
+  });
+  expect(calls.notify.mock.calls.at(-1)?.[0].title).toMatch(/^Saved for /);
+});
+
+/** The sheet has slid away. */
+const gone = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 360));
+  });
+
+// Changed on the computer, finished or removed since this page was read: the
+// server answers with the task as it stands, without this change.
+it.each([
+  ["changed", { title: "Call with Asha" }],
+  ["finished", { status: "done" }],
+  ["removed", { status: "cancelled" }],
+] as const)(
+  "says a task was %s elsewhere instead of saved",
+  async (word, now) => {
+    calls.change.mockResolvedValue({ ...TASK, revision: 5, ...now });
+    await type("tasks_edit_title", "Site visit with Asha");
+    await act(async () => field("tasks_edit_save").click());
+    expect(calls.notify.mock.calls.map(([notice]) => notice)).toEqual([
+      expect.objectContaining({
+        title: "Not saved",
+        message: `This task was ${word} elsewhere.`,
+      }),
+    ]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    await gone();
+    expect(closed).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("offers no Undo for a task finished elsewhere before Remove", async () => {
+  calls.action.mockResolvedValue({ ...TASK, status: "done", revision: 5 });
+  await act(async () => field("tasks_edit_remove").click());
+  expect(calls.notify).toHaveBeenCalledTimes(1);
+  const notice = calls.notify.mock.calls[0][0];
+  expect([notice.title, notice.message]).toEqual([
+    "Not removed",
+    "This task was finished elsewhere.",
+  ]);
+  expect(notice.action).toBeUndefined();
+  expect(changed).toHaveBeenCalledTimes(1);
+  await gone();
+  expect(closed).toHaveBeenCalledTimes(1);
 });
 
 it("removes a task and brings it back with Undo", async () => {

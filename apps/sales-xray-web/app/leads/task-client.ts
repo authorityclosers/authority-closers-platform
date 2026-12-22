@@ -1,5 +1,7 @@
 /** Changes a task: its words, kind, time or note, on the revision this device
- *  saw. What is left out stays as it is (PATCH /v1/lead-desk/tasks/{id}). */
+ *  saw (PATCH /v1/lead-desk/tasks/{id}). What is left out stays as it is; a
+ *  meeting's end goes with its start. The answer is the task as it stands now:
+ *  one changed elsewhere first comes back without this change. */
 import {
   commandId,
   deskJson,
