@@ -232,7 +232,9 @@ it("gives a seller recording on, who they are, short rows, Look and Sign out", a
     "/settings/privacy",
     "/settings/help",
   ]);
-  expect(rows("This phone")).toEqual([
+  // It is read on a computer: its own rows never say "This phone".
+  expect(rows("This phone")).toEqual([]);
+  expect(rows("My devices")).toEqual([
     "/settings/notifications",
     "/settings/call-uploads",
     "/settings/devices",

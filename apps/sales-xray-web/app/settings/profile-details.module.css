@@ -482,6 +482,28 @@ button.row:focus-visible {
   }
 }
 
+/* Narrow or large text: a label takes only its own room, and the email a line
+   of its own, so a phone number and an email are read whole. */
+@container profile-rows (max-width: 18rem) {
+  .row {
+    grid-template-columns: 26px max-content minmax(0, 1fr) 34px;
+    padding-block: 6px;
+  }
+
+  .row[data-address] .value {
+    grid-area: 2 / 2 / 3 / 5;
+    text-align: start;
+  }
+
+  .row[data-address] .mark {
+    grid-area: 1 / 4;
+  }
+}
+
+.rows {
+  container: profile-rows / inline-size;
+}
+
 /* Narrow or large text: the choice takes its own line, never over the name. */
 @container profile-look (max-width: 21rem) {
   .lookRow,

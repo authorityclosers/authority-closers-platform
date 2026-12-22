@@ -481,7 +481,8 @@ function PersonalHub() {
       <Rows label="Just me" sections={mine} values={values}>
         <LayoutRow />
       </Rows>
-      <Rows label="This phone" sections={phone} values={values}>
+      {/* This page is a computer's: "This phone" would name the wrong one. */}
+      <Rows label="My devices" sections={phone} values={values}>
         <LookRow />
       </Rows>
       <Rows
