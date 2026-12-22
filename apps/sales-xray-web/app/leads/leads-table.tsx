@@ -418,6 +418,11 @@ const SOURCE_WORD: Partial<Record<ReturnType<typeof sourceKind>, string>> = {
   google: "Google",
   website: "Website",
 };
+/** Longer source names, whole in the column's width. */
+const SOURCE_SHORT: Record<string, string> = {
+  "Added by hand": "By hand",
+  "File upload": "File",
+};
 
 /** How long a lead has sat in its stage, in words ("3 days"). */
 export function inStage(
@@ -956,7 +961,10 @@ export function LeadsTable({
         return (
           <span className={styles.source} title={row.source_label || undefined}>
             <SourceMark kind={sourceKind(row)} />
-            {(wide && SOURCE_WORD[sourceKind(row)]) || shortSource(row)}
+            {(wide &&
+              (SOURCE_WORD[sourceKind(row)] ??
+                SOURCE_SHORT[shortSource(row)])) ||
+              shortSource(row)}
           </span>
         );
       case "next":
