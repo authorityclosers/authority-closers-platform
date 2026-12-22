@@ -45,6 +45,7 @@ import {
   gapHere,
   headline,
   holdWords,
+  unrecordedLine,
   rowTap,
   type Gap,
   type Where,
@@ -263,6 +264,9 @@ export function CallUploads() {
               </dd>
             </div>
           </dl>
+        ) : null}
+        {where === "android" && status?.on && unrecordedLine(status) ? (
+          <p className={styles.line}>{unrecordedLine(status)}</p>
         ) : null}
       </section>
 

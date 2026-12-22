@@ -52,6 +52,7 @@ import {
   folderLine,
   headline,
   holdWords,
+  unrecordedLine,
   rowTap,
 } from "./call-uploads-rules";
 
@@ -265,6 +266,28 @@ describe("call uploads rules", () => {
   });
 });
 
+describe("lead calls without a recording", () => {
+  const line = (calls: number, incoming: number) =>
+    unrecordedLine(status({ unrecorded: { calls, incoming, days: 7 } }));
+
+  it("counts calls made and taken, and says how many came in", () => {
+    expect(line(5, 3)).toBe(
+      "5 lead calls in 7 days have no recording, 3 of them incoming",
+    );
+    expect(line(5, 0)).toBe("5 lead calls in 7 days have no recording");
+    expect(line(2, 2)).toBe(
+      "2 lead calls in 7 days have no recording, all incoming",
+    );
+    expect(line(1, 1)).toBe("1 lead call in 7 days has no recording, incoming");
+  });
+
+  it("says nothing when every call has one, or when the app doesn't count them", () => {
+    expect(line(0, 0)).toBeNull();
+    expect(unrecordedLine(status())).toBeNull();
+    expect(unrecordedLine(null)).toBeNull();
+  });
+});
+
 describe("<CallUploads>", () => {
   let root: Root;
   let host: HTMLDivElement;
@@ -343,6 +366,18 @@ describe("<CallUploads>", () => {
     expect(phone.retryOne).toHaveBeenCalledWith("2");
     // One failed call has its own Retry: a second button for "all" would do the same.
     expect(host.textContent).not.toContain("Try all again");
+  });
+
+  it("says how many lead calls have no recording, incoming ones too", async () => {
+    phone.status = status({
+      unrecorded: { calls: 5, incoming: 3, days: 7 },
+    });
+    phone.setup = setup("folder");
+    phone.items = [];
+    await render();
+    expect(host.textContent).toContain(
+      "5 lead calls in 7 days have no recording, 3 of them incoming",
+    );
   });
 
   it("a refused recording uploads on the seller's tap", async () => {

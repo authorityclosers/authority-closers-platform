@@ -268,6 +268,19 @@ export function headline(
   };
 }
 
+/** "5 calls in 7 days have no recording, 3 of them incoming"; null when none, or an app that doesn't count them. */
+export function unrecordedLine(
+  status: AutoCaptureStatus | null,
+): string | null {
+  const count = status?.unrecorded;
+  if (!count || count.calls <= 0) return null;
+  const all = `${count.calls} lead ${count.calls === 1 ? "call" : "calls"} in ${count.days} days ${count.calls === 1 ? "has" : "have"} no recording`;
+  if (count.incoming <= 0) return all;
+  if (count.incoming >= count.calls)
+    return `${all}, ${count.calls === 1 ? "incoming" : "all incoming"}`;
+  return `${all}, ${count.incoming} of them incoming`;
+}
+
 function waiting(calls: number | undefined): string {
   if (!calls) return "Your next lead calls wait on this phone.";
   return calls === 1

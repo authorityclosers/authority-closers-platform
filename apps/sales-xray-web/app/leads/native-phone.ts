@@ -1350,6 +1350,8 @@ export type AutoCaptureStatus = {
    */
   notices?: boolean;
   recordings?: boolean;
+  /** Connected lead calls of the last `days` days this phone found no recording for, and how many of them came in. */
+  unrecorded?: { calls: number; incoming: number; days: number };
 };
 export async function autoCaptureStatus(): Promise<AutoCaptureStatus | null> {
   if (!inPhoneApp()) return null;
