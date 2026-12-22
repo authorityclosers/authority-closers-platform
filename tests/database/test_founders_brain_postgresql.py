@@ -197,6 +197,20 @@ def test_founders_brain_off_by_default_then_answers_first(postgres_harness, tmp_
             ):
                 assert [m["source"] == "founder" for m in (await ask(loose))[1:]] == [False]
 
+            # A lesson named by its title is that lesson, and so is one picked under a reply.
+            title = "What should I say when a customer says, 'I'll think about it'?"
+            assert (await ask("Customer says he will think about it"))[1]["source"] == "founder"
+            named = await ask(title)
+            assert [m.get("lesson_id") for m in named[1:]] == ["OB03"]
+            chat = str(uuid4())
+            offered = (await ask("OB05", chat))[-1]
+            choice = next(s for s in offered["suggestions"] if s["id"] == "OB03")
+            picked = await ask(
+                choice["text"], chat, suggestion_id=choice["id"], after=offered["id"]
+            )
+            assert [m.get("lesson_id") for m in picked[3:]] == ["OB03"]
+            assert picked[-1]["source"] == "approved" and "tip" not in picked[-1]
+
             # Practising, the reply is the buyer's alone.
             practice = await client.post(
                 f"{CHAT}/{uuid4()}/messages",

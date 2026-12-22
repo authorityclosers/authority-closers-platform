@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from time import perf_counter
-from typing import Any
+from typing import Any, get_args
 from uuid import UUID, uuid4
 
 import structlog
@@ -19,7 +19,7 @@ from sqlalchemy import cast, select
 from sqlalchemy.dialects.postgresql import JSONB
 
 from ac_platform.ask_dipak import chat, founders_brain, library
-from ac_platform.ask_dipak.chat_language import Choice
+from ac_platform.ask_dipak.chat_language import Choice, Language
 from ac_platform.ask_dipak.http import PRIVATE
 from ac_platform.ask_dipak.models import AskDipakConversation as Conversation
 from ac_platform.http.auth import AuthenticatedTransaction, require_safe_origin
@@ -51,6 +51,17 @@ def answered_by_founder(history: list[dict[str, Any]]) -> str | None:
             reply = history[at + 1] if at + 1 < len(history) else {}
             return str(turn["text"]) if reply.get("source") == "founder" else None
     return None
+
+
+def asks_for_lesson(text: str, answer: dict[str, Any], served: library.Served) -> bool:
+    """Whether the message is the answered lesson's own title (or code), in any language it
+    is written in: that person wants the lesson."""
+    code = answer.get("lesson_id")
+    if not isinstance(code, str) or code not in served.lessons:
+        return False
+    titles = {code, str(served.lessons[code].get("title", ""))}
+    titles |= {chat.label(code, language, served.lessons) for language in get_args(Language)}
+    return chat.normalize(text) in {chat.normalize(title) for title in titles}
 
 
 class SaveAnswer(BaseModel):
@@ -377,11 +388,14 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
         # to this very question, that answer is the reply. Under it stands Dipak's tip in
         # his lesson's own words; no second full answer is written, so the two never
         # disagree. An answer that only touches on the question is a note above Dipak's own
-        # full answer. A practice turn stays the buyer's, and "More from Dipak" asks him as
-        # before.
+        # full answer. A practice turn stays the buyer's, a lesson picked or named by its
+        # title is that lesson, and "More from Dipak" asks him as before.
         found = (
             None
-            if command.more or answer.get("practice")
+            if command.more
+            or command.suggestion_id
+            or answer.get("practice")
+            or asks_for_lesson(asked, answer, served)
             else await founders_brain.answer_for(auth.database, tenant, asked)
         )
         language = answer["language"]
