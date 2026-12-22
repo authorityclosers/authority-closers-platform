@@ -227,8 +227,11 @@
   gap: 8px;
 }
 
+/* On a phone a name longer than its room slides to its end and back
+   (SlideText); a computer's column has room for it. */
 .rowTop strong {
   overflow: hidden;
+  min-width: 0;
   font-size: var(--sx-text-md);
   font-weight: 600;
   text-overflow: ellipsis;
