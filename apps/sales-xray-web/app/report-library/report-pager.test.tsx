@@ -6,7 +6,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const place = vi.hoisted(() => ({ path: "" }));
-const reads = vi.hoisted(() => ({ rows: [] as unknown[], count: 0 }));
+const reads = vi.hoisted(() => ({
+  rows: [] as unknown[],
+  count: 0,
+  /** Calls a page holds, and the pages asked for so far. */
+  size: 0,
+  pages: 0,
+}));
 
 vi.mock("next/link", () => ({
   default: ({
@@ -45,12 +51,18 @@ vi.mock("./report-rows", async (original) => ({
   readReports: async (
     _dates: unknown,
     _viewer: unknown,
-    _signal: unknown,
+    signal: AbortSignal,
     onPage: (rows: unknown[], complete: boolean) => void,
   ) => {
     reads.count += 1;
-    onPage(reads.rows, true);
-    return reads.rows;
+    const size = reads.size || reads.rows.length;
+    for (let end = size; ; end += size) {
+      reads.pages += 1;
+      onPage(reads.rows.slice(0, end), end >= reads.rows.length);
+      if (end >= reads.rows.length) return reads.rows;
+      await new Promise((done) => setTimeout(done, 10));
+      if (signal.aborted) throw new Error("stopped");
+    }
   },
 }));
 
@@ -158,6 +170,8 @@ describe("the report's own row", () => {
     forgetReports();
     reads.rows = ROWS;
     reads.count = 0;
+    reads.size = 0;
+    reads.pages = 0;
     width(1440);
     host = document.createElement("div");
     document.body.append(host);
@@ -235,6 +249,48 @@ describe("the report's own row", () => {
     expect(reads.count).toBe(1);
     expect(host.textContent).toContain("3 of 4");
     expect(link("Previous call: Example 2")).toBeTruthy();
+  });
+
+  it("reads on until the call after this one is known", async () => {
+    // This call is the last of the first page of two.
+    reads.rows = [row(1), row(2), row(3), row(4), row(5), row(6)];
+    reads.size = 2;
+    await show(2);
+    await act(async () => vi.advanceTimersByTimeAsync(2_000));
+    expect(link("Next call: Example 3")?.getAttribute("href")).toBe(
+      `/analysis/calls/${id(3)}`,
+    );
+    expect(host.textContent).toContain("2 of 4+");
+    // Then it stops: the rest of the list isn't read.
+    expect([reads.count, reads.pages]).toEqual([1, 2]);
+  });
+
+  it("stops looking after three pages for a call the list doesn't hold", async () => {
+    reads.rows = Array.from({ length: 12 }, (_, at) => row(at + 1));
+    reads.size = 1;
+    await show(99);
+    await act(async () => vi.advanceTimersByTimeAsync(5_000));
+    expect([reads.count, reads.pages]).toEqual([1, 3]);
+    expect(host.textContent).not.toContain(" of ");
+  });
+
+  it("reads to the end for the last call of the list", async () => {
+    reads.rows = [row(1), row(2), row(3), row(4), row(5)];
+    reads.size = 1;
+    await show(5);
+    // Further down than three pages it has no place, and nothing is wrong.
+    await act(async () => vi.advanceTimersByTimeAsync(5_000));
+    expect(reads.pages).toBe(3);
+    forgetReports();
+    reads.pages = 0;
+    reads.size = 3;
+    await act(async () => root.render(null));
+    await show(5);
+    await act(async () => vi.advanceTimersByTimeAsync(5_000));
+    expect(host.textContent).toContain("5 of 5");
+    expect(link("Previous call: Example 4")).toBeTruthy();
+    expect(host.querySelector("[aria-label^='Next call']")).toBeNull();
+    expect(reads.pages).toBe(2);
   });
 
   it("draws nothing on a phone and nothing on another page", async () => {

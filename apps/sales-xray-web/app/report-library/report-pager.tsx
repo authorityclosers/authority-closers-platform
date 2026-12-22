@@ -42,6 +42,8 @@ import styles from "./report-pager.module.css";
 
 /** A report opened from outside the list reads the list once it has settled. */
 const QUIET_MS = 1_500;
+/** Pages read to find the call; one that isn't in them has no place to show. */
+const FIND_PAGES = 3;
 
 const nameOf = (row: ReportRow) => row.prospect ?? row.topic;
 
@@ -110,10 +112,13 @@ function PagerRow({ id }: { id: string }) {
   const { address, context, identity, place, shelf } = useCallPlace(id);
   const { timeZone } = useDisplayDates();
   const viewerId = context?.personId ?? null;
-  const missing = place === null;
+  // The last call read so far may have more after it.
+  const reading =
+    place === null || (place.next === null && shelf?.complete === false);
   useEffect(() => {
-    if (!identity || !missing) return;
+    if (!identity || !reading) return;
     const controller = new AbortController();
+    let pages = 0;
     const timer = window.setTimeout(() => {
       readReports(
         { timeZone },
@@ -121,6 +126,9 @@ function PagerRow({ id }: { id: string }) {
         controller.signal,
         (rows, complete) => {
           if (controller.signal.aborted) return;
+          pages += 1;
+          if (pages >= FIND_PAGES && !rows.some((row) => row.id === id))
+            controller.abort();
           const known = shelvedReports(identity);
           // A partial read never hides rows the shelf already holds.
           if (complete || !known || rows.length >= known.rows.length)
@@ -133,7 +141,7 @@ function PagerRow({ id }: { id: string }) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [identity, missing, timeZone, viewerId]);
+  }, [id, identity, reading, timeZone, viewerId]);
   // The browser's own Back leads to the same place in the list.
   useEffect(() => {
     const back = () => {
