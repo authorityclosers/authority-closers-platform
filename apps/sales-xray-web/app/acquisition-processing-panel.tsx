@@ -299,8 +299,18 @@ export function AcquisitionProcessingPanel({
     attention: needsAttention,
     hasReport,
   });
-  // While the file is still being sent, no analysis step has begun.
-  const states = upload ? analysed.map((): StepState => "waiting") : analysed;
+  // A call saved without a report on purpose (short, little talk, or the
+  // seller's AI level) is a result, not a problem (owner, 26 Oct 2026).
+  const savedShort = Boolean(
+    progress?.run_state === "failed" && progress.ai_skip,
+  );
+  const states = analysed.map((state, index): StepState => {
+    // While the file is still being sent, no analysis step has begun.
+    if (upload) return "waiting";
+    // Such a call keeps the tick of every step that was finished.
+    const row = stageRows.find((r) => r.stage === PROCESSING_STEPS[index].id);
+    return savedShort && row?.state === "completed" ? "done" : state;
+  });
   const notStarted = waitingForApproval && !accepted && !live.plan?.stage;
   const working =
     !staticPreview && !needsAttention && !hasReport && !notStarted;
@@ -308,11 +318,6 @@ export function AcquisitionProcessingPanel({
   const started =
     serverStartedAt(stageTimes) ?? (startedAt ? Date.parse(startedAt) : NaN);
   const now = useNow(working && Number.isFinite(started));
-  // A call saved without a report on purpose (short, little talk, or the
-  // seller's AI level) is a result, not a problem (owner, 26 Oct 2026).
-  const savedShort = Boolean(
-    progress?.run_state === "failed" && progress.ai_skip,
-  );
   const waited =
     now !== null && Number.isFinite(started) ? now - started : null;
   const told =

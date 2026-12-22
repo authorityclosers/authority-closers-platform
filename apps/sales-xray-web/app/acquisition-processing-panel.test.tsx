@@ -242,6 +242,29 @@ it("says it is trying again while the server reruns the analysis", async () => {
   expect(host.textContent).not.toContain("Usually 2–3 minutes");
 });
 
+it("ticks what was done for a call that is saved without a report on purpose", async () => {
+  await mount({
+    stageRows: [{ stage: "C2", state: "completed" }],
+    progress: {
+      ...running,
+      current_stage: "C2",
+      run_state: "failed",
+      minute_state: "released",
+      retry_available: false,
+      ai_skip: {
+        reason: "short_call",
+        level: "auto",
+        stopped_before: "C4",
+        can_upgrade: true,
+      },
+      stages: [{ stage: "C2", state: "completed" }],
+    },
+  });
+  expect(stepState("C2")).toBe("done");
+  expect(host.textContent).not.toContain("Didn’t finish");
+  expect(voice()).toBe("rest");
+});
+
 it("goes on while the server tries again, whatever an earlier attempt left behind", async () => {
   await mount({
     paused: true,
