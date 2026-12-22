@@ -421,30 +421,25 @@
   font-weight: 600;
   white-space: nowrap;
 }
-/* A whole sentence in a status pill wraps on a phone (sx-tutorials, 23 Nov
-   2026: "Only Meta test leads so far…" was clipped at 390 px). */
-.statusLong {
+/* The words carry the state, no dot beside them. */
+.status[data-tone="good"] {
+  background: var(--sx-tone-good-soft);
+  color: var(--sx-tone-good);
+}
+.status[data-tone="warn"] {
+  background: var(--sx-tone-action-soft);
+  color: var(--sx-tone-action);
+}
+/* A whole sentence is said in the card's own words, never a box inside it, and
+   wraps (23 Nov 2026: "Only Meta test leads so far…" was clipped at 390 px). */
+.statusLong,
+.statusLong[data-tone="warn"] {
   max-width: 100%;
-  padding-block: 4px;
-  border-radius: 12px;
-  line-height: var(--sx-leading-16);
+  padding: 0;
+  background: none;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
   white-space: normal;
-}
-.statusLong::before {
-  flex: none;
-}
-.status::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--sx-muted);
-}
-.status[data-tone="good"]::before {
-  background: var(--sx-accent);
-}
-.status[data-tone="warn"]::before {
-  background: var(--sx-warn);
 }
 .searchField {
   display: flex;
@@ -1189,29 +1184,6 @@
   :global([data-settings-layer]) .formRow,
   :global([data-settings-layer]) .pageRow {
     min-height: 52px;
-  }
-
-  :global([data-settings-layer]) .status::before {
-    display: none;
-  }
-
-  :global([data-settings-layer]) .status[data-tone="good"] {
-    background: var(--sx-tone-good-soft);
-    color: var(--sx-tone-good);
-  }
-
-  :global([data-settings-layer]) .status[data-tone="warn"] {
-    background: var(--sx-tone-action-soft);
-    color: var(--sx-tone-action);
-  }
-
-  /* Said in the card's own words, never a box inside it. */
-  :global([data-settings-layer]) .statusLong,
-  :global([data-settings-layer]) .statusLong[data-tone="warn"] {
-    padding: 0;
-    background: none;
-    font-size: var(--sx-text-sm);
-    line-height: var(--sx-leading-20);
   }
 
   /* An account's Pages: one card each, its name over them. */
