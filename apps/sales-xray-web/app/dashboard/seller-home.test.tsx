@@ -18,9 +18,14 @@ vi.mock("next/link", () => ({
 }));
 
 import { resetHomeReads } from "./home-load";
-import type { HomeSide } from "./my-day-client";
+import type { HomeDesk, HomeSide } from "./my-day-client";
 import { SalesHome } from "./sales-home";
-import { followUpsDay, NextCall, TodayPerformance } from "./seller-home";
+import {
+  followUpsDay,
+  MyTasks,
+  NextCall,
+  TodayPerformance,
+} from "./seller-home";
 import { takeHandedLead } from "../leads/lead-handoff";
 
 (
@@ -174,6 +179,8 @@ let noNextLead = false;
 let emptyToday = false;
 let lateBrochure = false;
 let noFollowUps = false;
+/** Follow-ups due today that the desk does not send one by one. */
+let stillDue = 0;
 let lateOwn = false;
 
 function answer(sides: {
@@ -199,6 +206,10 @@ function answer(sides: {
                   ...desk.sides,
                   inbound: {
                     ...desk.sides.inbound,
+                    counts: {
+                      ...desk.sides.inbound.counts,
+                      follow_ups_today: stillDue,
+                    },
                     upcoming: [],
                     ...(noNextLead ? { next_lead: null } : {}),
                   },
@@ -315,6 +326,7 @@ beforeEach(() => {
   emptyToday = false;
   lateBrochure = false;
   noFollowUps = false;
+  stillDue = 0;
   lateOwn = false;
 });
 afterEach(async () => {
@@ -592,6 +604,23 @@ it("says All clear with the next call when nothing is left, and no helper lines"
   // Once: an empty Upcoming follow-ups says only All clear (ux-audit N9).
   expect(host.textContent?.split("Call your next lead")).toHaveLength(2);
   expect(host.textContent).not.toContain("Fresh enquiries from ads");
+});
+
+it("never says All clear while follow-ups are due today", async () => {
+  emptyToday = true;
+  noFollowUps = true;
+  stillDue = 3;
+  answer({ inbound: { leads: 40 }, cold: { imported: 0 } });
+  await mount();
+  const block = tasksBlock();
+  expect(block?.textContent).not.toContain("All clear");
+  expect(block?.textContent).toContain("3 follow-ups due");
+  // The same list as the Follow-ups tile, which says the same number.
+  expect(
+    block
+      ?.querySelector<HTMLAnchorElement>("a[href*='view=follow_ups']")
+      ?.getAttribute("href"),
+  ).toBe(card("follow_ups")?.getAttribute("href"));
 });
 
 // Leads 2 (1 Nov 2026): a missed call not yet returned is To Call's first row,
@@ -926,4 +955,42 @@ it("leads on to the other lead type when one is done, and says all caught up onl
   );
   expect(host.textContent).toContain("You're all caught up");
   expect(host.querySelector('a[href="/leads"]')).not.toBeNull();
+});
+
+// 22 Dec 2026, a slow line: Add task is there before the day's tasks are.
+it("keeps a task being written when the day's tasks land", async () => {
+  answer({ inbound: { leads: 40 }, cold: { imported: 200 } });
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  const served = globalThis.fetch;
+  let land = () => {};
+  const held = new Promise<void>((resolve) => {
+    land = resolve;
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input, init) => {
+      if (String(input).startsWith("/v1/lead-desk/tasks")) await held;
+      return served(input, init);
+    }),
+  );
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () =>
+    root.render(<MyTasks desk={desk as unknown as HomeDesk} side="all" team />),
+  );
+  const add = host.querySelector<HTMLButtonElement>(
+    'section[data-quiet] [data-sx-feature="home_seller_add_task"]',
+  )!;
+  await act(async () => add.click());
+  const sheet = document.querySelector("dialog[open]");
+  expect(sheet).not.toBeNull();
+  await act(async () => land());
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain("Send proposal to Neha"),
+  );
+  expect(host.querySelector("section[data-quiet]")).toBeNull();
+  expect(document.querySelector("dialog[open]")).toBe(sheet);
 });

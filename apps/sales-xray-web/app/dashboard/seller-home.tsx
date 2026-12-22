@@ -1354,6 +1354,33 @@ function AllClear({
   );
 }
 
+/** Today's list has no row of its own, but follow-ups are still due today: the
+ *  desk sends only the next two, never the ones whose time has passed. Their
+ *  number and their list then, as on the Follow-ups tile; never "All clear". */
+function StillDue({ side, due }: { side: Side; due: number }) {
+  return (
+    <p className={styles.allClear} data-clear-tile="">
+      <span className={styles.clearArt} aria-hidden="true">
+        <i />
+        <CalendarClock size={20} strokeWidth={2.4} />
+      </span>
+      <span className={styles.clearWords}>
+        <b>
+          {due} {due === 1 ? "follow-up" : "follow-ups"} due
+        </b>
+      </span>
+      <Link
+        data-sx-feature="home_seller_next"
+        className={styles.nextAction}
+        href={leadsHref(side, { view: "follow_ups", when: "today" })}
+      >
+        {due === 1 ? "Open it" : "Open them"}
+        <ChevronRight size={16} aria-hidden="true" />
+      </Link>
+    </p>
+  );
+}
+
 type Upcoming = HomeSide["upcoming"][number] & {
   /** Its lead type, where both are listed together. */
   side?: Side;
@@ -1762,6 +1789,8 @@ export function TodaysList({
   // Tasks on the way: one quiet line, never the follow-ups alone with the
   // tasks arriving between them.
   const waiting = tasks === null && !failed;
+  // The Follow-ups tile's own number, less the ones moved here just now.
+  const due = (own?.counts.follow_ups_today ?? 0) - moved.length;
   return (
     <TodayList
       id="list-title"
@@ -1773,6 +1802,8 @@ export function TodaysList({
           <p className={styles.listQuiet} role="status">
             Loading tasks…
           </p>
+        ) : due > 0 ? (
+          <StillDue side={side} due={due} />
         ) : (
           // A next call is offered only when a lead is waiting for one.
           <AllClear side={side} call={Boolean(own?.next_lead)} />
@@ -2198,6 +2229,9 @@ export function MyTasks({
           ...tasks,
         ];
   const upcoming = nextFollowUps(desk.sides, side);
+  // Held here, not by the quiet line: tasks that land while one is being
+  // written take the line away, never the sheet.
+  const [adding, setAdding] = useState(false);
   // Still being read: the quiet line's own height, so most days nothing moves.
   const waiting = shown === null && !failed;
   const noTasks = waiting || (shown !== null && !shown.length);
@@ -2228,9 +2262,17 @@ export function MyTasks({
                 ? "No tasks today"
                 : "No tasks or follow-ups today"
           }
-          onAdded={reload}
+          onAdd={() => setAdding(true)}
         />
       ) : null}
+      <AddTaskSheet
+        open={adding}
+        onClose={() => setAdding(false)}
+        onAdded={() => {
+          setAdding(false);
+          reload();
+        }}
+      />
     </>
   );
 }
@@ -2238,13 +2280,12 @@ export function MyTasks({
 /** Your own work when there is none: one line, and Add task. */
 function NothingMine({
   words,
-  onAdded,
+  onAdd,
 }: {
   /** Null while it is being read. */
   words: string | null;
-  onAdded: () => void;
+  onAdd: () => void;
 }) {
-  const [adding, setAdding] = useState(false);
   return (
     <section className={styles.nothingMine} aria-label="My tasks" data-quiet="">
       <Link data-sx-feature="home_seller_see_all_tasks" href="/leads?tab=tasks">
@@ -2256,19 +2297,11 @@ function NothingMine({
       <button
         data-sx-feature="home_seller_add_task"
         type="button"
-        onClick={() => setAdding(true)}
+        onClick={onAdd}
       >
         <Plus size={16} strokeWidth={2.5} aria-hidden="true" />
         Add task
       </button>
-      <AddTaskSheet
-        open={adding}
-        onClose={() => setAdding(false)}
-        onAdded={() => {
-          setAdding(false);
-          onAdded();
-        }}
-      />
     </section>
   );
 }
