@@ -126,6 +126,8 @@ async def prove_chat_recovery(browser: Any, origin: str) -> dict[str, Any]:
         await context.route("**/v1/**", fixture_api)
         page = await context.new_page()
         await page.goto(origin + "/ask-dipak")
+        # Ask Dipak opens on Lessons; its Ask button leads to the chat's own start.
+        await page.get_by_role("button", name="Ask", exact=True).click()
         field = page.get_by_role("textbox", name="Your sales question")
         await expect(field).to_be_visible()
         await field.fill("Fictional mobile connection question")

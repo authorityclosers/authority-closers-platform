@@ -124,7 +124,11 @@ function Screen({
         <span className={styles.icon}>
           <Icon size={28} aria-hidden="true" />
         </span>
-        <h1 id={titleId} className={styles.title}>
+        <h1
+          id={titleId}
+          className={`${styles.title} ${own.title}`}
+          tabIndex={-1}
+        >
           {named(title)}
         </h1>
         {line ? (
@@ -1519,6 +1523,11 @@ export function CaptureSetupFlow({
   }, [steps]);
 
   const step = steps?.[index];
+  // Each step starts at its title: a screen reader says it, and no button is
+  // lit before anyone tapped.
+  useEffect(() => {
+    if (step) document.getElementById(titleId)?.focus({ preventScroll: true });
+  }, [step, titleId]);
   // Past the last step (the web's steps end without "done").
   useEffect(() => {
     if (steps && index >= steps.length) onFinish(setup);
@@ -1665,7 +1674,7 @@ export function CaptureSetupFlow({
       <div className={styles.top}>
         {steps.length > 1 ? (
           <ol
-            className={styles.dots}
+            className={own.bars}
             aria-label={`Step ${index + 1} of ${steps.length}`}
           >
             {steps.map((item, at) => (

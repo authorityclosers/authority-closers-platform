@@ -33,9 +33,10 @@ import { useDesk } from "../ui/desk";
 import { Sheet } from "../ui/sheet";
 import { useWorkspaceAccess } from "../workspace-access";
 import { PersonDisplayName } from "./people/person-display-name";
+import { MemberFace } from "../people/member-photos";
 import { PhoneCapture } from "./people/phone-capture";
 import family from "./family.module.css";
-import { Initials, Ring } from "./family";
+import { Ring } from "./family";
 
 // "Set up" is always something to do (Settings' Phone setup); a seller who has
 // done it is Ready (phone personas ph1-38, 1 Nov 2026: the same words meant
@@ -631,7 +632,7 @@ export function CaptureSetupPanel() {
       return (
         <PhoneCapture
           key={row.person_id}
-          face={<Initials name={row.name} id={row.person_id} size={38} />}
+          face={<MemberFace id={row.person_id} name={row.name} size={38} />}
           name={row.name}
           href={`/organisation/people/${encodeURIComponent(row.person_id)}`}
           status={badge.label}
@@ -646,7 +647,7 @@ export function CaptureSetupPanel() {
     return (
       <li key={row.person_id}>
         <div className={`${family.row} ${family.personRow} ${family.phoneRow}`}>
-          <Initials name={row.name} id={row.person_id} />
+          <MemberFace id={row.person_id} name={row.name} size={40} />
           <span className={family.rowText}>
             <span className={family.rowHead}>
               <strong className={family.rowTitle}>
@@ -745,7 +746,18 @@ export function CaptureSetupPanel() {
       {desk ? (
         <div className={family.card}>
           {!rows ? (
-            <span className={family.skeleton} />
+            // Rows on their way, the shape and height of real ones.
+            <ul className={family.ghosts} aria-hidden="true">
+              {[34, 46, 28, 40, 32].map((width) => (
+                <li key={width} className={family.row}>
+                  <i className={family.ghostFace} />
+                  <i
+                    className={family.ghostName}
+                    style={{ inlineSize: `${width}%` }}
+                  />
+                </li>
+              ))}
+            </ul>
           ) : (
             <>
               {rows.some((row) => row.capture_coverage) ? (

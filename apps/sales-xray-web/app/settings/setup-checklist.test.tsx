@@ -114,6 +114,36 @@ it("says how much is set up, with a button for every step left", async () => {
   expect(host.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
 });
 
+it("shows the other steps while the sellers' phones are still read, then says what came of them", async () => {
+  let answer: (team: unknown) => void = () => undefined;
+  reads.team.mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve;
+    }),
+  );
+  const settle = () =>
+    act(async () => {
+      for (let n = 0; n < 6; n++) await Promise.resolve();
+    });
+  await act(async () => root.render(inOrg("owner")));
+  await settle();
+  expect(host.textContent).toContain("Your company is 3 of 5 set up");
+  expect(host.textContent).toContain("Checking your sellers' phones");
+  expect([...host.querySelectorAll("a")].map((a) => a.textContent)).toEqual([
+    "Connect",
+  ]);
+  const rows = host.querySelectorAll("li").length;
+  answer({
+    people: [{ name: "Asha Fictional", state: "set_up" }],
+    missingToday: 0,
+  });
+  await settle();
+  expect(host.textContent).toContain("Your company is 4 of 5 set up");
+  expect(host.textContent).toContain("Your sellers' phones are ready");
+  // The card keeps its height: the page under it doesn't move.
+  expect(host.querySelectorAll("li")).toHaveLength(rows);
+});
+
 it("offers a sales manager only the steps a manager may take", async () => {
   // The company's details and invites are for an owner or an admin.
   reads.company.mockResolvedValue({ logo_url: "", legal_name: "", gstin: "" });
@@ -164,9 +194,29 @@ it("reads the cards' facts with the checklist", async () => {
     people: 4,
     invited: 1,
     appsConnected: 0,
+    appsToFix: 0,
+    sourcesOn: 0,
     hoursSet: true,
     phonesReady: 1,
     phonesTotal: 2,
+  });
+});
+
+it("counts the apps that bring leads, and the ones to fix, from the same read", async () => {
+  reads.health.mockResolvedValue({
+    apps: [
+      { app: "meta_leads", state: "ready", connections: [] },
+      { app: "webhook_sources", state: "not_set_up", connections: [{}] },
+      { app: "google_ads", state: "not_connected", connections: [] },
+      { app: "whatsapp", state: "problem", connections: [{}] },
+    ],
+  });
+  const { readSetupFacts } = await import("./setup-checklist");
+  const { facts } = await readSetupFacts("t1");
+  expect(facts).toMatchObject({
+    appsConnected: 3,
+    appsToFix: 1,
+    sourcesOn: 2,
   });
 });
 

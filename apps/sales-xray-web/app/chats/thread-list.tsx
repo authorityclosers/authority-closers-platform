@@ -22,6 +22,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { shortName } from "../display-name";
+import { SlideText } from "../report-library/call-parts";
 import { useOnPhone } from "../ui/desk";
 import { Avatar } from "../ui/kit";
 import { Picker } from "../ui/picker";
@@ -259,7 +260,9 @@ function ThreadRow({
         <ChatAvatar name={thread.leadName} channel={thread.channel} />
         <span className={styles.rowMain}>
           <span className={styles.rowTop}>
-            <strong>{thread.leadName}</strong>
+            <strong>
+              <SlideText>{thread.leadName}</SlideText>
+            </strong>
             {/* Phones: what the line under it said in words, as marks. */}
             {!phone ? null : thread.waId ? (
               <UsersRound

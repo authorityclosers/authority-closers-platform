@@ -15,6 +15,8 @@ import {
 
 import styles from "./report-library.module.css";
 
+export { avatarTone, firstName, initials } from "./face";
+
 /** "22 min", "1 h 15 min": a day's talk time. */
 export function talkWords(seconds: number): string {
   const minutes = Math.round(seconds / 60);
@@ -122,31 +124,6 @@ export function SlideText({ children }: { children: ReactNode }) {
       <span ref={inner}>{children}</span>
     </span>
   );
-}
-
-/** "Priya" for Priya Deshmukh: the first word of a name. */
-export function firstName(name: string): string {
-  return name.trim().split(/\s+/)[0] || name;
-}
-
-/** "AS" for Ashwini Salunkhe; null when no lead names the call. */
-export function initials(name: string | null): string | null {
-  const words = (name ?? "").trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return null;
-  const letters =
-    words.length > 1 ? [words[0], words[words.length - 1]] : words;
-  return letters
-    .map((word) => Array.from(word)[0] ?? "")
-    .join("")
-    .toLocaleUpperCase();
-}
-
-const AVATAR_TONES = ["good", "info", "action", "calls", "problem"] as const;
-
-export function avatarTone(name: string): string {
-  let sum = 0;
-  for (const char of name) sum = (sum + (char.codePointAt(0) ?? 0)) % 9973;
-  return AVATAR_TONES[sum % AVATAR_TONES.length];
 }
 
 /**

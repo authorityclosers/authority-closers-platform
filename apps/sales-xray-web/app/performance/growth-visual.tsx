@@ -36,9 +36,12 @@ import {
 
 import { indiaToday, shiftDay } from "../dashboard/home-day";
 import { breakLength } from "../dashboard/home-today";
+import type { FloorSide } from "../dashboard/home-side";
+import { OVERDUE_HREF, useOverdue } from "../dashboard/overdue";
 import { leadsHref } from "../dashboard/seller-home";
 import { displayName } from "../display-name";
 import { readDayCalls, type ActivityPage } from "../leads/leads-client";
+import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { tick } from "../ui/haptics";
 import type { Effort, SellerEffort, SideEffort } from "./performance-client";
 import styles from "./growth-visual.module.css";
@@ -172,23 +175,51 @@ export function SpeedTile({ effort }: { effort: Effort }) {
   );
 }
 
-/** What needs someone now: only real counts above zero. */
-export function attention(effort: Effort) {
+/** What needs someone now: only real counts above zero. A team's overdue
+ *  follow-ups are Home's own count (`overdue`); null while it is read. */
+export function attention(effort: Effort, overdue: Overdue = null) {
   const { inbound, cold } = effort;
-  const rows: { key: NeedKey; value: number }[] = [
-    { key: "late", value: inbound.late + cold.late },
+  const rows: { key: NeedKey; value: number | null }[] = [
+    {
+      key: "late",
+      value: overdue === "wait" ? null : (overdue ?? inbound.late + cold.late),
+    },
     { key: "backlog", value: inbound.backlog + cold.backlog },
     { key: "missed", value: inbound.missed_calls + cold.missed_calls },
     { key: "recordings", value: effort.missing_recordings },
   ];
-  return rows.filter((row) => row.value > 0);
+  return rows.filter((row) => row.value === null || row.value > 0);
+}
+
+/** What useOverdue answers: a number, on its way, or not asked for. */
+export type Overdue = ReturnType<typeof useOverdue>;
+
+/** The lead type with leads late or not called yet: both when both have some. */
+const sideWith = (effort: Effort, pick: "late" | "backlog"): FloorSide =>
+  !effort.cold[pick] ? "inbound" : effort.inbound[pick] ? "all" : "cold";
+
+/** Overdue as the list it opens counts it. The team's is Home's own number. One
+ *  person's comes with their day; the New layout on a computer, whose lists
+ *  leave older leads out, asks for theirs too. */
+export function useLate(
+  effort: Effort,
+  person: string | null,
+  day: string | null,
+): Overdue {
+  const own = useDesktopUi() && effort.inbound.late + effort.cold.late > 0;
+  return useOverdue(
+    effort.team ? !day : own,
+    effort.team
+      ? undefined
+      : { who: person ?? "mine", side: sideWith(effort, "late") },
+  );
 }
 
 export type NeedKey = "late" | "backlog" | "missed" | "recordings";
 
 /** Each need's own mark and words. */
 export const NEEDS: Record<NeedKey, { words: string; Icon: LucideIcon }> = {
-  late: { words: "Late follow-ups", Icon: AlarmClock },
+  late: { words: "Overdue", Icon: AlarmClock },
   backlog: { words: "Not called yet", Icon: PhoneOff },
   missed: { words: "Missed calls", Icon: PhoneMissed },
   recordings: { words: "No recording", Icon: MicOff },
@@ -202,20 +233,25 @@ export function needHref(
   {
     person = null,
     day = null,
+    overdue = null,
   }: {
     /** One seller's own, from their day's sheet. */
     person?: string | null;
     /** A chosen past day. */
     day?: string | null;
+    /** The team's own count, which opens the list Home opens. */
+    overdue?: Overdue;
   } = {},
 ): string {
   const leads = (pick: "late" | "backlog", query: Record<string, string>) =>
-    leadsHref(
-      !effort.cold[pick] ? "inbound" : effort.inbound[pick] ? "all" : "cold",
-      { ...query, ...(person ? { seller: person } : {}) },
-    );
+    leadsHref(sideWith(effort, pick), {
+      ...query,
+      ...(person ? { seller: person } : {}),
+    });
   if (key === "late")
-    return leads("late", { view: "follow_ups", when: "late" });
+    return overdue === null || !effort.team
+      ? leads("late", { tab: "all", due: "late" })
+      : OVERDUE_HREF;
   if (key === "backlog") return leads("backlog", { view: "to_call" });
   const links = tileLinks(effort, person, day);
   if (key === "recordings") return links.recordings;
@@ -224,10 +260,15 @@ export function needHref(
 
 export const sellerCalls = (seller: SellerEffort) => both(seller, "attempted");
 
+/** Whose numbers these are when they are one seller's sheet: a number there
+ *  opens that seller's leads. */
+export type EffortOf = Effort & { person?: string };
+
 /** One seller's numbers as G1's tiles read them, for their day's sheet: over
  *  the page's period, so a tile opens the calls it counts. */
-export function sellerEffort(seller: SellerEffort, days = 1): Effort {
+export function sellerEffort(seller: SellerEffort, days = 1): EffortOf {
   return {
+    person: seller.person_id,
     days,
     start: "",
     end: "",
@@ -355,21 +396,12 @@ export function PulseTiles({
   const person =
     !effort.team && title ? (effort.sellers[0]?.person_id ?? null) : null;
   const links = tileLinks(effort, person, day);
-  const needs = attention(effort);
+  const overdue = useLate(effort, person, day);
+  const needs = attention(effort, overdue);
   const sellers = [...effort.sellers].sort(
     (a, b) => sellerCalls(b) - sellerCalls(a),
   );
-  // Each bar is the seller's share of the team's calls (owner's review, 17 Nov
-  // 2026: the bars didn't match the numbers; scaled to the busiest seller, one
-  // call read as a full bar).
-  const teamCalls = Math.max(
-    1,
-    sellers.reduce((sum, seller) => sum + sellerCalls(seller), 0),
-  );
   const working = sellers.filter((seller) => sellerCalls(seller) > 0);
-  const percent = (part: number, whole: number) =>
-    `${Math.round((part / Math.max(1, whole)) * 100)}%`;
-  const idle = sellers.length - working.length;
   return (
     <section
       className={styles.view}
@@ -448,7 +480,7 @@ export function PulseTiles({
                   <Link
                     data-sx-feature={`growth_needs_${key}`}
                     data-need={key}
-                    href={needHref(key, effort, { person, day })}
+                    href={needHref(key, effort, { person, day, overdue })}
                     onClick={() => tick()}
                   >
                     <Icon size={20} strokeWidth={1.9} aria-hidden="true" />
@@ -457,7 +489,7 @@ export function PulseTiles({
                         ? `${words} today`
                         : words}
                     </span>
-                    <b>{n(value)}</b>
+                    <b>{value === null ? "–" : n(value)}</b>
                     <ChevronRight size={16} aria-hidden="true" />
                   </Link>
                 </li>
@@ -472,66 +504,103 @@ export function PulseTiles({
       {effort.team && sellers.length ? (
         <div className={styles.card}>
           <h3 className={styles.cardTitle}>Each seller</h3>
-          {/* Sellers with calls get a row; the rest are one line, not a
-              column of zeros. */}
-          <ul className={styles.sellers} aria-label="Each seller's calls">
-            {working.map((seller, index) => {
-              const tried = sellerCalls(seller);
-              const spoke = both(seller, "connected");
-              return (
-                <li key={seller.person_id}>
-                  <button
-                    data-sx-feature="performance_growth_visual_seller"
-                    type="button"
-                    className={styles.sellerRow}
-                    onClick={() => onOpen?.(seller)}
-                    disabled={!onOpen}
-                  >
-                    <span className={styles.sellerTop}>
-                      <span className={styles.sellerName}>
-                        {displayName(seller.name)}
-                      </span>
-                      <span className={styles.meta}>
-                        {talkTime(both(seller, "talk_seconds"))}
-                      </span>
-                    </span>
-                    <span
-                      className={styles.sellerBar}
-                      role="img"
-                      aria-label={`${n(tried)} attempted, ${n(spoke)} connected`}
-                      style={step(index)}
-                    >
-                      <span
-                        className={styles.sellerTried}
-                        style={{ width: `${(tried / teamCalls) * 100}%` }}
-                      >
-                        <span
-                          className={styles.sellerSpoke}
-                          style={{
-                            width: `${tried ? (spoke / tried) * 100 : 0}%`,
-                          }}
-                        />
-                      </span>
-                    </span>
-                    <span className={styles.meta}>
-                      {n(tried)} attempted · {n(spoke)} connected ·{" "}
-                      {percent(tried, teamCalls)} of the team&apos;s calls
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {idle ? (
-            <p className={styles.meta}>
-              {idle === sellers.length
-                ? "No calls yet."
-                : `${n(idle)} more ${idle === 1 ? "seller" : "sellers"} with no calls yet.`}
-            </p>
-          ) : null}
+          <SellerRows sellers={effort.sellers} onOpen={onOpen} />
         </div>
       ) : null}
     </section>
+  );
+}
+
+/** Each seller's calls: a bar as long as their share of the team's calls, the
+ *  part that connected filled in; most calls first, a tap opens their day. */
+export function SellerRows({
+  sellers: all,
+  face,
+  onOpen,
+}: {
+  sellers: readonly SellerEffort[];
+  /** Each row's face, where the page has the room for it. */
+  face?: (seller: SellerEffort) => ReactNode;
+  onOpen?: (seller: SellerEffort) => void;
+}) {
+  const sellers = [...all].sort((a, b) => sellerCalls(b) - sellerCalls(a));
+  // Each bar is the seller's share of the team's calls (owner's review, 17 Nov
+  // 2026: the bars didn't match the numbers; scaled to the busiest seller, one
+  // call read as a full bar).
+  const teamCalls = Math.max(
+    1,
+    sellers.reduce((sum, seller) => sum + sellerCalls(seller), 0),
+  );
+  const working = sellers.filter((seller) => sellerCalls(seller) > 0);
+  const percent = (part: number, whole: number) =>
+    `${Math.round((part / Math.max(1, whole)) * 100)}%`;
+  const idle = sellers.length - working.length;
+  return (
+    <>
+      {/* Sellers with calls get a row; the rest are one line, not a
+          column of zeros. */}
+      <ul className={styles.sellers} aria-label="Each seller's calls">
+        {working.map((seller, index) => {
+          const tried = sellerCalls(seller);
+          const spoke = both(seller, "connected");
+          return (
+            <li key={seller.person_id}>
+              <button
+                data-sx-feature="performance_growth_visual_seller"
+                type="button"
+                className={styles.sellerRow}
+                data-face={face ? "" : undefined}
+                onClick={() => onOpen?.(seller)}
+                disabled={!onOpen}
+              >
+                {face ? (
+                  <span className={styles.sellerFace} aria-hidden="true">
+                    {face(seller)}
+                  </span>
+                ) : null}
+                <span className={styles.sellerTop}>
+                  <span className={styles.sellerName}>
+                    {displayName(seller.name)}
+                  </span>
+                  <span className={styles.meta}>
+                    {talkTime(both(seller, "talk_seconds"))}
+                  </span>
+                </span>
+                <span
+                  className={styles.sellerBar}
+                  role="img"
+                  aria-label={`${n(tried)} attempted, ${n(spoke)} connected`}
+                  style={step(index)}
+                >
+                  <span
+                    className={styles.sellerTried}
+                    style={{ width: `${(tried / teamCalls) * 100}%` }}
+                  >
+                    <span
+                      className={styles.sellerSpoke}
+                      style={{
+                        width: `${tried ? (spoke / tried) * 100 : 0}%`,
+                      }}
+                    />
+                  </span>
+                </span>
+                <span className={styles.meta}>
+                  {n(tried)} attempted · {n(spoke)} connected ·{" "}
+                  {percent(tried, teamCalls)} of the team&apos;s calls
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {idle ? (
+        <p className={styles.meta}>
+          {idle === sellers.length
+            ? "No calls yet."
+            : `${n(idle)} more ${idle === 1 ? "seller" : "sellers"} with no calls yet.`}
+        </p>
+      ) : null}
+    </>
   );
 }
 

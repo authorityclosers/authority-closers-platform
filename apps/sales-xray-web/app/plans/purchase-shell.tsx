@@ -3,7 +3,9 @@
 import { ArrowLeft, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+
+import { cameFromTheApp, markStep } from "../shell/step-back";
 import styles from "./plans.module.css";
 
 export type PurchaseShellProps = {
@@ -23,10 +25,15 @@ export function PurchaseShell({
   backHref = "/",
 }: PurchaseShellProps) {
   const router = useRouter();
+  useEffect(() => markStep(), []);
 
+  // Back to the page that opened the plans (Settings, a call), at its place;
+  // someone who came from outside goes to `backHref`.
   const handleClose = () => {
     if (onClose) {
       onClose();
+    } else if (cameFromTheApp()) {
+      window.history.back();
     } else {
       router.push(backHref);
     }

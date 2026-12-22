@@ -611,6 +611,9 @@ class TaskBook:
                 task.starts_at = self._when(command.starts_at)
             if command.ends_at is not None:
                 task.ends_at = command.ends_at
+            elif task.ends_at is not None:
+                # The end goes with the start, as in snooze: a meeting keeps its length.
+                task.ends_at = task.starts_at + (task.ends_at - before)
             if task.ends_at is not None and task.ends_at <= task.starts_at:
                 raise DeskError(422, "End the meeting after it starts.")
             for name in ("kind", "location", "note", "title"):

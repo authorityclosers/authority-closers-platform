@@ -30,6 +30,7 @@ import { displayName } from "./display-name";
 import { leadLink } from "./leads/leads-client";
 import { CallLabelEditor, RenameCallButton } from "./call-label-editor";
 import { formatClock } from "./lightbox/time";
+import { ReportPager } from "./report-library/report-pager";
 import styles from "./acquisition-studio.module.css";
 import pinned from "./report-header.module.css";
 
@@ -357,6 +358,7 @@ export function ReportHeader({
 
   return (
     <>
+      <ReportPager />
       <div
         ref={bar}
         className={`${styles.reportHeader} ${pinned.pinned}`}

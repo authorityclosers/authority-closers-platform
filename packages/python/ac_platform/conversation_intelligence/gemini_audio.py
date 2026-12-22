@@ -99,6 +99,9 @@ MIN_SPLIT_SECONDS: Final = 75
 BROKER_MARGIN_SECONDS: Final = 10
 REQUEST_AUDIO_MS: Final = "geminiAudioDurationMs"
 STANDARD_AUDIO_MS: Final = "geminiStandardAudioDurationMs"
+# Audio of Flex requests that got no answer and went once more on standard. The provider may
+# have heard them, so each counts as charged at half price, beside the answered audio.
+UNANSWERED_AUDIO_MS: Final = "geminiUnansweredAudioDurationMs"
 TRANSCODE_SECONDS: Final = 300
 MAX_SEGMENTS: Final = 5_000
 # An answer whose words stop well before its audio does is heard again from there on: this
@@ -254,7 +257,7 @@ def speech_mp3(
 
     The source goes to ffmpeg on stdin and the MP3 comes back on stdout; nothing touches
     the disk. With both written to the worker's 64 MB /tmp, every upload over about 45 MB
-    failed: Dipak's 58-minute call with Omkar (a 52.4 MB MP3, 17 Dec 2026) stopped with
+    failed: a call of more than an hour, sent as one large MP3, stopped with
     ``gemini_audio_transcode_failed`` after 19 seconds, and the largest call that ever
     transcribed was 8.9 MB. An hour's source and its MP3 in memory sit well inside the
     worker's 1.5 GB, as the source already did.

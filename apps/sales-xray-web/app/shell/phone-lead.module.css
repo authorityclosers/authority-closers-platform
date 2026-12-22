@@ -1,0 +1,170 @@
+/* Back and the page's name in the phone's bar (phone-lead.tsx), in the place
+   and size Chats has them: Back 44 px at 8 px, the name from 56 px. */
+.lead,
+.deskBack {
+  display: none;
+}
+
+/* Where Back leads, for a screen reader. */
+.hear {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A computer's top bar: the arrow's tip on the page's own left edge. */
+@media (min-width: 900px) {
+  .deskBack {
+    position: relative;
+    display: grid;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin: -8px 0 -8px -16px;
+    place-items: center;
+    border-radius: 50%;
+    color: var(--lx-ink);
+    transition: background-color 150ms linear;
+  }
+
+  .deskBack:hover {
+    background: var(--sx-fill);
+  }
+
+  .deskBack:focus-visible {
+    outline: none;
+    box-shadow: var(--sx-focus-ring);
+  }
+}
+
+@media (max-width: 899.98px) {
+  .lead {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    margin-left: -8px;
+  }
+
+  .back {
+    position: relative;
+    display: grid;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    border-radius: 50%;
+    color: var(--lx-ink);
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 140ms ease-out;
+  }
+
+  .back:active {
+    transform: scale(0.92);
+  }
+
+  .back:focus-visible {
+    outline: none;
+    box-shadow: var(--sx-focus-ring);
+  }
+
+  /* A long name (a person's) gets smaller first: the room between Back and
+     Search, shared by its letters. Longer than its room even then, it slides
+     to its end and back (BarName), never cut; with less motion it wraps. */
+  .name {
+    --sx-bar-fit: max(
+      16px,
+      calc((100vw - 188px) / (var(--sx-bar-chars, 1) * 0.56))
+    );
+
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--lx-ink);
+    font-size: min(var(--sx-text-xl), 22px, var(--sx-bar-fit));
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: var(--sx-leading-28);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .name > span {
+    display: inline-block;
+  }
+
+  .name[data-sliding] {
+    margin-left: -4px;
+    padding-left: 4px;
+    text-overflow: clip;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black 4px,
+      black calc(100% - 12px),
+      transparent
+    );
+  }
+
+  .tools {
+    display: flex;
+    flex: none;
+    align-items: center;
+    margin-right: -4px;
+  }
+
+  /* The page's own control is the same tile as Search and the bell. */
+  .lead .tools > :is(a, button) {
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    border: 0;
+    border-radius: 14px;
+    background: var(--sx-elevated);
+    box-shadow: inset 0 0 0 1px var(--sx-line);
+    color: var(--lx-ink);
+  }
+}
+
+/* It rests at its start for most of the round, so it reads as a name. */
+@media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+  .name[data-sliding] > span {
+    animation: bar-name var(--slide-time, 8s) ease-in-out infinite;
+  }
+}
+
+@keyframes bar-name {
+  0%,
+  55% {
+    transform: translateX(0);
+  }
+
+  70%,
+  78% {
+    transform: translateX(var(--slide-by, 0));
+  }
+
+  93%,
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: reduce) {
+  .name {
+    white-space: normal;
+  }
+
+  .back {
+    transition: none;
+  }
+
+  .back:active {
+    transform: none;
+  }
+}

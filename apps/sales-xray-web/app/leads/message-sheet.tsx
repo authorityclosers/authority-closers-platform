@@ -33,6 +33,9 @@ import styles from "./message-sheet.module.css";
 // Kept as a re-export for existing composers; the list imports the small context.
 export { MessageSetup } from "./message-context";
 
+/** The ready message for a follow-up whose time has passed. */
+const MISSED_FOLLOW_UP = "missed_follow_up";
+
 /** Opens the composer for the open lead, starting with a ready message. */
 export const OpenMessage = createContext<
   ((preset?: string | null) => void) | null
@@ -52,6 +55,7 @@ export function MessageSheet({
   myName,
   org,
   preset,
+  late = false,
   channel: initialChannel = "whatsapp",
   manager = false,
   outreach = null,
@@ -78,6 +82,8 @@ export function MessageSheet({
   org: string;
   /** The ready message to start with, such as "missed_call" after a missed call. */
   preset?: string | null;
+  /** The follow-up's time has passed: the message that says sorry leads. */
+  late?: boolean;
   /** The channel the person tapped (WhatsApp or SMS). */
   channel?: Channel;
   onClose: () => void;
@@ -92,8 +98,14 @@ export function MessageSheet({
           interest: target.interest,
         })
       : "";
-  const first =
-    templates.find((template) => template.key === preset) ?? templates[0];
+  const ready = late
+    ? [...templates].sort(
+        (a, b) =>
+          Number(b.key === MISSED_FOLLOW_UP) -
+          Number(a.key === MISSED_FOLLOW_UP),
+      )
+    : templates;
+  const first = ready.find((template) => template.key === preset) ?? ready[0];
   const [channel, setChannel] = useState<Channel>(initialChannel);
   const [picked, setPicked] = useState<string | null>(first?.key ?? null);
   const [text, setText] = useState(() => fill(first));
@@ -175,7 +187,7 @@ export function MessageSheet({
               role="group"
               aria-label="Ready messages"
             >
-              {templates.map((template) => (
+              {ready.map((template) => (
                 <button
                   key={template.key}
                   type="button"

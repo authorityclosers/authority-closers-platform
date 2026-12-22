@@ -376,14 +376,15 @@ export function CallAiSettingsSection() {
 
   return (
     <div className={styles.stack}>
+      {/* The page's own title says what this is; the card says for whom. */}
       <Panel
-        title="AI on calls"
+        title={settings.can_edit ? "For everyone" : "For you"}
         sub={`Default: ${LEVEL_NAMES[settings.default]}`}
       >
         <div className={styles.body}>
           <p className={styles.lead}>
-            How much AI reads each recorded call. Calls are always saved on
-            their lead; changes apply from now on.
+            Calls are always saved on their lead. A change counts from the next
+            call.
           </p>
           {settings.can_edit ? (
             <>
@@ -450,7 +451,7 @@ export function CallAiSettingsSection() {
           >
             <span>
               Set one seller&apos;s level
-              <small>Organisation → Team, tap their name, then Settings</small>
+              <small>On their own page in Team</small>
             </span>
             <ChevronRight size={18} aria-hidden="true" />
           </Link>

@@ -4,6 +4,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { headSaid } from "../../shell/phone-head";
 import { WorkspaceAccessContext } from "../../workspace-access";
 import { PersonView } from "./person-view";
 import { fictionalCoaching } from "../../coaching/coaching.fixture";
@@ -16,11 +17,19 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/organisation/people/x",
   useSearchParams: () => new URLSearchParams(),
 }));
-vi.mock("../../acquisition-shell", () => ({
-  AcquisitionShell: ({ children }: { children: ReactNode }) => (
-    <main>{children}</main>
-  ),
-}));
+// The shell's bar, as a phone draws it: the name the page says.
+vi.mock("../../acquisition-shell", async () => {
+  const { useSaidHead } = await import("../../shell/phone-head");
+  const Bar = () => <output data-bar="">{useSaidHead()?.title}</output>;
+  return {
+    AcquisitionShell: ({ children }: { children: ReactNode }) => (
+      <main>
+        <Bar />
+        {children}
+      </main>
+    ),
+  };
+});
 const notices = vi.hoisted(() => ({ notify: vi.fn(), dismissNotice: vi.fn() }));
 vi.mock("../../notice-center", () => notices);
 (
@@ -381,8 +390,21 @@ it("gives invited people a profile with an honest empty state", async () => {
   expect(document.body.textContent).toContain("Revoke invitation");
 });
 
+it("leaves the name and Back to the top bar, so the page says neither again", async () => {
+  await show(ashaId);
+  expect(host.querySelector("[data-bar]")?.textContent).toBe("Asha Menon");
+  expect(headSaid()).toMatchObject({
+    up: "/settings/team",
+    from: "Team",
+    feature: "org_people_person_back_to_team",
+  });
+  expect(host.querySelector('a[href="/settings/team"]')).toBeNull();
+  expect(host.querySelectorAll("h1")).toHaveLength(1);
+});
+
 it("says so when the person isn't in this organisation", async () => {
   await show("00000000-0000-4000-8000-0000000000ff");
+  expect(host.querySelector("[data-bar]")?.textContent).toBe("Person");
   expect(host.textContent).toContain("This person isn't in the organisation");
   expect(
     host.querySelector('a[href="/organisation?tab=members"]'),

@@ -45,7 +45,7 @@
 
 .people li {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   min-height: 44px;
@@ -55,6 +55,9 @@
 }
 
 .name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
   color: var(--sx-ink);
   font: var(--sx-text-label);

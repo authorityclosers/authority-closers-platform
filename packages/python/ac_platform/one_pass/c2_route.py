@@ -33,6 +33,12 @@ With ``luna_report=False`` (the hybrid, orchestrator 21 Oct 2026: Luna's own coa
 worse on the real-call trial), only the one-pass C4 request goes to Luna and C5 stays on
 Gemini 3.8 Flash (on Flex with ``flex``), its own profile.
 
+With ``listening_flex`` (whole Luna only, never with ``flex``), only the listening route goes
+to Flex; the one-pass C4 request and C5 stay on GPT-6 Luna at standard speed. It is ``luna``
+with one route changed, on its own profile (``luna-one-pass-listening-flex``). Even then a
+call somebody waits for, or a short one, is heard on standard (``waiting_person``,
+``gemini_tiers``).
+
 With ``recipe=markers.RECIPE_V2`` (P1, orchestrator 22 Oct 2026), the one-pass C4 request
 is v2: the same read plus the Brain 4.0 part (``one_pass.brain4_part``), on its own profiles
 (``gemini-one-pass-v2``, ``-flex``; ``luna-c4-one-pass-v2``, ``-flex``) beside v1's, so a
@@ -90,6 +96,8 @@ ONE_PASS_MAX_COST_PAISE: Final = 3_000
 LUNA_MODEL: Final = "gpt-6-luna"
 LUNA_PROFILE_ID: Final = "luna-one-pass"
 LUNA_FLEX_PROFILE_ID: Final = "luna-one-pass-flex"
+# Only the listening on Flex: the one-pass request and C5 on Luna at standard speed.
+LUNA_LISTENING_FLEX_PROFILE_ID: Final = "luna-one-pass-listening-flex"
 # The hybrid: the one-pass C4 request on Luna, C5 on Gemini 3.8 Flash.
 LUNA_C4_PROFILE_ID: Final = "luna-c4-one-pass"
 LUNA_C4_FLEX_PROFILE_ID: Final = "luna-c4-one-pass-flex"
@@ -118,12 +126,20 @@ class SealError(ValueError):
 
 def versioned(profile_id: str, recipe: str) -> str:
     """v2's profile beside v1's: ``gemini-one-pass`` -> ``gemini-one-pass-v2``, a Flex
-    profile ``...-flex`` -> ``...-v2-flex``."""
+    profile ``...-flex`` -> ``...-v2-flex`` (``...-listening-flex`` ->
+    ``...-v2-listening-flex``)."""
     if recipe != markers.RECIPE_V2:
         return profile_id
-    if profile_id.endswith("-flex"):
-        return profile_id[: -len("-flex")] + "-v2-flex"
+    for tier in ("-listening-flex", "-flex"):
+        if profile_id.endswith(tier):
+            return profile_id[: -len(tier)] + "-v2" + tier
     return profile_id + "-v2"
+
+
+def _require_whole_luna(*, flex: bool, luna: bool, luna_report: bool) -> None:
+    """``listening_flex`` is ``luna`` with one route changed, and nothing else."""
+    if flex or not luna or not luna_report:
+        raise SealError("listening_flex_is_a_whole_luna_option_without_flex")
 
 
 def _gemini_entry(config: RegistryConfig) -> ProviderConfig:
@@ -165,6 +181,7 @@ def derive_configuration(
     luna: bool = False,
     openai: ProviderConfig | None = None,
     luna_report: bool = True,
+    listening_flex: bool = False,
     recipe: str = markers.RECIPE,
 ) -> RegistryConfig:
     """Today's (Scribe) configuration with the asr route on Gemini 3.1 Flash-Lite; with
@@ -172,7 +189,8 @@ def derive_configuration(
     (gemini_tiers), each keeping its standard per-request ceiling (a fallback is billed at
     standard); with ``one_pass``, the facts route is the one-pass C4 request; with
     ``luna`` too, it and (``luna_report``) the coaching route are on GPT-6 Luna (``flex``:
-    Luna on Flex), using the configuration's OpenAI GPT-6 Luna entry or ``openai``;
+    Luna on Flex), using the configuration's OpenAI GPT-6 Luna entry or ``openai``; with
+    ``listening_flex`` beside ``luna``, only the asr route is on Flex;
     ``recipe`` is the one-pass request's recipe (v2: with the Brain 4.0 part)."""
     if recipe not in markers.RECIPES or (recipe != markers.RECIPE and not one_pass):
         raise SealError("one_pass_recipe_invalid")
@@ -180,6 +198,8 @@ def derive_configuration(
         raise SealError("luna_is_the_one_pass_route")
     if not luna and (openai is not None or not luna_report):
         raise SealError("openai_entry_and_report_choice_are_luna_options")
+    if listening_flex:
+        _require_whole_luna(flex=flex, luna=luna, luna_report=luna_report)
     hybrid = luna and not luna_report
     asr = next((route for route in config.routes if route.task == "asr"), None)
     if asr is None:
@@ -187,7 +207,7 @@ def derive_configuration(
     if asr.provider_id == PROVIDER:
         raise SealError("configuration_already_transcribes_on_gemini")
     gemini = _gemini_entry(config)
-    transcription_model = gemini_tiers.flex(MODEL) if flex else MODEL
+    transcription_model = gemini_tiers.flex(MODEL) if flex or listening_flex else MODEL
     entries = [_entry(gemini, transcription_model, MAX_COST_PAISE)]
     text_models: dict[str, str] = {}
     if flex and (not luna or hybrid):
@@ -228,7 +248,7 @@ def derive_configuration(
     suffix = (
         ("-luna-c4" if hybrid else "-luna" if luna else "-one-pass" if one_pass else "")
         + ("-v2" if recipe == markers.RECIPE_V2 else "")
-        + ("-flex" if flex else "")
+        + ("-listening-flex" if listening_flex else "-flex" if flex else "")
     )
     revision = f"{config.revision}-gemini-c2{suffix}"[:128]
     return RegistryConfig(
@@ -397,6 +417,7 @@ def _profile(
     one_pass: bool = False,
     luna: Any = None,
     luna_report: bool = True,
+    listening_flex: bool = False,
     recipe: str = markers.RECIPE,
 ) -> AcquisitionProviderProfile:
     stage_set = next(
@@ -410,7 +431,7 @@ def _profile(
     if stage_set is None:
         raise SealError("policy_does_not_approve_the_classic_configuration")
     c2, c4, c5 = stage_set
-    transcription_model = gemini_tiers.flex(MODEL) if flex else MODEL
+    transcription_model = gemini_tiers.flex(MODEL) if flex or listening_flex else MODEL
     entry = next(
         item
         for item in new.providers
@@ -481,7 +502,14 @@ def _profile(
         heard = type(c2).model_validate(transcription.model_copy(update=wording).model_dump())
         if luna_report:
             return AcquisitionProviderProfile(
-                profile_id=versioned(LUNA_FLEX_PROFILE_ID if flex else LUNA_PROFILE_ID, recipe),
+                profile_id=versioned(
+                    LUNA_LISTENING_FLEX_PROFILE_ID
+                    if listening_flex
+                    else LUNA_FLEX_PROFILE_ID
+                    if flex
+                    else LUNA_PROFILE_ID,
+                    recipe,
+                ),
                 stages=(heard, luna_c4, luna_c5),
             )
         # The hybrid: C5 stays on the classic Gemini 3.8 Flash template (on Flex with flex).
@@ -518,6 +546,7 @@ def _with_profile(
     one_pass: bool = False,
     luna: Any = None,
     luna_report: bool = True,
+    listening_flex: bool = False,
     recipe: str = markers.RECIPE,
     retire: tuple[str, ...] = (),
 ) -> AcquisitionProviderPolicy:
@@ -529,6 +558,7 @@ def _with_profile(
         one_pass=one_pass,
         luna=luna,
         luna_report=luna_report,
+        listening_flex=listening_flex,
         recipe=recipe,
     )
     present = {item.profile_id for item in policy.profiles}
@@ -555,6 +585,7 @@ def seal(
     one_pass: bool = False,
     luna: Any = None,
     luna_report: bool = True,
+    listening_flex: bool = False,
     recipe: str = markers.RECIPE,
     retire: tuple[str, ...] = (),
 ) -> HostedApprovalBundle:
@@ -568,11 +599,14 @@ def seal(
         raise SealError("bundle_has_no_acquisition_policy")
     if recipe not in markers.RECIPES or (recipe != markers.RECIPE and not one_pass):
         raise SealError("one_pass_recipe_invalid")
+    if listening_flex:
+        _require_whole_luna(flex=flex, luna=luna is not None, luna_report=luna_report)
     options: dict[str, Any] = {
         "flex": flex,
         "one_pass": one_pass,
         "luna": luna,
         "luna_report": luna_report,
+        "listening_flex": listening_flex,
         "recipe": recipe,
         "retire": tuple(retire),
     }

@@ -99,6 +99,13 @@ const effort = (team: boolean): Effort => ({
   missing_recordings: 2,
 });
 
+// The New layout on a computer; off by default.
+const desktopUi = vi.hoisted(() => ({ calm: false }));
+vi.mock("../shell/calm/desktop-ui", async (original) => ({
+  ...(await original<typeof import("../shell/calm/desktop-ui")>()),
+  useDesktopUi: () => desktopUi.calm,
+}));
+
 let root: Root;
 let host: HTMLDivElement;
 let asked: string[];
@@ -114,6 +121,9 @@ function answer(value: Effort) {
         return new Response("{}", { status: 404 });
       }
       if (String(input).includes("/activity?")) return noCalls();
+      // The team's overdue leads, as Home counts them.
+      if (String(input).includes("/leads?scope=team&due=late"))
+        return new Response(JSON.stringify({ leads: [], total: 58 }));
       return new Response(JSON.stringify(value));
     }),
   );
@@ -134,6 +144,7 @@ async function mount(visual = false) {
 }
 
 afterEach(async () => {
+  desktopUi.calm = false;
   await act(async () => root?.unmount());
   host?.remove();
   vi.unstubAllGlobals();
@@ -179,7 +190,7 @@ it("keeps every number of the old tables, Inbound and Cold apart", async () => {
     "Missed calls": ["3", "0"],
     "Not called back": ["1", "0"],
     // A Cold list has no promised time, so its one late lead still counts.
-    "Late follow-ups": ["2", "1"],
+    Overdue: ["2", "1"],
     "Not called yet": ["3", "900"],
   });
   // Each number that has a list opens it, on its own side.
@@ -191,7 +202,8 @@ it("keeps every number of the old tables, Inbound and Cold apart", async () => {
       "/leads?tab=all&stage=interested",
       "/leads?tab=all&stage=won",
       "/leads?view=to_call&side=cold",
-      "/leads?view=follow_ups&when=late",
+      "/leads?tab=all&due=late",
+      "/leads?tab=all&due=late&side=cold",
     ]),
   );
   expect(percent(1, 0)).toBe("–");
@@ -212,7 +224,7 @@ it("names what is still zero once, and leaves out how leads stand now on a past 
   expect(Object.keys(numbers())).not.toContain("Won");
   expect(Object.keys(numbers())).not.toContain("Not called yet");
   expect(host.textContent).toContain("0 Won · Missed calls");
-  expect(host.textContent).not.toContain("Late follow-ups");
+  expect(Object.keys(numbers())).not.toContain("Overdue");
 });
 
 it("flags only what needs the owner's eye", () => {
@@ -233,6 +245,42 @@ it("flags only what needs the owner's eye", () => {
       }),
     ),
   ).toEqual([]);
+});
+
+// 22 Dec 2026: the New layout's lists on a computer leave older leads out.
+it("says one late number on a person's sheet in the New layout: their list's", async () => {
+  desktopUi.calm = true;
+  answer(effort(true));
+  const others = fetch;
+  let land = () => {};
+  const read = new Promise<void>((done) => (land = done));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input) => {
+      if (!String(input).includes("&owner=")) return others(input);
+      await read;
+      return Response.json({ leads: [], total: 1 });
+    }),
+  );
+  await mount();
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        'table[aria-label="Each seller"] tbody th button',
+      )
+      ?.click(),
+  );
+  const sheet = (part: string) =>
+    document.querySelector(`dialog[open] details ${part}`)?.textContent;
+  // On its way: its place is kept, and no larger number comes first.
+  expect(sheet("summary li")).toBe("– leads late");
+  expect(sheet('[data-need="late"]')).toBe("Overdue–");
+  await act(async () => {
+    land();
+    await new Promise((done) => setTimeout(done, 0));
+  });
+  expect(sheet("summary li")).toBe("1 lead late");
+  expect(sheet('[data-need="late"]')).toBe("Overdue1");
 });
 
 it("shows an owner Growth's pictures, every number, then each seller", async () => {
@@ -259,11 +307,15 @@ it("shows an owner Growth's pictures, every number, then each seller", async () 
       link.getAttribute("href"),
     ]),
   ).toEqual([
-    ["late", "/leads?view=follow_ups&when=late&side=all"],
+    ["late", "/leads?tab=all&due=late&side=all"],
     ["backlog", "/leads?view=to_call&side=all"],
     ["missed", "/analysis/calls?day=today&team=1&outcome=missed"],
     ["recordings", "/analysis/calls?day=today&team=1&outcome=no_recording"],
   ]);
+  // Overdue is the number Home says, over the list Home opens.
+  expect(host.querySelector('[data-need="late"]')?.textContent).toBe(
+    "Overdue58",
+  );
   // One row a seller (competitor teardown #18); a tap opens their card and day.
   const row = host.querySelector('table[aria-label="Each seller"] tbody tr');
   expect(row?.querySelector("th")?.textContent).toBe("Asha Fictional");
@@ -297,8 +349,24 @@ it("shows an owner Growth's pictures, every number, then each seller", async () 
     "/analysis/calls?day=today&person=00000000-0000-4000-8000-000000000001&outcome=missed",
   );
   expect(card?.querySelector('[data-need="late"]')?.getAttribute("href")).toBe(
-    "/leads?view=follow_ups&when=late&seller=00000000-0000-4000-8000-000000000001&side=all",
+    "/leads?tab=all&due=late&seller=00000000-0000-4000-8000-000000000001&side=all",
   );
+  // The same in every number, each lead type its own list: theirs, not the team's.
+  expect(
+    Array.from(
+      card?.querySelectorAll('dd[data-side] a[href*="due=late"]') ?? [],
+      (link) => [link.getAttribute("href"), link.textContent],
+    ),
+  ).toEqual([
+    [
+      "/leads?tab=all&due=late&seller=00000000-0000-4000-8000-000000000001",
+      "2",
+    ],
+    [
+      "/leads?tab=all&due=late&seller=00000000-0000-4000-8000-000000000001&side=cold",
+      "1",
+    ],
+  ]);
   // Breaks: red unless set; ≈ next to a call from the app's Call button.
   const gap = card?.querySelector('[aria-label="3 longest breaks"] li');
   expect(gap?.hasAttribute("data-red")).toBe(true);
@@ -336,29 +404,42 @@ it("opens a seller's day on Growth as tiles, with no table anywhere", async () =
 
 // Owner, live bench, 11 Dec 2026: Home is what to do now, Growth is how it's
 // going; reach, Inbound against Cold and the period's outcomes moved here.
-it("shows on Growth what left Home: reach, Inbound and Cold, how sales go", async () => {
+it("shows on Growth what left Home: from calls to meetings, Inbound and Cold, how sales go", async () => {
   answer(effort(true));
   await mount(true);
   await act(async () => Promise.resolve());
   const titles = Array.from(host.querySelectorAll("h2"), (h) => h.textContent);
   expect(titles).toEqual(
-    expect.arrayContaining([
-      "Reach",
-      "Inbound and Cold",
-      "How sales are going",
-    ]),
+    expect.arrayContaining(["Inbound and Cold", "How sales are going"]),
   );
   expect(
-    Array.from(host.querySelectorAll("#reach-title + * [data-figure]"), (row) =>
-      row.getAttribute("data-figure"),
-    ),
-  ).toEqual(["interested", "reached", "meetings", "coverage"]);
-  expect(
-    host.querySelector('[aria-label^="Connected: Inbound"]'),
-  ).not.toBeNull();
+    host.querySelectorAll('[aria-label="From calls to meetings"] a'),
+  ).toHaveLength(5);
   // One period switch on the page: the tiles' own stays hidden.
   expect(host.querySelectorAll('[aria-label="Period"]').length).toBe(0);
 });
+
+it.each([true, false])(
+  "asks how the team's sales are going only for who sees the team (visual=%s)",
+  async (visual) => {
+    const sales = () =>
+      asked.filter((path) => path.includes("/reports/performance"));
+    answer(effort(false));
+    await mount(visual);
+    await act(async () => Promise.resolve());
+    expect(host.textContent).toContain("Inbound and Cold");
+    expect(host.textContent).not.toContain("How sales are going");
+    expect(host.textContent).not.toContain("didn't load");
+    expect(sales()).toEqual([]);
+    await act(async () => root.unmount());
+    host.remove();
+    answer(effort(true));
+    await mount(visual);
+    await act(async () => Promise.resolve());
+    expect(host.textContent).toContain("How sales are going");
+    expect(sales().length).toBeGreaterThan(0);
+  },
+);
 
 it("shows a seller only their own, and reads 7 days on request", async () => {
   answer(effort(false));
@@ -431,7 +512,9 @@ it("keeps the numbers on screen when reading them again fails", async () => {
     );
   await at("visible");
   await act(async () => Promise.resolve());
-  expect(host.querySelector('[data-growth-view="tiles"]')).not.toBeNull();
+  expect(
+    host.querySelector('[aria-label="From calls to meetings"]'),
+  ).not.toBeNull();
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async () => new Response("{}", { status: 500 })),
@@ -441,7 +524,9 @@ it("keeps the numbers on screen when reading them again fails", async () => {
   await act(async () => Promise.resolve());
   await act(async () => Promise.resolve());
   expect(fetch).toHaveBeenCalled();
-  expect(host.querySelector('[data-growth-view="tiles"]')).not.toBeNull();
+  expect(
+    host.querySelector('[aria-label="From calls to meetings"]'),
+  ).not.toBeNull();
   expect(host.textContent).not.toContain("didn't load");
 });
 

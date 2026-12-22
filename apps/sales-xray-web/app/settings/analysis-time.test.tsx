@@ -81,7 +81,11 @@ it("shows an owner the workspace's time and what each seller used", async () => 
   expect(host.textContent).toContain("Your workspace");
   const rows = [
     ...host.querySelectorAll('[aria-label="Each seller\'s analysis time"] li'),
-  ].map((row) => row.textContent);
+  ].map((row) => {
+    // The face beside the name is a picture.
+    row.querySelector('[aria-hidden="true"]')?.remove();
+    return row.textContent;
+  });
   expect(rows).toEqual([
     "Fictional Asha1 h 12 min used",
     "Fictional RohanNone used",

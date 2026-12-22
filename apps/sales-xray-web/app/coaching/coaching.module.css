@@ -1549,3 +1549,62 @@
 .callList a[href] {
   min-height: 24px;
 }
+
+/* Labelled lines need no rule beside them: the label says it. The report on a
+   phone keeps its own look. */
+.root :is(.fact, .wording li) {
+  padding-inline-start: 0;
+  border-left: 0;
+}
+
+@media (min-width: 900px) {
+  .fact,
+  .wording li {
+    padding-inline-start: 0;
+    border-left: 0;
+  }
+
+  /* One left and one right edge: the bar's title, the tabs and every card,
+     and their outline while they load. */
+  .root,
+  .skeleton {
+    padding: 4px 0 40px;
+  }
+
+  :is(.root, .skeleton) .conversation {
+    max-width: none;
+  }
+
+  /* The latest call and its ways on, in one line. */
+  .root .repCallLinks {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 0;
+  }
+
+  .root .repCallLinks .actions {
+    flex: none;
+    gap: 8px;
+    margin: 0;
+  }
+
+  .root .repCallLinks .quietLink {
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: var(--sx-radius-pill);
+    background: var(--sx-fill);
+    color: var(--sx-ink);
+  }
+
+  .root .repCallLinks .quietLink:hover {
+    background: var(--sx-fill-strong);
+    text-decoration: none;
+  }
+}
+
+/* Inside the page the outline stands where the cards will. */
+.root .skeleton {
+  padding: 0;
+}

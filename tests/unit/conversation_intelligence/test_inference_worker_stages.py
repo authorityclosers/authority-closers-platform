@@ -64,6 +64,30 @@ def test_openai_returned_receipt_distinguishes_requested_and_reported_model(repo
     assert receipt["response_sha256"] == hashlib.sha256(result.raw_json).hexdigest()
 
 
+@pytest.mark.parametrize("split_audio", [True, False])
+@pytest.mark.parametrize("person_waits", [True, False])
+async def test_the_broker_is_told_only_the_options_that_are_asked_for(
+    split_audio, person_waits
+) -> None:
+    broker = SimpleNamespace(execute=AsyncMock(return_value="answer"))
+    worker = ConversationInferenceWorker.__new__(ConversationInferenceWorker)
+    worker.broker = broker
+    work = Work(uuid4(), uuid4(), 1, "conversation.infer_provider.v1")
+    reservation = object()
+    assert (
+        await worker._execute_broker(
+            work, reservation, b"audio", split_audio=split_audio, person_waits=person_waits
+        )
+        == "answer"
+    )
+    broker.execute.assert_awaited_once_with(
+        reservation,
+        b"audio",
+        **({"split_audio": True} if split_audio else {}),
+        **({"person_waits": True} if person_waits else {}),
+    )
+
+
 @pytest.mark.parametrize(
     ("reported_code", "logged_code"),
     [

@@ -47,12 +47,15 @@ export function GuidePage({
       active="coaching"
     >
       <div className={styles.root}>
-        <PageHeader
-          data-sx-feature="coaching_guide_back"
-          title={GUIDE.title}
-          context={shown ? [questionCount(shown.questions.size)] : undefined}
-          back={{ href: "/coaching", label: GUIDE.back }}
-        />
+        {/* On a phone the bar has Back and this name already. */}
+        <div className={styles.head}>
+          <PageHeader
+            data-sx-feature="coaching_guide_back"
+            title={GUIDE.title}
+            context={shown ? [questionCount(shown.questions.size)] : undefined}
+            back={{ href: "/coaching", label: GUIDE.back }}
+          />
+        </div>
         {!ready ? (
           awaitingAccess ? (
             <GuideSkeleton />
@@ -80,7 +83,7 @@ export function GuidePage({
         ) : shown ? (
           <GuideView guide={shown} />
         ) : (
-          <Panel title={GUIDE.title}>
+          <div className={styles.waiting}>
             <Empty
               data-sx-feature="coaching_guide_waiting_open"
               icon={GraduationCap}
@@ -88,7 +91,7 @@ export function GuidePage({
               text={GUIDE.waitingText}
               action={{ href: "/coaching", label: GUIDE.openCoaching }}
             />
-          </Panel>
+          </div>
         )}
       </div>
     </AcquisitionShell>

@@ -256,6 +256,19 @@
   }
 }
 
+/* A computer's card: the water takes the room, the words stay beside it. */
+@container (min-width: 26rem) {
+  .stream {
+    --water: 40cqi;
+
+    column-gap: 16px;
+  }
+
+  .facts {
+    justify-content: space-around;
+  }
+}
+
 /* ---------- Needs attention ---------- */
 .needs {
   display: grid;

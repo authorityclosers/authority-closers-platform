@@ -8,7 +8,7 @@ only."""
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 from uuid import uuid4
@@ -252,6 +252,115 @@ def test_the_outreach_view_by_lead_and_message_roles_paging_and_tenancy(
                 assert (await view(view="touches"))["hero"]["touches"] == 5
                 as_("finance")
                 await view(403)
+        finally:
+            await setup.engine.dispose()
+
+    run(asyncio.wait_for(exercise(), timeout=240))
+
+
+def test_no_reply_by_lead_lists_exactly_the_leads_its_figure_counts(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """A reply marks the one message it answers, and the lead has answered. By lead, "No reply"
+    lists the leads with no answered message in the filter: as many as the figure says (leads
+    reached less leads who replied), whatever the period, the seller and the channel."""
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            await _organisation(setup)
+            tenant, admin = setup.state.tenant_id, setup.state.person_id
+            seller = (await seed(setup.engine, tenant_id=tenant, role="member")).person_id
+            now = datetime.now(UTC)
+            # What each lead got: the channel, who sent it, how many days ago, answered or not.
+            sent: dict[str, list[tuple[str, Any, int, bool]]] = {
+                "Answered Once": [
+                    ("whatsapp", admin, 0, False),
+                    ("whatsapp", admin, 1, True),
+                    ("sms", seller, 2, False),
+                ],
+                "Never Answered": [("whatsapp", admin, 0, False), ("email", admin, 1, False)],
+                "Answered All": [("whatsapp", admin, 1, True)],
+                "Answered Before": [("whatsapp", seller, 0, False), ("whatsapp", seller, 20, True)],
+            }
+            async with setup.sessions() as db, db.begin():
+                for name, touches in sent.items():
+                    lead = Lead(
+                        id=uuid4(),
+                        tenant_id=tenant,
+                        revision=1,
+                        source="manual",
+                        payload={},
+                        name=name,
+                        stage="new",
+                        attempts=0,
+                        calls=0,
+                        repeats=0,
+                        test_data=False,
+                        created_at=now,
+                        updated_at=now,
+                    )
+                    db.add(lead)
+                    await db.flush()
+                    for channel, person, days, answered in touches:
+                        at = now - timedelta(days=days)
+                        db.add(
+                            LeadTouch(
+                                id=uuid4(),
+                                tenant_id=tenant,
+                                lead_id=lead.id,
+                                channel=channel,
+                                content_kind="text",
+                                initiated="outreach",
+                                sender_type="person",
+                                person_id=person,
+                                via="manual",
+                                status="sent",
+                                sent_at=at,
+                                replied_at=at if answered else None,
+                                counted=True,
+                                guard={"verdict": "ok"},
+                                created_at=at,
+                                updated_at=at,
+                            )
+                        )
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+
+                async def view(**params: Any) -> Any:
+                    answer = await client.get(f"{BASE}/outreach", params=params)
+                    assert answer.status_code == 200, answer.text
+                    return answer.json()
+
+                async def no_reply(**params: Any) -> list[str]:
+                    """Everyone the list names, page by page; as many as the figure says."""
+                    plain = (await view(**params))["hero"]
+                    figure = plain["leads"] - plain["replied"]
+                    names: list[str] = []
+                    cursor: str | None = None
+                    for _ in range(len(sent) + 1):
+                        after = {"cursor": cursor} if cursor else {}
+                        page = await view(replied="no_reply", limit=1, **params, **after)
+                        assert page["hero"]["leads"] == figure
+                        assert not any(row["replied"] for row in page["leads"])
+                        names += [row["name"] for row in page["leads"]]
+                        cursor = page["next_cursor"]
+                        if cursor is None:
+                            break
+                    assert len(names) == figure
+                    return sorted(names)
+
+                assert await no_reply() == ["Answered Before", "Never Answered"]
+                # The same period, seller and channel for the message and its reply.
+                month = (now - timedelta(days=29)).date().isoformat()
+                assert await no_reply(**{"from": month}) == ["Never Answered"]
+                assert await no_reply(channel="sms") == ["Answered Once"]
+                assert await no_reply(by=f"person:{seller}") == ["Answered Before", "Answered Once"]
+                # By message: every message without a reply of its own.
+                messages = await view(view="touches", replied="no_reply")
+                assert len(messages["touches"]) == messages["hero"]["touches"] == 5
         finally:
             await setup.engine.dispose()
 

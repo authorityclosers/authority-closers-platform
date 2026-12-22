@@ -222,8 +222,17 @@ function submission(fixture: Fixture) {
 let root: Root;
 let host: HTMLDivElement;
 
+/** The phone's list; a computer's has its own checks (desk-calls.test.tsx). */
+const onPhone = () =>
+  (
+    window as unknown as {
+      happyDOM: { setViewport: (size: { width: number }) => void };
+    }
+  ).happyDOM.setViewport({ width: 390 });
+
 beforeEach(() => {
   vi.mocked(notify).mockClear();
+  onPhone();
   forgetReports();
   access.kind = "organisation";
   handOff.files = [];

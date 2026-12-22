@@ -8,6 +8,7 @@ import {
   daySlots,
   GROWTH_VIEWS,
   hourSlots,
+  needHref,
   PulseTiles,
   sellerEffort,
   SpeedTile,
@@ -29,6 +30,12 @@ vi.mock("next/link", () => ({
     </a>
   ),
 }));
+// The New layout on a computer; off by default.
+const desktopUi = vi.hoisted(() => ({ calm: false }));
+vi.mock("../shell/calm/desktop-ui", async (original) => ({
+  ...(await original<typeof import("../shell/calm/desktop-ui")>()),
+  useDesktopUi: () => desktopUi.calm,
+}));
 vi.mock("../leads/leads-client", async (original) => ({
   ...(await original<typeof import("../leads/leads-client")>()),
   readDayCalls: vi.fn(),
@@ -45,6 +52,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  desktopUi.calm = false;
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -132,9 +140,19 @@ it("shows the tiles first and the day rhythm after, in one list a choice can reo
   expect(GROWTH_VIEWS).toEqual(["tiles", "rhythm"]);
 });
 
-it("draws G1's four tiles from the real totals, with no table", () => {
+it("draws G1's four tiles from the real totals, with no table", async () => {
   const opened = vi.fn();
+  // The team's overdue leads, as Home counts them, both lead types.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify({ leads: [], total: 61 }))),
+  );
   act(() => root.render(<PulseTiles effort={effort} onOpen={opened} />));
+  // On its way: no smaller number first.
+  expect(host.querySelector('[data-need="late"] b')?.textContent).toBe("–");
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
   expect(host.querySelector("table")).toBeNull();
   const tiles = [
     ...host.querySelectorAll(
@@ -165,12 +183,12 @@ it("draws G1's four tiles from the real totals, with no table", () => {
   // Only what is above zero needs attention, and each opens its own list.
   const needs = [...host.querySelectorAll("[data-need]")];
   expect(needs.map((row) => row.textContent)).toEqual([
-    "Late follow-ups55",
+    "Overdue61",
     "Not called yet1,027",
     "Missed calls3",
   ]);
   expect(needs.map((row) => row.getAttribute("href"))).toEqual([
-    "/leads?view=follow_ups&when=late",
+    "/leads?tab=all&due=late&side=all",
     "/leads?view=to_call&side=all",
     "/analysis/calls?day=today&team=1&outcome=missed",
   ]);
@@ -210,6 +228,54 @@ it("opens the calls each number counts, for the period on screen", () => {
     "/analysis/calls",
   );
   expect(tileLinks(effort, null, "2026-11-02").missed).toBeNull();
+});
+
+// 22 Dec 2026: a seller's "Overdue 5" opened every follow-up they have.
+it("opens the late leads Overdue counts, whose they are and on their lead type", () => {
+  // Your own: the late list, on the lead type the number counts.
+  const own: Effort = {
+    ...effort,
+    team: false,
+    sellers: [],
+    inbound: side({ late: 5 }),
+    cold: side({ backlog: 4 }),
+  };
+  expect(needHref("late", own)).toBe("/leads?tab=all&due=late");
+  expect(needHref("late", { ...own, cold: side({ late: 2 }) })).toBe(
+    "/leads?tab=all&due=late&side=all",
+  );
+  // One seller's, from their sheet.
+  const theirs = sellerEffort(seller("p-3", "Asha Example", { late: 5 }));
+  expect(needHref("late", theirs, { person: "p-3" })).toBe(
+    "/leads?tab=all&due=late&seller=p-3",
+  );
+});
+
+// 22 Dec 2026: the New layout's lists on a computer leave older leads out.
+it("counts one person's Overdue as their New layout list does", async () => {
+  desktopUi.calm = true;
+  const asked: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      asked.push(String(input));
+      return new Response(JSON.stringify({ leads: [], total: 2 }));
+    }),
+  );
+  const theirs = sellerEffort(seller("p-3", "Asha Example", { late: 5 }));
+  act(() => root.render(<PulseTiles effort={theirs} title="Work done" />));
+  const need = () => host.querySelector('[data-need="late"]');
+  expect(need()?.textContent).toBe("Overdue–");
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(asked).toEqual([
+    "/v1/lead-desk/leads?scope=team&owner=p-3&side=inbound&due=late&view=to_call&fresh=1&offset=100000",
+  ]);
+  expect(need()?.textContent).toBe("Overdue2");
+  expect(need()?.getAttribute("href")).toBe(
+    "/leads?tab=all&due=late&seller=p-3",
+  );
 });
 
 it("keeps the tiles whole with nothing yet: no dash, no squeezed total", () => {

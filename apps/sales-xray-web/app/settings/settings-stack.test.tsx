@@ -62,6 +62,11 @@ vi.mock("./settings-subscreens", async (original) => {
   };
 });
 
+import {
+  cameFromTheApp,
+  markStep,
+  resetStepsForTests,
+} from "../shell/step-back";
 import { SettingsStack } from "./settings-stack";
 import { hasScreen, loadSections } from "./settings-screens";
 import {
@@ -173,6 +178,18 @@ it("goes to Settings from a section opened by its address", async () => {
   expect(await tap("a[data-settings-back]")).toBe(true);
   expect(window.location.pathname).toBe("/settings");
   expect(onTop()).toBe("/settings");
+});
+
+it("stays the visit's first page after going up in its place, where the browser cannot list its history", async () => {
+  width(false);
+  resetStepsForTests();
+  await open("/settings/team");
+  markStep();
+  expect(await tap("a[data-settings-back]")).toBe(true);
+  expect(window.location.pathname).toBe("/settings");
+  // The list shows: nothing of the app is before it, so Back goes up again.
+  markStep();
+  expect(cameFromTheApp()).toBe(false);
 });
 
 it("opens a screen inside a section, and goes back to the section", async () => {

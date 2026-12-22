@@ -1,6 +1,7 @@
 "use client";
 
 import { UserRound } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { firstNameOf } from "../profile-first-name";
 import { profileDetails } from "../settings/profile-details-client";
@@ -21,7 +22,12 @@ export { helloLine };
  * the row is hidden below 900 px. Its line box stands from the first paint,
  * so nothing moves when the profile arrives.
  */
-export function HomeHello() {
+export function HomeHello({
+  children,
+}: {
+  /** What the owner is asked today, in the room beside the greeting. */
+  children?: ReactNode;
+}) {
   const access = useWorkspaceAccess();
   const signedIn = access?.authenticated === true;
   const profile = useShellProfile(signedIn, signedIn, true);
@@ -66,6 +72,7 @@ export function HomeHello() {
           </>
         )}
       </span>
+      {children ? <div className={styles.beside}>{children}</div> : null}
     </div>
   );
 }

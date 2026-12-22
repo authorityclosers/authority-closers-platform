@@ -167,3 +167,66 @@ it("waits its own 8 s on every return to a kept Home before it says a word", asy
   await act(async () => vi.advanceTimersByTime(1_100));
   expect(mocks.notices).toHaveLength(1);
 });
+
+// 22 Dec 2026: a number that didn't load on another page, or on the lead type
+// shown before, is no gap on Home. The Classic layout's Home keeps its own reads.
+const homes = [
+  ["Home", await import("./home-load")],
+  ["the Classic Home", await import("./classic/home-load")],
+] as const;
+
+it.each(homes)(
+  "forgets a failed read with the part that asked for it: %s",
+  async (_, home) => {
+    home.resetHomeReads();
+    const Part = ({ at }: { at: string }) => (
+      <p>
+        {home.useHomeRead(at, async () => {
+          if (at === "elsewhere") throw new Error("offline");
+          return 4;
+        }).value ?? "…"}
+      </p>
+    );
+    await act(async () => root.render(<Part key="elsewhere" at="elsewhere" />));
+    expect(host.textContent).toBe("…");
+    // Home opens, and everything on it loads.
+    await act(async () =>
+      root.render(
+        <>
+          <home.HomeLoadWatch />
+          <Part key="home" at="home" />
+        </>,
+      ),
+    );
+    await act(async () => vi.advanceTimersByTime(9_000));
+    expect(host.textContent).toBe("4");
+    expect(mocks.notices).toEqual([]);
+  },
+);
+
+it.each(homes)(
+  "ends the note once the part whose number is missing has gone: %s",
+  async (_, home) => {
+    home.resetHomeReads();
+    const Part = () => (
+      <p>
+        {home.useHomeRead("figure", async () => {
+          throw new Error("offline");
+        }).value ?? "…"}
+      </p>
+    );
+    await act(async () =>
+      root.render(
+        <>
+          <home.HomeLoadWatch />
+          <Part />
+        </>,
+      ),
+    );
+    await act(async () => vi.advanceTimersByTime(8_000));
+    expect(mocks.notices).toHaveLength(1);
+    mocks.dismissed.length = 0;
+    await act(async () => root.render(<home.HomeLoadWatch />));
+    expect(mocks.dismissed).toEqual(["home-load"]);
+  },
+);

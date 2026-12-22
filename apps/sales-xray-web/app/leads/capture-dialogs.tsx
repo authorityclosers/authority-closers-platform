@@ -35,12 +35,12 @@ import {
   contactsSupported,
   LeadsError,
   parseContactText,
-  pickContacts,
   type LeadMatch,
   type NewLead,
   type PickedContact,
   type SharedLead,
 } from "./leads-client";
+import { askContacts, CONTACTS_SILENT } from "./contacts-answer";
 import styles from "./leads.module.css";
 
 // Match the API's phone validation copy; unknown server messages stay intact.
@@ -216,6 +216,8 @@ export function AddLeadDialog({
   const [pasting, setPasting] = useState(false);
   const [paste, setPaste] = useState("");
   const [pasteNote, setPasteNote] = useState<string | null>(null);
+  // The phone opened no contacts: the page says so.
+  const [noContacts, setNoContacts] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [phoneError, setPhoneError] = useState<{
     phone: string;
@@ -317,9 +319,9 @@ export function AddLeadDialog({
   // One person from the phone's contacts fills the form; nothing is saved
   // until Add lead.
   const fromContacts = () => {
-    pickContacts()
-      .then(([person]) => {
-        if (!person) return;
+    setNoContacts(false);
+    askContacts(
+      ([person]) => {
         setPhoneError(null);
         setForm((current) => ({
           ...current,
@@ -327,8 +329,13 @@ export function AddLeadDialog({
           phone: person.phone || current.phone,
           email: person.email ?? current.email,
         }));
-      })
-      .catch(() => undefined);
+      },
+      // Nothing opened: say so, with the keyboard ready in the name box.
+      () => {
+        setNoContacts(true);
+        nameRef.current?.focus();
+      },
+    );
   };
 
   const save = async () => {
@@ -543,6 +550,11 @@ export function AddLeadDialog({
             </button>
           )}
         </div>
+        {noContacts ? (
+          <p className={styles.hint} role="status">
+            {CONTACTS_SILENT}
+          </p>
+        ) : null}
         {pasting ? (
           <div className={styles.pasteBox}>
             <textarea

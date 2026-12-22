@@ -1,5 +1,5 @@
-import { CallsLibrary } from "../calls-library";
+import { CallsMoved } from "../calls-moved";
 
 export default function CallsPage() {
-  return <CallsLibrary />;
+  return <CallsMoved />;
 }

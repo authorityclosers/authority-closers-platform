@@ -6,6 +6,7 @@ import type { StageView } from "./journey/journey-client";
 import { LeadPageFrame, lightRow } from "./lead-page-frame";
 import { LeadCard } from "./lead-sheet";
 import type { LeadDetail } from "./leads-client";
+import { MessageSetup } from "./message-context";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -418,4 +419,68 @@ it("keeps the live response countdown and overdue time in the lead header", asyn
   expect(header?.textContent).toContain("Late to call · overdue 1m");
   await show({ ...detail, lead: { ...detail.lead, sla: null } });
   expect(header?.textContent).not.toContain("Late to call");
+});
+
+// The ready message on top: sorry for a time that passed, never to someone who
+// only sent their enquiry again (that alone makes the lead due at once).
+it.each([
+  ["a time set with them has passed", "stage", "Sorry, I missed our time."],
+  ["they only asked again", "repeat", "Thanks for your enquiry."],
+])("opens WhatsApp with the right words when %s", async (_, kind, words) => {
+  const due = new Date(Date.now() - 2 * 3_600_000).toISOString();
+  const event = (of: string, at: string) => ({
+    kind: of,
+    at,
+    actor_name: null,
+  });
+  const detail = {
+    ...base,
+    lead: { ...base.lead, why_kind: "due", next_action_at: due },
+    events: [
+      event(kind, kind === "repeat" ? due : "2026-11-02T04:00:00Z"),
+      event("captured", "2026-11-01T04:00:00Z"),
+    ],
+  } as unknown as LeadDetail;
+  await act(async () =>
+    root.render(
+      <MessageSetup.Provider
+        value={{
+          templates: [
+            {
+              key: "intro",
+              label: "Introduction",
+              text: "Thanks for your enquiry.",
+            },
+            {
+              key: "missed_follow_up",
+              label: "Sorry I'm late",
+              text: "Sorry, I missed our time.",
+            },
+          ],
+          myName: "Ravi",
+          org: "Example Co",
+        }}
+      >
+        <LeadCard
+          detail={detail}
+          stages={STAGES}
+          me={null}
+          onChanged={() => undefined}
+          outcome={null}
+        />
+      </MessageSetup.Provider>,
+    ),
+  );
+  const whatsapp = buttons().find((button) =>
+    button.textContent?.includes("WhatsApp"),
+  )!;
+  await act(async () => whatsapp.click());
+  const message = [...document.querySelectorAll("label")].find((label) =>
+    label.textContent?.startsWith("Your message"),
+  );
+  expect(message?.querySelector("textarea")?.value).toBe(words);
+  // Both stay in the list, one tap away.
+  expect(
+    document.querySelectorAll('[aria-label="Ready messages"] button'),
+  ).toHaveLength(2);
 });

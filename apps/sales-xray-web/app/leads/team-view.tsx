@@ -528,7 +528,7 @@ export function TeamView({
                             setEditing(rep);
                           }}
                           aria-label={`Edit ${rep.name}'s lead rules`}
-                          title="Lead rules"
+                          title={`${rep.name}'s rules`}
                         >
                           <SlidersHorizontal size={14} aria-hidden="true" />
                         </button>
@@ -611,7 +611,7 @@ export function TeamView({
                       setEditing(rep);
                     }}
                     aria-label={`Edit ${rep.name}'s lead rules`}
-                    title="Lead rules"
+                    title={`${rep.name}'s rules`}
                   >
                     <SlidersHorizontal size={14} aria-hidden="true" />
                   </button>

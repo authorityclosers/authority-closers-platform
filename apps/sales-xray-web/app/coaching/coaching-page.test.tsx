@@ -11,6 +11,7 @@ import {
 } from "./coaching.fixture";
 import { CallCoachingStory } from "./call-coaching";
 import { requestedSkill } from "./focus-request";
+import { headSaid } from "../shell/phone-head";
 
 const mocks = vi.hoisted(() => ({
   access: null as WorkspaceAccessValue | null,
@@ -680,7 +681,12 @@ describe("Coaching story", () => {
     );
     expect(host.querySelector("h1")?.textContent).toBe("Rohan Kendrekar");
     expect(host.textContent).toContain("Fictional AC Sandbox rep");
-    expect(host.textContent).toContain("Back to team");
+    // The top bar draws Back and the name (shell/phone-lead.test.tsx).
+    expect(headSaid()).toMatchObject({
+      title: "Rohan Kendrekar",
+      up: "/coaching?view=team",
+      from: "Back to team",
+    });
     expect(host.textContent).not.toContain("Saving your agreement");
     expect(fetch).not.toHaveBeenCalled();
   });

@@ -33,6 +33,7 @@ import {
   LessonPanel,
   MissionPanel,
   Pillar,
+  sameLine,
 } from "./coaching-ui";
 import {
   CallsOpenReports,
@@ -139,6 +140,9 @@ function StartCoaching({
   // answers it (team-coaching-access.ts).
   const teamCoaching = useTeamCoachingHere();
   const sandboxReps = teamCoaching === false ? 0 : (coaching.sandbox_reps ?? 0);
+  // An owner or admin who makes no calls: the team's coaching is what they
+  // came for, one tap away.
+  const teamsCallsOnly = teamCoaching === true && !coaching.analysed_calls;
   if (readOnly)
     return (
       <div className={styles.conversation}>
@@ -203,12 +207,23 @@ function StartCoaching({
                 {START.sandboxReps(sandboxReps)}{" "}
                 <ArrowRight size={14} aria-hidden="true" />
               </Link>
+            ) : teamsCallsOnly ? (
+              <Link
+                data-sx-feature="coaching_my_team_open"
+                className={kitStyles.button}
+                data-variant="primary"
+                href="/coaching?view=team"
+              >
+                {START.team} <ArrowRight size={14} aria-hidden="true" />
+              </Link>
             ) : null}
             <Link
               data-sx-feature="coaching_my_new_open"
               className={kitStyles.button}
               data-variant={
-                coaching.analysed_calls || sandboxReps ? undefined : "primary"
+                coaching.analysed_calls || sandboxReps || teamsCallsOnly
+                  ? undefined
+                  : "primary"
               }
               href="/analysis/new"
             >
@@ -289,7 +304,12 @@ function Story({
             ...(coaching.sandbox ? [{ text: FOCUS.sandbox }] : []),
           ]}
           explanation={focus.explanation}
-          why={focus.why_it_matters}
+          // Said once: the reason only when it adds to the line above it.
+          why={
+            sameLine(focus.why_it_matters, focus.explanation)
+              ? null
+              : focus.why_it_matters
+          }
           reason={focus.selected_reason}
           evidenceAnchor={evidence.length ? "coaching-evidence" : undefined}
           lessonAnchor="coaching-better"

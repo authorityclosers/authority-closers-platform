@@ -16,7 +16,7 @@ import type { Allowance } from "../acquisition-client";
 import { analysisTimeLeft, formatAnalysisTime } from "../analysis-time";
 import { readAllowance } from "../dashboard/dashboard-data";
 import { displayName } from "../display-name";
-import { PersonAvatar } from "../people/person-avatar";
+import { MemberFace } from "../people/member-photos";
 import { useDesk } from "../ui/desk";
 import { useCanHere } from "../workspace-role";
 import { PhoneLink, PhoneRows, PhoneRowsGhost } from "./phone-rows";
@@ -134,10 +134,9 @@ export function AnalysisTimeSection() {
               <PhoneLink
                 key={person.person_id}
                 face={
-                  <PersonAvatar
-                    personId={person.person_id}
+                  <MemberFace
+                    id={person.person_id}
                     name={displayName(person.name)}
-                    size={36}
                   />
                 }
                 title={displayName(person.name)}
@@ -196,7 +195,14 @@ export function AnalysisTimeSection() {
           <ul className={styles.people}>
             {team.map((person) => (
               <li key={person.person_id}>
-                <span className={styles.name}>{displayName(person.name)}</span>
+                <span className={styles.name}>
+                  <MemberFace
+                    id={person.person_id}
+                    name={displayName(person.name)}
+                    size={28}
+                  />
+                  {displayName(person.name)}
+                </span>
                 <span className={styles.used}>
                   {person.used_seconds > 0
                     ? `${formatAnalysisTime(person.used_seconds)} used`

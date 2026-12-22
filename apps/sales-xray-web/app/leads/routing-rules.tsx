@@ -128,7 +128,7 @@ export function RoutingRules() {
       <section
         className={styles.section}
         aria-busy="true"
-        aria-label="Who gets which leads"
+        aria-label="Rules, in order"
       />
     );
 
@@ -165,7 +165,7 @@ export function RoutingRules() {
     <section className={styles.section} aria-labelledby={titleId} data-card="">
       <header className={styles.head}>
         <h2 id={titleId} data-twice="">
-          Who gets which leads
+          Rules, in order
         </h2>
         <p data-explain="">
           The first rule that fits a new lead, with someone free, gives it out.

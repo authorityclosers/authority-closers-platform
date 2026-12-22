@@ -401,7 +401,8 @@ def _call_gemini(
 
 
 def _active_flex(connection: Any) -> bool:
-    """Whether the newest provider activation runs any route on Gemini Flex."""
+    """Whether the newest provider activation runs its text steps on Flex. Only the listening
+    on Flex is a choice about call audio: this review then stays on standard."""
     from sqlalchemy import text
 
     configuration = connection.execute(
@@ -415,7 +416,9 @@ def _active_flex(connection: Any) -> bool:
     ).scalar()
     routes = configuration.get("routes") if isinstance(configuration, dict) else None
     return any(
-        isinstance(route, dict) and str(route.get("model_id") or "").endswith(":flex")
+        isinstance(route, dict)
+        and route.get("task") != "asr"
+        and str(route.get("model_id") or "").endswith(":flex")
         for route in routes or []
     )
 
@@ -680,8 +683,8 @@ async def _inner_async(
                     test_sources = await session.run_sync(
                         lambda sync: _test_source_shas(sync.connection())
                     )
-                    # The owner's Flex switch (the active provider configuration) covers
-                    # this background review too.
+                    # The owner's Flex switch for the text steps (the active provider
+                    # configuration) covers this background review too.
                     arguments.flex = await session.run_sync(
                         lambda sync: _active_flex(sync.connection())
                     )

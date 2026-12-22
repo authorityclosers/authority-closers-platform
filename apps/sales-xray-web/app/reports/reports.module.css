@@ -1,13 +1,11 @@
-/* Reports, /reports (owner, 25 Oct 2026): what stands out, then every kind of
-   report by category, each a row with its own colour and live line. 8 pt
-   grid, tokens only. */
+/* Results, /reports: what stands out as figures, then every kind of report by
+   category, a row each with its live figures (22 Dec 2026). 8 pt grid, tokens
+   only. */
 
 .hub {
   display: grid;
   gap: 24px;
   min-width: 0;
-  /* Room under the page's heading (persona QA, 31 Oct 2026: it touched the pills). */
-  padding-top: 16px;
 }
 
 .kinds {
@@ -30,181 +28,6 @@
   touch-action: manipulation;
 }
 
-.kind[aria-selected="true"] {
-  border-color: var(--sx-ink);
-  background: var(--sx-ink);
-  color: var(--sx-paper);
-}
-
-.standout {
-  display: grid;
-  gap: 8px;
-  padding: 16px;
-  border: 1px solid var(--lx-missed-edge);
-  border-radius: var(--sx-radius-lg);
-  background: color-mix(in oklab, var(--lx-missed-soft) 55%, var(--sx-surface));
-}
-
-.standout h2,
-.group h2 {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin: 0;
-  color: var(--sx-ink-2);
-  font-size: var(--sx-text-sm);
-  font-weight: 700;
-}
-
-.standout h2 svg {
-  color: var(--lx-missed);
-}
-
-.standout ul,
-.cards {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.standout a {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 44px;
-  color: var(--sx-ink);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.standout a span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.standout a svg {
-  flex: none;
-  color: var(--sx-muted);
-}
-
-.standoutSkeleton {
-  display: grid;
-  gap: 8px;
-}
-
-/* A fact row's height (.standout a), so nothing moves when they load. */
-.standoutSkeleton > span {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-}
-
-.calm {
-  margin: 0;
-  color: var(--sx-muted);
-}
-
-.group {
-  display: grid;
-  gap: 8px;
-}
-
-.card {
-  --kind: var(--lx-teal);
-  --kind-soft: var(--lx-teal-soft);
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 16px;
-  gap: 12px;
-  align-items: center;
-  min-height: 64px;
-  padding: 12px 16px 12px 12px;
-  border: 1px solid var(--sx-line);
-  border-radius: var(--sx-radius-md);
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-  text-decoration: none;
-}
-
-.card[data-tone="violet"] {
-  --kind: var(--lx-missed);
-  --kind-soft: var(--lx-missed-soft);
-}
-
-.card[data-tone="blue"] {
-  --kind: var(--lx-info);
-  --kind-soft: var(--lx-info-soft);
-}
-
-.card[data-tone="slate"] {
-  --kind: var(--sx-ink-2);
-  --kind-soft: var(--sx-sunken);
-}
-
-.card[data-tone="green"] {
-  --kind: var(--lx-success);
-  --kind-soft: var(--lx-teal-soft);
-}
-
-.card[data-tone="amber"] {
-  --kind: var(--lx-warning);
-  --kind-soft: var(--lx-warning-soft);
-}
-
-.icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--sx-radius-md);
-  background: var(--kind-soft);
-  color: var(--kind);
-}
-
-.words {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.words strong {
-  font-size: var(--sx-text-md);
-  overflow-wrap: anywhere;
-}
-
-.words small {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-sm);
-  overflow-wrap: anywhere;
-}
-
-.card > svg {
-  color: var(--sx-muted);
-}
-
-.kind:focus-visible,
-.card:focus-visible,
-.standout a:focus-visible {
-  outline: none;
-  box-shadow: var(--sx-focus-ring);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .card:hover {
-    border-color: var(--kind);
-  }
-}
-
-@media (min-width: 900px) {
-  .cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* ---------- v1.96 device polish ---------- */
-
 /* The chosen kind is the family's solid deep-green pill, not black. */
 .kind[aria-selected="true"] {
   border-color: transparent;
@@ -213,21 +36,270 @@
   color: var(--sx-gloss-ink);
 }
 
-/* Two a row on a wide screen: a group's last odd card takes the whole row
-   instead of sitting half wide beside nothing. */
-.cards > li:last-child:nth-child(odd) {
+.group {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.group h2 {
+  margin: 0;
+  padding-inline-start: 4px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.facts,
+.rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* What stands out: a figure and what it counts. Two a row on a phone, all of
+   them side by side on a computer; an odd last one takes its whole row. */
+.facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.facts > li {
+  display: grid;
+  min-width: 0;
+}
+
+.facts > :last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
 
-/* A computer's top bar names the page: its heading is for screen readers
-   there (Results was said twice at 1440). */
+.fact {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-height: 68px;
+  padding: 14px 30px 14px 16px;
+  border: var(--sx-tile-edge);
+  border-radius: var(--sx-tile-radius);
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+  color: var(--sx-ink);
+  text-decoration: none;
+}
+
+.fact > b {
+  font-size: var(--sx-text-2xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+}
+
+.fact > span {
+  min-width: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.fact > svg {
+  position: absolute;
+  top: 20px;
+  right: 12px;
+  color: var(--sx-muted);
+}
+
+.facts[data-facts-loading] > .fact {
+  align-content: center;
+  gap: 10px;
+}
+
+.calm {
+  margin: 0;
+  padding-inline-start: 4px;
+  color: var(--sx-muted);
+}
+
+/* A category is one slab; its reports are rows on it. */
+.rows {
+  overflow: hidden;
+  border: var(--sx-tile-edge);
+  border-radius: var(--sx-tile-radius);
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+}
+
+.rows > li + li {
+  border-top: 1px solid color-mix(in oklab, var(--sx-ink) 7%, transparent);
+}
+
+.row {
+  --kind: var(--lx-teal);
+  --kind-soft: var(--lx-teal-soft);
+  display: grid;
+  box-sizing: border-box;
+  grid-template-areas:
+    "icon name go"
+    "icon line go";
+  grid-template-columns: 38px minmax(0, 1fr) 16px;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 62px;
+  padding: 10px 14px 10px 12px;
+  color: var(--sx-ink);
+  text-decoration: none;
+  transition: background-color var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+.row[data-tone="violet"] {
+  --kind: var(--lx-missed);
+  --kind-soft: var(--lx-missed-soft);
+}
+
+.row[data-tone="blue"] {
+  --kind: var(--lx-info);
+  --kind-soft: var(--lx-info-soft);
+}
+
+.row[data-tone="slate"] {
+  --kind: var(--sx-ink-2);
+  --kind-soft: var(--sx-sunken);
+}
+
+.row[data-tone="green"] {
+  --kind: var(--lx-success);
+  --kind-soft: var(--lx-teal-soft);
+}
+
+.row[data-tone="amber"] {
+  --kind: var(--lx-warning);
+  --kind-soft: var(--lx-warning-soft);
+}
+
+.icon {
+  display: grid;
+  grid-area: icon;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--kind-soft);
+  color: var(--kind);
+}
+
+.row strong {
+  grid-area: name;
+  min-width: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+}
+
+/* No figure: the name stands alone, in the middle of its row. */
+.row strong:has(+ svg) {
+  grid-row: 1 / -1;
+}
+
+.figures {
+  display: flex;
+  grid-area: line;
+  align-items: center;
+  min-width: 0;
+  min-height: 20px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.row > svg {
+  grid-area: go;
+  color: var(--sx-muted);
+}
+
+.kind:focus-visible,
+.fact:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--sx-primary-ink);
+  outline-offset: -2px;
+}
+
+.row:active,
+.fact:active {
+  background-color: var(--sx-fill);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .row:hover {
+    background-color: var(--sx-fill-soft);
+  }
+
+  .fact:hover > svg,
+  .row:hover > svg {
+    color: var(--sx-ink);
+  }
+}
+
+/* A computer: names in one column, their figures in the next, every kind on
+   one screen. */
 @media (min-width: 900px) {
-  .pageHead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+  .hub {
+    gap: 20px;
+  }
+
+  .kinds {
+    display: none;
+  }
+
+  .facts {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
+
+  .facts > :last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+
+  .fact {
+    padding: 14px 40px 14px 18px;
+  }
+
+  .fact > svg {
+    right: 16px;
+  }
+
+  .row {
+    grid-template-areas: "icon name line go";
+    grid-template-columns: 38px minmax(0, 230px) minmax(0, 1fr) 16px;
+    min-height: 58px;
+    padding: 9px 16px 9px 14px;
+  }
+}
+
+/* The bar above names the page at every width: its heading is for screen
+   readers. */
+.pageHead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transition: none;
   }
 }

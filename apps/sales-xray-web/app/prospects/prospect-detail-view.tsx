@@ -1,19 +1,13 @@
 "use client";
 
-import {
-  ArrowLeft,
-  Calendar,
-  Clock,
-  ExternalLink,
-  FileText,
-  Phone,
-  RefreshCw,
-} from "lucide-react";
+import { FileText, Phone, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { AcquisitionShell } from "../acquisition-shell";
-import { initials } from "../speaker-profiles";
+import { talkWords } from "../report-library/call-parts";
+import { whenWords } from "../outreach/outreach-words";
+import { usePhoneHead } from "../shell/phone-head";
 import { useWorkspaceAccess } from "../workspace-access";
 import {
   fetchProspectDetail,
@@ -21,32 +15,21 @@ import {
   type ProspectDetail,
   ProspectsContractError,
 } from "../prospects-client";
-import styles from "./prospects.module.css";
+import { Avatar } from "../ui/kit";
 import { ProspectInformation } from "../prospect-information";
-import { PageSkeleton } from "../shell/page-skeleton";
 import informationStyles from "../prospect-information.module.css";
 import { ProspectsAccessState } from "./prospects-access-state";
+import { ProspectsGhost } from "./prospects-list-view";
+import styles from "./prospects-page.module.css";
 import { useLatestCallReport } from "../prospect-latest-call";
 import { prospectRow } from "../prospect-brief-model";
 
-function formatCreatedDate(createdAt: string | null) {
-  if (!createdAt) return "Never";
-  try {
-    return new Intl.DateTimeFormat(undefined, {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(new Date(createdAt));
-  } catch {
-    return createdAt;
-  }
-}
-
-function formatDuration(durationSeconds: number) {
-  const mins = Math.floor(durationSeconds / 60);
-  const secs = durationSeconds % 60;
-  if (mins === 0) return `${secs}s`;
-  return `${mins}m ${secs}s`;
-}
+/** What the bar at the top says here. */
+const HEAD = {
+  up: "/prospects",
+  from: "Prospects",
+  feature: "prospects_prospect_detail_back_to_prospects",
+};
 
 export function ProspectDetailView({ prospectId }: { prospectId: string }) {
   const access = useWorkspaceAccess();
@@ -154,6 +137,9 @@ export function ProspectDetailView({ prospectId }: { prospectId: string }) {
       });
   };
 
+  // Back stands in the top bar, on a phone and on a computer.
+  usePhoneHead(HEAD);
+
   const prospect =
     authenticated && loadedContext === contextKey
       ? detail?.prospect
@@ -174,11 +160,15 @@ export function ProspectDetailView({ prospectId }: { prospectId: string }) {
         }
         active="prospects"
       >
-        <div className={styles.root}>
+        <div className={styles.page}>
           <ProspectsAccessState access={access} />
         </div>
       </AcquisitionShell>
     );
+
+  const about = prospect
+    ? [prospectRow(prospect).subtitle, prospect.stage].filter(Boolean)
+    : [];
 
   return (
     <AcquisitionShell
@@ -186,23 +176,14 @@ export function ProspectDetailView({ prospectId }: { prospectId: string }) {
       loading={!access}
       active="prospects"
     >
-      <div className={styles.root}>
-        <Link
-          data-sx-feature="prospects_prospect_detail_back_to_prospects"
-          href="/prospects"
-          className={styles.backLink}
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
-          Back to Prospects
-        </Link>
-
+      <div className={styles.page}>
         {visibleError ? (
           <div className={informationStyles.cornerError} role="alert">
             <span>{visibleError}</span>
             <button
               data-sx-feature="prospects_prospect_detail_try_again"
               type="button"
-              className={styles.retryBtn}
+              className={styles.button}
               onClick={handleRetry}
             >
               <RefreshCw size={14} aria-hidden="true" />
@@ -212,142 +193,108 @@ export function ProspectDetailView({ prospectId }: { prospectId: string }) {
         ) : null}
 
         {showLoading ? (
-          <div aria-busy="true" aria-label="Loading prospect information">
-            <PageSkeleton variant="list" />
-          </div>
+          <ProspectsGhost label="Loading prospect information" />
         ) : !prospect ? (
-          <div className={styles.empty}>
-            <p className={styles.emptyText}>This prospect is unavailable.</p>
+          <div className={`${styles.list} ${styles.empty}`}>
+            <p className={styles.emptyTitle}>This prospect isn&apos;t here</p>
+            <Link className={styles.button} href="/prospects">
+              See all prospects
+            </Link>
           </div>
         ) : (
-          <div>
-            {/* Profile summary card */}
-            <div className={styles.profileCard}>
-              <div className={styles.profileTop}>
-                <div className={styles.profileAvatar} aria-hidden="true">
-                  {initials(prospect.name)}
-                </div>
-                <div className={styles.profileInfo}>
-                  <h1 className={styles.prospectHeaderName}>{prospect.name}</h1>
-                  <div className={styles.profileIdText}>
-                    {[
-                      prospectRow(prospect).subtitle,
-                      prospect.stage,
-                      prospect.origin === "detected" && !prospect.confirmed_at
-                        ? "Detected"
-                        : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") || "Prospect’s Information"}
-                  </div>
-                </div>
+          <>
+            <header className={`${styles.card} ${styles.who}`}>
+              <Avatar name={prospect.name} size={48} />
+              <div className={styles.whoText}>
+                <h1 className={styles.whoName}>{prospect.name}</h1>
+                {about.length ? (
+                  <span className={styles.role}>{about.join(" · ")}</span>
+                ) : null}
               </div>
-            </div>
+            </header>
 
-            <ProspectInformation
-              key={contextKey}
-              prospect={prospect}
-              calls={calls}
-              latest={latestCall.latest}
-              latestState={latestCall.state}
-              onSaved={() => setAttempt((a) => a + 1)}
-            />
+            <div className={styles.columns}>
+              <div className={styles.known}>
+                <ProspectInformation
+                  key={contextKey}
+                  prospect={prospect}
+                  calls={calls}
+                  latest={latestCall.latest}
+                  latestState={latestCall.state}
+                  onSaved={() => setAttempt((a) => a + 1)}
+                />
+              </div>
 
-            {/* Authorized calls list */}
-            <details className={styles.callsContainer}>
-              <summary
-                data-sx-feature="prospects_prospect_detail_opportunity_history"
-                className={styles.callsSectionTitle}
-              >
-                <Phone size={18} aria-hidden="true" />
-                Opportunity history ({prospect.call_count} visible calls)
-              </summary>
-
-              {calls.length === 0 ? (
-                <div className={styles.listPanel}>
-                  <div className={styles.empty}>
-                    <p className={styles.emptyText}>
-                      No authorized calls associated with this prospect.
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  {calls.map((call) => (
-                    <div
-                      key={call.submission_id}
-                      className={styles.callItem}
-                      data-testid={`prospect-call-${call.submission_id}`}
-                    >
-                      <div className={styles.callItemHeader}>
-                        <div>
-                          <div className={styles.callItemTitle}>
-                            {call.display_name ||
-                              `Call ${call.submission_id.slice(0, 8)}`}
-                          </div>
-                          <div className={styles.callItemMeta}>
-                            <Calendar size={13} aria-hidden="true" />
-                            <span>{formatCreatedDate(call.created_at)}</span>
-                            <span>•</span>
-                            <Clock size={13} aria-hidden="true" />
-                            <span>{formatDuration(call.duration_seconds)}</span>
-                            {call.has_report ? null : (
-                              <>
-                                <span>•</span>
-                                <span className={styles.badge}>
-                                  Report not ready
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className={styles.callItemActions}>
-                          <Link
-                            data-sx-feature="prospects_prospect_detail_view_call"
-                            href={call.call_url}
-                            className={styles.callActionLink}
-                            aria-label={`View call ${call.submission_id}`}
-                          >
-                            <ExternalLink size={13} aria-hidden="true" />
-                            View call
-                          </Link>
-                          {call.has_report && call.report_url ? (
-                            <Link
-                              data-sx-feature="prospects_prospect_detail_open_report"
-                              href={call.report_url}
-                              className={`${styles.callActionLink} ${styles.callActionReport}`}
-                              aria-label={`Open report for call ${call.submission_id}`}
-                            >
-                              <FileText size={13} aria-hidden="true" />
-                              Open report
-                            </Link>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-
-                  {nextOffset !== null ? (
-                    <div className={styles.loadMoreContainer}>
-                      <button
-                        data-sx-feature="prospects_prospect_detail_handle_load_more_calls"
-                        data-sx-kind="more"
-                        type="button"
-                        className={styles.loadMoreBtn}
-                        onClick={handleLoadMoreCalls}
-                        disabled={loadingMore}
+              {/* Only the calls this person may open. */}
+              <section className={styles.card} aria-labelledby="prospect-calls">
+                <h2 id="prospect-calls" className={styles.callsHead}>
+                  Calls
+                  <small>{prospect.call_count}</small>
+                </h2>
+                {calls.map((call) => (
+                  <div
+                    key={call.submission_id}
+                    className={styles.call}
+                    data-testid={`prospect-call-${call.submission_id}`}
+                  >
+                    <span className={styles.callText}>
+                      <span className={styles.callName}>
+                        {call.display_name || "Call"}
+                      </span>
+                      <span className={styles.callWhen}>
+                        {[
+                          call.created_at ? whenWords(call.created_at) : null,
+                          talkWords(call.duration_seconds),
+                          call.has_report ? null : "No report yet",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </span>
+                    <span className={styles.callActions}>
+                      <Link
+                        data-sx-feature="prospects_prospect_detail_view_call"
+                        href={call.call_url}
+                        className={styles.callLink}
+                        aria-label={`View call ${call.submission_id}`}
+                        title="Open the call"
                       >
-                        {loadingMore
-                          ? "Loading more calls..."
-                          : "Load more calls"}
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
-              )}
-            </details>
-          </div>
+                        <Phone size={16} aria-hidden="true" />
+                      </Link>
+                      {call.has_report && call.report_url ? (
+                        <Link
+                          data-sx-feature="prospects_prospect_detail_open_report"
+                          href={call.report_url}
+                          className={styles.callLink}
+                          data-main=""
+                          aria-label={`Open report for call ${call.submission_id}`}
+                          title="Open the report"
+                        >
+                          <FileText size={16} aria-hidden="true" />
+                        </Link>
+                      ) : null}
+                    </span>
+                  </div>
+                ))}
+                {nextOffset !== null ? (
+                  <div className={styles.callsMore}>
+                    <button
+                      data-sx-feature="prospects_prospect_detail_handle_load_more_calls"
+                      data-sx-kind="more"
+                      type="button"
+                      className={styles.button}
+                      onClick={handleLoadMoreCalls}
+                      disabled={loadingMore}
+                    >
+                      {loadingMore
+                        ? "Loading more calls..."
+                        : "Load more calls"}
+                    </button>
+                  </div>
+                ) : null}
+              </section>
+            </div>
+          </>
         )}
       </div>
     </AcquisitionShell>

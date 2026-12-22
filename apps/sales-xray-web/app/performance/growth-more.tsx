@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 
 import { FigureCard, share, type More } from "../dashboard/metric-pager";
 import { OutcomeTiles, TILE_SETS } from "../dashboard/outcome-tiles";
-import { SideDuel } from "../dashboard/side-duel";
 import {
   readPerformance,
   type Performance,
@@ -15,8 +14,8 @@ import styles from "./growth-more.module.css";
 
 /**
  * What moved from Home to Growth (owner, live bench, 11 Dec 2026: Home is
- * what to do now; Growth is how it's going): how far the calls reached,
- * Inbound against Cold, and how sales are going over the period.
+ * what to do now; Growth is how it's going): how far the calls reached and how
+ * sales are going over the period.
  */
 
 const count = (value: number) => value.toLocaleString("en-IN");
@@ -72,23 +71,6 @@ export function GrowthReach({
     <section className={styles.block} aria-labelledby="reach-title">
       <h2 id="reach-title">Reach</h2>
       <FigureCard figures={figures} meanings={meanings} />
-    </section>
-  );
-}
-
-/** Inbound and Cold head to head, for the period shown. */
-export function GrowthSides({
-  effort,
-  label,
-}: {
-  effort: Effort;
-  label: string;
-}) {
-  return (
-    <section className={styles.block} aria-labelledby="sides-title">
-      <h2 id="sides-title">Inbound and Cold</h2>
-      <p className={styles.note}>{label} · Both lead types</p>
-      <SideDuel effort={effort} />
     </section>
   );
 }

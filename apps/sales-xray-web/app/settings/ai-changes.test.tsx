@@ -134,8 +134,19 @@ it("lets an owner pause changes from apps, and hides the switch from others", as
   );
   await act(async () => root.render(<AiWritesPanel />));
   await settle();
-  const master = host.querySelector<HTMLInputElement>('input[role="switch"]')!;
-  expect(master.checked).toBe(true);
+  // One list: the switch for all of it, then what it lets in.
+  expect(
+    [...host.querySelectorAll('li [role="switch"]')].map((item) =>
+      item.getAttribute("aria-label"),
+    ),
+  ).toEqual([
+    "Let AI apps and API keys add to leads",
+    "Notes",
+    "Tasks and reminders",
+    "Lead details",
+  ]);
+  const master = host.querySelector<HTMLButtonElement>('[role="switch"]')!;
+  expect(master.getAttribute("aria-checked")).toBe("true");
   await act(async () => master.click());
   await settle();
   expect(sent).toEqual([
@@ -149,6 +160,8 @@ it("lets an owner pause changes from apps, and hides the switch from others", as
       update: false,
     },
   ]);
+  // Paused: nothing is let in, so there is nothing to choose.
+  expect(host.querySelectorAll('[role="switch"]')).toHaveLength(1);
 
   await act(async () => root.unmount());
   root = createRoot(host);

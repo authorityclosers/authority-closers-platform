@@ -449,7 +449,7 @@ it("renders a seeded sandbox page whole, labelled synthetic, without reading", a
   expect(text).toContain("of calls agreed a next step");
   expect(text).toContain("Calls over time");
   expect(text).toContain("Common mistakes");
-  expect(text).toContain("not an official score");
+  expect(text).toContain("not a score");
   // People and Calls are their own views, chosen at the top.
   expect(text).not.toContain("Skills by person");
   await choose("People");

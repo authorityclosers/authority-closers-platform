@@ -12,6 +12,7 @@ import {
   ChevronDown,
   Info,
   Menu,
+  MessageCircleQuestion,
   SquarePen,
   X,
   Zap,
@@ -29,6 +30,7 @@ import { readGrowth, type Growth } from "./coaching-client";
 import { useAiConsent } from "./ai-consent";
 import { MentorComposer } from "./mentor-composer";
 import { ChatMessage } from "./chat-message";
+import { FounderReply } from "./founder-reply";
 import {
   EMPTY_CHAT_STATE,
   chatRequest,
@@ -45,8 +47,13 @@ import {
 } from "./chat-state";
 import { reconciledState, recoveryCopy } from "./chat-recovery";
 import { COPY } from "./copy";
-import { go } from "./nav";
+import { go, handedAsk, takeAsk } from "./nav";
 import css from "./chat.module.css";
+import styles from "./places.module.css";
+
+/** Less than this many pixels for the whole chat is little: a phone with its
+    keyboard open, or on its side. */
+const SHORT = 520;
 
 export function ChatHome({
   personId,
@@ -77,6 +84,8 @@ export function ChatHome({
   const [savedHistory, setSavedHistory] = useState<readonly Summary[]>([]);
   const [savedOnly, setSavedOnly] = useState(false);
   const [chatMode, setChatMode] = useState(false);
+  /** This chat was opened by Founders Brain's "Try it": Back goes there. */
+  const [handed, setHanded] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(showHistory);
   const [historyRoute, setHistoryRoute] = useState(showHistory);
   if (historyRoute !== showHistory) {
@@ -95,6 +104,7 @@ export function ChatHome({
   const restoring =
     chatMode && !loaded && !thread && Boolean(state.active || state.pending);
   const [revealing, setRevealing] = useState<string | null>(null);
+  const stopRevealing = useCallback(() => setRevealing(null), []);
   const [preview, setPreview] = useState<{ id: string; text: string } | null>(
     null,
   );
@@ -137,7 +147,13 @@ export function ChatHome({
   // Keep SSR/hydration neutral until the local mode and private session are restored.
   useEffect(() => {
     alive.current = true;
-    const restored = readState(key);
+    const kept = readState(key);
+    // A question handed over (nav.ts) gets a chat of its own; an unsent one
+    // is never dropped for it.
+    const restored: ChatState =
+      handedAsk() && !kept.pending
+        ? { ...kept, mode: "chat", active: null, screen: "home" }
+        : kept;
     stateRef.current = restored;
     queueMicrotask(() => {
       if (alive.current) {
@@ -325,11 +341,15 @@ export function ChatHome({
       // the chat follows it.
       const top = node.getBoundingClientRect().top - shift;
       shift = Math.max(0, Math.round((viewport?.offsetTop ?? 0) - top));
+      const height = Math.max(160, bottom - top - shift);
       node.style.setProperty("--chat-top", `${shift}px`);
-      node.style.setProperty(
-        "--chat-height",
-        `${Math.max(160, bottom - top - shift)}px`,
-      );
+      node.style.setProperty("--chat-height", `${height}px`);
+      // Little height, as with the phone's keyboard open: a start shows its
+      // box and its button before anything else (places.module.css).
+      const short = height < SHORT;
+      node.toggleAttribute("data-short", short);
+      if (short && scroll.current?.contains(document.activeElement))
+        scroll.current.scrollTop = 0;
     };
     fit();
     const observer =
@@ -427,6 +447,7 @@ export function ChatHome({
     suggestion?: Suggestion,
     retry = false,
     actionLanguage?: Language,
+    more = false,
   ) => {
     if (!retry && (stateRef.current.pending || thread?.pending)) return;
     if (sending.current || restoring || !text.trim()) return;
@@ -435,7 +456,11 @@ export function ChatHome({
       return;
     }
     // The iPhone app asks once before anything goes to the AI; the words stay.
-    if (consent.hold(() => void send(text, suggestion, retry, actionLanguage)))
+    if (
+      consent.hold(
+        () => void send(text, suggestion, retry, actionLanguage, more),
+      )
+    )
       return;
     sending.current = true;
     ++viewEpoch.current;
@@ -453,6 +478,7 @@ export function ChatHome({
             text,
             after: chatMode ? (thread?.messages.at(-1)?.id ?? null) : null,
             ...(suggestion ? { suggestion_id: suggestion.id } : {}),
+            ...(more ? { more } : {}),
             // Always detected from the words; an old saved choice no
             // longer pins it, since there is no picker to undo it.
             language: actionLanguage ?? "auto",
@@ -481,6 +507,7 @@ export function ChatHome({
             text: pending.text,
             language: pending.language,
             suggestion_id: pending.suggestion_id,
+            more: pending.more,
             after: pending.after,
           }),
         },
@@ -542,6 +569,22 @@ export function ChatHome({
       }
     }
   };
+  // "Try it" in Founders Brain: its question is asked here as a seller would,
+  // once the chat has read what it kept.
+  const ask = useRef(send);
+  useEffect(() => {
+    ask.current = send;
+  });
+  useEffect(() => {
+    if (restoredKey !== key) return;
+    const question = takeAsk();
+    if (!question) return;
+    if (stateRef.current.pending) update({ draft: question });
+    else {
+      setHanded(true);
+      void ask.current(question);
+    }
+  }, [restoredKey, key, update]);
   const newChat = () => {
     if (sending.current) return;
     ++viewEpoch.current;
@@ -580,6 +623,7 @@ export function ChatHome({
     ++viewEpoch.current;
     update({ screen: "home" });
     setChatMode(false);
+    setHanded(false);
     if (scroll.current) scroll.current.scrollTop = 0;
     setHistoryOpen(false);
     setRevealing(null);
@@ -591,7 +635,7 @@ export function ChatHome({
   };
   // The Android host routes its Back callback through WebView.goBack().
   // Keep chat beneath its sheets in the same shared history stack.
-  useBackClose(chatMode, home);
+  useBackClose(chatMode && !handed, home);
   useTabAgain("ask", home);
   const saveAnswer = async (id: string, saved: boolean) => {
     if (!thread) return;
@@ -617,6 +661,36 @@ export function ChatHome({
         <section className={css.chat} aria-label="Ask Dipak" aria-busy="true" />
       </DsScope>
     );
+  // Chat's own start: an empty chat, or none yet. Lessons: its page.
+  const start =
+    !restoring && !mentor && (!chatMode || (!messages.length && !waiting));
+  const lessons = !restoring && mentor && !chatMode;
+  const composer = (
+    <div
+      className={start ? styles.box : css.composer}
+      data-notice-bar={start ? undefined : ""}
+    >
+      {/* No language picker: Dipak answers in the language you write
+              or speak (owner, 12 Dec 2026: "language ka option dene ki koi
+              zarurat nahi"). */}
+      <MentorComposer
+        compact
+        start={start}
+        // Sent: the box empties at once, like ChatGPT, while the saved
+        // draft stays for a retry and comes back if the send fails
+        // (owner, 12 Dec 2026).
+        value={
+          busy && state.pending && state.draft.trim() === state.pending.text
+            ? ""
+            : state.draft
+        }
+        onChange={(draft) => update({ draft })}
+        voiceLanguage={speechLanguage("auto", latest?.language)}
+        onSend={(text) => void send(text)}
+        busy={busy || restoring || waiting}
+      />
+    </div>
+  );
   return (
     <DsScope>
       <section
@@ -631,11 +705,13 @@ export function ChatHome({
               data-sx-feature="askdipak_chat_home_back_to_ask_dipak"
               type="button"
               className={css.homeBack}
-              onClick={home}
-              aria-label="Back to Ask Dipak home"
+              onClick={handed ? () => window.history.back() : home}
+              aria-label={
+                handed ? "Back to Founders Brain" : "Back to Ask Dipak home"
+              }
             >
               <ArrowLeft size={20} aria-hidden="true" />
-              <span>Ask Dipak</span>
+              <span>{handed ? "Founders Brain" : "Ask Dipak"}</span>
             </button>
           ) : (
             <button
@@ -655,7 +731,7 @@ export function ChatHome({
               <span className={css.srOnly}>History</span>
             </button>
           )}
-          {/* Chat | Mentor sits in the top bar, small, the way ChatGPT
+          {/* Chat | Lessons sits in the top bar, small, the way ChatGPT
               puts its model picker there (owner, 12 Dec 2026). */}
           <div className={css.modeSwitch}>
             <Segmented
@@ -664,10 +740,14 @@ export function ChatHome({
               label="Ask Dipak mode"
               items={[
                 { key: "chat", label: "Chat" },
-                { key: "mentor", label: "Mentor" },
+                { key: "mentor", label: "Lessons" },
               ]}
               value={mentor ? "mentor" : "chat"}
-              onChange={(mode) => update({ mode })}
+              onChange={(mode) => {
+                update({ mode });
+                // Lessons is a place of its own: from a chat it opens there.
+                if (chatMode && mode === "mentor") home();
+              }}
             />
           </div>
           <button
@@ -764,7 +844,7 @@ export function ChatHome({
               <Skeleton width="94%" height={14} />
               <Skeleton width="72%" height={14} />
             </div>
-          ) : (!chatMode || (!messages.length && !waiting)) && !mentor ? (
+          ) : start ? (
             <ChatWelcome
               busy={busy || waiting}
               missions={missions}
@@ -772,8 +852,14 @@ export function ChatHome({
               history={history}
               onResume={(id) => void resume(id)}
               onAsk={(text) => void send(text)}
-            />
-          ) : !chatMode ? (
+              onAll={() => {
+                setSavedOnly(false);
+                setHistoryOpen(true);
+              }}
+            >
+              {composer}
+            </ChatWelcome>
+          ) : lessons ? (
             <LearningHome
               busy={busy || waiting}
               pinned={growth?.missions?.filter((mission) => mission.active)}
@@ -796,32 +882,67 @@ export function ChatHome({
             />
           ) : messages.length ? (
             <>
-              {messages.map((message) => (
-                <ChatMessage
-                  key={message.id}
-                  message={message}
-                  mode={mentor ? "mentor" : "chat"}
-                  active={latest?.id === message.id && !waiting}
-                  reveal={revealing === message.id}
-                  busy={busy}
-                  onSuggestion={(suggestion) =>
-                    void send(suggestion.text, suggestion)
-                  }
-                  onRevealed={() => setRevealing(null)}
-                  onAsk={(text) =>
-                    void send(text, undefined, false, message.language)
-                  }
-                  onEnd={home}
-                  onSave={(saved) => saveAnswer(message.id, saved)}
-                  activeLessons={growth?.active}
-                  onGrowthChange={setGrowth}
-                  onOther={() => {
-                    scroll.current?.parentElement
-                      ?.querySelector("textarea")
-                      ?.focus();
-                  }}
-                />
-              ))}
+              {messages.map((message, at) => {
+                // The founder's answer and Dipak's tip are one reply.
+                if (message.tip && messages[at - 1]?.source === "founder")
+                  return null;
+                if (message.source === "founder") {
+                  const next = messages[at + 1];
+                  const tip = next?.tip ? next : undefined;
+                  // Before that, both answers stood in full, one after the
+                  // other; such a chat keeps its look.
+                  if (tip || next?.role !== "assistant")
+                    return (
+                      <FounderReply
+                        key={message.id}
+                        message={message}
+                        tip={tip}
+                        active={latest?.id === (tip ?? message).id && !waiting}
+                        reveal={revealing === (tip ?? message).id}
+                        busy={busy}
+                        onSuggestion={(suggestion) =>
+                          void send(suggestion.text, suggestion)
+                        }
+                        onRevealed={stopRevealing}
+                        onMore={(text) =>
+                          void send(
+                            text,
+                            undefined,
+                            false,
+                            message.language,
+                            true,
+                          )
+                        }
+                      />
+                    );
+                }
+                return (
+                  <ChatMessage
+                    key={message.id}
+                    message={message}
+                    mode={mentor ? "mentor" : "chat"}
+                    active={latest?.id === message.id && !waiting}
+                    reveal={revealing === message.id}
+                    busy={busy}
+                    onSuggestion={(suggestion) =>
+                      void send(suggestion.text, suggestion)
+                    }
+                    onRevealed={stopRevealing}
+                    onAsk={(text) =>
+                      void send(text, undefined, false, message.language)
+                    }
+                    onEnd={home}
+                    onSave={(saved) => saveAnswer(message.id, saved)}
+                    activeLessons={growth?.active}
+                    onGrowthChange={setGrowth}
+                    onOther={() => {
+                      scroll.current?.parentElement
+                        ?.querySelector("textarea")
+                        ?.focus();
+                    }}
+                  />
+                );
+              })}
             </>
           ) : waiting ? null : (
             <div className={css.emptyChat}>
@@ -930,27 +1051,25 @@ export function ChatHome({
             </button>
           )}
         </div>
-        <div className={css.composer} data-notice-bar="">
-          {/* No language picker: Dipak answers in the language you write
-              or speak (owner, 12 Dec 2026: "language ka option dene ki koi
-              zarurat nahi"). */}
-          <MentorComposer
-            compact
-            home={!chatMode && mentor}
-            // Sent: the box empties at once, like ChatGPT, while the saved
-            // draft stays for a retry and comes back if the send fails
-            // (owner, 12 Dec 2026).
-            value={
-              busy && state.pending && state.draft.trim() === state.pending.text
-                ? ""
-                : state.draft
-            }
-            onChange={(draft) => update({ draft })}
-            voiceLanguage={speechLanguage("auto", latest?.language)}
-            onSend={(text) => void send(text)}
-            busy={busy || restoring || waiting}
-          />
-        </div>
+        {/* Chat's start has the box in the page; Lessons a small Ask. */}
+        {start ? null : lessons ? (
+          <div className={styles.askDock} data-notice-bar="">
+            <button
+              data-sx-feature="askdipak_learning_home_open_chat"
+              type="button"
+              className={styles.ask}
+              onClick={() => {
+                update({ mode: "chat" });
+                if (scroll.current) scroll.current.scrollTop = 0;
+              }}
+            >
+              <MessageCircleQuestion size={20} aria-hidden="true" />
+              Ask
+            </button>
+          </div>
+        ) : (
+          composer
+        )}
         {consent.sheet}
       </section>
     </DsScope>

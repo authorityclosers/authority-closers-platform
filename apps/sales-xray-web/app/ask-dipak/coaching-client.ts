@@ -2,7 +2,7 @@ import { humanDetail } from "./chat-state";
 /**
  * The coaching loop's reads and writes for the app (13 Nov 2026 meeting,
  * section 5; docs/product/ask-dipak.md): my missions with their counts, the
- * active three, my latest calls from leads and my yes or no for each.
+ * pinned skills (up to five), my latest calls from leads and my yes or no for each.
  */
 
 const BASE = "/v1/sales-xray/ask-dipak";
@@ -15,6 +15,7 @@ export type Mission = Readonly<{
   ticked: boolean;
   done_calls: number;
   not_done_calls: number;
+  partly_calls?: number;
 }>;
 
 export type Growth = Readonly<{

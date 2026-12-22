@@ -692,9 +692,28 @@ a.row {
   line-height: var(--sx-leading-20);
 }
 
-.skeleton {
-  height: 60px;
-  border-radius: 12px;
+/* People on their way: a face and a name each, as their rows will be. */
+.ghosts {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ghosts > :first-child {
+  border-top: 0;
+}
+
+.ghostFace {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--sx-fill);
+}
+
+.ghostName {
+  height: 12px;
+  border-radius: 6px;
   background: var(--sx-fill);
 }
 

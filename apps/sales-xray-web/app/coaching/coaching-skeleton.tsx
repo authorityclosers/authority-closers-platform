@@ -13,8 +13,6 @@ export function CoachingSkeleton() {
       aria-busy="true"
       aria-label="Loading Coaching"
     >
-      <Skeleton width={220} height={24} />
-      <Skeleton width={320} height={13} />
       <div className={styles.conversation}>
         {[260, 220, 300].map((height) => (
           <div key={height} className={styles.pillar}>

@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ac_platform.conversation_intelligence import gemini_tiers
 from ac_platform.conversation_intelligence.activation_contract import HostedApprovalBundle
 from ac_platform.conversation_intelligence.application import (
     ConversationApplication,
@@ -59,6 +60,20 @@ CONTROL_ACCOUNT = "admin@authorityclosers.com"
 CONTROL_ACCOUNTS = frozenset(
     {CONTROL_ACCOUNT, "dipak@authorityclosers.com", "suyash@authorityclosers.com"}
 )
+
+
+def flex_tasks(row: ConversationProviderConfiguration | None) -> frozenset[str]:
+    """The steps this configuration sends to the half-price Flex tier (gemini_tiers): all of
+    them, or only the listening ("asr")."""
+    if row is None:
+        return frozenset()
+    try:
+        config = parse_registry_config(row.configuration)
+    except (ProviderRegistryError, TypeError, ValueError):
+        return frozenset()
+    return frozenset(
+        str(route.task) for route in config.routes if gemini_tiers.is_flex(route.model_id)
+    )
 
 
 async def lock_provider_configuration(
@@ -406,17 +421,6 @@ class ConversationProviderAdmin:
         return None if route is None else route.provider_id
 
     @staticmethod
-    def _uses_flex(row: ConversationProviderConfiguration | None) -> bool:
-        """Whether any route of this configuration runs on Gemini Flex (gemini_tiers)."""
-        if row is None:
-            return False
-        try:
-            config = parse_registry_config(row.configuration)
-        except (ProviderRegistryError, TypeError, ValueError):
-            return False
-        return any(route.model_id.endswith(":flex") for route in config.routes)
-
-    @staticmethod
     def _uses_one_pass(row: ConversationProviderConfiguration | None) -> bool:
         """Whether this configuration's facts route is the one-pass C4 request."""
         if row is None:
@@ -450,8 +454,9 @@ class ConversationProviderAdmin:
         reason: str | None,
         owner_approval: Mapping[str, str] | None = None,
     ) -> bool:
-        """True when this activation switches transcription to Gemini audio, any route
-        to Flex or the facts to the one-pass request, after the owner's checks; False for
+        """True when this activation switches transcription to Gemini audio, any step
+        to Flex that is not on it now (the report too, where only the listening was) or the
+        facts to the one-pass request, after the owner's checks; False for
         every other activation (no checks added). ``owner_approval`` is an owner-approved
         data change's recorded approval (scripts/data-changes): it stands in for the fresh
         sign-in, never for the confirm word or the reason; no HTTP route passes it."""
@@ -459,7 +464,7 @@ class ConversationProviderAdmin:
 
         assert actor.tenant_id is not None
         to_gemini = self._transcription_provider(target) == "gemini"
-        to_flex = self._uses_flex(target)
+        to_flex = flex_tasks(target)
         to_one_pass = self._uses_one_pass(target)
         to_openai = self._uses_openai(target)
         if not to_gemini and not to_flex and not to_one_pass and not to_openai:
@@ -472,7 +477,7 @@ class ConversationProviderAdmin:
         )
         if (
             (not to_gemini or self._transcription_provider(current) == "gemini")
-            and (not to_flex or self._uses_flex(current))
+            and to_flex <= flex_tasks(current)
             and (not to_one_pass or self._uses_one_pass(current))
             and (not to_openai or self._uses_openai(current))
         ):
@@ -607,7 +612,8 @@ class ConversationProviderAdmin:
                 payload={
                     **payload,
                     "transcription": self._transcription_provider(target),
-                    "flex": self._uses_flex(target),
+                    "flex": bool(flex_tasks(target)),
+                    "flex_tasks": sorted(flex_tasks(target)),
                     "one_pass": self._uses_one_pass(target),
                     "openai": self._uses_openai(target),
                     "confirm": confirm,

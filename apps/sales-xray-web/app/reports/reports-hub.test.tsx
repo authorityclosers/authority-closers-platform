@@ -28,7 +28,15 @@ import { REPORTS_FIXTURE } from "./reports-fixture";
 let root: Root;
 let host: HTMLDivElement;
 
+const width = (px: number) =>
+  (
+    window as unknown as {
+      happyDOM: { setViewport: (size: { width: number }) => void };
+    }
+  ).happyDOM.setViewport({ width: px });
+
 beforeEach(() => {
+  width(390);
   window.history.replaceState(null, "", "/reports");
   host = document.createElement("div");
   document.body.append(host);
@@ -47,12 +55,27 @@ const titles = () =>
   Array.from(host.querySelectorAll("strong"), (item) => item.textContent);
 
 // Owner, 25 Oct 2026: intelligence from real numbers, most urgent first.
+// 22 Dec 2026: leads first; a call that needs a look never leads the page.
 it("says what stands out, most urgent first, at most three", () => {
-  expect(standouts(REPORTS_FIXTURE).map((fact) => fact.text)).toEqual([
-    "3 calls need a look",
-    "12 leads are overdue for a call",
+  const said = (data: ReportsData) =>
+    standouts(data).map((fact) => `${fact.figure} ${fact.words}`);
+  expect(said(REPORTS_FIXTURE)).toEqual([
+    "12 follow-ups overdue",
     "2 new leads waited past 10 min for a first call",
+    "46% of calls connected, up from 38% the week before",
   ]);
+  expect(said({ calls: REPORTS_FIXTURE.calls, pipeline: null })).toEqual([
+    "3 calls need a look",
+  ]);
+  // The figure opens the list it counts: a seller's own overdue tasks, or
+  // the team's list with the number Home shows.
+  expect(standouts(REPORTS_FIXTURE)[0]?.href).toBe(
+    "/leads?tab=tasks&tasks=overdue",
+  );
+  expect(standouts({ ...REPORTS_FIXTURE, overdue: 31 })[0]).toMatchObject({
+    figure: "31",
+    href: "/leads?tab=all&due=late&side=all",
+  });
   expect(
     standouts({ ...REPORTS_FIXTURE, calls: null, sla: null }).map(
       (fact) => fact.key,
@@ -75,7 +98,9 @@ it("puts every kind of report in one place, by category", async () => {
     "Team insights",
     "Sellers",
   ]);
-  expect(host.textContent).toContain("19 reports ready · 3 need a look");
+  expect(host.textContent).toContain(
+    "19 reports · 2 on the way · 3 need a look",
+  );
   expect(host.textContent).toContain(
     "6 won · 9 interested · 46% connected in 7 days",
   );
@@ -116,12 +141,31 @@ it("shows one category from its chip, kept in the address", async () => {
 it("draws each line's place while its numbers load", async () => {
   await render(true, {});
   expect(host.textContent).toContain("Call reports");
-  expect(host.textContent).not.toContain("ready");
+  expect(host.textContent).not.toContain("0 reports");
   expect(host.textContent).not.toContain("Nothing needs you");
 });
 
 it("holds two fact rows while What stands out loads (ux-audit, 1 Nov 2026)", async () => {
   await render(true, { ...REPORTS_FIXTURE, calls: undefined });
-  const rows = host.querySelectorAll('[class*="standoutSkeleton"] > span');
-  expect(rows).toHaveLength(2);
+  const facts = host.querySelectorAll("[data-facts-loading] > span");
+  expect(facts).toHaveLength(2);
+});
+
+it("shows every kind at once on a computer, whatever the address asks for", async () => {
+  width(1440);
+  window.history.replaceState(null, "", "/reports?kind=calls");
+  await render(true, REPORTS_FIXTURE);
+  expect(host.querySelector('[role="tablist"]')).toBeNull();
+  expect(titles()).toHaveLength(7);
+});
+
+it("gives a row its live figures, and none where there are none", async () => {
+  await render(true, REPORTS_FIXTURE);
+  const row = (name: string) =>
+    Array.from(host.querySelectorAll("li a")).find((link) =>
+      link.querySelector("strong")?.textContent?.startsWith(name),
+    )?.textContent;
+  expect(row("Analytics")).toBe("Analytics41 leads in 30 days · 46% reached");
+  expect(row("Coaching")).toBe("Coaching");
+  expect(row("Team insights")).toBe("Team insights");
 });

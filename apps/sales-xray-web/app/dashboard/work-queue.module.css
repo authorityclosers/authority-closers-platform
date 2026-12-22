@@ -96,13 +96,14 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 899px) {
-  /* Keep every row action clear of the phone's floating call control. */
-  .rows {
-    padding-inline-end: 56px;
-    padding-bottom: 16px;
-  }
+  /* The rows run the card's whole width; the page's own foot keeps the last
+     one clear of the round Add button. */
   .row {
     align-items: flex-start;
+  }
+  .row:last-child {
+    padding-bottom: 2px;
+    border-bottom: 0;
   }
   .action {
     align-self: center;

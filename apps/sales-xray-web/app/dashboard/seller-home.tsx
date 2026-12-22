@@ -165,6 +165,11 @@ export function useSidesAccess(enabled = true): SidesAccess | null {
   return access;
 }
 
+/** What a follow-up is for. The app's own "Call back Asha Rao" under Asha Rao
+ *  is "Call back": the row has just said the name. */
+export const followWhy = (note: string, name: string) =>
+  note.toLowerCase() === `call back ${name.toLowerCase()}` ? "Call back" : note;
+
 /** A Leads list address, on the side picked, or both (Leads opens on Inbound,
  *  To Call). */
 export function leadsHref(
@@ -1452,7 +1457,9 @@ function FollowRow({
           {dayWhen(lead.next_action_at)}
         </span>
         {lead.next_action_note ? (
-          <span className={styles.followWhy}>{lead.next_action_note}</span>
+          <span className={styles.followWhy}>
+            {followWhy(lead.next_action_note, displayName(lead.name))}
+          </span>
         ) : null}
       </Link>
       <WhenStack at={lead.next_action_at} tone="orange" />

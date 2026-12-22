@@ -26,6 +26,9 @@ profile's Gemini stages (its C2; the hybrid's C5), after the owner confirmed the
   existing records); the summary prints its references for Root to check before installing.
 - ``--luna-c4`` (with ``--luna``): the hybrid, only the one-pass C4 request on Luna and C5
   kept on Gemini 3.8 Flash (profiles ``luna-c4-one-pass`` and ``luna-c4-one-pass-flex``).
+- ``--listening-flex`` (with ``--one-pass --luna``, never with ``--flex`` or ``--luna-c4``):
+  only the listening on Gemini Flex, the one-pass C4 request and C5 on GPT-6 Luna at standard
+  speed (profile ``luna-one-pass-listening-flex``). Same inputs and output as ``--luna``.
 - ``--retire PROFILE`` (repeatable): take that profile out of every acquisition policy in the
   same seal (a policy holds at most 8 profiles); each must be present, never the new one.
 - ``--brain4`` (with ``--one-pass``): the one-pass request is recipe v2, the same read plus
@@ -103,6 +106,11 @@ def main(argv: list[str] | None = None) -> int:
         help="with --luna: only the one-pass C4 request on Luna, C5 kept on Gemini 3.8 Flash",
     )
     parser.add_argument(
+        "--listening-flex",
+        action="store_true",
+        help="with --luna: only the listening (C2) on Gemini Flex, C4 and C5 at standard speed",
+    )
+    parser.add_argument(
         "--retire",
         action="append",
         default=[],
@@ -143,6 +151,14 @@ def main(argv: list[str] | None = None) -> int:
     if arguments.luna_c4 and not arguments.luna:
         print(json.dumps({"refused": "luna_c4_needs_luna"}), file=sys.stderr)
         return 2
+    if arguments.listening_flex and (
+        arguments.flex or arguments.luna_c4 or not arguments.one_pass or not arguments.luna
+    ):
+        print(
+            json.dumps({"refused": "listening_flex_needs_one_pass_and_luna_alone"}),
+            file=sys.stderr,
+        )
+        return 2
     if arguments.luna:
         if not arguments.one_pass or arguments.openai_governance is None:
             print(
@@ -171,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
         luna=arguments.luna,
         openai=openai,
         luna_report=not arguments.luna_c4,
+        listening_flex=arguments.listening_flex,
         recipe=recipe,
     )
     if saved.digest != derived.digest:
@@ -187,6 +204,7 @@ def main(argv: list[str] | None = None) -> int:
         one_pass=arguments.one_pass,
         luna=governance,
         luna_report=not arguments.luna_c4,
+        listening_flex=arguments.listening_flex,
         recipe=recipe,
         retire=tuple(arguments.retire),
     )
@@ -233,7 +251,9 @@ def main(argv: list[str] | None = None) -> int:
                     )
                     if arguments.luna_c4
                     else (
-                        c2_route.LUNA_FLEX_PROFILE_ID
+                        c2_route.LUNA_LISTENING_FLEX_PROFILE_ID
+                        if arguments.listening_flex
+                        else c2_route.LUNA_FLEX_PROFILE_ID
                         if arguments.flex
                         else c2_route.LUNA_PROFILE_ID
                     )
@@ -286,6 +306,7 @@ def _regovern(arguments: argparse.Namespace) -> int:
         arguments.one_pass,
         arguments.luna,
         arguments.luna_c4,
+        arguments.listening_flex,
         arguments.brain4,
         arguments.retire,
     )

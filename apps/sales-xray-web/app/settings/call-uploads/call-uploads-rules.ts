@@ -29,6 +29,8 @@ export type Headline = Readonly<{
     | "share_help"
     | "upload"
     | "open_app"
+    | "battery"
+    | "profile"
     | null;
 }>;
 
@@ -272,7 +274,13 @@ export function headline(
       tone: "attention",
       title: "Calls are waiting on this phone",
       line: `${waiting(status.healthCalls)} ${holdWords(health)}.`,
-      action: null,
+      // A hold the seller can end says how: the rest go by themselves.
+      action:
+        health === "network"
+          ? "battery"
+          : health === "profile"
+            ? "profile"
+            : null,
     };
   const last = status.lastUploadAt;
   return {

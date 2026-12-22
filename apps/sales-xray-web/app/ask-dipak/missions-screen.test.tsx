@@ -1,5 +1,5 @@
 /**
- * My Next-call missions (redesign study §5 S5; 13 Nov 2026 meeting, section
+ * Pinned skills (redesign study §5 S5; 13 Nov 2026 meeting, section
  * 5): the calls waiting for an answer come first as check-in cards, up to
  * three ticked missions stay active, and each shows on how many calls it was
  * tried. A fake server holds fictional missions and calls.
@@ -186,7 +186,7 @@ it("keeps three active at most, and drops one to add another", async () => {
       undefined,
   );
   expect(fake.active).toEqual(["PB03", "OB03", "DM02"]);
-  expect(page().textContent).toContain(MISSION_WORDS.full);
+  expect(page().textContent).toContain(MISSION_WORDS.full(3));
   const add = page()
     .querySelector('[data-mission="NX02"]')
     ?.querySelector("button");

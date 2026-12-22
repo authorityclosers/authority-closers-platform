@@ -37,6 +37,7 @@ import {
   CallOutcomeProvider,
   FixtureCallOutcomeProvider,
 } from "./report-outcome-context";
+import { ReportNeighbours } from "./report-library/report-pager";
 import { ReportReadingProvider } from "./report-reading-context";
 import {
   ReportLookContext,
@@ -1364,9 +1365,9 @@ export function ReportModes({
         ).filter(([value]) => value !== view)
       : [];
 
-  // One horizontal row: section tabs (Tabbed) or section links (Reading/Document),
-  // with the view choice at its trailing edge. Wide screens host it in the
-  // shell's top bar; otherwise it sticks to the top of the report.
+  // One horizontal row: the page (Report, Prospect, Coaching), then the parts
+  // of the page that shows. Wide screens host it in the shell's top bar;
+  // otherwise it sticks to the top of the report.
   const navigation = (
     <div
       ref={navRowRef}
@@ -1375,6 +1376,67 @@ export function ReportModes({
       data-placement={slot ? "toolbar" : undefined}
       data-report-print={printView || undefined}
     >
+      <div
+        className={styles.toolbar}
+        role="group"
+        aria-label={`${label} view`}
+        data-labelled={storyPanels.length ? "" : undefined}
+      >
+        {primaryViews.map(([value, text, hint, Icon]) => (
+          <button
+            data-sx-feature="report_modes_change_view"
+            key={value}
+            type="button"
+            title={hint}
+            aria-label={hint}
+            aria-pressed={view === value}
+            onClick={() => changeView(value)}
+          >
+            <Icon aria-hidden="true" />
+            <span className={styles.toolbarLabel}>{text}</span>
+          </button>
+        ))}
+        {moreViews.length ? (
+          <details
+            className={styles.moreViews}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || !event.currentTarget.open) return;
+              event.preventDefault();
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector("summary")?.focus();
+            }}
+          >
+            <summary
+              data-sx-feature="report_modes_more"
+              aria-label={VIEWS_COPY.more}
+              title={VIEWS_COPY.more}
+            >
+              <Ellipsis aria-hidden="true" />
+            </summary>
+            <div className={styles.moreViewsMenu}>
+              {moreViews.map(([value, text, hint, Icon]) => (
+                <button
+                  data-sx-feature="report_modes_activate"
+                  key={value}
+                  type="button"
+                  title={hint}
+                  aria-label={hint}
+                  aria-pressed={false}
+                  onClick={(event) => {
+                    event.currentTarget
+                      .closest("details")
+                      ?.removeAttribute("open");
+                    changeView(value);
+                  }}
+                >
+                  <Icon aria-hidden="true" />
+                  <span>{text}</span>
+                </button>
+              ))}
+            </div>
+          </details>
+        ) : null}
+      </div>
       {view === "tabs" && (
         <nav
           className={styles.tabNavigation}
@@ -1477,67 +1539,6 @@ export function ReportModes({
           ))}
         </nav>
       )}
-      <div
-        className={styles.toolbar}
-        role="group"
-        aria-label={`${label} view`}
-        data-labelled={storyPanels.length ? "" : undefined}
-      >
-        {primaryViews.map(([value, text, hint, Icon]) => (
-          <button
-            data-sx-feature="report_modes_change_view"
-            key={value}
-            type="button"
-            title={hint}
-            aria-label={hint}
-            aria-pressed={view === value}
-            onClick={() => changeView(value)}
-          >
-            <Icon aria-hidden="true" />
-            <span className={styles.toolbarLabel}>{text}</span>
-          </button>
-        ))}
-        {moreViews.length ? (
-          <details
-            className={styles.moreViews}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape" || !event.currentTarget.open) return;
-              event.preventDefault();
-              event.currentTarget.open = false;
-              event.currentTarget.querySelector("summary")?.focus();
-            }}
-          >
-            <summary
-              data-sx-feature="report_modes_more"
-              aria-label={VIEWS_COPY.more}
-              title={VIEWS_COPY.more}
-            >
-              <Ellipsis aria-hidden="true" />
-            </summary>
-            <div className={styles.moreViewsMenu}>
-              {moreViews.map(([value, text, hint, Icon]) => (
-                <button
-                  data-sx-feature="report_modes_activate"
-                  key={value}
-                  type="button"
-                  title={hint}
-                  aria-label={hint}
-                  aria-pressed={false}
-                  onClick={(event) => {
-                    event.currentTarget
-                      .closest("details")
-                      ?.removeAttribute("open");
-                    changeView(value);
-                  }}
-                >
-                  <Icon aria-hidden="true" />
-                  <span>{text}</span>
-                </button>
-              ))}
-            </div>
-          </details>
-        ) : null}
-      </div>
     </div>
   );
 
@@ -1589,6 +1590,9 @@ export function ReportModes({
           )}
         </ReportReadingProvider>
       </div>
+      {fixture || printView || view === "document" ? null : (
+        <ReportNeighbours />
+      )}
       {returnPoint && (
         <div className={styles.returnBar} data-report-return>
           <button

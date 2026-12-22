@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { WorkspaceAccessValue } from "../workspace-access";
 import { PageSkeleton } from "../shell/page-skeleton";
 import informationStyles from "../prospect-information.module.css";
-import styles from "./prospects.module.css";
+import styles from "./prospects-page.module.css";
 
 /** Presentation only; the workspace provider and API retain access authority. */
 export function ProspectsAccessState({
@@ -24,7 +24,10 @@ export function ProspectsAccessState({
     );
   if (access.authenticated === false)
     return (
-      <section className={styles.empty} aria-label="Prospects account access">
+      <section
+        className={`${styles.list} ${styles.empty}`}
+        aria-label="Prospects account access"
+      >
         <h1 className={styles.emptyTitle}>Sign in to see your prospects</h1>
         <p className={styles.emptyText}>
           Your saved prospects and their call history appear in your workspace.
@@ -33,7 +36,7 @@ export function ProspectsAccessState({
           data-sx-feature="prospects_access_state_sign_in"
           href="/login"
           prefetch={false}
-          className={`${styles.retryBtn} ${styles.accessAction}`}
+          className={styles.button}
           onClick={(event) => {
             if (!access.requestAccountSignIn) return;
             event.preventDefault();
@@ -51,7 +54,7 @@ export function ProspectsAccessState({
         <button
           data-sx-feature="prospects_access_state_try_again"
           type="button"
-          className={styles.retryBtn}
+          className={styles.button}
           onClick={access.retry}
         >
           Try again

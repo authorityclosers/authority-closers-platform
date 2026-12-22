@@ -1,4 +1,4 @@
-/* An owner alert's list and the day's summary (competitor teardown 19, 20). */
+/* An owner alert's list (competitor teardown 19). */
 
 .page {
   display: grid;
@@ -103,78 +103,6 @@
   font-weight: 650;
   text-decoration: none;
   cursor: pointer;
-}
-
-/* The summary: today's totals, then one row per seller. */
-.totals {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  overflow: hidden;
-  border: 1px solid var(--sx-hairline);
-  border-radius: var(--sx-radius-lg);
-  background: var(--sx-hairline);
-}
-
-.totals > div {
-  display: grid;
-  gap: 4px;
-  padding: 14px;
-  background: var(--sx-surface);
-}
-
-.totals span {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-}
-
-.totals strong {
-  font-family: var(--lx-font-display);
-  font-size: var(--sx-text-2xl);
-  line-height: var(--sx-leading-36);
-  font-variant-numeric: tabular-nums;
-}
-
-.sellers {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.sellers li {
-  display: grid;
-  gap: 6px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--sx-hairline);
-}
-
-.sellers strong {
-  font-size: var(--sx-text-md);
-}
-
-.figures {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  color: var(--sx-ink-2);
-  font-size: var(--sx-text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Each seller's call numbers open their calls (owner, 2 Nov 2026), with a
-   finger-sized target that keeps the line's height. */
-.figures a {
-  padding-block: 12px;
-  margin-block: -12px;
-  color: inherit;
-  text-decoration: underline;
-  text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
-  text-underline-offset: 3px;
-}
-
-.figures [data-tone="warn"] {
-  color: var(--lx-danger);
 }
 
 @media (hover: hover) and (pointer: fine) {

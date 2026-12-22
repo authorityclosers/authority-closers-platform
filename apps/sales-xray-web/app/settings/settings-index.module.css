@@ -1,6 +1,6 @@
-/* Settings on a phone: one list (settings-index.tsx). The card is the
-   profile's own (profile-details.module.css), so every Settings screen is one
-   family. Tokens only; light and dark from them. */
+/* Settings: one list (settings-index.tsx), its cards side by side on a
+   computer. The card is the profile's own (profile-details.module.css), so
+   every Settings screen is one family. Tokens only; light and dark from them. */
 
 .index,
 .outline {
@@ -212,13 +212,37 @@ button.row:active {
   object-fit: cover;
 }
 
+/* Your company's own logo, in the place of the icon. */
+.logo {
+  display: grid;
+  flex: none;
+  overflow: hidden;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--sx-surface);
+  box-shadow: inset 0 0 0 1px var(--sx-hairline);
+}
+
 .name {
   flex: 1 1 auto;
   min-width: 0;
+  /* Large text takes two lines: they keep off the hairlines. */
+  padding-block: 7px;
   font-size: var(--sx-text-md);
   font-weight: 600;
   line-height: var(--sx-leading-20);
   letter-spacing: -0.005em;
+}
+
+/* A few words under a name, where the row has no value of its own. */
+.sub {
+  display: block;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 450;
+  line-height: var(--sx-leading-20);
+  letter-spacing: 0;
 }
 
 .value {
@@ -300,6 +324,12 @@ button.row:active {
 }
 
 @media (max-width: 899.98px) {
+  /* The first row stands as far under the bar as on every page beside it. */
+  .index,
+  .outline {
+    padding-top: 12px;
+  }
+
   .outline {
     display: grid;
   }
