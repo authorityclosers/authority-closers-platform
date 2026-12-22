@@ -854,7 +854,7 @@ it("keeps one source upload alive across client navigation and shows the confirm
   expect(
     container.querySelector('[data-upload-indicator="uploading"]'),
   ).not.toBeNull();
-  expect(container.textContent).toContain("Uploading privately");
+  expect(container.textContent).toContain("Sending your call");
   expect(
     container.querySelector('[aria-label="Sales call report"]'),
   ).not.toBeNull();
@@ -887,7 +887,7 @@ it("keeps one source upload alive across client navigation and shows the confirm
       '[data-upload-indicator="saved"][data-analysis-start="accepted"]',
     ),
   ).not.toBeNull();
-  expect(container.textContent).toContain("Analysis started");
+  expect(container.textContent).toContain("Your call report is on its way");
   expect(quotes()).toHaveLength(1);
   expect(accepts()).toHaveLength(1);
   expect(
@@ -1058,7 +1058,7 @@ it("waits for native file checks after navigating away mid-upload, then starts o
   expect(
     container.querySelector('[data-analysis-start="checking"]'),
   ).not.toBeNull();
-  expect(container.textContent).toContain("Checking recording");
+  expect(container.textContent).toContain("Checking your recording");
   expect(quotes()).toHaveLength(0);
   expect(
     container.querySelector('[aria-label="Dismiss upload status"]'),
@@ -1124,7 +1124,7 @@ it("settles never-ready native checks to a visible action and keeps the saved ca
     container.querySelector('[data-analysis-start="needs_action"]'),
   ).not.toBeNull();
   expect(container.textContent).toContain("file checks are still running");
-  expect(container.textContent).not.toContain("Upload not confirmed");
+  expect(container.textContent).not.toContain("Not sure it arrived");
   expect(quotes()).toHaveLength(0);
   expect(accepts()).toHaveLength(0);
   expect(
@@ -2632,7 +2632,7 @@ it("retains confirmed work during a refresh failure and clears the connection wa
   ).toHaveLength(0);
 });
 
-it("keeps checking a call on screen through repeated misses, with one corner card that offers a retry", async () => {
+it("keeps checking a call on screen through repeated misses, and after the third offers a retry in the same place", async () => {
   existing = true;
   processingMode = "running";
   localStorage.setItem("ac.xray.submission.v1", submissionId);
@@ -2641,21 +2641,23 @@ it("keeps checking a call on screen through repeated misses, with one corner car
     calls.filter(({ path }) => path.endsWith(`/submissions/${submissionId}`))
       .length;
   savedLookupUnavailable = true;
-  // Misses at +3 s and +6 s show only in the steps' line.
+  // Misses at +3 s and +6 s change only the line under the headline.
   for (const wait of [3_000, 6_000]) {
     await act(async () => vi.advanceTimersByTimeAsync(wait));
     await flush();
   }
   expect(container.textContent).toContain("We can't check on it right now");
-  expect(container.querySelector('[role="alert"]')).toBeNull();
-  // The third (+12 s) raises the corner card.
+  expect(container.textContent).not.toContain("Try again");
+  // The third (+12 s) adds the way on; no card lies over the steps.
   await act(async () => vi.advanceTimersByTimeAsync(12_000));
   await flush();
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+  const screen = container.querySelector('[aria-label="Analysis progress"]')!;
+  expect(screen.textContent).toContain("We can't check on it right now");
+  expect(screen.textContent).toContain("this page keeps checking");
+  expect(screen.textContent).toContain("Try again");
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(container.textContent).not.toContain(
     "Can’t refresh this call’s status",
-  );
-  expect(container.textContent).toContain(
-    "Sales XRay keeps checking by itself",
   );
   expect(container.querySelector('[data-stage="C2"] small')?.textContent).toBe(
     "In progress",
@@ -2668,9 +2670,7 @@ it("keeps checking a call on screen through repeated misses, with one corner car
   expect(lookups()).toBe(before + 1);
   savedLookupUnavailable = false;
   await click("Try again");
-  expect(container.textContent).not.toContain(
-    "Can’t refresh this call’s status",
-  );
+  expect(container.textContent).not.toContain("Try again");
   expect(container.textContent).not.toContain("We can't check on it right now");
   expect(
     calls.filter(({ init }) =>
@@ -3413,8 +3413,16 @@ it("keeps a reloaded held call, with no minutes shown, when a new quote is denie
   await mount();
   expect(container.textContent).not.toContain("Remaining analysis time");
   await click("Review and continue analysis");
-  const alert = container.querySelector('[role="alert"]');
-  expect(alert).not.toBeNull();
+  // Said by the call's own screen, with the way on in its foot: no card lies
+  // over the steps.
+  const screen = container.querySelector('[aria-label="Analysis progress"]')!;
+  expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  const alert = screen.querySelector('[role="alert"]');
+  expect(alert?.querySelector("h2")?.textContent).toBeTruthy();
+  expect(screen.querySelector('[data-stage="C2"]')).toBeNull();
+  expect(
+    screen.querySelectorAll('[data-sx-feature="analysis_studio_error"]'),
+  ).toHaveLength(1);
   expect(alert?.textContent).not.toContain("private-provider-context");
   expect(localStorage.getItem("ac.xray.submission.v1")).toBe(submissionId);
   expect(container.querySelector("audio")?.getAttribute("src")).toContain(

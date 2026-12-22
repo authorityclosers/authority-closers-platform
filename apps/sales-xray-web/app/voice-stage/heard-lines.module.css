@@ -31,10 +31,11 @@
   line-height: var(--sx-leading-20);
 }
 
-/* Each voice comes in from its own side, and keeps its own tone. */
+/* Each voice comes in from its own side, and keeps its own tone. The line
+   before it has left by then: two lines never lie over each other. */
 .line {
   --from: 0rem;
-  animation: heard-in 460ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+  animation: heard-in 420ms cubic-bezier(0.22, 1, 0.36, 1) 150ms both;
 }
 
 .line::before {
@@ -56,7 +57,7 @@
 
 .step[data-gone],
 .line[data-gone] {
-  animation: heard-out 300ms cubic-bezier(0.4, 0, 1, 1) both;
+  animation: heard-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
   pointer-events: none;
 }
 
@@ -70,7 +71,7 @@
 @keyframes heard-out {
   to {
     opacity: 0;
-    transform: translateY(-0.375rem);
+    transform: translateY(-0.625rem);
   }
 }
 

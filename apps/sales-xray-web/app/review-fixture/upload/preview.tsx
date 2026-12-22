@@ -8,10 +8,11 @@
  */
 
 import dynamic from "next/dynamic";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { useEarlyWords } from "../../early-words";
 import { UploadSessionProvider } from "../../hooks/upload-session";
+import { UploadIndicator } from "../../shell/upload-indicator";
 import { HeardLines } from "../../voice-stage/heard-lines";
 import { WorkspaceAccessProvider } from "../../workspace-access";
 import type { SalesReport } from "../../report-contract";
@@ -252,6 +253,18 @@ function progress(id: string, moment: Moment, sha = "0".repeat(64)) {
   };
 }
 
+/** What the server answers when it can't go on (`&refuse=`): too few minutes
+ *  left, signed out, busy, or (`status`) the call that can't be read just now. */
+const REFUSALS: Record<string, [number, string]> = {
+  minutes: [
+    403,
+    "Your remaining trial minutes are not enough for this recording. Contact AC for more access.",
+  ],
+  "signed-out": [401, "Sign in again."],
+  busy: [503, "Try again in a minute."],
+  status: [503, "Try again in a minute."],
+};
+
 /** What was said on the made-up call, bound to the recording that was sent. */
 const words = (sha = "0".repeat(64)) => ({
   source_sha256: sha,
@@ -449,11 +462,15 @@ function installApi(step: UploadStep, params: URLSearchParams) {
     const since = accepted.get(id);
     return since === undefined ? "waiting" : momentAt(at, since);
   };
+  /** Calls whose state was read once (`&refuse=status`). */
+  const read = new Set<string>();
   // The studio checks the server bound exactly the file it sent.
   const shas = new Map<string, string>();
   /** The report's language, as it was chosen with the recording. */
   let language = "en";
   const hold = params.get("sent");
+  const asked = params.get("refuse") ?? "";
+  const refusal = REFUSALS[asked];
   installSending(hold === null ? null : Number(hold) / 100);
   const real = window.fetch.bind(window);
   window.fetch = async (input, init = {}) => {
@@ -517,6 +534,7 @@ function installApi(step: UploadStep, params: URLSearchParams) {
         return json(progress(id, "waiting", shas.get(id)), 202);
       }
       if (rest === "/plan/quote" && method === "POST") {
+        if (refusal) return json({ detail: refusal[1] }, refusal[0]);
         const chosen = JSON.parse(String(init.body ?? "{}")) as {
           report_language?: string;
         };
@@ -543,6 +561,10 @@ function installApi(step: UploadStep, params: URLSearchParams) {
         return moment(id) === "ready"
           ? json(report(id, shas.get(id)))
           : json({ detail: "Not ready yet." }, 404);
+      // The first read opens the call; the ones after it don't get through.
+      if (rest === "" && method === "GET" && asked === "status" && read.has(id))
+        return json({ detail: refusal[1] }, refusal[0]);
+      if (rest === "" && method === "GET") read.add(id);
       if (rest === "" && method === "GET")
         return sent.has(id)
           ? json(progress(id, moment(id), shas.get(id)))
@@ -676,11 +698,23 @@ export function UploadPreview({ step }: { step: UploadStep }) {
     }, 250);
     return () => window.clearInterval(timer);
   }, [step]);
+  // `&leave=8`: after so many seconds the person goes to another page.
+  const [left, setLeft] = useState(false);
+  useEffect(() => {
+    const seconds = Number(new URLSearchParams(location.search).get("leave"));
+    if (!seconds) return;
+    const timer = window.setTimeout(() => setLeft(true), seconds * 1000);
+    return () => window.clearTimeout(timer);
+  }, []);
   if (step === "words") return <WordsPreview />;
   return (
     <UploadSessionProvider>
       <WorkspaceAccessProvider value={ACCESS}>
-        <Studio requestedCallId={step === "analysing" ? SAVED_CALL : null} />
+        {left ? (
+          <UploadIndicator />
+        ) : (
+          <Studio requestedCallId={step === "analysing" ? SAVED_CALL : null} />
+        )}
       </WorkspaceAccessProvider>
     </UploadSessionProvider>
   );

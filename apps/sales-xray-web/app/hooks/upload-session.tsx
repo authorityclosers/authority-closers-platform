@@ -1,5 +1,6 @@
 "use client";
 
+import type { AcquisitionError } from "../acquisition-client";
 import { audioFormat, sizeBand, track } from "../telemetry";
 import {
   createContext,
@@ -28,7 +29,12 @@ export type UploadMeta = Readonly<{
 export type AnalysisStart =
   | Readonly<{ state: "checking" | "starting" }>
   | Readonly<{ state: "accepted" }>
-  | Readonly<{ state: "needs_action"; message: string }>;
+  | Readonly<{
+      state: "needs_action";
+      message: string;
+      /** The server's own refusal, when that is what stopped it. */
+      refusal?: AcquisitionError;
+    }>;
 
 export type AnalysisStartSettled = Extract<
   AnalysisStart,

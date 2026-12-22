@@ -93,7 +93,24 @@ type Props = {
   next?: { waiting: number; onNext: () => void } | null;
   /** The report is in hand and rises next: the voice opens outward and goes. */
   opening?: boolean;
+  /** What did not go through for this call: this screen says it itself. */
+  trouble?: CallTrouble | null;
   children?: ReactNode;
+};
+
+/**
+ * Something about this call did not go through. Its words stand where the
+ * step's own words were, and the way on is the one button in the thumb's
+ * reach, so no card lies over the steps. `soft`: this screen's own words say it
+ * already (the call can't be read just now, or its run stopped), so they stay
+ * and only the way on is added.
+ */
+export type CallTrouble = {
+  soft?: boolean;
+  title: string;
+  message: ReactNode;
+  main: ReactNode;
+  more?: ReactNode;
 };
 
 const POLL_MS = 3_000;
@@ -267,6 +284,7 @@ export function AcquisitionProcessingPanel({
   localEnvelope = null,
   next = null,
   opening = false,
+  trouble = null,
   children,
 }: Props) {
   const access = useWorkspaceAccess();
@@ -314,8 +332,9 @@ export function AcquisitionProcessingPanel({
     return goesOn && state === "attention" ? "active" : state;
   });
   const notStarted = waitingForApproval && !accepted && !live.plan?.stage;
+  const stopped = trouble && !trouble.soft ? trouble : null;
   const working =
-    !staticPreview && !needsAttention && !hasReport && !notStarted;
+    !staticPreview && !stopped && !needsAttention && !hasReport && !notStarted;
   // The server's first recorded start wins over when this page saw it begin.
   const started =
     serverStartedAt(stageTimes) ?? (startedAt ? Date.parse(startedAt) : NaN);
@@ -366,13 +385,15 @@ export function AcquisitionProcessingPanel({
     ? "example"
     : upload
       ? "sending"
-      : needsAttention
-        ? "attention"
-        : hasReport
-          ? "done"
-          : notStarted
-            ? "ready"
-            : "working";
+      : stopped
+        ? "trouble"
+        : needsAttention
+          ? "attention"
+          : hasReport
+            ? "done"
+            : notStarted
+              ? "ready"
+              : "working";
   // The server runs it again (after Try again, or a step waiting to rerun).
   const retrying = phase === "working" && progress?.run_state === "retrying";
   const signedIn = access?.authenticated === true;
@@ -426,7 +447,10 @@ export function AcquisitionProcessingPanel({
                       "You’re offline",
                       "It goes on without you. This updates when you’re back.",
                     ]
-                  : ["We can't check on it right now", "The analysis goes on."]
+                  : [
+                      "We can't check on it right now",
+                      "The analysis goes on, and this page keeps checking.",
+                    ]
                 : retrying
                   ? [
                       "Your recording is saved",
@@ -449,7 +473,7 @@ export function AcquisitionProcessingPanel({
   const offers = Children.toArray(children);
   const own = phase === "attention" && hasStatusAction(progress ?? null);
   const main =
-    own || (phase !== "attention" && phase !== "ready")
+    own || trouble || (phase !== "attention" && phase !== "ready")
       ? null
       : (MAIN_OFFERS.map((name) =>
           offers.find((offer) => featureOf(offer) === name),
@@ -532,12 +556,21 @@ export function AcquisitionProcessingPanel({
       </div>
 
       <div
+        // A new box for a new kind of news: a screen reader hears it at once.
+        key={stopped ? "trouble" : "step"}
         className={styles.words}
-        role="status"
-        aria-live="polite"
+        role={stopped ? "alert" : "status"}
+        aria-live={stopped ? undefined : "polite"}
         aria-atomic="true"
       >
-        {phase === "attention" && submissionId ? (
+        {stopped ? (
+          <>
+            <h2 id="acquisition-processing-title">
+              <Swap>{stopped.title}</Swap>
+            </h2>
+            {stopped.message}
+          </>
+        ) : phase === "attention" && submissionId ? (
           // The reason comes from the status copy; its one button stands below.
           <ProcessingStatusCopy
             submissionId={submissionId}
@@ -561,7 +594,7 @@ export function AcquisitionProcessingPanel({
         )}
       </div>
 
-      {phase === "attention" ? (
+      {stopped ? null : phase === "attention" ? (
         // A run that failed says what is kept in its reason already.
         projection.savedTranscript && progress?.run_state !== "failed" ? (
           <p className={styles.saved} aria-label="Saved work">
@@ -578,39 +611,44 @@ export function AcquisitionProcessingPanel({
         </div>
       )}
 
-      <ol
-        className={styles.steps}
-        aria-label="Processing stages"
-        data-saved-short={savedShort ? "" : undefined}
-      >
-        {PROCESSING_STEPS.map((step, index) => {
-          const state = states[index];
-          const start = live.times.start[index];
-          const end = live.times.end[index];
-          const duration =
-            serverStepDuration(stageTimes, index) ??
-            (start !== null && end !== null ? Math.max(0, end - start) : null);
-          return (
-            <li
-              key={step.id}
-              className={styles.step}
-              data-stage={step.id}
-              data-state={state}
-              aria-current={state === "active" ? "step" : undefined}
-            >
-              <StepIcon step={step.id} state={state} skipped={savedShort} />
-              <strong>{step.short}</strong>
-              <StepStatus
-                state={state}
-                duration={duration}
-                row={stageRows.find((row) => row.stage === step.id)}
-                failed={progress?.run_state === "failed"}
-                skipped={savedShort}
-              />
-            </li>
-          );
-        })}
-      </ol>
+      {/* A start that did not go through has no steps yet. */}
+      {stopped ? null : (
+        <ol
+          className={styles.steps}
+          aria-label="Processing stages"
+          data-saved-short={savedShort ? "" : undefined}
+        >
+          {PROCESSING_STEPS.map((step, index) => {
+            const state = states[index];
+            const start = live.times.start[index];
+            const end = live.times.end[index];
+            const duration =
+              serverStepDuration(stageTimes, index) ??
+              (start !== null && end !== null
+                ? Math.max(0, end - start)
+                : null);
+            return (
+              <li
+                key={step.id}
+                className={styles.step}
+                data-stage={step.id}
+                data-state={state}
+                aria-current={state === "active" ? "step" : undefined}
+              >
+                <StepIcon step={step.id} state={state} skipped={savedShort} />
+                <strong>{step.short}</strong>
+                <StepStatus
+                  state={state}
+                  duration={duration}
+                  row={stageRows.find((row) => row.stage === step.id)}
+                  failed={progress?.run_state === "failed"}
+                  skipped={savedShort}
+                />
+              </li>
+            );
+          })}
+        </ol>
+      )}
 
       <div className={styles.foot}>
         {deleteConfirm && !staticPreview ? (
@@ -636,6 +674,13 @@ export function AcquisitionProcessingPanel({
               </button>
             </div>
           </div>
+        ) : trouble && !(trouble.soft && own) ? (
+          <>
+            <div className={styles.main}>{trouble.main}</div>
+            {trouble.more ? (
+              <div className={styles.others}>{trouble.more}</div>
+            ) : null}
+          </>
         ) : own && submissionId ? (
           <div className={styles.main}>
             <StatusAction

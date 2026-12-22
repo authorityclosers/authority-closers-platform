@@ -484,30 +484,96 @@
   gap: 8px;
   width: 100%;
   max-width: 420px;
-  min-height: 52px;
+  min-height: 56px;
   margin-inline: auto;
   box-sizing: border-box;
-  padding: 8px 20px;
+  padding: 8px 24px;
   border: 0;
-  border-radius: 18px;
-  background: var(--lx-teal);
-  box-shadow: 0 10px 24px -12px
-    color-mix(in oklab, var(--lx-teal) 70%, transparent);
-  color: var(--lx-on-teal);
-  font: inherit;
-  font-size: var(--sx-text-md);
-  font-weight: 700;
-  line-height: var(--sx-leading-24);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-gloss);
+  box-shadow: var(--sx-gloss-depth);
+  color: var(--sx-gloss-ink);
+  font: 700 var(--sx-text-md) / var(--sx-leading-24) var(--lx-font-ui);
+  letter-spacing: -0.01em;
   text-align: center;
   text-decoration: none;
   text-wrap: balance;
   white-space: normal;
   cursor: pointer;
+  transition:
+    filter 220ms ease,
+    transform 160ms ease;
+}
+
+.panel .main > :global(:is(a, button)):active,
+.panel
+  .main
+  button[data-sx-feature="analysis_retry_status_retry"]:active:not(:disabled),
+.confirm button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) {
+  .panel .main > :global(:is(a, button)):hover,
+  .panel
+    .main
+    button[data-sx-feature="analysis_retry_status_retry"]:hover:not(:disabled),
+  .confirm button:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
 }
 
 /* Its words alone: they say it whole. */
-.panel .main :global(:is(a, button) > svg) {
+.panel :is(.main, .others) :global(:is(a, button) > svg) {
   display: none;
+}
+
+/* The other ways on, quiet beside each other. */
+.others {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 8px;
+  min-width: 0;
+}
+
+.panel .others > :global(:is(a, button)) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--lx-ink-3);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.panel .others > :global(:is(a, button)):hover {
+  background: var(--sx-fill);
+  color: var(--lx-ink);
+}
+
+.panel .others > :global(:is(a, button)):focus-visible {
+  outline: 2px solid var(--lx-teal);
+  outline-offset: 2px;
+}
+
+/* What did not go through, and its reference for the AC team. */
+.words[role="alert"] {
+  gap: 8px;
+}
+
+.words[role="alert"] > :global(:is(p, button)) {
+  width: fit-content;
+  max-width: 34rem;
+  margin-inline: auto;
 }
 
 .panel .main :global(:is(a, button)):focus-visible,

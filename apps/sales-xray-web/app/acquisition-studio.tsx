@@ -95,6 +95,7 @@ import { KeyFacts } from "./key-facts";
 import { ReportRawData } from "./report-raw-data";
 import { RECENTS_CHANGED_EVENT } from "./shell/shell-store";
 import type { CallRecord } from "./call-record-contract";
+import type { CallTrouble } from "./acquisition-processing-panel";
 import { CallProgressPanel } from "./call-progress-panel";
 import { withWaveMorph } from "./analysis-wave";
 import { useFileWave, waveForCall } from "./analysis-wave-file";
@@ -225,6 +226,11 @@ function pausedFailureMessage(failureCode: string | null): string {
   }
   return "";
 }
+
+/** A run that stopped, for a page that doesn't show the call's own screen: that
+ *  screen gives the reason itself. */
+const NEEDS_ATTENTION =
+  "This analysis needs attention. Your call is saved; completed work remains available.";
 
 const message = (error: unknown) =>
   error instanceof AcquisitionError
@@ -787,7 +793,9 @@ export function AcquisitionStudio({
       : null;
   const rootAnalysisState = rootAnalysis?.state ?? null;
   const rootAnalysisMessage =
-    rootAnalysis?.state === "needs_action" ? rootAnalysis.message : "";
+    rootAnalysis?.state === "needs_action"
+      ? (rootAnalysis.refusal ?? rootAnalysis.message)
+      : "";
   const rootStartPending =
     rootAnalysisState === "checking" || rootAnalysisState === "starting";
   const onToken = useCallback((value: string) => setToken(value), []);
@@ -1520,9 +1528,7 @@ export function AcquisitionStudio({
           // A failed run the server lets you retry is said once, in the panel
           // ("Analysis failed" with its Try again), not again in a corner card.
           else if (!(next.run_state === "failed" && next.retry_available))
-            setError(
-              "This analysis needs attention. Your call is saved; completed work remains available.",
-            );
+            setError(NEEDS_ATTENTION);
           setExistingCallEntry({
             submissionId: bound.id,
             state: "restored",
@@ -2049,7 +2055,11 @@ export function AcquisitionStudio({
         onPhase,
       );
       if (started.kind === "needs_action")
-        return { state: "needs_action", message: started.message };
+        return {
+          state: "needs_action",
+          message: started.message,
+          refusal: started.refusal,
+        };
       if (started.plan && active.current && !signal.aborted)
         setPlan(started.plan);
       if (active.current && !signal.aborted)
@@ -3020,6 +3030,127 @@ export function AcquisitionStudio({
           )}
         />
       ) : null;
+    // One screen from the first byte to the report; it stays in this place.
+    const waitingScreen = Boolean(submission && !report && showProgress);
+    const problem = ((): CallTrouble | null => {
+      if (!visibleError || savedCallNeedsSession) return null;
+      const statusOnly = Boolean(statusIssue && !error);
+      const started = Boolean(error) && error === rootAnalysisMessage;
+      const stopped = error === NEEDS_ATTENTION;
+      // Saved without a report on purpose: a result, with nothing to retry.
+      if (waitingScreen && stopped && progress?.ai_skip) return null;
+      // The report is there but this page could not take it in.
+      const unread = statusOnly && Boolean(progress?.has_report);
+      const said =
+        visibleError instanceof AcquisitionError
+          ? visibleError.message
+          : String(visibleError);
+      const signedOut =
+        visibleError instanceof AcquisitionError && visibleError.status === 401;
+      // The way on that fits comes first and alone gets the weight.
+      const ways = [
+        signedOut &&
+          ((look: string) => (
+            <Link
+              key="sign-in"
+              data-sx-feature="analysis_studio_sign_in"
+              className={look}
+              href="/login"
+            >
+              Sign in
+            </Link>
+          )),
+        // The limit's way out (issue 243): whoever pays adds minutes; a
+        // member is told who can.
+        minutesLimitError(visibleError) &&
+          purchasesAllowed &&
+          ((look: string) => (
+            <Link
+              key="minutes"
+              className={look}
+              href={ADD_MINUTES_HREF}
+              data-sx-feature="report_get_more_minutes"
+            >
+              Get more minutes
+            </Link>
+          )),
+        error &&
+          submission &&
+          progress?.local_state === "completed" &&
+          !(waitingScreen && signedOut) &&
+          ((look: string) => (
+            <button
+              key="retry"
+              data-sx-feature="analysis_studio_void"
+              type="button"
+              className={look}
+              disabled={!!busy || analysisPaused || analysisWriteBlocked}
+              onClick={() =>
+                void (processingTerminal ? freshPlan() : retryAnalysis())
+              }
+            >
+              {processingTerminal
+                ? "Request a fresh plan"
+                : waitingScreen
+                  ? "Try again"
+                  : "Retry analysis"}
+            </button>
+          )),
+        (look: string) => (
+          <button
+            key="again"
+            data-sx-feature="analysis_studio_error"
+            className={look}
+            type="button"
+            disabled={!!busy}
+            onClick={() => {
+              setError("");
+              if (submission) {
+                setConsentedSubmissionId(null);
+                setPollAttempt((n) => n + 1);
+              } else setAttempt((n) => n + 1);
+            }}
+          >
+            {statusOnly ? "Try again" : "Check again"}
+          </button>
+        ),
+        (!submission || !progress || (plan && !plan.accepted)) &&
+          ((look: string) => (
+            <button
+              key="another"
+              data-sx-feature="analysis_studio_analyse_another_call"
+              type="button"
+              className={look}
+              disabled={!!busy}
+              onClick={startAnotherCall}
+            >
+              Analyse another call
+            </button>
+          )),
+      ].filter((way) => typeof way === "function");
+      // Its own screen has room for one more way on, not for two that read alike.
+      const [first, ...others] = waitingScreen ? ways.slice(0, 2) : ways;
+      return {
+        soft:
+          stopped ||
+          (statusOnly && !unread && !isFinalStatusAnswer(statusIssue)),
+        title:
+          started && typeof error === "string"
+            ? "The analysis didn’t start"
+            : unread && !isFinalStatusAnswer(statusIssue)
+              ? "Your report didn’t open"
+              : errorTitle(visibleError, statusOnly),
+        message: (
+          <ErrorMessage
+            message={waitingScreen && started ? hereAlready(said) : said}
+          />
+        ),
+        main: first("primary-button"),
+        more: others.length
+          ? others.map((way) => way("secondary-button"))
+          : null,
+      };
+    })();
     const content = (
       <div
         className={`xray-app simple-app ${styles.app}`}
@@ -3224,8 +3355,9 @@ export function AcquisitionStudio({
           )}
           {savedCallRecovery}
           {/* A corner card, in the corner stack with the others: the guide,
-              the page's room and Report a problem keep clear of it there. */}
-          {visibleError && !savedCallNeedsSession && (
+              the page's room and Report a problem keep clear of it there. A
+              call's own screen says it itself (trouble, below). */}
+          {problem && !waitingScreen && (
             <InCorner>
               <div className={`notice error ${styles.error}`} role="alert">
                 <div className={styles.errorHead}>
@@ -3234,9 +3366,7 @@ export function AcquisitionStudio({
                     aria-hidden="true"
                     className={styles.errorIcon}
                   />
-                  <p className={styles.errorTitle}>
-                    {errorTitle(visibleError, Boolean(statusIssue && !error))}
-                  </p>
+                  <p className={styles.errorTitle}>{problem.title}</p>
                   {error ? (
                     <button
                       data-sx-feature="analysis_studio_dismiss"
@@ -3245,92 +3375,19 @@ export function AcquisitionStudio({
                       aria-label="Dismiss"
                       onClick={() => setError("")}
                     >
-                      <X size={15} aria-hidden="true" />
+                      <X size={18} aria-hidden="true" />
                     </button>
                   ) : null}
                 </div>
-                {statusIssue && !error && !isFinalStatusAnswer(statusIssue) && (
+                {problem.soft && !error && (
                   <p>
                     Your call is saved. Sales XRay keeps checking by itself.
                   </p>
                 )}
-                <ErrorMessage
-                  message={
-                    visibleError instanceof AcquisitionError
-                      ? visibleError.message
-                      : String(visibleError)
-                  }
-                />
+                {problem.message}
                 <div className={styles.errorActions}>
-                  <button
-                    data-sx-feature="analysis_studio_error"
-                    className="secondary-button"
-                    type="button"
-                    disabled={!!busy}
-                    onClick={() => {
-                      setError("");
-                      if (submission) {
-                        setConsentedSubmissionId(null);
-                        setPollAttempt((n) => n + 1);
-                      } else setAttempt((n) => n + 1);
-                    }}
-                  >
-                    {statusIssue && !error ? "Try again" : "Check again"}
-                  </button>
-                  {error &&
-                    submission &&
-                    progress?.local_state === "completed" && (
-                      <button
-                        data-sx-feature="analysis_studio_void"
-                        type="button"
-                        className="secondary-button"
-                        disabled={
-                          !!busy || analysisPaused || analysisWriteBlocked
-                        }
-                        onClick={() =>
-                          void (processingTerminal
-                            ? freshPlan()
-                            : retryAnalysis())
-                        }
-                      >
-                        {processingTerminal
-                          ? "Request a fresh plan"
-                          : "Retry analysis"}
-                      </button>
-                    )}
-                  {(!submission || !progress || (plan && !plan.accepted)) && (
-                    <button
-                      data-sx-feature="analysis_studio_analyse_another_call"
-                      type="button"
-                      className="secondary-button"
-                      disabled={!!busy}
-                      onClick={startAnotherCall}
-                    >
-                      <ArrowRight size={16} aria-hidden="true" />
-                      Analyse another call
-                    </button>
-                  )}
-                  {/* The limit's way out (issue 243): whoever pays adds
-                      minutes; a member is told who can. */}
-                  {minutesLimitError(visibleError) && purchasesAllowed ? (
-                    <Link
-                      className="primary-button"
-                      href={ADD_MINUTES_HREF}
-                      data-sx-feature="report_get_more_minutes"
-                    >
-                      Get more minutes
-                    </Link>
-                  ) : null}
-                  {visibleError instanceof AcquisitionError &&
-                    visibleError.status === 401 && (
-                      <Link
-                        data-sx-feature="analysis_studio_sign_in"
-                        className="text-button"
-                        href="/login"
-                      >
-                        Sign in
-                      </Link>
-                    )}
+                  {problem.main}
+                  {problem.more}
                 </div>
               </div>
             </InCorner>
@@ -3823,7 +3880,7 @@ export function AcquisitionStudio({
                         : undefined
                     }
                   />
-                ) : submission && !report && showProgress ? (
+                ) : waitingScreen && submission ? (
                   <CallProgressPanel
                     submissionId={submission.id}
                     localEnvelope={waveForCall(
@@ -3836,6 +3893,7 @@ export function AcquisitionStudio({
                     waitingForApproval={waitingForApproval}
                     accepted={plan?.accepted ?? false}
                     opening={revealing}
+                    trouble={problem}
                     refreshProblem={!!statusIssue}
                     stageRows={processingProjection.rows}
                     statusText={processingProjection.title}
@@ -4402,6 +4460,13 @@ export function AcquisitionStudio({
     );
   }
 }
+
+/** A start's own words for who has the call open already: they stop before
+ *  "Open the call to …", because the way on stands right under them. */
+const hereAlready = (text: string) =>
+  text
+    .replace(/\s+Open the call to [^.]*\.$/, "")
+    .replace(/;\s*open the call to [^.]*\.$/, ".");
 
 function errorTitle(error: unknown, statusOnly: boolean) {
   if (statusOnly && !isFinalStatusAnswer(error))

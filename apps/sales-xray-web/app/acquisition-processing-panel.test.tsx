@@ -622,3 +622,50 @@ it("puts the one way on in the foot and the rest in the menu", async () => {
   expect(inMenu()).toBe("Delete this call…");
   expect(host.textContent).toContain("Analyse another call");
 });
+
+it("says itself what did not go through, with one way on in the foot", async () => {
+  await mount({
+    submissionId: callId,
+    progress: { ...running, state: "ready", stages: [] },
+    waitingForApproval: true,
+    trouble: {
+      title: "Not enough analysis minutes",
+      message: <p>Your recording stays private.</p>,
+      main: <Link href="/settings/plan">Get more minutes</Link>,
+      more: [<button key="again">Check again</button>],
+    },
+  });
+  const alert = host.querySelector('[role="alert"]')!;
+  expect(alert.querySelector("h2")?.textContent).toBe(
+    "Not enough analysis minutes",
+  );
+  expect(alert.textContent).toContain("Your recording stays private.");
+  // The steps make way for it, and nothing says twice that it can start.
+  expect(host.querySelector('[data-stage="C2"]')).toBeNull();
+  expect(host.textContent).not.toContain("Ready to start");
+  expect(host.querySelector('a[href="/settings/plan"]')).not.toBeNull();
+  expect(host.textContent).toContain("Check again");
+  // The voice rests: nothing on this screen looks as if it were working.
+  expect(host.querySelector('[data-phase="trouble"]')).not.toBeNull();
+});
+
+it("keeps its own words while the call only can't be read, and adds the way on", async () => {
+  await mount({
+    submissionId: callId,
+    progress: running,
+    accepted: true,
+    refreshProblem: true,
+    trouble: {
+      soft: true,
+      title: "Can’t refresh this call’s status",
+      message: <p>Not shown here.</p>,
+      main: <button>Try again</button>,
+    },
+  });
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(host.textContent).toContain("We can't check on it right now");
+  expect(host.textContent).not.toContain("Not shown here.");
+  expect(host.textContent).not.toContain("Can’t refresh this call’s status");
+  expect(host.querySelector('[data-stage="C2"]')).not.toBeNull();
+  expect(host.textContent).toContain("Try again");
+});
