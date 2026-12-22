@@ -7624,6 +7624,8 @@ fieldset.form {
 .leadList > .leadLine {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 84px;
+  /* A card's shadow fades out past its row; without this it ends in a line. */
+  overflow-clip-margin: 32px;
 }
 
 @media (max-width: 767px) {
