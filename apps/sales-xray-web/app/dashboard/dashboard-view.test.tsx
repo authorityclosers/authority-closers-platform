@@ -387,6 +387,15 @@ it("keeps call-analysis figures off an organisation's Home", async () => {
   expect(host.querySelector("#metric-reports-ready")).toBeNull();
   expect(host.textContent).not.toContain("Your calls analysed per day");
   expect(host.textContent).not.toContain("Everyone in the organisation");
+  // And reads none of what it does not show: only the saved calls, which the
+  // Calls list then opens with.
+  expect(
+    fetchMock.mock.calls
+      .map(([path]) => String(path))
+      .filter((path) => path.startsWith(base)),
+  ).toEqual([
+    `${base}/submissions?include_owners=true&order=reports_first&include_summary=true&include_leads=true`,
+  ]);
 });
 
 it("shows a rename made elsewhere in Recent calls at once", async () => {

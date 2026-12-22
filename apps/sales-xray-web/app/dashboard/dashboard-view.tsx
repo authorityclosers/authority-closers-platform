@@ -207,14 +207,29 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
       if (state.status === "ready") rememberPanel(identity, name, state);
   }, [identity, summaryState, activityState, allowanceState, recentState]);
 
+  const team = useDashboardTeam();
+  // In an organisation, Home starts with sales (owner, 22 Oct 2026).
+  const salesRole = useSalesRole();
+  // The call-analysis figures are a personal Home's alone: an organisation's
+  // Home shows none of them, so it reads none (22 Dec 2026). It reads the
+  // saved calls, which Calls then opens with.
+  const figures = team !== null && !salesRole;
+
   useEffect(() => {
+    if (seed.recent) return;
+    const controller = new AbortController();
+    loadRecent(controller.signal);
+    return () => controller.abort();
+  }, [seed, loadRecent]);
+
+  useEffect(() => {
+    if (!figures) return;
     const controller = new AbortController();
     if (!seed.summary) loadSummary(controller.signal);
     if (!seed.activity) loadActivity(controller.signal);
     if (!seed.allowance) loadAllowance(controller.signal);
-    if (!seed.recent) loadRecent(controller.signal);
     return () => controller.abort();
-  }, [seed, loadSummary, loadActivity, loadAllowance, loadRecent]);
+  }, [figures, seed, loadSummary, loadActivity, loadAllowance]);
 
   // A rename in the sidebar or a report shows in Recent calls at once.
   useEffect(() => {
@@ -239,9 +254,6 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
     return () => window.removeEventListener(CALL_LABEL_EVENT, onLabel);
   }, []);
 
-  const team = useDashboardTeam();
-  // In an organisation, Home starts with sales (owner, 22 Oct 2026).
-  const salesRole = useSalesRole();
   // Until the workspace list says who is looking, Home's own outline for the
   // role this device saw last, never the old dashboard's.
   const outline = useHomeOutline();
@@ -260,7 +272,9 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
     <HomeOutline manager={outline === "manager"} />
   ) : null;
   useEffect(() => {
-    if (team !== true) return;
+    // Read only where its card is drawn (the card left Home, 15 Nov 2026).
+    if (team !== true || process.env.NEXT_PUBLIC_SX_SANDBOX_CARD !== "1")
+      return;
     const controller = new AbortController();
     void settle(readSandboxFacts(controller.signal)).then((result) => {
       if (controller.signal.aborted) return;
@@ -269,14 +283,17 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
     });
     return () => controller.abort();
   }, [team, identity]);
-  const states = [summaryState, activityState, allowanceState, recentState];
+  const states = salesRole
+    ? [recentState]
+    : [summaryState, activityState, allowanceState, recentState];
   // 403: this workspace has no Sales Xray access. Say so once, clearly.
   const forbidden = states.some(
     (state) => state.status === "error" && state.forbidden,
   );
-  const failing = states.some(
-    (state) => state.status === "error" && !state.forbidden,
-  );
+  // The sales Home watches its own reads (HomeLoadWatch).
+  const failing =
+    !salesRole &&
+    states.some((state) => state.status === "error" && !state.forbidden);
   // One skeleton, then the whole page: shown once every read has answered
   // and the role (which names the figures) is known, or after the wait.
   const [waited, setWaited] = useState(false);
