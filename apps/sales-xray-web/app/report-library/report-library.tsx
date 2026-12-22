@@ -236,6 +236,8 @@ type Load = {
   rows: ReportRow[];
   status: "loading" | "ready" | "error";
   complete: boolean;
+  /** This visit has read the list to its end: who isn't in it has no calls. */
+  whole: boolean;
   problem: Problem | null;
 };
 
@@ -298,6 +300,7 @@ function useReports(
   );
   const [problem, setProblem] = useState<Problem | null>(null);
   const [round, setRound] = useState(0);
+  const [whole, setWhole] = useState(false);
   const timeZone = dates.timeZone;
   const retry = useCallback(() => {
     setStatus(shelvedReports(identity) ? "ready" : "loading");
@@ -315,6 +318,7 @@ function useReports(
         shelveReports(identity, { rows, complete });
       setStatus("ready");
       setProblem(null);
+      if (complete) setWhole(true);
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
       // No pop-up (owner, 12 Dec 2026): the list itself says it.
@@ -359,6 +363,7 @@ function useReports(
       rows,
       status: status === "error" ? "error" : shelf ? "ready" : status,
       complete: shelf?.complete ?? false,
+      whole,
       problem: status === "error" ? problem : null,
     },
     retry,
@@ -389,6 +394,14 @@ function LibraryBody({
   );
   const [sheetOpen, setSheetOpen] = useState(false);
   const [load, retry] = useReports(identity, viewerId, read);
+  // The address names a person with no call here (another workspace's, or one
+  // whose calls are gone): every call shows.
+  if (
+    filters.seller &&
+    load.whole &&
+    !load.rows.some((row) => sellerOf(row) === filters.seller)
+  )
+    setFilters({ ...filters, seller: null });
   const top = useRef<HTMLDivElement>(null);
   // The Calls tab tapped while Calls is open: every call, at the top.
   useTabAgain("reports", () => {
@@ -476,8 +489,11 @@ function LibraryBody({
   const seller = filters.seller ?? null;
   const narrowed =
     count > 0 || seller !== null || Boolean(filters.query.trim());
-  // Whose calls are here: a computer picks one of them beside Filters.
-  const sellers = sellersOf(tabRows);
+  // Whose calls are here: a computer picks one of them beside Filters. The
+  // chosen one keeps their name in a view that holds none of their calls.
+  const sellers = sellersOf(load.rows, tabRows).filter(
+    (item) => item.calls > 0 || item.key === seller,
+  );
   const chooseSeller = (next: string | null) =>
     setFilters((current) => ({ ...current, seller: next }));
   const clearAll = () => setFilters(() => NO_FILTERS);

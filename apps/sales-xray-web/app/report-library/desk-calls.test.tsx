@@ -135,6 +135,17 @@ describe("what a row says", () => {
       { key: "r", name: "Asha Sample", calls: 1 },
       { key: "q", name: "Sneha Sample", calls: 1 },
     ]);
+    // Their numbers are of the calls a view shows; the names stay.
+    expect(
+      sellersOf(
+        ROWS,
+        ROWS.filter((item) => item.needsReview),
+      ).map((item) => [item.name, item.calls]),
+    ).toEqual([
+      ["You", 0],
+      ["Asha Sample", 1],
+      ["Sneha Sample", 0],
+    ]);
   });
 });
 
@@ -224,6 +235,42 @@ describe("Calls on a computer", () => {
       ...host.querySelectorAll<HTMLElement>("[role='option']"),
     ].find((option) => option.textContent?.startsWith("Everyone"));
     await act(async () => everyone?.click());
+    expect(shown()).toHaveLength(3);
+    expect(window.location.search).toBe("");
+  });
+
+  const whose = () =>
+    [...host.querySelectorAll("button")].find((button) =>
+      button.textContent?.startsWith("Whose calls"),
+    )?.textContent;
+
+  it("names the seller the list is of, also before their calls are read", async () => {
+    // The list comes page after page: this seller's call is on the second.
+    let more = () => {};
+    const slow: typeof readReports = async (_dates, _viewer, _s, onPage) => {
+      onPage?.(ROWS.slice(1), false);
+      await new Promise<void>((done) => (more = done));
+      onPage?.(ROWS, true);
+      return ROWS;
+    };
+    window.history.replaceState(null, "", "/analysis/calls?seller=q");
+    await act(async () => root.render(<ReportLibrary read={slow} />));
+    expect(whose()).toContain("One seller");
+    await act(async () => more());
+    expect(whose()).toContain("Sneha Sample");
+    expect(shown()).toEqual([id(1)]);
+  });
+
+  it("keeps the seller's name in a view with none of their calls", async () => {
+    await open("/analysis/calls?tab=review&seller=q");
+    expect(shown()).toEqual([]);
+    expect(whose()).toContain("Sneha Sample");
+    expect(window.location.search).toBe("?tab=review&seller=q");
+  });
+
+  it("shows every call when the address names someone with none here", async () => {
+    await open("/analysis/calls?seller=someone-elsewhere");
+    expect(whose()).toContain("Everyone");
     expect(shown()).toHaveLength(3);
     expect(window.location.search).toBe("");
   });

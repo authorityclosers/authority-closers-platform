@@ -36,17 +36,25 @@ export const DESK_ROWS = 40;
 /** One person who made calls in this list. */
 export type Seller = Readonly<{ key: string; name: string; calls: number }>;
 
-/** Everyone with a call here: the viewer first, then by name. */
-export function sellersOf(rows: readonly ReportRow[]): Seller[] {
+/** Everyone with a call here: the viewer first, then by name. `counted` are
+ *  the calls their numbers are of, when a view shows only some. */
+export function sellersOf(
+  rows: readonly ReportRow[],
+  counted: readonly ReportRow[] = rows,
+): Seller[] {
+  const calls = new Map<string, number>();
+  for (const row of counted) {
+    const key = sellerOf(row);
+    if (key) calls.set(key, (calls.get(key) ?? 0) + 1);
+  }
   const found = new Map<string, Seller>();
   for (const row of rows) {
     const key = sellerOf(row);
     if (!key) continue;
-    const known = found.get(key);
     found.set(key, {
       key,
       name: row.owner ?? "You",
-      calls: (known?.calls ?? 0) + 1,
+      calls: calls.get(key) ?? 0,
     });
   }
   return [...found.values()].sort((a, b) =>
@@ -88,6 +96,8 @@ export function SellerPicker({
       data-sx-feature="calls_seller_filter"
       className={styles.sellerPicker}
       mode="float"
+      // Until this person's calls are read there is no name to show.
+      placeholder="One seller"
       value={value}
       all={{
         label: "Everyone",
