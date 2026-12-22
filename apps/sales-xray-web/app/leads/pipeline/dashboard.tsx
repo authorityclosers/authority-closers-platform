@@ -165,6 +165,7 @@ const IN_SIGHT = 6;
 function MeasureRows({
   rows,
   label,
+  top = Math.max(0, ...rows.map((row) => row.value)),
 }: {
   rows: {
     key: string;
@@ -177,8 +178,10 @@ function MeasureRows({
     face?: string;
   }[];
   label: string;
+  /** What a full bar stands for: the best of the whole list, when these rows
+   *  are a part of it. */
+  top?: number;
 }) {
-  const top = Math.max(0, ...rows.map((row) => row.value));
   return (
     <ul className={styles.measures} aria-label={label}>
       {rows.map((row) => (
@@ -255,10 +258,12 @@ function Campaigns({ rows }: { rows: CampaignRow[] }) {
         );
         const all = group.rows.map(measure);
         const folds = group.status !== "ended" && all.length > IN_SIGHT + 1;
+        const top = Math.max(0, ...all.map((row) => row.value));
         const list = (
           <MeasureRows
             rows={folds ? all.slice(0, IN_SIGHT) : all}
             label={`${STATUS_WORDS[group.status]} campaigns`}
+            top={top}
           />
         );
         // Ended campaigns fold under one line, so the live ones stay in sight.
@@ -287,6 +292,7 @@ function Campaigns({ rows }: { rows: CampaignRow[] }) {
                 <MeasureRows
                   rows={all.slice(IN_SIGHT)}
                   label={`More ${STATUS_WORDS[group.status].toLowerCase()} campaigns`}
+                  top={top}
                 />
               </details>
             ) : null}
