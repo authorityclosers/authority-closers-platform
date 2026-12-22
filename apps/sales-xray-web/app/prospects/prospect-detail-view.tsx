@@ -213,14 +213,16 @@ export function ProspectDetailView({ prospectId }: { prospectId: string }) {
             </header>
 
             <div className={styles.columns}>
-              <ProspectInformation
-                key={contextKey}
-                prospect={prospect}
-                calls={calls}
-                latest={latestCall.latest}
-                latestState={latestCall.state}
-                onSaved={() => setAttempt((a) => a + 1)}
-              />
+              <div className={styles.known}>
+                <ProspectInformation
+                  key={contextKey}
+                  prospect={prospect}
+                  calls={calls}
+                  latest={latestCall.latest}
+                  latestState={latestCall.state}
+                  onSaved={() => setAttempt((a) => a + 1)}
+                />
+              </div>
 
               {/* Only the calls this person may open. */}
               <section className={styles.card} aria-labelledby="prospect-calls">

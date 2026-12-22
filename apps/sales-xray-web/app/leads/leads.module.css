@@ -1056,6 +1056,11 @@
   gap: 6px;
 }
 
+/* The choices share the row evenly. */
+.whoGets [role="group"] > button {
+  flex: 1 1 0;
+}
+
 .row {
   display: flex;
   flex-wrap: wrap;
@@ -7446,8 +7451,8 @@ fieldset.form {
     gap: 0;
   }
 
-  .filterForm [data-mode="inline"] > button {
-    min-height: 46px;
+  .filterForm.filterForm [data-mode="inline"] > button {
+    min-height: 42px;
     font-size: var(--sx-text-sm);
   }
 }

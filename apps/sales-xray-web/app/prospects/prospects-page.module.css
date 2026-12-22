@@ -443,6 +443,92 @@
   min-width: 0;
 }
 
+/* What is known of them. The call report draws the same block in its own look;
+   here it is plain cards: no numbers, no line under a heading, and no word on a
+   fact that was simply heard (its source says so). */
+.known {
+  min-width: 0;
+}
+
+.known section[data-prospect-section] {
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 14px 16px;
+  border: var(--sx-tile-edge);
+  border-radius: var(--sx-tile-radius);
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+}
+
+.known section > header > span,
+.known section > header p,
+.known [data-fact="Observed"] {
+  display: none;
+}
+
+.known section h2 {
+  font-family: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+}
+
+/* One height for every label, with or without its lock. */
+.known section dt {
+  min-height: 22px;
+  font-weight: 500;
+}
+
+/* What is still to be asked: a pill to fill it in, its name whole. */
+.known section > div button {
+  max-width: none;
+  min-height: 32px;
+  margin-left: 0;
+  padding: 0 12px;
+  border-color: var(--sx-line);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-surface);
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+}
+
+.known section > div button > svg {
+  display: none;
+}
+
+/* Heard on a call, not yet said to be right: a card with its one answer. */
+.known > div > div:has(> button) {
+  padding: 10px 10px 10px 16px;
+  border: var(--sx-tile-edge);
+  border-radius: var(--sx-tile-radius);
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+}
+
+.known > div > div > button {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-gloss);
+  box-shadow: var(--sx-gloss-depth);
+  color: var(--sx-gloss-ink);
+  font-size: var(--sx-text-sm);
+}
+
+.known section dl > div:first-child {
+  border-top: 0;
+}
+
+@container prospects (min-width: 1000px) {
+  .known section dl > div:nth-child(2) {
+    border-top: 0;
+  }
+}
+
 .callsHead {
   display: flex;
   align-items: center;
@@ -584,7 +670,7 @@
     grid-template-areas: "face name problem next last";
     grid-template-columns:
       36px minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(0, 1.4fr)
-      minmax(120px, auto);
+      8.5rem;
     align-items: center;
     column-gap: 16px;
     min-height: 56px;
@@ -596,7 +682,7 @@
     grid-template-areas: "face name problem next stage last";
     grid-template-columns:
       36px minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 1.3fr)
-      minmax(0, 0.7fr) minmax(120px, auto);
+      minmax(0, 0.7fr) 8.5rem;
   }
 
   .head {
@@ -627,9 +713,16 @@
     line-height: var(--sx-leading-20);
   }
 
+  .face {
+    align-self: center;
+  }
+
   .role {
+    overflow: hidden;
     font-size: var(--sx-text-xs);
     line-height: var(--sx-leading-16);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .next {
