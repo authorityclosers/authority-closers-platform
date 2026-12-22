@@ -47,6 +47,9 @@ BRAIN4_REFUSED = frozenset({429, 500, 502, 503})
 # so the coaching scores of a call start as soon as its report is saved.
 WATCH_SECONDS = 110
 WATCH_EVERY_SECONDS = 2.0
+# A slow answer keeps its pass open, and no other pass starts meanwhile: new reports are still
+# read for as long as one answer may take. The timer's own limit for a pass is 20 minutes.
+WATCH_LONGER_SECONDS = BRAIN4_WAIT_SECONDS
 
 
 def _arguments(argv: list[str]) -> argparse.Namespace:
@@ -783,10 +786,10 @@ async def _brain4_watch(sessions: Any, environment: str, seconds: float, **optio
     until = loop.time() + seconds
     reads: set[asyncio.Task[None]] = set()
     try:
-        while loop.time() < until:
+        while loop.time() < until or (reads and loop.time() < until + WATCH_LONGER_SECONDS):
             await asyncio.sleep(WATCH_EVERY_SECONDS)
             reads = {read for read in reads if not read.done()}
-            if len(reads) >= brain4_shadow.PER_PASS:
+            if len(reads) >= brain4_shadow.PER_PASS or (not reads and loop.time() >= until):
                 continue
             async with sessions() as session:
                 due = await session.run_sync(

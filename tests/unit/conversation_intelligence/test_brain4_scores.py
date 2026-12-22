@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -202,6 +203,34 @@ def test_a_report_saved_between_two_passes_is_read_at_once(
     asyncio.run(runner._brain4_watch(_sessions, "development", 0.2, storage_root=None))
     assert started == [0, 0]  # the second did not wait for the first
     assert finished == [True, True]
+
+
+@pytest.mark.parametrize(("longer", "reads"), [(5, 2), (0, 1)])
+def test_a_report_saved_while_a_slow_answer_keeps_the_pass_open_is_read_at_once(
+    monkeypatch: pytest.MonkeyPatch, longer: float, reads: int
+) -> None:
+    monkeypatch.setattr(runner, "WATCH_EVERY_SECONDS", 0.01)
+    monkeypatch.setattr(runner, "WATCH_LONGER_SECONDS", longer)
+    started: list[float] = []
+    begun = time.monotonic()
+
+    def due(*_: Any) -> list[Any]:
+        if not started:
+            return [KEYS[0]]
+        # The second report is saved after the pass's own time, during the slow answer.
+        return [KEYS[1]] if len(started) == 1 and time.monotonic() - begun > 0.2 else []
+
+    monkeypatch.setattr(brain4_queue, "due", due)
+
+    async def shadow(*_: Any, **__: Any) -> None:
+        started.append(time.monotonic() - begun)
+        await asyncio.sleep(0.5 if len(started) == 1 else 0)
+
+    monkeypatch.setattr(runner, "_brain4_shadow", shadow)
+    asyncio.run(runner._brain4_watch(_sessions, "development", 0.1))
+    assert len(started) == reads
+    assert all(0.2 < at < 0.5 for at in started[1:])  # beside the slow one, not after it
+    assert time.monotonic() - begun < 2  # with nothing under way the pass ends
 
 
 def test_only_the_timer_run_keeps_watching() -> None:
