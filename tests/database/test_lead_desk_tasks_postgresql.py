@@ -285,6 +285,61 @@ def test_a_task_s_time_and_kind_are_checked(postgres_harness: Any, tmp_path: Pat
     run(exercise())
 
 
+def test_a_meeting_keeps_its_length_when_its_start_moves(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """A change that names only a new start takes the end with it, as Later does. An end
+    sent with the change is the end, and still comes after the start."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            lead_id = await here.add("Fictional Task Fourteen", "98760 60014")
+            hour = timedelta(hours=1)
+            start = datetime.now(UTC) + timedelta(days=2)
+            meeting = await task(
+                here,
+                lead_id,
+                kind="meeting",
+                starts_at=start.isoformat(),
+                ends_at=(start + hour).isoformat(),
+            )
+
+            async def change(status: int = 200, **moments: datetime) -> dict[str, Any]:
+                answer = await here.client.patch(
+                    f"{BASE}/tasks/{meeting['task_id']}",
+                    json={
+                        "command_id": str(uuid4()),
+                        "expected_revision": meeting["revision"],
+                        **{name: moment.isoformat() for name, moment in moments.items()},
+                    },
+                    headers=WRITE,
+                )
+                assert answer.status_code == status, answer.text
+                body: dict[str, Any] = answer.json()
+                return body
+
+            def times(item: dict[str, Any]) -> tuple[datetime, datetime]:
+                return (
+                    datetime.fromisoformat(item["starts_at"]),
+                    datetime.fromisoformat(item["ends_at"]),
+                )
+
+            # Past its old end, then back before its old start: an hour long each time.
+            for moved in (start + 5 * hour, start - 3 * hour):
+                meeting = await change(starts_at=moved)
+                assert times(meeting) == (moved, moved + hour)
+
+            # An end of its own wins, and is checked.
+            meeting = await change(starts_at=start, ends_at=start + 2 * hour)
+            assert times(meeting) == (start, start + 2 * hour)
+            wrong = await change(422, starts_at=start + hour, ends_at=start + hour)
+            assert wrong["detail"] == "End the meeting after it starts."
+            meeting = await change(ends_at=start + 3 * hour)
+            assert times(meeting) == (start, start + 3 * hour)
+
+    run(exercise())
+
+
 def test_tasks_are_the_non_calling_work(postgres_harness: Any, tmp_path: Path) -> None:
     """Dipak's handoff (Home item 5; the metrics table: "Tasks Today: non-calling tasks; do
     not double-count follow-up tasks"): a call-back lives in Follow-ups and To Call, not on
