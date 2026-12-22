@@ -50,7 +50,7 @@ async function growth(real: typeof fetch) {
     mission = null;
   }
   return {
-    max_active: 3,
+    max_active: 5,
     active: ["DM02"],
     missions: [
       {
@@ -59,8 +59,9 @@ async function growth(real: typeof fetch) {
         mission,
         active: true,
         ticked: true,
-        done_calls: 1,
-        not_done_calls: 0,
+        done_calls: 6,
+        partly_calls: 1,
+        not_done_calls: 1,
       },
     ],
   };

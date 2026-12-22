@@ -101,12 +101,13 @@ export const COPY = {
   libraryGo: "Explore",
   missionLabel: "Your next-call mission",
   missionAsk: "Did you try it?",
+  // The same answers as on the card after a call (combined-checkin.tsx).
   checkinAsk: (lead: string, at: string) =>
-    `${lead} वाली call${at ? ` (${at})` : ""} में try किया?`,
-  checkinYes: "हाँ, try किया",
-  checkinNo: "मौका नहीं मिला",
-  checkinNote: "यह आपकी अपनी report है, score नहीं।",
-  checkinFailed: "Save नहीं हुआ। Internet check करके फिर try करें।",
+    `Did you do it on your call with ${lead}${at ? ` (${at})` : ""}?`,
+  checkinYes: "Yes",
+  checkinNo: "Didn’t come up",
+  checkinNote: "Your own word, not a score.",
+  checkinFailed: "Not saved. Check your internet, then try again.",
   checkinThanks: (tried: number) =>
     `Noted. Tried on ${tried} ${tried === 1 ? "call" : "calls"} so far.`,
   triedOn: (tried: number) =>

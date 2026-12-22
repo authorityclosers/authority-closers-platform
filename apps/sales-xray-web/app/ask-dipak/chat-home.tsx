@@ -51,6 +51,10 @@ import { go, handedAsk, takeAsk } from "./nav";
 import css from "./chat.module.css";
 import styles from "./places.module.css";
 
+/** Less than this many pixels for the whole chat is little: a phone with its
+    keyboard open, or on its side. */
+const SHORT = 520;
+
 export function ChatHome({
   personId,
   tenantId,
@@ -337,11 +341,15 @@ export function ChatHome({
       // the chat follows it.
       const top = node.getBoundingClientRect().top - shift;
       shift = Math.max(0, Math.round((viewport?.offsetTop ?? 0) - top));
+      const height = Math.max(160, bottom - top - shift);
       node.style.setProperty("--chat-top", `${shift}px`);
-      node.style.setProperty(
-        "--chat-height",
-        `${Math.max(160, bottom - top - shift)}px`,
-      );
+      node.style.setProperty("--chat-height", `${height}px`);
+      // Little height, as with the phone's keyboard open: a start shows its
+      // box and its button before anything else (places.module.css).
+      const short = height < SHORT;
+      node.toggleAttribute("data-short", short);
+      if (short && scroll.current?.contains(document.activeElement))
+        scroll.current.scrollTop = 0;
     };
     fit();
     const observer =

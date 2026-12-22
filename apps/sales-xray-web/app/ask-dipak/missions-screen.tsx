@@ -19,7 +19,10 @@ import {
   type ReactNode,
 } from "react";
 
+import { Check, X } from "lucide-react";
+
 import styles from "./ask-dipak.module.css";
+import answers from "./combined-checkin.module.css";
 import {
   answerPractice,
   CoachingError,
@@ -29,6 +32,7 @@ import {
   type Calls,
   type Growth,
   type Mission,
+  type PracticeAnswer,
 } from "./coaching-client";
 import { COPY } from "./copy";
 import { AskIcon } from "./icons";
@@ -210,6 +214,9 @@ export function MissionsScreen({ open }: { open?: (view: AskView) => void }) {
     }
   };
 
+  const reply = (call: string, skill: string, answer: PracticeAnswer) =>
+    void run(() => answerPractice(call, { [skill]: answer }));
+
   const title = <h2 className={styles.pageTitle}>{WORDS.title}</h2>;
   if (problem && !growth)
     return (
@@ -303,66 +310,55 @@ export function MissionsScreen({ open }: { open?: (view: AskView) => void }) {
                 {COPY.checkinAsk(call.lead_name, when(call.called_at))}
               </p>
               {call.waiting.map((code) => (
-                <div key={code} className={styles.checkRow}>
+                <div key={code} className={styles.checkSkill}>
                   <span className={styles.mineCheckTitle}>{titleOf(code)}</span>
-                  <span className={styles.checkButtons}>
+                  <div className={answers.big}>
                     <button
                       data-sx-feature="askdipak_mission_practice_answer"
                       data-sx-value="yes"
                       type="button"
-                      className={`${styles.smallBtn} ${styles.primary}`}
+                      className={answers.answer}
+                      data-yes=""
                       disabled={busy}
-                      onClick={() =>
-                        void run(() =>
-                          answerPractice(call.call_id, { [code]: "yes" }),
-                        )
-                      }
+                      onClick={() => reply(call.call_id, code, "yes")}
                     >
+                      <Check size={18} strokeWidth={3} aria-hidden="true" />
                       {WORDS.did}
+                    </button>
+                    <button
+                      data-sx-feature="askdipak_missions_not_yet"
+                      type="button"
+                      className={answers.answer}
+                      disabled={busy}
+                      onClick={() => reply(call.call_id, code, "not_yet")}
+                    >
+                      <X size={18} strokeWidth={3} aria-hidden="true" />
+                      Not yet
+                    </button>
+                  </div>
+                  <div className={answers.small}>
+                    <button
+                      data-sx-feature="askdipak_missions_partly"
+                      type="button"
+                      className={answers.quiet}
+                      disabled={busy}
+                      onClick={() => reply(call.call_id, code, "partly")}
+                    >
+                      Partly
                     </button>
                     <button
                       data-sx-feature="askdipak_mission_practice_answer"
                       data-sx-value="no_opportunity"
                       type="button"
-                      className={styles.smallBtn}
+                      className={answers.quiet}
                       disabled={busy}
                       onClick={() =>
-                        void run(() =>
-                          answerPractice(call.call_id, {
-                            [code]: "no_opportunity",
-                          }),
-                        )
+                        reply(call.call_id, code, "no_opportunity")
                       }
                     >
                       {WORDS.didnt}
                     </button>
-                    <button
-                      data-sx-feature="askdipak_missions_partly"
-                      type="button"
-                      className={styles.smallBtn}
-                      disabled={busy}
-                      onClick={() =>
-                        void run(() =>
-                          answerPractice(call.call_id, { [code]: "partly" }),
-                        )
-                      }
-                    >
-                      Partly
-                    </button>
-                    <button
-                      data-sx-feature="askdipak_missions_not_yet"
-                      type="button"
-                      className={styles.smallBtn}
-                      disabled={busy}
-                      onClick={() =>
-                        void run(() =>
-                          answerPractice(call.call_id, { [code]: "not_yet" }),
-                        )
-                      }
-                    >
-                      Not yet
-                    </button>
-                  </span>
+                  </div>
                 </div>
               ))}
               <p className={styles.checkinNote}>{COPY.checkinNote}</p>

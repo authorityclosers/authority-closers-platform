@@ -17,7 +17,7 @@
   display: grid;
   align-items: center;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 12px;
+  gap: 0 12px;
 }
 
 .head h3 {
@@ -30,14 +30,15 @@
 }
 
 .head p {
-  grid-column: 1;
+  grid-column: 1 / -1;
   margin: 0;
   color: var(--sx-muted);
   font-size: var(--sx-text-sm);
   line-height: var(--sx-leading-20);
 }
 
-.card button {
+.answer,
+.quiet {
   font-family: inherit;
   touch-action: manipulation;
 }
@@ -56,8 +57,8 @@
 }
 
 .head .quiet {
-  grid-area: 1 / 2 / span 2;
-  margin-right: -8px;
+  grid-area: 1 / 2;
+  margin: -10px -8px -10px 0;
 }
 
 .quiet[aria-pressed="true"] {
@@ -121,20 +122,30 @@
   transform: scale(0.97);
 }
 
-.answer[data-yes] {
-  border-color: transparent;
-  background: var(--sx-accent-soft);
+/* Two equal answers: neither is the one to press. */
+.answer svg {
+  flex: none;
+  color: var(--sx-muted);
+}
+
+.answer[data-yes] svg {
   color: var(--sx-accent);
 }
 
 .answer[data-yes][aria-pressed="true"] {
+  border-color: transparent;
   background: var(--sx-accent);
   color: var(--sx-accent-ink);
 }
 
 .answer:not([data-yes])[aria-pressed="true"] {
-  border-color: var(--sx-ink);
-  background: var(--sx-fill);
+  border-color: transparent;
+  background: var(--sx-ink);
+  color: var(--sx-surface);
+}
+
+.answer[aria-pressed="true"] svg {
+  color: inherit;
 }
 
 .small {
@@ -144,12 +155,14 @@
   gap: 4px;
 }
 
-.card :where(button):focus-visible {
+.answer:focus-visible,
+.quiet:focus-visible {
   outline: 2px solid transparent;
   box-shadow: var(--sx-focus-ring);
 }
 
-.card button:disabled {
+.answer:disabled,
+.quiet:disabled {
   cursor: default;
 }
 

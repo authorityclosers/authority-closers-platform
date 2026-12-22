@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { DsScope } from "../ds/scope";
@@ -25,8 +25,12 @@ const SMALL = [
   ["no_opportunity", "Didn’t come up"],
 ] as const;
 
-/** On this many calls the skill sits: then unpinning it is offered. */
-export const SITS = 5;
+/** A Yes on this many calls, and on most of them: the seller has the skill, so
+ * its place in the pinned five is offered back. */
+export const SURE_AT = 5;
+
+type Count = Readonly<{ yes: number; of: number }>;
+const sure = ({ yes, of }: Count) => yes >= SURE_AT && yes * 4 >= of * 3;
 
 /** Optional section of the SAME wrap-up surface, under "Saved": the call's
  * outcome is already saved, so this never holds the seller (owner approved the
@@ -39,8 +43,8 @@ export function CombinedCheckin({ callId }: { callId: string }) {
   const [answers, setAnswers] = useState<
     Readonly<Record<string, PracticeAnswer | undefined>>
   >({});
-  /** Calls each skill was done on, read again after an answer is saved. */
-  const [done, setDone] = useState<Readonly<Record<string, number>>>({});
+  /** Each skill's count, read again after an answer is saved. */
+  const [counts, setCounts] = useState<Readonly<Record<string, Count>>>({});
   const [unpinned, setUnpinned] = useState<readonly string[]>([]);
   const [skipped, setSkipped] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -107,7 +111,18 @@ export function CombinedCheckin({ callId }: { callId: string }) {
       const growth = await readGrowth().catch(() => null);
       const found = growth?.missions.find((item) => item.question_id === skill);
       if (live.current && found)
-        setDone((now) => ({ ...now, [skill]: found.done_calls }));
+        setCounts((now) => ({
+          ...now,
+          [skill]: {
+            yes: found.done_calls,
+            // As the owner reads it on the seller's page: a call where it
+            // didn't come up is no call for it.
+            of:
+              found.done_calls +
+              (found.partly_calls ?? 0) +
+              found.not_done_calls,
+          },
+        }));
     } catch {
       if (live.current) setAnswers((now) => ({ ...now, [skill]: before }));
       failed("Answer wasn’t saved", "Your call outcome is saved.", () => {
@@ -158,8 +173,12 @@ export function CombinedCheckin({ callId }: { callId: string }) {
           if (!chosen) void answer(skill, value);
         }}
       >
-        {big && chosen ? (
-          <Check size={18} strokeWidth={3} aria-hidden="true" />
+        {big ? (
+          value === "yes" ? (
+            <Check size={18} strokeWidth={3} aria-hidden="true" />
+          ) : (
+            <X size={18} strokeWidth={3} aria-hidden="true" />
+          )
         ) : null}
         {label}
       </button>
@@ -183,7 +202,7 @@ export function CombinedCheckin({ callId }: { callId: string }) {
         </div>
         {check ? (
           check.missions.map(({ question_id: skill, title }) => {
-            const calls = done[skill];
+            const count = counts[skill];
             return (
               <fieldset
                 key={skill}
@@ -197,21 +216,26 @@ export function CombinedCheckin({ callId }: { callId: string }) {
                 <div className={css.small}>
                   {SMALL.map((item) => choice(skill, item, false))}
                 </div>
-                {answers[skill] && calls !== undefined ? (
-                  <p key={calls} className={css.count} role="status">
+                {answers[skill] && count?.of ? (
+                  <p
+                    key={`${count.yes}/${count.of}`}
+                    className={css.count}
+                    role="status"
+                  >
                     <span>
-                      Done on <b>{calls}</b> {calls === 1 ? "call" : "calls"}
+                      Yes on <b>{count.yes}</b> of {count.of}{" "}
+                      {count.of === 1 ? "call" : "calls"}
                     </span>
                     {unpinned.includes(skill) ? (
                       <span>Unpinned</span>
-                    ) : calls >= SITS ? (
+                    ) : sure(count) ? (
                       <button
                         data-sx-feature="askdipak_combined_checkin_unpin"
                         type="button"
                         className={css.quiet}
                         onClick={() => void unpin(skill)}
                       >
-                        It sits now. Unpin
+                        Sure of it? Unpin
                       </button>
                     ) : null}
                   </p>

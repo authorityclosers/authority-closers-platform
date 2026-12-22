@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { CombinedCheckin, SITS } from "./combined-checkin";
+import { CombinedCheckin, SURE_AT } from "./combined-checkin";
 
 const fake = vi.hoisted(() => ({
   read: vi.fn(),
@@ -35,9 +35,16 @@ beforeEach(() => {
   });
   fake.write.mockReset().mockResolvedValue({});
   fake.setActive.mockReset().mockResolvedValue({});
-  fake.growth
-    .mockReset()
-    .mockResolvedValue({ missions: [{ question_id: "PG01", done_calls: 4 }] });
+  fake.growth.mockReset().mockResolvedValue({
+    missions: [
+      {
+        question_id: "PG01",
+        done_calls: 4,
+        partly_calls: 1,
+        not_done_calls: 1,
+      },
+    ],
+  });
   fake.notify.mockClear();
   host = document.createElement("div");
   document.body.append(host);
@@ -73,7 +80,7 @@ it("saves one tap at once and shows the count it changed", async () => {
   });
   expect(chosen()).toEqual(["Yes"]);
   expect(host.querySelector('[role="status"]')?.textContent).toBe(
-    "Done on 4 calls",
+    "Yes on 4 of 6 calls",
   );
   // Nothing else to press: no Save, and no offer to unpin yet.
   expect(host.textContent).not.toContain("Save");
@@ -107,16 +114,32 @@ it("asks Dipak's question on each pinned skill", async () => {
   expect(host.querySelector("h3")?.textContent).toBe("Pinned skills");
 });
 
-it("offers to unpin a skill that sits, and unpins it only on that tap", async () => {
-  fake.growth.mockResolvedValue({
-    missions: [{ question_id: "PG01", done_calls: SITS }],
-  });
+it("offers to unpin a skill the seller has, and unpins it only on that tap", async () => {
+  const counted = (done_calls: number, not_done_calls: number) =>
+    fake.growth.mockResolvedValue({
+      missions: [{ question_id: "PG01", done_calls, not_done_calls }],
+    });
+  // Often a Yes, but as often not: no offer yet.
+  counted(SURE_AT, SURE_AT);
   await show();
+  await click("Partly");
+  expect(host.textContent).not.toContain("Unpin");
+  counted(SURE_AT, 1);
   await click("Yes");
+  expect(host.textContent).toContain("Yes on 5 of 6 calls");
   expect(fake.setActive).not.toHaveBeenCalled();
-  await click("It sits now. Unpin");
+  await click("Sure of it? Unpin");
   expect(fake.setActive).toHaveBeenCalledExactlyOnceWith("PG01", false);
   expect(host.textContent).toContain("Unpinned");
+});
+
+it("shows no count for a skill that never came up", async () => {
+  fake.growth.mockResolvedValue({
+    missions: [{ question_id: "PG01", done_calls: 0, not_done_calls: 0 }],
+  });
+  await show();
+  await click("Didn’t come up");
+  expect(host.querySelector('[role="status"]')).toBeNull();
 });
 
 it("Skip does not record a negative answer", async () => {

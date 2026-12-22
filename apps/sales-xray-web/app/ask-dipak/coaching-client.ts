@@ -15,6 +15,7 @@ export type Mission = Readonly<{
   ticked: boolean;
   done_calls: number;
   not_done_calls: number;
+  partly_calls?: number;
 }>;
 
 export type Growth = Readonly<{

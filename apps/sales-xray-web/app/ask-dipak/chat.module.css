@@ -2554,7 +2554,7 @@
 /* As wide as its question needs for two lines: never cut with dots. */
 .starterGroup span {
   display: block;
-  max-width: 28ch;
+  max-width: min(28ch, 72vw);
 }
 @keyframes adMarquee {
   to {
