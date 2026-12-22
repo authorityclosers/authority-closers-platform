@@ -1,38 +1,52 @@
-// @vitest-environment jsdom
-import { cleanup, render, waitFor } from "@testing-library/react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
-import type { ContextType } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("./calls/loading", () => ({ default: () => <p>Calls</p> }));
 
 import AnalysisPage from "./analysis/page";
 import CallsPage from "./calls/page";
 
-afterEach(() => {
-  cleanup();
-  window.history.replaceState(null, "", "/");
+(
+  globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+const router = { replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() };
+let root: Root;
+let host: HTMLDivElement;
+
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
 });
 
-const pages = [
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  window.history.replaceState(null, "", "/");
+  vi.clearAllMocks();
+});
+
+it.each([
   ["/calls", CallsPage, "?view=calls"],
   ["/analysis", AnalysisPage, "?status=attention"],
   ["/analysis", AnalysisPage, ""],
-] as const;
-
-it.each(pages)(
-  "%s leads to today\u2019s Calls with what was asked (%#)",
+] as const)(
+  "%s leads to today\u2019s Calls, with what was asked of it (%#)",
   async (path, Page, search) => {
     window.history.replaceState(null, "", path + search);
-    const replace = vi.fn();
-    render(
-      <AppRouterContext.Provider
-        value={{ replace } as unknown as ContextType<typeof AppRouterContext>}
-      >
-        <Page />
-      </AppRouterContext.Provider>,
+    await act(async () =>
+      root.render(
+        <AppRouterContext value={router as never}>
+          <Page />
+        </AppRouterContext>,
+      ),
     );
-    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
-    expect(replace).toHaveBeenCalledWith(`/analysis/calls${search}`);
+    expect(host.textContent).toBe("Calls");
+    expect(router.replace).toHaveBeenCalledTimes(1);
+    expect(router.replace).toHaveBeenCalledWith(`/analysis/calls${search}`);
+    expect(router.push).not.toHaveBeenCalled();
   },
 );
