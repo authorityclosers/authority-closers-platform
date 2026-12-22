@@ -15,7 +15,6 @@
 
 import {
   AudioLines,
-  CircleDashed,
   FileText,
   PhoneIncoming,
   PhoneMissed,
@@ -62,6 +61,7 @@ import {
   type CallReady,
 } from "./ready-state";
 import { SlideText } from "../report-library/call-parts";
+import { VoiceMark } from "../voice-stage/voice-mark";
 import styles from "./phone-calls.module.css";
 
 /** "You called · 3:12", "They called · 1:05", "Missed call": the seller's
@@ -665,20 +665,17 @@ const CHIP_LOOK = {
   wait: { ...WAIT_FILL, display: "inline-flex", alignItems: "center", gap: 4 },
 } as const;
 
-/** The chip's icon: the report, a quiet ring while it is made, an upload.
- *  A narrow phone (under 375 px) keeps only the report's, so the grey chips
- *  fit beside the call's line without wrapping it (the mock's compact one). */
+/** The chip's icon: the report, the call's own voice while it is made, an
+ *  upload. A narrow phone (under 375 px) has no upload icon, so the grey chip
+ *  fits beside the call's line without wrapping it (the mock's compact one). */
 function ChipIcon({ ready, narrow }: { ready: CallReady; narrow: boolean }) {
+  if (ready.state === "reading") return <VoiceMark className={styles.voice} />;
   const Icon =
     ready.state === "ready"
       ? FileText
-      : narrow
-        ? null
-        : ready.state === "reading"
-          ? CircleDashed
-          : ready.state === "no_recording"
-            ? Upload
-            : null;
+      : ready.state === "no_recording" && !narrow
+        ? Upload
+        : null;
   return Icon ? <Icon size={12} aria-hidden="true" /> : null;
 }
 

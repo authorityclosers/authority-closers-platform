@@ -5,7 +5,6 @@ import {
   ChevronRight,
   Clock3,
   FileText,
-  LoaderCircle,
   TriangleAlert,
 } from "lucide-react";
 import Link from "next/link";
@@ -27,6 +26,7 @@ import {
   type CallTone,
 } from "../call-status";
 import { formatClock } from "../lightbox/time";
+import { VoiceMark } from "../voice-stage/voice-mark";
 import styles from "./recent-calls.module.css";
 
 /** Row height and gap in px; the stylesheet reads them from --row and --gap. */
@@ -45,15 +45,16 @@ function callLength(seconds: number): string | null {
   return formatClock(seconds * 1000).replace(/^0(?=\d:)/, "");
 }
 
-/** What a call's state looks like: a report, work going on, a warning, a wait. */
-const MARK: Record<CallTone, typeof FileText> = {
+/** What a call's state looks like: a report, a warning, a wait; while its
+ *  report is being made, the call's own voice. */
+const MARK: Record<Exclude<CallTone, "active">, typeof FileText> = {
   ready: FileText,
-  active: LoaderCircle,
   attention: TriangleAlert,
   idle: Clock3,
 };
 
 function StateMark({ tone }: { tone: CallTone }) {
+  if (tone === "active") return <VoiceMark className={styles.voice} />;
   const Mark = MARK[tone];
   return <Mark size={14} strokeWidth={2} aria-hidden="true" />;
 }

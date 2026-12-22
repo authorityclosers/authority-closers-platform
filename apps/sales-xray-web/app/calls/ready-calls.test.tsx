@@ -151,6 +151,10 @@ it("says where each call's report is, in one chip at its end", async () => {
   expect(shown(anil)).toBe("Report");
   expect(sunil.dataset.ready).toBe("reading");
   expect(neha.dataset.ready).toBe("no_recording");
+  // The call's voice is at work in the one chip whose report is being made.
+  expect(
+    rows().filter((row) => row.querySelector('[data-state="working"]')),
+  ).toEqual([sunil]);
 });
 
 it("opens a ready report in one tap, by the id its state names", async () => {
