@@ -4,6 +4,7 @@ import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { keptAccess, rememberAccess, startAgainForTests } from "./last-access";
 import { StandaloneStudio } from "./standalone-studio";
 import { readSalesXrayWorkspaces } from "./sales-xray-workspaces";
 
@@ -165,8 +166,10 @@ async function mount(openingExistingCall = false) {
 
 beforeEach(() => {
   vi.mocked(readSalesXrayWorkspaces).mockReset();
-  // The frame a tab last confirmed (last-access.ts) belongs to one test only.
+  // What the app last confirmed (last-access.ts) belongs to one test only.
   sessionStorage.clear();
+  localStorage.clear();
+  startAgainForTests();
   pathname = "/";
   consentStatus = "current";
   authSelectedFile = null;
@@ -911,6 +914,58 @@ it("keeps the frame this tab confirmed when the check fails for a moment", async
   expect(container.textContent).not.toContain(
     "Workspace access could not be checked",
   );
+});
+
+/** Whose workspace each start of a screen was drawn for. */
+async function mountScreen(drawn: (string | null)[]) {
+  function Screen() {
+    const tenant = useWorkspaceAccess()?.context?.tenantId ?? null;
+    useEffect(() => {
+      drawn.push(tenant);
+      // Once for each time the screen starts.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    return null;
+  }
+  await act(async () =>
+    root.render(
+      <StandaloneStudio>
+        <Screen />
+      </StandaloneStudio>,
+    ),
+  );
+  await flush();
+}
+
+// 22 Dec 2026: every start waited for the access check before it drew anything.
+it("opens at once on the workspace this device last confirmed, and starts afresh once signed out", async () => {
+  pathname = "/dashboard";
+  rememberAccess(workspaceChoices(firstTenantId));
+  startAgainForTests();
+  const check = deferred<Response>();
+  fetchMock.mockReturnValueOnce(check.promise);
+  const drawn: (string | null)[] = [];
+  await mountScreen(drawn);
+  expect(drawn).toEqual([firstTenantId]);
+  check.resolve(response({}, 401));
+  await flush();
+  expect(drawn).toEqual([firstTenantId, null]);
+  expect(keptAccess()).toBeNull();
+});
+
+it("starts every screen again when the check finds another workspace than it opened on", async () => {
+  pathname = "/dashboard";
+  rememberAccess(workspaceChoices(firstTenantId));
+  startAgainForTests();
+  const check = deferred<Response>();
+  fetchMock.mockReturnValueOnce(check.promise);
+  const drawn: (string | null)[] = [];
+  await mountScreen(drawn);
+  expect(drawn).toEqual([firstTenantId]);
+  check.resolve(response(workspaceChoices(secondTenantId)));
+  await flush();
+  expect(drawn).toEqual([firstTenantId, secondTenantId]);
+  expect(keptAccess()).toMatchObject({ selected_tenant_id: secondTenantId });
 });
 
 // The test robot (0320c84e, 2 Nov 2026): each automatic retry dropped Home to
