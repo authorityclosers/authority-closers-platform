@@ -37,6 +37,7 @@ import { talkOrDash } from "../dashboard/talk-time";
 import { displayName } from "../display-name";
 import { SlideText } from "../report-library/call-parts";
 import { tick } from "../ui/haptics";
+import desk from "./growth-desk.module.css";
 import styles from "./growth-phone.module.css";
 import {
   attention,
@@ -45,6 +46,7 @@ import {
   needHref,
   NEEDS,
   sellerCalls,
+  SellerRows,
   talkTime,
   tileLinks,
   useRhythm,
@@ -857,5 +859,60 @@ export function GrowthPhone({
         past={day !== null}
       />
     </>
+  );
+}
+
+/** Growth on a computer: the same pictures on cards, side by side; each seller
+ *  is a row there, all of them on screen at once. */
+export function GrowthDesk({
+  effort,
+  period,
+  outcomes,
+  onOpen,
+}: {
+  effort: Effort;
+  period: GrowthPeriod;
+  /** How sales are going, for the same period. */
+  outcomes: ReactNode;
+  onOpen: (seller: SellerEffort) => void;
+}) {
+  const rhythm = useRhythm(period, effort.team, "today");
+  const working = effort.sellers.filter((seller) => sellerCalls(seller) > 0);
+  const talked =
+    working.filter((seller) => both(seller, "talk_seconds") > 0).length > 1;
+  return (
+    <div className={desk.desk} data-own={effort.team ? undefined : ""}>
+      <div className={desk.card} data-at="speed">
+        <SpeedDial minutes={effort.inbound.first_call_minutes} past={false} />
+        <Needs effort={effort} day={null} />
+      </div>
+      <div className={desk.card} data-at="funnel">
+        <Funnel effort={effort} day={null} />
+      </div>
+      {effort.team && effort.sellers.length ? (
+        <div className={desk.card} data-at="sellers">
+          <section className={styles.block} aria-labelledby="growth-sellers">
+            <h2 id="growth-sellers">Each seller</h2>
+            <SellerRows sellers={effort.sellers} onOpen={onOpen} />
+          </section>
+        </div>
+      ) : null}
+      {effort.team && talked ? (
+        <div className={desk.card} data-at="talk">
+          <TalkBubbles sellers={working} />
+        </div>
+      ) : null}
+      {rhythm.status === "ready" && !rhythm.slots.length ? null : (
+        <div className={desk.card} data-at="hours">
+          <HourWave rhythm={rhythm} period={period} past={false} />
+        </div>
+      )}
+      <div className={desk.card} data-at="sides">
+        <SideGlass effort={effort} />
+      </div>
+      <div className={desk.card} data-at="outcomes">
+        {outcomes}
+      </div>
+    </div>
   );
 }

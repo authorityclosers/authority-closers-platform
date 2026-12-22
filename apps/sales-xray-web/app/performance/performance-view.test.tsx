@@ -343,26 +343,17 @@ it("opens a seller's day on Growth as tiles, with no table anywhere", async () =
 
 // Owner, live bench, 11 Dec 2026: Home is what to do now, Growth is how it's
 // going; reach, Inbound against Cold and the period's outcomes moved here.
-it("shows on Growth what left Home: reach, Inbound and Cold, how sales go", async () => {
+it("shows on Growth what left Home: from calls to meetings, Inbound and Cold, how sales go", async () => {
   answer(effort(true));
   await mount(true);
   await act(async () => Promise.resolve());
   const titles = Array.from(host.querySelectorAll("h2"), (h) => h.textContent);
   expect(titles).toEqual(
-    expect.arrayContaining([
-      "Reach",
-      "Inbound and Cold",
-      "How sales are going",
-    ]),
+    expect.arrayContaining(["Inbound and Cold", "How sales are going"]),
   );
   expect(
-    Array.from(host.querySelectorAll("#reach-title + * [data-figure]"), (row) =>
-      row.getAttribute("data-figure"),
-    ),
-  ).toEqual(["interested", "reached", "meetings", "coverage"]);
-  expect(
-    host.querySelector('[aria-label^="Connected: Inbound"]'),
-  ).not.toBeNull();
+    host.querySelectorAll('[aria-label="From calls to meetings"] a'),
+  ).toHaveLength(5);
   // One period switch on the page: the tiles' own stays hidden.
   expect(host.querySelectorAll('[aria-label="Period"]').length).toBe(0);
 });
@@ -438,7 +429,9 @@ it("keeps the numbers on screen when reading them again fails", async () => {
     );
   await at("visible");
   await act(async () => Promise.resolve());
-  expect(host.querySelector('[data-growth-view="tiles"]')).not.toBeNull();
+  expect(
+    host.querySelector('[aria-label="From calls to meetings"]'),
+  ).not.toBeNull();
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async () => new Response("{}", { status: 500 })),
@@ -448,7 +441,9 @@ it("keeps the numbers on screen when reading them again fails", async () => {
   await act(async () => Promise.resolve());
   await act(async () => Promise.resolve());
   expect(fetch).toHaveBeenCalled();
-  expect(host.querySelector('[data-growth-view="tiles"]')).not.toBeNull();
+  expect(
+    host.querySelector('[aria-label="From calls to meetings"]'),
+  ).not.toBeNull();
   expect(host.textContent).not.toContain("didn't load");
 });
 

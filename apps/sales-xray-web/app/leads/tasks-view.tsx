@@ -313,7 +313,7 @@ export function TasksView({
         <Empty
           icon={ListTodo}
           title="No tasks"
-          text="A file to send, a meeting, a message: add it and your phone reminds you."
+          text="Add one and your phone reminds you in time."
         />
       ) : (
         <div className={styles.groups} data-count={groups.length}>

@@ -24,6 +24,18 @@
   line-height: var(--sx-leading-28);
 }
 
+/* A phone's top bar already says the page's name. */
+@media (max-width: 899.98px) {
+  .title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 /* The page's one main action, as wide as the lists on a phone. */
 .add {
   display: flex;
@@ -394,7 +406,7 @@
   }
 }
 
-@container tasks-page (min-width: 62rem) {
+@container tasks-page (min-width: 58rem) {
   .groups[data-count="3"] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

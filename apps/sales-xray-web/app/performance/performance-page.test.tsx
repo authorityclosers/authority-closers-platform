@@ -108,9 +108,11 @@ it.each([false, true])(
       period!.compareDocumentPosition(coverage) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    const previous = [...host.querySelectorAll("h3")].find(
-      (h) => h.textContent === "Needs attention",
-    )!;
+    const previous = visual
+      ? host.querySelector('[aria-label="From calls to meetings"]')!
+      : [...host.querySelectorAll("h3")].find(
+          (h) => h.textContent === "Needs attention",
+        )!;
     expect(previous).toBeDefined();
     expect(
       previous.compareDocumentPosition(coverage) &

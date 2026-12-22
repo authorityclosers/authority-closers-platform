@@ -2089,7 +2089,9 @@ a.nextName:active::after,
 
 .homeCard[data-look="list"] .cardRows {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+  container: followups / inline-size;
 }
 
 .homeCard[data-look="list"] .cardRow {
@@ -2332,8 +2334,9 @@ a.nextName:active::after,
 }
 
 /* Large text on a narrow phone: when it is due stands under the name, so the
-   name and the stage have the row (the face leaves; the name says who). */
-@media (max-width: 21.5rem) {
+   name and the stage have the row (the face leaves; the name says who). The
+   card's own width in letters, so it follows the phone's text size. */
+@container followups (max-width: 16rem) {
   .homeCard[data-look="list"] .followRow .swipeFace {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

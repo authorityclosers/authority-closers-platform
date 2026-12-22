@@ -23,10 +23,19 @@ const brain = (answered: number, extra: Record<string, unknown> = {}) => ({
   framing: "",
   per_sitting: 5,
   days: [],
-  questions: [
-    { id: "q1", text: "How did the company begin?", answer: null },
-    { id: "q2", text: "Who should we never sell to?", answer: null },
-  ],
+  questions: ["How did the company begin?", "Who should we never sell to?"].map(
+    (text, index) => ({
+      id: `q${index + 1}`,
+      number: index + 1,
+      day: 1,
+      part: "The company",
+      intro: null,
+      topic: "Company",
+      text,
+      answer: null,
+      skipped: false,
+    }),
+  ),
   next: "q2",
   answered,
   total: 171,
@@ -119,12 +128,17 @@ it("the first time, never pushes a Home already drawn: it waits for the next", a
   expect(link()).not.toBeNull();
 });
 
-it("asks nothing once every question has its answer", async () => {
+it("takes what is new once every question has its answer", async () => {
   await draw(false);
   await answer(brain(171, { next: null }));
-  expect(link()).toBeNull();
+  expect(link()?.textContent).toBe(
+    "What is new that your team should know?Say it",
+  );
+  expect(link()?.getAttribute("href")).toBe(
+    "/ask-dipak?view=brain&ask=new&from=home",
+  );
   await act(async () => root.render(<FoundersBrainOutline />));
-  expect(host.childElementCount).toBe(0);
+  expect(host.childElementCount).toBe(1);
 });
 
 it.each([

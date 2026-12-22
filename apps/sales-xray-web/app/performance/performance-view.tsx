@@ -31,9 +31,9 @@ import {
   sellerEffort,
   SpeedTile,
 } from "./growth-visual";
-import { GrowthOutcomes, GrowthReach, GrowthSides } from "./growth-more";
+import { GrowthOutcomes, GrowthReach } from "./growth-more";
 import { GrowthDays } from "./growth-days";
-import { GrowthPhone, SideGlass } from "./growth-phone";
+import { GrowthDesk, GrowthPhone, SideGlass } from "./growth-phone";
 import { RevenueSplit } from "./revenue-split";
 import { SellerDay } from "./seller-day";
 import { ExportSellers, SellerTable } from "./seller-table";
@@ -379,6 +379,13 @@ export function PerformanceView({
               {/* Sales are kept by period, not by one past day. */}
               {day ? null : <GrowthOutcomes days={chosen.days} waves />}
             </div>
+          ) : visual ? (
+            <GrowthDesk
+              effort={effort}
+              period={period}
+              outcomes={<GrowthOutcomes days={chosen.days} waves />}
+              onOpen={setOpened}
+            />
           ) : (
             <>
               <SpeedTile effort={effort} />
@@ -390,13 +397,9 @@ export function PerformanceView({
                   <DayRhythm key={view} effort={effort} period={period} />
                 ),
               )}
-              {visual ? (
-                <GrowthSides effort={effort} label={chosen.label} />
-              ) : (
-                <section className={styles.card}>
-                  <SideGlass effort={effort} open />
-                </section>
-              )}
+              <section className={styles.card}>
+                <SideGlass effort={effort} open />
+              </section>
               <GrowthOutcomes days={chosen.days} />
             </>
           )}

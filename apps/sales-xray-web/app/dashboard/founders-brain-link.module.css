@@ -1,5 +1,10 @@
 /* Founders Brain on the owner's Home: one strip of the same thick glass as
    "Overdue follow-ups" (needs-now.module.css), in violet. */
+.frame {
+  container-type: inline-size;
+  min-width: 0;
+}
+
 .strip {
   --tone: var(--lx-home-violet);
 
@@ -29,9 +34,17 @@
 }
 
 .sign {
-  display: block;
+  display: grid;
+  place-items: center;
   width: 44px;
   height: 44px;
+}
+
+/* The sign's own size is the room it has here. */
+.sign > span {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 120 / 118;
 }
 
 .question {
@@ -90,8 +103,9 @@
   box-shadow: var(--sx-focus-ring);
 }
 
-/* Large text on a narrow phone: a smaller sign, more of the question. */
-@media (max-width: 21.5rem) {
+/* Large text on a narrow phone: a smaller sign, more of the question. The
+   strip's own width in letters, so it follows the phone's text size. */
+@container (max-width: 17.5rem) {
   .strip {
     grid-template-columns: 34px minmax(0, 1fr) auto;
     gap: 8px;
@@ -116,7 +130,6 @@
     gap: 12px;
     min-height: 60px;
     padding: 6px 8px 6px 14px;
-    container-type: inline-size;
   }
 
   .sign {
@@ -135,14 +148,14 @@
   }
 }
 
-@container (max-width: 26rem) {
+@container (max-width: 27.5rem) {
   .question {
     font-size: var(--sx-text-xs);
     line-height: var(--sx-leading-16);
   }
 }
 
-@container (min-width: 32rem) {
+@container (min-width: 33.5rem) {
   .answer svg {
     display: block;
   }

@@ -162,15 +162,36 @@ const words = (node: Element | null) =>
   node?.textContent?.replace(/\s+/g, " ").trim();
 const reads = () => asked.filter((url) => url.includes("/sellers?"));
 
-it("keeps the computer's Growth exactly as it was", async () => {
+it("gives a computer the same pictures side by side, under its own period switch", async () => {
   width(1280);
   await mount();
   expect(named("Performance for")).not.toBeNull();
+  // The seven days are a phone's: a computer neither shows nor reads them.
   expect(named("Growth for")).toBeNull();
-  expect(named("From calls to meetings")).toBeNull();
   expect(asked.some((url) => url.includes("activity/summary?days=30"))).toBe(
     false,
   );
+  expect(words(named("Speed to new lead"))).toContain("7 min");
+  expect(
+    [...named("From calls to meetings")!.querySelectorAll("a")].map((step) =>
+      words(step),
+    ),
+  ).toEqual([
+    "100calls",
+    "28connected28%",
+    "25leads reached",
+    "7interested9%",
+    "2meetings",
+  ]);
+  // Every seller who called is a row, most calls first; the rest are one line.
+  const rows = named("Each seller's calls")!;
+  expect(
+    [...rows.querySelectorAll("button")].map((row) =>
+      row.getAttribute("data-sx-feature"),
+    ),
+  ).toEqual(Array(2).fill("performance_growth_visual_seller"));
+  expect(words(rows)).toMatch(/^Ravi Sample.*Asha Fictional/);
+  expect(host.textContent).toContain("1 more seller with no calls yet.");
 });
 
 it("tells a phone each number once, from calls down to meetings", async () => {

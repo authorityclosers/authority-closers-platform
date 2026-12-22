@@ -373,17 +373,7 @@ export function PulseTiles({
   const sellers = [...effort.sellers].sort(
     (a, b) => sellerCalls(b) - sellerCalls(a),
   );
-  // Each bar is the seller's share of the team's calls (owner's review, 17 Nov
-  // 2026: the bars didn't match the numbers; scaled to the busiest seller, one
-  // call read as a full bar).
-  const teamCalls = Math.max(
-    1,
-    sellers.reduce((sum, seller) => sum + sellerCalls(seller), 0),
-  );
   const working = sellers.filter((seller) => sellerCalls(seller) > 0);
-  const percent = (part: number, whole: number) =>
-    `${Math.round((part / Math.max(1, whole)) * 100)}%`;
-  const idle = sellers.length - working.length;
   return (
     <section
       className={styles.view}
@@ -486,66 +476,94 @@ export function PulseTiles({
       {effort.team && sellers.length ? (
         <div className={styles.card}>
           <h3 className={styles.cardTitle}>Each seller</h3>
-          {/* Sellers with calls get a row; the rest are one line, not a
-              column of zeros. */}
-          <ul className={styles.sellers} aria-label="Each seller's calls">
-            {working.map((seller, index) => {
-              const tried = sellerCalls(seller);
-              const spoke = both(seller, "connected");
-              return (
-                <li key={seller.person_id}>
-                  <button
-                    data-sx-feature="performance_growth_visual_seller"
-                    type="button"
-                    className={styles.sellerRow}
-                    onClick={() => onOpen?.(seller)}
-                    disabled={!onOpen}
-                  >
-                    <span className={styles.sellerTop}>
-                      <span className={styles.sellerName}>
-                        {displayName(seller.name)}
-                      </span>
-                      <span className={styles.meta}>
-                        {talkTime(both(seller, "talk_seconds"))}
-                      </span>
-                    </span>
-                    <span
-                      className={styles.sellerBar}
-                      role="img"
-                      aria-label={`${n(tried)} attempted, ${n(spoke)} connected`}
-                      style={step(index)}
-                    >
-                      <span
-                        className={styles.sellerTried}
-                        style={{ width: `${(tried / teamCalls) * 100}%` }}
-                      >
-                        <span
-                          className={styles.sellerSpoke}
-                          style={{
-                            width: `${tried ? (spoke / tried) * 100 : 0}%`,
-                          }}
-                        />
-                      </span>
-                    </span>
-                    <span className={styles.meta}>
-                      {n(tried)} attempted · {n(spoke)} connected ·{" "}
-                      {percent(tried, teamCalls)} of the team&apos;s calls
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {idle ? (
-            <p className={styles.meta}>
-              {idle === sellers.length
-                ? "No calls yet."
-                : `${n(idle)} more ${idle === 1 ? "seller" : "sellers"} with no calls yet.`}
-            </p>
-          ) : null}
+          <SellerRows sellers={effort.sellers} onOpen={onOpen} />
         </div>
       ) : null}
     </section>
+  );
+}
+
+/** Each seller's calls: a bar as long as their share of the team's calls, the
+ *  part that connected filled in; most calls first, a tap opens their day. */
+export function SellerRows({
+  sellers: all,
+  onOpen,
+}: {
+  sellers: readonly SellerEffort[];
+  onOpen?: (seller: SellerEffort) => void;
+}) {
+  const sellers = [...all].sort((a, b) => sellerCalls(b) - sellerCalls(a));
+  // Each bar is the seller's share of the team's calls (owner's review, 17 Nov
+  // 2026: the bars didn't match the numbers; scaled to the busiest seller, one
+  // call read as a full bar).
+  const teamCalls = Math.max(
+    1,
+    sellers.reduce((sum, seller) => sum + sellerCalls(seller), 0),
+  );
+  const working = sellers.filter((seller) => sellerCalls(seller) > 0);
+  const percent = (part: number, whole: number) =>
+    `${Math.round((part / Math.max(1, whole)) * 100)}%`;
+  const idle = sellers.length - working.length;
+  return (
+    <>
+      {/* Sellers with calls get a row; the rest are one line, not a
+          column of zeros. */}
+      <ul className={styles.sellers} aria-label="Each seller's calls">
+        {working.map((seller, index) => {
+          const tried = sellerCalls(seller);
+          const spoke = both(seller, "connected");
+          return (
+            <li key={seller.person_id}>
+              <button
+                data-sx-feature="performance_growth_visual_seller"
+                type="button"
+                className={styles.sellerRow}
+                onClick={() => onOpen?.(seller)}
+                disabled={!onOpen}
+              >
+                <span className={styles.sellerTop}>
+                  <span className={styles.sellerName}>
+                    {displayName(seller.name)}
+                  </span>
+                  <span className={styles.meta}>
+                    {talkTime(both(seller, "talk_seconds"))}
+                  </span>
+                </span>
+                <span
+                  className={styles.sellerBar}
+                  role="img"
+                  aria-label={`${n(tried)} attempted, ${n(spoke)} connected`}
+                  style={step(index)}
+                >
+                  <span
+                    className={styles.sellerTried}
+                    style={{ width: `${(tried / teamCalls) * 100}%` }}
+                  >
+                    <span
+                      className={styles.sellerSpoke}
+                      style={{
+                        width: `${tried ? (spoke / tried) * 100 : 0}%`,
+                      }}
+                    />
+                  </span>
+                </span>
+                <span className={styles.meta}>
+                  {n(tried)} attempted · {n(spoke)} connected ·{" "}
+                  {percent(tried, teamCalls)} of the team&apos;s calls
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {idle ? (
+        <p className={styles.meta}>
+          {idle === sellers.length
+            ? "No calls yet."
+            : `${n(idle)} more ${idle === 1 ? "seller" : "sellers"} with no calls yet.`}
+        </p>
+      ) : null}
+    </>
   );
 }
 
