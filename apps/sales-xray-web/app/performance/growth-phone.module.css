@@ -80,7 +80,11 @@
 /* The two ends under the arc's ends, what it measures between them. */
 .dialFoot {
   display: grid;
-  grid-template-columns: 64px auto 64px;
+  /* The ends widen with the text, so their words never meet the middle's. */
+  grid-template-columns:
+    minmax(min-content, max(64px, 3.9rem))
+    auto
+    minmax(min-content, max(64px, 3.9rem));
   justify-content: center;
   align-items: baseline;
   margin-top: 4px;
