@@ -430,6 +430,35 @@ it("puts a message that never left back in the box, before what was written sinc
   );
 });
 
+it("brings two messages that never left back in the order they were written", async () => {
+  await open();
+  const real = vi.mocked(fetch).getMockImplementation()!;
+  const fails: (() => void)[] = [];
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (init?.method === "POST")
+      await new Promise<void>((_, reject) => {
+        fails.push(() => reject(new TypeError("offline")));
+      });
+    return real(input, init);
+  });
+  const fail = async () => {
+    await act(async () => fails.shift()!());
+    await settle();
+  };
+  await write("First");
+  await click("Send");
+  await write("Second");
+  await click("Send");
+  await fail();
+  await fail();
+  expect(host.querySelector("textarea")!.value).toBe("First\nSecond");
+  // Written over, they are gone: a later failure brings back only its own.
+  await write("Third");
+  await click("Send");
+  await fail();
+  expect(host.querySelector("textarea")!.value).toBe("Third");
+});
+
 it("has no + when there is nothing it could send", async () => {
   chat = { ...chat, templates: [] };
   await open();

@@ -212,6 +212,8 @@ export function Composer({
   const [picked, setPicked] = useState<Picked | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  /** Words that came back to the box because they never left, oldest first. */
+  const unsent = useRef("");
   const voice = useRecorder();
   const state = composerState(detail);
   const phone = useOnPhone();
@@ -301,10 +303,24 @@ export function Composer({
   // the box, before anything written since.
   const say = async (words: string) => {
     setText("");
+    unsent.current = "";
     try {
       await deliver(sendReply, words, { inTurn, onSent, onPending, onGone });
     } catch (reason) {
-      setText((now) => [words, now].filter((part) => part.trim()).join("\n"));
+      // Two that never left stand in the order they were written.
+      const before =
+        unsent.current && box.current?.value.startsWith(unsent.current)
+          ? unsent.current
+          : "";
+      const back = before ? `${before}\n${words}` : words;
+      unsent.current = back;
+      setText((now) => {
+        const since =
+          before && now.startsWith(before)
+            ? now.slice(before.length).replace(/^\n/, "")
+            : now;
+        return [back, since].filter((part) => part.trim()).join("\n");
+      });
       notSent(reason);
     }
   };
