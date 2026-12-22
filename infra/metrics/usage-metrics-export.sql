@@ -280,7 +280,8 @@ trouble AS (
   -- Calls that need a look, counts only (ac-budget-alerts tells the owner once): held on an
   -- error in the last day with no report since; under way for longer than any call takes;
   -- and reports still without their coaching scores after half an hour. A call held on
-  -- purpose (AI off or short) or waiting for its person's tap is not one of them.
+  -- purpose (AI off or short), waiting for its person's tap, or made by a release check is
+  -- not one of them.
   SELECT
     (SELECT count(*) FROM conversation_processing_plans p
       JOIN conversation_recordings r ON r.id = p.recording_id AND r.deleted_at IS NULL
@@ -307,9 +308,13 @@ trouble AS (
         AND r.source_sha256 NOT IN (SELECT sha FROM fixture)
     ) AS stuck,
     (SELECT count(*) FROM conversation_brain4_jobs j
+      JOIN conversation_recordings r ON r.id = j.recording_id AND r.deleted_at IS NULL
       WHERE j.trigger = 'auto' AND j.state NOT IN ('saved', 'closed')
         AND j.queued_at >= now() - interval '24 hours'
         AND j.queued_at < now() - interval '30 minutes'
+        AND coalesce(j.reason, '') NOT IN (
+          'excluded_from_provider', 'permission_inactive', 'account_inactive')
+        AND r.source_sha256 NOT IN (SELECT sha FROM fixture)
     ) AS no_scores
 ),
 budget_change AS (

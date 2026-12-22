@@ -207,9 +207,20 @@ def test_export_counts_the_calls_that_need_a_look(postgres_harness: Any, tmp_pat
                     )
                 )
             assert await counts() == (0, 0, 1)
-            async with sessions() as db, db.begin():
-                job = await db.get(ConversationBrain4Job, (prepared.recording_id, "r1"))
-                job.state = "saved"
+
+            async def job_is(**values: Any) -> None:
+                async with sessions() as db, db.begin():
+                    job = await db.get(ConversationBrain4Job, (prepared.recording_id, "r1"))
+                    for name, value in values.items():
+                        setattr(job, name, value)
+
+            # A release check's own call, or one that may no longer be read, waits on purpose.
+            for reason in ("excluded_from_provider", "permission_inactive", "account_inactive"):
+                await job_is(reason=reason)
+                assert await counts() == (0, 0, 0), reason
+            await job_is(reason="dispatch_unknown")
+            assert await counts() == (0, 0, 1)
+            await job_is(state="saved")
             assert await counts() == (0, 0, 0)
         finally:
             await engine.dispose()
