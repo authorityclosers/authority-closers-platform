@@ -5,8 +5,9 @@ one read across them, grouped by day (India time), feature, who started it, prov
 and model:
 
 - call analysis: ``conversation_inference_tasks`` with the job's provider receipt
-  (C2 transcription by audio length, C4 facts and C5 report by tokens). A fixture
-  canary call is "Release checks", not call analysis.
+  (C2 transcription by its tokens on Gemini and by audio length on the older services,
+  C4 facts and C5 report by tokens). A fixture canary call is "Release checks", not call
+  analysis.
 - pointer review: ``conversation_pointer_reviews`` (tokens). Operator runs are bulk
   re-scores.
 - call data engine: ``call_data_runs`` (its own rupee estimate; a start without an
@@ -84,8 +85,10 @@ SPEND_SQL = text(
              coalesce(j.created_at, t.created_at) AS at,
              coalesce(j.provider_receipt ->> 'provider', '') AS provider,
              coalesce(j.provider_receipt ->> 'model', '') AS model,
-             CASE WHEN t.stage = 'C2' THEN 0 ELSE {_IN} END AS input_tokens,
-             CASE WHEN t.stage = 'C2' THEN 0 ELSE {_OUT} END AS output_tokens,
+             CASE WHEN t.stage <> 'C2' OR j.provider_receipt ->> 'provider' = 'gemini'
+                  THEN {_IN} ELSE 0 END AS input_tokens,
+             CASE WHEN t.stage <> 'C2' OR j.provider_receipt ->> 'provider' = 'gemini'
+                  THEN {_OUT} ELSE 0 END AS output_tokens,
              CASE WHEN t.stage = 'C2' THEN {_number("t.intent ->> 'duration_ms'")} ELSE 0 END
                AS audio_ms,
              NULL::numeric AS cost_inr
