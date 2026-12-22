@@ -1,8 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
 
+import { acquisition, submissionPath } from "../../acquisition-client";
 import { readEarlyWords } from "../../early-words";
-import { observeSubmission } from "../../observe-submission";
+import {
+  observeSubmission,
+  readProcessingPlan,
+} from "../../observe-submission";
+import { parseProcessingPlan } from "../../processing-plan-contract";
 
 const loaders: (() => Promise<unknown>)[] = [];
 vi.mock("next/dynamic", () => ({
@@ -52,6 +57,30 @@ it.each([
   const { progress, result } = await observeSubmission(CALL, signal());
   expect(progress).toMatchObject(says);
   expect(result).toBeNull();
+});
+
+it("a saved call is started in the language that was chosen", async () => {
+  await at("waiting");
+  const send = async (path: string, body: object) =>
+    parseProcessingPlan(
+      await acquisition(submissionPath(CALL.id) + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      CALL.recordingId,
+    );
+  const quoted = await send("/plan/quote", { report_language: "hi-Deva+en" });
+  expect(quoted).toMatchObject({
+    accepted: false,
+    report_language: "hi-Deva+en",
+  });
+  const started = await send("/plan", { plan_id: quoted.id, accepted: true });
+  expect(started).toMatchObject({
+    id: quoted.id,
+    report_language: "hi-Deva+en",
+  });
+  expect((await readProcessingPlan(CALL, signal())).id).toBe(quoted.id);
 });
 
 it("a finished call opens with its report and its words", async () => {

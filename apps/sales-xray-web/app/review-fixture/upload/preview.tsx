@@ -135,7 +135,7 @@ const STAGE_AT: Record<Moment, string | null> = {
   short: "C2",
 };
 
-function plan(moment: Moment) {
+function plan(moment: Moment, language = "en") {
   const accepted = moment !== "waiting";
   const stopped = moment === "failed" || moment === "short";
   return {
@@ -151,7 +151,7 @@ function plan(moment: Moment) {
         : stopped
           ? "held"
           : "active",
-    cost_label: "Included in your minutes",
+    cost_label: "₹0 · approved allowance",
     max_cost_paise: 0,
     max_entitlement_seconds: 0,
     expires_at_epoch: 4_102_444_800,
@@ -159,8 +159,10 @@ function plan(moment: Moment) {
     current_stage: STAGE_AT[moment],
     report_ready: moment === "ready",
     report_run_id: moment === "ready" ? "fixture-run" : null,
-    automatic_progression: !stopped,
+    automatic_progression: true,
     failure_code: null,
+    report_language: language,
+    coaching_prompt_revision: "coaching-v5",
   };
 }
 
@@ -314,6 +316,8 @@ function report(id: string, sha = "0".repeat(64)) {
     source_sha256: sha,
     transcript_revision: amitTranscript.revision,
     source_label,
+    display_name: "Call with Amit Sharma",
+    display_name_revision: 1,
     report: {
       schema: "ac.sales-xray.report-access/2",
       access: "claimed_account",
@@ -447,6 +451,8 @@ function installApi(step: UploadStep, params: URLSearchParams) {
   };
   // The studio checks the server bound exactly the file it sent.
   const shas = new Map<string, string>();
+  /** The report's language, as it was chosen with the recording. */
+  let language = "en";
   const hold = params.get("sent");
   installSending(hold === null ? null : Number(hold) / 100);
   const real = window.fetch.bind(window);
@@ -510,14 +516,21 @@ function installApi(step: UploadStep, params: URLSearchParams) {
         if (sha) shas.set(id, sha);
         return json(progress(id, "waiting", shas.get(id)), 202);
       }
-      if (rest === "/plan/quote" && method === "POST")
-        return json(plan("waiting"), 201);
+      if (rest === "/plan/quote" && method === "POST") {
+        const chosen = JSON.parse(String(init.body ?? "{}")) as {
+          report_language?: string;
+        };
+        language = chosen.report_language ?? language;
+        return json(plan("waiting", language), 201);
+      }
       if (rest === "/plan" && method === "POST") {
         accepted.set(id, Date.now());
-        return json(plan(moment(id)), 202);
+        return json(plan(moment(id), language), 202);
       }
       if (rest === "/plan")
-        return accepted.has(id) ? json(plan(moment(id))) : json({}, 404);
+        return accepted.has(id)
+          ? json(plan(moment(id), language))
+          : json({}, 404);
       // The words are there from the end of the listening step when asked for
       // early, with the report otherwise.
       if (rest === "/transcript")
