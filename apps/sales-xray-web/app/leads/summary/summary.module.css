@@ -162,6 +162,11 @@
   line-height: var(--sx-leading-20);
 }
 
+/* It follows its number on the line, as in a sentence. */
+.figure[data-figure="missing"] > span::first-letter {
+  text-transform: none;
+}
+
 .figure[data-figure="missing"][data-none] {
   display: none;
 }
