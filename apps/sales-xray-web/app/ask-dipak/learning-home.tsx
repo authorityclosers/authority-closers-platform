@@ -19,6 +19,7 @@ import {
   Zap,
   Pin,
 } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import type { Mission } from "./coaching-client";
 import { go } from "./nav";
@@ -148,7 +149,9 @@ export function LearningHome({
                   <Zap size={20} />
                 </span>
                 <span className={css.mentorTopicWords}>
-                  <strong>Daily 2-minute challenge</strong>
+                  <strong>
+                    Daily <span className={css.whole}>2-minute</span> challenge
+                  </strong>
                   <span>One situation, three choices</span>
                 </span>
               </button>
@@ -273,13 +276,13 @@ export function LearningHome({
             Roleplay
           </button>
           {report ? (
-            <a
+            <Link
               data-sx-feature="askdipak_learning_home_from_your_last_call"
               href={`/analysis/calls/${encodeURIComponent(report)}`}
             >
               <Phone size={20} aria-hidden="true" />
               Last call
-            </a>
+            </Link>
           ) : (
             <button
               data-sx-feature="askdipak_learning_home_all_topics"
@@ -306,10 +309,13 @@ export function LearningHome({
             <MessageSquareQuote size={20} aria-hidden="true" />
             Saved answers
           </button>
-          <a data-sx-feature="askdipak_learning_home_my_growth" href="/growth">
+          <Link
+            data-sx-feature="askdipak_learning_home_my_growth"
+            href="/growth"
+          >
             <ChartNoAxesColumn size={20} aria-hidden="true" />
             My growth
-          </a>
+          </Link>
         </div>
         <button
           data-sx-feature="askdipak_learning_home_all_practice_formats"
