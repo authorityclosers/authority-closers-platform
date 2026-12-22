@@ -309,7 +309,9 @@ export function AcquisitionProcessingPanel({
     if (upload) return "waiting";
     // Such a call keeps the tick of every step that was finished.
     const row = stageRows.find((r) => r.stage === PROCESSING_STEPS[index].id);
-    return savedShort && row?.state === "completed" ? "done" : state;
+    if (savedShort && row?.state === "completed") return "done";
+    // While the server still works on the call, no step says it stopped.
+    return goesOn && state === "attention" ? "active" : state;
   });
   const notStarted = waitingForApproval && !accepted && !live.plan?.stage;
   const working =
