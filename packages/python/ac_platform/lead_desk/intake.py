@@ -1395,8 +1395,10 @@ class Intake:
         except CaptureError as error:
             raise DeskError(422, str(error)) from None
         # A sheet synced before its rows were remembered: a person who is a lead here was
-        # handled then, so this reading only learns their row.
-        learning = not handled.known and source.last_received_at is not None
+        # handled then, so this reading, in as many passes as it takes, only learns their row.
+        learning = config.get(sheet_rows.LEARNING) is True or (
+            not handled.known and source.last_received_at is not None
+        )
         country = (await self.desk.settings())[1]["default_country"]
         reps = await self.desk._reps()
         outcomes: list[str] = []
@@ -1450,6 +1452,7 @@ class Intake:
                 else None
             ),
             sheet_rows.MORE: waiting > 0,
+            sheet_rows.LEARNING: learning and waiting > 0,
             sheet_rows.DIGEST: digest,
             sheet_rows.READ: len(sheet.rows),
         }

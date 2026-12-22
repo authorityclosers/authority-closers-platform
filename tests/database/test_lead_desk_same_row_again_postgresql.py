@@ -268,6 +268,43 @@ def test_a_sheet_connected_before_its_rows_were_remembered_only_learns_them(
     run(exercise())
 
 
+def test_a_long_sheet_connected_before_is_learned_to_its_last_row(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its first reading takes several passes: whoever is a lead here stays as they are in
+    each of them, and a row added afterwards is a new enquiry."""
+    monkeypatch.setattr(sheet_rows, "PASS_ROWS", 2)
+
+    async def exercise() -> None:
+        desk = await _desk(postgres_harness, tmp_path)
+        try:
+            source_id = await desk.source("sheet", url="https://docs.google.com/x", sheet_id="x")
+            async with desk.setup.sessions() as db, db.begin():
+                source = await db.get(LeadSource, source_id)
+                source.last_received_at = datetime.now(UTC) - timedelta(minutes=10)
+            revision, repeats = await desk.close()
+            rows = ["name,phone", *(f"Fictional {n},98000 0040{n}" for n in range(3))]
+            rows.append("Fictional Asker,98000 00201")
+
+            async def sync() -> tuple[int, bool]:
+                async with desk.setup.sessions() as db, db.begin():
+                    source = await db.get(LeadSource, source_id)
+                    done = await Intake(LeadDesk(db, desk.viewer()), app_url="").file_sheet(
+                        source, "\n".join(rows).encode()
+                    )
+                    return done.created, source.config[sheet_rows.MORE]
+
+            assert [await sync() for _ in range(3)] == [(2, True), (1, False), (0, False)]
+            assert await desk.state() == ("lost", revision, repeats, 0)
+            rows.append("Fictional Asker,98000 00201")
+            await sync()
+            assert (await desk.state())[::3] == ("new", 1)
+        finally:
+            await desk.setup.engine.dispose()
+
+    run(exercise())
+
+
 def test_every_row_of_a_long_sheet_comes_in(
     postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

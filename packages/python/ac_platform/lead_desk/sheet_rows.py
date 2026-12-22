@@ -27,6 +27,7 @@ SHEET_BYTES: Final[int] = 8 * 1024 * 1024
 KEEP_GONE: Final[int] = 2 * 86400
 
 ROWS, GONE, MORE, DIGEST, READ = "rows", "rows_gone", "more", "digest", "read"
+LEARNING = "learning"  # an older connection's first reading, until its last row
 
 
 def person(row: Mapping[str, Any], default_country: str) -> str | None:
@@ -108,6 +109,7 @@ __all__ = [
     "DIGEST",
     "GONE",
     "KEEP_GONE",
+    "LEARNING",
     "MORE",
     "PASS_ROWS",
     "READ",
