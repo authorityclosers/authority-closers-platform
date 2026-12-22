@@ -119,7 +119,7 @@ export function holdWords(hold: string | undefined): string {
     case "before_lead":
       return "Made before this lead was added";
     case "no_lead":
-      return "The lead has no owner, or two leads share this number";
+      return "No owner, or two leads share this number";
     case "pick":
       return "Not clear which call this recording is";
     case "refused":

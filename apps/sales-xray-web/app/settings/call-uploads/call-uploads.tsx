@@ -274,11 +274,10 @@ export function CallUploads() {
               <li key={item.id ?? item.eventId} className={styles.row}>
                 <span className={styles.rowText}>
                   <strong>{item.leadName ?? "A lead's call"}</strong>
-                  <small>
-                    {[holdWords(item.hold), callLine(item, now)]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </small>
+                  <small>{holdWords(item.hold)}</small>
+                  {callLine(item, now) ? (
+                    <small>{callLine(item, now)}</small>
+                  ) : null}
                 </span>
                 {rowTap(item) ? (
                   <Button

@@ -329,7 +329,11 @@ describe("<CallUploads>", () => {
     );
     const failed = host.querySelector("[aria-label='Not uploaded']");
     expect(failed?.textContent).toContain("Sanjay Patil");
-    expect(failed?.textContent).toContain("Didn't upload · 6 min call");
+    const lines = [...(failed?.querySelectorAll("small") ?? [])];
+    expect(lines.map((line) => line.textContent)).toEqual([
+      "Didn't upload",
+      expect.stringMatching(/^6 min call/),
+    ]);
     expect(host.textContent).toContain("Uploads in 0:42");
     const retry = [...host.querySelectorAll("button")].find(
       (b) => b.textContent === "Retry",
@@ -358,8 +362,9 @@ describe("<CallUploads>", () => {
     ];
     await render();
     expect(host.textContent).toContain(
-      "The lead has no owner, or two leads share this number · 45 sec call",
+      "No owner, or two leads share this number",
     );
+    expect(host.textContent).toContain("45 sec call");
     const upload = [...host.querySelectorAll("button")].find(
       (b) => b.textContent === "Upload",
     );

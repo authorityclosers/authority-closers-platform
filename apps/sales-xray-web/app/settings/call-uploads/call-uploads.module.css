@@ -120,7 +120,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 4px;
+  gap: 6px;
 }
 .row {
   display: grid;
@@ -128,6 +128,10 @@
   gap: 10px;
   align-items: center;
   min-height: 52px;
+}
+.row + .row {
+  border-top: 1px solid var(--sx-hairline);
+  padding-top: 6px;
 }
 .rowText {
   display: grid;
