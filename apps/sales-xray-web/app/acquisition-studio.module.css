@@ -3711,3 +3711,26 @@
     );
   }
 }
+
+/* Phones: this page scrolls inside itself, so the room for the + is at the end
+   of what scrolls, never a blank strip that cuts the last card. */
+@media (max-width: 899.98px) {
+  :global(main):has(
+    .app.app.app[data-variant="standalone"]:is(
+        [data-stage="upload"],
+        [data-stage="uploading"],
+        [data-stage="processing"]
+      )
+  ) {
+    padding-bottom: 0;
+  }
+
+  .app.app.app[data-variant="standalone"]:is(
+      [data-stage="upload"],
+      [data-stage="uploading"],
+      [data-stage="processing"]
+    )
+    > :global(.studio-main) {
+    padding-bottom: 76px;
+  }
+}
