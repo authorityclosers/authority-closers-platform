@@ -24,10 +24,10 @@ import { notify } from "../notice-center";
 import { Initials } from "../organisation/family";
 import {
   PhoneChoice,
-  PhoneFold,
   PhoneLink,
   PhoneRows,
   PhoneRowsGhost,
+  PhoneSlot,
 } from "../settings/phone-rows";
 import { useDesk } from "../ui/desk";
 import { trackControlChange } from "../telemetry-controls";
@@ -135,7 +135,6 @@ function ShortCallsSwitch({
 }) {
   const [pending, setPending] = useState<ShortCalls | null>(null);
   const noteId = useId();
-  const desk = useDesk();
   const on = (pending ?? settings.short_calls) === "report";
   const label = "Report for calls under a minute";
 
@@ -179,39 +178,6 @@ function ShortCallsSwitch({
     }
   };
 
-  const note = (
-    <span id={noteId}>
-      Recordings are still kept.
-      {on ? null : " Transcript and lead details stay; Get full report on tap."}
-    </span>
-  );
-  const knob = (
-    <button
-      data-sx-feature="call_ai_short_calls"
-      data-sx-kind="managed"
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      aria-describedby={noteId}
-      aria-busy={pending !== null || undefined}
-      className={switchStyles.switch}
-      onClick={() => void flip()}
-    >
-      <span aria-hidden="true" />
-    </button>
-  );
-  // On a phone a row like the levels over it.
-  if (!desk)
-    return (
-      <PhoneFold
-        icon={Timer}
-        tone="calls"
-        title={label}
-        sub={note}
-        control={knob}
-      />
-    );
   return (
     <div className={styles.short} data-on={on ? "" : undefined}>
       <span className={styles.mark} aria-hidden="true">
@@ -219,9 +185,27 @@ function ShortCallsSwitch({
       </span>
       <span className={styles.shortText}>
         <strong>{label}</strong>
-        <small>{note}</small>
+        <small id={noteId}>
+          Recordings are still kept.
+          {on
+            ? null
+            : " Transcript and lead details stay; Get full report on tap."}
+        </small>
       </span>
-      {knob}
+      <button
+        data-sx-feature="call_ai_short_calls"
+        data-sx-kind="managed"
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={label}
+        aria-describedby={noteId}
+        aria-busy={pending !== null || undefined}
+        className={switchStyles.switch}
+        onClick={() => void flip()}
+      >
+        <span aria-hidden="true" />
+      </button>
     </div>
   );
 }
@@ -353,7 +337,9 @@ export function CallAiSettingsSection() {
         {settings.can_edit && selected !== settings.default ? actions : null}
         {settings.can_edit ? (
           <PhoneRows name="Short calls">
-            <ShortCallsSwitch settings={settings} onSaved={setSettings} />
+            <PhoneSlot>
+              <ShortCallsSwitch settings={settings} onSaved={setSettings} />
+            </PhoneSlot>
           </PhoneRows>
         ) : null}
         {settings.people.length || settings.can_edit ? (

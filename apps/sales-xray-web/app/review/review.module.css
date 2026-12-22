@@ -330,7 +330,13 @@
 }
 
 .score b {
-  font: var(--sx-text-kpi);
+  line-height: 1;
+}
+
+@media (min-width: 900px) {
+  .score b {
+    font: var(--sx-text-kpi);
+  }
 }
 
 .score span {
