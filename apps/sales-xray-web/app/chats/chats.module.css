@@ -1200,9 +1200,8 @@
 
 .panelNotes li {
   padding: 10px 12px;
-  border-left: 3px solid var(--lx-focus-edge, var(--sx-line));
-  border-radius: 0 var(--sx-radius-sm) var(--sx-radius-sm) 0;
-  background: color-mix(in oklab, var(--lx-focus) 7%, var(--sx-surface));
+  border-radius: var(--sx-radius-sm);
+  background: color-mix(in oklab, var(--lx-focus) 9%, var(--sx-surface));
 }
 
 .panelNotes li p {
@@ -1404,7 +1403,7 @@
 
 .templateParts {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 6px;
 }
 
@@ -1825,7 +1824,9 @@
   color: var(--sx-bad);
   font: inherit;
   font-weight: 650;
+  text-decoration: none;
   vertical-align: middle;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -2265,8 +2266,9 @@
 }
 
 /* ---------- Phones: full screen, rows edge to edge (owner, 18 Dec 2026) ----------
-   Two calm lines a chat, one height: the name and its time; the message, then
-   how long they have waited, what is unread and whose lead it is. */
+   Two calm lines a chat, one height: the name and its time, or how long they
+   have waited for an answer; the message, what is unread and whose lead it
+   is. */
 .ownerFace,
 .phoneMark,
 .waitShort,
@@ -2351,11 +2353,16 @@
   }
 
   .row .wait {
-    order: -1;
+    align-self: center;
     height: 22px;
-    margin: 0;
+    margin: 0 0 0 auto;
     padding: 0 8px 0 6px;
+    font-size: var(--sx-text-xs);
     font-weight: 750;
+  }
+
+  .row .wait:not([data-tone="warn"], [data-tone="bad"]) {
+    background: color-mix(in oklab, var(--sx-accent) 10%, var(--sx-surface));
   }
 
   .row .waitWhole {

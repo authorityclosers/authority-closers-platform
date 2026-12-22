@@ -102,6 +102,7 @@ function Bubble({
   first,
   last,
   onRetry,
+  callHref,
   onMenu,
   onReply,
 }: {
@@ -111,6 +112,8 @@ function Bubble({
   last: boolean;
   /** A written message that didn't go: send the same words again. */
   onRetry?: () => void;
+  /** An automatic message that didn't go: reach the lead by phone instead. */
+  callHref?: string;
   /** Reactions, Reply and Copy; none where the chat can't take them. */
   onMenu?: () => void;
   onReply?: () => void;
@@ -211,6 +214,15 @@ function Bubble({
               <RotateCcw size={13} aria-hidden="true" />
               Send again
             </button>
+          ) : callHref ? (
+            <Link
+              data-sx-feature="chats_thread_call_instead"
+              className={styles.retryButton}
+              href={callHref}
+            >
+              <Phone size={13} aria-hidden="true" />
+              Call instead
+            </Link>
           ) : null}
         </p>
       ) : null}
@@ -228,6 +240,13 @@ function MessagesSkeleton() {
       ))}
     </div>
   );
+}
+
+/** "WhatsApp · +91 …": on a phone the avatar's mark already names the app, so
+ *  the number or Page alone, whole. */
+function placeWords(place: string | null | undefined, phone: boolean): string {
+  if (!place) return "\u00a0";
+  return phone ? place.split(" · ").slice(1).join(" · ") || place : place;
 }
 
 const REACTION_NOTICE = "chats-reaction";
@@ -272,7 +291,9 @@ export function ThreadView({
 }) {
   const [detail, setDetail] = useState<ChatDetail | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [pending, setPending] = useState<ChatMessage | null>(null);
+  // Messages on their way, oldest first, under the ones the server has.
+  const [pending, setPending] = useState<ChatMessage[]>([]);
+  const line = useRef<Promise<unknown>>(Promise.resolve());
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const { channel, leadId, accountId, waId } = thread;
@@ -365,7 +386,7 @@ export function ThreadView({
       seenRef.current?.(newest, shownAccount);
   }, [newest, shownAccount]);
 
-  const count = (detail?.messages.length ?? 0) + (pending ? 1 : 0);
+  const count = (detail?.messages.length ?? 0) + pending.length;
   useLayoutEffect(() => {
     const box = scroller.current;
     if (box && stick.current) box.scrollTop = box.scrollHeight;
@@ -417,18 +438,27 @@ export function ThreadView({
         box.scrollHeight - box.scrollTop - box.clientHeight < STICK_PX;
   };
 
-  const messages = [...(detail?.messages ?? []), ...(pending ? [pending] : [])];
+  const messages = [...(detail?.messages ?? []), ...pending];
   const delivery: Delivery = {
+    inTurn: (send) => {
+      const turn = line.current.then(send);
+      line.current = turn.catch(() => undefined);
+      return turn;
+    },
     onPending: (message) => {
       epoch.current += 1;
       stick.current = true;
-      setPending(message);
+      setPending((now) => [...now, message]);
     },
-    onSent: (next) => {
+    onSent: (next, id) => {
       epoch.current += 1;
-      setPending(null);
+      if (id) setPending((now) => now.filter((one) => one.id !== id));
       if (next) setDetail(next);
       onChanged();
+    },
+    onGone: (id) => {
+      epoch.current += 1;
+      setPending((now) => now.filter((one) => one.id !== id));
     },
   };
   // Holding or swiping a message on a phone, where the server takes it.
@@ -481,7 +511,9 @@ export function ThreadView({
             : sendTeamReply(thread, words)
       : null;
   const retry = (words: string) => {
-    if (!detail || !sendReply || pending) return;
+    // One more tap while it goes again doesn't send it twice.
+    if (!detail || !sendReply || pending.some((one) => one.text === words))
+      return;
     if (waId && !composerState(detail).canWrite) return;
     deliver(sendReply, words, delivery).catch(notSent);
   };
@@ -519,7 +551,9 @@ export function ThreadView({
             </strong>
           )}
           <small>
-            {waId ? TEAM_CHAT_LABEL : (detail?.place ?? thread.place ?? " ")}
+            {waId
+              ? TEAM_CHAT_LABEL
+              : placeWords(detail?.place ?? thread.place, phone)}
           </small>
         </span>
         {thread.binned ? (
@@ -571,7 +605,7 @@ export function ThreadView({
                       first={item.first}
                       last={item.last}
                       {...((answers || reacts) &&
-                      item.message !== pending &&
+                      !pending.includes(item.message) &&
                       item.message.status !== "failed"
                         ? {
                             onMenu: () => setMenu(item.message),
@@ -588,6 +622,11 @@ export function ThreadView({
                         !item.message.auto &&
                         (!waId || composerState(detail).canWrite)
                           ? () => retry(item.message.text ?? "")
+                          : undefined
+                      }
+                      callHref={
+                        leadId && item.message.auto
+                          ? `/leads#lead=${leadId}&call=1`
                           : undefined
                       }
                     />
@@ -616,11 +655,11 @@ export function ThreadView({
         <Composer
           detail={detail}
           leadId={leadId}
+          leadName={name}
           sendReply={sendReply}
           quote={quote}
           onQuoteDone={() => setQuote(null)}
-          onPending={delivery.onPending}
-          onSent={delivery.onSent}
+          {...delivery}
         />
       ) : (
         <div className={styles.composer} aria-hidden="true">

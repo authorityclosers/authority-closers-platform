@@ -25,6 +25,23 @@ export function templateName(name: string): string {
   return words ? words[0].toUpperCase() + words.slice(1) : name;
 }
 
+/** "Hi {{1}}, …" greets the lead: their first name is already in its place. */
+function startValues(
+  template: WaTemplate | undefined | null,
+  name: string | null | undefined,
+): string[] {
+  // "New WhatsApp contact" stands for a lead without a name (chats-client.ts).
+  const known = name && !/^new \S+ contact$/i.test(name) ? name : "";
+  const first = known.trim().split(/\s+/)[0] ?? "";
+  return template &&
+    /^\p{L}[\p{L}\p{M}'’.-]*$/u.test(first) &&
+    /^\s*(hi|hello|hey|dear|namaste|namaskar|नमस्ते|नमस्कार)[\s,!]*\{\{1\}\}/iu.test(
+      template.text,
+    )
+    ? [first]
+    : [];
+}
+
 function failed(reason: unknown, title: string) {
   notify({
     id: "chats-whatsapp",
@@ -40,16 +57,20 @@ function failed(reason: unknown, title: string) {
 export function TemplateComposer({
   detail,
   leadId,
+  leadName,
   onSent,
 }: {
   detail: ChatDetail;
   leadId: string;
+  leadName?: string | null;
   onSent: (next: ChatDetail) => void;
 }) {
   const [pickedKey, setPickedKey] = useState(
     detail.templates[0] ? keyOf(detail.templates[0]) : "",
   );
-  const [values, setValues] = useState<string[]>([]);
+  const [values, setValues] = useState<string[]>(() =>
+    startValues(detail.templates[0], leadName),
+  );
   const [busy, setBusy] = useState(false);
   const picked =
     detail.templates.find((template) => keyOf(template) === pickedKey) ?? null;
@@ -72,7 +93,7 @@ export function TemplateComposer({
     setBusy(true);
     try {
       const next = await sendTemplate(leadId, picked, values);
-      setValues([]);
+      setValues(startValues(picked, leadName));
       onSent(next);
     } catch (reason) {
       failed(reason, "Template not sent");
@@ -94,7 +115,12 @@ export function TemplateComposer({
           }))}
           onChange={(key) => {
             setPickedKey(key ?? "");
-            setValues([]);
+            setValues(
+              startValues(
+                detail.templates.find((template) => keyOf(template) === key),
+                leadName,
+              ),
+            );
           }}
         />
       </label>

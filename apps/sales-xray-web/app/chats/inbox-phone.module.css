@@ -100,9 +100,11 @@
 }
 
 /* The views: equal columns, so nothing slides off the edge. */
+/* Even columns while the words fit; at large text a long name takes the room a
+   short one leaves, so no two names meet. */
 .views {
   display: grid;
-  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-columns: minmax(max-content, 1fr);
   grid-auto-flow: column;
   gap: 2px;
   padding: 0 10px 8px;

@@ -226,6 +226,24 @@ function ThreadRow({
   // Their messages since this person last read the chat, when the server
   // counts them; a dot when only this phone knows it is unread.
   const count = unread && thread.unread ? thread.unread : 0;
+  // How long they have waited. On a phone it stands where the time does (it is
+  // the same moment, said as what matters), so the message under it has room.
+  const wait = since ? (
+    <span
+      className={styles.wait}
+      data-tone={waitTone(since, sla, now)}
+      title="Waiting for a reply"
+    >
+      <Hourglass size={11} aria-hidden="true" />
+      <span className={styles.waitWhole}>{waitedFor(since, now)}</span>
+      {/* A phone's row says the biggest part: "1 h", "2 d". */}
+      {phone ? (
+        <span className={styles.waitShort} aria-hidden="true">
+          {waitedFor(since, now).split(" ").slice(0, 2).join(" ")}
+        </span>
+      ) : null}
+    </span>
+  ) : null;
   return (
     <li>
       <button
@@ -259,7 +277,11 @@ function ThreadRow({
                 aria-hidden="true"
               />
             ) : null}
-            <time dateTime={thread.lastAt}>{listTime(thread.lastAt, now)}</time>
+            {(phone && wait) || (
+              <time dateTime={thread.lastAt}>
+                {listTime(thread.lastAt, now)}
+              </time>
+            )}
           </span>
           <span className={styles.rowText}>
             {thread.lastDirection === "out" ? (
@@ -317,24 +339,7 @@ function ThreadRow({
                 </span>
               </span>
             ) : null}
-            {since ? (
-              <span
-                className={styles.wait}
-                data-tone={waitTone(since, sla, now)}
-                title="Waiting for a reply"
-              >
-                <Hourglass size={11} aria-hidden="true" />
-                <span className={styles.waitWhole}>
-                  {waitedFor(since, now)}
-                </span>
-                {/* A phone's row says the biggest part: "1 h", "2 d". */}
-                {phone ? (
-                  <span className={styles.waitShort} aria-hidden="true">
-                    {waitedFor(since, now).split(" ").slice(0, 2).join(" ")}
-                  </span>
-                ) : null}
-              </span>
-            ) : null}
+            {phone ? null : wait}
           </span>
         </span>
       </button>

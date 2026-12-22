@@ -197,7 +197,7 @@ const view = (
 it("after 24 hours offers approved WhatsApp templates only, filled in and previewed", async () => {
   await act(async () => root.render(view("whatsapp")));
   await settle();
-  expect(host.textContent).toContain("only lets you send an approved template");
+  expect(host.textContent).toContain("only an approved template can go");
   expect(host.querySelector("textarea")).toBeNull();
   const picker = host.querySelector<HTMLButtonElement>(
     'button[aria-haspopup="listbox"]',
@@ -209,13 +209,14 @@ it("after 24 hours offers approved WhatsApp templates only, filled in and previe
   expect(options).toEqual(["Visit reminder (en)"]);
   await act(async () => picker.click());
   const send = [...host.querySelectorAll("button")].find((button) =>
-    button.textContent?.includes("Fill in 2 parts"),
+    button.textContent?.includes("Fill in 1 part"),
   )!;
   expect(send.disabled).toBe(true);
   const parts = host.querySelectorAll<HTMLInputElement>(
     "input[aria-label^='Fill in part']",
   );
-  await type(parts[0], "Asha");
+  // "Hi {{1}}" greets the lead: their first name is there already.
+  expect(parts[0].value).toBe("Asha");
   await type(parts[1], "Saturday");
   expect(host.textContent).toContain(
     "Hi Asha, your site visit is on Saturday.",
