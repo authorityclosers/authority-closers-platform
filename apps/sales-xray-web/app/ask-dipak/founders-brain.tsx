@@ -38,6 +38,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { keepDraft, readDraft } from "../leads/drafts";
 import { notify } from "../notice-center";
 import { useBackClose } from "../ui/back-close";
 import { useWorkspaceAccess } from "../workspace-access";
@@ -110,6 +111,19 @@ export function FoundersBrainRow() {
     </button>
   );
 }
+
+/** Words not saved yet stay on this device like every other draft here
+ *  (leads/drafts.ts): for one person in one workspace and one question, until
+ *  they are saved. Logging out forgets them, and so does another person's
+ *  sign-in. */
+const NEW_WORDS = "new";
+const wordsKey = (who: string, question: string) =>
+  `founders-brain:${who}:${question}`;
+const keptWords = (who: string | null, question: string) =>
+  who ? readDraft(wordsKey(who, question)) : "";
+const keepWords = (who: string | null, question: string, words: string) => {
+  if (who) keepDraft(wordsKey(who, question), words);
+};
 
 /** Where a link opens it: today's question at once, or something new to say. */
 export type BrainAsk = "today" | "new" | null;
@@ -435,11 +449,22 @@ function Interview({
   const [met, setMet] = useState(
     () => ask !== null || brain.answered > 0 || hasMet(who),
   );
-  const [thought, setThought] = useState("");
+  const [thought, setThought] = useState(() => keptWords(who, NEW_WORDS));
   const [chosen, setChosen] = useState<string | null>(null);
   const [lastSaved, setLastSaved] = useState<BrainQuestion | null>(null);
-  /** Words not saved yet, by question: a look at the list keeps them. */
+  /** Words not saved yet, by question: a look at the list keeps them, and so
+   *  do leaving the page and closing the app (keepWords). */
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({});
+  const wordsOf = (item: BrainQuestion) =>
+    drafts[item.id] ?? (keptWords(who, item.id) || item.answer || "");
+  useEffect(() => {
+    for (const item of brain.questions) {
+      const words = drafts[item.id];
+      if (words !== undefined)
+        keepWords(who, item.id, words === item.answer ? "" : words);
+    }
+  }, [brain, drafts, who]);
+  useEffect(() => keepWords(who, NEW_WORDS, thought), [thought, who]);
 
   const parts = useMemo(() => partsOf(brain), [brain]);
   const count = Math.max(answeredToday(brain), given) + skips;
@@ -479,7 +504,13 @@ function Interview({
         edited: Boolean(item.answer),
       });
       if (!item.answer) setGiven((now) => now + 1);
+      // Saved: nothing of it waits on this device, even if he has left.
+      keepWords(who, item.id, "");
       setDrafts((now) => ({ ...now, [item.id]: answer }));
+      if (at.kind === "say") {
+        keepWords(who, NEW_WORDS, "");
+        setThought("");
+      }
       setLastSaved(item);
       onChange(next);
     } finally {
@@ -566,13 +597,13 @@ function Interview({
             (item) => item.day === question.day && item.answer,
           )
         }
-        text={drafts[question.id] ?? question.answer ?? ""}
+        text={wordsOf(question)}
         onText={(next) =>
           setDrafts((now) => ({
             ...now,
             [question.id]:
               typeof next === "function"
-                ? next(now[question.id] ?? question.answer ?? "")
+                ? next(now[question.id] ?? wordsOf(question))
                 : next,
           }))
         }

@@ -10,6 +10,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { forgetTyped } from "../leads/typed-text";
 import { notify } from "../notice-center";
 import { ChatMessage } from "./chat-message";
 import { FounderReply } from "./founder-reply";
@@ -22,6 +23,14 @@ import { handedAsk, takeAsk } from "./nav";
 import type { Recognition } from "./use-dictation";
 
 vi.mock("../notice-center", () => ({ notify: vi.fn() }));
+/** Who is signed in, and in which workspace. */
+const signedIn = vi.hoisted(() => ({
+  context: null as { tenantId: string; personId: string } | null,
+}));
+vi.mock("../workspace-access", async (original) => ({
+  ...(await original<typeof import("../workspace-access")>()),
+  useWorkspaceAccess: () => ({ context: signedIn.context }),
+}));
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -98,6 +107,7 @@ beforeEach(() => {
     skipped: [],
   };
   writes = [];
+  signedIn.context = null;
   window.localStorage.clear();
   takeAsk();
   // Less motion: nothing waits for a movement, and nothing goes on by itself.
@@ -311,6 +321,43 @@ it("keeps every question a tap away, and unsaved words with them", async () => {
   expect(heading()).toBe("All questions");
   await click("Founders Brain");
   expect(host.querySelector("textarea")?.value).toBe("Half an answer");
+});
+
+it("keeps unsaved words when he leaves, for him in this workspace only", async () => {
+  const box = () => host.querySelector("textarea")?.value;
+  const again = async (tenantId: string, personId: string) => {
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    signedIn.context = { tenantId, personId };
+    await open();
+  };
+  const kept = () =>
+    Object.keys(window.localStorage).filter((key) =>
+      key.startsWith("sx-draft:"),
+    );
+  signedIn.context = { tenantId: "t", personId: "p" };
+  await open();
+  await type("A long answer, not saved yet.");
+  await again("t", "q");
+  expect(box()).toBe("");
+  await again("u", "p");
+  expect(box()).toBe("");
+  await again("t", "p");
+  expect(heading()).toBe("What gave you the idea?");
+  expect(box()).toBe("A long answer, not saved yet.");
+  // Saved: nothing waits any more, also when he leaves before the next one.
+  await click("Save");
+  expect(kept()).toEqual([]);
+  await again("t", "p");
+  expect(box()).toBe("");
+  // Something new to say is kept the same way, and logging out forgets it.
+  await click("Add something new");
+  await type("Free delivery above ten.");
+  await again("t", "p");
+  await click("Add something new");
+  expect(box()).toBe("Free delivery above ten.");
+  forgetTyped();
+  expect(kept()).toEqual([]);
 });
 
 it("adds a new thought to the answer it fits, never over it", async () => {
