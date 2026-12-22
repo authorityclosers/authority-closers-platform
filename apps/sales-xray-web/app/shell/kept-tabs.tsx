@@ -252,6 +252,7 @@ export function KeptTabs({
         <KeptTab
           key={kept.id}
           id={kept.id}
+          place={kept.place}
           slot={slot}
           shown={kept.id === showing}
           settled={kept.url === url}
@@ -285,12 +286,14 @@ type Spot = readonly [left: number, top: number];
 
 function KeptTab({
   id,
+  place,
   slot,
   shown,
   settled,
   children,
 }: {
   id: number;
+  place: TabPlace;
   slot: RefObject<HTMLElement | null>;
   shown: boolean;
   /** The router's address is this tab's own again. */
@@ -333,6 +336,9 @@ function KeptTab({
       // the top that comes with it is not where the person was.
       if (!box.isConnected || slot.current?.hasAttribute("data-standing-in"))
         return;
+      // Nor is a jump made for another address: with Back the browser scrolls
+      // to the place it kept for the page before, while this one still shows.
+      if (tabPlaceOf(window.location.pathname) !== place) return;
       if (target === document)
         spots.current.set(document, [window.scrollX, window.scrollY]);
       else if (
@@ -347,7 +353,7 @@ function KeptTab({
     });
     return () =>
       document.removeEventListener("scroll", onScroll, { capture: true });
-  }, [shown, box, slot]);
+  }, [shown, box, slot, place]);
   // Only a tab that has been away has a place to give back.
   const away = useRef(false);
   useLayoutEffect(() => {

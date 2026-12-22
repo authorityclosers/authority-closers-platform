@@ -326,6 +326,38 @@ it("keeps the place a tab was left at while the next screen's outline hides it",
   await app.unmount();
 });
 
+it("keeps the place a tab was left at when Back scrolls it for the page before", async () => {
+  const app = await mount("/dashboard");
+  const scrollTo = vi.fn();
+  Object.defineProperty(window, "scrollTo", {
+    configurable: true,
+    value: scrollTo,
+  });
+  await app.go("/leads");
+  restoreScroll();
+  await app.go("/growth");
+  restoreScroll();
+  Object.defineProperty(window, "scrollY", { configurable: true, value: 640 });
+  document.dispatchEvent(new Event("scroll"));
+  // Back: the address changes first and the browser scrolls to the place it
+  // kept for that address, with Growth still on screen.
+  window.history.replaceState(null, "", "/leads");
+  Object.defineProperty(window, "scrollY", { configurable: true, value: 90 });
+  document.dispatchEvent(new Event("scroll"));
+  await app.go("/leads");
+  restoreScroll();
+  scrollTo.mockClear();
+  await app.go("/growth");
+  expect(restoreScroll()).toBe(true);
+  expect(scrollTo).toHaveBeenLastCalledWith({
+    left: 0,
+    top: 640,
+    behavior: "instant",
+  });
+  await app.unmount();
+  Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
+});
+
 it("offers no place for a tab that opens for the first time, also when effects run twice", async () => {
   const host = document.createElement("div");
   document.body.append(host);
