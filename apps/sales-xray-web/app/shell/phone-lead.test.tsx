@@ -73,6 +73,39 @@ it("shows Back and the name on every other page, from the server's first paint",
   expect(name()).toBe("From the shell");
 });
 
+it("slides a name that is longer than the bar's room, and leaves one that fits alone", async () => {
+  const wide = vi
+    .spyOn(HTMLElement.prototype, "scrollWidth", "get")
+    .mockReturnValue(260);
+  const room = vi
+    .spyOn(HTMLElement.prototype, "clientWidth", "get")
+    .mockReturnValue(172);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const bar = () => host.querySelector<HTMLElement>("[data-phone-title]")!;
+  try {
+    await show(
+      lead("/leads/shelf", <PageHeader title="Venkatasubramanian Fictional" />),
+    );
+    expect(name()).toBe("Venkatasubramanian Fictional");
+    expect(bar().dataset.sliding).toBe("");
+    expect(bar().style.getPropertyValue("--slide-by")).toBe("-92px");
+    wide.mockReturnValue(120);
+    await show(lead("/leads/shelf", <PageHeader title="Bin" />));
+    expect(name()).toBe("Bin");
+    expect(bar().dataset.sliding).toBeUndefined();
+  } finally {
+    wide.mockRestore();
+    room.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("takes the page's own closer name and lets it go with the page", async () => {
   await show(
     lead(

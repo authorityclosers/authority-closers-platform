@@ -72,8 +72,9 @@
     box-shadow: var(--sx-focus-ring);
   }
 
-  /* A long name (a person's) gets smaller before it is ever cut: the room
-     between Back and Search, shared by its letters. */
+  /* A long name (a person's) gets smaller first: the room between Back and
+     Search, shared by its letters. Longer than its room even then, it slides
+     to its end and back (BarName), never cut; with less motion it wraps. */
   .name {
     --sx-bar-fit: max(
       16px,
@@ -91,6 +92,23 @@
     line-height: var(--sx-leading-28);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .name > span {
+    display: inline-block;
+  }
+
+  .name[data-sliding] {
+    margin-left: -4px;
+    padding-left: 4px;
+    text-overflow: clip;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black 4px,
+      black calc(100% - 12px),
+      transparent
+    );
   }
 
   .tools {
@@ -113,7 +131,35 @@
   }
 }
 
+/* It rests at its start for most of the round, so it reads as a name. */
+@media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+  .name[data-sliding] > span {
+    animation: bar-name var(--slide-time, 8s) ease-in-out infinite;
+  }
+}
+
+@keyframes bar-name {
+  0%,
+  55% {
+    transform: translateX(0);
+  }
+
+  70%,
+  78% {
+    transform: translateX(var(--slide-by, 0));
+  }
+
+  93%,
+  100% {
+    transform: translateX(0);
+  }
+}
+
 @media (max-width: 899.98px) and (prefers-reduced-motion: reduce) {
+  .name {
+    white-space: normal;
+  }
+
   .back {
     transition: none;
   }
