@@ -1,0 +1,16 @@
+.main {
+  display: grid;
+  gap: 12px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  color: var(--sx-ink);
+}
+
+.lines {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--sx-surface);
+}
