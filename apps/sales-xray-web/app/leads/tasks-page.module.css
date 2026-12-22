@@ -47,15 +47,13 @@
   transition: transform var(--sx-dur-base) var(--sx-ease-out);
 }
 
+/* The same emerald glass as Home's Call and Answer. */
 .add > span {
-  display: grid;
   flex: none;
   width: 40px;
-  height: 40px;
-  place-items: center;
+  min-height: 40px;
+  padding: 0;
   border-radius: 50%;
-  background: var(--sx-accent);
-  color: var(--sx-accent-ink, var(--sx-surface));
 }
 
 .add:active {
@@ -376,7 +374,7 @@
 
   .add > span {
     width: 32px;
-    height: 32px;
+    min-height: 32px;
   }
 
   .groups {

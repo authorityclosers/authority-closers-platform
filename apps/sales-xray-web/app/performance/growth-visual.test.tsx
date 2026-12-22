@@ -132,9 +132,19 @@ it("shows the tiles first and the day rhythm after, in one list a choice can reo
   expect(GROWTH_VIEWS).toEqual(["tiles", "rhythm"]);
 });
 
-it("draws G1's four tiles from the real totals, with no table", () => {
+it("draws G1's four tiles from the real totals, with no table", async () => {
   const opened = vi.fn();
+  // The team's overdue leads, as Home counts them, both lead types.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify({ leads: [], total: 61 }))),
+  );
   act(() => root.render(<PulseTiles effort={effort} onOpen={opened} />));
+  // On its way: no smaller number first.
+  expect(host.querySelector('[data-need="late"] b')?.textContent).toBe("–");
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
   expect(host.querySelector("table")).toBeNull();
   const tiles = [
     ...host.querySelectorAll(
@@ -165,12 +175,12 @@ it("draws G1's four tiles from the real totals, with no table", () => {
   // Only what is above zero needs attention, and each opens its own list.
   const needs = [...host.querySelectorAll("[data-need]")];
   expect(needs.map((row) => row.textContent)).toEqual([
-    "Late follow-ups55",
+    "Overdue61",
     "Not called yet1,027",
     "Missed calls3",
   ]);
   expect(needs.map((row) => row.getAttribute("href"))).toEqual([
-    "/leads?view=follow_ups&when=late",
+    "/leads?tab=all&due=late&side=all",
     "/leads?view=to_call&side=all",
     "/analysis/calls?day=today&team=1&outcome=missed",
   ]);

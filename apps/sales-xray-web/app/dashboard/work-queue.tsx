@@ -191,16 +191,28 @@ export function WorkQueue() {
     ) : (
       <AppCardSkeleton title="Work queue" logo={logo} lines={4} />
     );
+  // What Priority holds: nothing there, and a phone opens on a list that has
+  // something and leaves Priority out.
+  const urgent =
+    queue.fresh.length +
+    queue.stale.length +
+    queue.overdue.length +
+    queue.due.length +
+    queue.visits.length;
   const tabs = TABS.filter(
     ([key]) =>
       (key !== "visits" || wide) &&
-      ((key !== "visits" && key !== "hot") || (queue.counts[key] ?? 0) > 0),
+      (wide
+        ? (key !== "visits" && key !== "hot") || (queue.counts[key] ?? 0) > 0
+        : key === "priority"
+          ? urgent > 0
+          : (queue.counts[key] ?? 0) > 0),
   );
   // A saved URL or a refresh can empty a previously selected optional tab.
   // Keep one visible tab selected and its panel labelled by a real button.
   const tab = tabs.some(([key]) => key === requestedTab)
     ? requestedTab
-    : "priority";
+    : (tabs[0]?.[0] ?? "priority");
   const leads =
     tab === "fresh"
       ? queue.fresh
@@ -220,8 +232,7 @@ export function WorkQueue() {
   const empty =
     !leads.length && !tasks.length && !visits.length && !stale.length;
   // Nothing in any list: on a phone the parts above have said so already.
-  if (!wide && empty && Object.values(queue.counts).every((n) => !n))
-    return null;
+  if (!wide && empty && !tabs.length) return null;
   const selected = (next: Tab) => {
     const url = new URL(window.location.href);
     url.searchParams.set("queue", next);
@@ -237,16 +248,19 @@ export function WorkQueue() {
       title="Work queue"
       logo={logo}
       action={
-        <button
-          data-sx-feature="home_work_queue_refresh"
-          type="button"
-          className={styles.refresh}
-          onClick={refresh}
-          disabled={busy}
-        >
-          <RefreshCw size={16} aria-hidden="true" />
-          {busy ? "Refreshing…" : "Refresh"}
-        </button>
+        // It reads itself again every half minute and on coming back.
+        wide ? (
+          <button
+            data-sx-feature="home_work_queue_refresh"
+            type="button"
+            className={styles.refresh}
+            onClick={refresh}
+            disabled={busy}
+          >
+            <RefreshCw size={16} aria-hidden="true" />
+            {busy ? "Refreshing…" : "Refresh"}
+          </button>
+        ) : null
       }
     >
       <div

@@ -2318,13 +2318,50 @@ a.nextName:active::after,
   color: var(--lx-home-orange);
 }
 
+/* What you promised, whole: two lines at most. */
 .followWhy {
+  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: var(--sx-leading-16);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+/* Large text on a narrow phone: when it is due stands under the name, so the
+   name and the stage have the row (the face leaves; the name says who). */
+@media (max-width: 21.5rem) {
+  .homeCard[data-look="list"] .followRow .swipeFace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    padding: 10px 8px 10px 14px;
+  }
+
+  .homeCard[data-look="list"] .followRow .followFace {
+    display: none;
+  }
+
+  .homeCard[data-look="list"] .followRow .rowSide {
+    grid-column: 1;
+    grid-row: 2;
+    max-width: none;
+    justify-self: start;
+  }
+
+  .homeCard[data-look="list"] .followRow .whenStack {
+    display: flex;
+    gap: 6px;
+  }
+
+  .homeCard[data-look="list"] .followRow .followCall {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
 }
 
 .homeCard[data-look="list"] .followCall {

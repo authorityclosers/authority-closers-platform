@@ -1,0 +1,28 @@
+"use client";
+
+/**
+ * The leads whose promised follow-up is past, both lead types: one count and
+ * one list, so Growth says the same number as Home's "Overdue follow-ups".
+ */
+import { deskRequest, type LeadPage } from "../leads/leads-client";
+import { useHomeRead } from "./home-load";
+
+export const OVERDUE_HREF = "/leads?tab=all&due=late&side=all";
+
+/** The team's count; "wait" until it is read, null where it isn't asked for
+ *  or didn't come. */
+export function useOverdue(asked: boolean): number | "wait" | null {
+  const read = useHomeRead<number | null>(
+    asked ? "overdue:all" : "overdue:none",
+    async (signal) =>
+      asked
+        ? (
+            await deskRequest<LeadPage>("/leads?scope=team&due=late", {
+              signal,
+            })
+          ).total
+        : null,
+  );
+  if (!asked) return null;
+  return read.value ?? (read.failed ? null : "wait");
+}

@@ -78,7 +78,6 @@ import {
   type Filters,
   type Group,
   type Insights,
-  type RangeKey,
   type View,
 } from "./insights-data";
 import styles from "./insights.module.css";
@@ -119,13 +118,6 @@ class ReadError extends Error {
     super(`Read failed (${status})`);
   }
 }
-
-const RANGE_TEXT: Record<RangeKey, string> = {
-  "30d": "Last 30 days",
-  "90d": "Last 90 days",
-  "12m": "Last 12 months",
-  all: "All time",
-};
 
 export function InsightsView({
   filters: initialFilters,
@@ -358,7 +350,6 @@ export function InsightsView({
           )
         }
         context={[
-          RANGE_TEXT[filters.range],
           // Nothing to count when the period is empty (sx-redesign judge, 21 Nov 2026).
           empty
             ? null
@@ -394,9 +385,10 @@ export function InsightsView({
             title={
               activeFilterCount(filters)
                 ? "No calls match these filters"
-                : "No analysed calls in this period"
+                : filters.range === "all"
+                  ? "No call has a report yet"
+                  : "No calls with a report in this time"
             }
-            text="Insights add up every analysed call in the organisation: who made it, how it ended, and how each skill showed up."
             action={
               activeFilterCount(filters) || filters.range !== "all"
                 ? {
@@ -430,11 +422,13 @@ export function InsightsView({
           }}
         />
       )}
-      <p className={styles.footnote}>
-        Added up from each call’s report
-        {synthetic ? ", in the fictional sandbox" : ""}. A guide for coaching,
-        not an official score.
-      </p>
+      {empty ? null : (
+        <p className={styles.footnote}>
+          Added up from each call’s report
+          {synthetic ? ", in the fictional sandbox" : ""}. A guide for coaching,
+          not a score.
+        </p>
+      )}
     </div>
   );
 }

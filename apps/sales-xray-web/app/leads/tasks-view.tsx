@@ -24,6 +24,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { displayName } from "../display-name";
 import { notify } from "../notice-center";
+import glass from "../dashboard/needs-now.module.css";
 import { SlideText } from "../report-library/call-parts";
 import { tick } from "../ui/haptics";
 import { Button, Empty, Skeleton } from "../ui/kit";
@@ -284,7 +285,7 @@ export function TasksView({
         aria-haspopup="dialog"
         onClick={add}
       >
-        <span aria-hidden="true">
+        <span className={`${glass.go} ${glass.glass}`} aria-hidden="true">
           <Plus size={20} strokeWidth={2.4} />
         </span>
         Add task

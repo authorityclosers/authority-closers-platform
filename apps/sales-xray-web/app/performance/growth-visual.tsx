@@ -36,6 +36,7 @@ import {
 
 import { indiaToday, shiftDay } from "../dashboard/home-day";
 import { breakLength } from "../dashboard/home-today";
+import { OVERDUE_HREF, useOverdue } from "../dashboard/overdue";
 import { leadsHref } from "../dashboard/seller-home";
 import { displayName } from "../display-name";
 import { readDayCalls, type ActivityPage } from "../leads/leads-client";
@@ -172,23 +173,30 @@ export function SpeedTile({ effort }: { effort: Effort }) {
   );
 }
 
-/** What needs someone now: only real counts above zero. */
-export function attention(effort: Effort) {
+/** What needs someone now: only real counts above zero. A team's overdue
+ *  follow-ups are Home's own count (`overdue`); null while it is read. */
+export function attention(effort: Effort, overdue: Overdue = null) {
   const { inbound, cold } = effort;
-  const rows: { key: NeedKey; value: number }[] = [
-    { key: "late", value: inbound.late + cold.late },
+  const rows: { key: NeedKey; value: number | null }[] = [
+    {
+      key: "late",
+      value: overdue === "wait" ? null : (overdue ?? inbound.late + cold.late),
+    },
     { key: "backlog", value: inbound.backlog + cold.backlog },
     { key: "missed", value: inbound.missed_calls + cold.missed_calls },
     { key: "recordings", value: effort.missing_recordings },
   ];
-  return rows.filter((row) => row.value > 0);
+  return rows.filter((row) => row.value === null || row.value > 0);
 }
+
+/** What useOverdue answers: a number, on its way, or not asked for. */
+export type Overdue = ReturnType<typeof useOverdue>;
 
 export type NeedKey = "late" | "backlog" | "missed" | "recordings";
 
 /** Each need's own mark and words. */
 export const NEEDS: Record<NeedKey, { words: string; Icon: LucideIcon }> = {
-  late: { words: "Late follow-ups", Icon: AlarmClock },
+  late: { words: "Overdue", Icon: AlarmClock },
   backlog: { words: "Not called yet", Icon: PhoneOff },
   missed: { words: "Missed calls", Icon: PhoneMissed },
   recordings: { words: "No recording", Icon: MicOff },
@@ -202,11 +210,14 @@ export function needHref(
   {
     person = null,
     day = null,
+    overdue = null,
   }: {
     /** One seller's own, from their day's sheet. */
     person?: string | null;
     /** A chosen past day. */
     day?: string | null;
+    /** The team's own count, which opens the list Home opens. */
+    overdue?: Overdue;
   } = {},
 ): string {
   const leads = (pick: "late" | "backlog", query: Record<string, string>) =>
@@ -215,7 +226,9 @@ export function needHref(
       { ...query, ...(person ? { seller: person } : {}) },
     );
   if (key === "late")
-    return leads("late", { view: "follow_ups", when: "late" });
+    return overdue === null
+      ? leads("late", { view: "follow_ups", when: "late" })
+      : OVERDUE_HREF;
   if (key === "backlog") return leads("backlog", { view: "to_call" });
   const links = tileLinks(effort, person, day);
   if (key === "recordings") return links.recordings;
@@ -355,7 +368,8 @@ export function PulseTiles({
   const person =
     !effort.team && title ? (effort.sellers[0]?.person_id ?? null) : null;
   const links = tileLinks(effort, person, day);
-  const needs = attention(effort);
+  const overdue = useOverdue(effort.team && !day);
+  const needs = attention(effort, overdue);
   const sellers = [...effort.sellers].sort(
     (a, b) => sellerCalls(b) - sellerCalls(a),
   );
@@ -448,7 +462,7 @@ export function PulseTiles({
                   <Link
                     data-sx-feature={`growth_needs_${key}`}
                     data-need={key}
-                    href={needHref(key, effort, { person, day })}
+                    href={needHref(key, effort, { person, day, overdue })}
                     onClick={() => tick()}
                   >
                     <Icon size={20} strokeWidth={1.9} aria-hidden="true" />
@@ -457,7 +471,7 @@ export function PulseTiles({
                         ? `${words} today`
                         : words}
                     </span>
-                    <b>{n(value)}</b>
+                    <b>{value === null ? "–" : n(value)}</b>
                     <ChevronRight size={16} aria-hidden="true" />
                   </Link>
                 </li>

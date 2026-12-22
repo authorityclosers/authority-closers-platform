@@ -30,6 +30,7 @@ import Link from "next/link";
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 
 import { breakLength } from "../dashboard/home-today";
+import { useOverdue } from "../dashboard/overdue";
 import { leadsHref } from "../dashboard/seller-home";
 import { indiaToday, shiftDay } from "../dashboard/home-day";
 import { talkOrDash } from "../dashboard/talk-time";
@@ -306,7 +307,8 @@ function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
 
 function Needs({ effort, day }: { effort: Effort; day: string | null }) {
   // Late and not called yet are how the leads stand now, not on a past day.
-  const rows = attention(effort).filter(
+  const overdue = useOverdue(effort.team && !day);
+  const rows = attention(effort, overdue).filter(
     (row) => !day || (row.key !== "late" && row.key !== "backlog"),
   );
   if (!rows.length) return null;
@@ -318,13 +320,13 @@ function Needs({ effort, day }: { effort: Effort; day: string | null }) {
           <Link
             key={row.key}
             data-sx-feature={`growth_needs_${row.key}`}
-            href={needHref(row.key, effort, { day })}
+            href={needHref(row.key, effort, { day, overdue })}
             data-need={row.key}
             onClick={() => tick()}
           >
             <span>
               <Icon size={24} strokeWidth={1.9} aria-hidden="true" />
-              <strong>{n(row.value)}</strong>
+              <strong>{row.value === null ? "–" : n(row.value)}</strong>
             </span>
             <small>
               <SlideText>
@@ -496,7 +498,7 @@ function morePairs(effort: Effort, past: boolean) {
       : [
           {
             row: {
-              ...pair("Late follow-ups", effort, (day) => day.late, {
+              ...pair("Overdue", effort, (day) => day.late, {
                 href: leads({ view: "follow_ups", when: "late" }),
               }),
               // A Cold list has no promised time to be late against.

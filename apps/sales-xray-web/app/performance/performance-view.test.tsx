@@ -114,6 +114,9 @@ function answer(value: Effort) {
         return new Response("{}", { status: 404 });
       }
       if (String(input).includes("/activity?")) return noCalls();
+      // The team's overdue leads, as Home counts them.
+      if (String(input).includes("/leads?scope=team&due=late"))
+        return new Response(JSON.stringify({ leads: [], total: 58 }));
       return new Response(JSON.stringify(value));
     }),
   );
@@ -179,7 +182,7 @@ it("keeps every number of the old tables, Inbound and Cold apart", async () => {
     "Missed calls": ["3", "0"],
     "Not called back": ["1", "0"],
     // A Cold list has no promised time, so its one late lead still counts.
-    "Late follow-ups": ["2", "1"],
+    Overdue: ["2", "1"],
     "Not called yet": ["3", "900"],
   });
   // Each number that has a list opens it, on its own side.
@@ -212,7 +215,7 @@ it("names what is still zero once, and leaves out how leads stand now on a past 
   expect(Object.keys(numbers())).not.toContain("Won");
   expect(Object.keys(numbers())).not.toContain("Not called yet");
   expect(host.textContent).toContain("0 Won · Missed calls");
-  expect(host.textContent).not.toContain("Late follow-ups");
+  expect(Object.keys(numbers())).not.toContain("Overdue");
 });
 
 it("flags only what needs the owner's eye", () => {
@@ -259,11 +262,15 @@ it("shows an owner Growth's pictures, every number, then each seller", async () 
       link.getAttribute("href"),
     ]),
   ).toEqual([
-    ["late", "/leads?view=follow_ups&when=late&side=all"],
+    ["late", "/leads?tab=all&due=late&side=all"],
     ["backlog", "/leads?view=to_call&side=all"],
     ["missed", "/analysis/calls?day=today&team=1&outcome=missed"],
     ["recordings", "/analysis/calls?day=today&team=1&outcome=no_recording"],
   ]);
+  // Overdue is the number Home says, over the list Home opens.
+  expect(host.querySelector('[data-need="late"]')?.textContent).toBe(
+    "Overdue58",
+  );
   // One row a seller (competitor teardown #18); a tap opens their card and day.
   const row = host.querySelector('table[aria-label="Each seller"] tbody tr');
   expect(row?.querySelector("th")?.textContent).toBe("Asha Fictional");
