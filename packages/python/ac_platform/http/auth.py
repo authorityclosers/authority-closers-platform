@@ -2379,6 +2379,7 @@ def install_identity_http(
                         database,
                         person.id,
                         settings=settings,
+                        proved=body.email,
                         internal_tester_policy=getattr(
                             application.state, "internal_tester_policy", None
                         ),
