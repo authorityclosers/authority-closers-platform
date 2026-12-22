@@ -300,8 +300,8 @@ def test_each_person_picks_their_own_layout(postgres_harness: Any, tmp_path: Pat
             assert mine.status_code == 200, mine.text
             assert mine.json() == {
                 "mine": None,
-                "team": "classic",
-                "invite": False,
+                "team": "choose",
+                "invite": True,
                 "can_set_team": False,
             }
             refused = await here.client.put(

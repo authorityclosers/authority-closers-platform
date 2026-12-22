@@ -69,7 +69,9 @@ def test_resolution_is_mine_then_the_company_default_then_classic() -> None:
 
 def test_the_invite_is_only_for_choose_and_only_until_answered() -> None:
     me = uuid4()
-    assert not layout_prefs.view_of({}, me, "member").invite
+    # A company that never set a default asks each person once.
+    assert layout_prefs.view_of({}, me, "member").invite
+    assert not layout_prefs.view_of({"desktop_ui": "classic"}, me, "member").invite
     assert not layout_prefs.view_of({"desktop_ui": "calm"}, me, "member").invite
     assert layout_prefs.view_of({"desktop_ui": "choose"}, me, "member").invite
     answered = {"desktop_ui": "choose", "layout": {str(me): {"invite": "answered"}}}
@@ -137,7 +139,7 @@ def test_the_company_default_is_desktop_ui_and_keeps_own_picks(role: str) -> Non
     db = _Db(None)
     desk = _desk(role=role, db=db)
     seller = uuid4()
-    for ui in ("choose", "calm", "classic"):
+    for ui in ("calm", "choose", "classic"):
         view = asyncio.run(layout_prefs.save_team(desk, layout_prefs.TeamLayoutCommand(ui=ui)))
         assert view.team == ui and view.can_set_team
         assert db.row.config["desktop_ui"] == ui

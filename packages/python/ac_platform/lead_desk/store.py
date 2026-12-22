@@ -352,11 +352,12 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # Sellers can give their own leads to a colleague, with a reason (owner, Wise Life,
     # 19 Nov 2026: a workspace switch; owners and admins always can).
     "sellers_reassign": False,
-    # The desktop layout (switch desktop_calm, BUILD-PLAN S0): the company default, "classic"
-    # until an owner or admin (Settings, Company) or a platform admin action (org.set_desktop_ui)
-    # picks "calm" (the new layout) or "choose" (classic until each person picks; each is invited
-    # once, layout_prefs.py). A person's own pick beats it. Phones never change with it.
-    "desktop_ui": "classic",
+    # The desktop layout (switch desktop_calm, BUILD-PLAN S0): the company default. "choose"
+    # (22 Dec 2026): classic until each person picks, and each is invited once to try the new
+    # one (layout_prefs.py). An owner or admin (Settings, Company) or a platform admin action
+    # (org.set_desktop_ui) can set "classic" or "calm" (the new layout) for everyone instead.
+    # A person's own pick beats it. Phones never change with it.
+    "desktop_ui": "choose",
 }
 DESKTOP_UIS = ("classic", "calm", "choose")
 IST = ZoneInfo("Asia/Kolkata")
@@ -402,8 +403,9 @@ class _Rep:
 
 
 def desktop_ui(config: Mapping[str, Any]) -> Literal["classic", "calm", "choose"]:
-    """A workspace's desktop layout from its settings; anything unknown is classic."""
-    value = config.get("desktop_ui")
+    """A workspace's desktop layout from its settings: the default when it never set one,
+    classic for anything unknown."""
+    value = config.get("desktop_ui", DEFAULT_SETTINGS["desktop_ui"])
     return "calm" if value == "calm" else "choose" if value == "choose" else "classic"
 
 
