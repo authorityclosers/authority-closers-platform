@@ -64,12 +64,7 @@ vi.mock("../shell/profile-store", () => ({
 }));
 
 import { WorkspaceAccessContext } from "../workspace-access";
-import {
-  SettingsHub,
-  groupHref,
-  groupLine,
-  recordingState,
-} from "./settings-hub";
+import { SettingsHub, recordingState } from "./settings-hub";
 import { SETTINGS_SECTIONS } from "./settings-sections";
 
 (
@@ -169,7 +164,7 @@ const settle = () =>
     for (let n = 0; n < 6; n++) await Promise.resolve();
   });
 
-it("gives an owner the setup hero, a button for each step left and a card for each group", async () => {
+it("gives an owner's computer the setup hero with a button for each step left, then every setting with its value", async () => {
   await act(async () => root.render(inOrg("owner")));
   await settle();
   expect(host.querySelector("[data-hub]")?.getAttribute("data-hub")).toBe(
@@ -187,16 +182,25 @@ it("gives an owner the setup hero, a button for each step left and a card for ea
   ]);
   expect(host.querySelectorAll("li[data-next]")).toHaveLength(1);
   expect(buttons[0]?.closest("li[data-next]")).not.toBeNull();
-  // Short lines from the same reads.
-  const line = (slug: string) =>
-    host.querySelector(`a[data-group="${slug}"] [class*="line"]`)?.textContent;
-  expect(line("team")).toBe("6 people");
-  expect(line("calls-phones")).toBe("Sellers' phones 1 of 2 ready");
-  expect(line("connections")).toBe("Nothing connected yet");
-  expect(line("company")).toBe("Logo and details added");
-  expect(line("leads")).toBe("Lead split, rules, stages and sources");
-  // No Sign out or theme on the owner's hub (they live in Just me).
-  expect(host.textContent).not.toContain("Sign out");
+  // Every setting is one click away, in cards side by side (22 Dec 2026).
+  const rows = (label: string) =>
+    [...host.querySelectorAll(`section[aria-label="${label}"] a`)].map((link) =>
+      link.getAttribute("data-section"),
+    );
+  expect(rows("Leads")).toEqual([
+    "lead-rules",
+    "apps",
+    "sources",
+    "stages",
+    "ai-replies",
+    "email",
+  ]);
+  expect(rows("Calls")).toEqual(["phones", "call-ai", "analysis-time"]);
+  expect(rows("Company")).toEqual(["team", "organisation", "plan"]);
+  // What each is set to, from the same reads as the steps above.
+  expect(phoneValue("team")).toEqual(["6 people", false]);
+  expect(phoneValue("phones")).toEqual(["1 of 2 ready", true]);
+  expect(phoneValue("apps")).toEqual(["None yet", true]);
 });
 
 it("gives a seller recording on, who they are, short rows, Look and Sign out", async () => {
@@ -269,7 +273,7 @@ it("shows one button only when recording needs something", async () => {
   expect(go?.getAttribute("href")).toBe("/settings/privacy");
 });
 
-it("works out recording, card lines and where a card goes", () => {
+it("works out what call recording needs", () => {
   expect(recordingState(captureSetup() as never)).toEqual({
     kind: "on",
     app: "1.0.143",
@@ -286,49 +290,23 @@ it("works out recording, card lines and where a card goes", () => {
   expect(
     recordingState(captureSetup({ required: false, consent: "ask" }) as never),
   ).toBeNull();
-  const only = SETTINGS_SECTIONS.filter((item) => item.group === "Company");
-  expect(groupHref("Company", only)).toBe("/settings/organisation");
-  expect(groupHref("Leads", [])).toBe("/settings/group/leads");
-  expect(groupLine("Team", { people: 1, invited: 2 })).toBe(
-    "1 person · 2 invited",
-  );
-  expect(groupLine("Connections", { appsConnected: 3 })).toBe(
-    "3 apps connected",
-  );
-  expect(groupLine("Plan & billing", null)).toBe("Plan and analysis time");
 });
 
-it("puts who gets new leads first on an owner's hub, opening the split (v1.94)", async () => {
+it("puts who gets new leads first on an owner's computer, opening the split (v1.94)", async () => {
+  reads.notify.mockResolvedValue({ working_hours: "10:30–7:00, Mon–Sat" });
   await act(async () => root.render(inOrg("owner")));
   await settle();
-  const card = host.querySelector<HTMLAnchorElement>("a[data-split]");
-  expect(card?.getAttribute("href")).toBe("/settings/lead-rules");
-  expect(card?.textContent).toContain("Who gets new leads");
-  expect(card?.textContent).toContain(
-    "Split by percent: Farah 20 %, Priya 40 % +1",
+  const first = host.querySelector<HTMLAnchorElement>(
+    'section[aria-label="Leads"] a',
   );
-  // Right after the setup hero, before the company's cards.
-  const blocks = [...host.querySelectorAll("section[aria-label]")].map(
-    (section) => section.getAttribute("aria-label"),
-  );
-  expect(blocks.indexOf("Who gets new leads")).toBeLessThan(
-    blocks.indexOf("For everyone"),
-  );
+  expect(first?.getAttribute("href")).toBe("/settings/lead-rules");
+  expect(first?.textContent).toContain("Who gets new leads");
+  expect(phoneValue("lead-rules")).toEqual(["Percent", false]);
 });
 
-it("says the split is off in plain words", async () => {
-  reads.routing.mockResolvedValue({ rules: [], people: [] });
-  await act(async () => root.render(inOrg("owner")));
-  await settle();
-  expect(host.querySelector("a[data-split]")?.textContent).toContain(
-    "Percent split is off: whoever is free gets the next lead",
-  );
-});
-
-it("never shows a seller the split card, nor reads the rules", async () => {
+it("never shows a seller who gets new leads, nor reads the rules", async () => {
   await act(async () => root.render(inOrg("member")));
   await settle();
-  expect(host.querySelector("a[data-split]")).toBeNull();
   expect(host.textContent).not.toContain("Who gets new leads");
   expect(reads.routing).not.toHaveBeenCalled();
 });
@@ -492,35 +470,16 @@ it("finds a setting by what people call it", async () => {
   }
 });
 
-// IA-fix R1 (11 Dec 2026): on a computer the Connections card opens Connected
-// apps itself, with no list in between.
-it("opens Connected apps from the Connections card on a computer", async () => {
-  const href = (slug: string) =>
-    host.querySelector(`a[data-group="${slug}"]`)?.getAttribute("href");
+// IA-fix R1 (11 Dec 2026): on a computer Connected apps opens with no list in
+// between.
+it("opens Connected apps in one click on a computer", async () => {
   try {
     width(true);
     await act(async () => root.render(inOrg("owner")));
     await settle();
-    expect(href("connections")).toBe("/settings/apps");
-    // Every other card goes where it went.
-    expect(href("leads")).toBe("/settings/group/leads");
-    expect(href("team")).toBe("/settings/team");
+    expect(phoneHref("apps")).toBe("/settings/apps");
+    expect(phoneHref("team")).toBe("/settings/team");
   } finally {
     vi.unstubAllGlobals();
   }
-  const sections = SETTINGS_SECTIONS.filter(
-    (item) => item.group === "Connections",
-  );
-  expect(groupHref("Connections", sections)).toBe(
-    "/settings/group/connections",
-  );
-  expect(groupHref("Connections", sections, true)).toBe("/settings/apps");
-  // Someone who can't open Connected apps keeps the list.
-  expect(
-    groupHref(
-      "Connections",
-      sections.filter((item) => item.id !== "apps"),
-      true,
-    ),
-  ).toBe("/settings/group/connections");
 });

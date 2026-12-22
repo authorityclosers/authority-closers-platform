@@ -31,7 +31,14 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { useSalesXraySignOut } from "../account-navigation";
 import { useTheme } from "../lightbox/theme-provider";
@@ -43,6 +50,7 @@ import { useWorkspaceAccess } from "../workspace-access";
 import { useCanHere } from "../workspace-role";
 import { splitValue, useLeadSplitLine } from "./lead-split-line";
 import {
+  LayoutRow,
   useAiAppsValue,
   useInOrganisation,
   useRecording,
@@ -52,7 +60,14 @@ import {
   sectionById,
   type SettingsSectionId,
 } from "./settings-sections";
-import { HOURS_HREF, INVITE_HREF, useSetup } from "./setup-checklist";
+import {
+  HOURS_HREF,
+  INVITE_HREF,
+  SetupHero,
+  SetupOutline,
+  useSetup,
+  type Setup,
+} from "./setup-checklist";
 import { ThemePills } from "./theme-pills";
 import styles from "./settings-index.module.css";
 
@@ -83,6 +98,35 @@ const OWNER: readonly Card[] = [
     label: "Set once",
     ids: ["team-sounds", "developers", "pulse", "privacy", "help"],
   },
+];
+
+/**
+ * The same on a computer, side by side: the company's leads and calls on the
+ * left, the company and you on the right, each card named.
+ */
+const DESK: readonly (readonly Card[])[] = [
+  [
+    {
+      label: "Leads",
+      ids: ["lead-rules", "apps", "sources", "stages", "ai-replies", "email"],
+    },
+    { label: "Calls", ids: ["phones", "call-ai", "analysis-time"] },
+    {
+      label: "Set once",
+      ids: ["team-sounds", "developers", "pulse", "privacy", "help"],
+    },
+  ],
+  [
+    { label: "Company", ids: ["team", "organisation", "plan"] },
+    {
+      label: "Just me",
+      ids: ["profile", "selling", "sounds", "security", "ai-apps", "look"],
+    },
+    {
+      label: "Your phone",
+      ids: ["notifications", "call-uploads", "devices"],
+    },
+  ],
 ];
 
 /** Sellers, and anyone in a personal workspace. */
@@ -164,9 +208,10 @@ function useLast<T>(name: string, value: T | null): T | null {
 }
 
 /** What each row is set to now, from reads Settings already makes. */
-function useValues(
-  kind: "owner" | "personal",
-): Partial<Record<SettingsSectionId, Value>> {
+function useValues(kind: "owner" | "personal"): {
+  values: Partial<Record<SettingsSectionId, Value>>;
+  setup: Setup | null;
+} {
   const canHere = useCanHere();
   const access = useWorkspaceAccess();
   const signedIn = access?.authenticated === true;
@@ -231,7 +276,7 @@ function useValues(
       wants: true,
       href: HOURS_HREF,
     };
-  return values;
+  return { values, setup };
 }
 
 function Tile({ icon: Icon, tone }: { icon: LucideIcon; tone: Tone | "out" }) {
@@ -362,40 +407,75 @@ function Shown({
   );
 }
 
-export function SettingsIndex({ kind }: { kind: "owner" | "personal" }) {
+export function SettingsIndex({
+  kind,
+  desk = false,
+}: {
+  kind: "owner" | "personal";
+  /** A computer: the set-up card on top, then the cards side by side. */
+  desk?: boolean;
+}) {
   const canHere = useCanHere();
   const inOrganisation = useInOrganisation();
-  const values = useValues(kind);
+  const { values, setup } = useValues(kind);
   const [typed, setTyped] = useState("");
   const field = useRef<HTMLInputElement>(null);
-  const cards = useMemo(
+  const columns = useMemo(
     () =>
-      (kind === "owner" ? OWNER : PERSONAL)
-        .map((card) => ({
-          ...card,
-          ids: card.ids.filter((id) => {
-            if (id === "look") return true;
-            const { needs, org } = sectionById(id);
-            return (
-              (!org || inOrganisation) && (!needs || canHere(needs) === true)
-            );
-          }),
-        }))
-        .filter((card) => card.ids.length > 0),
-    [canHere, inOrganisation, kind],
+      (desk ? DESK : [kind === "owner" ? OWNER : PERSONAL]).map((column) =>
+        column
+          .map((card) => ({
+            ...card,
+            ids: card.ids.filter((id) => {
+              if (id === "look") return true;
+              const { needs, org } = sectionById(id);
+              return (
+                (!org || inOrganisation) && (!needs || canHere(needs) === true)
+              );
+            }),
+          }))
+          .filter((card) => card.ids.length > 0),
+      ),
+    [canHere, desk, inOrganisation, kind],
   );
   const asked = plain(typed);
   const found = asked
-    ? cards
+    ? columns
+        .flat()
         .flatMap((card) => card.ids)
         .filter((id): id is SettingsSectionId => id !== "look")
         .filter((id) => matches(id, asked))
         // The setting called that comes before one that only mentions it.
         .sort((a, b) => Number(named(b, asked)) - Number(named(a, asked)))
     : null;
+  const drawn = columns.map((cards) =>
+    cards.map((card) => (
+      <Shown
+        key={card.ids[0]}
+        label={card.label}
+        name={card.label ?? groupName(card.ids[0])}
+      >
+        {card.ids.map((id) =>
+          id === "look" ? (
+            <Fragment key={id}>
+              <LookRow />
+              {desk ? <LayoutRow /> : null}
+            </Fragment>
+          ) : (
+            <Row key={id} id={id} value={values[id]} />
+          ),
+        )}
+      </Shown>
+    )),
+  );
   return (
     <div className={styles.index} data-hub={kind} data-settings-index="">
       <h1 className={styles.readerOnly}>Settings</h1>
+      {!desk ? null : setup?.whole ? (
+        <SetupHero setup={setup} />
+      ) : (
+        <SetupOutline />
+      )}
       <div className={styles.search} role="search">
         <Search size={18} aria-hidden="true" />
         <input
@@ -442,23 +522,18 @@ export function SettingsIndex({ kind }: { kind: "owner" | "personal" }) {
             Nothing for “{typed.trim()}”
           </p>
         )
+      ) : desk ? (
+        <div className={styles.columns}>
+          {drawn.map((column, at) => (
+            <div key={at} className={styles.column}>
+              {column}
+              {at === drawn.length - 1 ? <SignOut /> : null}
+            </div>
+          ))}
+        </div>
       ) : (
         <>
-          {cards.map((card) => (
-            <Shown
-              key={card.ids[0]}
-              label={card.label}
-              name={card.label ?? groupName(card.ids[0])}
-            >
-              {card.ids.map((id) =>
-                id === "look" ? (
-                  <LookRow key={id} />
-                ) : (
-                  <Row key={id} id={id} value={values[id]} />
-                ),
-              )}
-            </Shown>
-          ))}
+          {drawn}
           <SignOut />
         </>
       )}
@@ -475,7 +550,7 @@ export function SettingsGroupIndex({
   /** Your own group ends with the look and the way out. */
   mine: boolean;
 }) {
-  const values = useValues("owner");
+  const { values } = useValues("owner");
   return (
     <div className={styles.index} data-hub="group">
       {groups

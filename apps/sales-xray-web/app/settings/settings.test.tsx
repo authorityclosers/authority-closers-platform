@@ -198,7 +198,7 @@ it("opens the right screen from an old address, never a missing page", async () 
   expect(SUB_SCREENS.some((screen) => screen.slug === "lead-ads")).toBe(true);
 });
 
-it("shows the hub: a card for each group, every section still in the side list", async () => {
+it("shows every setting on the Settings home too, one click each, in named cards", async () => {
   nav.pathname = "/settings";
   await act(async () =>
     root.render(<SettingsShell>{<SettingsPage />}</SettingsShell>),
@@ -217,31 +217,23 @@ it("shows the hub: a card for each group, every section still in the side list",
       ),
     ),
   );
-  // sx-redesign pick C (owner, 21 Nov 2026): one card a group, under two
-  // labels instead of a scope chip on each; a group with one section opens it.
-  const cards = (label: string) =>
-    [
-      ...host.querySelectorAll<HTMLAnchorElement>(
-        `[data-hub] section[aria-label="${label}"] a`,
-      ),
-    ].map((link) => [
-      link.querySelector('[class*="name"]')?.textContent,
-      link.getAttribute("href"),
-    ]);
-  expect(cards("For everyone")).toEqual([
-    ["Team", "/settings/team"],
-    ["Leads", "/settings/group/leads"],
-    ["Calls & phones", "/settings/group/calls-phones"],
-    // This window is a computer's (1024 px): Connections opens Connected
-    // apps itself (IA-fix R1, 11 Dec 2026); phones keep its list.
-    ["Connections", "/settings/apps"],
-    ["Company", "/settings/organisation"],
-    ["Plan & billing", "/settings/group/plan-billing"],
+  // The home names every setting with what it is set to (22 Dec 2026): the
+  // cards that only opened a list of them are gone.
+  const cards = [
+    ...host.querySelectorAll("[data-hub] section[aria-label]"),
+  ].map((section) => [
+    section.getAttribute("aria-label"),
+    section.querySelectorAll("a[data-section]").length,
   ]);
-  expect(cards("Just me")).toEqual([
-    ["Just me", "/settings/group/just-me"],
-    ["This phone", "/settings/group/this-phone"],
+  expect(cards.filter(([, rows]) => rows)).toEqual([
+    ["Leads", 6],
+    ["Calls", 3],
+    ["Set once", 5],
+    ["Company", 3],
+    ["Just me", 5],
+    ["Your phone", 3],
   ]);
+  expect(host.querySelector('[data-hub] a[href*="/group/"]')).toBeNull();
   expect(host.querySelector("[data-hub] [data-scope]")).toBeNull();
   expect(host.querySelector("h1")?.textContent).toBe("Settings");
   expect(
@@ -363,7 +355,7 @@ it("builds each section from the existing screens, with only its own parts", asy
   expect(host.textContent).not.toContain("Usage analytics");
   await render("notifications");
   expect(host.textContent).toContain("Usage analytics");
-  expect(host.textContent).not.toContain("Sales XRay on your phone");
+  expect(host.textContent).not.toContain("Sales XRay on your devices");
   expect(host.textContent).not.toContain("Appearance");
   expect(host.textContent).toContain("Product updates show under the bell");
 });
@@ -392,8 +384,8 @@ it("keeps the Settings frame while the session is checked", async () => {
   await act(async () => root.render(<SettingsSkeleton />));
   expect(host.querySelector("h1")?.textContent).toBe("Settings");
   expect(
-    host.querySelectorAll("[data-hub] section[aria-label] a[data-group]"),
-  ).toHaveLength(8);
+    host.querySelectorAll("[data-hub] section[aria-label] a[data-section]"),
+  ).toHaveLength(25);
 });
 
 // Round-2 board 7 (20 Nov 2026): the organisation's settings live in Settings

@@ -138,6 +138,7 @@ it("reads the cards' facts with the checklist", async () => {
     people: 4,
     invited: 1,
     appsConnected: 0,
+    hoursSet: true,
     phonesReady: 1,
     phonesTotal: 2,
   });
