@@ -1345,7 +1345,7 @@ function LightboxShellFrame({
         id: "add:call",
         group: "Actions",
         label: "Analyse a call",
-        hint: "Record or upload a call for its report",
+        hint: "Record or upload one",
         icon: <AudioLines size={17} />,
         tone: "emerald" as const,
         keywords: "new analysis upload recording",

@@ -379,7 +379,8 @@ it("has the last word on a tab's place when the browser scrolls too, on Back", a
   Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
   document.dispatchEvent(new Event("scroll"));
   await act(
-    () => new Promise((done) => window.requestAnimationFrame(() => done())),
+    () =>
+      new Promise<void>((done) => window.requestAnimationFrame(() => done())),
   );
   expect(scrollTo).toHaveBeenCalledTimes(2);
   expect(scrollTo).toHaveBeenLastCalledWith({
