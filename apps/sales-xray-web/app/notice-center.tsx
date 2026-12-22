@@ -1764,7 +1764,8 @@ function topBarBottom(stage: HTMLElement): number {
   );
   const safe = Number.isFinite(inset) ? inset : 0;
   const y = safe + 2;
-  const wide = window.innerWidth * 0.6;
+  // On a wide screen a page's own bar is as wide as its column, not the window.
+  const wide = Math.min(window.innerWidth * 0.6, 560);
   for (const element of document.elementsFromPoint(window.innerWidth / 2, y)) {
     if (stage.contains(element)) continue;
     const box = element.getBoundingClientRect();
@@ -1793,8 +1794,13 @@ function IslandStage({ children }: { children: ReactNode }) {
     if (!node) return;
     const place = () => setTop(topBarBottom(node));
     place();
+    // A page still opening draws its bar a moment later.
+    const again = [400, 1200].map((ms) => window.setTimeout(place, ms));
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
+    return () => {
+      for (const timer of again) window.clearTimeout(timer);
+      window.removeEventListener("resize", place);
+    };
   }, []);
   return (
     <div

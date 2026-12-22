@@ -701,6 +701,7 @@
   /* Under the page's top bar when one shows (IslandStage measures it), else
      at the very top. */
   top: calc(max(var(--island-bar, 0px), var(--island-safe)) + 8px);
+  transition: top 320ms ease-out;
   right: 8px;
   left: 8px;
   container: island / inline-size;
