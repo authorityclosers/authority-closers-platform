@@ -45,6 +45,11 @@ export function agoText(at: number, now: number): string {
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
 
+/** An app build without call history has no automatic uploads: its calls are uploaded by hand. */
+function withoutCallHistory(status: AutoCaptureStatus): boolean {
+  return !status.supported || status.callLogSupported === false;
+}
+
 /** What automatic uploads need on this phone, the first one missing first. */
 export type Gap = "notices" | "calls" | "folder";
 
@@ -64,7 +69,7 @@ export function gapHere(
   )
     return "notices";
   if (
-    status?.callLogSupported !== false &&
+    !(status && withoutCallHistory(status)) &&
     (status?.callLogMatch === false || status?.health === "calls")
   )
     return "calls";
@@ -177,8 +182,9 @@ const GAPS: Readonly<Record<Gap, Readonly<{ title: string; line: string }>>> = {
 
 /**
  * The top card. Order: things that make uploads impossible here (iPhone, a web browser, Google's Phone app, an app
- * build without call history, recording off), then uploads off, then what the phone does not allow, then a hold that needs the seller. "Uploading
- * by itself" is said only when the switch, notices, call history and the recordings are all there.
+ * build without call history, recording off), then uploads off, then what the phone does not allow, then a hold that
+ * needs the seller. "Uploading by itself" is said only when the switch, notices, call history and the recordings are
+ * all there.
  */
 export function headline(
   where: Where,
@@ -193,7 +199,7 @@ export function headline(
       line: "Apple lets no app read call recordings. Save the call's recording to Files, then upload it here; it reaches the lead and is analysed.",
       action: "upload",
     };
-  if (where === "web" || !status?.supported)
+  if (where === "web" || !status)
     return {
       tone: "blocked",
       title: "Calls upload from the Android app",
@@ -207,8 +213,8 @@ export function headline(
       line: `${setup.recorder.dialerLabel || "Google's Phone app"} saves call recordings where no other app can read them, so nothing can send them by itself. Share each call's recording to Sales XRay from the Phone app instead.`,
       action: "share_help",
     };
-  // A build without call history: nothing here to allow, so the way that works is the one offered.
-  if (status.callLogSupported === false)
+  // Nothing here to allow, so the way that works is the one offered.
+  if (withoutCallHistory(status))
     return {
       tone: "blocked",
       title: "This version of the app can't send calls by itself",

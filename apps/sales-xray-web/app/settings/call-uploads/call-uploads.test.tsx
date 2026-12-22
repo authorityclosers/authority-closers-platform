@@ -221,6 +221,9 @@ describe("call uploads rules", () => {
       {},
       { on: false, health: "off" },
       { health: "calls" },
+      // What such a build says of itself.
+      { supported: false, on: false, callLogSupported: undefined },
+      { supported: false, on: false, health: "off" },
     ]) {
       expect(say(extra).title).toBe(
         "This version of the app can't send calls by itself",
@@ -232,6 +235,7 @@ describe("call uploads rules", () => {
     expect(say({}, "folder", "off").action).toBe("upload");
     // Google's Phone app: sharing the recording works in every build.
     expect(say({}, "private").action).toBe("share_help");
+    expect(say({ supported: false }, "private").action).toBe("share_help");
     // A build that has call history, and older apps that don't say, ask for it.
     expect(say({ callLogSupported: true }).action).toBe("calls");
     expect(say({ callLogSupported: undefined }).action).toBe("calls");
