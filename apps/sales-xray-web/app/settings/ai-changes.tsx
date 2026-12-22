@@ -12,6 +12,7 @@ import {
   PencilLine,
   StickyNote,
   UserRoundPen,
+  type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -31,6 +32,15 @@ import {
 } from "./ai-apps-client";
 import { PhoneFold, PhoneLine, PhoneLink, PhoneRows } from "./phone-rows";
 import styles from "./ai-apps.module.css";
+
+/** A row's picture on a computer, the same tile as the cards above it. */
+function Tile({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <span className={styles.planTile} aria-hidden="true">
+      <Icon size={18} />
+    </span>
+  );
+}
 
 export function AppChangesPanel() {
   const [changes, setChanges] = useState<AppChange[] | null | "none">(null);
@@ -267,7 +277,7 @@ export function AiWritesPanel() {
     <Panel title="AI apps in this workspace">
       <List>
         <Row
-          icon={<PencilLine size={18} aria-hidden="true" />}
+          icon={<Tile icon={PencilLine} />}
           title="Let AI apps and API keys add to leads"
           meta={["Off pauses every change at once. Reading still works."]}
           end={
@@ -283,7 +293,7 @@ export function AiWritesPanel() {
         {allow ? (
           <>
             <Row
-              icon={<StickyNote size={18} aria-hidden="true" />}
+              icon={<Tile icon={StickyNote} />}
               title="Notes"
               end={
                 <OnOff
@@ -296,7 +306,7 @@ export function AiWritesPanel() {
               }
             />
             <Row
-              icon={<ClipboardList size={18} aria-hidden="true" />}
+              icon={<Tile icon={ClipboardList} />}
               title="Tasks and reminders"
               end={
                 <OnOff
@@ -309,7 +319,7 @@ export function AiWritesPanel() {
               }
             />
             <Row
-              icon={<UserRoundPen size={18} aria-hidden="true" />}
+              icon={<Tile icon={UserRoundPen} />}
               title="Lead details"
               meta={[
                 "Name, company, city, interest and language. Never the phone number or email.",

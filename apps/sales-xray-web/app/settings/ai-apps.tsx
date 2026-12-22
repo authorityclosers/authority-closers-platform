@@ -162,11 +162,10 @@ function PlanPanel() {
             </span>
             <span className={styles.planText}>
               <strong>{row.label}</strong>
-              <small>
-                {row.included
-                  ? "Included"
-                  : `Comes with ${row.comesWith ?? "a higher plan"}`}
-              </small>
+              {/* The tick says "included"; only a locked one needs words. */}
+              {row.included ? null : (
+                <small>{`Comes with ${row.comesWith ?? "a higher plan"}`}</small>
+              )}
             </span>
           </li>
         ))}
