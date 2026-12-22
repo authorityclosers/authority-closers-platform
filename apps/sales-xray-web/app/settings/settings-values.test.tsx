@@ -273,6 +273,24 @@ it("counts only the mailboxes that are signed in now", async () => {
   ]);
 });
 
+it("counts only the keys that still work", async () => {
+  const key = (id: string, state: string) => ({ id, name: id, state });
+  const says = async (keys: unknown[]) => {
+    answers["/v1/sales-xray/integrations"] = { keys };
+    forgetSettingValues();
+    await act(async () => root.render(page(<Rows ids={["developers"]} />)));
+    await settle();
+    const words = said("developers");
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    return words;
+  };
+  expect(await says([key("a", "revoked"), key("b", "expired")])).toBe(
+    "No keys",
+  );
+  expect(await says([key("a", "active"), key("b", "revoked")])).toBe("1 key");
+});
+
 it("puts an app that stopped before how many are on", () => {
   expect(setupValues({ appsConnected: 7, appsToFix: 1 }).apps).toEqual({
     text: "1 to fix",

@@ -251,7 +251,10 @@ const READS: readonly Read[] = [
   {
     ids: ["developers"],
     read: async (signal) => {
-      const keys = (await readIntegrations(signal)).keys.length;
+      // The page lists the revoked and expired ones too: they open nothing.
+      const keys = (await readIntegrations(signal)).keys.filter(
+        (key) => key.state === "active",
+      ).length;
       return {
         developers: {
           text: keys === 0 ? "No keys" : keys === 1 ? "1 key" : `${keys} keys`,
