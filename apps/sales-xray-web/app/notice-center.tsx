@@ -1050,8 +1050,14 @@ function leadParts(title: string): {
 function leadNameOf(title: string): string | null {
   const own = /^(.+) is your lead now$/i.exec(title)?.[1];
   const name = own ?? (NEW_LEAD.test(title) ? leadParts(title).name : null);
-  return name?.trim().toLocaleLowerCase() || null;
+  return !name || NO_NAME.test(name.trim())
+    ? null
+    : name.trim().toLocaleLowerCase();
 }
+/** What stands for a lead that came without a name: two of these in a row are
+ *  two leads, so each has its own card. */
+const NO_NAME =
+  /^(someone|a lead|(unnamed|unknown|new) lead|no name|(new )?\S+ contact)$/i;
 /** One lead, one card: Leads' own list and the bell can both bring the same
  *  lead; the one that comes second within this long waits in the bell. */
 const SAME_LEAD_MS = 5 * 60_000;
@@ -1141,14 +1147,19 @@ function LeadIsland({
         return;
       setTucking(true);
     };
+    // The person's own hand: a finger that scrolls lands first, a mouse turns
+    // its wheel. A list the app moves by itself never sends the card away.
     const listen = window.setTimeout(() => {
       document.addEventListener("pointerdown", away, true);
-      document.addEventListener("scroll", away, true);
+      document.addEventListener("wheel", away, {
+        capture: true,
+        passive: true,
+      });
     }, FOLD_AFTER_MS);
     return () => {
       window.clearTimeout(listen);
       document.removeEventListener("pointerdown", away, true);
-      document.removeEventListener("scroll", away, true);
+      document.removeEventListener("wheel", away, true);
     };
   }, [tucking]);
   const { what, name, rest } = leadParts(notice.title);

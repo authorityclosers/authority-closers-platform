@@ -870,6 +870,9 @@
   .islandGo {
     display: none;
   }
+  .islandLine {
+    -webkit-line-clamp: 3;
+  }
 }
 /* The countdown: a ring round the initials that runs out clockwise. */
 .islandTimer {

@@ -524,6 +524,47 @@ it("a new lead's card leaves at the next tap on the page, not at a tap on itself
   }
 });
 
+it("a new lead's card stays while the app moves a list by itself, and leaves when the person scrolls", async () => {
+  vi.useFakeTimers();
+  try {
+    await act(async () =>
+      newLead("fictional", "New enquiry · Noor Fictional · Meta"),
+    );
+    await act(async () => vi.advanceTimersByTime(1_500));
+    // A chat jumps to its newest message, a tab comes back at its place.
+    await act(async () => {
+      document.body.dispatchEvent(new Event("scroll"));
+    });
+    await act(async () => vi.advanceTimersByTime(500));
+    expect(island()).not.toBeNull();
+    await act(async () => {
+      document.body.dispatchEvent(new Event("wheel", { bubbles: true }));
+    });
+    await act(async () => vi.advanceTimersByTime(500));
+    expect(island()).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each(["Someone", "Unnamed lead", "New WhatsApp contact"])(
+  "announces every lead that came without a name: %s",
+  async (name) => {
+    vi.useFakeTimers();
+    try {
+      for (const id of ["fictional-1", "fictional-2"]) {
+        await act(async () => newLead(id, `New lead: ${name}`));
+        expect(island()?.textContent).toContain(name);
+        await act(async () => vi.advanceTimersByTime(7_000));
+        await act(async () => vi.advanceTimersByTime(500));
+        expect(island()).toBeNull();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
 it("a new lead's card opens the lead at a tap anywhere on it, but never calls that way", async () => {
   const open = vi.fn();
   await act(async () =>
