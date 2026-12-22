@@ -29,6 +29,7 @@ let host: HTMLUListElement;
 let root: Root;
 let view: typeof VIEW;
 let refuses: boolean;
+let unreadable: boolean;
 let saved: unknown[];
 
 beforeEach(() => {
@@ -37,6 +38,7 @@ beforeEach(() => {
   root = createRoot(host);
   view = { ...VIEW };
   refuses = false;
+  unreadable = false;
   saved = [];
   said.notify.mockReset();
   vi.stubGlobal("fetch", async (_: RequestInfo | URL, init?: RequestInit) => {
@@ -45,7 +47,7 @@ beforeEach(() => {
       const body = JSON.parse(String(init.body)) as { summary_days: number[] };
       saved.push(body);
       view = { ...view, ...body };
-    }
+    } else if (unreadable) return new Response("{}", { status: 503 });
     return Response.json(view);
   });
 });
@@ -57,7 +59,8 @@ afterEach(async () => {
 
 const settle = () =>
   act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    for (let n = 0; n < 3; n++)
+      await new Promise((resolve) => setTimeout(resolve, 0));
   });
 const knob = () => host.querySelector<HTMLButtonElement>('[role="switch"]')!;
 const tap = async () => {
@@ -95,6 +98,35 @@ it("says where it comes when no phone has the app yet", async () => {
   await tap();
   expect(said.notify).toHaveBeenCalledWith(
     expect.objectContaining({ tone: "info", title: "It comes to your phone" }),
+  );
+});
+
+it("leaves the alerts as they are now, not as they were when the list opened", async () => {
+  await act(async () => root.render(<DaySummaryRow />));
+  await settle();
+  // Changed since: on Phone & alerts, or by someone else who runs the leads.
+  view = { ...view, first_call: false, missed_call: true, seller_idle: true };
+  await tap();
+  expect(saved).toEqual([
+    {
+      first_call: false,
+      missed_call: true,
+      no_follow_up: true,
+      seller_idle: true,
+      summary_days: [0, 1, 2, 3, 4, 5],
+    },
+  ]);
+});
+
+it("changes nothing when it can't see how the alerts are now, and says so", async () => {
+  await act(async () => root.render(<DaySummaryRow />));
+  await settle();
+  unreadable = true;
+  await tap();
+  expect(saved).toEqual([]);
+  expect(knob().getAttribute("aria-checked")).toBe("false");
+  expect(said.notify).toHaveBeenCalledWith(
+    expect.objectContaining({ tone: "error", title: "That wasn’t saved" }),
   );
 });
 

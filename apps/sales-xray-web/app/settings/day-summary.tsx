@@ -59,11 +59,14 @@ export function DaySummaryRow() {
     tick();
     setAsked(next);
     try {
+      // The four alerts are the whole company's and are saved along: as they
+      // are this moment, not as this list last showed them.
+      const now = await readOwnerAlerts();
       const saved = await saveOwnerAlerts({
-        first_call: view.first_call,
-        missed_call: view.missed_call,
-        no_follow_up: view.no_follow_up,
-        seller_idle: view.seller_idle,
+        first_call: now.first_call,
+        missed_call: now.missed_call,
+        no_follow_up: now.no_follow_up,
+        seller_idle: now.seller_idle,
         summary_days: next ? WORK_WEEK : [],
       });
       setRead(saved);
