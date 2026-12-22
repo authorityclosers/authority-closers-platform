@@ -1,10 +1,11 @@
 "use client";
 
 import "@fontsource-variable/plus-jakarta-sans/wght.css";
-import { PhoneCall, PhoneOff, RotateCw } from "lucide-react";
+import { PhoneCall, PhoneOff } from "lucide-react";
 
 import "./styles.css";
 import styles from "./error-page.module.css";
+import { tryScreenAgain } from "./try-screen-again";
 
 /**
  * When the app can't render at all (the connection lost mid-move, a crash in
@@ -38,9 +39,6 @@ export default function GlobalError({
             role="alert"
           >
             <span className={styles.scene} aria-hidden="true">
-              <i className={styles.dot} />
-              <i className={styles.dot} />
-              <i className={styles.dot} />
               <span className={styles.bubble}>
                 <PhoneOff size={40} strokeWidth={2} />
               </span>
@@ -61,19 +59,10 @@ export default function GlobalError({
                 data-sx-feature="shell_error_global_try_again"
                 type="button"
                 className={styles.primary}
-                onClick={reset}
+                onClick={() => tryScreenAgain(reset)}
               >
                 <PhoneCall size={18} aria-hidden="true" />
                 Try again
-              </button>
-              <button
-                data-sx-feature="shell_error_global_reload_the_app"
-                type="button"
-                className={styles.secondary}
-                onClick={() => window.location.reload()}
-              >
-                <RotateCw size={18} aria-hidden="true" />
-                Reload the app
               </button>
             </div>
             {error.digest ? (

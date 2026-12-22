@@ -1,14 +1,14 @@
 "use client";
 
-import { House, PhoneCall, PhoneOff } from "lucide-react";
-import Link from "next/link";
+import { PhoneCall, PhoneOff } from "lucide-react";
 
 import styles from "./error-page.module.css";
+import { tryScreenAgain } from "./try-screen-again";
 
 /**
  * A screen that failed to render (owner, live bench, 11 Dec 2026: "more fun
- * and playful"): a dropped call, wobbling, its signal fading out; calm words,
- * one big "Ring again" and a way home.
+ * and playful"): a dropped call, wobbling, its signal fading out; calm words
+ * and one big "Ring again". The app's tabs stay around it: the way home.
  */
 export default function ScreenError({
   error,
@@ -21,9 +21,6 @@ export default function ScreenError({
     <div className={styles.wrap}>
       <section className={`${styles.card} ${styles.dropped}`} role="alert">
         <span className={styles.scene} aria-hidden="true">
-          <i className={styles.dot} />
-          <i className={styles.dot} />
-          <i className={styles.dot} />
           <span className={styles.bubble}>
             <PhoneOff size={40} strokeWidth={2} />
           </span>
@@ -43,19 +40,11 @@ export default function ScreenError({
             data-sx-feature="shell_error_main_ring_again"
             type="button"
             className={styles.primary}
-            onClick={reset}
+            onClick={() => tryScreenAgain(reset)}
           >
             <PhoneCall size={18} aria-hidden="true" />
             Ring again
           </button>
-          <Link
-            data-sx-feature="shell_error_main_back_to_home"
-            className={styles.secondary}
-            href="/dashboard"
-          >
-            <House size={18} aria-hidden="true" />
-            Back to Home
-          </Link>
         </div>
         {error.digest ? (
           <p className={styles.ref}>Reference {error.digest}</p>
