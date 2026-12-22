@@ -12,7 +12,9 @@ Reads the usage metrics store (filled read-only by ac-metrics-collect) and:
   (owner decision via the orchestrator, 19 Oct 2026), through the AC channel;
 - keeps one more task, with one line, while calls need a look: stopped before the report,
   still running after 20 minutes, or reported without coaching scores. More such calls
-  later get at most one line an hour (22 Dec 2026).
+  later get at most one line an hour (22 Dec 2026);
+- warns once, two weeks before the running release's sealed AI approval ends, and once more
+  in its last three days: after that end no call is analysed (22 Dec 2026).
 
 Monthly and daily budgets count what is spent this month or today (India time) against
 the cap per period; the export does that sum.
@@ -38,6 +40,9 @@ import sys
 STORE = pathlib.Path(os.environ.get("AC_METRICS_STORE", "/srv/authority-closers/metrics"))
 KIT = "/srv/authority-closers/pulse/kit"
 PULSE_ENV = "/etc/pulse/pulse.env"
+ACTIVATIONS = pathlib.Path(
+    os.environ.get("AC_SALES_XRAY_ACTIVATIONS", "/etc/authority-closers/sales-xray")
+)
 STATE = pathlib.Path("/var/lib/ac-budget-alerts/state.json")
 LOG = pathlib.Path("/var/log/ac-budget-alerts.log")
 NOTIFY = "/usr/local/sbin/ac-notify-owner"
@@ -54,6 +59,9 @@ OF = {"monthly": "this month's ", "daily": "today's ", "lifetime": "the "}
 LEVELS = ("waiting", "out", "90", "80")
 TROUBLE = ("failed", "stuck", "no_scores")
 TROUBLE_AGAIN = dt.timedelta(hours=1)
+# Days before the AI approval's end at which the owner is told, the nearest last.
+APPROVAL_WARNINGS = (14, 3)
+INDIA = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
 CONTEXT = """
 begin;
@@ -229,6 +237,66 @@ def plan_trouble(
     return plan, lines, told
 
 
+def approval_end(env: str) -> dt.datetime | None:
+    """When the running release's sealed AI approval ends (its soonest policy, if sooner)."""
+
+    try:
+        running = max(
+            (ACTIVATIONS / env).glob("activation-*.json"), key=lambda p: p.stat().st_mtime
+        )
+        activation = json.loads(running.read_text(encoding="utf-8"))
+        approval = json.loads(pathlib.Path(activation["approval_file"]).read_text(encoding="utf-8"))
+        ends = [int(approval["expires_at_epoch"])]
+        if policy := approval.get("acquisition_policy"):
+            ends.append(int(policy["expires_at_epoch"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return dt.datetime.fromtimestamp(min(ends), dt.UTC)
+
+
+def plan_approval(
+    told: dict, ends_by_env: dict[str, dt.datetime | None], now: dt.datetime
+) -> tuple[dict, list[str], dict]:
+    plan: dict[str, list] = {"create": [], "move": []}
+    lines: list[str] = []
+    told = dict(told)
+    for env, end in ends_by_env.items():
+        if end is None:
+            continue
+        marker = f"ac-budget-alerts/{env}/approval"
+        due = [days for days in APPROVAL_WARNINGS if end - now <= dt.timedelta(days=days)]
+        before = told.get(env)
+        if not due:
+            if before is not None:
+                plan["move"].append({"marker": marker, "note": "The approval was renewed."})
+                del told[env]
+            continue
+        if before is not None and before <= due[-1]:
+            continue
+        local = end.astimezone(INDIA)
+        headline = (
+            f"Sales X-Ray's AI approval ends {local:%a} {local.day} {local:%b}, "
+            f"{local:%H:%M} IST ({NAME[env]}): renew it"
+        )
+        if before is None:
+            plan["create"].append(
+                {
+                    "marker": marker,
+                    "title": headline,
+                    "notes": (
+                        "After that no call is analysed, and in its last 24 hours no release goes "
+                        "out.\nHow: docs/ops/ONE-PASS-PRODUCTION.md, Renewing the approval. The "
+                        "owner says yes, then the next release carries it.\n"
+                        "This task closes itself once a renewed approval runs.\n"
+                        f"marker: {marker}"
+                    ),
+                }
+            )
+        lines.append(f"{headline}. After that no call is analysed.")
+        told[env] = due[-1]
+    return plan, lines, told
+
+
 def pulse_psql(sql: str, variables: dict[str, str]) -> str:
     args = [
         "docker",
@@ -308,8 +376,13 @@ def main() -> None:
     more, call_lines, told = plan_trouble(
         state.get("calls", {}), figures_by_env, dt.datetime.now(dt.UTC)
     )
-    plan = {kind: plan[kind] + more[kind] for kind in plan}
-    lines += call_lines
+    ending, end_lines, warned = plan_approval(
+        state.get("approval", {}),
+        {env: approval_end(env) for env in figures_by_env},
+        dt.datetime.now(dt.UTC),
+    )
+    plan = {kind: plan[kind] + more[kind] + ending[kind] for kind in plan}
+    lines += call_lines + end_lines
     known = set(state.get("changes", []))
     changes = [
         (str(change.get("id")), line)
@@ -350,7 +423,10 @@ def main() -> None:
     # Every change seen counts as handled, cap raises too, so none is sent twice.
     handled = list(dict.fromkeys([*known, *seen]))
     STATE.write_text(
-        json.dumps({"alerts": alerts, "calls": told, "changes": handled[-200:]}, indent=1)
+        json.dumps(
+            {"alerts": alerts, "calls": told, "approval": warned, "changes": handled[-200:]},
+            indent=1,
+        )
     )
 
 

@@ -7,6 +7,7 @@ import {
   dueWords,
   kindOf,
   localInput,
+  onLeadPage,
   quickTimes,
 } from "./task-words";
 
@@ -32,7 +33,8 @@ describe("task words", () => {
     const now = at(24, 11);
     const today = dueWords({ starts_at: at(24, 17, 30).toISOString() }, now);
     expect(today).not.toMatch(/Tomorrow|Yesterday/);
-    expect(today).toMatch(/30/);
+    // One clock on every phone, beside the follow-up's "3:00 pm".
+    expect(today).toBe("5:30\u00a0pm");
     expect(dueWords({ starts_at: at(25, 10).toISOString() }, now)).toMatch(
       /^Tomorrow, /,
     );
@@ -42,6 +44,19 @@ describe("task words", () => {
     expect(dueWords({ starts_at: at(28, 10).toISOString() }, now)).toMatch(
       /28/,
     );
+  });
+
+  it("leaves the lead's name out of a task on the lead's own page", () => {
+    const name = "Asha Fictional 12";
+    expect(onLeadPage("Call back Asha Fictional 12", name)).toBe("Call back");
+    expect(onLeadPage("Send the quote to asha fictional 12", name)).toBe(
+      "Send the quote",
+    );
+    // Another name, a name inside a word, or the name alone stays as written.
+    expect(onLeadPage("Call back Ravi", name)).toBe("Call back Ravi");
+    expect(onLeadPage("Call Joanna", "Anna")).toBe("Call Joanna");
+    expect(onLeadPage("Anna", "Anna")).toBe("Anna");
+    expect(onLeadPage("Send the brochure", "")).toBe("Send the brochure");
   });
 
   it("puts a count beside a bucket only when there is one", () => {

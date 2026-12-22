@@ -11610,7 +11610,7 @@
    "feature_ids": [
     "F371"
    ],
-   "ui": "Lead page › Outreach counter › Touches",
+   "ui": "Lead page › Last call or message › See all",
    "session_routes": [
     "GET /v1/lead-desk/leads/{lead_id}/outreach",
     "GET /v1/lead-desk/leads/{lead_id}/touches"

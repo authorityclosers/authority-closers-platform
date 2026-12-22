@@ -6,6 +6,7 @@ import datetime as dt
 import importlib.machinery
 import importlib.util
 import json
+import os
 from pathlib import Path
 from types import ModuleType
 
@@ -154,3 +155,50 @@ def test_calls_that_need_a_look_get_one_task_and_at_most_one_line_an_hour() -> N
     assert plan["move"] == [
         {"marker": "ac-budget-alerts/production/calls", "note": "No call needs a look."}
     ]
+
+
+def test_the_ai_approval_warns_two_weeks_and_three_days_before_it_ends(
+    tmp_path: Path, monkeypatch
+) -> None:
+    alerts = _alerts()
+    end = dt.datetime(2030, 6, 14, 6, 30, tzinfo=dt.UTC)
+    nothing = {"create": [], "move": []}
+
+    def on(told: dict, days: float, when: dt.datetime | None = end) -> tuple[dict, list[str], dict]:
+        return alerts.plan_approval(told, {"production": when}, end - dt.timedelta(days=days))
+
+    assert on({}, 14.1) == (nothing, [], {})
+    assert on({}, 5, None) == (nothing, [], {})
+    plan, lines, told = on({}, 14)
+    (task,) = plan["create"]
+    assert task["marker"] == "ac-budget-alerts/production/approval"
+    assert "Renewing the approval" in task["notes"] and task["marker"] in task["notes"]
+    assert lines == [
+        "Sales X-Ray's AI approval ends Fri 14 Jun, 12:00 IST (production): renew it. "
+        "After that no call is analysed."
+    ]
+    # Once, then once more in the last three days, also when it has ended.
+    assert on(told, 5) == (nothing, [], told)
+    plan, lines, last = on(told, 2.9)
+    assert plan == nothing and len(lines) == 1
+    assert on(last, 0.5) == (nothing, [], last) and on(last, -1) == (nothing, [], last)
+    # Renewed: the task closes itself.
+    plan, lines, told = on(last, 90)
+    assert plan["move"][0]["marker"] == "ac-budget-alerts/production/approval"
+    assert lines == [] and told == {}
+
+    # The newest activation names the approval that runs; its soonest end counts.
+    (tmp_path / "production").mkdir()
+    for age, (name, bundle, policy) in enumerate((("new", 2_000, 1_000), ("old", 9_000, 9_000))):
+        approval = tmp_path / f"{name}.json"
+        approval.write_text(
+            json.dumps(
+                {"expires_at_epoch": bundle, "acquisition_policy": {"expires_at_epoch": policy}}
+            )
+        )
+        activation = tmp_path / "production" / f"activation-{name}.json"
+        activation.write_text(json.dumps({"approval_file": str(approval)}))
+        os.utime(activation, (1_000 - age, 1_000 - age))
+    monkeypatch.setattr(alerts, "ACTIVATIONS", tmp_path)
+    assert alerts.approval_end("production") == dt.datetime.fromtimestamp(1_000, dt.UTC)
+    assert alerts.approval_end("staging") is None

@@ -222,6 +222,15 @@ def test_export_counts_the_calls_that_need_a_look(postgres_harness: Any, tmp_pat
             assert await counts() == (0, 0, 1)
             await job_is(state="saved")
             assert await counts() == (0, 0, 0)
+
+            # A database without the scores' queue yet still exports, with none waiting.
+            await job_is(state="retrying")
+            assert await counts() == (0, 0, 1)
+            async with engine.begin() as connection:
+                await connection.exec_driver_sql(
+                    "ALTER TABLE conversation_brain4_jobs RENAME TO brain4_jobs_elsewhere"
+                )
+            assert await counts() == (0, 0, 0)
         finally:
             await engine.dispose()
 

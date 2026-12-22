@@ -73,3 +73,31 @@ it("says what a Won deal was worth, once (ph1-13, 1 Nov 2026)", () => {
     ).title,
   ).toBe("Kavya Fictional closed this lead as Won · ₹2.5 L");
 });
+
+it("says what a task is and what happened to it, never only Updated", () => {
+  const task = (event: Partial<LeadEvent>) =>
+    eventText(move({ kind: "task", stage: null, stage_label: null, ...event }));
+  expect(task({ task_action: "done", task_kind: "whatsapp" })).toEqual({
+    title: "Kavya Fictional finished the task “WhatsApp”",
+  });
+  const added = task({
+    task_action: "created",
+    task_kind: "call_back",
+    due_at: "2026-10-27T09:30:00Z",
+  });
+  expect(added.title).toBe("Kavya Fictional added the task “Call back”");
+  expect(added.detail).toMatch(/^Due .*27 Oct .*[ap]m$/);
+  // One that went with its lead names who has it now, also when that is the
+  // person who moved it, and nobody when the lead has no owner yet.
+  const moved = { task_action: "reassigned", task_kind: "call_back" } as const;
+  expect(task({ ...moved, owner_name: "Kavya Fictional" }).title).toBe(
+    "The task “Call back” went to Kavya Fictional with the lead",
+  );
+  expect(task({ ...moved, owner_name: null }).title).toBe(
+    "The task “Call back” moved with the lead",
+  );
+  // One the page has no words for still says a task changed.
+  expect(task({ task_action: "later", task_kind: null }).title).toBe(
+    "Kavya Fictional changed a task",
+  );
+});

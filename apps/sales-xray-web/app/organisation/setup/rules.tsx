@@ -438,8 +438,8 @@ function SellerRules({
                         : "Not taking leads"}{" "}
                     ·{" "}
                     {rep.max_open == null
-                      ? "No cap"
-                      : `${rep.max_open} open-lead cap`}
+                      ? "No limit"
+                      : `up to ${rep.max_open} open leads`}
                   </span>
                 </span>
                 <ChevronRight className={family.chevron} aria-hidden="true" />
@@ -656,7 +656,7 @@ function SellerRules({
         <More
           icon={<UsersRound aria-hidden="true" />}
           title="Each seller's areas and limits"
-          sub={`${team.reps.length} ${team.reps.length === 1 ? "seller" : "sellers"} · areas, languages, products, open-lead cap`}
+          sub={`${team.reps.length} ${team.reps.length === 1 ? "seller" : "sellers"} · areas, languages, products, most open leads`}
         >
           <div className={styles.sellerScope}>{people}</div>
         </More>

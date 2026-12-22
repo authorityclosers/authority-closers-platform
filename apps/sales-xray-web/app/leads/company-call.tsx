@@ -126,7 +126,7 @@ export function useCompanyCall(
       call && call.final && call.recording && call.eventId
         ? {
             source: "company",
-            name: `Call at ${new Date(call.requestedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`,
+            name: `Call at ${new Date(call.requestedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`,
             size: 0,
             durationMs: (call.talkSeconds ?? 0) * 1000,
             ext: "mp3",

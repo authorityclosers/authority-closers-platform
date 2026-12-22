@@ -470,9 +470,11 @@ export function PipelineDashboard({
         {head}
         <div className={styles.kpis}>
           {[0, 1, 2, 3].map((index) => (
-            <Skeleton key={index} height={72} />
+            <Skeleton key={index} height={84} />
           ))}
         </div>
+        {/* Campaigns and Salespeople: side by side on a computer. */}
+        <Skeleton height={220} />
         <Skeleton height={220} />
       </div>
     );
@@ -483,7 +485,12 @@ export function PipelineDashboard({
         <Empty
           icon={BarChart3}
           title={`Not enough leads yet: ${report.total}`}
-          text="These numbers fill in from 10 leads. Add leads or connect your ad form."
+          text={
+            // Connecting an ad form is the owner's to do, not a seller's.
+            report.mine
+              ? "These numbers fill in from 10 leads."
+              : "These numbers fill in from 10 leads. Add leads or connect your ad form."
+          }
         />
       </div>
     );

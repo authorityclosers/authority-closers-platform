@@ -22,13 +22,12 @@
   border-top: 0;
 }
 
+/* Whole names and file names: a long one takes another line. */
 .kept span {
-  overflow: hidden;
   min-width: 0;
   color: var(--sx-ink);
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .kept small {
@@ -64,6 +63,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding-block: 4px;
   border-top: 1px solid var(--sx-line);
 }
 
@@ -74,9 +74,7 @@
 
 .what strong,
 .what small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .what small {

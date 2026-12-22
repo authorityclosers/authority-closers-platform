@@ -86,7 +86,9 @@ describe("text and layout", () => {
 
   it("keeps the sheet's buttons in reach while it scrolls", () => {
     expect(rule(".sheetActions").position).toBe("sticky");
-    expect(rule(".sheetActions").bottom).toBe("0");
+    // Down to the sheet's own end, past its foot room: nothing shows under them.
+    expect(rule(".sheetActions").bottom).toBe("calc(-1 * var(--edge-end))");
+    expect(rule(".sheetActions").margin).toContain("var(--edge-end)");
   });
 
   it("respects reduced motion", () => {

@@ -240,6 +240,17 @@ li[data-unread="true"] .words strong {
   -webkit-line-clamp: 5;
 }
 
+/* A phone's column is narrow: the title is read whole, its line up to three. */
+@media (max-width: 599.98px) {
+  .words strong {
+    -webkit-line-clamp: 5;
+  }
+
+  .row:not([data-tone="brain"]) .words small {
+    -webkit-line-clamp: 3;
+  }
+}
+
 .side {
   display: grid;
   justify-items: end;
@@ -302,6 +313,12 @@ li[data-unread="true"] .words strong {
   font-weight: 650;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+
+@media (pointer: coarse) {
+  .pill {
+    min-height: 44px;
+  }
 }
 
 .pill[aria-pressed="true"] {

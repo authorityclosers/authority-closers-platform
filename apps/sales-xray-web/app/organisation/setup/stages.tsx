@@ -30,9 +30,24 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
       ? "main"
       : (new URLSearchParams(window.location.search).get("pipeline") ?? "main"),
   );
-  const [ads, setAds] = useState(false);
+  const [ads, setAds] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).has("ads"),
+  );
   // Back from Ad platforms comes to the stages it was opened from.
   useBackClose(ads, () => setAds(false));
+  // Its own entry says so in the address, so a reload stays on Ad platforms.
+  // After useBackClose, whose entry comes a microtask after its effect.
+  useEffect(() => {
+    queueMicrotask(() => {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("ads") === ads) return;
+      if (ads) url.searchParams.set("ads", "1");
+      else url.searchParams.delete("ads");
+      window.history.replaceState(window.history.state, "", url);
+    });
+  }, [ads]);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -123,6 +138,7 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
           data-sx-feature="org_setup_lead_stages"
           type="button"
           className={editorStyles.back}
+          data-bare={bare || undefined}
           onClick={() => setAds(false)}
         >
           <ChevronLeft size={18} aria-hidden="true" />

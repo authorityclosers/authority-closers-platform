@@ -180,6 +180,13 @@ it("keeps Back beside Analytics on a phone, over the page's own tools", async ()
   query = "tab=numbers";
   await draw();
   expect(barTitle()).toBe("Analytics");
+  // Numbers are read here: the list's own buttons stay with the list.
+  const tools = [...host.querySelectorAll("header button")].map((button) =>
+    button.textContent?.trim(),
+  );
+  expect(tools).not.toContain("Start calling");
+  expect(tools).not.toContain("Add leads");
+  expect(host.textContent).not.toMatch(/Taking leads|Not taking leads/);
   await act(async () =>
     host.querySelector<HTMLAnchorElement>("[data-phone-back]")!.click(),
   );

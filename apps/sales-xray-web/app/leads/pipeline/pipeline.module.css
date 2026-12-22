@@ -497,6 +497,34 @@
     min-height: 40px;
   }
 
+  /* A badge's words stand in its middle. */
+  .headCount,
+  .flag,
+  .next {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* The time, then where the lead came from on lines of its own: whole, and
+     with no point left hanging after it. */
+  .cardMeta {
+    height: auto;
+    flex-flow: column;
+    justify-content: flex-start;
+    overflow: visible;
+    white-space: normal;
+  }
+
+  .cardContext {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .cardContext::after {
+    content: none;
+  }
+
   /* Won, Lost and Junk follow the open stages, a step apart. */
   .rail > .column:first-child {
     margin-left: 12px;

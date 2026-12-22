@@ -40,6 +40,10 @@ profile's Gemini stages (its C2; the hybrid's C5), after the owner confirmed the
   all-Gemini profiles (``--profile`` names some instead; repeatable). Refused unless every other
   byte of the bundle is unchanged (``c2_route.regovern``). The summary prints the wording before
   and after.
+- ``--renew-days DAYS`` alone (with ``--bundle`` and ``--out``; 22 Dec 2026): the same approval for
+  that many days more from now, at most 90. Only its end moves (``c2_route.renew``); refused
+  unless every other byte is unchanged. The owner says yes first. Its output can be the
+  ``--bundle`` of another seal.
 
 Writes ``hosted-approval.json`` (canonical bytes) and ``hosted-approval.sha256`` to
 ``--out`` and prints a content-free summary: the old and new digests, the profile added
@@ -52,6 +56,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ac_platform.conversation_intelligence.activation_contract import load_hosted_approval_bundle
@@ -134,7 +140,15 @@ def main(argv: list[str] | None = None) -> int:
         metavar="PROFILE",
         help="with --gemini-governance: only this all-Gemini profile (repeatable)",
     )
+    parser.add_argument(
+        "--renew-days",
+        type=int,
+        metavar="DAYS",
+        help="alone: the same approval for this many days more from now, only its end moved",
+    )
     arguments = parser.parse_args(argv)
+    if arguments.renew_days is not None:
+        return _renew(arguments)
     if arguments.gemini_governance is not None:
         return _regovern(arguments)
     if arguments.profile:
@@ -348,6 +362,49 @@ def _regovern(arguments: argparse.Namespace) -> int:
         )
     )
     return 0
+
+
+def _renew(arguments: argparse.Namespace) -> int:
+    """The approval as it stands for a while longer (nothing but its end)."""
+    alone = {"bundle", "out", "renew_days"}
+    if any(value for name, value in vars(arguments).items() if name not in alone):
+        print(json.dumps({"refused": "renewal_is_its_own_seal"}), file=sys.stderr)
+        return 2
+    bundle = load_hosted_approval_bundle(arguments.bundle.read_bytes())
+    try:
+        sealed = c2_route.renew(bundle, now=int(time.time()), days=arguments.renew_days)
+    except c2_route.SealError as error:
+        print(json.dumps({"refused": str(error)}), file=sys.stderr)
+        return 2
+    arguments.out.mkdir(parents=True, exist_ok=True, mode=0o700)
+    (arguments.out / "hosted-approval.json").write_bytes(sealed.to_json())
+    (arguments.out / "hosted-approval.sha256").write_text(sealed.digest + "\n")
+    print(
+        json.dumps(
+            {
+                "environment": sealed.environment,
+                "mode": "renew",
+                "bundle_before": bundle.digest,
+                "bundle_after": sealed.digest,
+                "end_before": _utc(bundle.expires_at_epoch),
+                "end_after": _utc(sealed.expires_at_epoch),
+                # A policy or stage given an end of its own keeps it: read these before installing.
+                "other_ends": [
+                    _utc(end)
+                    for end in c2_route.approval_ends(sealed)
+                    if end != sealed.expires_at_epoch
+                ],
+                "policies": [str(i.tenant_id) for i in c2_route.acquisition_policies(sealed)],
+                "everything_else_unchanged": True,
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+def _utc(epoch: int) -> str:
+    return datetime.fromtimestamp(epoch, UTC).isoformat()
 
 
 if __name__ == "__main__":

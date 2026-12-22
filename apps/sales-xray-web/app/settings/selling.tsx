@@ -203,7 +203,7 @@ export function SellingSettings() {
             <PhoneLink
               icon={SlidersHorizontal}
               tone="leads"
-              title="Seller rules"
+              title="Who gets new leads"
               href="/settings/lead-rules"
             />
           ) : null}
@@ -275,7 +275,7 @@ export function SellingSettings() {
         {me.status !== "ready" ? null : me.value.can_manage ? (
           <Line
             icon={<SlidersHorizontal size={18} />}
-            title="Seller rules"
+            title="Who gets new leads"
             href="/settings/lead-rules"
             action="Open"
           >
@@ -318,7 +318,7 @@ export function SellingSettings() {
           icon={<BellRing size={18} />}
           title="New leads and calls due"
           href="/settings/notifications"
-          action="Notifications"
+          action="Open"
         >
           When a new lead comes in or a call is due.
         </Line>

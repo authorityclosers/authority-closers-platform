@@ -1608,7 +1608,7 @@ export function LeadsRoute({
         const written = found.notes.slice(0, 4).map((item) => ({
           id: `leads:note:${item.event_id}`,
           group: "Notes",
-          label: item.lead_name,
+          label: displayName(item.lead_name),
           hint: item.event.note ?? "",
           icon: <NotebookPen size={16} aria-hidden="true" />,
           run: () => openLead(item.lead_id, null, item.event.at),
@@ -2383,26 +2383,34 @@ export function LeadsRoute({
                     <Badge>Sample calls</Badge>
                   ) : null}
                   <div className={styles.viewActions}>
-                    <TakingSwitch
-                      key={`taking-head-${desk.me.taking_leads !== false}`}
-                      initial={desk.me.taking_leads !== false}
-                      place="chip"
-                      pausedUntil={desk.me.paused_until ?? null}
-                      onChanged={refresh}
-                    />
+                    {/* Numbers are read, not worked: the list's own buttons
+                        stay with the list. */}
+                    {manage === "numbers" ? null : (
+                      <TakingSwitch
+                        key={`taking-head-${desk.me.taking_leads !== false}`}
+                        initial={desk.me.taking_leads !== false}
+                        place="chip"
+                        pausedUntil={desk.me.paused_until ?? null}
+                        onChanged={refresh}
+                      />
+                    )}
                     {settingsButton}
-                    <Button onClick={() => begin("menu", setMenu)}>
-                      <Plus size={14} aria-hidden="true" />
-                      Add leads
-                    </Button>
-                    <Button
-                      variant="primary"
-                      onClick={() => void callToCall()}
-                      disabled={desk.counts.open === 0}
-                    >
-                      <PhoneCall size={14} aria-hidden="true" />
-                      Start calling
-                    </Button>
+                    {manage === "numbers" ? null : (
+                      <>
+                        <Button onClick={() => begin("menu", setMenu)}>
+                          <Plus size={14} aria-hidden="true" />
+                          Add leads
+                        </Button>
+                        <Button
+                          variant="primary"
+                          onClick={() => void callToCall()}
+                          disabled={desk.counts.open === 0}
+                        >
+                          <PhoneCall size={14} aria-hidden="true" />
+                          Start calling
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </header>
               </div>
@@ -2768,7 +2776,9 @@ export function LeadsRoute({
                   layoutInSheet={!wide}
                   // The list's sort in its own row (Leads part 03), out of Filter.
                   sortPick={tableMode && !paneShown ? null : sortPick}
-                  empty={view === OPENING_STAGE ? emptyWords(workView) : null}
+                  empty={
+                    view === OPENING_STAGE ? emptyWords(workView, can) : null
+                  }
                   canManage={can}
                   initial={desk === serverSeed?.desk ? serverSeed : null}
                   cacheIdentity={identity}

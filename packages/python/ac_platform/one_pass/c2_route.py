@@ -735,3 +735,61 @@ def regovern(
     if _without_governance(sealed, chosen) != _without_governance(bundle, chosen):
         raise SealError("regovern_changed_more_than_governance")
     return sealed
+
+
+#: The longest a renewal may run: the length every approval so far was given.
+RENEWAL_MAX_DAYS: Final = 90
+
+
+def _with_end(document: Any, ends: int, until: int) -> Any:
+    """The document with every end equal to ``ends`` moved to ``until``."""
+    if isinstance(document, dict):
+        return {
+            key: until
+            if key == "expires_at_epoch" and item == ends
+            else _with_end(item, ends, until)
+            for key, item in document.items()
+        }
+    if isinstance(document, list):
+        return [_with_end(item, ends, until) for item in document]
+    return document
+
+
+def approval_ends(bundle: HostedApprovalBundle) -> tuple[int, ...]:
+    """Every distinct end in the approval: the bundle's, its policies' and its stages'."""
+
+    def found(value: Any) -> set[int]:
+        if isinstance(value, dict):
+            own = {value["expires_at_epoch"]} if "expires_at_epoch" in value else set()
+            return own.union(*(found(item) for item in value.values()))
+        if isinstance(value, list):
+            return set().union(*(found(item) for item in value))
+        return set()
+
+    return tuple(sorted(found(json.loads(bundle.to_json()))))
+
+
+def renew(bundle: HostedApprovalBundle, *, now: int, days: int) -> HostedApprovalBundle:
+    """The same approval until ``days`` from ``now``: only its end moves.
+
+    The bundle's end moves together with every policy and stage that ended on the same second.
+    One that was given another end keeps it. The date it was given, providers, models, caps,
+    references, wording and approval ids stay byte-identical, or it is refused, so a call under
+    way carries on with the approval id it has."""
+    if type(now) is not int or type(days) is not int or not 1 <= days <= RENEWAL_MAX_DAYS:
+        raise SealError("renewal_days_invalid")
+    if now < bundle.issued_at_epoch:
+        raise SealError("renewal_starts_before_the_approval")
+    ends, until = bundle.expires_at_epoch, now + days * 86_400
+    if until <= ends:
+        raise SealError("renewal_ends_no_later")
+
+    document = json.loads(bundle.to_json())
+    try:
+        sealed = load_hosted_approval_bundle(_with_end(document, ends, until))
+        sealed.current(now, bundle.environment)
+    except ActivationContractError:
+        raise SealError("renewal_invalid") from None
+    if _with_end(json.loads(sealed.to_json()), until, ends) != document:
+        raise SealError("renewal_changed_more_than_dates")
+    return sealed

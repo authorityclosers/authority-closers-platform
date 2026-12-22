@@ -2,7 +2,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { dayLabel, listTime, NO_FILTER, type ChatThread } from "./chats-client";
+import {
+  clockTime,
+  dayLabel,
+  listTime,
+  NO_FILTER,
+  type ChatThread,
+} from "./chats-client";
 import { FIRST_ROWS, ThreadFilters, ThreadList } from "./thread-list";
 
 vi.mock("next/link", () => ({
@@ -164,18 +170,17 @@ it("shows the seller's face by the name on a computer, and says a message didn't
 
 it("tells times the same way with its formats made once", () => {
   const today = new Date(2026, 9, 24, 9, 5).toISOString();
-  expect(listTime(today, now)).toBe(
-    new Date(today).toLocaleTimeString(undefined, {
-      hour: "numeric",
-      minute: "2-digit",
-    }),
+  // The app's one clock, whatever the device's own is.
+  expect(listTime(today, now)).toBe("9:05\u00a0am");
+  expect(clockTime(new Date(2026, 9, 24, 15, 0).toISOString())).toBe(
+    "3:00\u00a0pm",
   );
   expect(listTime(new Date(2026, 9, 23, 22, 0).toISOString(), now)).toBe(
     "Yesterday",
   );
   const older = new Date(2026, 8, 2, 10, 0).toISOString();
   expect(listTime(older, now)).toBe(
-    new Date(older).toLocaleDateString(undefined, {
+    new Date(older).toLocaleDateString("en-IN", {
       day: "numeric",
       month: "short",
     }),
@@ -184,7 +189,7 @@ it("tells times the same way with its formats made once", () => {
     "Today",
   );
   expect(dayLabel(new Date(2025, 0, 3, 10, 0).toISOString(), now)).toBe(
-    new Date(2025, 0, 3).toLocaleDateString(undefined, {
+    new Date(2025, 0, 3).toLocaleDateString("en-IN", {
       day: "numeric",
       month: "long",
       year: "numeric",

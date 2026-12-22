@@ -32,6 +32,7 @@ import {
 } from "./leads-client";
 import styles from "./lead-page.module.css";
 import { shortSource } from "./source-mark";
+import { onLeadPage } from "./task-words";
 
 const UNKNOWN = "Not known yet";
 const ASK = "To find out on the call";
@@ -302,6 +303,7 @@ export function LeadBrief({
   );
   const fact = (...labels: string[]) =>
     facts.find((item) => labels.includes(item.label))?.value ?? null;
+  const nextStep = fact("Next step");
   const talk = lastTalkOf(detail.events);
   // The page they came from, off the header's fact line (Leads part 06).
   const fromPage = detail.lead.source_label
@@ -320,11 +322,11 @@ export function LeadBrief({
         },
         {
           label: "Next step",
-          value:
-            fact("Next step") ??
-            (said?.next
-              ? `${said.next.text}${nextAt ? ` · ${when(nextAt.toISOString())}` : ""}`
-              : null),
+          value: nextStep
+            ? onLeadPage(nextStep, lead.name)
+            : said?.next
+              ? `${onLeadPage(said.next.text, lead.name)}${nextAt ? ` · ${when(nextAt.toISOString())}` : ""}`
+              : null,
           action: canBook ? (
             <button
               type="button"

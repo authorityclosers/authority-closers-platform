@@ -279,6 +279,23 @@ waiting AS (
   SELECT count(*) AS n FROM conversation_processing_plans
   WHERE state = 'active' AND progress ->> 'failure_code' = 'budget_cap_reached'
 ),
+-- Reports still without their coaching scores, read only where their queue exists
+-- (through query_to_xml, as the pads above, so an older schema still exports).
+scores_xml AS (
+  SELECT query_to_xml($scores$
+    SELECT count(*) AS n FROM conversation_brain4_jobs j
+    JOIN conversation_recordings r ON r.id = j.recording_id AND r.deleted_at IS NULL
+    WHERE j.trigger = 'auto' AND j.state NOT IN ('saved', 'closed')
+      AND j.queued_at >= now() - interval '24 hours'
+      AND j.queued_at < now() - interval '30 minutes'
+      AND coalesce(j.reason, '') NOT IN (
+        'excluded_from_provider', 'permission_inactive', 'account_inactive')
+      AND r.source_sha256 NOT IN (SELECT fixture_sha256 FROM conversation_canary_submissions)
+      AND r.source_sha256 <> ALL (string_to_array(
+        coalesce(current_setting('ac.metrics_fixtures', true), ''), ','))
+  $scores$, false, false, '') AS x
+  WHERE to_regclass('conversation_brain4_jobs') IS NOT NULL
+),
 trouble AS (
   -- Calls that need a look, counts only (ac-budget-alerts tells the owner once): held on an
   -- error in the last day with no report since; under way for longer than any call takes;
@@ -310,15 +327,8 @@ trouble AS (
         AND coalesce(p.progress ->> 'failure_code', '') <> 'budget_cap_reached'
         AND r.source_sha256 NOT IN (SELECT sha FROM fixture)
     ) AS stuck,
-    (SELECT count(*) FROM conversation_brain4_jobs j
-      JOIN conversation_recordings r ON r.id = j.recording_id AND r.deleted_at IS NULL
-      WHERE j.trigger = 'auto' AND j.state NOT IN ('saved', 'closed')
-        AND j.queued_at >= now() - interval '24 hours'
-        AND j.queued_at < now() - interval '30 minutes'
-        AND coalesce(j.reason, '') NOT IN (
-          'excluded_from_provider', 'permission_inactive', 'account_inactive')
-        AND r.source_sha256 NOT IN (SELECT sha FROM fixture)
-    ) AS no_scores
+    coalesce((SELECT (xpath('/table/row/n/text()', x))[1]::text::int FROM scores_xml), 0)
+      AS no_scores
 ),
 budget_change AS (
   -- Each Admin budget settings revision: amounts and periods only, never the reason text.

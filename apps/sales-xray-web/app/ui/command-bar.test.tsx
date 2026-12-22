@@ -266,3 +266,22 @@ it("lets filler words in what was typed pass, and finds by them alone", () => {
     "roles",
   ]);
 });
+
+it("counts what it found, never the line that shows them all", async () => {
+  const found = (id: string, about?: boolean): Command => ({
+    id,
+    group: "Leads",
+    label: `Asha ${id}`,
+    icon: null,
+    run: () => undefined,
+    about,
+  });
+  const { type } = await render([found("one"), found("two")]);
+  const group = () =>
+    document.querySelector('[role="group"][aria-label="Leads"]')?.textContent;
+  await type("asha");
+  expect(group()).toMatch(/^Leads2/);
+  await render([found("one"), found("two"), found("all", true)]);
+  await type("asha");
+  expect(group()).toMatch(/^LeadsAsha/);
+});

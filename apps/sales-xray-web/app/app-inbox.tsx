@@ -215,10 +215,10 @@ export function AppInbox({
               <small>
                 {size(upload.bytes)}
                 {upload.callAt
-                  ? ` · ${new Date(upload.callAt).toLocaleString("en-GB", {
+                  ? ` · ${new Date(upload.callAt).toLocaleString("en-IN", {
                       day: "numeric",
                       month: "short",
-                      hour: "2-digit",
+                      hour: "numeric",
                       minute: "2-digit",
                     })}`
                   : ""}

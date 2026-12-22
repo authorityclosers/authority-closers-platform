@@ -750,6 +750,14 @@
   cursor: pointer;
 }
 
+/* On a phone the page's own Back, in the bar, comes back to the stages: one
+   Back on a screen. */
+@media (max-width: 899.98px) {
+  .back[data-bare] {
+    display: none;
+  }
+}
+
 /* Lead stages as its own page (More → Lead stages, Settings → Lead stages): on a phone the
    whole screen, its own header leading back. */
 .screen {
