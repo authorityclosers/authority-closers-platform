@@ -36,6 +36,7 @@ import { indiaToday, shiftDay } from "../dashboard/home-day";
 import { talkOrDash } from "../dashboard/talk-time";
 import { displayName } from "../display-name";
 import { SlideText } from "../report-library/call-parts";
+import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { tick } from "../ui/haptics";
 import desk from "./growth-desk.module.css";
 import styles from "./growth-phone.module.css";
@@ -49,9 +50,11 @@ import {
   SellerRows,
   talkTime,
   tileLinks,
+  useLate,
   useRhythm,
   type EffortOf,
   type GrowthPeriod,
+  type Overdue,
   type Rhythm,
 } from "./growth-visual";
 import type { Effort, SellerEffort, SideEffort } from "./performance-client";
@@ -310,7 +313,7 @@ function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
 
 function Needs({ effort, day }: { effort: Effort; day: string | null }) {
   // Late and not called yet are how the leads stand now, not on a past day.
-  const overdue = useOverdue(effort.team && !day);
+  const overdue = useLate(effort, null, day);
   const rows = attention(effort, overdue).filter(
     (row) => !day || (row.key !== "late" && row.key !== "backlog"),
   );
@@ -459,7 +462,7 @@ function callPairs(effort: Effort): Pair[] {
 /** What the calls led to and what is still waiting: Performance's other
  *  numbers, one tap away on Growth and open on Performance. A number still
  *  zero on both sides is named once, under the rows. */
-function morePairs(effort: EffortOf, past: boolean) {
+function morePairs(effort: EffortOf, past: boolean, late: Overdue) {
   const leads = (query: Record<string, string>) => (side: "inbound" | "cold") =>
     leadsHref(side, {
       ...query,
@@ -505,6 +508,7 @@ function morePairs(effort: EffortOf, past: boolean) {
           {
             row: {
               ...pair("Overdue", effort, (day) => day.late, {
+                show: (value) => (late === "wait" ? "–" : n(value)),
                 href: leads({ tab: "all", due: "late" }),
               }),
               // A Cold list has no promised time to be late against.
@@ -596,7 +600,22 @@ export function SideGlass({
     ? Math.min(0.64, Math.max(0.36, effort.inbound.attempted / calls))
     : 0.5;
   const at = 328 * split;
-  const more = morePairs(effort, past);
+  // The New layout's lists on a computer leave older leads out: its Overdue is
+  // the Inbound list's own length.
+  const late = useOverdue(
+    useDesktopUi() && all && !past && effort.inbound.late > 0,
+    {
+      who: effort.team ? "team" : (effort.person ?? "mine"),
+      side: "inbound",
+    },
+  );
+  const more = morePairs(
+    typeof late === "number"
+      ? { ...effort, inbound: { ...effort.inbound, late } }
+      : effort,
+    past,
+    late,
+  );
   return (
     <section className={styles.block} aria-labelledby="growth-sides">
       <h2 id="growth-sides">Inbound and Cold</h2>

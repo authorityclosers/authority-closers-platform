@@ -10,7 +10,7 @@ vi.mock("../shell/calm/desktop-ui", async (original) => ({
 }));
 
 import { resetHomeReads } from "./home-load";
-import { useOverdue } from "./overdue";
+import { useOverdue, type Whose } from "./overdue";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -20,11 +20,11 @@ let root: Root;
 let host: HTMLDivElement;
 let asked: string[];
 
-function Count({ team }: { team: boolean }) {
-  return <p>{useOverdue(team) ?? "none"}</p>;
+function Count({ asked, whose }: { asked: boolean; whose?: Whose }) {
+  return <p>{useOverdue(asked, whose) ?? "none"}</p>;
 }
-const draw = async (team = true) => {
-  await act(async () => root.render(<Count team={team} />));
+const draw = async (asked = true, whose?: Whose) => {
+  await act(async () => root.render(<Count asked={asked} whose={whose} />));
   await act(async () => new Promise((done) => setTimeout(done, 0)));
 };
 
@@ -73,6 +73,15 @@ it("leaves older leads out in the New layout on a computer, as its lists do", as
   desktopUi.calm = false;
   await draw();
   expect(host.textContent).toBe("40");
+});
+
+it("counts your own list, or one seller's, on the lead type named", async () => {
+  await draw(true, { who: "mine", side: "inbound" });
+  await draw(true, { who: "p-3", side: "all" });
+  expect(asked).toEqual([
+    "/v1/lead-desk/leads?scope=mine&side=inbound&due=late&view=to_call&offset=100000",
+    "/v1/lead-desk/leads?scope=team&owner=p-3&due=late&view=to_call&offset=100000",
+  ]);
 });
 
 it("asks for nothing where the team's count isn't shown", async () => {

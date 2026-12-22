@@ -30,6 +30,12 @@ vi.mock("next/link", () => ({
     </a>
   ),
 }));
+// The New layout on a computer; off by default.
+const desktopUi = vi.hoisted(() => ({ calm: false }));
+vi.mock("../shell/calm/desktop-ui", async (original) => ({
+  ...(await original<typeof import("../shell/calm/desktop-ui")>()),
+  useDesktopUi: () => desktopUi.calm,
+}));
 vi.mock("../leads/leads-client", async (original) => ({
   ...(await original<typeof import("../leads/leads-client")>()),
   readDayCalls: vi.fn(),
@@ -46,6 +52,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  desktopUi.calm = false;
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -240,6 +247,33 @@ it("opens the late leads Overdue counts, whose they are and on their lead type",
   // One seller's, from their sheet.
   const theirs = sellerEffort(seller("p-3", "Asha Example", { late: 5 }));
   expect(needHref("late", theirs, { person: "p-3" })).toBe(
+    "/leads?tab=all&due=late&seller=p-3",
+  );
+});
+
+// 22 Dec 2026: the New layout's lists on a computer leave older leads out.
+it("counts one person's Overdue as their New layout list does", async () => {
+  desktopUi.calm = true;
+  const asked: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      asked.push(String(input));
+      return new Response(JSON.stringify({ leads: [], total: 2 }));
+    }),
+  );
+  const theirs = sellerEffort(seller("p-3", "Asha Example", { late: 5 }));
+  act(() => root.render(<PulseTiles effort={theirs} title="Work done" />));
+  const need = () => host.querySelector('[data-need="late"]');
+  expect(need()?.textContent).toBe("Overdue–");
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(asked).toEqual([
+    "/v1/lead-desk/leads?scope=team&owner=p-3&side=inbound&due=late&view=to_call&fresh=1&offset=100000",
+  ]);
+  expect(need()?.textContent).toBe("Overdue2");
+  expect(need()?.getAttribute("href")).toBe(
     "/leads?tab=all&due=late&seller=p-3",
   );
 });

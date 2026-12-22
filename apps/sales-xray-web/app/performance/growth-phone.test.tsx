@@ -2,6 +2,13 @@ import { act, Activity } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+// The New layout on a computer; off by default.
+const desktopUi = vi.hoisted(() => ({ calm: false }));
+vi.mock("../shell/calm/desktop-ui", async (original) => ({
+  ...(await original<typeof import("../shell/calm/desktop-ui")>()),
+  useDesktopUi: () => desktopUi.calm,
+}));
+
 import { indiaToday, shiftDay } from "../dashboard/home-day";
 import { SideGlass, speedTurn } from "./growth-phone";
 import type { Effort, SellerEffort, SideEffort } from "./performance-client";
@@ -144,6 +151,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  desktopUi.calm = false;
   await act(async () => root.unmount());
   host.remove();
   window.history.replaceState(null, "", "/");
@@ -361,4 +369,33 @@ it("parts Inbound and Cold where their calls part, with room for both", async ()
   expect(words(host)).toContain("Cold 49 50%");
   // Unknown outcomes show only when the server counts them.
   expect(host.textContent).not.toContain("Unknown outcomes");
+});
+
+// 22 Dec 2026: the New layout's lists on a computer leave older leads out.
+it("says the length of the list Overdue opens under every number", async () => {
+  const lists: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input) => {
+      lists.push(String(input));
+      return Response.json({ leads: [], total: 1 });
+    }),
+  );
+  const own: Effort = { ...team, cold: side() };
+  const overdue = () => {
+    const link = host.querySelector('dd[data-side="inbound"] a[href*="late"]');
+    return [link?.textContent, link?.getAttribute("href")];
+  };
+  await act(async () => root.render(<SideGlass effort={own} open />));
+  await settle();
+  // Elsewhere the day's own number is that length already.
+  expect(overdue()).toEqual(["2", "/leads?tab=all&due=late"]);
+  expect(lists).toEqual([]);
+  desktopUi.calm = true;
+  await act(async () => root.render(<SideGlass effort={{ ...own }} open />));
+  await settle();
+  expect(overdue()).toEqual(["1", "/leads?tab=all&due=late"]);
+  expect(lists).toEqual([
+    "/v1/lead-desk/leads?scope=team&side=inbound&due=late&view=to_call&fresh=1&offset=100000",
+  ]);
 });

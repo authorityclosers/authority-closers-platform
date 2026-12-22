@@ -36,10 +36,12 @@ import {
 
 import { indiaToday, shiftDay } from "../dashboard/home-day";
 import { breakLength } from "../dashboard/home-today";
+import type { FloorSide } from "../dashboard/home-side";
 import { OVERDUE_HREF, useOverdue } from "../dashboard/overdue";
 import { leadsHref } from "../dashboard/seller-home";
 import { displayName } from "../display-name";
 import { readDayCalls, type ActivityPage } from "../leads/leads-client";
+import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { tick } from "../ui/haptics";
 import type { Effort, SellerEffort, SideEffort } from "./performance-client";
 import styles from "./growth-visual.module.css";
@@ -192,6 +194,27 @@ export function attention(effort: Effort, overdue: Overdue = null) {
 /** What useOverdue answers: a number, on its way, or not asked for. */
 export type Overdue = ReturnType<typeof useOverdue>;
 
+/** The lead type with leads late or not called yet: both when both have some. */
+const sideWith = (effort: Effort, pick: "late" | "backlog"): FloorSide =>
+  !effort.cold[pick] ? "inbound" : effort.inbound[pick] ? "all" : "cold";
+
+/** Overdue as the list it opens counts it. The team's is Home's own number. One
+ *  person's comes with their day; the New layout on a computer, whose lists
+ *  leave older leads out, asks for theirs too. */
+export function useLate(
+  effort: Effort,
+  person: string | null,
+  day: string | null,
+): Overdue {
+  const own = useDesktopUi() && effort.inbound.late + effort.cold.late > 0;
+  return useOverdue(
+    effort.team ? !day : own,
+    effort.team
+      ? undefined
+      : { who: person ?? "mine", side: sideWith(effort, "late") },
+  );
+}
+
 export type NeedKey = "late" | "backlog" | "missed" | "recordings";
 
 /** Each need's own mark and words. */
@@ -221,12 +244,12 @@ export function needHref(
   } = {},
 ): string {
   const leads = (pick: "late" | "backlog", query: Record<string, string>) =>
-    leadsHref(
-      !effort.cold[pick] ? "inbound" : effort.inbound[pick] ? "all" : "cold",
-      { ...query, ...(person ? { seller: person } : {}) },
-    );
+    leadsHref(sideWith(effort, pick), {
+      ...query,
+      ...(person ? { seller: person } : {}),
+    });
   if (key === "late")
-    return overdue === null
+    return overdue === null || !effort.team
       ? leads("late", { tab: "all", due: "late" })
       : OVERDUE_HREF;
   if (key === "backlog") return leads("backlog", { view: "to_call" });
@@ -373,7 +396,7 @@ export function PulseTiles({
   const person =
     !effort.team && title ? (effort.sellers[0]?.person_id ?? null) : null;
   const links = tileLinks(effort, person, day);
-  const overdue = useOverdue(effort.team && !day);
+  const overdue = useLate(effort, person, day);
   const needs = attention(effort, overdue);
   const sellers = [...effort.sellers].sort(
     (a, b) => sellerCalls(b) - sellerCalls(a),
