@@ -8,10 +8,12 @@
  * - shows a corner card while anything waits ("1 change not sent yet", with
  *   Send now), then "All changes saved" once it has gone;
  * - shows each change the server refused when sent again, with its words and
- *   Open lead, so nothing is dropped without the person seeing it.
+ *   Open lead, so nothing is dropped without the person seeing it. Opening the
+ *   lead keeps the change: the card then offers Send again, on the lead as it
+ *   is now; only closing the card lets it go.
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { dismissNotice, notify } from "../notice-center";
 import { useAppRouter } from "../shell/app-router";
@@ -23,6 +25,7 @@ import {
   discardWrite,
   loadWriteMirror,
   replayWrites,
+  resendWrite,
   retryStorage,
   setWriteIdentity,
   useWrites,
@@ -39,7 +42,11 @@ export const WAITING_GRACE_MS = 2_500;
 const leadHref = (leadId: string) =>
   `/leads?lead=${encodeURIComponent(leadId)}`;
 
-function refusedMessage(item: QueuedWrite): string {
+/** The lead moved on, or it waited too long: the same words may still go. */
+const mayGoAgain = (item: QueuedWrite) =>
+  item.status === 409 || item.status === null || item.status === 0;
+
+function refusedMessage(item: QueuedWrite, looked: boolean): string {
   const why =
     item.status === 409
       ? "The lead changed before this could be sent."
@@ -47,7 +54,16 @@ function refusedMessage(item: QueuedWrite): string {
         ? "It waited too long to be sent."
         : "Sales XRay didn't accept it.";
   const words = writtenWords(item);
-  return `${why} ${item.lead ? "Open the lead and enter it again." : "Enter it again."}${
+  const next = !item.lead
+    ? mayGoAgain(item)
+      ? ""
+      : " Enter it again."
+    : !mayGoAgain(item)
+      ? " Open the lead and enter it again."
+      : looked
+        ? " Still right? Send it again."
+        : " Look at the lead, then send it again.";
+  return `${why}${next}${
     words
       ? ` You wrote: “${words.length > 140 ? `${words.slice(0, 140)}…` : words}”`
       : ""
@@ -201,6 +217,8 @@ export function WriteSync() {
   // shows only while its change is theirs, goes the moment it isn't, and its Open
   // lead never leads into another workspace.
   const cards = useRef(new Set<string>());
+  // Changes whose lead was opened from their card: they offer Send again.
+  const [looked, setLooked] = useState<ReadonlySet<string>>(new Set());
   const current = useRef(who);
   useEffect(() => {
     current.current = who;
@@ -218,31 +236,46 @@ export function WriteSync() {
       cards.current.add(id);
       // A lead this workspace doesn't have (404) has nothing to open here.
       const lead = item.lead && item.status !== 404 ? item.lead : null;
+      const again = mayGoAgain(item) && (!lead || looked.has(item.id));
+      const sendAgain = () => {
+        void resendWrite(item.id).then((sent) => {
+          if (!sent)
+            notify({
+              id: "writes-again",
+              tone: "info",
+              title: "Not sent yet",
+              message: "Check your internet, then send it again.",
+              timeout: 6000,
+            });
+        });
+      };
       notify({
         id,
         tone: "error",
         noReport: true,
         title: `${item.label} wasn't saved`,
-        message: refusedMessage(item),
-        action: lead
-          ? {
-              label: "Open lead",
-              icon: "open",
-              run: () => {
-                discardWrite(item.id);
-                dismissNotice(id);
-                // In the app, never a reload: the frame stays and Leads shows
-                // its own loading rows (QA robot 18bb2450, 3 Nov 2026: blank
-                // for over a second on a slow network).
-                if (current.current === item.identity)
-                  leaveTo(leadHref(lead), router);
-              },
-            }
-          : undefined,
+        message: refusedMessage(item, again),
+        action: again
+          ? { label: "Send again", run: sendAgain }
+          : lead
+            ? {
+                label: "Open lead",
+                icon: "open",
+                run: () => {
+                  // The change stays on this phone: the card now sends it.
+                  setLooked((known) => new Set([...known, item.id]));
+                  // In the app, never a reload: the frame stays and Leads shows
+                  // its own loading rows (QA robot 18bb2450, 3 Nov 2026: blank
+                  // for over a second on a slow network).
+                  if (current.current === item.identity)
+                    leaveTo(leadHref(lead), router);
+                },
+              }
+            : undefined,
         onDismiss: async () => discardWrite(item.id),
       });
     }
-  }, [check, who, router]);
+  }, [check, who, router, looked]);
   // A workspace switch in place: every card of the one left goes at once.
   useEffect(
     () =>

@@ -16,10 +16,15 @@
  * - Each change keeps its command id, so the server applies it once however
  *   often it is sent. The same change asked for again while it waits reuses
  *   the waiting id instead of becoming a second change.
+ * - A save waits SAVE_WAIT_MS for its answer, then it is one of the waiting:
+ *   "Saving…" never hangs on a weak connection.
+ * - Changes to one lead go in the order they were made. The second of two made
+ *   on the same version of a lead goes on the version the first one left
+ *   (nobody else's change can sit between them).
  * - A change sent again that the server now refuses (409: the lead changed
  *   meanwhile; other 4xx) is never forced through: it is kept as "needs a
- *   look" and shown, with its words, until the person opens the lead or
- *   closes it.
+ *   look" and shown, with its words, until the person sends it again on the
+ *   lead as it is now (resendWrite) or closes it. Opening the lead keeps it.
  * - Changes belong to the person and workspace that made them, and are only
  *   sent again for them; logging out keeps them for the next sign-in here.
  * - Only a seller's own entries wait (results, notes, stages, follow-ups,
@@ -41,6 +46,11 @@ export const WRITE_BACKOFF_MS = [
   5 * 60_000,
   10 * 60_000,
 ] as const;
+
+/** How long a save waits for its answer on screen; then the phone keeps it. */
+export const SAVE_WAIT_MS = 10_000;
+/** A quiet send again may take longer: nobody is waiting on it. */
+export const RESEND_WAIT_MS = 30_000;
 
 export type WriteState = "waiting" | "check";
 
@@ -353,6 +363,78 @@ export function writeLabel(method: string, url: string): string | null {
   return null;
 }
 
+/** The lead's version a change was made on ("expected_revision"), if it says. */
+const BASE_KEYS = ["expected_revision", "expectedRevision"] as const;
+
+function baseOf(body: Record<string, unknown> | null): number | null {
+  for (const key of BASE_KEYS) {
+    const value = body?.[key];
+    if (typeof value === "number") return value;
+  }
+  return null;
+}
+
+function onBase(body: Record<string, unknown>, revision: number) {
+  const next = { ...body };
+  for (const key of BASE_KEYS) if (key in next) next[key] = revision;
+  return next;
+}
+
+/** The lead's version in an answer ({lead: {revision}}), or null. */
+function revisionIn(text: string | null): number | null {
+  if (!text) return null;
+  const lead = parseBody(text)?.lead as { revision?: unknown } | undefined;
+  return typeof lead?.revision === "number" ? lead.revision : null;
+}
+
+/** The lead's version now, from the server; null when it can't be read. */
+async function revisionNow(lead: string): Promise<number | null> {
+  try {
+    const { response, text } = await ask(
+      `/v1/lead-desk/leads/${encodeURIComponent(lead)}`,
+      {
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        headers: { accept: "application/json" },
+      },
+      RESEND_WAIT_MS,
+    );
+    return response.ok ? revisionIn(text) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One request with a limit: its answer and the answer's words, or a throw
+ * once `ms` have passed (a line that stalls half way counts as no answer).
+ */
+function ask(
+  url: string,
+  init: RequestInit,
+  ms: number,
+): Promise<{ response: Response; text: string | null }> {
+  const controller = new AbortController();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("no answer in time"));
+      controller.abort();
+    }, ms);
+    fetch(url, { ...init, signal: controller.signal })
+      .then(async (response) => ({
+        response,
+        // A copy: the caller still reads the answer itself, at once by then.
+        text:
+          typeof response.clone === "function"
+            ? await response.clone().text()
+            : null,
+      }))
+      .then(resolve, reject)
+      .finally(() => clearTimeout(timer));
+  });
+}
+
 /** No answer, a timeout, a busy server, or a lapsed sign-in: send again later. */
 const keepFor = (status: number) =>
   status === 0 ||
@@ -427,9 +509,23 @@ export async function sendWrite(
       status: null,
     },
   ]);
+  const lead = LEAD.exec(url)?.[1] ?? null;
+  // An earlier change to this lead still waits here: they go in their order,
+  // or the server would refuse the earlier one for this one.
+  if (
+    lead &&
+    items().some(
+      (item) =>
+        item.identity === who &&
+        item.lead === lead &&
+        item.id !== id &&
+        item.state === "waiting",
+    )
+  )
+    return inTurn(id, kept);
   let response: Response;
   try {
-    response = await fetch(url, { ...init, body });
+    ({ response } = await ask(url, { ...init, body }, SAVE_WAIT_MS));
   } catch {
     // Kept on the phone, or, when its storage refused, held while the app runs
     // (a corner card says so, with Try again): never dropped.
@@ -448,6 +544,37 @@ export async function sendWrite(
   }
   remove(id);
   return { kind: "refused", response };
+}
+
+/** Answers someone on screen waits for, by command id (inTurn). */
+const awaited = new Map<string, Response | null>();
+
+/** Send what waits, this change after the earlier ones, and say how it went. */
+async function inTurn(id: string, onDevice: boolean): Promise<WriteResult> {
+  awaited.set(id, null);
+  const underWay = replaying !== null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      (async () => {
+        await replayWrites({ force: true });
+        // A round already under way had not seen this one: once more.
+        if (underWay && awaited.get(id) === null)
+          await replayWrites({ force: true });
+      })(),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, SAVE_WAIT_MS);
+      }),
+    ]);
+    const response = awaited.get(id);
+    if (!response) return { kind: "kept", onDevice };
+    return response.ok
+      ? { kind: "sent", response }
+      : { kind: "refused", response };
+  } finally {
+    clearTimeout(timer);
+    awaited.delete(id);
+  }
 }
 
 let replaying: Promise<void> | null = null;
@@ -469,34 +596,50 @@ export function replayWrites({ force = false } = {}): Promise<void> {
       const due = items()
         .filter((item) => item.identity === who && item.state === "waiting")
         .sort((a, b) => a.at - b.at);
-      for (const item of due) {
+      for (const { id } of due) {
+        // As it is now: an earlier one's answer may have moved its version.
+        const item = items().find((one) => one.id === id);
+        if (!item || item.state !== "waiting") continue;
         if (Date.now() - item.at > WRITE_MAX_AGE_MS) {
           update(item.id, (old) => ({ ...old, state: "check" }));
           continue;
         }
         if (!force && item.nextAt > Date.now()) break;
-        let response: Response;
+        let reply: { response: Response; text: string | null };
         try {
-          response = await fetch(item.url, {
-            method: item.method,
-            body: item.body,
-            credentials: "same-origin",
-            cache: "no-store",
-            redirect: "error",
-            headers: JSON_HEADERS,
-          });
+          reply = await ask(
+            item.url,
+            {
+              method: item.method,
+              body: item.body,
+              credentials: "same-origin",
+              cache: "no-store",
+              redirect: "error",
+              headers: JSON_HEADERS,
+            },
+            RESEND_WAIT_MS,
+          );
         } catch {
           later(item.id, 0);
           break;
         }
+        const { response } = reply;
         if (response.ok) {
+          if (awaited.has(item.id)) awaited.set(item.id, response);
           remove(item.id);
           savedAt = Date.now();
+          await moveNextOn(item, reply.text);
           continue;
         }
         if (keepFor(response.status)) {
           later(item.id, response.status);
           break;
+        }
+        if (awaited.has(item.id)) {
+          // Someone on screen waits for it: refused there, as a first try is.
+          awaited.set(item.id, response);
+          remove(item.id);
+          continue;
         }
         update(item.id, (old) => ({
           ...old,
@@ -512,6 +655,62 @@ export function replayWrites({ force = false } = {}): Promise<void> {
     replaying = null;
   });
   return replaying;
+}
+
+/**
+ * The person's later changes to the same lead, made on the version this one
+ * was made on, go on the version it left: only their own change sits between.
+ */
+async function moveNextOn(sent: QueuedWrite, text: string | null) {
+  const base = baseOf(parseBody(sent.body));
+  if (!sent.lead || base === null) return;
+  const next = items().filter(
+    (item) =>
+      item.identity === sent.identity &&
+      item.lead === sent.lead &&
+      item.state === "waiting" &&
+      baseOf(parseBody(item.body)) === base,
+  );
+  if (!next.length) return;
+  const revision = revisionIn(text) ?? (await revisionNow(sent.lead));
+  if (revision === null) return;
+  for (const { id } of next)
+    update(id, (item) => {
+      const body = parseBody(item.body);
+      return body
+        ? { ...item, body: JSON.stringify(onBase(body, revision)) }
+        : item;
+    });
+}
+
+/**
+ * The person looked at the lead and sends a refused change again: it goes on
+ * the lead as it is now. False when the lead can't be read (no internet): the
+ * change stays as it was.
+ */
+export async function resendWrite(id: string): Promise<boolean> {
+  const item = items().find((one) => one.id === id);
+  if (!item || item.identity !== identity) return false;
+  let body = parseBody(item.body);
+  if (!body) return false;
+  if (item.lead && baseOf(body) !== null) {
+    const revision = await revisionNow(item.lead);
+    if (revision === null) return false;
+    body = onBase(body, revision);
+  }
+  const now = Date.now();
+  const again = JSON.stringify(body);
+  update(id, (old) => ({
+    ...old,
+    body: again,
+    state: "waiting",
+    status: null,
+    attempts: 0,
+    at: now,
+    nextAt: now,
+  }));
+  await replayWrites({ force: true });
+  return true;
 }
 
 /** Try storing on the phone again (Try again), then send what waits. */
@@ -652,6 +851,7 @@ export function resetWrites() {
   sending = false;
   savedAt = 0;
   replaying = null;
+  awaited.clear();
   try {
     window.localStorage.removeItem(KEY);
     window.localStorage.removeItem(CLOSED_KEY);
