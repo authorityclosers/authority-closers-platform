@@ -2,8 +2,8 @@
 and #13: Meta leads de-duplicated "granularly", merged when confidence is high and asked
 otherwise; design: docs/product/lead-desk/duplicates.md).
 
-After a source files new leads (a Meta Page's webhook, pull, connect or older leads), the
-organisation's pairs are found again at once, not at the next six-hourly scan:
+After a source files new leads (a Meta Page's webhook, pull, connect or older leads), their
+pairs with the organisation's leads are found at once, not at the next six-hourly scan:
 - a Certain pair with a lead made just now (the same email or the same source record; the
   same phone is already a repeat at intake) is merged by the desk: the lead with more human
   work is kept and the new one closes as merged into it (``merging.merge``, which an owner or
@@ -40,12 +40,12 @@ class Checked:
 
 
 async def after_intake(desk: LeadDesk, made: Sequence[UUID]) -> Checked:
-    """Find the organisation's pairs again and merge the certain ones with a lead in
-    ``made``; the caller commits."""
+    """Find the pairs of the leads in ``made`` and merge the certain ones; the caller
+    commits."""
     if not made or not await duplicate_scan.lock(desk.db, desk.tenant_id):
         return Checked()
-    await duplicate_scan.scan(desk.db, desk.tenant_id, desk.now)
     new = set(made)
+    await duplicate_scan.scan(desk.db, desk.tenant_id, desk.now, only=new)
     pairs = (
         await desk.db.scalars(
             select(LeadDuplicatePair)

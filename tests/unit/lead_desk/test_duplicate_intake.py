@@ -50,7 +50,11 @@ def engine(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     async def lock(db: Any, tenant_id: UUID) -> bool:
         return bool(seen["locked"])
 
-    async def scan(db: Any, tenant_id: UUID, now: datetime) -> dict[str, Any]:
+    async def scan(
+        db: Any, tenant_id: UUID, now: datetime, *, only: set[UUID] | None = None
+    ) -> dict[str, Any]:
+        # A new lead asks for its own pairs, never for the whole organisation's again.
+        assert only
         seen["scans"] += 1
         return {}
 

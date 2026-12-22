@@ -1,7 +1,7 @@
 from datetime import UTC, date, datetime
 from uuid import UUID
 
-from ac_platform.lead_desk.capture_guard_nudges import slot
+from ac_platform.lead_desk.capture_guard_nudges import pause, slot
 from ac_platform.lead_desk.capture_reminder import (
     BODY,
     as_bell,
@@ -20,6 +20,13 @@ def test_daily_slot_is_19_india_time_not_server_timezone():
     assert due is not None and due.hour == 19
     assert slot(datetime(2026, 10, 29, 18, 29, tzinfo=UTC)) == due
     assert slot(datetime(2026, 10, 29, 18, 30, tzinfo=UTC)) is None
+
+
+def test_the_reminder_is_on_time_and_then_looks_again_every_ten_minutes():
+    # 18:59 and 19:00 India time; after midnight it waits for the next evening again.
+    assert pause(datetime(2026, 10, 29, 13, 29, tzinfo=UTC)) == 60
+    assert pause(datetime(2026, 10, 29, 13, 30, tzinfo=UTC)) == 600
+    assert pause(datetime(2026, 10, 29, 18, 30, tzinfo=UTC)) == 60
 
 
 def test_nudge_names_its_day_and_one_plain_fix():
