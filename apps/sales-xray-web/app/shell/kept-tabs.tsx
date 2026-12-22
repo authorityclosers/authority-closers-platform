@@ -15,8 +15,9 @@
  *   other address (a tile that opens a filtered list, a link with a lead)
  *   opens the page anew, so what the link asked for is what you see.
  * - The address the tab was left on returns with it.
- * - A tab left with a sheet open, or with a lead open over it for another
- *   tab, starts afresh: neither is a place to come back to.
+ * - A tab left with a sheet open, with a part that failed, or with a lead
+ *   open over it for another tab, starts afresh: none is a place to come back
+ *   to.
  * - Another person, another session or another company: every kept tab goes.
  * - The page the app was opened on is drawn in place, as the server sent it;
  *   it is kept from the second visit on.
@@ -137,11 +138,15 @@ export function nextKept(
 // Each kept page's own element while it is on screen.
 const boxes = new Map<number, HTMLElement>();
 
-/** The tab being left: a modal doesn't outlive leaving the document, so a page
- *  with one open can't come back as it is. */
+/** What can't come back as it was: a modal (it doesn't outlive leaving the
+ *  document), and a screen or a part of it that failed (leaving and opening it
+ *  again draws it anew). */
+const AFRESH = "dialog[open], [data-screen-failed], [data-section-error]";
+
+/** The tab being left. */
 const leaving = (id: number | null) => ({
   url: id === null ? null : (addresses.get(id) ?? null),
-  whole: id === null || !boxes.get(id)?.querySelector("dialog[open]"),
+  whole: id === null || !boxes.get(id)?.querySelector(AFRESH),
 });
 
 // The address bar as each kept page last left it. Pages may change it without

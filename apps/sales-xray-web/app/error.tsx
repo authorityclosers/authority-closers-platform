@@ -18,7 +18,7 @@ export default function ScreenError({
   reset: () => void;
 }) {
   return (
-    <div className={styles.wrap}>
+    <div className={styles.wrap} data-screen-failed="">
       <section className={`${styles.card} ${styles.dropped}`} role="alert">
         <span className={styles.scene} aria-hidden="true">
           <span className={styles.bubble}>
@@ -40,7 +40,7 @@ export default function ScreenError({
             data-sx-feature="shell_error_main_ring_again"
             type="button"
             className={styles.primary}
-            onClick={() => tryScreenAgain(reset)}
+            onClick={() => tryScreenAgain(reset, error)}
           >
             <PhoneCall size={18} aria-hidden="true" />
             Ring again

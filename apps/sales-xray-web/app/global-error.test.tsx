@@ -54,11 +54,18 @@ it("gives each error screen one action", () => {
 it("draws the screen again first, and starts the app afresh if it fails again", () => {
   const reset = vi.fn();
   const reload = vi.fn();
-  tryScreenAgain(reset, reload, 1_000);
+  tryScreenAgain(reset, undefined, reload, 1_000);
   expect([reset.mock.calls.length, reload.mock.calls.length]).toEqual([1, 0]);
-  tryScreenAgain(reset, reload, 5_000);
+  tryScreenAgain(reset, undefined, reload, 5_000);
   expect([reset.mock.calls.length, reload.mock.calls.length]).toEqual([1, 1]);
   // Much later it is a new failure: in place again.
-  tryScreenAgain(reset, reload, 5_000 + TRY_AGAIN_MS);
+  const later = 5_000 + TRY_AGAIN_MS;
+  tryScreenAgain(reset, undefined, reload, later);
   expect([reset.mock.calls.length, reload.mock.calls.length]).toEqual([2, 1]);
+  // A release replaced the screen's files: the first tap starts it afresh.
+  const gone = Object.assign(new Error("Failed to load chunk /a.js"), {
+    name: "ChunkLoadError",
+  });
+  tryScreenAgain(reset, gone, reload, later + TRY_AGAIN_MS);
+  expect([reset.mock.calls.length, reload.mock.calls.length]).toEqual([2, 2]);
 });

@@ -15,7 +15,10 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
+
+import ScreenError from "../error";
 
 import { addressOf, KeptTabs, nextKept, type KeptState } from "./kept-tabs";
 import {
@@ -192,6 +195,22 @@ it("starts a tab afresh when it was left with a sheet open", async () => {
   expect(placeReady("/analysis/calls")).toBe(false);
   await app.go("/analysis/calls");
   expect(app.text()).toBe("/analysis/calls? 0");
+  await app.unmount();
+});
+
+it("opens a screen that failed anew when its tab is opened again", async () => {
+  const failed = renderToString(
+    <ScreenError error={new Error("fictional")} reset={() => {}} />,
+  );
+  const app = await mount("/dashboard");
+  await app.go("/growth");
+  await app.tap();
+  const part = document.createElement("div");
+  part.innerHTML = failed;
+  app.slot().querySelector("[data-kept-tab]")?.append(part);
+  await app.go("/leads");
+  await app.go("/growth");
+  expect(app.text()).toBe("/growth? 0");
   await app.unmount();
 });
 

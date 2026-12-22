@@ -63,7 +63,7 @@ export default function GlobalError({
                 data-sx-feature="shell_error_global_try_again"
                 type="button"
                 className={styles.primary}
-                onClick={() => tryScreenAgain(reset)}
+                onClick={() => tryScreenAgain(reset, error)}
               >
                 <PhoneCall size={18} aria-hidden="true" />
                 Try again

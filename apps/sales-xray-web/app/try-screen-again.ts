@@ -7,12 +7,22 @@ export const TRY_AGAIN_MS = 60_000;
 
 let triedAt = -Infinity;
 
+/** A release replaced the files this screen was still to load. */
+const filesReplaced = (error: unknown) =>
+  error instanceof Error &&
+  (error.name === "ChunkLoadError" ||
+    /load(ing)? (css )?chunk|dynamically imported module|importing a module script/i.test(
+      error.message,
+    ));
+
 export function tryScreenAgain(
   reset: () => void,
+  error?: unknown,
   reload: () => void = () => window.location.reload(),
   now = Date.now(),
 ): void {
-  if (now - triedAt < TRY_AGAIN_MS) {
+  // Drawing again would ask for the same files: only the new version has them.
+  if (now - triedAt < TRY_AGAIN_MS || filesReplaced(error)) {
     triedAt = -Infinity;
     reload();
     return;
