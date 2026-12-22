@@ -95,7 +95,8 @@
 }
 
 :global([data-short]) .stage .box textarea {
-  max-height: 104px;
+  /* Three whole lines. */
+  max-height: calc(32px + 3 * var(--sx-leading-24) * 1em);
 }
 
 @keyframes places-light {
@@ -411,6 +412,7 @@
 
   .box {
     max-width: 640px;
+    margin-top: 20px;
   }
 
   .threads li > button:hover {

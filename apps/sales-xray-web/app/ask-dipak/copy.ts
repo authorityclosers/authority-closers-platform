@@ -103,7 +103,8 @@ export const COPY = {
   missionAsk: "Did you try it?",
   // The same answers as on the card after a call (combined-checkin.tsx).
   checkinAsk: (lead: string, at: string) =>
-    `Did you do it on your call with ${lead}${at ? ` (${at})` : ""}?`,
+    // The day and hour stay on one line.
+    `Did you do it on your call with ${lead}${at ? ` (${at.replaceAll(" ", "\u00a0")})` : ""}?`,
   checkinYes: "Yes",
   checkinNo: "Didn’t come up",
   checkinNote: "Your own word, not a score.",
