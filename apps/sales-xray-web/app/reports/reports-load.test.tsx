@@ -66,7 +66,7 @@ it("keeps successful categories when one read fails, then recovers through the c
   );
   await act(async () => root.render(<LiveHub />));
   expect(readPipelineReport).toHaveBeenCalledTimes(2);
-  expect(host.textContent).toContain("19 reports ready");
+  expect(host.textContent).toContain("19 reports");
   expect(host.textContent).toContain("6 won");
   expect(host.textContent).toContain("The report couldn't load.");
   expect(host.textContent).not.toContain("Stage by stage, once leads come in");
@@ -143,5 +143,5 @@ it("drops team facts and ignores late answers after the role changes", async () 
   await act(async () => answer(REPORTS_FIXTURE.performance!));
   expect(host.textContent).not.toContain("6 won");
   expect(host.textContent).not.toContain("Team insights");
-  expect(host.textContent).toContain("19 reports ready");
+  expect(host.textContent).toContain("19 reports");
 });

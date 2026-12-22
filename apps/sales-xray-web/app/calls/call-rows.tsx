@@ -760,7 +760,10 @@ export function CallRows({
                     <Icon size={14} aria-hidden="true" />
                     {row.line}
                   </span>
-                  {row.talked && !row.report ? (
+                  {/* The chip at the row's end says "No recording": once. */}
+                  {row.talked &&
+                  !row.report &&
+                  !(states && row.ready?.state === "no_recording") ? (
                     <AutoCaptureState eventId={row.key} links={false} />
                   ) : null}
                 </span>

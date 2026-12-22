@@ -14,30 +14,57 @@ vi.mock("../notice-center", () => ({
   notify: calls.notify,
   dismissNotice: vi.fn(),
 }));
-// The Add task form loads on demand; here a stand-in saves a task due
-// tomorrow at 10 (owner order, 30 Oct 2026, fix 4).
+// Both forms load on demand; here stand-ins say which one opened and answer as
+// the real ones do.
 vi.mock("next/dynamic", async () => {
-  const { createElement } = await import("react");
+  const { createElement, Fragment } = await import("react");
   return {
-    default: () =>
-      function AddTaskStandIn({
+    default: (load: () => unknown) => {
+      const edits = String(load).includes("edit-task-sheet");
+      return function FormStandIn({
         open,
+        task,
         onAdded,
+        onChanged,
+        onClose,
       }: {
-        open: boolean;
-        onAdded: (at: Date) => void;
+        open?: boolean;
+        task?: { title: string };
+        onAdded?: (at: Date) => void;
+        onChanged?: () => void;
+        onClose?: () => void;
       }) {
+        if (edits)
+          return createElement(
+            Fragment,
+            null,
+            createElement(
+              "button",
+              { type: "button", onClick: () => onChanged?.() },
+              `Save the change to ${task?.title}`,
+            ),
+            // The real one slides away before it says it is closed.
+            createElement(
+              "button",
+              {
+                type: "button",
+                onClick: () => setTimeout(() => onClose?.(), 320),
+              },
+              `Close ${task?.title}`,
+            ),
+          );
         return open
           ? createElement(
               "button",
               {
                 type: "button",
-                onClick: () => onAdded(new Date(2026, 9, 25, 10, 0)),
+                onClick: () => onAdded?.(new Date(2026, 9, 25, 10, 0)),
               },
               "Save the new task",
             )
           : null;
-      },
+      };
+    },
   };
 });
 vi.mock("./leads-client", async (importOriginal) => ({
@@ -48,6 +75,7 @@ vi.mock("./leads-client", async (importOriginal) => ({
 }));
 
 import { LeadsError, type TaskList, type TaskView } from "./leads-client";
+import { TASKS_CHANGED_EVENT } from "./tasks-changed";
 import { TasksView } from "./tasks-view";
 
 (
@@ -79,18 +107,38 @@ const task = (id: string, extra: Partial<TaskView> = {}): TaskView => ({
   ...extra,
 });
 
-const LIST: TaskList = {
-  tasks: [
-    task("t1", { note: "Asked for the 2 BHK brochure" }),
-    task("t2", {
-      kind: "meeting",
-      title: "Meeting with Ravi Sample",
-      lead_name: "ravi sample",
-      location: "Baner office",
-    }),
-  ],
-  counts: { overdue: 2, today: 2, upcoming: 5 },
+const LISTS: Record<string, TaskList> = {
+  overdue: {
+    tasks: [
+      task("t0", {
+        kind: "send_file",
+        title: "Send the price list",
+        lead_name: "meera sample",
+        starts_at: new Date(2026, 9, 23, 16, 0).toISOString(),
+        overdue: true,
+        bucket: "overdue",
+      }),
+    ],
+    counts: { overdue: 1, today: 2, upcoming: 0 },
+  },
+  today: {
+    tasks: [
+      task("t1", { note: "Asked for the 2 BHK brochure" }),
+      task("t2", {
+        kind: "meeting",
+        title: "Meeting with Ravi Sample",
+        lead_name: "ravi sample",
+        location: "Baner office",
+      }),
+    ],
+    counts: { overdue: 1, today: 2, upcoming: 0 },
+  },
+  upcoming: { tasks: [], counts: { overdue: 1, today: 2, upcoming: 0 } },
 };
+const answer = (lists: Record<string, TaskList>) =>
+  calls.read.mockImplementation((view: string) =>
+    Promise.resolve(lists[view] ?? { tasks: [], counts: {} }),
+  );
 
 let container: HTMLDivElement;
 let root: Root;
@@ -116,7 +164,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   opened.length = 0;
-  calls.read.mockResolvedValue(LIST);
+  answer(LISTS);
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
     this.open = true;
   };
@@ -125,8 +173,13 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
+
+const group = (name: string) =>
+  container.querySelector(`section[data-bucket="${name}"]`);
 
 // Simplify pass, 2 Nov 2026: Tasks never stays on its loading boxes.
 it("says a failed read in place of the loading boxes, and Try again reads again", async () => {
@@ -135,23 +188,47 @@ it("says a failed read in place of the loading boxes, and Try again reads again"
   expect(container.querySelector('[aria-busy="true"]')).toBeNull();
   expect(container.textContent).toContain("Tasks are busy.");
   await act(async () => button("Try again")!.click());
-  expect(calls.read).toHaveBeenCalledTimes(2);
+  expect(calls.read).toHaveBeenCalledTimes(6);
   expect(container.textContent).toContain("Call back Asha Fictional");
 });
 
-it("lists today's tasks with what, for whom, where and when, and counts each list", async () => {
+it("shows the late, today's and coming tasks on one page, late ones first", async () => {
   await show();
-  expect(calls.read).toHaveBeenCalledWith("today", expect.anything());
-  const text = container.textContent ?? "";
-  expect(text).toContain("Overdue 2");
-  expect(text).toContain("Today 2");
-  expect(text).toContain("Upcoming 5");
-  expect(text).toContain("Call back Asha Fictional");
-  expect(text).toContain("Asked for the 2 BHK brochure");
-  expect(text).toContain("Baner office");
-  // The lead once: its title already names them (persona QA, 31 Oct 2026).
-  expect(text).toContain("Meeting with Ravi Sample");
-  expect(text).not.toContain("Meeting · Ravi Sample");
+  expect(calls.read.mock.calls.map(([view]) => view)).toEqual([
+    "overdue",
+    "today",
+    "upcoming",
+  ]);
+  const heads = [...container.querySelectorAll("section h2")];
+  expect(heads.map((head) => head.textContent)).toEqual([
+    "Overdue 1",
+    "Today 2",
+  ]);
+  expect(group("overdue")!.textContent).toContain("Send the price list");
+  const today = group("today")!.textContent ?? "";
+  expect(today).toContain("Call back Asha Fictional");
+  expect(today).toContain("Asked for the 2 BHK brochure");
+  expect(today).toContain("Meeting with Ravi Sample");
+  expect(today).toContain("Baner office");
+  expect(today).toContain("Ravi Sample");
+});
+
+it("shows the first few of a long list of coming tasks and all on a tap", async () => {
+  answer({
+    upcoming: {
+      tasks: Array.from({ length: 11 }, (_, index) =>
+        task(`u${index}`, { title: `Coming ${index + 1}`, bucket: "upcoming" }),
+      ),
+      counts: { upcoming: 11 },
+    },
+  });
+  await show();
+  expect(group("upcoming")!.querySelectorAll("li")).toHaveLength(8);
+  expect(group("upcoming")!.querySelector("h2")!.textContent).toBe(
+    "Upcoming 11",
+  );
+  await act(async () => button("Show all 11")!.click());
+  expect(group("upcoming")!.querySelectorAll("li")).toHaveLength(11);
 });
 
 it("titles the screen Tasks as its one h1", async () => {
@@ -164,22 +241,121 @@ it("titles the screen Tasks as its one h1", async () => {
   expect(titles[0].id).toBe("tasks-heading");
 });
 
-it("adds a task with + and then shows the list it landed in", async () => {
+it("adds a task and reads the page's lists again", async () => {
   await show();
   await act(async () => button("Add task")?.click());
   await act(async () => button("Save the new task")?.click());
-  // Tomorrow at 10 from 24 Oct, 11 AM: Upcoming, read again.
-  expect(calls.read).toHaveBeenLastCalledWith("upcoming", expect.anything());
+  expect(calls.read).toHaveBeenCalledTimes(6);
   expect(button("Save the new task")).toBeUndefined();
 });
 
-it("opens the lead on a tap", async () => {
+it("opens a task to change on a tap on its words, and shows it changed", async () => {
+  await show();
+  await act(async () => button("Change: Call back Asha Fictional")!.click());
+  expect(opened).toEqual([]);
+  await act(async () =>
+    button("Save the change to Call back Asha Fictional")!.click(),
+  );
+  expect(calls.read).toHaveBeenCalledTimes(6);
+});
+
+it("keeps a task open that was opened while the last one slid away", async () => {
+  await show();
+  await act(async () => button("Change: Call back Asha Fictional")!.click());
+  await act(async () => button("Close Call back Asha Fictional")!.click());
+  await act(async () => button("Change: Meeting with Ravi Sample")!.click());
+  await leaves();
+  expect(button("Close Meeting with Ravi Sample")).toBeDefined();
+  await act(async () => button("Close Meeting with Ravi Sample")!.click());
+  await leaves();
+  expect(button("Close Meeting with Ravi Sample")).toBeUndefined();
+});
+
+/** A clock of the test's own, and a phone that is put away and taken out. */
+function clockAt(at: Date) {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: at });
+  const seen = vi.spyOn(document, "visibilityState", "get");
+  seen.mockReturnValue("visible");
+  return {
+    pass: (ms: number) => act(async () => void vi.advanceTimersByTime(ms)),
+    turn: (state: DocumentVisibilityState) =>
+      act(async () => {
+        seen.mockReturnValue(state);
+        document.dispatchEvent(new Event("visibilitychange"));
+      }),
+  };
+}
+
+it("reads again on coming back after more than a minute, its rows still there", async () => {
+  const { pass, turn } = clockAt(NOW);
+  await show();
+  await turn("hidden");
+  await pass(50_000);
+  await turn("visible");
+  expect(calls.read).toHaveBeenCalledTimes(3);
+  await turn("hidden");
+  await pass(61_000);
+  // The answer is still on its way.
+  calls.read.mockReturnValue(new Promise(() => {}));
+  await turn("visible");
+  expect(calls.read).toHaveBeenCalledTimes(6);
+  expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+  expect(container.textContent).toContain("Call back Asha Fictional");
+});
+
+it("keeps its rows on coming back offline and reads again once online", async () => {
+  const { pass, turn } = clockAt(NOW);
+  await show();
+  calls.read.mockRejectedValue(new LeadsError("Try again.", 0));
+  await turn("hidden");
+  await pass(61_000);
+  await turn("visible");
+  expect(container.textContent).toContain("Call back Asha Fictional");
+  answer({
+    today: {
+      tasks: [task("t7", { title: "Call back Dev Sample" })],
+      counts: { today: 1 },
+    },
+  });
+  await act(async () => void window.dispatchEvent(new Event("online")));
+  expect(container.textContent).toContain("Call back Dev Sample");
+  expect(container.textContent).not.toContain("Call back Asha Fictional");
+});
+
+it("reads again when a new day starts, once a night", async () => {
+  const { pass, turn } = clockAt(new Date(2026, 9, 24, 23, 58));
+  await show();
+  await pass(60_000);
+  expect(calls.read).toHaveBeenCalledTimes(3);
+  await pass(2 * 60_000);
+  expect(calls.read).toHaveBeenCalledTimes(6);
+  // The next night the phone is put away for a moment over midnight: nothing
+  // is read behind the person's back, and the new day is there on return.
+  await pass(24 * 3_600_000 - 70_000);
+  await turn("hidden");
+  await pass(30_000);
+  expect(calls.read).toHaveBeenCalledTimes(6);
+  await turn("visible");
+  expect(calls.read).toHaveBeenCalledTimes(9);
+  act(() => root.unmount());
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("opens the lead on a tap on its name", async () => {
   await show();
   await act(async () => {
-    container.querySelector<HTMLButtonElement>("[data-lead-row]")?.click();
+    group("today")!
+      .querySelector<HTMLButtonElement>("[data-lead-row]")
+      ?.click();
   });
   expect(opened).toEqual(["lead-t1"]);
 });
+
+/** The tick fills and the row closes up before it is off the page. */
+const leaves = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 460));
+  });
 
 it("takes a task off on Done and offers Undo", async () => {
   calls.action.mockResolvedValue(task("t1", { status: "done", revision: 2 }));
@@ -191,6 +367,8 @@ it("takes a task off on Done and offers Undo", async () => {
     expect.objectContaining({ task_id: "t1", revision: 1 }),
     "done",
   );
+  expect(container.querySelector("li[data-ticked]")).not.toBeNull();
+  await leaves();
   expect(container.textContent).not.toContain("Asked for the 2 BHK brochure");
   const notice = calls.notify.mock.calls.at(-1)?.[0];
   expect(notice.title).toBe("Done: Call back Asha Fictional");
@@ -201,6 +379,25 @@ it("takes a task off on Done and offers Undo", async () => {
     expect.objectContaining({ task_id: "t1", revision: 2 }),
     "undo",
   );
+  expect(calls.read).toHaveBeenCalledTimes(9);
+  expect(container.textContent).toContain("Asked for the 2 BHK brochure");
+});
+
+it("tells the page the person is on by then when Undo brings a task back", async () => {
+  const heard = vi.fn();
+  window.addEventListener(TASKS_CHANGED_EVENT, heard);
+  calls.action.mockResolvedValue(task("t1", { status: "done", revision: 2 }));
+  await show();
+  await act(async () => button("Done: Call back Asha Fictional")!.click());
+  const notice = calls.notify.mock.calls.at(-1)?.[0];
+  // On to Home; the notice is still there.
+  act(() => root.unmount());
+  calls.action.mockRejectedValueOnce(new LeadsError("Try again.", 503));
+  await act(async () => notice.action.run());
+  expect(heard).not.toHaveBeenCalled();
+  await act(async () => notice.action.run());
+  expect(heard).toHaveBeenCalledTimes(1);
+  window.removeEventListener(TASKS_CHANGED_EVENT, heard);
 });
 
 it("counts a Done the phone kept as done", async () => {
@@ -211,6 +408,7 @@ it("counts a Done the phone kept as done", async () => {
   await act(async () => {
     button("Done: Call back Asha Fictional")?.click();
   });
+  await leaves();
   expect(container.textContent).not.toContain("Asked for the 2 BHK brochure");
   expect(calls.notify.mock.calls.at(-1)?.[0].tone).toBe("info");
 });
@@ -221,6 +419,7 @@ it("puts a task back and says why when Done fails", async () => {
   await act(async () => {
     button("Done: Call back Asha Fictional")?.click();
   });
+  await leaves();
   expect(container.textContent).toContain("Asked for the 2 BHK brochure");
   const notice = calls.notify.mock.calls.at(-1)?.[0];
   expect([notice.tone, notice.message]).toEqual([
@@ -233,6 +432,7 @@ it("moves a task later from the sheet", async () => {
   calls.snooze.mockResolvedValue(
     task("t1", {
       starts_at: new Date(2026, 9, 24, 18, 0).toISOString(),
+      snoozes: 1,
       revision: 2,
     }),
   );
@@ -250,30 +450,79 @@ it("moves a task later from the sheet", async () => {
   expect(calls.notify.mock.calls.at(-1)?.[0].title).toMatch(/^Moved to /);
 });
 
-it("says so when a list is empty", async () => {
-  calls.read.mockResolvedValue({ tasks: [], counts: {} });
+// Changed on the computer since this page was read: the server answers with the
+// task as it stands, not done and not moved.
+it("says a task was changed elsewhere instead of done, and has its row back", async () => {
+  const renamed = task("t1", { title: "Call Asha at noon", revision: 2 });
+  calls.action.mockResolvedValue(renamed);
   await show();
-  expect(container.textContent).toContain("Nothing due today");
+  answer({ today: { tasks: [renamed], counts: { today: 1 } } });
+  await act(async () => button("Done: Call back Asha Fictional")!.click());
+  await leaves();
+  expect(calls.notify).toHaveBeenCalledTimes(1);
+  const notice = calls.notify.mock.calls[0][0];
+  expect([notice.title, notice.message]).toEqual([
+    "Not marked done",
+    "This task was changed elsewhere.",
+  ]);
+  expect(notice.action).toBeUndefined();
+  expect(calls.read).toHaveBeenCalledTimes(6);
+  expect(button("Done: Call Asha at noon")!.disabled).toBe(false);
 });
 
-// A task of your own (migration 0147) has no lead: its row says so and opens
-// nothing, while Later and Done still work.
+it.each([
+  ["changed", { starts_at: new Date(2026, 9, 25, 10, 0).toISOString() }],
+  ["finished", { status: "done" }],
+] as const)(
+  "says a task was %s elsewhere instead of moved",
+  async (word, now) => {
+    const after = task("t1", { ...now, revision: 2 });
+    calls.snooze.mockResolvedValue(after);
+    await show();
+    answer({
+      upcoming: { tasks: word === "changed" ? [after] : [], counts: {} },
+    });
+    await act(async () => button("Later: Call back Asha Fictional")!.click());
+    await act(async () => button("1 hour")!.click());
+    expect(calls.notify).toHaveBeenCalledTimes(1);
+    const notice = calls.notify.mock.calls[0][0];
+    expect([notice.title, notice.message]).toEqual([
+      "Not moved",
+      `This task was ${word} elsewhere.`,
+    ]);
+    expect(calls.read).toHaveBeenCalledTimes(6);
+    // Still open, its row is there at its new time; finished, it is not.
+    expect(!!button("Done: Call back Asha Fictional")).toBe(word === "changed");
+  },
+);
+
+it("says so when there is no task at all", async () => {
+  answer({});
+  await show();
+  expect(container.textContent).toContain("No tasks");
+  expect(button("Add task")).toBeDefined();
+});
+
+// A task of your own (migration 0147) has no lead: its row opens none, while
+// its words, Later and Done still work.
 it("shows a task of your own without a lead to open", async () => {
-  calls.read.mockResolvedValue({
-    tasks: [
-      {
-        ...task("t9", {
-          kind: "other",
-          title: "Renew the brochure print order",
-        }),
-        lead_id: null,
-        lead_name: null,
-      },
-    ],
-    counts: { today: 1 },
+  answer({
+    today: {
+      tasks: [
+        {
+          ...task("t9", {
+            kind: "other",
+            title: "Renew the brochure print order",
+          }),
+          lead_id: null,
+          lead_name: null,
+        },
+      ] as TaskList["tasks"],
+      counts: { today: 1 },
+    },
   });
   await show();
-  expect(container.textContent).toContain("Other · Your own");
   expect(container.querySelector("[data-lead-row]")).toBeNull();
+  expect(button("Change: Renew the brochure print order")).toBeDefined();
   expect(button("Done: Renew the brochure print order")).toBeDefined();
 });

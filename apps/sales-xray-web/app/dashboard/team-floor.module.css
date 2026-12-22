@@ -20,7 +20,8 @@
 }
 
 /* Below a computer the two columns fold into one, in the order of the day:
-   Today, Needs you now, each seller, sales, Inbound and Cold, the ways on. */
+   Today, Needs you now, the money, each seller, sales, Inbound and Cold, the
+   ways on. */
 @media (max-width: 1023.98px) {
   .main,
   .side {
@@ -35,30 +36,34 @@
     order: 2;
   }
 
-  .mineBlock {
+  .moneyBlock {
     order: 3;
   }
 
-  .sellers {
+  .mineBlock {
     order: 4;
+  }
+
+  .sellers {
+    order: 5;
   }
 
   /* Only quiet lines of yours (no task, no follow-up): they wait below the
      team. */
   .mineBlock:not(:has(> section:not([data-quiet]))) {
-    order: 4;
-  }
-
-  .sales {
     order: 5;
   }
 
-  .splitBlock {
+  .sales {
     order: 6;
   }
 
-  .side > :last-child {
+  .splitBlock {
     order: 7;
+  }
+
+  .side > :last-child {
+    order: 8;
   }
 }
 
@@ -89,10 +94,15 @@
   }
 }
 
-.block {
+.block,
+.moneyBlock {
   display: grid;
   gap: 12px;
   min-width: 0;
+}
+
+.moneyBlock:empty {
+  display: none;
 }
 
 .head {
@@ -3899,8 +3909,15 @@ button.chip {
 /* Large text: the number drops under its name, never over it. */
 .hero[data-side][data-look="one"] .stats > .stat {
   flex-wrap: wrap;
-  gap: 0 12px;
-  padding-left: 10px;
+  gap: 0 8px;
+  padding-left: 6px;
+}
+
+/* A narrow phone: a count in thousands stays on its name's line. */
+@container (max-width: 8.6rem) {
+  .hero[data-side][data-look="one"] .stats > .stat .statName svg {
+    display: none;
+  }
 }
 
 .hero[data-side][data-look="one"] .stats > .stat strong {
@@ -5386,17 +5403,21 @@ button.chip {
     order: 1;
   }
 
-  :global(html[data-ui="calm"]) .needsBlock {
+  :global(html[data-ui="calm"]) .moneyBlock {
     order: 2;
   }
 
-  :global(html[data-ui="calm"]) .sellers {
+  :global(html[data-ui="calm"]) .needsBlock {
     order: 3;
+  }
+
+  :global(html[data-ui="calm"]) .sellers {
+    order: 4;
   }
 
   :global(html[data-ui="calm"]) .mineBlock {
     display: grid;
-    order: 4;
+    order: 5;
     align-items: stretch;
     gap: 20px;
   }
@@ -5447,8 +5468,53 @@ button.chip {
     grid-column: 1 / -1;
   }
 
+  /* How the team is calling and the money in its leads side by side, one
+     height; the day's four numbers two and two in the narrower card. */
+  :global(html[data-ui="calm"]) .floor:has(> .side > .moneyBlock > *) .today {
+    grid-column: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  /* The control row above them still runs the page's whole width. */
+  :global(html[data-ui="calm"])
+    .floor:has(> .side > .moneyBlock > *)
+    .today
+    > .head {
+    box-sizing: border-box;
+    width: 100cqi;
+  }
+
+  /* Level with the numbers' card, which stands under its lifted controls. */
+  :global(html[data-ui="calm"]) .moneyBlock {
+    margin-top: 12px;
+  }
+
+  :global(html[data-ui="calm"])
+    .floor:has(> .side > .moneyBlock > *)
+    .calmNumbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: space-evenly;
+    gap: 6px 0;
+  }
+
+  :global(html[data-ui="calm"])
+    .floor:has(> .side > .moneyBlock > *)
+    .calmNumbers
+    > li:nth-child(3) {
+    border-left: 0;
+  }
+
+  :global(html[data-ui="calm"])
+    .floor:has(> .side > .moneyBlock > *)
+    .calmNumbers
+    > li:nth-child(3)
+    .calmTile {
+    margin-left: -10px;
+  }
+
   :global(html[data-ui="calm"]) .sellers {
-    order: 2;
+    order: 3;
   }
 
   :global(html[data-ui="calm"]) .needsCard[data-look="todo"] .needs {

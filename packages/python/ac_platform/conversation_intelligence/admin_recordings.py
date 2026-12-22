@@ -18,6 +18,7 @@ from sqlalchemy import String, and_, cast, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.acquisition_models import (
     ConversationAcquisitionUsage,
     ConversationVisitorClaim,
@@ -76,6 +77,14 @@ _PROVIDER_USAGE_KEYS = frozenset(
         "reasoning_tokens",
     }
 )
+# How much of a hearing went at which rate: read for its price, not shown.
+_LISTENING_RATE_KEYS = frozenset(
+    {
+        gemini_audio.REQUEST_AUDIO_MS,
+        gemini_audio.STANDARD_AUDIO_MS,
+        gemini_audio.UNANSWERED_AUDIO_MS,
+    }
+)
 
 
 def _cursor(created_at: datetime, recording_id: UUID) -> str:
@@ -130,7 +139,9 @@ def _safe_duration(payload: Any) -> int | None:
     return None
 
 
-def _safe_provider_usage(value: Any) -> dict[str, int] | None:
+def _safe_provider_usage(
+    value: Any, keys: frozenset[str] = _PROVIDER_USAGE_KEYS
+) -> dict[str, int] | None:
     """Return only the bounded numeric usage counters from a provider receipt."""
 
     if not isinstance(value, Mapping):
@@ -138,7 +149,7 @@ def _safe_provider_usage(value: Any) -> dict[str, int] | None:
     usage = {
         key: amount
         for key, amount in value.items()
-        if key in _PROVIDER_USAGE_KEYS and type(amount) is int and 0 <= amount <= 1_000_000_000
+        if key in keys and type(amount) is int and 0 <= amount <= 1_000_000_000
     }
     return usage or None
 
@@ -175,11 +186,10 @@ def _provider_stage_view(
     cost_state = receipt.get("cost_state")
     safe_provider = provider if isinstance(provider, str) and provider else None
     safe_model = model if isinstance(model, str) and model else None
-    safe_usage = _safe_provider_usage(receipt.get("usage"))
     usage_estimate = estimate_provider_usage(
         safe_provider,
         safe_model,
-        safe_usage,
+        _safe_provider_usage(receipt.get("usage"), _PROVIDER_USAGE_KEYS | _LISTENING_RATE_KEYS),
         duration_ms=duration_ms if task.stage == "C2" else None,
         at=(None if job is None else job.dispatch_started_at) or task.created_at,
     )

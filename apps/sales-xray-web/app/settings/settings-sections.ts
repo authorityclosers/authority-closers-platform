@@ -106,8 +106,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   {
     // Approved map, slice 5 (22 Oct 2026): Leads' own settings live here.
     id: "lead-rules",
-    label: "Lead rules",
-    hint: "Who gets new leads, limits, giving leads and work hours",
+    label: "Who gets new leads",
+    hint: "The split, limits, giving leads and work hours",
     icon: ClipboardList,
     group: "Leads",
     needs: "leads.manage",
@@ -356,14 +356,6 @@ export const GROUP_ICON: Record<SettingsGroup, LucideIcon> = {
   "Just me": CircleUserRound,
   "This phone": Smartphone,
 };
-
-/**
- * A section's name on a phone, in the list and over its screen: the thing
- * itself where the side list's name is a drawer's (owner, 18 Dec 2026).
- */
-export function phoneName(id: SettingsSectionId): string {
-  return id === "lead-rules" ? "Who gets new leads" : sectionById(id).label;
-}
 
 /** The group a /settings/group/<slug> address names; null for anything else. */
 export function groupBySlug(

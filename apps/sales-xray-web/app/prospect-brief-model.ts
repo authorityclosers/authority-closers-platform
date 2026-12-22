@@ -71,7 +71,7 @@ export const BRIEF_SECTIONS = [
     subtitle: "The most important information before the next call.",
   },
   {
-    title: "What They Want — & Why",
+    title: "What They Want, and Why",
     subtitle: "Problems, impact, goals and what truly matters.",
   },
   {

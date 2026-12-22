@@ -133,6 +133,20 @@ it("tells a lead's calls once, in Last call when the table has it", async () => 
   expect(host.textContent).not.toContain("Tried calling");
 });
 
+it("says a hand-added lead's source whole in its column, the full name on hover", async () => {
+  await act(async () =>
+    root.render(
+      <LeadsTable
+        rows={[row(1, { source: "manual", source_label: "Added by hand" })]}
+        onOpen={vi.fn()}
+        showOwner
+      />,
+    ),
+  );
+  const source = host.querySelector('[title="Added by hand"]');
+  expect(source?.textContent).toBe("By hand");
+});
+
 it("shows the whole number when the organisation shows full numbers", async () => {
   await act(async () =>
     root.render(

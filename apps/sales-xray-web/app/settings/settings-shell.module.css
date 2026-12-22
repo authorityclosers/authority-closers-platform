@@ -50,8 +50,9 @@
   top: 24px;
   align-self: start;
   display: grid;
-  gap: 14px;
-  max-height: calc(100dvh - var(--lx-topbar-h, 64px) - 112px);
+  gap: 12px;
+  max-height: calc(100dvh - var(--lx-topbar-h, 64px) - 48px);
+  padding-block: 8px 20px;
   overflow-y: auto;
   mask-image: linear-gradient(
     to bottom,
@@ -62,15 +63,15 @@
   );
 }
 
-/* Back to the hub from any section; the top bar already says Settings. */
+/* Back to every setting from any of them. */
 .navTitle {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 44px;
-  margin: 0 0 2px;
-  padding: 0 10px;
-  border-radius: var(--sx-radius-sm);
+  min-height: 34px;
+  margin: 0;
+  padding: 0 8px;
+  border-radius: 10px;
   text-decoration: none;
   color: var(--sx-ink);
   font-size: var(--sx-text-sm);
@@ -87,34 +88,17 @@
   background: var(--sx-accent-soft);
 }
 
-/* A group's name, with who it affects on the overview (round-2 board 7). */
-.groupHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  margin: 0 0 4px 10px;
-}
-
-.group[data-variant="list"] .groupHead {
-  margin: 0 0 8px;
-}
-
-.group[data-variant="list"] h2 {
-  color: var(--sx-ink);
-  font-size: var(--sx-text-md);
-}
-
+/* A card of Settings, as a short list: its name, then its rows. */
 .group h2 {
-  margin: 0;
+  margin: 0 0 2px 8px;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   font-weight: 700;
+  line-height: var(--sx-leading-20);
 }
 
 .group ul {
   display: grid;
-  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -124,80 +108,84 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 38px;
-  padding: 6px 10px;
-  border-radius: var(--sx-radius-sm);
-  color: var(--sx-ink-2);
+  min-height: 34px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border-radius: 10px;
+  color: var(--sx-ink);
   text-decoration: none;
   font-size: var(--sx-text-sm);
   font-weight: 600;
+  transition: background-color 200ms var(--sx-ease-out);
 }
 
 .item:hover,
 .item:focus-visible {
   background: var(--sx-sunken);
-  color: var(--sx-ink);
   outline: none;
+}
+
+.item:focus-visible,
+.navTitle:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--sx-accent);
 }
 
 .item[aria-current="page"] {
   background: var(--sx-accent-soft);
-  color: var(--sx-ink);
+  font-weight: 700;
 }
 
-.item[aria-current="page"] .icon {
-  color: var(--sx-primary-ink);
-}
-
+/* The same picture and colour as its row in Settings (settings-index). */
 .icon {
+  --tone: color-mix(in oklab, var(--lx-ink) 62%, var(--lx-paper));
+
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: var(--sx-sunken);
-  color: var(--sx-ink-2);
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--tone);
+  color: white;
 }
 
-.item[data-variant="list"] {
-  min-height: 56px;
-  padding: 8px 12px;
-  border: 1px solid var(--sx-line);
-  background: var(--sx-surface);
+.icon[data-tone="leads"] {
+  --tone: var(--sx-tone-good);
 }
 
-.item[data-variant="list"] .icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--sx-accent-soft);
-  color: var(--sx-primary-ink);
+.icon[data-tone="calls"] {
+  --tone: var(--sx-tone-calls);
 }
 
-.text {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  gap: 1px;
+.icon[data-tone="company"] {
+  --tone: var(--sx-tone-info);
+}
+
+:global(:root[data-theme="dark"]) .icon {
+  background: color-mix(in oklab, var(--tone) 20%, transparent);
+  color: var(--tone);
+}
+
+:global(:root[data-theme="dark"])
+  .icon:is([data-tone="me"], :not([data-tone])) {
+  --tone: var(--lx-ink);
+
+  background: var(--sx-fill-strong);
 }
 
 .label {
-  color: var(--sx-ink);
-}
-
-/* A row's line wraps, never ends in "..." (Redmi QA on production, 10 Nov
-   2026, at 130% text: "Your name, photo, phone a..."). */
-.hint {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-  font-weight: 500;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.chevron {
+/* What still waits for you, in the same words as its row. */
+.wants {
   flex: none;
-  color: var(--sx-muted);
+  color: var(--sx-tone-action);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 
 .content {
@@ -359,8 +347,8 @@
     display: grid;
     grid-template-columns: 44px minmax(0, 1fr) 44px;
     gap: 0;
-    min-height: 48px;
-    margin-inline: -12px;
+    min-height: 56px;
+    margin-inline: calc(8px - var(--settings-gutter, 16px));
   }
 
   .back {

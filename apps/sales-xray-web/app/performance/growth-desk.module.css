@@ -1,0 +1,106 @@
+/* Growth on a computer (GrowthDesk in growth-phone.tsx): the phone's pictures
+   on cards, side by side, so the first screen says how fast new leads are
+   called, how calls become meetings and what is waiting. */
+.desk {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 20px;
+}
+
+.card {
+  display: grid;
+  grid-column: span 12;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--sx-line);
+  border-radius: 24px;
+  background: var(--sx-surface);
+  box-shadow: var(--sx-shadow-1);
+}
+
+/* The phone's parts start a little lower than the one before; here each has
+   its own card. */
+.card > section {
+  margin: 0;
+}
+
+/* The dial in the middle of its room, what is waiting along the foot. */
+.card[data-at="speed"] {
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-content: stretch;
+}
+
+.card[data-at="speed"] > section:first-child {
+  align-self: center;
+}
+
+/* What needs someone, on the card itself: a line over it, no second card. */
+.card[data-at="speed"] > section + section {
+  padding: 16px 0 0;
+  border-top: 1px solid var(--sx-hairline);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* A card taller than what it shows keeps it in the middle. */
+.card:is([data-at="talk"], [data-at="hours"]) > section {
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: center;
+  height: 100%;
+}
+
+.card:is([data-at="talk"], [data-at="hours"]) {
+  align-content: stretch;
+}
+
+@media (min-width: 1100px) {
+  .desk:not([data-own]) {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  .card[data-at="speed"],
+  .card[data-at="talk"],
+  .card[data-at="hours"] {
+    grid-column: span 5;
+  }
+
+  .card[data-at="funnel"],
+  .card[data-at="sellers"] {
+    grid-column: span 7;
+  }
+
+  .card[data-at="sellers"] {
+    grid-row: span 2;
+  }
+
+  .card[data-at="sides"],
+  .card[data-at="outcomes"] {
+    grid-column: span 6;
+  }
+
+  /* One seller's own page: no team beside the hours. */
+  .desk[data-own] .card[data-at="sides"] {
+    grid-column: span 7;
+  }
+
+  .desk[data-own] .card[data-at="funnel"] + .card[data-at="sides"] {
+    grid-column: span 12;
+  }
+}
+
+/* The dial grows with its card. */
+@media (min-width: 1360px) {
+  .card[data-at="speed"] > section:first-child > svg {
+    width: 262px;
+  }
+
+  .card[data-at="speed"] > section:first-child > span:last-child {
+    column-gap: 22px;
+  }
+}

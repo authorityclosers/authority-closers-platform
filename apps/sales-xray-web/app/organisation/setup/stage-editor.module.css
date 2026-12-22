@@ -1,7 +1,7 @@
 /*
  * Lead stages (owner + Dipak, 31 Oct 2026): a small live preview of the seller's Leads
  * screen, then one plain 48px row per stage in a single grouped list. Tokens only, one
- * accent; a stage's own colour shows only as its dot (--stage, from stage-look.ts).
+ * accent; a stage's own colour shows only in its icon (--stage, from stage-look.ts).
  */
 
 .editor {
@@ -25,6 +25,25 @@
     position: sticky;
     top: 16px;
     order: 0;
+  }
+
+  /* The list is a card with round corners, like the preview beside it; its
+     menus open over the page, so the corners are the rows' own. */
+  .rows {
+    border-radius: var(--sx-radius-lg);
+    box-shadow: var(--sx-shadow-1);
+  }
+
+  .rows > .row:first-child,
+  .rows > .row:first-child .rowFront {
+    border-start-start-radius: var(--sx-radius-lg);
+    border-start-end-radius: var(--sx-radius-lg);
+  }
+
+  .rows > .row:last-child,
+  .rows > .row:last-child .rowFront {
+    border-end-start-radius: var(--sx-radius-lg);
+    border-end-end-radius: var(--sx-radius-lg);
   }
 }
 
@@ -250,6 +269,14 @@
   list-style: none;
 }
 
+/* A phone never drags a row, so the list can close its own corners. */
+@media (max-width: 899.98px) {
+  .rows {
+    overflow: hidden;
+    border-radius: var(--sx-tile-radius);
+  }
+}
+
 .row {
   position: relative;
   min-width: 0;
@@ -276,6 +303,12 @@
   padding: 0 4px;
   background: var(--sx-surface);
   transition: transform var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+@media (max-width: 899.98px) {
+  .rowFront {
+    padding-left: 8px;
+  }
 }
 
 .grip,
@@ -348,15 +381,8 @@
 }
 
 .dot {
-  width: 32px;
-}
-
-.dot::before {
-  content: "";
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--stage);
+  width: 38px;
+  border-radius: 9px;
 }
 
 .iconButton[aria-pressed="false"] {
@@ -665,14 +691,6 @@
   border-top: 1px solid var(--sx-line);
 }
 
-.dotStill {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--stage);
-}
-
 .recommended {
   display: grid;
   gap: 6px;
@@ -757,6 +775,13 @@
   gap: 4px;
   min-width: 0;
   padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* A computer's top bar says the name and leads back. */
+@media (min-width: 900px) {
+  .screenHead {
+    display: none;
+  }
 }
 
 .screenHead h1 {
@@ -888,10 +913,6 @@
     width: 30px;
     height: 52px;
     border-radius: 9px;
-  }
-
-  :global([data-settings-layer]) .dot::before {
-    display: none;
   }
 
   :global([data-settings-layer]) .dot:disabled {

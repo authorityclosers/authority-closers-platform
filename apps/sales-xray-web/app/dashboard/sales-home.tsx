@@ -57,7 +57,7 @@ import {
 import { PullMark, usePullToRefresh } from "../shell/pull-refresh";
 import { FoundersBrainLink } from "./founders-brain-link";
 import { RevenueBar } from "./revenue-bar";
-import { LeakageCard } from "./leakage-card";
+import { MoneyCard, MoneyOutline } from "./money-card";
 import { TeamControls } from "./team-controls";
 import { readDesk, readTeam, type Desk } from "../leads/leads-client";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
@@ -87,7 +87,7 @@ function useDesk(
 /** All the organisation's leads, for an owner or admin; undefined until read,
  *  null if the read fails (Home then stays as it is). Read beside the desk, not
  *  after it, so a new company opens on its first steps and never on the team's
- *  page first. Revenue at risk shows the same read. */
+ *  page first. */
 function useTeamLeadCount(enabled: boolean): number | null | undefined {
   const [total, setTotal] = useState<number | null | undefined>(undefined);
   useEffect(() => {
@@ -205,8 +205,11 @@ function TeamHome({
   undecided,
   older,
   revenue = null,
+  asking = false,
 }: {
   revenue?: ReactNode;
+  /** Whether this person manages leads is still being read. */
+  asking?: boolean;
   manages: boolean;
   mine: HomeDesk | null;
   me: string | null;
@@ -235,13 +238,10 @@ function TeamHome({
       older={older}
       // The team's size is in the read the floor already makes (22 Dec 2026:
       // the week's whole report was read for this one badge).
-      more={(sellers) => (
-        <>
-          {/* Revenue at risk, an estimate (owner, Dipak call, 18 Dec 2026). */}
-          {manages ? <LeakageCard /> : null}
-          <TeamMore sellers={sellers} />
-        </>
-      )}
+      more={(sellers) => <TeamMore sellers={sellers} />}
+      money={
+        manages ? <MoneyCard side={side} /> : asking ? <MoneyOutline /> : null
+      }
     />
   );
 }
@@ -513,6 +513,11 @@ export function SalesHome({
   // leads, one toggle; the whole screen slides in from its side.
   const shown: HomeView =
     manager && (view === "team" || !works) ? "team" : "mine";
+  // Founders Brain asks on the team's view: under Team | Me on a phone, beside
+  // the greeting on a computer.
+  // Today's question on the team's Home; a seller's has it while there is an
+  // answer to read.
+  const brain = !manager || shown === "team";
   // The first steps and the team's view are drawn once the desk has
   // answered; My day says so itself, once the seller's sides are known too.
   const answered = desk.status !== "loading";
@@ -541,7 +546,9 @@ export function SalesHome({
       <div className={styles.home} data-home="" ref={area}>
         <PullMark mark={spinner} />
         <HomeLoadWatch />
-        <HomeHello />
+        <HomeHello>
+          {calm && brain ? <FoundersBrainLink drawn={answered} /> : null}
+        </HomeHello>
         {/* No internet is said once, by every screen's own line
           (shell/offline-watch.tsx). */}
         {/* Team | Me and today's date on a row of their own, as in the
@@ -549,6 +556,8 @@ export function SalesHome({
         {manager && works ? (
           <ScopeRow value={view} onChange={chooseView} />
         ) : null}
+        {/* Founders Brain, where people look first. */}
+        {brain && !calm ? <FoundersBrainLink drawn={answered} /> : null}
         {/* The month's revenue against its target, above both modes
           (capture-setup session, 31 Oct 2026). */}
         {/* On a computer's Team Home the strip sits under the one control row
@@ -560,9 +569,6 @@ export function SalesHome({
             scope={shown === "team" ? "team" : "mine"}
           />
         )}
-        {manager && shown === "team" && !calm ? (
-          <FoundersBrainLink drawn={answered} />
-        ) : null}
         <div
           key={shown}
           className={styles.mode}
@@ -572,6 +578,7 @@ export function SalesHome({
           {shown === "team" ? (
             <TeamHome
               manages={manages}
+              asking={desk.status === "loading"}
               mine={works && desk.status === "ready" ? desk.desk : null}
               me={desk.status === "ready" ? desk.desk.me.person_id : null}
               stages={stagesOf(desk)}

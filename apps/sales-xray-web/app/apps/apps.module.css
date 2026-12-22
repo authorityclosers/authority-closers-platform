@@ -23,6 +23,34 @@
   width: min(100%, 720px);
 }
 
+.top {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Back to the page that opened this one: 44 px, its arrow on the page's edge. */
+.back {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  margin-left: -12px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--lx-ink);
+  cursor: pointer;
+}
+
+.back:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: -2px;
+}
+
 .brand {
   color: var(--lx-ink);
   font-size: var(--sx-text-sm);

@@ -1165,10 +1165,37 @@
     padding: 2px 14px 14px;
   }
 
+  /* The rows over it have white pictures on green: these bring leads too. */
   :global([data-settings-layer]) .moreTile {
     width: 30px;
     height: 30px;
     border-radius: 9px;
+    background: var(--sx-tone-good);
+    color: white;
+  }
+
+  :global(:root[data-theme="dark"] [data-settings-layer]) .moreTile {
+    background: color-mix(in oklab, var(--sx-tone-good) 20%, transparent);
+    color: var(--sx-tone-good);
+  }
+
+  :global([data-settings-layer]) .more > .details > summary > svg,
+  :global([data-settings-layer]) .moreTile svg {
+    color: inherit;
+  }
+
+  /* The arrow as heavy, and as far from the edge, as every other row's. */
+  :global([data-settings-layer]) .more > .details > summary::after {
+    width: 6px;
+    height: 6px;
+    margin-inline-end: 3px;
+    border-width: 0 1.5px 1.5px 0;
+    opacity: 0.7;
+    transform: rotate(45deg) translate(-2px, -2px);
+  }
+
+  :global([data-settings-layer]) .more > .details[open] > summary::after {
+    transform: rotate(-135deg) translate(-2px, -2px);
   }
 
   :global([data-settings-layer]) .moreTile svg {

@@ -177,5 +177,5 @@ it("keeps every control for those who manage leads", async () => {
 
 it("leaves routing rules to managers on Settings → Lead rules", async () => {
   await mount("viewer", true);
-  expect(host.textContent).not.toContain("Who gets which leads");
+  expect(host.textContent).not.toContain("Rules, in order");
 });

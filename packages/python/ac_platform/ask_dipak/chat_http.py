@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from time import perf_counter
-from typing import Any
+from typing import Any, get_args
 from uuid import UUID, uuid4
 
 import structlog
@@ -19,7 +19,7 @@ from sqlalchemy import cast, select
 from sqlalchemy.dialects.postgresql import JSONB
 
 from ac_platform.ask_dipak import chat, founders_brain, library
-from ac_platform.ask_dipak.chat_language import Choice
+from ac_platform.ask_dipak.chat_language import Choice, Language
 from ac_platform.ask_dipak.http import PRIVATE
 from ac_platform.ask_dipak.models import AskDipakConversation as Conversation
 from ac_platform.http.auth import AuthenticatedTransaction, require_safe_origin
@@ -38,6 +38,30 @@ class Send(BaseModel):
     language: Choice = "auto"
     suggestion_id: str | None = Field(default=None, max_length=32)
     after: str | None = Field(default=None, max_length=40)
+    # "More from Dipak" under a founder's answer: the question it answered goes to Dipak
+    # in full, as any question did.
+    more: bool = False
+
+
+def answered_by_founder(history: list[dict[str, Any]]) -> str | None:
+    """The question the chat's latest reply answered with the founder's own words."""
+    for at in range(len(history) - 1, -1, -1):
+        turn = history[at]
+        if turn.get("role") == "user":
+            reply = history[at + 1] if at + 1 < len(history) else {}
+            return str(turn["text"]) if reply.get("source") == "founder" else None
+    return None
+
+
+def asks_for_lesson(text: str, answer: dict[str, Any], served: library.Served) -> bool:
+    """Whether the message is the answered lesson's own title (or code), in any language it
+    is written in: that person wants the lesson."""
+    code = answer.get("lesson_id")
+    if not isinstance(code, str) or code not in served.lessons:
+        return False
+    titles = {code, str(served.lessons[code].get("title", ""))}
+    titles |= {chat.label(code, language, served.lessons) for language in get_args(Language)}
+    return chat.normalize(text) in {chat.normalize(title) for title in titles}
 
 
 class SaveAnswer(BaseModel):
@@ -324,9 +348,17 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                 lambda db: features.latest(db, operations, settings.environment, "ask_dipak")
             )
         ai_on = bool(selected and (selected is True or selected.targets))
+        asked = command.text
+        if command.more:
+            original = answered_by_founder(history)
+            if original is None:
+                raise HTTPException(
+                    409, "That answer is no longer the latest one.", headers=PRIVATE
+                )
+            asked = original
         try:
             answer = chat.plan(
-                command.text,
+                asked,
                 served,
                 history,
                 choice=command.language,
@@ -337,6 +369,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             raise HTTPException(409, str(error), headers=PRIVATE) from None
         retrieval_finished = perf_counter()
         needs_ai = answer.pop("needs_ai", False)
+        about = answer.pop("about", answer.get("lesson_id") or answer.get("related_lesson_id"))
         ids = answer.pop("retrieved", [])
         user: dict[str, Any] = {
             "id": str(uuid4()),
@@ -352,14 +385,60 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             "created_at": now.isoformat(),
         }
         # Founders Brain (founders_brain.py): with the workspace's brain on and an answer
-        # that fits, the founder's answer comes first, then Dipak's lesson as before.
-        found = await founders_brain.answer_for(auth.database, tenant, command.text)
-        before = (
-            [founders_brain.founder_message(found, now.isoformat(), answer["language"])]
-            if found
-            else []
+        # to this very question, that answer is the reply. Under it stands Dipak's tip in
+        # his lesson's own words; no second full answer is written, so the two never
+        # disagree. An answer that only touches on the question is a note above Dipak's own
+        # full answer. A practice turn stays the buyer's, a lesson picked or named by its
+        # title is that lesson, and "More from Dipak" asks him as before.
+        found = (
+            None
+            if command.more
+            or command.suggestion_id
+            or answer.get("practice")
+            or asks_for_lesson(asked, answer, served)
+            else await founders_brain.answer_for(auth.database, tenant, asked)
         )
-        question = f"Reply in {answer['language']}. {command.text}"
+        language = answer["language"]
+        founder = (
+            [founders_brain.founder_message(found, now.isoformat(), language)] if found else []
+        )
+        before = founder if found and not found["alone"] else []
+        replies = [*before, assistant]
+        if found and found["alone"]:
+            needs_ai = False
+            replies = founder
+            # No tip where the library has nothing about the question.
+            if about in served.lessons:
+                read = {turn["lesson_id"] for turn in history if turn.get("lesson_id")}
+                tip = founders_brain.tip_text(
+                    found["question_id"], chat.quick_answer(about, language, served)
+                )
+                replies.append(
+                    {
+                        "id": str(uuid4()),
+                        "role": "assistant",
+                        **chat.tip_reply(about, language, served, read, tip),
+                        # Prices and what is sold: his lesson's words are not quoted.
+                        **(
+                            {}
+                            if tip
+                            else {
+                                "text": founders_brain.GO_BY_FOUNDER[language],
+                                # The web of today shows only the way to the lesson.
+                                "way_only": True,
+                                "translated": False,
+                                "translation_reviewed": None,
+                            }
+                        ),
+                        "created_at": now.isoformat(),
+                    }
+                )
+        question = f"Reply in {answer['language']}. {asked}"
+        if command.more:
+            question += (
+                " The company's own answer stands above in this chat: add what helps beyond "
+                "it, and never contradict it."
+            )
         if answer.get("practice"):
             question = (
                 f"Reply in {answer['language']}. Continue practice as a clearly labelled "
@@ -393,7 +472,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                             "here's Dipak's lesson\n\n"
                             + chat.lesson_reply(ids[0], answer["language"], served, set())["text"]
                         )
-        row.messages = [*history, user, *before, assistant]
+        row.messages = [*history, user, *replies]
         row.updated_at = now
         if prepared is None:
             if needs_ai and settings.operations_tenant_id is not None:

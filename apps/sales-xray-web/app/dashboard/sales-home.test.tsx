@@ -265,9 +265,26 @@ const counts = (
     [`/v1/lead-desk/leads?scope=team${only}&view=all&step=open_leads`]:
       page(open),
     [`/v1/lead-desk/leads?scope=unassigned${only}`]: page(unowned),
-    [`/v1/lead-desk/leads?scope=team${only}&due=late`]: page(late),
+    [`/v1/lead-desk/leads?scope=team${only}&due=late&view=to_call&offset=100000`]:
+      page(late),
   };
 };
+
+/** The team's leads by stage, and by stage again for those past their next
+ *  step: what the money card adds up. */
+const stages = (
+  all: Record<string, number>,
+  late: Record<string, number> = {},
+) => ({
+  "/v1/lead-desk/leads?scope=team&offset=100000": {
+    ...page(0),
+    stage_counts: all,
+  },
+  "/v1/lead-desk/leads?scope=team&due=late&view=to_call&offset=100000": {
+    ...page(Object.values(late).reduce((sum, count) => sum + count, 0)),
+    stage_counts: late,
+  },
+});
 
 const LEADS = ["new", "open", "late", "unowned"];
 const figures = () => {
@@ -321,6 +338,10 @@ it("gives an owner both lead types first, then either one alone", async () => {
     ...counts("all", 4, 18, 2, 9),
     ...counts("inbound", 4, 7, 2, 6),
     ...counts("cold", 9, 11, 0, 3),
+    ...stages(
+      { new: 4, not_connected: 3, interested: 5, won: 3 },
+      { new: 8, interested: 1 },
+    ),
   });
   await mount(true);
   await act(async () => Promise.resolve());
@@ -346,15 +367,12 @@ it("gives an owner both lead types first, then either one alone", async () => {
       (need) => need.getAttribute("data-need"),
     );
   expect(host.querySelector("h2")?.textContent).toBe("Today");
-  // Revenue at risk, an estimate (Dipak call, 18 Dec 2026): 3 not connected
-  // × 5 per 100 × ₹1 lakh.
-  const leak = host.querySelector("[data-leakage]");
-  expect(leak?.textContent).toContain("Revenue at risk");
-  expect(leak?.textContent).toContain("Estimate");
-  expect(
-    leak?.querySelector('[data-leak="not_connected"] strong')?.textContent,
-  ).toBe("3");
-  expect(leak?.textContent).toContain("₹15,000");
+  // The money in the team's leads, each lead once: 3 not connected and 9 late
+  // are slipping, 5 interested less the one of them that is late can come.
+  const money = host.querySelector("[data-money]");
+  expect(money?.textContent).toContain("Estimate");
+  expect(money?.textContent).toContain("₹60,000Slipping away");
+  expect(money?.textContent).toContain("₹20,000Can still come");
   // Both types together: each number is its list's own total, the late ones
   // too (9, never the desk's own count of 1 + 3).
   expect(chosen()).toBe("All");
@@ -460,6 +478,28 @@ it("gives an owner both lead types first, then either one alone", async () => {
   expect(window.location.search).toBe("");
 });
 
+// 22 Dec 2026: with a test lead among the late ones, "Overdue follow-ups" said
+// one more than the money card beside it and the list both open.
+it("says one overdue number on Home, the length of the list it opens", async () => {
+  answer({
+    "/v1/lead-desk": owner(desk([])),
+    "/v1/lead-desk/team": team({ new: 4, not_connected: 3, won: 3 }),
+    "/v1/lead-desk/performance/sellers*": effort(true),
+    ...counts("all", 4, 18, 2, 9),
+    ...stages({ new: 4, not_connected: 3 }, { new: 8, interested: 1 }),
+    // Every late lead, the test one too: not what that list shows.
+    "/v1/lead-desk/leads?scope=team&due=late": page(10),
+  });
+  await mount(true);
+  for (let turn = 0; turn < 4; turn += 1)
+    await act(async () => Promise.resolve());
+  const late = host.querySelector("a[data-figure=late]");
+  const money = host.querySelector('[data-money] [data-cell="late"] a');
+  expect(late?.querySelector("strong")?.textContent).toBe("9");
+  expect(money?.querySelector("b")?.textContent).toBe("9");
+  expect(late?.getAttribute("href")).toBe(money?.getAttribute("href"));
+});
+
 // 22 Dec 2026: the ring at nought and a row of noughts said nothing; and an
 // empty side said "All clear" while the other still had leads.
 it("says a day has no calls in one line, and never calls one side all clear while the other has leads", async () => {
@@ -499,53 +539,39 @@ it("says a day has no calls in one line, and never calls one side all clear whil
   expect(window.location.search).toBe("?side=cold");
 });
 
-// Owner, 18 Dec 2026: on a phone Revenue at risk opens each side's
-// not-connected leads, with exactly the count its list has; a computer keeps
-// the card it had and asks for nothing more.
+// The money in the team's leads stands on both: a phone's lights up once, a
+// computer's stays calm, and each count opens the list it counts.
 it.each([
   ["a phone", false],
   ["a computer", true],
-])("draws Revenue at risk for %s", async (_, wide) => {
+])("draws the money in the team's leads for %s", async (_, wide) => {
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: wide && query.includes("min-width"),
     media: query,
     addEventListener: () => {},
     removeEventListener: () => {},
   }));
-  const list = (side: string) =>
-    `/v1/lead-desk/leads?scope=team&side=${side}&view=all&step=not_connected&offset=100000`;
   answer({
     "/v1/lead-desk": owner(desk([])),
     "/v1/lead-desk/reports/performance*": performance(),
     "/v1/lead-desk/team": team({ new: 4, not_connected: 3, won: 3 }),
     "/v1/lead-desk/performance/sellers*": effort(true),
     ...counts("all", 4, 7, 2),
-    [list("inbound")]: page(2),
-    [list("cold")]: page(1),
+    ...stages({ new: 4, not_connected: 3, won: 3 }),
   });
   await mount(true);
   for (let turn = 0; turn < 4; turn += 1)
     await act(async () => Promise.resolve());
-  const leak = host.querySelector("[data-leakage]")!;
-  expect(leak.textContent).toContain("₹15,000");
-  // It burns on a phone only, behind the words; a tap on the money lights it.
-  expect(leak.firstElementChild?.tagName === "CANVAS").toBe(!wide);
-  expect(leak.querySelector("[data-ignite]") !== null).toBe(!wide);
+  const money = host.querySelector("[data-money]")!;
+  expect(money.textContent).toContain("₹15,000Slipping away");
+  expect(money.querySelector("canvas") !== null).toBe(!wide);
+  // Only what is there to open is a link.
   expect(
-    Array.from(leak.querySelectorAll("a"), (link) => [
+    Array.from(money.querySelectorAll("a"), (link) => [
       link.getAttribute("href"),
       link.querySelector("b")?.textContent,
     ]),
-  ).toEqual(
-    wide
-      ? []
-      : [
-          ["/leads?view=all&step=not_connected", "2"],
-          ["/leads?view=all&step=not_connected&side=cold", "1"],
-        ],
-  );
-  const asked = vi.mocked(fetch).mock.calls.map(([input]) => String(input));
-  expect(asked.includes(list("cold"))).toBe(!wide);
+  ).toEqual([["/leads?tab=all&stage=not_connected&side=all", "3"]]);
 });
 
 // Phone personas on v1.21 (31 Oct 2026): an organisation on older stages has no
@@ -667,7 +693,8 @@ it("opens each lead card's stage as the server found it by meaning", async () =>
       page(2),
     "/v1/lead-desk/leads?scope=team&view=all&step=contacted": page(5),
     "/v1/lead-desk/leads?scope=unassigned": page(0),
-    "/v1/lead-desk/leads?scope=team&due=late": page(0),
+    "/v1/lead-desk/leads?scope=team&due=late&view=to_call&offset=100000":
+      page(0),
   });
   await mount(true);
   await act(async () => Promise.resolve());
@@ -695,7 +722,8 @@ it("leaves out Open leads where the organisation has no such stage", async () =>
     "/v1/lead-desk/leads?scope=team&side=inbound&view=to_call&step=enquiry":
       page(2),
     "/v1/lead-desk/leads?scope=unassigned": page(0),
-    "/v1/lead-desk/leads?scope=team&due=late": page(0),
+    "/v1/lead-desk/leads?scope=team&due=late&view=to_call&offset=100000":
+      page(0),
   });
   await mount(true);
   await act(async () => Promise.resolve());

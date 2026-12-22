@@ -66,7 +66,7 @@ export const HUB_TABS: readonly HubTab[] = [
   },
   {
     id: "leads",
-    label: "Leads setup",
+    label: "Who gets new leads",
     note: "Who gets new leads, your stages and where leads come from",
     icon: Route,
     href: "/settings/lead-rules",
@@ -74,7 +74,7 @@ export const HUB_TABS: readonly HubTab[] = [
   },
   {
     id: "connections",
-    label: "Connections",
+    label: "Connected apps",
     note: "Lead ads, WhatsApp and Instagram, AI replies, API keys, Vitals OS",
     icon: Plug,
     href: "/settings/apps",

@@ -1060,7 +1060,12 @@ class ProcessInferenceBroker:
         return environment
 
     async def execute(
-        self, reservation: Reservation, payload: bytes, *, split_audio: bool = False
+        self,
+        reservation: Reservation,
+        payload: bytes,
+        *,
+        split_audio: bool = False,
+        person_waits: bool = False,
     ) -> ProviderResult:
         """Execute one exact request; callers settle/reconcile separately."""
 
@@ -1076,8 +1081,9 @@ class ProcessInferenceBroker:
         gemini_audio_request = provider_id == "gemini" and (
             reservation.quote.operation == gemini_audio.OPERATION
         )
-        if type(split_audio) is not bool or (split_audio and not gemini_audio_request):
-            raise InferenceBrokerError("broker_request_invalid")
+        for option in (split_audio, person_waits):
+            if type(option) is not bool or (option and not gemini_audio_request):
+                raise InferenceBrokerError("broker_request_invalid")
         try:
             if self._credential_loader is not None:
                 name = _CREDENTIAL_ENV.get(provider_id)
@@ -1104,6 +1110,8 @@ class ProcessInferenceBroker:
                     (timeout_seconds - margin) * 1_000_000_000
                 )
                 header["split_audio"] = split_audio
+                if person_waits:
+                    header["person_waits"] = True
             request = _encode_frame(header, payload)
             if runner is None:
                 output = await _run_subprocess(
@@ -1215,6 +1223,11 @@ def _child_execute(frame: bytes) -> bytes:
                 "broker_deadline": deadline_ns / 1_000_000_000,
                 "split_audio": split_audio,
             }
+            if "person_waits" in header:
+                request_fields.add("person_waits")
+                if header["person_waits"] is not True:
+                    raise InferenceBrokerError("broker_request_invalid")
+                audio_options["person_waits"] = True
         if (
             set(header) != request_fields
             or header.get("schema") != BROKER_SCHEMA

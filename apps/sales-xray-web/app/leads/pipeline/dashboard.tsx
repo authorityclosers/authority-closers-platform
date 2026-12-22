@@ -25,7 +25,7 @@ import {
   type Insights,
   type RangeKey,
 } from "../../organisation/insights/insights-data";
-import { Empty, Segmented, Skeleton } from "../../ui/kit";
+import { Avatar, Empty, Segmented, Skeleton } from "../../ui/kit";
 import { LeadsError } from "../leads-client";
 import {
   readPipelineReport,
@@ -157,10 +157,15 @@ function Bars({
   );
 }
 
+const COUNT = new Intl.NumberFormat("en-IN");
+/** Campaigns in sight; the rest fold under them. */
+const IN_SIGHT = 6;
+
 /** One bar a row, its value said beside its name and its details under it. */
 function MeasureRows({
   rows,
   label,
+  top = Math.max(0, ...rows.map((row) => row.value)),
 }: {
   rows: {
     key: string;
@@ -169,15 +174,22 @@ function MeasureRows({
     shown: string;
     meta: string;
     quiet?: boolean;
+    /** The person's name, for their face beside it. */
+    face?: string;
   }[];
   label: string;
+  /** What a full bar stands for: the best of the whole list, when these rows
+   *  are a part of it. */
+  top?: number;
 }) {
-  const top = Math.max(0, ...rows.map((row) => row.value));
   return (
     <ul className={styles.measures} aria-label={label}>
       {rows.map((row) => (
         <li key={row.key} data-quiet={row.quiet || undefined}>
-          <span className={styles.measureName}>{row.name}</span>
+          <span className={styles.measureName}>
+            {row.face ? <Avatar name={row.face} size={20} /> : null}
+            {row.name}
+          </span>
           <span className={styles.measureValue}>{row.shown}</span>
           <span className={styles.barTrack} aria-hidden="true">
             <span
@@ -199,7 +211,7 @@ function campaignMeta(row: CampaignRow): string {
       ? row.interested / genuine
       : null;
   return [
-    `${row.created} lead${row.created === 1 ? "" : "s"}`,
+    `${COUNT.format(row.created)} lead${row.created === 1 ? "" : "s"}`,
     `${percent(row.connect_rate)} reached`,
     `${percent(keen)} interested`,
     `${row.won} won`,
@@ -219,7 +231,14 @@ function Campaigns({ rows }: { rows: CampaignRow[] }) {
   const groups = (["live", "paused", "ended"] as const)
     .map((status) => ({
       status,
-      rows: rows.filter((row) => row.status === status),
+      // The one that wins most first, as the title says.
+      rows: rows
+        .filter((row) => row.status === status)
+        .sort(
+          (a, b) =>
+            (wonPer100(b) ?? -1) - (wonPer100(a) ?? -1) ||
+            b.created - a.created,
+        ),
     }))
     .filter((group) => group.rows.length > 0);
   return (
@@ -231,16 +250,20 @@ function Campaigns({ rows }: { rows: CampaignRow[] }) {
         const head = (
           <span className={styles.groupHead}>
             <span>
-              {STATUS_WORDS[group.status]} · {total.created} lead
+              {STATUS_WORDS[group.status]} · {COUNT.format(total.created)} lead
               {total.created === 1 ? "" : "s"}
             </span>
             <span>{wonPer100(total) ?? "–"}</span>
           </span>
         );
+        const all = group.rows.map(measure);
+        const folds = group.status !== "ended" && all.length > IN_SIGHT + 1;
+        const top = Math.max(0, ...all.map((row) => row.value));
         const list = (
           <MeasureRows
-            rows={group.rows.map(measure)}
+            rows={folds ? all.slice(0, IN_SIGHT) : all}
             label={`${STATUS_WORDS[group.status]} campaigns`}
+            top={top}
           />
         );
         // Ended campaigns fold under one line, so the live ones stay in sight.
@@ -259,6 +282,20 @@ function Campaigns({ rows }: { rows: CampaignRow[] }) {
           <div key={group.status} className={styles.group}>
             {head}
             {list}
+            {folds ? (
+              <details className={styles.fold}>
+                <summary>
+                  <span className={styles.foldHint}>
+                    {all.length - IN_SIGHT} more
+                  </span>
+                </summary>
+                <MeasureRows
+                  rows={all.slice(IN_SIGHT)}
+                  label={`More ${STATUS_WORDS[group.status].toLowerCase()} campaigns`}
+                  top={top}
+                />
+              </details>
+            ) : null}
           </div>
         );
       })}
@@ -304,16 +341,17 @@ function Salespeople({ rows }: { rows: GroupRow[] }) {
         rows={sorted.map((row) => ({
           key: row.key,
           name: row.label,
+          face: row.label,
           value: value(row),
           shown:
             metric === "won"
               ? `${row.won} won`
               : metric === "calls"
-                ? `${row.calls ?? 0} calls`
+                ? `${COUNT.format(row.calls ?? 0)} calls`
                 : talkText(row.talk_seconds ?? 0),
           meta: [
-            `${row.created} new lead${row.created === 1 ? "" : "s"}`,
-            `${row.calls ?? 0} calls`,
+            `${COUNT.format(row.created)} new lead${row.created === 1 ? "" : "s"}`,
+            `${COUNT.format(row.calls ?? 0)} calls`,
             `${talkText(row.talk_seconds ?? 0)} talk`,
             `first call ${minutesText(row.first_response_minutes)}`,
           ].join(" · "),
@@ -461,7 +499,7 @@ export function PipelineDashboard({
     {
       key: "new",
       label: "New leads",
-      value: String(report.first_connect.entered),
+      value: COUNT.format(report.first_connect.entered),
     },
     {
       key: "reached",

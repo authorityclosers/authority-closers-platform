@@ -252,7 +252,6 @@ function BriefUnknown({
       </span>
       {plain.map((item, index) => (
         <span key={item.label} data-unknown-locked={item.locked || undefined}>
-          {index > 0 ? "· " : ""}
           {item.locked ? (
             <LockKeyhole
               size={12}
@@ -260,7 +259,9 @@ function BriefUnknown({
               role="img"
             />
           ) : null}
+          {/* A list in words: a wrapped line never starts with a mark. */}
           {item.label}
+          {index < plain.length - 1 ? "," : ""}
         </span>
       ))}
       {addable.map((item) => (
@@ -374,7 +375,7 @@ export function ProspectInformation({
           prospect.can_confirm !== false &&
           onSaved && (
             <div className={styles.detected}>
-              <span>Detected from a call · not yet confirmed</span>
+              <span>Heard on a call, not yet confirmed</span>
               <button
                 data-sx-feature="prospect_information_confirm_prospect"
                 type="button"

@@ -25,6 +25,7 @@ import {
   MyTasks,
   NextCall,
   TodayPerformance,
+  followWhy,
 } from "./seller-home";
 import { takeHandedLead } from "../leads/lead-handoff";
 
@@ -993,4 +994,11 @@ it("keeps a task being written when the day's tasks land", async () => {
   );
   expect(host.querySelector("section[data-quiet]")).toBeNull();
   expect(document.querySelector("dialog[open]")).toBe(sheet);
+});
+
+it("says a lead's name once in a follow-up", () => {
+  expect(followWhy("Call back Asha Rao", "Asha Rao")).toBe("Call back");
+  expect(followWhy("Meeting with Asha Rao", "Asha Rao")).toBe(
+    "Meeting with Asha Rao",
+  );
 });

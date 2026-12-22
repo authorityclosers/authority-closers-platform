@@ -128,6 +128,12 @@ function Sidebar({
     },
   });
   const homeish = shown === "home" || shown === null;
+  // Chats has no pages of its own: the column stood there empty beside the
+  // list. The page takes that room; an icon you rest on still opens its card.
+  const bare =
+    lit !== null &&
+    lit !== "home" &&
+    calmPanel(lit, viewer, options).length === 0;
   const access = useWorkspaceAccess();
   const tenant = access?.context?.tenantId;
   const person = access?.context?.personId;
@@ -177,6 +183,8 @@ function Sidebar({
         peek={peeked}
       />
       <CalmPanel
+        // A new one, so the page beside it does not slide as it comes or goes.
+        key={bare ? "bare" : "pages"}
         sections={
           homeish ? homePages(viewer) : calmPanel(shown, viewer, options)
         }
@@ -192,7 +200,7 @@ function Sidebar({
         }}
         pathname={pathname}
         search={search}
-        collapsed={collapsed}
+        collapsed={collapsed || bare}
         head={head}
         extra={
           <ReviewRailLink

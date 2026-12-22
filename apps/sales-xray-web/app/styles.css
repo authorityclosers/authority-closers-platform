@@ -3449,6 +3449,9 @@ html:not([data-sx-app]) .sx-app-only {
 
 :root[data-sx-input="pointer"] :focus-visible {
   outline-color: transparent;
+  /* The browser's own ring ("auto") keeps a white line inside whatever its
+     colour; a solid one that is clear draws nothing. */
+  outline-style: solid;
 }
 
 /* Keyboard focus is never hidden under the phone's bars (robot c18ed243, 1 Nov

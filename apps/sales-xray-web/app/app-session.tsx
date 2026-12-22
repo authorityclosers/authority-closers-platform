@@ -29,6 +29,9 @@ const SHELL_ROUTES = new Set([
   "/organisation/invites",
   // The company view for owners and admins (AUT-1798).
   "/organisation/insights",
+  // Lead stages on their own page: without it a computer's side list asked
+  // the owner to sign in.
+  "/organisation/stages",
   "/analysis",
   "/analysis/new",
   "/analysis/calls",

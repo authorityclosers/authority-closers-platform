@@ -69,6 +69,8 @@ export type ReportRow = Readonly<{
   saved: boolean;
   /** Whose call, when an owner or admin sees the team's calls. */
   owner: string | null;
+  /** That person's id: two sellers of one name stay two. */
+  ownerId?: string | null;
   /** How the Report says the call ended (the list's summary.outcome). */
   outcome?: string | null;
   /** The Report's one coaching focus for next time (summary.next_focus). */
@@ -89,7 +91,21 @@ export type ReportQuery = Readonly<{
   /** YYYY-MM-DD, both or neither (an incomplete range is never applied). */
   from: string | null;
   to: string | null;
+  /** One seller's calls: a person's id, or "me" for the viewer's own. */
+  seller?: string | null;
 }>;
+
+/** The viewer's own calls, as a seller in the list's address. */
+export const MY_CALLS = "me";
+
+export function isSeller(value: unknown): value is string {
+  return typeof value === "string" && /^[\w-]{1,64}$/.test(value);
+}
+
+/** Whose call a row is, as the seller filter names them. */
+export function sellerOf(row: ReportRow): string | null {
+  return row.owner === null ? MY_CALLS : (row.ownerId ?? null);
+}
 
 export const NO_FILTERS: ReportQuery = {
   query: "",
@@ -149,6 +165,7 @@ export function matchesLeadType(
 
 export function matchesReport(row: ReportRow, filters: ReportQuery): boolean {
   if (!matchesLeadType(row, filters.leadType)) return false;
+  if (filters.seller && sellerOf(row) !== filters.seller) return false;
   const range = completeRange(filters.from, filters.to);
   if (range && (row.day < range.from || row.day > range.to)) return false;
   const needle = filters.query.trim().toLocaleLowerCase();

@@ -18,7 +18,7 @@ export function MentorComposer({
   onChange,
   voiceLanguage,
   compact = false,
-  home = false,
+  start = false,
 }: {
   onSend: (text: string) => void;
   busy?: boolean;
@@ -26,7 +26,8 @@ export function MentorComposer({
   onChange?: (text: string) => void;
   voiceLanguage?: string;
   compact?: boolean;
-  home?: boolean;
+  /** Chat's own start: the box stands on the page with one big button. */
+  start?: boolean;
 }) {
   const [localDraft, setLocalDraft] = useState("");
   const draft = value ?? localDraft;
@@ -100,7 +101,7 @@ export function MentorComposer({
   const [sent, setSent] = useState(false);
   const sentTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(sentTimer.current), []);
-  const { supported, listening, toggle, stop } = useDictation({
+  const { supported, listening, opening, toggle, stop } = useDictation({
     language: voiceLanguage ?? language,
     onWords: (transcript) => {
       if (transcript) {
@@ -183,18 +184,14 @@ export function MentorComposer({
             value={draft}
             maxLength={2000}
             placeholder={
-              home
-                ? "Type your own…"
-                : compact
-                  ? "Ask Dipak anything"
-                  : "What do you want to practise?"
+              compact ? "Ask Dipak anything" : "What do you want to practise?"
             }
             onChange={(event) => setDraft(event.target.value)}
           />
         </label>
         <div className={css.actions}>
           {/* Typing hides the mic; only Send remains (owner, 16 Dec 2026). */}
-          {(!compact || supported || home) &&
+          {(!compact || supported) &&
             !(compact && !listening && (sent || draft.trim())) && (
               <Button
                 data-sx-feature="askdipak_mentor_composer_speak"
@@ -225,7 +222,9 @@ export function MentorComposer({
               Cancel
             </Button>
           )}
-          {(!compact || draft.trim() || sent) && (
+          {/* The big button never comes and goes: where nothing hears, it is
+              Send from the start. */}
+          {(!compact || draft.trim() || sent || (start && !supported)) && (
             <Button
               data-sx-feature="askdipak_send"
               data-sx-kind="submit"
@@ -250,7 +249,9 @@ export function MentorComposer({
           role="status"
         >
           {listening
-            ? "Listening… tap Stop when finished."
+            ? opening
+              ? "Opening the microphone…"
+              : "Listening… tap Stop when finished."
             : compact && !supported
               ? "Review your question, then Send."
               : "Browser speech. Review your words, then Send."}

@@ -24,7 +24,6 @@ import {
   BarChart3,
   Bell,
   Bug,
-  Building2,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -267,6 +266,11 @@ export function SettingsMenu({
   const theme = useTheme();
   // Phones: the sheet closes on Back by itself; computers: the card does.
   useBackClose(open && !phone, onClose);
+  // What's new and the banners open over You: Back returns to You first, and
+  // only then leaves the menu. Opened straight at one of them, Back leaves.
+  useBackClose(open && view !== "main" && view !== initialView, () =>
+    setView("main"),
+  );
   const [place, setPlace] = useState<{ left: number; bottom: number } | null>(
     null,
   );
@@ -425,17 +429,6 @@ export function SettingsMenu({
     { href: "/coaching", label: "Coaching", icon: <GraduationCap size={20} /> },
     // Every kind of report in one place (owner, 25 Oct 2026).
     { href: "/reports", label: "Results", icon: <LineChart size={20} /> },
-    // Owners and admins have Team & organisation at the top of You.
-    ...(organisation && !insights
-      ? [
-          {
-            // The organisation's settings are one Settings (round-2 board 7).
-            href: "/settings",
-            label: "Organisation",
-            icon: <Building2 size={20} />,
-          },
-        ]
-      : []),
     ...(organisation && insights
       ? [
           {
@@ -470,24 +463,6 @@ export function SettingsMenu({
     href: `/settings/${id}`,
     icon,
   }));
-  // Round-2 board 7 (20 Nov 2026): the organisation's settings are one
-  // Settings again, each saying who it affects, so You offers it and its
-  // most used section.
-  const theirs = [
-    {
-      // Under the "Organisation" heading, the row says what it opens (v1.94).
-      label: "All company settings",
-      hint: "Team, leads setup, phones, connections, company and billing",
-      href: "/settings",
-      icon: <Building2 size={18} />,
-    },
-    {
-      ...sectionById("team"),
-      href: "/settings/team",
-      icon: <UsersRound size={18} />,
-    },
-  ];
-
   const dark = theme?.resolved === "dark";
   const currentWorkspace =
     workspaces.find(
@@ -693,7 +668,7 @@ export function SettingsMenu({
               <li className={styles.orgItem}>
                 <Link
                   data-sx-feature="shell_settings_menu_organisation_open"
-                  href="/organisation"
+                  href="/settings/organisation"
                   className={styles.orgCard}
                   onClick={onClose}
                 >
@@ -733,21 +708,16 @@ export function SettingsMenu({
                 onClick={onClose}
               />
             ) : null}
-            {(insights ? theirs : [])
-              .filter(
-                (item) => !currentWorkspace || item.href !== "/organisation",
-              )
-              .map((item) => (
-                <ActionRow
-                  data-sx-feature="shell_settings_menu_close"
-                  key={item.href}
-                  icon={item.icon}
-                  title={item.label}
-                  note={item.hint}
-                  href={item.href}
-                  onClick={onClose}
-                />
-              ))}
+            {insights ? (
+              <ActionRow
+                data-sx-feature="shell_settings_menu_close"
+                icon={<UsersRound size={18} />}
+                title={sectionById("team").label}
+                note={sectionById("team").hint}
+                href="/settings/team"
+                onClick={onClose}
+              />
+            ) : null}
           </ActionList>
         </section>
       ) : null}
@@ -767,6 +737,20 @@ export function SettingsMenu({
                 onClick={onClose}
               />
             ))}
+            {/* All of them, yours and the organisation's: the last of your
+                rows, where it was the first line under the workspaces. */}
+            <ActionRow
+              data-sx-feature="shell_settings_menu_close"
+              icon={<Settings2 size={18} />}
+              title="Settings"
+              note={
+                organisation
+                  ? "Everything you and your organisation can set"
+                  : "Everything you can set"
+              }
+              href="/settings"
+              onClick={onClose}
+            />
           </ActionList>
         </section>
       ) : null}
@@ -823,12 +807,14 @@ export function SettingsMenu({
       {phone ? null : <LayoutChoice variant="menu" onPicked={onClose} />}
 
       <div className={styles.list}>
-        <Row
-          icon={<Settings2 size={17} />}
-          label="Settings"
-          href="/settings"
-          onClick={onClose}
-        />
+        {phone ? null : (
+          <Row
+            icon={<Settings2 size={17} />}
+            label="Settings"
+            href="/settings"
+            onClick={onClose}
+          />
+        )}
         {pays ? (
           <Row
             icon={<Clock3 size={17} />}

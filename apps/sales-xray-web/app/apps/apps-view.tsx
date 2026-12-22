@@ -9,7 +9,15 @@
  * extension say "Coming soon" until they ship.
  */
 
-import { Check, Globe, Copy, Download, Smartphone, Video } from "lucide-react";
+import {
+  Check,
+  ChevronLeft,
+  Copy,
+  Download,
+  Globe,
+  Smartphone,
+  Video,
+} from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
@@ -18,6 +26,8 @@ import { Badge } from "../ui/kit";
 import { inPhoneApp } from "../leads/native-phone";
 import { useIPhoneApp } from "../in-app-client";
 import { useApkLinksAllowed } from "../purchase-policy";
+import { useAppRouter } from "../shell/app-router";
+import { cameFromTheApp, markStep, stepBack } from "../shell/step-back";
 import { ComputerApp } from "./computer-app";
 import { APP_STORE_URL, IPHONE_APP_LINE } from "./iphone";
 import { PLAY } from "./play";
@@ -258,19 +268,47 @@ const SOON = [
   },
 ] as const;
 
+/** This page is a step of the visit too, counted as it shows: only then does
+ *  an older browser know whether a page of the app is before it. */
+const asStep = (tell: () => void) => {
+  markStep();
+  tell();
+  return () => undefined;
+};
+
+/** The name, and Back for someone who came here from inside the app. */
+function AppsTop() {
+  const router = useAppRouter();
+  const fromTheApp = useSyncExternalStore(asStep, cameFromTheApp, () => false);
+  return (
+    <header className={styles.top}>
+      {fromTheApp ? (
+        <button
+          data-sx-feature="apps_main_back"
+          type="button"
+          className={styles.back}
+          aria-label="Back"
+          onClick={() => stepBack("/settings/devices", router)}
+        >
+          <ChevronLeft size={26} strokeWidth={2.25} aria-hidden="true" />
+        </button>
+      ) : null}
+      <Link
+        data-sx-feature="apps_main_sales_x_ray"
+        className={styles.brand}
+        href="/"
+      >
+        Sales XRay
+      </Link>
+    </header>
+  );
+}
+
 /** The same address inside the iPhone app: only what is true on an iPhone. */
 function IPhoneApps() {
   return (
     <main className={styles.page} data-apps-page="iphone">
-      <header className={styles.top}>
-        <Link
-          data-sx-feature="apps_main_sales_x_ray"
-          className={styles.brand}
-          href="/"
-        >
-          Sales XRay
-        </Link>
-      </header>
+      <AppsTop />
       <section className={styles.hero}>
         <h1>Sales XRay on your iPhone</h1>
         <p className={styles.lead}>
@@ -368,15 +406,7 @@ function AllApps({ android }: { android: AndroidRelease }) {
 
   return (
     <main className={styles.page} data-apps-page="">
-      <header className={styles.top}>
-        <Link
-          data-sx-feature="apps_main_sales_x_ray"
-          className={styles.brand}
-          href="/"
-        >
-          Sales XRay
-        </Link>
-      </header>
+      <AppsTop />
 
       <section className={styles.hero}>
         <p className={styles.eyebrow}>Sales XRay apps</p>

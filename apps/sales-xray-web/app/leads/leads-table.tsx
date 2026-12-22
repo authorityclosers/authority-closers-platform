@@ -337,8 +337,8 @@ const WIDE_WIDTH: Record<Exclude<Column, "name">, number> = {
   age: 84,
   contact: 108,
   reason: 124,
-  // "15 Dec, 12:45 pm" whole (it read "15 De…" at 68; 22 Dec 2026).
-  created: 132,
+  // "15 Dec 2025" over "12:45 pm", whole (it read "15 De…" at 68).
+  created: 104,
 };
 /** A whole number ("+91 98765 43210") rather than its last four digits. */
 const WIDE_PHONE_FULL = 128;
@@ -402,11 +402,26 @@ export function stepDay(iso: string, now = new Date()): string {
   return at.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
+/** A moment's time alone ("4:30 pm"). */
+const clockOf = (iso: string) =>
+  new Date(iso)
+    .toLocaleTimeString("en-IN", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    })
+    .toLowerCase();
+
 /** A source in a word beside its mark ("Meta", "Google", "Website"). */
 const SOURCE_WORD: Partial<Record<ReturnType<typeof sourceKind>, string>> = {
   meta: "Meta",
   google: "Google",
   website: "Website",
+};
+/** Longer source names, whole in the column's width. */
+const SOURCE_SHORT: Record<string, string> = {
+  "Added by hand": "By hand",
+  "File upload": "File",
 };
 
 /** How long a lead has sat in its stage, in words ("3 days"). */
@@ -415,6 +430,48 @@ export function inStage(
   now = new Date(),
 ): string | null {
   return row.stage_at ? ago(row.stage_at, now).replace(" ago", "") : null;
+}
+
+/** A wide cell in two lines, as the name has: the word, then what belongs to it. */
+function TwoLines({
+  first,
+  second,
+  join = " ",
+  late = false,
+  title,
+}: {
+  first: string;
+  second: string;
+  /** What a reader hears between the two. */
+  join?: string;
+  late?: boolean;
+  title?: string;
+}) {
+  return (
+    <span className={styles.lines} title={title}>
+      <span data-late={late ? "" : undefined}>{first}</span>
+      <span className={styles.srOnly}>{join}</span>
+      <small>{second}</small>
+    </span>
+  );
+}
+
+/** "15 Dec, 12:45 pm": the day over its time on a wide table. */
+function CameIn({
+  at,
+  wide,
+  title,
+}: {
+  at: string;
+  wide: boolean;
+  title: string;
+}) {
+  const [day, clock] = at.split(", ");
+  return wide && clock ? (
+    <TwoLines first={day} second={clock} join=", " title={title} />
+  ) : (
+    <span title={title}>{at}</span>
+  );
 }
 
 /** Stages in the order a lead moves through them, for sorting. */
@@ -427,14 +484,20 @@ const STAGE_ORDER = [
   "lost",
 ];
 
+const callCount = (row: LeadRow) =>
+  `${row.calls} ${row.calls === 1 ? "call" : "calls"}`;
+
 const lastCall = (row: LeadRow) =>
   row.last_result_label
     ? row.calls
-      ? `${row.last_result_label} · ${row.calls} ${row.calls === 1 ? "call" : "calls"}`
+      ? `${row.last_result_label} · ${callCount(row)}`
       : row.last_result_label
     : row.calls
-      ? `${row.calls} ${row.calls === 1 ? "call" : "calls"}`
+      ? callCount(row)
       : "Not called";
+
+/** An answer longer than this keeps the running text, which takes two lines. */
+const ONE_LINE = 22;
 
 /** A column's sort key: text sorts by words, times and stages by their order. */
 function sortKey(row: LeadRow, by: Column): string | number {
@@ -898,25 +961,49 @@ export function LeadsTable({
         return (
           <span className={styles.source} title={row.source_label || undefined}>
             <SourceMark kind={sourceKind(row)} />
-            {(wide && SOURCE_WORD[sourceKind(row)]) || shortSource(row)}
+            {(wide &&
+              (SOURCE_WORD[sourceKind(row)] ??
+                SOURCE_SHORT[shortSource(row)])) ||
+              shortSource(row)}
           </span>
         );
       case "next":
-        // A wide table: the day ("1 Nov"), its time on hover (pick M2-A).
-        return row.next_action_at ? (
-          <span
-            data-late={row.overdue ? "" : undefined}
-            title={wide ? when(row.next_action_at, now) : undefined}
-          >
-            {wide
-              ? stepDay(row.next_action_at, now)
-              : when(row.next_action_at, now)}
-          </span>
+        // A wide table: the day ("1 Nov") over its time; "Today" alone never
+        // said which of two to call first.
+        if (!row.next_action_at)
+          return <span className={styles.quiet}>None</span>;
+        return wide ? (
+          <TwoLines
+            first={stepDay(row.next_action_at, now)}
+            second={clockOf(row.next_action_at)}
+            late={row.overdue}
+            title={when(row.next_action_at, now)}
+          />
         ) : (
-          <span className={styles.quiet}>None</span>
+          <span data-late={row.overdue ? "" : undefined}>
+            {when(row.next_action_at, now)}
+          </span>
         );
       case "last":
-        return <span title={lastCall(row)}>{lastCall(row)}</span>;
+        // The answer over how many calls it took, on a wide table.
+        if (
+          wide &&
+          row.calls &&
+          row.last_result_label &&
+          row.last_result_label.length <= ONE_LINE
+        )
+          return (
+            <TwoLines
+              first={row.last_result_label}
+              second={callCount(row)}
+              join=" · "
+            />
+          );
+        return row.calls || row.last_result_label ? (
+          <span title={lastCall(row)}>{lastCall(row)}</span>
+        ) : (
+          <span className={styles.quiet}>Not called</span>
+        );
       case "age":
         return inStage(row, now) ?? <span className={styles.quiet}>–</span>;
       case "contact":
@@ -933,11 +1020,11 @@ export function LeadsTable({
         // When it was originally generated ("14 Nov, 2:31 pm"); when Sales
         // X-Ray filed it is on hover (Bipin, 9 Dec 2026).
         return (
-          <span
+          <CameIn
+            at={cameInAt(row, now)}
+            wide={wide}
             title={`Came in ${fullTime(arrivedAt(row))}. Added to Sales XRay ${fullTime(row.created_at)}.`}
-          >
-            {cameInAt(row, now)}
-          </span>
+          />
         );
     }
   };

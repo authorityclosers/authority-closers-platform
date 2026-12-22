@@ -104,7 +104,8 @@ export function FocusHero({
   label: string;
   chips: Chip[];
   explanation: string;
-  why: string;
+  /** Null when it would only repeat the explanation. */
+  why: string | null;
   reason: string;
   /** Simple detail (report settings): the focus and the mission, no why. */
   brief?: boolean;
@@ -150,10 +151,12 @@ export function FocusHero({
       {children}
       {brief ? null : (
         <div className={styles.pair}>
-          <div className={styles.fact}>
-            <CardLabel>{FOCUS.whyMatters}</CardLabel>
-            <p>{why}</p>
-          </div>
+          {why ? (
+            <div className={styles.fact}>
+              <CardLabel>{FOCUS.whyMatters}</CardLabel>
+              <p>{why}</p>
+            </div>
+          ) : null}
           <div className={styles.fact}>
             <CardLabel>{FOCUS.whyFocus}</CardLabel>
             <p>{reason}</p>
@@ -206,7 +209,7 @@ export function FocusHero({
 type Lesson = Omit<TextLesson, "own_call"> & { own_call: Evidence | null };
 
 /** The same words, whatever the case, spacing or closing full stop. */
-function sameLine(line: string, other: string) {
+export function sameLine(line: string, other: string) {
   const words = (text: string) =>
     text
       .toLowerCase()

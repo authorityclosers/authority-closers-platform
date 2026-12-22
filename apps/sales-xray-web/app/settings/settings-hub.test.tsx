@@ -15,6 +15,15 @@ const reads = vi.hoisted(() => ({
   theme: { preference: "light", setPreference: vi.fn() },
   signOut: vi.fn(),
   routing: vi.fn(),
+  /** What the phone app says of its own uploads; null outside the app. */
+  uploads: null as null | Record<string, unknown>,
+}));
+vi.mock("../leads/native-phone", async (original) => ({
+  ...(await original<object>()),
+  autoCaptureStatus: async () => reads.uploads,
+}));
+vi.mock("../shell/layout-choice/layout-choice", () => ({
+  LayoutChoice: () => <li data-layout-row="">Layout</li>,
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/settings",
@@ -63,9 +72,12 @@ vi.mock("../shell/profile-store", () => ({
   }),
 }));
 
+import { setKeptStoreForTests } from "../shell/kept-data";
 import { WorkspaceAccessContext } from "../workspace-access";
-import { SettingsHub, recordingState } from "./settings-hub";
+import { SettingsGroupView, SettingsHub, recordingState } from "./settings-hub";
+import { MAP_SIDE_PERSONAL, cardsFor } from "./settings-map";
 import { SETTINGS_SECTIONS } from "./settings-sections";
+import { forgetSettingValues } from "./settings-values";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -92,10 +104,22 @@ const captureSetup = (over: Record<string, unknown> = {}) => ({
   phones: [phone],
   ...over,
 });
+/** Nothing is kept on the device between two tests. */
+const noStore = {
+  all: async () => [],
+  put: async () => undefined,
+  drop: async () => undefined,
+  clear: async () => undefined,
+};
 beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
+  setKeptStoreForTests(noStore);
+  forgetSettingValues();
+  reads.uploads = null;
+  // The small reads (settings-values.test.tsx) don't answer here.
+  vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline")));
   reads.setup.mockResolvedValue(captureSetup());
   reads.ai.mockResolvedValue([{ id: "a" }, { id: "b" }]);
   reads.company.mockResolvedValue({ logo_url: "/logo" });
@@ -135,9 +159,14 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  vi.unstubAllGlobals();
 });
 
-const inOrg = (role: "owner" | "member", tenantId = "t1") => (
+const inOrg = (
+  role: "owner" | "member" | "viewer",
+  tenantId = "t1",
+  screen = <SettingsHub />,
+) => (
   <WorkspaceAccessContext.Provider
     value={{
       status: "ready",
@@ -155,7 +184,7 @@ const inOrg = (role: "owner" | "member", tenantId = "t1") => (
       retry: () => {},
     }}
   >
-    <SettingsHub />
+    {screen}
   </WorkspaceAccessContext.Provider>
 );
 
@@ -165,6 +194,7 @@ const settle = () =>
   });
 
 it("gives an owner's computer the setup hero with a button for each step left, then every setting with its value", async () => {
+  width(true);
   await act(async () => root.render(inOrg("owner")));
   await settle();
   expect(host.querySelector("[data-hub]")?.getAttribute("data-hub")).toBe(
@@ -203,76 +233,115 @@ it("gives an owner's computer the setup hero with a button for each step left, t
   expect(phoneValue("apps")).toEqual(["None yet", true]);
 });
 
-it("gives a seller recording on, who they are, short rows, Look and Sign out", async () => {
-  await act(async () => root.render(inOrg("member")));
-  await settle();
-  expect(host.querySelector("[data-hub]")?.getAttribute("data-hub")).toBe(
-    "personal",
-  );
-  const hero = host.querySelector('section[aria-label="Call recording"]');
-  expect(hero?.querySelector("h2")?.textContent).toBe("Call recording is on");
-  expect(hero?.textContent).toContain("Phone setup done");
-  expect(hero?.textContent).toContain("App 1.0.143");
-  // All is fine: no button at all.
-  expect(hero?.querySelector("a, button")).toBeNull();
-  expect(host.textContent).toContain("Priya Fictional");
-  expect(host.textContent).toContain("Seller · Fictional Homes");
-  expect(host.querySelector('a[href="/settings/profile"]')?.textContent).toBe(
-    "Edit profile",
-  );
-  const rows = (label: string) =>
-    [...host.querySelectorAll(`section[aria-label="${label}"] a`)].map((link) =>
-      link.getAttribute("href"),
+it("gives a seller's computer the same list: recording on top, then their own settings with their values", async () => {
+  try {
+    width(true);
+    await act(async () => root.render(inOrg("member")));
+    await settle();
+    expect(host.querySelector("[data-hub]")?.getAttribute("data-hub")).toBe(
+      "personal",
     );
-  expect(rows("Just me")).toEqual([
-    "/settings/selling",
-    "/settings/sounds",
-    "/settings/security",
-    "/settings/ai-apps",
-    "/settings/privacy",
-    "/settings/help",
-  ]);
-  // It is read on a computer: its own rows never say "This phone".
-  expect(rows("This phone")).toEqual([]);
-  expect(rows("My devices")).toEqual([
-    "/settings/notifications",
-    "/settings/call-uploads",
-    "/settings/devices",
-  ]);
-  // A seller still reaches the team, the company and analysis time; no billing.
-  expect(rows("For everyone")).toEqual([
-    "/settings/team",
-    "/settings/email",
-    "/settings/organisation",
-    "/settings/analysis-time",
-  ]);
-  expect(
-    host.querySelector('a[data-section="ai-apps"] [class*="value"]')
-      ?.textContent,
-  ).toBe("2 on");
-  // Look: Light | Dark pills.
-  const dark = [...host.querySelectorAll('[role="radio"]')].find(
-    (pill) => pill.textContent === "Dark",
-  ) as HTMLButtonElement;
-  expect(dark.getAttribute("aria-checked")).toBe("false");
-  await act(async () => dark.click());
-  expect(reads.theme.setPreference).toHaveBeenCalledWith("dark");
-  // Sign out: the last row, red words, signs out.
-  const out = [...host.querySelectorAll("button")].at(-1) as HTMLButtonElement;
-  expect(out.textContent).toBe("Sign out");
-  await act(async () => out.click());
-  expect(reads.signOut).toHaveBeenCalled();
+    const hero = host.querySelector('section[aria-label="Call recording"]');
+    expect(hero?.querySelector("h2")?.textContent).toBe("Call recording is on");
+    expect(hero?.textContent).toContain("Phone setup done");
+    expect(hero?.textContent).toContain("App 1.0.143");
+    // All is fine: no button at all.
+    expect(hero?.querySelector("a, button")).toBeNull();
+    const rows = (label: string) =>
+      [...host.querySelectorAll(`section[aria-label="${label}"] a`)].map(
+        (link) => link.getAttribute("data-section"),
+      );
+    expect(rows("Just me")).toEqual([
+      "profile",
+      "selling",
+      "email",
+      "sounds",
+      "security",
+      "ai-apps",
+    ]);
+    // It is read on a computer: its own rows never say "This phone".
+    expect(rows("This phone")).toEqual([]);
+    expect(rows("Your phone")).toEqual([
+      "notifications",
+      "call-uploads",
+      "devices",
+    ]);
+    // A seller still reaches the team, the company and analysis time; no billing.
+    expect(rows("Company")).toEqual(["team", "organisation", "analysis-time"]);
+    expect(rows("Set once")).toEqual(["privacy", "help"]);
+    // Who they are here, and what each is set to.
+    expect(phoneValue("profile")).toEqual(["Seller", false]);
+    expect(phoneValue("ai-apps")).toEqual(["2 on", false]);
+    expect(phoneValue("notifications")).toEqual(["Ready", false]);
+    expect(phoneValue("devices")).toEqual(["1.0.143", false]);
+    // Look: Light | Dark pills.
+    const dark = [...host.querySelectorAll('[role="radio"]')].find(
+      (pill) => pill.textContent === "Dark",
+    ) as HTMLButtonElement;
+    expect(dark.getAttribute("aria-checked")).toBe("false");
+    await act(async () => dark.click());
+    expect(reads.theme.setPreference).toHaveBeenCalledWith("dark");
+    // Sign out: the last row, red words, signs out.
+    const out = [...host.querySelectorAll("button")].at(
+      -1,
+    ) as HTMLButtonElement;
+    expect(out.textContent).toBe("Sign out");
+    await act(async () => out.click());
+    expect(reads.signOut).toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("holds the room of the recording card while its read is on its way", async () => {
+  reads.setup.mockReturnValue(new Promise(() => undefined));
+  try {
+    width(true);
+    await act(async () => root.render(inOrg("member")));
+    await settle();
+    expect(host.querySelector("[data-hub] > [data-outline]")).not.toBeNull();
+    expect(
+      host.querySelector('section[aria-label="Call recording"]'),
+    ).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("opens the set-up card with what it said last while a slow read is on its way", async () => {
+  try {
+    width(true);
+    await act(async () => root.render(inOrg("owner")));
+    await settle();
+    expect(host.textContent).toContain("Your company is 2 of 5 set up");
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    reads.team.mockReturnValue(new Promise(() => undefined));
+    await act(async () => root.render(inOrg("owner")));
+    await settle();
+    expect(host.textContent).toContain("Your company is 2 of 5 set up");
+    expect(phoneValue("phones")).toEqual(["1 of 2 ready", true]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it("shows one button only when recording needs something", async () => {
   reads.setup.mockResolvedValue(captureSetup({ consent: "off" }));
-  await act(async () => root.render(inOrg("member")));
-  await settle();
-  const hero = host.querySelector('section[aria-label="Call recording"]');
-  expect(hero?.querySelector("h2")?.textContent).toBe("Call recording is off");
-  const go = hero?.querySelector("a");
-  expect(go?.textContent).toBe("Turn on call recording");
-  expect(go?.getAttribute("href")).toBe("/settings/privacy");
+  try {
+    width(true);
+    await act(async () => root.render(inOrg("member")));
+    await settle();
+    const hero = host.querySelector('section[aria-label="Call recording"]');
+    expect(hero?.querySelector("h2")?.textContent).toBe(
+      "Call recording is off",
+    );
+    const go = hero?.querySelector("a");
+    expect(go?.textContent).toBe("Turn on call recording");
+    expect(go?.getAttribute("href")).toBe("/settings/privacy");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it("works out what call recording needs", () => {
@@ -295,6 +364,7 @@ it("works out what call recording needs", () => {
 });
 
 it("puts who gets new leads first on an owner's computer, opening the split (v1.94)", async () => {
+  width(true);
   reads.notify.mockResolvedValue({ working_hours: "10:30–7:00, Mon–Sat" });
   await act(async () => root.render(inOrg("owner")));
   await settle();
@@ -443,6 +513,122 @@ it("gives a seller's phone recording and alerts first, and no owner's rows", asy
     ]);
     expect(phoneValue("notifications")).toEqual(["Needs a fix", true]);
     expect(reads.routing).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+/** Leaves Settings and comes back to it. */
+const again = async (role: "owner" | "member") => {
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await act(async () => root.render(inOrg(role)));
+  await settle();
+};
+
+it("stops saying a phone is ready once recording is turned off, for someone who needs no phone", async () => {
+  try {
+    width(false);
+    reads.uploads = { supported: true, on: true, wifiOnly: true };
+    reads.setup.mockResolvedValue(captureSetup({ required: false }));
+    await again("owner");
+    expect(phoneValue("notifications")).toEqual(["Ready", false]);
+    expect(phoneValue("call-uploads")).toEqual(["On", false]);
+    expect(phoneValue("devices")).toEqual(["1.0.143", false]);
+    reads.setup.mockResolvedValue(
+      captureSetup({ required: false, consent: "off" }),
+    );
+    await again("owner");
+    expect(phoneValue("notifications")).toBeNull();
+    expect(phoneValue("call-uploads")).toEqual(["Off", false]);
+    expect(phoneValue("devices")).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("drops the app's version with a phone that needs a fix, and keeps every word when the read fails", async () => {
+  try {
+    width(true);
+    await again("member");
+    expect(phoneValue("devices")).toEqual(["1.0.143", false]);
+    reads.setup.mockRejectedValue(new Error("offline"));
+    await again("member");
+    expect(phoneValue("notifications")).toEqual(["Ready", false]);
+    expect(phoneValue("devices")).toEqual(["1.0.143", false]);
+    // Nothing to say on top: the card's room is not held for ever.
+    expect(host.querySelector("[data-hub] > [data-outline]")).toBeNull();
+    reads.setup.mockResolvedValue(
+      captureSetup({ phones: [{ ...phone, recordings: false }] }),
+    );
+    await again("member");
+    expect(phoneValue("notifications")).toEqual(["Needs a fix", true]);
+    expect(phoneValue("devices")).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("says of Call uploads what this phone's own switch says, and nothing elsewhere", async () => {
+  try {
+    width(false);
+    await again("member");
+    expect(phoneValue("notifications")).toEqual(["Ready", false]);
+    expect(phoneValue("call-uploads")).toBeNull();
+    reads.uploads = { supported: true, on: true, wifiOnly: true };
+    await again("member");
+    expect(phoneValue("call-uploads")).toEqual(["On", false]);
+    reads.uploads = { supported: true, on: false, wifiOnly: true };
+    await again("member");
+    expect(phoneValue("call-uploads")).toEqual(["Off", false]);
+    // Calls that wait on this phone, as Phone & alerts says it.
+    reads.uploads = {
+      supported: true,
+      on: true,
+      wifiOnly: true,
+      health: "folder",
+    };
+    await again("member");
+    expect(phoneValue("call-uploads")).toEqual(["Look", true]);
+    // No answer: no word, never the one from before.
+    reads.uploads = null;
+    await again("member");
+    expect(phoneValue("call-uploads")).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("lists Sellers' phones on a computer for someone who may see the team", async () => {
+  try {
+    width(true);
+    await act(async () => root.render(inOrg("viewer")));
+    await settle();
+    expect(phoneHref("phones")).toBe("/settings/phones");
+    expect(
+      cardsFor(MAP_SIDE_PERSONAL, () => true).flatMap((card) => card.ids),
+    ).toContain("phones");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("has the Layout row beside Look on a computer, on the group's own page too", async () => {
+  try {
+    const mine = inOrg("member", "t1", <SettingsGroupView group="Just me" />);
+    width(true);
+    await act(async () => root.render(mine));
+    await settle();
+    expect(
+      host.querySelector('section[aria-label="Look"] [data-layout-row]'),
+    ).not.toBeNull();
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    width(false);
+    await act(async () => root.render(mine));
+    await settle();
+    expect(host.querySelector('section[aria-label="Look"]')).not.toBeNull();
+    expect(host.querySelector("[data-layout-row]")).toBeNull();
   } finally {
     vi.unstubAllGlobals();
   }

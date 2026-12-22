@@ -111,6 +111,11 @@ export type TouchView = {
   override_reason: string | null;
   replied_at: string | null;
   event_id: string | null;
+  /** How a call went, from the phone's own log. */
+  call?: {
+    outcome: "connected" | "not_connected" | "unknown";
+    duration_seconds?: number | null;
+  } | null;
   /** On the By message view only, when the server names the lead. */
   lead_name?: string | null;
 };

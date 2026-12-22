@@ -8,11 +8,8 @@ import type { ComponentProps } from "react";
 export * from "@ac/ui/kit/kit";
 export type { IconComponent, IconComponent as LucideIcon } from "@ac/ui/kit";
 
-export function PageHeader(
-  props: Omit<ComponentProps<typeof Kit.PageHeader>, "link">,
-) {
-  return <Kit.PageHeader {...props} link={Link} />;
-}
+// The app's own page head: Back and the name sit in a phone's top bar.
+export { PageHeader } from "./page-header";
 
 export function Panel(props: Omit<ComponentProps<typeof Kit.Panel>, "link">) {
   return <Kit.Panel {...props} link={Link} />;

@@ -92,6 +92,9 @@ const press = async (feature: string) => {
 };
 const draft = () => host.querySelector("textarea")!.value;
 async function write(text: string) {
+  // Lessons has no box of its own: a new chat brings it.
+  if (!host.querySelector("textarea"))
+    await press("askdipak_chat_home_new_chat");
   const field = host.querySelector("textarea")!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(

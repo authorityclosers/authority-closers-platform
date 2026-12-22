@@ -9,6 +9,7 @@ import {
   type CalmViewer,
 } from "./calm-areas";
 import map from "./ia-routes.json";
+import { MAP_SIDE } from "../../settings/settings-map";
 import { manageHref, manageNav } from "./manage-nav";
 
 const org = (role: string): CalmViewer => ({ kind: "organisation", role });
@@ -117,13 +118,10 @@ describe("the side panel's pages", () => {
     );
   });
 
-  it("Tasks: the buckets, then My work", () => {
-    expect(rows("tasks", SELLER)).toEqual([
-      "Overdue",
-      "Today",
-      "Upcoming",
-      "My work",
-    ]);
+  // 22 Dec 2026: late, today's and coming tasks stand on one page, so the
+  // three rows that opened it are one.
+  it("Tasks: the one page, then My work", () => {
+    expect(rows("tasks", SELLER)).toEqual(["Tasks", "My work"]);
   });
 
   it("Leads: the views; the Bin only for those who may delete", () => {
@@ -133,7 +131,7 @@ describe("the side panel's pages", () => {
       "Follow-ups today",
       "All leads",
       "Board",
-      "Found in calls",
+      "Prospects",
       "Notes",
       "Test leads",
       "Older",
@@ -165,9 +163,8 @@ describe("the side panel's pages", () => {
     expect(rows("calls", SELLER)).toEqual([
       "All calls",
       "Needs review",
-      "Reports ready",
+      "Reports",
       "Your phone calls",
-      "Older calls",
       "Upload calls",
     ]);
     expect(rows("calls", MANAGER)).toContain("Call recording set up");
@@ -190,24 +187,17 @@ describe("the side panel's pages", () => {
     [
       "owner",
       OWNER,
-      [
-        "Overview",
-        "Growth",
-        "Coaching",
-        "Insights",
-        "Numbers",
-        "Messages sent",
-      ],
+      ["Overview", "Growth", "Coaching", "Insights", "Analytics", "Outreach"],
     ],
     [
       "salesperson",
       SELLER,
-      ["Overview", "Growth", "Coaching", "Numbers", "Messages sent"],
+      ["Overview", "Growth", "Coaching", "Analytics", "Outreach"],
     ],
     [
       "viewer",
       VIEWER,
-      ["Overview", "Growth", "Insights", "Numbers", "Messages sent"],
+      ["Overview", "Growth", "Insights", "Analytics", "Outreach"],
     ],
     ["finance", FINANCE, ["Overview", "Coaching"]],
     ["personal", PERSONAL, ["Overview", "Coaching"]],
@@ -224,22 +214,22 @@ describe("Manage's groups (IA §1.5, last paragraph)", () => {
         item.readOnly ? `${item.label} (read only)` : item.label,
       ),
     ]);
-  const PEOPLE = ["Team & roles"];
   const LEADS = [
+    "Who gets new leads",
+    "Connected apps",
     "Lead sources",
-    "Who gets which leads",
     "Lead stages",
     "Keep lists fresh",
-    "Messages & AI replies",
+    "AI replies",
   ];
-  const CALLS = ["Recordings & phones", "AI on calls", "Alert sounds"];
+  const CALLS = ["Sellers' phones", "AI on calls"];
 
   it("owners and admins see all four groups", () => {
     const all = [
-      ["People", PEOPLE],
       ["Leads", LEADS],
       ["Calls", CALLS],
-      ["Company", ["Workspace", "Plan & billing", "Connections", "Developers"]],
+      ["Company", ["Team & roles", "Company", "Plan & billing"]],
+      ["Set once", ["Sounds for everyone", "Developers"]],
     ];
     expect(groups(OWNER)).toEqual(all);
     expect(groups(ADMIN)).toEqual(all);
@@ -247,7 +237,6 @@ describe("Manage's groups (IA §1.5, last paragraph)", () => {
 
   it("managers see all but Plan & billing and Developers", () => {
     expect(groups(MANAGER)).toEqual([
-      ["People", PEOPLE],
       [
         "Leads",
         LEADS.map((label) =>
@@ -255,21 +244,35 @@ describe("Manage's groups (IA §1.5, last paragraph)", () => {
         ),
       ],
       ["Calls", CALLS],
-      ["Company", ["Workspace (read only)", "Connections"]],
+      ["Company", ["Team & roles", "Company (read only)"]],
+      ["Set once", ["Sounds for everyone"]],
     ]);
   });
 
-  it("viewers see People and Workspace, read only", () => {
+  // 22 Dec 2026: Settings on a phone, its page and this list named and
+  // ordered the same settings in three ways.
+  it("stands in the order of Settings' own map", () => {
+    const map = MAP_SIDE.flatMap((card) => card.ids.map(String));
+    const here = manageNav(OWNER)
+      .flatMap((group) => group.items)
+      .map((item) => map.indexOf(item.href.replace("/settings/", "")))
+      .filter((at) => at >= 0);
+    expect(here.length).toBeGreaterThan(9);
+    expect(here).toEqual([...here].sort((a, b) => a - b));
+  });
+
+  it("viewers see the team and the company, read only", () => {
     expect(groups(VIEWER)).toEqual([
-      ["People", ["Team & roles (read only)"]],
-      ["Company", ["Workspace (read only)"]],
+      ["Company", ["Team & roles (read only)", "Company (read only)"]],
     ]);
   });
 
-  it("finance sees Plan & billing, plus Workspace and Team & roles read only", () => {
+  it("finance sees Plan & billing, plus Company and Team & roles read only", () => {
     expect(groups(FINANCE)).toEqual([
-      ["People", ["Team & roles (read only)"]],
-      ["Company", ["Workspace (read only)", "Plan & billing"]],
+      [
+        "Company",
+        ["Team & roles (read only)", "Company (read only)", "Plan & billing"],
+      ],
     ]);
   });
 
@@ -332,7 +335,7 @@ describe("the lit panel row", () => {
     ["ask", SELLER, "/ask-dipak", "lesson=L12", "ask:lessons"],
     ["results", SELLER, "/performance", "", "results:growth"],
     ["results", OWNER, "/organisation", "tab=analytics", "results:numbers"],
-    ["manage", OWNER, "/settings/team", "", "people:team"],
+    ["manage", OWNER, "/settings/team", "", "company:team"],
     ["manage", OWNER, "/organisation/stages", "", "leads:stages"],
     ["manage", OWNER, "/settings/sources", "", "leads:facebook"],
     ["manage", OWNER, "/account/billing/return", "order=1", "company:plan"],

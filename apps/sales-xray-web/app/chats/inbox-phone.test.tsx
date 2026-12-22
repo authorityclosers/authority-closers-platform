@@ -2,9 +2,10 @@ import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const router = { back: vi.fn(), push: vi.fn() };
+const router = { replace: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
+import { STEP_KEY } from "../shell/step-back";
 import type { ChatThread } from "./chats-client";
 import {
   InboxBar,
@@ -142,7 +143,7 @@ it("filters by app and by seller, and says how many are on", async () => {
   expect(button("Filters, 1 on")).toBeDefined();
 });
 
-it("closes its search with nothing left filtered, and goes back", async () => {
+it("closes its search with nothing left filtered", async () => {
   await show();
   await act(async () => button("Find a chat")!.click());
   const field = host.querySelector<HTMLInputElement>('input[type="search"]')!;
@@ -157,6 +158,20 @@ it("closes its search with nothing left filtered, and goes back", async () => {
   expect(now.search).toBe("partner");
   await act(async () => button("Close search")!.click());
   expect(now.search).toBe("");
+});
+
+it("goes back to the page of the app before it, and to Leads when there is none", async () => {
+  const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+  await show();
+  // A step in the history that is not the app's own does not count.
+  window.history.pushState(null, "", "/chats");
   await act(async () => button("Back")!.click());
-  expect(router.back.mock.calls.length + router.push.mock.calls.length).toBe(1);
+  expect(back).not.toHaveBeenCalled();
+  expect(router.replace).toHaveBeenCalledWith("/leads");
+  router.replace.mockClear();
+  window.history.replaceState({ [STEP_KEY]: 2 }, "");
+  await act(async () => button("Back")!.click());
+  expect(back).toHaveBeenCalledOnce();
+  expect(router.replace).not.toHaveBeenCalled();
+  back.mockRestore();
 });

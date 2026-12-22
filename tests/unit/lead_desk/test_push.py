@@ -153,6 +153,14 @@ def test_a_reminder_push_is_time_sensitive_on_an_iphone() -> None:
     assert aps["alert"] == {"title": "Reminder", "body": "A follow-up is due now. Tap to open it."}
 
 
+def test_a_missed_follow_up_has_its_own_ready_message() -> None:
+    words = {key: (label, text) for key, label, text in MESSAGE_TEMPLATES}
+    label, text = words["missed_follow_up"]
+    assert label == "Sorry I'm late"
+    assert "Sorry" in text and "When can I call you" in text
+    assert "missed_follow_up" in TEMPLATE_KEYS
+
+
 def test_ready_messages_name_only_known_placeholders() -> None:
     allowed = {"{first_name}", "{my_name}", "{org}", "{about_interest}"}
     # Every key once; the after-call reply's words come from the call (call_data.reply).

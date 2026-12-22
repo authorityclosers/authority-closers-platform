@@ -8,19 +8,21 @@
  */
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 
 import { AcquisitionShell } from "../../acquisition-shell";
 import {
   OwnerAlertsError,
   readDaySummary,
   type DaySummary,
+  type SummarySeller,
 } from "../../dashboard/owner-alerts-client";
 import { displayName } from "../../display-name";
 import { SignedOutWelcome } from "../../shell/signed-out-welcome";
-import { PageHeader, SkeletonRow } from "../../ui/kit";
+import { Avatar, PageHeader, Skeleton, SkeletonRow } from "../../ui/kit";
 import { useWorkspaceAccess } from "../../workspace-access";
-import styles from "../alerts/alerts.module.css";
+import listStyles from "../alerts/alerts.module.css";
+import styles from "./summary.module.css";
 
 const COUNT = new Intl.NumberFormat("en-IN");
 
@@ -32,8 +34,117 @@ export function talk(seconds: number): string {
     : `${minutes} min`;
 }
 
-const plural = (count: number, one: string, many: string) =>
-  `${COUNT.format(count)} ${count === 1 ? one : many}`;
+type Column = {
+  key: string;
+  /** The column's name on a computer. */
+  head: string;
+  /** The words after the number, for one and for more. */
+  words: readonly [one: string, many: string];
+  value: (seller: SummarySeller) => number;
+  shown?: (seller: SummarySeller) => string;
+  /** The calls behind the number (owner and Dipak, 2 Nov 2026). */
+  outcome?: string;
+};
+
+/** What each seller's row says, in one order for everyone. */
+function columnsFor(sellers: readonly SummarySeller[]): Column[] {
+  const some = (has: (seller: SummarySeller) => number | undefined) =>
+    sellers.some((seller) => (has(seller) ?? 0) > 0);
+  const columns: (Column | null)[] = [
+    {
+      key: "tried",
+      head: "Tried",
+      words: ["tried", "tried"],
+      value: (seller) => seller.tried,
+      outcome: "",
+    },
+    // Calls whose outcome the phone never told us are neither connected nor
+    // not, so what is known has a number of its own.
+    some((seller) => seller.unknown)
+      ? {
+          key: "known",
+          head: "Outcome known",
+          words: ["outcome known", "outcome known"],
+          value: (seller) => seller.tried - (seller.unknown ?? 0),
+          outcome: "&outcome=known",
+        }
+      : null,
+    {
+      key: "connected",
+      head: "Connected",
+      words: ["connected", "connected"],
+      value: (seller) => seller.connected,
+      outcome: "&outcome=connected",
+    },
+    {
+      key: "talk",
+      head: "Talk",
+      words: ["talk", "talk"],
+      value: (seller) => seller.talk_seconds,
+      shown: (seller) => talk(seller.talk_seconds),
+      outcome: "&outcome=connected",
+    },
+    {
+      key: "follow-ups",
+      head: "Follow-ups",
+      words: ["follow-up", "follow-ups"],
+      value: (seller) => seller.follow_ups_done,
+    },
+    {
+      key: "notes",
+      head: "Notes",
+      words: ["note", "notes"],
+      value: (seller) => seller.notes ?? 0,
+    },
+    some((seller) => seller.messages)
+      ? {
+          key: "messages",
+          head: "Messages",
+          words: ["message", "messages"],
+          value: (seller) => seller.messages ?? 0,
+        }
+      : null,
+    {
+      key: "wins",
+      head: "Wins",
+      words: ["win", "wins"],
+      value: (seller) => seller.wins,
+    },
+    {
+      key: "missing",
+      head: "No recording",
+      words: ["call without a recording", "calls without a recording"],
+      value: (seller) => seller.no_recording,
+    },
+  ];
+  return columns.filter((column) => column !== null);
+}
+
+/** One number of a seller's day; one with calls behind it opens them. */
+function Figure({ seller, column }: { seller: SummarySeller; column: Column }) {
+  const value = column.value(seller);
+  const said = (
+    <>
+      <b>{column.shown?.(seller) ?? COUNT.format(value)}</b>{" "}
+      <span>{column.words[value === 1 ? 0 : 1]}</span>
+    </>
+  );
+  const same = {
+    className: styles.figure,
+    "data-figure": column.key,
+    "data-none": value ? undefined : "",
+  };
+  return column.outcome === undefined || !value ? (
+    <span {...same}>{said}</span>
+  ) : (
+    <Link
+      {...same}
+      href={`/analysis/calls?day=today&person=${encodeURIComponent(seller.person_id)}${column.outcome}`}
+    >
+      {said}
+    </Link>
+  );
+}
 
 export function SummarySkeleton() {
   return (
@@ -72,7 +183,12 @@ export function SummaryView() {
   }, [round]);
   if (read.state === "loading")
     return (
-      <div aria-busy="true">
+      <div className={styles.page} aria-busy="true">
+        <div className={styles.totals}>
+          {[0, 1, 2].map((index) => (
+            <Skeleton key={index} height={72} radius={18} />
+          ))}
+        </div>
         {Array.from({ length: 5 }, (_, index) => (
           <SkeletonRow key={index} />
         ))}
@@ -80,15 +196,17 @@ export function SummaryView() {
     );
   if (read.state === "denied")
     return (
-      <p className={styles.empty}>Only owners and admins see the summary.</p>
+      <p className={listStyles.empty}>
+        Only owners and admins see the summary.
+      </p>
     );
   if (read.state === "failed")
     return (
-      <div className={styles.empty}>
+      <div className={listStyles.empty}>
         <p>The summary didn’t load.</p>
         <button
           type="button"
-          className={styles.retry}
+          className={listStyles.retry}
           onClick={() => {
             setRead({ state: "loading" });
             setRound((value) => value + 1);
@@ -99,81 +217,72 @@ export function SummaryView() {
       </div>
     );
   const { summary } = read;
-  // Calls whose outcome the phone never told us are neither connected nor
-  // not; each seller's numbers open their calls (owner and Dipak, 2 Nov 2026).
   const unknown = summary.totals.unknown ?? 0;
-  const calls = (person: string, outcome = "") =>
-    `/analysis/calls?day=today&person=${encodeURIComponent(person)}${outcome}`;
+  const totals = [
+    { label: "Tried", value: summary.totals.tried },
+    unknown
+      ? { label: "Outcome known", value: summary.totals.tried - unknown }
+      : { label: "Connected", value: summary.totals.connected },
+    { label: "Wins", value: summary.totals.wins },
+  ];
+  const columns = columnsFor(summary.sellers);
   return (
     <div className={styles.page}>
       <div className={styles.totals} aria-label="Today, the whole team">
-        <div>
-          <span>Tried</span>
-          <strong>{COUNT.format(summary.totals.tried)}</strong>
-        </div>
-        <div>
-          <span>{unknown ? "Outcome known" : "Connected"}</span>
-          <strong>
-            {COUNT.format(
-              unknown
-                ? summary.totals.tried - unknown
-                : summary.totals.connected,
-            )}
-          </strong>
-        </div>
-        <div>
-          <span>Wins</span>
-          <strong>{COUNT.format(summary.totals.wins)}</strong>
-        </div>
+        {totals.map(({ label, value }) => (
+          <div key={label} className={styles.total}>
+            <span>{label}</span>
+            <strong>{COUNT.format(value)}</strong>
+          </div>
+        ))}
       </div>
       {summary.sellers.length ? (
-        <ul className={styles.sellers} aria-label="Each seller today">
-          {summary.sellers.map((seller) => (
-            <li key={seller.person_id}>
-              <strong>{displayName(seller.name)}</strong>
-              <span className={styles.figures}>
-                <Link href={calls(seller.person_id)}>
-                  {plural(seller.tried, "tried", "tried")}
-                </Link>
-                {seller.unknown ? (
-                  <Link href={calls(seller.person_id, "&outcome=known")}>
-                    outcome known for{" "}
-                    {COUNT.format(seller.tried - seller.unknown)}
-                  </Link>
-                ) : null}
-                <Link href={calls(seller.person_id, "&outcome=connected")}>
-                  {plural(seller.connected, "connected", "connected")}
-                </Link>
-                <Link href={calls(seller.person_id, "&outcome=connected")}>
-                  {talk(seller.talk_seconds)} talk
-                </Link>
-                {seller.notes ? (
-                  <span>{plural(seller.notes, "note", "notes")}</span>
-                ) : null}
-                {seller.messages ? (
-                  <span>{plural(seller.messages, "message", "messages")}</span>
-                ) : null}
-                <span>
-                  {plural(seller.follow_ups_done, "follow-up", "follow-ups")}
-                </span>
-                <span>{plural(seller.wins, "win", "wins")}</span>
-                {seller.no_recording ? (
-                  <span data-tone="warn">
-                    {plural(
-                      seller.no_recording,
-                      "call without a recording",
-                      "calls without a recording",
-                    )}
+        <div
+          className={styles.team}
+          style={{ "--figures": columns.length } as CSSProperties}
+        >
+          <div className={styles.heads} aria-hidden="true">
+            <span>Seller</span>
+            {columns.map((column) => (
+              <span key={column.key}>{column.head}</span>
+            ))}
+          </div>
+          <ul className={styles.sellers} aria-label="Each seller today">
+            {summary.sellers.map((seller) => {
+              const idle = columns.every((column) => !column.value(seller));
+              return (
+                <li
+                  key={seller.person_id}
+                  className={styles.seller}
+                  data-idle={idle ? "" : undefined}
+                >
+                  <span className={styles.who}>
+                    <Avatar name={seller.name} size={32} />
+                    <strong className={styles.name}>
+                      {displayName(seller.name)}
+                    </strong>
+                    {idle ? (
+                      <small className={styles.idle}>Nothing yet</small>
+                    ) : null}
                   </span>
-                ) : null}
-              </span>
-            </li>
-          ))}
-        </ul>
+                  <span className={styles.figures}>
+                    {columns.map((column) => (
+                      <Figure
+                        key={column.key}
+                        seller={seller}
+                        column={column}
+                      />
+                    ))}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       ) : (
-        <div className={styles.empty}>
+        <div className={listStyles.empty}>
           <p>No sellers in this workspace yet.</p>
-          <Link className={styles.retry} href="/organisation?tab=team">
+          <Link className={listStyles.retry} href="/organisation?tab=team">
             Invite your team
           </Link>
         </div>

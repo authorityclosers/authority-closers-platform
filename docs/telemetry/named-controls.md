@@ -362,15 +362,17 @@ The screen headings describe where the control is defined. Shared controls repor
 | `askdipak_chat_home_start`                        | `tap`                               | —                                |
 | `askdipak_chat_message_copied`                    | `tap`                               | —                                |
 | `askdipak_chat_message_lesson_open`               | `tap`                               | —                                |
+| `askdipak_chat_message_more_from_dipak`           | `tap`                               | —                                |
 | `askdipak_chat_message_other`                     | `tap`                               | —                                |
 | `askdipak_chat_message_show_full_reply`           | `tap`                               | —                                |
 | `askdipak_chat_message_suggestion`                | `tap`                               | —                                |
+| `askdipak_chat_welcome_all_chats`                 | `tap`                               | —                                |
 | `askdipak_chat_welcome_ask`                       | `tap`                               | —                                |
 | `askdipak_chat_welcome_continue`                  | `tap`                               | —                                |
 | `askdipak_chat_welcome_what_should_i_improve`     | `tap`                               | —                                |
 | `askdipak_combined_checkin_answers`               | `change`                            | `no`, `not_yet`, `partly`, `yes` |
-| `askdipak_combined_checkin_save`                  | `tap`                               | —                                |
 | `askdipak_combined_checkin_skip`                  | `tap`                               | —                                |
+| `askdipak_combined_checkin_unpin`                 | `tap`                               | —                                |
 | `askdipak_composer_language`                      | `change`                            | `english`, `hindi`, `marathi`    |
 | `askdipak_composer_mode`                          | `change`                            | `chat`, `mentor`                 |
 | `askdipak_history_delete_cancel`                  | `tap`                               | —                                |
@@ -390,6 +392,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `askdipak_learning_home_lesson_open`              | `tap`                               | —                                |
 | `askdipak_learning_home_missions_open`            | `tap`                               | —                                |
 | `askdipak_learning_home_my_growth`                | `tap`                               | —                                |
+| `askdipak_learning_home_open_chat`                | `tap`                               | —                                |
 | `askdipak_learning_home_read_more`                | `tap`                               | —                                |
 | `askdipak_learning_home_real_call_challenge`      | `tap`                               | —                                |
 | `askdipak_learning_home_saved_answers`            | `tap`                               | —                                |
@@ -1597,8 +1600,13 @@ The screen headings describe where the control is defined. Shared controls repor
 
 | Name                           | Kind     | Values                                    |
 | ------------------------------ | -------- | ----------------------------------------- |
+| `outreach_empty_clear`         | `tap`    | —                                         |
+| `outreach_empty_month`         | `tap`    | —                                         |
+| `outreach_empty_open_leads`    | `tap`    | —                                         |
+| `outreach_figure_reached`      | `toggle` | `off`, `on`                               |
 | `outreach_filter_channel`      | `change` | `all`, `call`, `email`, `sms`, `whatsapp` |
-| `outreach_filter_replied`      | `change` | `any`, `no_reply`, `replied`              |
+| `outreach_filter_no_reply`     | `toggle` | `off`, `on`                               |
+| `outreach_filter_replied`      | `toggle` | `off`, `on`                               |
 | `outreach_filter_sender`       | `change` | `all`                                     |
 | `outreach_lead_card_no_reply`  | `tap`    | —                                         |
 | `outreach_lead_card_open_lead` | `tap`    | —                                         |
@@ -1606,6 +1614,8 @@ The screen headings describe where the control is defined. Shared controls repor
 | `outreach_main_past_a_limit`   | `toggle` | `off`, `on`                               |
 | `outreach_main_try_again`      | `tap`    | —                                         |
 | `outreach_message_row_message` | `tap`    | —                                         |
+| `outreach_view_by_lead`        | `toggle` | `off`, `on`                               |
+| `outreach_view_by_message`     | `toggle` | `off`, `on`                               |
 
 ### Performance
 
@@ -1720,6 +1730,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `prospects_company_try_again`                      | `tap`                               | —                |
 | `prospects_filter_all_stages`                      | `change`                            | `all`            |
 | `prospects_filter_missing_stage`                   | `toggle`                            | `all`, `missing` |
+| `prospects_list_clear_search`                      | `tap`                               | —                |
 | `prospects_list_detected`                          | `tap`                               | —                |
 | `prospects_list_handle_load_more`                  | `more`                              | —                |
 | `prospects_list_open_my_calls`                     | `tap`                               | —                |

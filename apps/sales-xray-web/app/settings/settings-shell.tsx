@@ -1,46 +1,48 @@
 "use client";
 
 /**
- * The Settings frame (owner, 20 Oct): the sections down the side on a
- * computer; on a phone the list first, then one section with a way back.
- * Every section is its own address, so Back, refresh and shared links work.
+ * The Settings frame (owner, 20 Oct): the settings down the side on a
+ * computer; on a phone the list first, then one setting with a way back.
+ * Every setting is its own address, so Back, refresh and shared links work.
  *
- * Owner's round-2 board 7 (option A, 20 Nov 2026): one Settings for the whole
- * organisation, grouped the way an owner thinks, each group saying who it
- * affects (Everyone in <organisation>, Just me, This phone); the overview has
- * the setup checklist on top.
+ * One map (22 Dec 2026): the side list is the same cards, in the same order,
+ * with the same names, pictures and colours as Settings itself
+ * (settings-map.ts), and says which ones still wait for you.
  *
- * sx-redesign (owner 21 Nov 2026, board pick C): the overview is the hub
- * (settings-hub.tsx), a group opens its own page, and a section's frame is
- * one title row: the way back, the section's name and a tiny chip saying who
- * it affects, then one short line. No second "Settings" over it.
+ * A setting's frame is one title row: the way back, its name and a tiny chip
+ * saying who it affects. No second "Settings" over it.
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, LayoutGrid } from "lucide-react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { ChevronLeft, LayoutGrid } from "lucide-react";
 
 import {
   groupBySlug,
   groupScope,
   isSettingsSection,
-  phoneName,
   sectionById,
   type SettingsGroup,
   type SettingsSectionId,
 } from "./settings-sections";
-import { subScreenAt } from "./settings-subscreens";
-import { useDesk } from "../ui/desk";
-import { ScopeChip } from "./scope-chip";
 import {
-  SettingsHub,
-  useInOrganisation,
-  useVisibleGroups,
-} from "./settings-hub";
+  cardName,
+  cardsFor,
+  isSwitch,
+  MAP_SIDE,
+  MAP_SIDE_PERSONAL,
+  settingIcon,
+  settingTone,
+} from "./settings-map";
+import { settingOpened, useWaitingSettings } from "./settings-values";
+import { subScreenAt } from "./settings-subscreens";
+import { ScopeChip } from "./scope-chip";
+import { SettingsHub, useHubKind, useInOrganisation } from "./settings-hub";
+import { useCanHere } from "../workspace-role";
 import { SettingsStack } from "./settings-stack";
 import styles from "./settings-shell.module.css";
 
-export { useInOrganisation, useVisibleGroups };
+export { useInOrganisation };
 
 export function currentSection(
   pathname: string | null,
@@ -71,65 +73,73 @@ function useOwnTitle(on: boolean) {
   }, [on]);
 }
 
-/** Sections grouped as the list shows them. */
-export function SectionList({
-  current,
-  variant,
-}: {
-  current: SettingsSectionId | null;
-  variant: "nav" | "list";
-}) {
-  const groups = useVisibleGroups();
+/** Every setting down the side: the cards of Settings, one under another. */
+function SideList({ current }: { current: SettingsSectionId | null }) {
+  const canHere = useCanHere();
+  const kind = useHubKind();
   const inOrganisation = useInOrganisation();
-  return (
-    <>
-      {groups.map(({ group, sections }) => (
-        <section
-          key={group}
-          className={styles.group}
-          aria-label={group}
-          data-variant={variant}
-        >
-          <div className={styles.groupHead}>
-            <h2>{group}</h2>
-            {variant === "list" ? (
-              <ScopeChip scope={groupScope(group, inOrganisation)} />
-            ) : null}
-          </div>
-          <ul>
-            {sections.map(({ id, label, hint, icon: Icon }) => (
-              <li key={id}>
-                <Link
-                  data-sx-feature="settings_shell_settings_open"
-                  href={`/settings/${id}`}
-                  className={styles.item}
-                  aria-current={current === id ? "page" : undefined}
-                  data-variant={variant}
-                >
-                  <span className={styles.icon} aria-hidden="true">
-                    <Icon size={17} />
-                  </span>
-                  <span className={styles.text}>
-                    <span className={styles.label}>{label}</span>
-                    {variant === "list" ? (
-                      <span className={styles.hint}>{hint}</span>
-                    ) : null}
-                  </span>
-                  {variant === "list" ? (
-                    <ChevronRight
-                      size={16}
-                      aria-hidden="true"
-                      className={styles.chevron}
-                    />
-                  ) : null}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </>
+  const waiting = useWaitingSettings();
+  const cards = useMemo(
+    () =>
+      cardsFor(kind === "owner" ? MAP_SIDE : MAP_SIDE_PERSONAL, (id) => {
+        // Only pages stand here: the list holds its own switches.
+        if (isSwitch(id)) return false;
+        const { needs, org } = sectionById(id);
+        return (!org || inOrganisation) && (!needs || canHere(needs) === true);
+      }),
+    [canHere, inOrganisation, kind],
   );
+  // The one you are on is in view, however far down the list it stands.
+  const lit = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    const row = lit.current;
+    const list = row?.closest("nav");
+    if (!row || !list) return;
+    const box = list.getBoundingClientRect();
+    const at = row.getBoundingClientRect();
+    const room = 28;
+    if (at.top < box.top + room) list.scrollTop -= box.top + room - at.top;
+    else if (at.bottom > box.bottom - room)
+      list.scrollTop += at.bottom - box.bottom + room;
+  }, [cards, current]);
+  return cards.map((card) => (
+    <section
+      key={cardName(card)}
+      className={styles.group}
+      aria-label={cardName(card)}
+    >
+      <h2>{cardName(card)}</h2>
+      <ul>
+        {card.ids.map((id) => {
+          if (isSwitch(id)) return null;
+          const Icon = settingIcon(id);
+          const value = waiting[id];
+          return (
+            <li key={id} ref={current === id ? lit : undefined}>
+              <Link
+                data-sx-feature="settings_shell_settings_open"
+                href={`/settings/${id}`}
+                className={styles.item}
+                aria-current={current === id ? "page" : undefined}
+              >
+                <span
+                  className={styles.icon}
+                  data-tone={settingTone(id)}
+                  aria-hidden="true"
+                >
+                  <Icon size={14} strokeWidth={2.1} />
+                </span>
+                <span className={styles.label}>{sectionById(id).label}</span>
+                {value ? (
+                  <span className={styles.wants}>{value.text}</span>
+                ) : null}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  ));
 }
 
 /**
@@ -145,9 +155,12 @@ function ScreenFrame({
   onTop: boolean;
   children: ReactNode;
 }) {
-  const desk = useDesk();
   const current = currentSection(path);
   const group = current ? null : currentGroup(path);
+  // What its row says is read again on the way back.
+  useEffect(() => {
+    if (current && onTop) settingOpened(current);
+  }, [current, onTop]);
   const section = current ? sectionById(current) : null;
   const inside = subScreenAt(path);
   // One step up from an app's own part is the app; from the app, the section.
@@ -161,7 +174,7 @@ function ScreenFrame({
   const title =
     section && home
       ? {
-          name: inside?.title ?? (desk ? section.label : phoneName(section.id)),
+          name: inside?.title ?? section.label,
           scope: groupScope(home.group, inOrganisation),
           back: inside
             ? {
@@ -240,11 +253,11 @@ export function SettingsShell({
           aria-current={current || group ? undefined : "page"}
         >
           <span className={styles.icon} aria-hidden="true">
-            <LayoutGrid size={17} />
+            <LayoutGrid size={14} strokeWidth={2.1} />
           </span>
           All settings
         </Link>
-        <SectionList current={current} variant="nav" />
+        <SideList current={current} />
       </nav>
       <SettingsStack routePath={routePath} frame={drawFrame}>
         {children}

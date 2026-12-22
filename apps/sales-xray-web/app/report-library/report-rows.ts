@@ -172,6 +172,7 @@ export function toReportRow(
       submission.owner && submission.owner.personId !== viewerId
         ? displayName(submission.owner.name)
         : null,
+    ownerId: submission.owner?.personId ?? null,
     outcome: summary?.outcome ?? null,
     nextFocus: summary?.nextFocus ?? null,
     strengths: summary?.strengths ?? null,

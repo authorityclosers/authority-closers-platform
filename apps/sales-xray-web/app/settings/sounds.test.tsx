@@ -98,19 +98,20 @@ const button = (name: string) =>
       item.getAttribute("aria-label") === name,
   );
 
-it("lists every moment in the library's groups, the team's or mine", async () => {
+it("lists every moment in one card, the library's order, the team's or mine", async () => {
   mocks.view = view();
   await act(async () => root.render(<MySounds />));
-  const groups = [...host.querySelectorAll("section[aria-label] > h2")].map(
-    (h2) => h2.textContent,
-  );
-  expect(groups).toEqual([
-    "Calls",
-    "Messages & leads",
-    "Reminders",
-    "Feedback",
+  const list = host.querySelector('ul[aria-label="Your sounds"]')!;
+  expect(
+    [...list.querySelectorAll("strong")].map((name) => name.textContent),
+  ).toEqual([
+    "Incoming call",
+    "New lead",
+    "New message",
+    "Follow-up due",
+    "Call report ready",
+    "Upload problem",
   ]);
-  expect(host.textContent).toContain("Incoming call");
   expect(host.textContent).toContain("Warm V2 · Ringtone");
   expect(host.textContent).toContain("Warm V1 · Success");
   expect(host.textContent).toContain("Mine");

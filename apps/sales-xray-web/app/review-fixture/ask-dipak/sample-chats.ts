@@ -1,0 +1,147 @@
+/**
+ * Made-up chats for the demo of Ask Dipak: a list with today's and older ones,
+ * and a reply to any question sent: with &founder=1 (and always from Founders
+ * Brain's "Try it") the founder's own answer with Dipak's tip, else a sample
+ * of guidance. &chat=none shows a person's first visit.
+ */
+import { sampleBrain } from "./sample-brain";
+
+type Turn = Record<string, unknown> & {
+  id: string;
+  role: string;
+  text: string;
+};
+type Thread = {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  messages: Turn[];
+};
+
+const ago = (hours: number) =>
+  new Date(Date.now() - hours * 3_600_000).toISOString();
+
+const LIST: readonly (readonly [string, number])[] = [
+  ["The buyer says another vendor is cheaper", 1],
+  ["How do I ask for the decision?", 5],
+  ["A lead went quiet after the quotation", 27],
+  ["What do I say in the first minute?", 52],
+  ["He wants to ask his partner first", 190],
+];
+
+let threads: Thread[] | null = null;
+
+function begin(): Thread[] {
+  return LIST.map(([title, hours], at) => ({
+    id: `00000000-0000-4000-9000-00000000000${at}`,
+    title,
+    created_at: ago(hours),
+    updated_at: ago(hours),
+    messages: [
+      { id: `u${at}`, role: "user", text: title },
+      {
+        id: `a${at}`,
+        role: "assistant",
+        source: "ai",
+        label: "Dipak (AI) · Sample guidance",
+        text: "Ask what they compare it with before you answer.\n\nThen say one thing only you do.",
+        language: "en",
+        suggestions: [{ id: "PB04", text: "What if it really is the budget?" }],
+      },
+    ],
+  }));
+}
+
+let made = 0;
+const uid = () => `00000000-0000-4000-a000-${String(++made).padStart(12, "0")}`;
+
+/** The founder's stored answer with that very question, if there is one. */
+function founderSays(question: string) {
+  const brain = sampleBrain("") as {
+    questions?: { id: string; text: string; answer: string | null }[];
+  };
+  const answered = brain.questions?.filter((item) => item.answer) ?? [];
+  return (
+    answered.find((item) => item.text === question) ??
+    (new URLSearchParams(window.location.search).get("founder") === "1"
+      ? answered[2]
+      : undefined)
+  );
+}
+
+export async function sampleChats(
+  path: string,
+  init?: RequestInit,
+): Promise<unknown> {
+  threads ??= begin();
+  if (path === "" || path === "/saved")
+    return {
+      conversations:
+        path === ""
+          ? [...threads].map((item) => ({ ...item, messages: undefined }))
+          : [],
+    };
+  const id = path.split("/")[1];
+  const thread = threads.find((item) => item.id === id);
+  if (init?.method !== "POST") return thread ?? null;
+  const sent = JSON.parse(String(init.body)) as {
+    text: string;
+    request_id: string;
+    more?: boolean;
+  };
+  const open: Thread = thread ?? {
+    id,
+    title: sent.text,
+    created_at: ago(0),
+    updated_at: ago(0),
+    messages: [],
+  };
+  if (!thread) threads = [open, ...threads];
+  await new Promise((done) => setTimeout(done, 700));
+  const founder = sent.more ? undefined : founderSays(sent.text);
+  open.messages = [
+    ...open.messages,
+    { id: uid(), role: "user", text: sent.text, request_id: sent.request_id },
+    ...(founder
+      ? [
+          {
+            id: uid(),
+            role: "assistant",
+            source: "founder",
+            language: "en",
+            text: founder.answer!,
+            founder_question: founder.text,
+            founder_question_id: founder.id,
+          },
+          {
+            id: uid(),
+            role: "assistant",
+            source: "approved",
+            tip: true,
+            language: "en",
+            lesson_id: "PB03",
+            text: "Ask what they compare it with before you answer. Then say one thing only you do.",
+            suggestions: [
+              { id: "PB04", text: "What if it really is the budget?" },
+              { id: "DM02", text: "He wants to ask his partner. What now?" },
+            ],
+          },
+        ]
+      : [
+          {
+            id: uid(),
+            role: "assistant",
+            source: "ai",
+            label: "Dipak (AI) · Sample guidance",
+            language: "en",
+            text: "Slow down and ask one question first.\n\nThen repeat their words back before you answer.",
+            suggestions: [
+              { id: "PB04", text: "What if it really is the budget?" },
+            ],
+          },
+        ]),
+  ];
+  open.updated_at = ago(0);
+  return open;
+}

@@ -385,3 +385,163 @@ def test_admin_prepares_the_gemini_transcription_configuration(
             await setup.engine.dispose()
 
     run(exercise())
+
+
+def test_admin_prepares_the_listening_only_flex_choice_beside_todays_luna(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The workspace as the Luna data change leaves it: the OpenAI entry lives only in the
+    Luna configuration in use, the Scribe one last in use has none, and a newer Scribe one
+    was saved and never used. Admin knows today's choice, and prepares this one beside it."""
+    from ac_platform.conversation_intelligence import provider_admin
+    from ac_platform.conversation_intelligence.models import (
+        ConversationProviderActivation,
+        ConversationProviderConfiguration,
+    )
+    from ac_platform.one_pass import c2_route
+    from tests.database.test_conversation_authority_postgresql import _registry_config
+    from tests.unit.one_pass.test_c2_route import _openai_entry, _with_openai
+
+    async def admitted(self: Any, actor: Any, **_: Any) -> None:
+        return None
+
+    monkeypatch.setattr(admin_http, "ConversationProviderAdmin", _Admitted)
+    monkeypatch.setattr(provider_admin.ConversationProviderAdmin, "admit", admitted)
+    monkeypatch.setattr(admin_http, "require_admin_surface", lambda request, settings: None)
+
+    def scribe(revision: str) -> Any:
+        return _registry_config(revision, funded=True, text_provider="gemini", text_cost_paise=40)
+
+    classic = scribe("classic-v1")
+    options: Any = {"one_pass": True, "luna": True, "openai": _openai_entry()}
+    luna = c2_route.derive_configuration(classic, **options)
+    listening = c2_route.derive_configuration(classic, listening_flex=True, **options)
+    never_used = cast(Any, _with_openai(scribe("classic-v2")))
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            state = setup.state
+
+            async def saved(revision: int, config: Any, sequence: int | None) -> None:
+                async with setup.sessions() as db, db.begin():
+                    row = ConversationProviderConfiguration(
+                        id=uuid4(),
+                        tenant_id=state.tenant_id,
+                        person_id=state.person_id,
+                        session_id=state.session_id,
+                        revision=revision,
+                        configuration_sha256=config.digest,
+                        configuration=config.as_dict(),
+                        created_at=datetime.now(UTC),
+                    )
+                    db.add(row)
+                    await db.flush()
+                    if sequence is not None:
+                        db.add(
+                            ConversationProviderActivation(
+                                id=uuid4(),
+                                tenant_id=state.tenant_id,
+                                person_id=state.person_id,
+                                session_id=state.session_id,
+                                configuration_id=row.id,
+                                configuration_revision=revision,
+                                configuration_sha256=config.digest,
+                                sequence=sequence,
+                                created_at=datetime.now(UTC),
+                            )
+                        )
+
+            await saved(1, classic, 1)
+            staff = RouteContext(
+                setup.settings.model_copy(update={"operations_tenant_id": state.tenant_id}),
+                setup.require_actor,
+                setup.sessions,
+            )
+            admin_http.install_one_pass_admin_http(setup.app, staff)
+            path = f"{ADMIN}/transcription"
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as http:
+                http.cookies.set(setup.settings.session_cookie_name, setup.token)
+                # No OpenAI entry anywhere in use: nothing is invented.
+                before = (await http.get(path)).json()
+                for name in ("luna", "luna_listening_flex", "luna_flex"):
+                    assert before[name]["unavailable"] == (
+                        "configuration_has_no_openai_luna_provider"
+                    )
+                await saved(2, luna, 2)
+                await saved(3, never_used, None)
+
+                view = (await http.get(path)).json()
+                assert view["active"]["revision"] == 2
+                assert (view["active"]["flex"], view["active"]["flex_tasks"]) == (False, [])
+                # Today's choice is known for what it is, and the new one derives from the same
+                # Scribe configuration, not from the one that was never used.
+                assert view["luna"]["saved_revision"] == 2
+                fresh = view["luna_listening_flex"]
+                assert fresh == {
+                    "model": "gemini-3.1-flash-lite:flex",
+                    "profile_id": "luna-one-pass-listening-flex",
+                    "unavailable": None,
+                    "configuration_sha256": listening.digest,
+                    "saved_revision": None,
+                    "approved": False,
+                }
+                command = {"tier": "luna_listening_flex"}
+                prepared = await http.post(f"{path}/prepare", json=command, headers=WRITE)
+                assert prepared.status_code == 200, prepared.text
+                body = prepared.json()
+                assert body["luna_listening_flex"]["saved_revision"] == 4
+                assert body["luna_listening_flex"]["approved"] is False  # Root has not sealed it
+                assert body["active"]["revision"] == 2  # nothing switched
+                again = await http.post(f"{path}/prepare", json=command, headers=WRITE)
+                assert again.json()["luna_listening_flex"]["saved_revision"] == 4
+                wrong = await http.post(
+                    f"{path}/prepare", json={"tier": "listening_flex"}, headers=WRITE
+                )
+                assert wrong.status_code == 422
+
+                # In use, it says which step waits; today's choice is still found beside it.
+                async with setup.sessions() as db, db.begin():
+                    row = await db.scalar(
+                        select(ConversationProviderConfiguration).where(
+                            ConversationProviderConfiguration.revision == 4
+                        )
+                    )
+                    assert row is not None and row.configuration == listening.as_dict()
+                    db.add(
+                        ConversationProviderActivation(
+                            id=uuid4(),
+                            tenant_id=state.tenant_id,
+                            person_id=state.person_id,
+                            session_id=state.session_id,
+                            configuration_id=row.id,
+                            configuration_revision=4,
+                            configuration_sha256=listening.digest,
+                            sequence=3,
+                            created_at=datetime.now(UTC),
+                        )
+                    )
+                after = (await http.get(path)).json()
+                assert after["active"]["revision"] == 4
+                assert (after["active"]["flex"], after["active"]["flex_tasks"]) == (True, ["asr"])
+                assert after["luna"]["saved_revision"] == 2
+                assert after["luna_listening_flex"]["saved_revision"] == 4
+            async with setup.sessions() as db:
+                (event,) = (
+                    await db.scalars(
+                        select(AuditEvent).where(
+                            AuditEvent.action == "analysis_pipeline.gemini_transcription_prepared"
+                        )
+                    )
+                ).all()
+            assert event.payload == {
+                "from_revision": 1,
+                "configuration_sha256": listening.digest,
+                "tier": "luna_listening_flex",
+            }
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())

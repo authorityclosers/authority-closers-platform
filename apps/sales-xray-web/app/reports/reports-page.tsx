@@ -7,15 +7,21 @@
  */
 
 import { AcquisitionShell } from "../acquisition-shell";
-import { useSalesRole } from "../dashboard/dashboard-body";
+import { useHomeOutline, useSalesRole } from "../dashboard/dashboard-body";
+import { useOverdue } from "../dashboard/overdue";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
-import { PageHeader, SkeletonRow } from "../ui/kit";
-import { RecordingLine } from "../capture-setup/recording-check";
+import { PageHeader } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
-import { ReportsHub, useReportsData } from "./reports-hub";
+import { ReportsHub, useReportsData, type ReportsData } from "./reports-hub";
 import styles from "./reports.module.css";
 
+const NOTHING_YET: ReportsData = {};
+
+/** The page itself with every figure's place kept: its rows never move when
+ *  the numbers arrive. */
 export function ReportsSkeleton() {
+  // Hydration-stable: a server draws a seller's page, as Home's outline does.
+  const manager = useHomeOutline() === "manager";
   return (
     <AcquisitionShell
       authenticated={false}
@@ -26,9 +32,9 @@ export function ReportsSkeleton() {
       <div className={styles.pageHead}>
         <PageHeader title="Results" titleInBar />
       </div>
-      {Array.from({ length: 6 }, (_, index) => (
-        <SkeletonRow key={index} />
-      ))}
+      <div inert aria-busy="true">
+        <ReportsHub manager={manager} data={NOTHING_YET} />
+      </div>
     </AcquisitionShell>
   );
 }
@@ -36,7 +42,8 @@ export function ReportsSkeleton() {
 function Hub() {
   const manager = useSalesRole() === "manager";
   const data = useReportsData(manager);
-  return <ReportsHub manager={manager} data={data} />;
+  const overdue = useOverdue(manager);
+  return <ReportsHub manager={manager} data={{ ...data, overdue }} />;
 }
 
 export function ReportsRoute() {
@@ -68,9 +75,6 @@ export function ReportsRoute() {
       <div className={styles.pageHead}>
         <PageHeader title="Results" titleInBar />
       </div>
-      <RecordingLine
-        key={`line:${access.context?.personId}:${access.context?.tenantId}`}
-      />
       <Hub key={`${access.context?.personId}:${access.context?.tenantId}`} />
     </AcquisitionShell>
   );

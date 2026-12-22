@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { markStep, resetStepsForTests } from "../shell/step-back";
 import { AppsView } from "./apps-view";
 import { APP_STORE_URL } from "./iphone";
 import {
@@ -172,6 +173,52 @@ it("shows the meeting recorder and Chrome as coming soon", async () => {
     ANDROID_APK_URL,
   );
   expect(host.querySelector("code")).toBeNull();
+});
+
+it("has a Back for someone who came from inside the app, and none for a visitor", async () => {
+  await act(async () =>
+    root.render(<AppsView android={readRelease(GITHUB)} />),
+  );
+  expect(host.querySelector('[aria-label="Back"]')).toBeNull();
+  await act(async () => root.unmount());
+
+  const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+  vi.stubGlobal("navigation", {
+    currentEntry: { index: 1 },
+    entries: () => [
+      { url: `${window.location.origin}/settings/devices` },
+      { url: `${window.location.origin}/apps` },
+    ],
+  });
+  root = createRoot(host);
+  await act(async () =>
+    root.render(<AppsView android={readRelease(GITHUB)} />),
+  );
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="Back"]')!.click(),
+  );
+  expect(back).toHaveBeenCalledTimes(1);
+  back.mockRestore();
+});
+
+it("has that Back where the browser cannot list its history, too", async () => {
+  const show = () =>
+    act(async () => root.render(<AppsView android={readRelease(GITHUB)} />));
+  const arrow = () => host.querySelector('[aria-label="Back"]');
+  resetStepsForTests();
+  window.history.replaceState(null, "", "/apps");
+  await show();
+  // The visit's first page has nothing behind it.
+  expect(arrow()).toBeNull();
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  resetStepsForTests();
+  window.history.replaceState(null, "", "/settings/devices");
+  markStep();
+  window.history.pushState({ __NA: true }, "", "/apps");
+  await show();
+  expect(arrow()).not.toBeNull();
+  window.history.replaceState(null, "", "/");
 });
 
 it("shows the iPhone app only what is true on an iPhone", async () => {

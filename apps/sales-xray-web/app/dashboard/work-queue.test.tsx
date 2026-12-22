@@ -83,6 +83,39 @@ it("takes no room on a phone when every list is empty", async () => {
     window.matchMedia = original;
   }
 });
+it("opens on a list with work on a phone, with no empty list and no Refresh", async () => {
+  vi.mocked(readWorkQueue).mockResolvedValue({
+    ...queue,
+    fresh: [],
+    stale: [],
+    hot: [],
+    visits: [],
+    due: [],
+    overdue: [],
+    counts: {
+      ...(Object.fromEntries(
+        Object.keys(queue.counts).map((key) => [key, 0]),
+      ) as typeof queue.counts),
+      upcoming: 1,
+    },
+  });
+  const original = window.matchMedia;
+  window.matchMedia = vi.fn().mockReturnValue({
+    matches: false,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }) as unknown as typeof window.matchMedia;
+  try {
+    await act(async () => root.render(<WorkQueue />));
+    expect(
+      [...host.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent),
+    ).toEqual(["Upcoming (1)"]);
+    expect(host.textContent).not.toContain("Refresh");
+    expect(host.textContent).not.toContain("Nothing urgent");
+  } finally {
+    window.matchMedia = original;
+  }
+});
 it("shows real counts, separates stale leads, and supports keyboard tabs", async () => {
   await act(async () => root.render(<WorkQueue />));
   const tabs = host.querySelectorAll<HTMLButtonElement>('[role="tab"]');

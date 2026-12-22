@@ -108,7 +108,7 @@ it("shows only the rules in Settings → Lead rules", async () => {
   expect(host.textContent).not.toContain("calls today");
   expect(host.textContent).not.toContain("Due now");
   // No routing rules or language switch where the server doesn't offer them.
-  expect(headed("Who gets which leads")).toBe(false);
+  expect(headed("Rules, in order")).toBe(false);
   expect(host.textContent).not.toContain("Only sellers who speak");
   // Each seller's own rules stay one tap away.
   expect(
@@ -140,14 +140,14 @@ it("puts the routing rules first in Lead rules, not on Leads → Team", async ()
   const titles = [...host.querySelectorAll("h2, h3")].map((item) =>
     item.textContent?.trim(),
   );
-  expect(titles[0]).toBe("Who gets which leads");
+  expect(titles[0]).toBe("Rules, in order");
   await act(async () =>
     root.render(
       <TeamView onChanged={() => undefined} onOpen={() => undefined} />,
     ),
   );
   await settle();
-  expect(headed("Who gets which leads")).toBe(false);
+  expect(headed("Rules, in order")).toBe(false);
 });
 
 it("makes languages strict at once, keeping the other settings", async () => {

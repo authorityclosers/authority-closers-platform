@@ -84,12 +84,7 @@ import { callDate } from "../call-status";
 import { OldCallsCard } from "../calls/old-calls/old-calls-card";
 import { callsFilter, PhoneCalls } from "../calls/phone-calls";
 import { useReadingPoll } from "../calls/ready-poll";
-import {
-  OPEN_FILL,
-  readyChip,
-  readyInWords,
-  soonestReading,
-} from "../calls/ready-state";
+import { OPEN_FILL, readyInWords, soonestReading } from "../calls/ready-state";
 import {
   lastNoted,
   noteCalls,
@@ -123,20 +118,26 @@ import { useDesk } from "../ui/desk";
 import { Meter } from "../ui/kit";
 import { SectionBoundary } from "../ui/section-boundary";
 import { VoiceMark } from "../voice-stage/voice-mark";
-import { useWorkspaceAccess } from "../workspace-access";
 import { Sheet } from "../ui/sheet";
 import { FilterSheet } from "./filter-sheet";
+import {
+  filtersFromAddress,
+  listAddress,
+  rememberReturn,
+  rowsForTab,
+  tabFromAddress,
+  type Tab,
+} from "./list-address";
 import {
   NO_FILTERS,
   SAVED_LABEL,
   activeFilterCount,
   completeRange,
   countLine,
-  isDay,
-  isLeadTypeFilter,
   leadTypeLabel,
   newestFirst,
   rangeWords,
+  sellerOf,
   visibleReports,
   type ReportQuery,
   type ReportRow,
@@ -152,6 +153,18 @@ import {
 import styles from "./report-library.module.css";
 import sideStyles from "../ui/side-selector.module.css";
 import {
+  clockWords,
+  dayGroups,
+  lengthWords,
+  OUTCOME_WORD,
+  statusWord,
+  verdictHead,
+  verdictLine,
+} from "./call-words";
+import { DESK_ROWS, DeskCallRow, SellerPicker, sellersOf } from "./desk-calls";
+import deskStyles from "./desk-calls.module.css";
+import { useIdentity } from "./use-identity";
+import {
   RECORDING_ACCEPT,
   RECORDING_FORMATS,
   RECORDING_KINDS,
@@ -160,92 +173,22 @@ import {
 
 /** Rows shown at first, and added by each Show more. */
 export const PAGE_ROWS = 20;
-const RETURN_KEY = "sx.reports.return";
 
-/** The switch: every call, the ones waiting on you, the ones with a report. */
-export type Tab = "all" | "review" | "ready" | "reports";
 export const TABS: readonly (readonly [Tab, string])[] = [
   ["all", "All"],
   ["review", "Needs review"],
   ["ready", "Reports ready"],
 ];
 
-/** The filters a list address carries (tab=all&q=…&type=…&from=…&to=…). */
-export function filtersFromAddress(params: URLSearchParams): ReportQuery {
-  const type = params.get("type");
-  const from = params.get("from");
-  const to = params.get("to");
-  const range = completeRange(isDay(from) ? from : null, isDay(to) ? to : null);
-  return {
-    query: params.get("q") ?? "",
-    leadType: isLeadTypeFilter(type) ? type : null,
-    from: range?.from ?? null,
-    to: range?.to ?? null,
-  };
-}
-
-export function tabFromAddress(params: URLSearchParams): Tab {
-  const tab = params.get("tab");
-  return tab === "review" || tab === "ready" || tab === "reports" ? tab : "all";
-}
-
-/** The list's address for this view and these filters, other keys kept. */
-export function listAddress(
-  current: URLSearchParams,
-  tab: Tab,
-  filters: ReportQuery,
-): string {
-  const next = new URLSearchParams(current);
-  for (const key of ["tab", "q", "type", "from", "to"]) next.delete(key);
-  if (tab !== "all") next.set("tab", tab);
-  if (filters.query) next.set("q", filters.query);
-  if (filters.leadType) next.set("type", filters.leadType);
-  const range = completeRange(filters.from, filters.to);
-  if (range) {
-    next.set("from", range.from);
-    next.set("to", range.to);
-  }
-  const search = next.toString();
-  return `${CALLS_PATH}${search ? `?${search}` : ""}`;
-}
-
-/** The rows a view holds, before search and filters. */
-export function rowsForTab(rows: readonly ReportRow[], tab: Tab): ReportRow[] {
-  if (tab === "review") return rows.filter((row) => row.needsReview);
-  if (tab === "ready" || tab === "reports")
-    return rows.filter((row) => row.ready);
-  return [...rows];
-}
-
-/** The list a report was opened from, for its way back (session only). */
-export function rememberReturn(address: string) {
-  try {
-    sessionStorage.setItem(RETURN_KEY, address);
-  } catch {
-    /* no storage: Back still returns through history */
-  }
-}
-
-function useIdentity() {
-  const access = useWorkspaceAccess();
-  const context =
-    access?.authenticated === true && access.status === "ready"
-      ? access.context
-      : null;
-  const workspace = access?.workspaces?.find(
-    (item) => item.tenant_id === context?.tenantId,
-  );
-  return {
-    access,
-    context,
-    identity: context
-      ? JSON.stringify([context.personId, context.sessionId, context.tenantId])
-      : null,
-    organisation: workspace?.kind === "organisation",
-  };
-}
-
 export { ReportsSkeleton };
+export {
+  filtersFromAddress,
+  listAddress,
+  rememberReturn,
+  rowsForTab,
+  tabFromAddress,
+  type Tab,
+} from "./list-address";
 
 export function ReportLibrary({
   read = readReports,
@@ -293,6 +236,8 @@ type Load = {
   rows: ReportRow[];
   status: "loading" | "ready" | "error";
   complete: boolean;
+  /** This visit has read the list to its end: who isn't in it has no calls. */
+  whole: boolean;
   problem: Problem | null;
 };
 
@@ -355,6 +300,7 @@ function useReports(
   );
   const [problem, setProblem] = useState<Problem | null>(null);
   const [round, setRound] = useState(0);
+  const [whole, setWhole] = useState(false);
   const timeZone = dates.timeZone;
   const retry = useCallback(() => {
     setStatus(shelvedReports(identity) ? "ready" : "loading");
@@ -372,6 +318,7 @@ function useReports(
         shelveReports(identity, { rows, complete });
       setStatus("ready");
       setProblem(null);
+      if (complete) setWhole(true);
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
       // No pop-up (owner, 12 Dec 2026): the list itself says it.
@@ -416,6 +363,7 @@ function useReports(
       rows,
       status: status === "error" ? "error" : shelf ? "ready" : status,
       complete: shelf?.complete ?? false,
+      whole,
       problem: status === "error" ? problem : null,
     },
     retry,
@@ -435,6 +383,7 @@ function LibraryBody({
 }) {
   const params = useSearchParams();
   const router = useRouter();
+  const desk = useDesk();
   const dates = useDisplayDates();
   const view = params.get("view");
   const phoneFilter = callsFilter(params);
@@ -445,6 +394,14 @@ function LibraryBody({
   );
   const [sheetOpen, setSheetOpen] = useState(false);
   const [load, retry] = useReports(identity, viewerId, read);
+  // The address names a person with no call here (another workspace's, or one
+  // whose calls are gone): every call shows.
+  if (
+    filters.seller &&
+    load.whole &&
+    !load.rows.some((row) => sellerOf(row) === filters.seller)
+  )
+    setFilters({ ...filters, seller: null });
   const top = useRef<HTMLDivElement>(null);
   // The Calls tab tapped while Calls is open: every call, at the top.
   useTabAgain("reports", () => {
@@ -520,8 +477,8 @@ function LibraryBody({
       });
     }
   };
-  const open = () =>
-    rememberReturn(`${window.location.pathname}${window.location.search}`);
+  const open = (id: string) =>
+    rememberReturn(`${window.location.pathname}${window.location.search}`, id);
 
   const needs = load.rows.filter((row) => row.needsReview).length;
   const ready = load.rows.filter((row) => row.ready).length;
@@ -529,7 +486,16 @@ function LibraryBody({
   const shown = visibleReports(tabRows, filters);
   const count = activeFilterCount(filters);
   const range = completeRange(filters.from, filters.to);
-  const narrowed = count > 0 || Boolean(filters.query.trim());
+  const seller = filters.seller ?? null;
+  const narrowed =
+    count > 0 || seller !== null || Boolean(filters.query.trim());
+  // Whose calls are here: a computer picks one of them beside Filters. The
+  // chosen one keeps their name in a view that holds none of their calls.
+  const sellers = sellersOf(load.rows, tabRows).filter(
+    (item) => item.calls > 0 || item.key === seller,
+  );
+  const chooseSeller = (next: string | null) =>
+    setFilters((current) => ({ ...current, seller: next }));
   const clearAll = () => setFilters(() => NO_FILTERS);
   // Exactly one green button: the hero's. Review when calls wait, else Analyse.
 
@@ -589,6 +555,13 @@ function LibraryBody({
               }}
             />
           </label>
+          {desk ? (
+            <SellerPicker
+              sellers={sellers}
+              value={seller}
+              onChange={chooseSeller}
+            />
+          ) : null}
           <button
             type="button"
             className={styles.filters}
@@ -625,8 +598,21 @@ function LibraryBody({
             </button>
           ) : null}
         </div>
-        {count ? (
+        {count || (seller && !desk) ? (
           <div className={styles.chips} aria-label="Applied filters">
+            {seller && !desk ? (
+              <span className={styles.chip}>
+                {sellers.find((item) => item.key === seller)?.name ??
+                  "One seller"}
+                <button
+                  type="button"
+                  aria-label="Remove seller filter"
+                  onClick={() => chooseSeller(null)}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </span>
+            ) : null}
             {filters.leadType ? (
               <span className={styles.chip}>
                 {leadTypeLabel(filters.leadType)}
@@ -670,18 +656,19 @@ function LibraryBody({
         ) : null}
         {tab === "reports" && shown.length > 0 ? (
           <ReportsList
-            key={`${filters.query}:${filters.leadType}:${filters.from}:${filters.to}`}
+            key={`${filters.query}:${filters.leadType}:${seller}:${filters.from}:${filters.to}`}
             rows={shown}
             dates={dates}
             onOpen={open}
           />
         ) : (
           <CallList
-            key={`${tab}:${filters.query}:${filters.leadType}:${filters.from}:${filters.to}`}
+            key={`${tab}:${filters.query}:${filters.leadType}:${seller}:${filters.from}:${filters.to}`}
             load={load}
             rows={shown}
             dates={dates}
             retry={retry}
+            team={sellers.length > 1}
             empty={
               load.rows.length === 0 ? (
                 <div className={styles.firstTime} data-first-time="">
@@ -750,7 +737,11 @@ function LibraryBody({
       <FilterSheet
         open={sheetOpen}
         applied={filters}
-        rows={load.rows}
+        rows={
+          seller
+            ? load.rows.filter((row) => sellerOf(row) === seller)
+            : load.rows
+        }
         today={dates.today}
         onClose={() => setSheetOpen(false)}
         onApply={(next) => {
@@ -820,6 +811,7 @@ function CallsHero({
   // the chosen recording goes straight to New analysis, no screen between
   // (owner, live bench, 15 Dec 2026: "people have to tap twice for nothing").
   const router = useRouter();
+  const desk = useDesk();
   const input = useRef<HTMLInputElement>(null);
   // A computer can drop recordings anywhere on the card.
   const [dropping, setDropping] = useState(false);
@@ -840,6 +832,9 @@ function CallsHero({
   const count = countWords(load, ready);
   // "209 reports": no "ready" (owner, live bench, 15 Dec 2026).
   const words = total ? (ready === 1 ? "report" : "reports") : null;
+  // A computer opens on the calls: once there are some, the card is one line,
+  // and the kinds of file it takes show only to a person with none yet.
+  const slim = desk && total > 0;
   const week = lastSevenDays(load.rows);
   const weekTotal = week.reduce((sum, day) => sum + day.count, 0);
   return (
@@ -848,6 +843,7 @@ function CallsHero({
       aria-labelledby="calls-hero-title"
       data-calls-hero={review ? "review" : "ready"}
       data-look="count"
+      data-slim={slim ? "" : undefined}
       data-dropping={dropping ? "" : undefined}
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes("Files")) return;
@@ -918,9 +914,11 @@ function CallsHero({
         data-recording-input=""
         onChange={(event) => analyse(event.target.files)}
       />
-      <div className={styles.heroRing}>
-        <FormatRing compact />
-      </div>
+      {slim ? null : (
+        <div className={styles.heroRing}>
+          <FormatRing compact />
+        </div>
+      )}
     </section>
   );
 }
@@ -953,26 +951,12 @@ function lastSevenDays(
   return days;
 }
 
-/** "Today", "Yesterday", "13 Nov": the day groups, newest first. */
-export function dayGroups(
-  rows: readonly ReportRow[],
-  dates: DisplayDates,
-): { label: string; rows: ReportRow[] }[] {
-  const groups: { label: string; rows: ReportRow[] }[] = [];
-  for (const row of rows) {
-    const label = callDate(row.createdAt, undefined, dates);
-    const last = groups[groups.length - 1];
-    if (last && last.label === label) last.rows.push(row);
-    else groups.push({ label, rows: [row] });
-  }
-  return groups;
-}
-
 function CallList({
   load,
   rows,
   dates,
   retry,
+  team,
   empty,
   onOpen,
   onSave,
@@ -981,11 +965,16 @@ function CallList({
   rows: readonly ReportRow[];
   dates: DisplayDates;
   retry: () => void;
+  /** Several people's calls: a computer's row says whose each is. */
+  team: boolean;
   empty: ReactNode;
-  onOpen: () => void;
+  onOpen: (id: string) => void;
   onSave: (row: ReportRow) => void;
 }) {
-  const [limit, setLimit] = useState(PAGE_ROWS);
+  const desk = useDesk();
+  const step = desk ? DESK_ROWS : PAGE_ROWS;
+  const [steps, setSteps] = useState(1);
+  const limit = step * steps;
   if (load.status === "loading") return <GhostRows />;
   if (load.status === "error" && load.rows.length === 0)
     return (
@@ -1019,15 +1008,27 @@ function CallList({
             </h2>
             <DayStrip rows={days[index]?.rows ?? group.rows} />
           </div>
-          <ol className={`${styles.rowsCard} ${styles.list}`}>
+          <ol
+            className={`${styles.rowsCard} ${styles.list} ${desk ? deskStyles.list : ""}`}
+          >
             {group.rows.map((row) => (
               <li key={row.id}>
-                <CallRow
-                  row={row}
-                  dates={dates}
-                  onOpen={onOpen}
-                  onSave={onSave}
-                />
+                {desk ? (
+                  <DeskCallRow
+                    row={row}
+                    dates={dates}
+                    team={team}
+                    onOpen={onOpen}
+                    onSave={onSave}
+                  />
+                ) : (
+                  <CallRow
+                    row={row}
+                    dates={dates}
+                    onOpen={onOpen}
+                    onSave={onSave}
+                  />
+                )}
               </li>
             ))}
           </ol>
@@ -1037,9 +1038,9 @@ function CallList({
         <button
           type="button"
           className={styles.secondary}
-          onClick={() => setLimit((value) => value + PAGE_ROWS)}
+          onClick={() => setSteps((value) => value + 1)}
         >
-          {moreWords(rows.length - limit)}
+          {moreWords(rows.length - limit, step)}
         </button>
       ) : load.complete ? (
         <CallsEnd rows={rows} />
@@ -1180,13 +1181,6 @@ export function nextStepOf(
   return verdictStep(row.summary) ?? "other";
 }
 
-/** The verdict word the Report leads its assessment with, if any. */
-function verdictHead(summary: string | null): string | null {
-  const at = (summary ?? "").indexOf(":");
-  if (at <= 0) return null;
-  return (summary ?? "").slice(0, at).trim().toLowerCase();
-}
-
 /** A verdict's group; a meeting booked is a follow-up, Won/Lost none. */
 function verdictStep(summary: string | null): NextStep | null {
   const head = verdictHead(summary);
@@ -1196,22 +1190,6 @@ function verdictStep(summary: string | null): NextStep | null {
   if (/^(disqualified|not a fit)/.test(head)) return "not_fit";
   if (/^no clear next step/.test(head)) return "unclear";
   return null;
-}
-
-/** Any verdict word, Won and Lost included: the card never shows it. */
-const VERDICT =
-  /^(follow[- ]?up|meeting|deferred|decision (later|pending)|disqualified|not a fit|no clear next step|won|closed|sale made|deal closed|lost|no sale)/;
-
-/**
- * The assessment without its leading verdict ("Lost: buyer declines…" reads
- * "Buyer declines…"); any other text before a colon is kept, as written.
- */
-export function verdictLine(summary: string | null): string | null {
-  if (!summary) return null;
-  const head = verdictHead(summary);
-  if (!head || !VERDICT.test(head)) return summary;
-  const rest = summary.slice(summary.indexOf(":") + 1).trim();
-  return rest ? rest[0].toLocaleUpperCase() + rest.slice(1) : null;
 }
 
 const GROUP_FIRST = 3;
@@ -1229,7 +1207,7 @@ function ReportsList({
 }: {
   rows: readonly ReportRow[];
   dates: DisplayDates;
-  onOpen: () => void;
+  onOpen: (id: string) => void;
 }) {
   const [open, setOpen] = useState<ReadonlySet<NextStep>>(() => new Set());
   const groups = NEXT_STEPS.map((step) => ({
@@ -1288,7 +1266,7 @@ function ReportCard({
 }: {
   row: ReportRow;
   dates: DisplayDates;
-  onOpen: () => void;
+  onOpen: (id: string) => void;
 }) {
   const name = row.prospect ?? row.topic;
   const letters = initials(row.prospect);
@@ -1299,7 +1277,7 @@ function ReportCard({
     <Link
       href={callPath(row.id)}
       className={styles.reportCard}
-      onClick={onOpen}
+      onClick={() => onOpen(row.id)}
       data-report-item={row.id}
     >
       <span
@@ -1355,8 +1333,8 @@ function ReportCard({
 }
 
 /** "Show 20 more calls", "Show 1 more call": how many the button adds. */
-export function moreWords(left: number): string {
-  const next = Math.min(PAGE_ROWS, left);
+export function moreWords(left: number, step = PAGE_ROWS): string {
+  const next = Math.min(step, left);
   return `Show ${next} more ${next === 1 ? "call" : "calls"}`;
 }
 
@@ -1393,72 +1371,14 @@ function CallsEnd({ rows }: { rows: readonly ReportRow[] }) {
   );
 }
 
-/**
- * How the Report says the call ended, in one word (sx-redesign 21 Nov 2026).
- * Never Won or Lost: only a person records those, and this is the analysis'
- * own kind, so an AI "closed" or "no sale" shows no chip (AGENTS.md; Codex
- * review on #837, 17 Dec 2026). "future_date" is a decision put off, not a
- * meeting booked.
- */
-export const OUTCOME_WORD: Record<string, { word: string; tone: string }> = {
-  follow_up: { word: "Follow-up", tone: "action" },
-  future_date: { word: "Decision later", tone: "calls" },
-  disqualified: { word: "Not a fit", tone: "muted" },
-};
-
-/**
- * The report's state, short: Open report, Ready in ~2 min, Short call (from
- * the list's report state, after-call spec 11 Dec 2026); else, as before,
- * Report ready, Analysing, Needs review, … `label`: the words a screen reader
- * hears when the chip's own are shorter.
- */
-export function statusWord(row: ReportRow): {
-  word: string;
-  tone: string;
-  label?: string;
-} {
-  const chip = readyChip(row.report);
-  if (chip)
-    return {
-      word: chip.word,
-      tone: chip.tone === "open" ? "open" : "muted",
-      ...(chip.label !== chip.word ? { label: chip.label } : {}),
-    };
-  if (row.ready) return { word: "Report ready", tone: "good" };
-  if (row.active) return { word: "Analysing", tone: "calls" };
-  if (row.needsReview) return { word: "Needs review", tone: "action" };
-  return { word: row.status.split(" · ")[0], tone: "muted" };
-}
-
-/** "4 min 12 s", "56 s": the call's own length. */
-export function lengthWords(seconds: number): string {
-  const whole = Math.max(0, Math.round(seconds));
-  if (whole < 60) return `${Math.max(1, whole)} s`;
-  const minutes = Math.floor(whole / 60);
-  const rest = whole % 60;
-  return rest ? `${minutes} min ${rest} s` : `${minutes} min`;
-}
-
-/** "10:40 am" in the reader's zone. */
-export function clockWords(
-  row: Pick<ReportRow, "createdAt">,
-  dates: Pick<DisplayDates, "locale" | "timeZone">,
-): string {
-  const at = new Date(row.createdAt);
-  if (Number.isNaN(at.getTime())) return "";
-  return new Intl.DateTimeFormat(dates.locale, {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-    timeZone: dates.timeZone,
-  })
-    .format(at)
-    .replace(
-      /\s?([ap])\.?\s?m\.?$/i,
-      (_, half: string) => ` ${half.toLowerCase()}m`,
-    );
-}
-
+export {
+  clockWords,
+  dayGroups,
+  lengthWords,
+  OUTCOME_WORD,
+  statusWord,
+  verdictLine,
+} from "./call-words";
 export {
   dialShare,
   durationWords,
@@ -1475,7 +1395,7 @@ function CallRow({
 }: {
   row: ReportRow;
   dates: DisplayDates;
-  onOpen: () => void;
+  onOpen: (id: string) => void;
   onSave: (row: ReportRow) => void;
 }) {
   const name = row.prospect ?? row.topic;
@@ -1529,7 +1449,7 @@ function CallRow({
             href={callPath(row.id)}
             className={styles.rowLink}
             aria-label={heading}
-            onClick={onOpen}
+            onClick={() => onOpen(row.id)}
           >
             <SlideText>{name}</SlideText>
           </Link>
@@ -1629,7 +1549,7 @@ function CallRow({
       {menu ? (
         <Sheet open title={name} onClose={() => setMenu(false)}>
           <div className={styles.rowMenu}>
-            <Link href={href} onClick={onOpen}>
+            <Link href={href} onClick={() => onOpen(row.id)}>
               <FileText size={20} aria-hidden="true" />
               Open report
             </Link>
@@ -1692,7 +1612,7 @@ function ReadyStrip({
 }: {
   rows: readonly ReportRow[];
   dates: DisplayDates;
-  onOpen: () => void;
+  onOpen: (id: string) => void;
 }) {
   // The strip's clock: when the list came, or later when a ready line's 10
   // minutes run out (the timer below), never read while drawing.
@@ -1746,7 +1666,7 @@ function ReadyStrip({
         onClick={() => {
           openedStrip(call.id);
           redraw();
-          onOpen();
+          onOpen(call.report?.id ?? call.id);
         }}
       >
         <span

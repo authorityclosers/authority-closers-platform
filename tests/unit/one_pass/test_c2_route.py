@@ -3,6 +3,7 @@ that keeps every classic route, and the owner's gate on the switch. Fictional id
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
@@ -12,9 +13,12 @@ import pytest
 from ac_platform.conversation_intelligence import gemini_audio
 from ac_platform.conversation_intelligence.activation_contract import load_hosted_approval_bundle
 from ac_platform.conversation_intelligence.application import ConversationDenied
-from ac_platform.conversation_intelligence.provider_admin import ConversationProviderAdmin
+from ac_platform.conversation_intelligence.provider_admin import (
+    ConversationProviderAdmin,
+    flex_tasks,
+)
 from ac_platform.identity import sign_in_methods
-from ac_platform.one_pass import c2_route
+from ac_platform.one_pass import c2_route, markers
 from tests.unit.conversation_intelligence.test_provider_activation import (
     _approved_bundle,
     _registry_config,
@@ -392,6 +396,316 @@ async def test_switching_onto_openai_needs_the_owners_dpa_word(monkeypatch) -> N
     )
     # Off OpenAI again is one click.
     assert not await _admin(luna)._owner_gate(actor, _row(standard), confirm=None, reason=None)
+
+
+def _bundle_for(bundle: object, config: object) -> object:
+    """The same approval, its classic stages approving ``config``."""
+    policy = bundle.acquisition_policy
+    stages = tuple(
+        stage.model_copy(update={"configuration_sha256": config.digest}) for stage in policy.stages
+    )
+    return bundle.model_copy(
+        update={"acquisition_policy": policy.model_copy(update={"stages": stages})}
+    )
+
+
+# Recorded from the code as it was before the listening-only Flex choice (22 Dec 2026): the
+# profile, the options that make it, its configuration's digest, its sealed stages' digest.
+# A production seal holds these digests: an existing choice must never move.
+PINNED_CHOICES = (
+    (
+        "gemini-flash-lite-c2",
+        {},
+        "2836d92e63eaa8c4a86d8f272d7f1b2b5af51159791d77286a54346422e44120",
+        "d29bd6e029110ce1c74300f0cbbab06bfa54877df2f53e807874dbb6556ba4bd",
+    ),
+    (
+        "gemini-flash-lite-c2-flex",
+        {"flex": True},
+        "7385b815ca4e2511e7bab480724c2ef39d130a9dd67381f9f01f56760be3531d",
+        "488b094aabb0f2c09a319da0fa02a453ef6a06ff2c69c56c9d951bd36ffa3d00",
+    ),
+    (
+        "gemini-one-pass",
+        {"one_pass": True},
+        "3ce310f9a89a6bd96090735422a1c3d5633b20abc6605b1e9fa43a9805c3e7bb",
+        "abde11d15595caab7cb578615319245cfa9c674146d34b6394e2cbd79a8348a1",
+    ),
+    (
+        "gemini-one-pass-flex",
+        {"flex": True, "one_pass": True},
+        "f987baa84cf461e1dd0c6c79daec3c4c1659432fb06b591441dcdcb20ecbaf0b",
+        "50f26d0d9841f0a621e4fd80adaca68e0aa79d11656788358b7c3ff1fd4b7011",
+    ),
+    (
+        "gemini-one-pass-v2",
+        {"one_pass": True, "recipe": markers.RECIPE_V2},
+        "a1ecd32b47d16614897a74c853236cd751e7a3b946123e59ef801ae197f0ba4c",
+        "5abe7b47a6636e1800fdf095736228760f434281adde97ab814b23b40eef13f8",
+    ),
+    (
+        "gemini-one-pass-v2-flex",
+        {"flex": True, "one_pass": True, "recipe": markers.RECIPE_V2},
+        "b921fe5aa1fa7f4c57b7a7eb1bc1dc15847e901cb950702a84c7cc753f8d8652",
+        "c12408c123e2f0ac636efb532bc78a473b3cbf4e96a795c85e769e5b2fd1c68d",
+    ),
+    (
+        "luna-c4-one-pass",
+        {"one_pass": True, "luna": True, "luna_report": False},
+        "6b4232ecf353309d656bdd26d1f4e5b0016fd7ac0332e8bb85fee3f6bc64b4bc",
+        "90e236eae5404f594ab88d65c71778a045272117bb1de3e57adbbe0bc9e25a6f",
+    ),
+    (
+        "luna-c4-one-pass-flex",
+        {"flex": True, "one_pass": True, "luna": True, "luna_report": False},
+        "79ec02535c0afbfd4c30c5731d5e71714f09308bd8b4b76827cfd0652db27b2f",
+        "d174331d4e93093ac43feaafb06e5cdd62db19e760fee6ac7c6b1efaa783bbf9",
+    ),
+    (
+        "luna-c4-one-pass-v2",
+        {"one_pass": True, "luna": True, "luna_report": False, "recipe": markers.RECIPE_V2},
+        "7965b48177f160e244faf959b3541c0f8beafaca882a33125b1aed8e625553e8",
+        "ddaee0c0a65cbfc71c20123926db67c1456a0888eb1be21ec629c3fef601aaf3",
+    ),
+    (
+        "luna-c4-one-pass-v2-flex",
+        {
+            "flex": True,
+            "one_pass": True,
+            "luna": True,
+            "luna_report": False,
+            "recipe": markers.RECIPE_V2,
+        },
+        "e0558789c3cd276d5a50cc69666ab303e4f783748be83e8be4c658eaa8ca7994",
+        "a86bd748fc68faeff160fe81905c3195bd1179a593b9bbc267a9a77a564d35a8",
+    ),
+    (
+        "luna-one-pass",
+        {"one_pass": True, "luna": True},
+        "94f4ddcff69bc2c208757eadf176e85fc776ed16a67ae994c99a1d6cfa7e2796",
+        "1a688a90a9504ace268a1ae857f92be5ecabf04d77ec62b2037d750f45e596db",
+    ),
+    (
+        "luna-one-pass-flex",
+        {"flex": True, "one_pass": True, "luna": True},
+        "eb2d09e33c81e86ff41a031b757fcb83a6109065e0b92aa8a11ebe0a54e65b18",
+        "ad3ae208bd5ddb17c3a2bddc81cfc76ddd066421fd8815d6c4f89aa9df8a279a",
+    ),
+    (
+        "luna-one-pass-v2",
+        {"one_pass": True, "luna": True, "recipe": markers.RECIPE_V2},
+        "4fa461bb78bb794625c86790764e73e8833d839ef5179e42a976717679d8a4ec",
+        "f889a3bc88c25e6a90bb97d7351696af904505dee43b821a9855365156840f5c",
+    ),
+    (
+        "luna-one-pass-v2-flex",
+        {"flex": True, "one_pass": True, "luna": True, "recipe": markers.RECIPE_V2},
+        "e2e2b8ea66e02da4476a9908d424383a3e11831644ea74bec11e7be0b189f412",
+        "d706604b5b69eeac714d98bae073b87b7731468ee8ec08fb684dda34065d851c",
+    ),
+)
+
+
+@pytest.mark.parametrize(("profile_id", "options", "configuration", "stages"), PINNED_CHOICES)
+def test_every_choice_there_was_keeps_its_exact_digests(
+    profile_id, options, configuration, stages
+) -> None:
+    import hashlib
+    import json
+
+    classic, bundle = _classic()
+    config = _with_openai(classic)
+    derived = c2_route.derive_configuration(config, **options)
+    assert derived.digest == configuration
+    sealed = c2_route.seal(
+        _bundle_for(bundle, config),
+        config,
+        derived,
+        **{**options, "luna": GOVERNANCE if options.get("luna") else None},
+    )
+    (profile,) = sealed.acquisition_policy.profiles
+    assert profile.profile_id == profile_id
+    text = json.dumps(
+        json.loads(profile.model_dump_json(by_alias=True)), sort_keys=True, separators=(",", ":")
+    )
+    assert hashlib.sha256(text.encode()).hexdigest() == stages
+
+
+@pytest.mark.parametrize("recipe", [markers.RECIPE, markers.RECIPE_V2])
+def test_only_the_listening_goes_to_flex_and_the_rest_is_the_luna_choice(recipe) -> None:
+    classic, bundle = _classic()
+    config = _with_openai(classic)
+    options = {"one_pass": True, "luna": True, "recipe": recipe}
+    luna = c2_route.derive_configuration(config, **options)
+    listening = c2_route.derive_configuration(config, listening_flex=True, **options)
+    assert listening.revision == luna.revision + "-listening-flex"
+    assert listening.digest != luna.digest
+    # One route changed, and the provider entry it runs on. Nothing else.
+    before = {route.task: route for route in luna.routes}
+    after = {route.task: route for route in listening.routes}
+    assert [task for task in after if after[task] != before[task]] == ["asr"]
+    assert after["asr"] == replace(before["asr"], model_id=gemini_audio.MODEL + ":flex")
+    assert {route.model_id for task, route in after.items() if task in {"facts", "coaching"}} == {
+        c2_route.LUNA_MODEL
+    }
+    changed = {(item.provider_id, item.model_id) for item in listening.providers} ^ {
+        (item.provider_id, item.model_id) for item in luna.providers
+    }
+    assert changed == {("gemini", gemini_audio.MODEL), ("gemini", gemini_audio.MODEL + ":flex")}
+
+    approved = _bundle_for(bundle, config)
+    first = c2_route.seal(approved, config, luna, **{**options, "luna": GOVERNANCE})
+    sealed = c2_route.seal(
+        first, config, listening, listening_flex=True, **{**options, "luna": GOVERNANCE}
+    )
+    standard, profile = sealed.acquisition_policy.profiles
+    assert standard == first.acquisition_policy.profiles[0]  # today's choice, untouched
+    assert sealed.acquisition_policy.stages == approved.acquisition_policy.stages
+    assert profile.profile_id == (
+        "luna-one-pass-listening-flex"
+        if recipe == markers.RECIPE
+        else "luna-one-pass-v2-listening-flex"
+    )
+    heard, facts, report = profile.stages
+    assert heard.model_id == gemini_audio.MODEL + ":flex"
+    assert heard.max_cost_paise == standard.stages[0].max_cost_paise
+    # The report's two stages are the standard choice's own, but for the configuration they
+    # name.
+    named = {"configuration_sha256": listening.digest}
+    for mine, theirs in ((facts, standard.stages[1]), (report, standard.stages[2])):
+        assert mine == theirs.model_copy(update=named)
+    # All three stay ready to switch to: this one, today's, and Scribe.
+    for each in (listening, luna, config):
+        assert ConversationProviderAdmin._approved_configuration(_row(each), sealed)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"one_pass": True},
+        {"one_pass": True, "luna": True, "flex": True},
+        {"one_pass": True, "luna": True, "luna_report": False},
+    ],
+)
+def test_listening_flex_is_refused_with_anything_but_whole_luna(options) -> None:
+    classic, bundle = _classic()
+    config = _with_openai(classic)
+    with pytest.raises(c2_route.SealError, match="listening_flex_is_a_whole_luna_option"):
+        c2_route.derive_configuration(config, listening_flex=True, **options)
+    derived = c2_route.derive_configuration(config, **options)
+    with pytest.raises(c2_route.SealError, match="listening_flex_is_a_whole_luna_option"):
+        c2_route.seal(
+            _bundle_for(bundle, config),
+            config,
+            derived,
+            listening_flex=True,
+            **{**options, "luna": GOVERNANCE if options.get("luna") else None},
+        )
+
+
+@pytest.mark.asyncio
+async def test_each_step_put_on_flex_is_the_owners_action_and_back_is_one_click(
+    monkeypatch,
+) -> None:
+    config = _with_openai(_classic()[0])
+    options = {"one_pass": True, "luna": True}
+    luna = c2_route.derive_configuration(config, **options)
+    listening = c2_route.derive_configuration(config, listening_flex=True, **options)
+    every_step = c2_route.derive_configuration(config, flex=True, **options)
+    actor = SimpleNamespace(tenant_id=uuid4(), person_id=uuid4(), session_id=uuid4())
+
+    async def is_fresh(_database: object, _session: object, _now: object) -> bool:
+        return True
+
+    monkeypatch.setattr(sign_in_methods, "session_is_fresh", is_fresh)
+    reason = "A made-up reason for this test"
+    # Onto Flex, and from the listening alone to every step: typed word and reason.
+    for current, target in ((luna, listening), (luna, every_step), (listening, every_step)):
+        gate = _admin(current)._owner_gate
+        with pytest.raises(ConversationDenied, match="Type one_pass"):
+            await gate(actor, _row(target), confirm=None, reason=reason)
+        with pytest.raises(ConversationDenied, match="Give the reason"):
+            await gate(actor, _row(target), confirm="one_pass", reason="short")
+        assert await gate(actor, _row(target), confirm="one_pass", reason=reason)
+    # Off Flex, in part or whole: one click.
+    for current, target in (
+        (listening, luna),
+        (every_step, luna),
+        (every_step, listening),
+        (listening, config),
+    ):
+        assert not await _admin(current)._owner_gate(actor, _row(target), confirm=None, reason=None)
+    assert flex_tasks(_row(listening)) == {"asr"}
+    # Every older Flex choice covers the same three steps: its moves ask what they asked.
+    for flags in ({}, {"one_pass": True}, options, {**options, "luna_report": False}):
+        row = _row(c2_route.derive_configuration(config, flex=True, **flags))
+        assert flex_tasks(row) == {"asr", "facts", "coaching"}
+        assert not flex_tasks(_row(c2_route.derive_configuration(config, **flags)))
+    assert not flex_tasks(None)
+
+
+def test_the_background_review_follows_the_text_steps_not_the_listening() -> None:
+    from ac_platform.conversation_intelligence.pointer_review_cli import _active_flex
+
+    config = _with_openai(_classic()[0])
+    options = {"one_pass": True, "luna": True}
+
+    def active(derived: object) -> bool:
+        found = SimpleNamespace(scalar=derived.as_dict)
+        return _active_flex(SimpleNamespace(execute=lambda _query: found))
+
+    assert active(c2_route.derive_configuration(config, flex=True, **options))
+    assert active(c2_route.derive_configuration(config, flex=True))
+    assert not active(c2_route.derive_configuration(config, listening_flex=True, **options))
+    assert not active(c2_route.derive_configuration(config, **options))
+
+
+def test_the_host_script_seals_the_listening_only_flex_choice(tmp_path, capsys) -> None:
+    import json
+
+    from scripts.ops import one_pass_c2_seal
+
+    classic, bundle = _classic()
+    config = _with_openai(classic)
+    derived = c2_route.derive_configuration(config, one_pass=True, luna=True, listening_flex=True)
+    (tmp_path / "bundle.json").write_bytes(_bundle_for(bundle, config).to_json())
+    (tmp_path / "classic.json").write_text(json.dumps(config.as_dict()))
+    (tmp_path / "saved.json").write_text(json.dumps(derived.as_dict()))
+    (tmp_path / "governance.json").write_text(json.dumps(GOVERNANCE))
+    out = tmp_path / "out"
+    files = [
+        "--bundle",
+        str(tmp_path / "bundle.json"),
+        "--classic",
+        str(tmp_path / "classic.json"),
+        "--configuration",
+        str(tmp_path / "saved.json"),
+        "--out",
+        str(out),
+    ]
+    luna = ["--one-pass", "--luna", "--openai-governance", str(tmp_path / "governance.json")]
+    assert one_pass_c2_seal.main([*files, *luna, "--listening-flex"]) == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["profile"] == c2_route.LUNA_LISTENING_FLEX_PROFILE_ID
+    assert summary["gemini_c2_configuration"] == derived.digest
+    assert summary["openai_entry"]["from"] == "classic"
+    sealed = load_hosted_approval_bundle((out / "hosted-approval.json").read_bytes())
+    assert (out / "hosted-approval.sha256").read_text().strip() == sealed.digest
+    (profile,) = sealed.acquisition_policy.profiles
+    assert profile.profile_id == summary["profile"]
+    assert ConversationProviderAdmin._approved_configuration(_row(derived), sealed)
+    # The saved configuration is this choice and no other one.
+    for flags in (luna, [*luna, "--flex"]):
+        assert one_pass_c2_seal.main([*files, *flags]) == 2
+        assert "configuration_is_not_the_derived_one" in capsys.readouterr().err
+    for flags in (["--one-pass"], [*luna, "--flex"], [*luna, "--luna-c4"], []):
+        assert one_pass_c2_seal.main([*files, *flags, "--listening-flex"]) == 2
+        assert "listening_flex_needs_one_pass_and_luna_alone" in capsys.readouterr().err
+    # Never beside the privacy-wording seal.
+    wording = ["--gemini-governance", str(tmp_path / "governance.json"), "--listening-flex"]
+    assert one_pass_c2_seal.main([*files[:2], *files[-2:], *wording]) == 2
+    assert "gemini_governance_is_its_own_seal" in capsys.readouterr().err
 
 
 def _openai_entry() -> object:

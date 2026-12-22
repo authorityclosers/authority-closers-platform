@@ -362,7 +362,7 @@ describe("ProspectsListView", () => {
     expect(host.textContent).not.toContain("appear here automatically");
   });
 
-  it("renders prospects list with initials and a quiet missing stage", async () => {
+  it("lists prospects with their faces, and no stage column while nobody has a stage", async () => {
     vi.spyOn(prospectsClient, "fetchProspectsList").mockResolvedValueOnce({
       schema: "ac.sales-xray.prospects/1",
       prospects: [mockProspectSummary],
@@ -380,9 +380,9 @@ describe("ProspectsListView", () => {
     });
 
     expect(host.textContent).toContain("Acme Corp Prospect");
-    expect(host.textContent).toContain("2 visible calls");
-    // No stage is stored yet: a quiet note, and no filter that matches all.
-    expect(host.textContent).toContain("No stage yet");
+    expect(host.textContent).toContain("2 calls");
+    // No stage is stored yet: no empty column, and no filter that matches all.
+    expect(host.textContent).not.toContain("Stage");
     expect(host.querySelector('[aria-label="Stage filters"]')).toBeNull();
     // Initials for Acme Corp Prospect
     expect(host.textContent).toContain("AC");
@@ -434,10 +434,11 @@ describe("ProspectsListView", () => {
       `/prospects/${mockProspectSummary.prospect_id}`,
     );
     expect(row.textContent).toContain("Founder");
-    expect(row.textContent).toContain("Detected");
+    expect(row.textContent).toContain("Not confirmed");
     expect(row.textContent).toContain("Sales depend on the founder");
-    expect(row.textContent).toContain("No next step");
-    expect(row.textContent).toContain("2 visible calls");
+    // Nothing said about a next step yet: a dash, never made-up words.
+    expect(row.textContent).toContain("–");
+    expect(row.textContent).toContain("2 calls");
     expect(row.textContent).not.toContain(mockProspectSummary.prospect_id);
   });
 
@@ -583,7 +584,9 @@ describe("ProspectDetailView", () => {
 
     expect(host.textContent).toContain("Acme Corp Prospect");
     expect(host.querySelectorAll("[data-prospect-section]")).toHaveLength(6);
-    expect(host.textContent).toContain("Prospect’s Information");
+    expect(
+      host.querySelector('[aria-label="Prospect\'s Information"]'),
+    ).not.toBeNull();
     expect(
       host.querySelector('[data-prospect-section="3"]')?.textContent,
     ).toContain("Willingness to invest");
@@ -606,9 +609,10 @@ describe("ProspectDetailView", () => {
       );
     });
 
-    expect(host.textContent).toContain("Opportunity history (2 visible calls)");
+    // The calls stand open beside the facts, with how many there are.
+    expect(host.querySelector("#prospect-calls")?.textContent).toBe("Calls2");
     expect(host.textContent).toContain("Follow-up Discussion");
-    expect(host.textContent).toContain("3m 0s");
+    expect(host.textContent).toContain("3 min");
     // A finished call needs no status label; internal states never show.
     expect(host.textContent).not.toContain("State:");
     expect(host.textContent).not.toContain("Score");

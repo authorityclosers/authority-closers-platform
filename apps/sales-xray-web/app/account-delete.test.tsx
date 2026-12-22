@@ -120,6 +120,15 @@ async function openDelete() {
   const button = Array.from(host.querySelectorAll("button")).find(
     (item) => item.textContent?.trim() === "Delete account",
   )!;
+  // Both rows carry a picture, so their names line up with the ways to sign in.
+  for (const name of ["Sign out of this device", "Delete account"]) {
+    const label = Array.from(host.querySelectorAll("span")).find(
+      (item) => item.textContent === name,
+    )!;
+    expect(
+      label.parentElement?.previousElementSibling?.getAttribute("data-kind"),
+    ).toBe("icon");
+  }
   expect(button.getAttribute("aria-expanded")).toBe("false");
   await act(async () => button.click());
   await settle();

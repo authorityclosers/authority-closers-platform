@@ -53,6 +53,7 @@ export function ReportsSkeleton() {
           <div className={styles.ghostSearch} aria-hidden="true">
             <i />
             <i />
+            <i data-wide="" />
           </div>
           <GhostRows />
         </>
@@ -89,6 +90,9 @@ export function GhostHero() {
   );
 }
 
+/** A computer's rows are lower, so its page holds more of them. */
+const WIDE_ROWS = 4;
+
 export function GhostRows({ day = true, rows = 5 } = {}) {
   return (
     <div className={styles.ghostRows} aria-hidden="true">
@@ -99,6 +103,20 @@ export function GhostRows({ day = true, rows = 5 } = {}) {
             key={index}
             className={styles.ghostRow}
             style={{ "--i": index } as CSSProperties}
+          >
+            <i data-ghost="face" />
+            <i data-ghost="name" />
+            <i data-ghost="meta" />
+            <i data-ghost="dial" />
+            <i data-ghost="more" />
+          </span>
+        ))}
+        {Array.from({ length: day ? WIDE_ROWS : 0 }, (_, index) => (
+          <span
+            key={`wide-${index}`}
+            className={styles.ghostRow}
+            data-wide=""
+            style={{ "--i": rows + index } as CSSProperties}
           >
             <i data-ghost="face" />
             <i data-ghost="name" />

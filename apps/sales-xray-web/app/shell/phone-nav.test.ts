@@ -12,7 +12,6 @@ it("lights the phone tab from the address before the page settles", () => {
   expect(phoneTabFor("/coaching", "analyse")).toBe("growth");
   expect(phoneTabFor(null, "coaching")).toBe("growth");
   expect(phoneTabFor("/organisation", "analyse")).toBe("dashboard");
-  expect(phoneTabFor("/organisation/insights", "analyse")).toBe("dashboard");
   // Settings and Plans open from your avatar: no tab lights.
   expect(phoneTabFor("/account", undefined)).toBeNull();
   expect(phoneTabFor("/plans", undefined)).toBeNull();
@@ -31,14 +30,25 @@ it("keeps the calls and a call's report under Reports", () => {
   expect(phoneTabFor("/reports", undefined)).toBe("reports");
 });
 
+it("keeps the same tab lit when Results opens a page (22 Dec 2026: Insights lit Home, Review none)", () => {
+  expect(phoneTabFor("/organisation/insights", "analyse")).toBe("reports");
+  expect(phoneTabFor("/review", undefined)).toBe("reports");
+  expect(phoneTabFor("/review/figures", "review")).toBe("reports");
+  expect(phoneTabFor(null, "insights")).toBe("reports");
+  // The organisation's own page stays under Home.
+  expect(phoneTabFor("/organisation", "organisation")).toBe("dashboard");
+  // The review fixtures are pages of their own.
+  expect(phoneTabFor("/review-fixture/shell", undefined)).toBeNull();
+});
+
 it("lights Ask Dipak on his library, whatever the page says (Dipak's spec, 13 Nov 2026)", () => {
   expect(phoneTabFor("/ask-dipak", "coaching")).toBe("ask");
   expect(phoneTabFor("/ask-dipak/", undefined)).toBe("ask");
   expect(phoneTabFor("/ask-dipaks", undefined)).toBeNull();
   // Its review fixture says "coaching" to the shell, and still lights Ask Dipak.
   expect(phoneTabFor("/review-fixture/ask-dipak", "coaching")).toBe("ask");
-  // Its page keeps Coaching lit on a computer's rail.
-  expect(shellActiveFor("/ask-dipak", "coaching")).toBe("coaching");
+  // On a computer it has a row of its own (22 Dec 2026: it lit Coaching's).
+  expect(shellActiveFor("/ask-dipak", "coaching")).toBe("ask");
 });
 
 it("lights Growth for My Growth and Coaching (Dipak's handoff, 31 Oct 2026)", () => {
@@ -47,6 +57,9 @@ it("lights Growth for My Growth and Coaching (Dipak's handoff, 31 Oct 2026)", ()
   expect(phoneTabFor("/performance", undefined)).toBe("growth");
   expect(phoneTabFor("/coaching", undefined)).toBe("growth");
   expect(phoneTabFor("/growthy", undefined)).toBeNull();
+  // And its own row on a computer, where it lit nothing.
+  expect(shellActiveFor("/growth", "review")).toBe("growth");
+  expect(shellActiveFor("/performance", "analyse")).toBe("growth");
 });
 
 it("moves a just-analysed call from New to Reports once its report shows", () => {

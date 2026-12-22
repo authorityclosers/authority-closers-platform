@@ -103,11 +103,40 @@ describe("one-pass trial data", () => {
     expect(view.active?.openai).toBe(false);
     expect(view.active?.onePass).toBe(false);
     expect(view.classicRevision).toBe(6);
+    expect(view.active?.flexTasks).toEqual([]);
+    expect(view.lunaListeningFlex).toMatchObject({
+      model: "gemini-3.1-flash-lite:flex",
+      savedRevision: null,
+      approved: false,
+    });
     const empty = normalizeTranscription(null);
     expect(empty.active).toBeNull();
     expect(empty.gemini.savedRevision).toBeNull();
     expect(empty.gemini.approved).toBe(false);
     expect(empty.confirm).toBe("one_pass");
+  });
+
+  it("reads which steps wait in the half-price queue", () => {
+    const steps = (active: Record<string, unknown>) =>
+      normalizeTranscription({ active }).active?.flexTasks;
+    expect(steps({ flex: true, flex_tasks: ["asr"] })).toEqual(["asr"]);
+    expect(steps({ flex: false, flex_tasks: [] })).toEqual([]);
+    // Before the server named them, Flex meant every step.
+    expect(steps({ flex: true })).toEqual(["asr", "facts", "coaching"]);
+    expect(steps({})).toEqual([]);
+    expect(
+      normalizeTranscription({
+        luna_listening_flex: {
+          profile_id: "luna-one-pass-listening-flex",
+          saved_revision: 9,
+          approved: true,
+        },
+      }).lunaListeningFlex,
+    ).toMatchObject({
+      profileId: "luna-one-pass-listening-flex",
+      savedRevision: 9,
+      approved: true,
+    });
   });
 
   it("never crashes on an empty or odd answer", () => {

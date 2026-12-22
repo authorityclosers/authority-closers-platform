@@ -665,15 +665,19 @@ export function AskDipakView({
     case "saved":
       screen = <SavedScreen progress={progress} open={open} back={back} />;
       break;
-    case "brain":
-      // Opened from Home's row, Back returns there (Dipak, 18 Dec 2026).
+    case "brain": {
+      // Opened from Home's strip, Back returns there; the strip's own link
+      // goes to today's question, or to something new to say.
+      const ask = params?.get("ask");
+      const opens = ask === "today" || ask === "new" ? ask : null;
       screen =
         params?.get("from") === "home" ? (
-          <FoundersBrainScreen back={backHome} to="Home" />
+          <FoundersBrainScreen back={backHome} to="Home" ask={opens} />
         ) : (
-          <FoundersBrainScreen back={back} />
+          <FoundersBrainScreen back={back} ask={opens} />
         );
       break;
+    }
     case "missions":
       screen = (
         <>
@@ -710,9 +714,9 @@ export function AskDipakView({
 
   return (
     <div ref={rootRef} className={styles.root} data-ask-view={view.kind}>
-      {view.kind !== "home" && view.kind !== "history" && (
-        <Tools view={view} open={open} />
-      )}
+      {view.kind !== "home" &&
+        view.kind !== "history" &&
+        view.kind !== "brain" && <Tools view={view} open={open} />}
       {screen}
     </div>
   );

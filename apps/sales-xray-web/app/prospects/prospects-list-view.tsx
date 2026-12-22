@@ -1,32 +1,55 @@
 "use client";
 
-import { RefreshCw, Search, Users } from "lucide-react";
+import { ArrowRight, RefreshCw, Search, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { AcquisitionShell } from "../acquisition-shell";
 import { useWorkspaceAccess } from "../workspace-access";
-import { initials } from "../speaker-profiles";
+import { whenWords } from "../outreach/outreach-words";
 import { prospectRow } from "../prospect-brief-model";
 import {
   fetchProspectsList,
   ProspectsContractError,
   type ProspectSummary,
 } from "../prospects-client";
-import styles from "./prospects.module.css";
+import { SlideText } from "../report-library/call-parts";
+import { Avatar } from "../ui/kit";
 import informationStyles from "../prospect-information.module.css";
-import { PageSkeleton } from "../shell/page-skeleton";
 import { ProspectsAccessState } from "./prospects-access-state";
+import styles from "./prospects-page.module.css";
 
-function formatCreatedDate(createdAt: string | null) {
-  if (!createdAt) return "Not available";
-  try {
-    return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
-      new Date(createdAt),
-    );
-  } catch {
-    return createdAt;
-  }
+const calls = (count: number) => `${count} ${count === 1 ? "call" : "calls"}`;
+
+/** "20 Dec, 6:00 pm" as its day and its time: a phone's row has room for the
+ *  day alone. */
+function DayAndTime({ at }: { at: string }) {
+  const words = whenWords(at);
+  const day = words.replace(/,?\s+\d{1,2}:\d{2}.*$/, "");
+  return (
+    <span>
+      {day}
+      <span className={styles.clock}>{words.slice(day.length)}</span>
+    </span>
+  );
+}
+
+/** What nobody has said yet: a dash in the table, no line at all on a phone. */
+const NONE = <span className={styles.none}>–</span>;
+
+/** The list's own shape while it is read. */
+export function ProspectsGhost({ label }: { label: string }) {
+  return (
+    <div className={styles.list} aria-busy="true" aria-label={label}>
+      {Array.from({ length: 6 }, (_, index) => (
+        <span key={index} className={styles.ghost} aria-hidden="true">
+          <i />
+          <b />
+          <u />
+        </span>
+      ))}
+    </div>
+  );
 }
 
 export function ProspectsListView() {
@@ -145,6 +168,9 @@ export function ProspectsListView() {
   const visibleProspects = current && !visibleError ? prospects : [];
   const showLoading = authenticated && (loading || (!current && !visibleError));
 
+  const narrowed = !!searchQuery || stageFilter !== null;
+  const nothing = !showLoading && !visibleError && !visibleProspects.length;
+
   if (!authenticated)
     return (
       <AcquisitionShell
@@ -156,11 +182,14 @@ export function ProspectsListView() {
         }
         active="prospects"
       >
-        <div className={styles.root}>
+        <div className={styles.page}>
           <ProspectsAccessState access={access} />
         </div>
       </AcquisitionShell>
     );
+
+  // A stage column stands only once somebody has a stage.
+  const stages = visibleProspects.some((prospect) => prospect.stage);
 
   return (
     <AcquisitionShell
@@ -168,21 +197,8 @@ export function ProspectsListView() {
       loading={!access}
       active="prospects"
     >
-      <div className={styles.root}>
-        <div className={styles.intro}>
-          <div>
-            <h1 className={`${styles.title} ${styles.titleInBar}`}>
-              Prospects
-            </h1>
-            <p className={styles.summary}>
-              Everyone you&apos;re selling to, their main problem and what
-              happens next.
-              {current && !visibleError && total > 0
-                ? ` (${total} recorded)`
-                : ""}
-            </p>
-          </div>
-        </div>
+      <div className={styles.page}>
+        <h1 className={styles.title}>Prospects</h1>
 
         {visibleError ? (
           <div className={informationStyles.cornerError} role="alert">
@@ -190,7 +206,7 @@ export function ProspectsListView() {
             <button
               data-sx-feature="prospects_list_try_again"
               type="button"
-              className={styles.retryBtn}
+              className={styles.button}
               onClick={handleRetry}
             >
               <RefreshCw size={14} aria-hidden="true" />
@@ -199,113 +215,117 @@ export function ProspectsListView() {
           </div>
         ) : null}
 
-        <div className={styles.listPanel}>
-          {/* Nothing to search yet: the empty state's one action leads (v1.96
-              device polish: a search over an empty list). */}
-          <div
-            className={styles.toolbar}
-            hidden={
-              !showLoading &&
-              !visibleError &&
-              visibleProspects.length === 0 &&
-              !searchQuery &&
-              stageFilter === null
-            }
-          >
-            <div className={styles.searchBox}>
-              <Search
-                size={16}
-                className={styles.searchIcon}
-                aria-hidden="true"
-              />
-              <input
-                data-sx-feature="prospects_list_search"
-                data-sx-search=""
-                data-sx-results={current && !visibleError ? total : undefined}
-                type="search"
-                className={styles.searchInput}
-                placeholder="Search prospects by name..."
-                value={searchQuery}
-                onChange={handleSearchChange}
-                aria-label="Search prospects"
-              />
-            </div>
+        {/* Nothing to search yet: the empty state's one action leads (v1.96
+            device polish: a search over an empty list). */}
+        <div className={styles.tools} hidden={nothing && !narrowed}>
+          <label className={styles.search}>
+            <Search aria-hidden="true" />
+            <input
+              data-sx-feature="prospects_list_search"
+              data-sx-search=""
+              data-sx-results={current && !visibleError ? total : undefined}
+              type="search"
+              placeholder="Search by name"
+              value={searchQuery}
+              onChange={handleSearchChange}
+              aria-label="Search prospects"
+            />
+          </label>
 
-            {stagesOffered || stageFilter !== null ? (
-              <div
-                className={styles.filterGroup}
-                role="group"
-                aria-label="Stage filters"
+          {stagesOffered || stageFilter !== null ? (
+            <div
+              className={styles.stages}
+              role="group"
+              aria-label="Stage filters"
+            >
+              <button
+                data-sx-feature="prospects_filter_all_stages"
+                data-sx-kind="change"
+                data-sx-value="all"
+                type="button"
+                onClick={() => setStageFilter(null)}
+                aria-pressed={stageFilter === null}
               >
-                <button
-                  data-sx-feature="prospects_filter_all_stages"
-                  data-sx-kind="change"
-                  data-sx-value="all"
-                  type="button"
-                  className={`${styles.filterBtn}${stageFilter === null ? ` ${styles.filterBtnActive}` : ""}`}
-                  onClick={() => setStageFilter(null)}
-                  aria-pressed={stageFilter === null}
-                >
-                  All
-                </button>
-                <button
-                  data-sx-feature="prospects_filter_missing_stage"
-                  data-sx-kind="toggle"
-                  data-sx-value={
-                    stageFilter === "__missing__" ? "all" : "missing"
-                  }
-                  type="button"
-                  className={`${styles.filterBtn}${stageFilter === "__missing__" ? ` ${styles.filterBtnActive}` : ""}`}
-                  onClick={() =>
-                    setStageFilter((prev) =>
-                      prev === "__missing__" ? null : "__missing__",
-                    )
-                  }
-                  aria-pressed={stageFilter === "__missing__"}
-                >
-                  Missing stage
-                </button>
-              </div>
-            ) : null}
-          </div>
-
-          {showLoading ? (
-            <div aria-busy="true" aria-label="Loading prospects">
-              <PageSkeleton variant="list" />
+                All
+              </button>
+              <button
+                data-sx-feature="prospects_filter_missing_stage"
+                data-sx-kind="toggle"
+                data-sx-value={
+                  stageFilter === "__missing__" ? "all" : "missing"
+                }
+                type="button"
+                onClick={() =>
+                  setStageFilter((prev) =>
+                    prev === "__missing__" ? null : "__missing__",
+                  )
+                }
+                aria-pressed={stageFilter === "__missing__"}
+              >
+                Missing stage
+              </button>
             </div>
-          ) : visibleError ? null : visibleProspects.length === 0 ? (
-            <div className={styles.empty} data-testid="empty-prospects">
-              <Users
-                size={32}
-                style={{ margin: "0 auto 12px", opacity: 0.4 }}
-                aria-hidden="true"
-              />
-              <div className={styles.emptyTitle}>
-                {searchQuery || stageFilter !== null
-                  ? "No prospects match your search"
-                  : "No prospects yet"}
-              </div>
-              <p className={styles.emptyText}>
-                {searchQuery || stageFilter !== null
-                  ? "Try clearing the search query or stage filter."
-                  : "Save one from any call report."}
-              </p>
-              {searchQuery || stageFilter !== null ? null : (
+          ) : null}
+
+          {visibleProspects.length ? (
+            <span className={styles.total}>
+              {total.toLocaleString("en-IN")}{" "}
+              {total === 1 ? "prospect" : "prospects"}
+            </span>
+          ) : null}
+        </div>
+
+        {showLoading ? (
+          <ProspectsGhost label="Loading prospects" />
+        ) : visibleError ? null : nothing ? (
+          <div
+            className={`${styles.list} ${styles.empty}`}
+            data-testid="empty-prospects"
+          >
+            <span className={styles.emptyMark}>
+              <UsersRound aria-hidden="true" />
+            </span>
+            <p className={styles.emptyTitle}>
+              {narrowed ? "Nobody by that name" : "No prospects yet"}
+            </p>
+            {narrowed ? (
+              <button
+                type="button"
+                className={styles.button}
+                data-sx-feature="prospects_list_clear_search"
+                onClick={() => {
+                  setSearchQuery("");
+                  setStageFilter(null);
+                }}
+              >
+                Show everyone
+              </button>
+            ) : (
+              <>
+                <p className={styles.emptyText}>
+                  Save one from any call report.
+                </p>
                 <Link
                   data-sx-feature="prospects_list_open_my_calls"
-                  className={styles.emptyAction}
+                  className={styles.button}
                   href="/analysis/calls"
                 >
                   Open my calls
                 </Link>
-              )}
+              </>
+            )}
+          </div>
+        ) : (
+          <div className={styles.list} data-stages={stages ? "" : undefined}>
+            <div className={styles.head} aria-hidden="true">
+              <span />
+              <span>Prospect</span>
+              <span>Main problem</span>
+              <span>Next step</span>
+              {stages ? <span>Stage</span> : null}
+              <span>Last call</span>
             </div>
-          ) : (
-            <div
-              className={styles.prospectsList}
-              role="feed"
-              aria-label="Prospects list"
-            >
+            <div role="feed" aria-label="Prospects list">
               {visibleProspects.map((prospect) => {
                 const row = prospectRow(prospect);
                 return (
@@ -313,75 +333,80 @@ export function ProspectsListView() {
                     data-sx-feature="prospects_list_detected"
                     key={prospect.prospect_id}
                     href={`/prospects/${prospect.prospect_id}`}
-                    className={styles.prospectRow}
+                    className={styles.row}
                     data-testid={`prospect-row-${prospect.prospect_id}`}
                     aria-label={`Open prospect ${prospect.name}`}
                   >
-                    <span className={styles.prospectLeft}>
-                      <span className={styles.avatar} aria-hidden="true">
-                        {initials(prospect.name)}
+                    <span className={styles.face}>
+                      <Avatar name={prospect.name} size={36} />
+                    </span>
+                    <span className={styles.name}>
+                      <span className={styles.nameLine}>
+                        <SlideText>{prospect.name}</SlideText>
                       </span>
-                      <span className={styles.prospectMeta}>
-                        <span className={styles.prospectName}>
-                          {prospect.name}
+                      {row.detected || row.subtitle ? (
+                        <span className={styles.role}>
                           {row.detected ? (
-                            <span className={styles.detectedTag}>Detected</span>
+                            <span className={styles.waiting}>
+                              Not confirmed
+                            </span>
                           ) : null}
+                          {row.detected && row.subtitle ? " · " : null}
+                          {row.subtitle}
                         </span>
-                        <span className={styles.prospectSub}>
-                          {row.subtitle ?? "Role and company not recorded"}
-                        </span>
-                      </span>
+                      ) : null}
                     </span>
-                    <span className={styles.prospectProblem}>
-                      {row.problem ?? (
-                        <span className={styles.muted}>
-                          Main problem unknown
-                        </span>
-                      )}
+                    <span className={styles.problem}>
+                      {row.problem ?? NONE}
                     </span>
-                    <span className={styles.prospectStage}>
-                      {prospect.stage ? (
-                        <span className={styles.badge}>{prospect.stage}</span>
+                    <span className={styles.next}>
+                      {row.nextStep ? (
+                        <>
+                          <ArrowRight aria-hidden="true" />
+                          {row.nextStep}
+                        </>
                       ) : (
-                        <span className={styles.muted}>No stage yet</span>
+                        NONE
                       )}
                     </span>
-                    <span className={styles.prospectNext}>
-                      {row.nextStep ?? (
-                        <span className={styles.muted}>No next step</span>
+                    {stages ? (
+                      <span className={styles.stage}>
+                        {prospect.stage ? (
+                          <span className={styles.chip} data-quiet="">
+                            {prospect.stage}
+                          </span>
+                        ) : (
+                          NONE
+                        )}
+                      </span>
+                    ) : null}
+                    <span className={styles.last}>
+                      {prospect.last_call ? (
+                        <DayAndTime at={prospect.last_call} />
+                      ) : (
+                        NONE
                       )}
-                    </span>
-                    <span className={styles.prospectLast}>
-                      {formatCreatedDate(prospect.last_call)}
-                      <small>
-                        {prospect.call_count}{" "}
-                        {prospect.call_count === 1
-                          ? "visible call"
-                          : "visible calls"}
-                      </small>
+                      <small>{calls(prospect.call_count)}</small>
                     </span>
                   </Link>
                 );
               })}
             </div>
-          )}
+          </div>
+        )}
 
-          {current && !visibleError && !showLoading && nextOffset !== null ? (
-            <div className={styles.loadMoreContainer}>
-              <button
-                data-sx-feature="prospects_list_handle_load_more"
-                data-sx-kind="more"
-                type="button"
-                className={styles.loadMoreBtn}
-                onClick={handleLoadMore}
-                disabled={loadingMore}
-              >
-                {loadingMore ? "Loading more..." : "Load more prospects"}
-              </button>
-            </div>
-          ) : null}
-        </div>
+        {current && !visibleError && !showLoading && nextOffset !== null ? (
+          <button
+            data-sx-feature="prospects_list_handle_load_more"
+            data-sx-kind="more"
+            type="button"
+            className={`${styles.button} ${styles.more}`}
+            onClick={handleLoadMore}
+            disabled={loadingMore}
+          >
+            {loadingMore ? "Loading more..." : "Load more prospects"}
+          </button>
+        ) : null}
       </div>
     </AcquisitionShell>
   );

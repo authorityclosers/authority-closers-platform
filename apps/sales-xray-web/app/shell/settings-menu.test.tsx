@@ -603,21 +603,18 @@ it("puts your settings, and an organisation's for its managers, in You", async (
     "/settings/profile",
     "/settings/selling",
     "/settings/notifications",
-  ]);
-  // One Settings for the organisation (round-2 board 7, 20 Nov 2026).
-  // Who gets new leads first (v1.94), then the organisation's Settings.
-  expect(manager.theirs).toEqual([
-    "/settings/lead-rules",
+    // One Settings, yours and the organisation's, named once (22 Dec 2026).
     "/settings",
-    "/settings/team",
   ]);
+  // Who gets new leads first (v1.94), then the team.
+  expect(manager.theirs).toEqual(["/settings/lead-rules", "/settings/team"]);
   await act(async () => root.unmount());
   host.remove();
   const seller = await rows(
     { organisation: true, insights: false },
     orgAccess("member"),
   );
-  expect(seller.yours).toHaveLength(3);
+  expect(seller.yours).toEqual(manager.yours);
   expect(seller.theirs).toEqual([]);
 });
 
@@ -686,9 +683,10 @@ it("gives a computer's card the organisation's rows the phone menu has", async (
     ].map((link) => [link.getAttribute("href"), link.textContent]),
   ).toEqual([
     ["/settings/lead-rules", expect.stringContaining("Who gets new leads")],
-    ["/settings", expect.stringContaining("All company settings")],
     ["/settings/team", expect.stringContaining("Team & roles")],
   ]);
+  // Settings itself is one row of the card.
+  expect(card.querySelectorAll('a[href="/settings"]')).toHaveLength(1);
   // Its reads: the split's line, as on a phone.
   expect(routing.read).toHaveBeenCalled();
   // The phone's own rows stay off the computer's card.
@@ -704,6 +702,31 @@ it("gives a computer's card the organisation's rows the phone menu has", async (
   expect(
     seller.querySelector('[aria-label="Organisation settings"]'),
   ).toBeNull();
+});
+
+// 22 Dec 2026: What's new opens over You, so Back returns to You first.
+it("steps back from What's new to You, and only then leaves", async () => {
+  asPhone(true);
+  const onClose = vi.fn();
+  const sheet = await open({ onClose });
+  const settle = () =>
+    act(async () => {
+      await new Promise((done) => setTimeout(done, 20));
+    });
+  await settle();
+  const row = [...sheet.querySelectorAll<HTMLElement>("button")].find(
+    (button) => button.textContent?.startsWith("What's new"),
+  );
+  await act(async () => row?.click());
+  await settle();
+  expect(sheet.querySelector('ul[aria-label="Your settings"]')).toBeNull();
+  await act(async () => window.history.back());
+  await settle();
+  expect(sheet.querySelector('ul[aria-label="Your settings"]')).not.toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
+  await act(async () => window.history.back());
+  await settle();
+  expect(onClose).toHaveBeenCalledOnce();
 });
 
 // Shell sweep, 23 Oct 2026: with nothing to take initials from, the avatar

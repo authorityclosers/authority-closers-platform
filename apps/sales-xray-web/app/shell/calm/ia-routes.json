@@ -170,7 +170,7 @@
     {
       "old": "/leads?tab=team",
       "path": "/leads",
-      "home": "Manage › Leads (Who gets which leads / Sources / Stages)",
+      "home": "Manage › Leads (Who gets new leads / Lead sources / Lead stages)",
       "area": "Manage",
       "behaviour": "existing redirect kept",
       "to": null
@@ -178,7 +178,7 @@
     {
       "old": "/leads?tab=sources",
       "path": "/leads",
-      "home": "Manage › Leads (Who gets which leads / Sources / Stages)",
+      "home": "Manage › Leads (Who gets new leads / Lead sources / Lead stages)",
       "area": "Manage",
       "behaviour": "existing redirect kept",
       "to": null
@@ -186,7 +186,7 @@
     {
       "old": "/leads?tab=stages",
       "path": "/leads",
-      "home": "Manage › Leads (Who gets which leads / Sources / Stages)",
+      "home": "Manage › Leads (Who gets new leads / Lead sources / Lead stages)",
       "area": "Manage",
       "behaviour": "existing redirect kept",
       "to": null
@@ -250,7 +250,7 @@
     {
       "old": "/prospects",
       "path": "/prospects",
-      "home": "Leads › Found in calls",
+      "home": "Leads › Prospects",
       "area": "Leads",
       "behaviour": "→ /leads?from=calls",
       "to": "/leads"
@@ -258,7 +258,7 @@
     {
       "old": "/prospects/<id>",
       "path": "/prospects/<id>",
-      "home": "Lead page frame (Found in calls record; if linked to a lead, that lead)",
+      "home": "Lead page frame (Prospects record; if linked to a lead, that lead)",
       "area": "Leads",
       "behaviour": "→ /leads?prospect=<id>",
       "to": "/leads"
@@ -442,7 +442,7 @@
     {
       "old": "/outreach",
       "path": "/outreach",
-      "home": "Results › Messages sent",
+      "home": "Results › Outreach",
       "area": "Results",
       "behaviour": "same",
       "to": null

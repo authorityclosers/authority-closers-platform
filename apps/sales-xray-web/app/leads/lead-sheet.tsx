@@ -128,6 +128,7 @@ import {
   displayPhone,
   editLead,
   FIELD_LABELS,
+  followUpPassed,
   isNewestCall,
   LeadsError,
   localInputValue,
@@ -6568,6 +6569,7 @@ export function LeadCard({
           myName={setup.myName || me?.name || ""}
           org={setup.org}
           preset={messaging?.preset}
+          late={followUpPassed(lead, detail.events)}
           channel={messaging?.channel}
           manager={detail.can_assign}
           outreach={detail.outreach ?? null}

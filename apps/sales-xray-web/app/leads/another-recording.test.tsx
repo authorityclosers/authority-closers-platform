@@ -166,12 +166,12 @@ it("adds a call already uploaded to this lead as a call of its own", async () =>
   );
   expect(add.disabled).toBe(false);
   await act(async () => add.click());
-  await act(async () => undefined);
+  // The command's id is hashed first, which can take longer than one turn.
+  await act(() => vi.waitFor(() => expect(done).toHaveBeenCalledWith(after)));
   const posted = calls.find((item) => item.init?.method === "POST")!;
   expect(posted.url).toBe(`/v1/lead-desk/leads/${LEAD}/recordings`);
   const body = JSON.parse(String(posted.init?.body)) as Record<string, string>;
   expect(body.submission_id).toBe(LONG);
   // A call of its own: it names no earlier call on the lead.
   expect(body).not.toHaveProperty("call_event_id");
-  expect(done).toHaveBeenCalledWith(after);
 });

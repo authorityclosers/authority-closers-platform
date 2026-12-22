@@ -3130,6 +3130,16 @@ span.homeName {
     top: -6px;
     right: -6px;
   }
+
+  /* Whole inside the bar: at the tile's own corner "99+" stood against the
+     top of the screen. A report's bar has its own room above. */
+  .mobileBar[data-home]:not([data-report-bar])
+    .barActions
+    > [aria-label="Notifications"]
+    > span {
+    top: -2px;
+    right: -4px;
+  }
 }
 
 /* Scrolled past Home's rows (motion-research-2.md section 2): the workspace name
@@ -3191,6 +3201,42 @@ span.homeName {
   .homeName b {
     font-size: min(var(--sx-text-xl), 17px);
     letter-spacing: 0;
+  }
+}
+
+/* Phones: the company's name in the bar is never cut (owner, 13 Nov 2026).
+   Each of its two lines gets smaller only when its letters, about 0.72 em
+   each in these capitals, would not fit the room that its mark, the switch
+   and the buttons leave. A report's bar keeps its own rule. */
+@media (max-width: 899.98px) {
+  .mobileBar:not([data-report-bar]) .homeLead {
+    container-type: inline-size;
+  }
+
+  .mobileBar:not([data-report-bar]) .homeName {
+    --sx-home-room: calc(100cqi - 60px);
+  }
+
+  .mobileBar:not([data-report-bar]) button.homeName {
+    --sx-home-room: calc(100cqi - 84px);
+  }
+
+  .mobileBar:not([data-report-bar]) .homeName :is(small, b) {
+    --sx-home-fit: calc(var(--sx-home-room) / (var(--sx-home-chars, 1) * 0.74));
+  }
+
+  .mobileBar:not([data-report-bar]) .homeName small {
+    font-size: min(var(--sx-text-xs), var(--sx-home-fit));
+  }
+
+  .mobileBar:not([data-report-bar]) .homeName b {
+    font-size: min(var(--sx-text-xl), 19px, var(--sx-home-fit));
+  }
+}
+
+@media (max-width: 375px) {
+  .mobileBar:not([data-report-bar]) .homeName b {
+    font-size: min(var(--sx-text-xl), 17px, var(--sx-home-fit));
   }
 }
 
@@ -4646,5 +4692,13 @@ body:has([data-lead-head]):not(:has([data-lead-page][style*="display: none"]))
   .bottomLink > span > svg {
     width: 26px;
     height: 26px;
+  }
+}
+
+/* A view inside Leads with its own Back (tasks, the board): its bar is that
+   view's, so Chats waits on the list (phone-lead.tsx). */
+@media (max-width: 899.98px) {
+  .mobileBar:has([data-phone-head]) [data-bar-chats] {
+    display: none;
   }
 }

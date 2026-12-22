@@ -19,6 +19,9 @@ export type BrainQuestion = Readonly<{
   topic: string;
   text: string;
   answer: string | null;
+  /** When these words were given, and whether they changed an earlier answer. */
+  answered_at?: string | null;
+  edited?: boolean;
   skipped: boolean;
 }>;
 

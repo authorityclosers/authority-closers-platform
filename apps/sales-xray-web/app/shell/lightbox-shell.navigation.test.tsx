@@ -218,7 +218,7 @@ it("makes the sidebar's search a quiet row that opens the command bar", () => {
     ]),
   ).toEqual([
     ["Work", ["/leads", "/chats", "/analysis/calls", "/prospects"]],
-    ["Results", ["/reports", "/coaching"]],
+    ["Results", ["/reports", "/growth", "/coaching", "/ask-dipak"]],
   ]);
   expect(aside?.querySelector('[data-area-panel] [aria-current="page"]')).toBe(
     null,
@@ -255,7 +255,9 @@ it("lists Results' pages on Coaching", () => {
     "Results",
     [
       ["Results", "/reports", null],
+      ["Growth", "/growth", null],
       ["Coaching", "/coaching", "page"],
+      ["Ask Dipak", "/ask-dipak", null],
     ],
   ]);
 });
@@ -420,8 +422,8 @@ it("lists every hub section under Team, Insights and Plan & billing included", (
       ["Team", "/settings/team", null],
       ["Analytics", "/organisation?tab=analytics", null],
       ["Insights", "/organisation/insights", null],
-      ["Leads setup", "/settings/lead-rules", null],
-      ["Connections", "/settings/apps", null],
+      ["Who gets new leads", "/settings/lead-rules", null],
+      ["Connected apps", "/settings/apps", null],
       ["AI on calls", "/settings/call-ai", null],
       ["Company", "/settings/organisation", null],
       ["Plan & billing", "/settings/plan", null],

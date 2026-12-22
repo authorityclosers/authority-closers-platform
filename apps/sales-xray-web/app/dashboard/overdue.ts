@@ -1,0 +1,43 @@
+"use client";
+
+/**
+ * The leads whose promised follow-up is past, both lead types: one count and
+ * one list, so Growth says the same number as Home's "Overdue follow-ups".
+ */
+import { deskRequest, type LeadPage } from "../leads/leads-client";
+import { useDesktopUi } from "../shell/calm/desktop-ui";
+import { useHomeRead } from "./home-load";
+import { sideParam, type FloorSide } from "./home-side";
+
+export const OVERDUE_HREF = "/leads?tab=all&due=late&side=all";
+
+/** The late leads as the list on that link asks for them: To Call's, so a test
+ *  lead is in neither the number nor the list. */
+export const LATE_LEADS = "&due=late&view=to_call";
+
+/** Past the end of any list: the server answers with the counts, no leads. */
+export const COUNT_ONLY = 100_000;
+
+/** Whose late leads, and on which lead type: the team's, your own ("mine"), or
+ *  one seller's by their id. */
+export type Whose = { who: string; side: FloorSide };
+const TEAM: Whose = { who: "team", side: "all" };
+
+/** The length of that list; "wait" until it is read, null where it isn't asked
+ *  for or didn't come. */
+export function useOverdue(
+  asked: boolean,
+  { who, side }: Whose = TEAM,
+): number | "wait" | null {
+  // The New layout's lists on a computer leave older leads out: so does this.
+  const fresh = useDesktopUi();
+  const scope = who === "team" || who === "mine" ? who : `team&owner=${who}`;
+  const path = `/leads?scope=${scope}${sideParam(side)}${LATE_LEADS}${fresh ? "&fresh=1" : ""}&offset=${COUNT_ONLY}`;
+  const read = useHomeRead<number | null>(
+    asked ? `overdue:${path}` : "overdue:none",
+    async (signal) =>
+      asked ? (await deskRequest<LeadPage>(path, { signal })).total : null,
+  );
+  if (!asked) return null;
+  return read.value ?? (read.failed ? null : "wait");
+}

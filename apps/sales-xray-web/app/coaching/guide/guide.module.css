@@ -281,3 +281,23 @@
     transform: none;
   }
 }
+
+/* A phone's bar has Back and the page's name: here they are for screen
+   readers only. */
+@media (max-width: 899.98px) {
+  .head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.waiting {
+  border: var(--sx-tile-edge);
+  border-radius: var(--sx-tile-radius);
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+}

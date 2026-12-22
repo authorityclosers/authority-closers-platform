@@ -300,6 +300,18 @@ describe("CaptureSetupFlow", () => {
     expect(title()).toBe("Now finish on your phone");
   });
 
+  it("starts each step at its title, with no button lit", async () => {
+    fakePhone();
+    fakeServer(setup({ consent: "on" }), "on");
+    await flow(setup({ consent: "on" }));
+    const heading = () => host.querySelector("h1");
+    expect(document.activeElement).toBe(heading());
+    await act(async () => button("Continue").click());
+    await settle();
+    expect(title()).toBe("You're set");
+    expect(document.activeElement).toBe(heading());
+  });
+
   it("records Not now as a no, asked again, and lets the seller in", async () => {
     const calls = fakeServer(setup());
     const { declined } = await flow(setup(), { inApp: false });

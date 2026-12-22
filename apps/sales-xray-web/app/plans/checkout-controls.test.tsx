@@ -231,6 +231,26 @@ it("shell Back and Close leave plans; drawer Close only dismisses checkout", asy
   expect(push).not.toHaveBeenCalled();
 });
 
+it("goes back to the page that opened the plans", async () => {
+  const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+  vi.stubGlobal("navigation", {
+    currentEntry: { index: 1 },
+    entries: () => [
+      { url: `${window.location.origin}/settings/plan` },
+      { url: `${window.location.origin}/plans` },
+    ],
+  });
+  try {
+    await render(<PlansPurchase client={fixtureBilling} />);
+    await click("Back to Sales XRay");
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(push).not.toHaveBeenCalled();
+  } finally {
+    Reflect.deleteProperty(globalThis, "navigation");
+    back.mockRestore();
+  }
+});
+
 it("contains drawer focus, makes the background inert, and restores it on Escape", async () => {
   await render(<PlansPurchase client={fixtureBilling} />);
   const trigger = button("Get Personal");

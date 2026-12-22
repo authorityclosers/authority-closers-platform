@@ -8,6 +8,13 @@ export type ChatMessage = Readonly<{
   language?: Exclude<Language, "auto">;
   /** "founder": the workspace founder's own answer (Founders Brain), shown before Dipak's. */
   source?: "approved" | "diagnosis" | "fallback" | "ai" | "founder";
+  /** The founder's answer belongs to this question of the interview. */
+  founder_question?: string;
+  founder_question_id?: string;
+  /** Dipak's short tip under a founder's answer; one reply on screen. */
+  tip?: boolean;
+  /** The tip is the way to its lesson; its text is for app versions that always draw one. */
+  way_only?: boolean;
   lesson_id?: string;
   related_lesson_id?: string;
   version?: string;
@@ -43,6 +50,8 @@ export type ChatState = {
     text: string;
     after: string | null;
     suggestion_id?: string;
+    /** Dipak's longer guidance after the founder's own answer. */
+    more?: boolean;
     language: Language;
     accepted?: boolean;
   };
