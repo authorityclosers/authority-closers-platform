@@ -70,6 +70,7 @@ import { Picker } from "../ui/picker";
 import { Sheet } from "../ui/sheet";
 import { SectionBoundary } from "../ui/section-boundary";
 import { useWorkspaceAccess } from "../workspace-access";
+import { useCanHere } from "../workspace-role";
 import { useBranding } from "../shell/branding-store";
 import { useInvites } from "../shell/invites-store";
 import { CREATE_ORGANISATION_EVENT } from "../shell/shell-store";
@@ -1850,6 +1851,10 @@ function MembersPanel({
         .map((member) => memberName(member).split(/\s+/)[0])
     : [];
 
+  // Whoever adds people has a row above the list: its room is kept while the
+  // list loads, so nothing moves down when it is here.
+  const adds = useCanHere()("members.manage") === true;
+
   return (
     <section className={family.stack} aria-labelledby="org-members">
       <h2 id="org-members" className={styles.srOnly}>
@@ -1867,7 +1872,13 @@ function MembersPanel({
             ]}
           />
         ) : (
-          <span />
+          <span
+            className={
+              adds && members.status === "loading"
+                ? styles.toolbarWait
+                : undefined
+            }
+          />
         )}
         {canManage ? (
           <button
@@ -1886,7 +1897,9 @@ function MembersPanel({
       <div className={family.card}>
         {!canManage && members.status === "ready" ? (
           <p className={`${family.note} ${styles.cardNote}`}>
-            Only owners and admins see everyone, add people or change roles.
+            {seesTeam
+              ? "Only owners and admins add people or change roles."
+              : "You see only yourself here. Owners and admins add people and change roles."}
           </p>
         ) : null}
 
@@ -2226,16 +2239,18 @@ function MembersPanel({
                     run: () => setLeaveFor({ value: leave, self: isYou }),
                   }
                 : null;
-            if (!desk) {
-              const extra: MemberAction[] = [];
-              if (isYou)
-                extra.push({
+            const profileAction: MemberAction | null = isYou
+              ? {
                   key: "profile",
                   label: "Edit your profile",
                   icon: <Pencil size={20} />,
                   tone: "accent",
                   run: () => openSettings("profile"),
-                });
+                }
+              : null;
+            if (!desk) {
+              const extra: MemberAction[] = [];
+              if (profileAction) extra.push(profileAction);
               if (openLeads)
                 extra.push({
                   key: "leads",
@@ -2365,19 +2380,10 @@ function MembersPanel({
                     <span className={family.chip} data-tone={badge.tone}>
                       {badge.label}
                     </span>
-                  ) : isYou && leaveAction ? (
-                    <button
-                      data-sx-feature="org_member_leave_open"
-                      type="button"
-                      className={styles.teamLeave}
-                      onClick={leaveAction.run}
-                    >
-                      {leaveAction.label}
-                    </button>
                   ) : null}
                 </span>
                 <span className={styles.teamEnd}>
-                  {isYou ? (
+                  {isYou && !leaveAction ? (
                     // Everyone keeps their own name, phone and photo current.
                     <button
                       data-sx-feature="org_organisation_edit_your_profile"
@@ -2401,9 +2407,11 @@ function MembersPanel({
                       onClick={() =>
                         setMore({
                           name,
-                          actions: leaveAction
-                            ? [leaveAction, ...actions]
-                            : actions,
+                          actions: [
+                            ...(profileAction ? [profileAction] : []),
+                            ...(leaveAction ? [leaveAction] : []),
+                            ...actions,
+                          ],
                         })
                       }
                     >
@@ -2522,9 +2530,14 @@ function MembersPanel({
               aria-busy="true"
               aria-label="Loading members"
             >
-              <span />
-              <span />
-              <span />
+              {/* The rows' own shape: a face, a name and the line under it. */}
+              {[34, 46, 38, 42].map((width) => (
+                <span key={width}>
+                  <i />
+                  <i style={{ inlineSize: `${width}%` }} />
+                  <i style={{ inlineSize: `${width + 12}%` }} />
+                </span>
+              ))}
             </div>
           ) : members.status !== "ready" ? (
             <div className={styles.tableNote}>

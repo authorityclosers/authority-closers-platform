@@ -509,9 +509,20 @@ it("uses the API role and shows members only their own row read-only", async () 
   // Members see one quiet line instead of a form they cannot use.
   expect(host.querySelector('input[aria-label="Email to invite"]')).toBeNull();
   expect(host.textContent).toContain(
-    "Only owners and admins see everyone, add people or change roles.",
+    "You see only yourself here. Owners and admins add people and change roles.",
   );
   expect(button("More actions for Admin")).toBeUndefined();
+});
+it("tells a sales manager, who sees everyone, only who adds people and changes roles", async () => {
+  org().role = "manager";
+  await render();
+  await click("Members");
+  expect(host.textContent).toContain("dipak@example.com");
+  expect(host.textContent).toContain(
+    "Only owners and admins add people or change roles.",
+  );
+  expect(host.textContent).not.toContain("You see only yourself here");
+  expect(button("Invite people")).toBeUndefined();
 });
 it.each([
   [403, "Only the owner can change roles."],
@@ -603,6 +614,46 @@ it("lets everyone open their own profile from their row, and no one else's", asy
   await act(async () => (edit[0] as HTMLButtonElement).click());
   expect(window.location.hash).toBe("#settings/profile");
   window.history.replaceState(null, "", "/organisation");
+});
+it("keeps your profile and your leave in your own row's menu, whatever your phone says", async () => {
+  const leave = (person_id: string, name: string) => ({
+    person_id,
+    name,
+    revision: 1,
+    status: "available",
+    state: "available",
+    starts_on: null,
+    ends_on: null,
+    reason: null,
+    assigned_leads: 2,
+    today: "2026-12-22",
+  });
+  routes["/v1/lead-desk/availability"] = {
+    people: [leave(ownerId, "Admin"), leave(memberId, "Dipak")],
+  };
+  routes["/v1/sales-xray/call-ai/capture-setup/team"] = {
+    schema: "sales-xray-capture-setup-team/1",
+    people: [
+      {
+        person_id: ownerId,
+        name: "Admin",
+        role: "owner",
+        state: "set_up",
+        at: null,
+        phone: "Redmi 13",
+      },
+    ],
+    missing_today: 0,
+  };
+  await render();
+  await click("Members");
+  await vi.waitFor(() => expect(host.textContent).toContain("Phone ready"));
+  await vi.waitFor(() => expect(host.textContent).toContain("2 open leads"));
+  expect(await moreItems("Admin")).toEqual([
+    "Edit your profile",
+    "Schedule leave",
+  ]);
+  expect(await moreItems("Dipak")).not.toContain("Edit your profile");
 });
 it("does not invent rows or usage when members cannot load", async () => {
   delete routes["/v1/organisation/members"];
