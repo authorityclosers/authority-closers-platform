@@ -2,8 +2,8 @@
 
 /**
  * Sounds & alerts (owner's round-2 board 4, option B, 20 Nov 2026): one row per
- * moment, grouped as the sound library groups them (Calls · Messages & leads ·
- * Reminders · Feedback). A row says the sound and whether it is the team's
+ * moment, in the sound library's order (calls, messages and leads, reminders,
+ * feedback), in one card at every width. A row says the sound and whether it is the team's
  * or the person's own; a tap opens a tall sheet of that moment's sounds,
  * grouped by pack, each with ▶ to hear it, and picking one plays it once.
  * "Test all" plays every moment in turn.
@@ -69,23 +69,13 @@ import {
   PhoneLink,
   PhoneRows,
   PhoneRowsGhost,
+  RowIcon,
   type RowTone,
 } from "./phone-rows";
 import { savedFor, useOrgName } from "./scope-chip";
 import styles from "./sounds.module.css";
 
-// Dark ink icons on one soft neutral tile, as on the Settings hub
-// (sx-redesign judge, 21 Nov 2026: no teal, amber or violet tiles).
-const ICON: Record<SxEventId, { icon: ReactNode }> = {
-  "sx.incoming_call": { icon: <PhoneIncoming size={20} /> },
-  "sx.new_lead": { icon: <UsersRound size={20} /> },
-  "sx.new_message": { icon: <MessageCircle size={20} /> },
-  "sx.follow_up_due": { icon: <CalendarClock size={20} /> },
-  "sx.report_ready": { icon: <CircleCheck size={20} /> },
-  "sx.upload_failed": { icon: <TriangleAlert size={20} /> },
-};
-
-/** The same on a phone's rows, in the row icons' own tones. */
+/** Each moment's picture, in the tones every settings row has. */
 const ROW_ICON: Record<SxEventId, { icon: LucideIcon; tone: RowTone }> = {
   "sx.incoming_call": { icon: PhoneIncoming, tone: "calls" },
   "sx.new_lead": { icon: UsersRound, tone: "leads" },
@@ -103,14 +93,6 @@ const SHORT: Partial<Record<SxEventId, string>> = {
 };
 const shortLabel = (event: { id: SxEventId; label: string }) =>
   SHORT[event.id] ?? event.label;
-
-function Tile({ id }: { id: SxEventId }) {
-  return (
-    <span className={styles.tile} aria-hidden="true">
-      {ICON[id].icon}
-    </span>
-  );
-}
 
 /** When the picked sound is next heard, in the words of its moment. */
 const NEXT: Record<SxEventId, string> = {
@@ -320,32 +302,27 @@ function PickSheet({
 
 function RowsReading() {
   return (
-    <div className={styles.groups} aria-busy="true">
-      {CATEGORIES.map((category) => (
-        <section key={category.id} className={styles.group}>
-          <h2>{category.label}</h2>
-          <div className={styles.card}>
-            <div className={styles.bone}>
-              <Skeleton width={44} height={44} radius={12} />
-              <Skeleton width={180} height={18} />
-            </div>
-          </div>
-        </section>
+    <div className={styles.card} aria-busy="true">
+      {SX_EVENTS.map((event) => (
+        <div key={event.id} className={styles.bone}>
+          <Skeleton width={30} height={30} radius={9} />
+          <Skeleton width={150} height={18} />
+        </div>
       ))}
     </div>
   );
 }
 
-const byCategory = (view: SoundsView) =>
-  CATEGORIES.map((category) => ({
-    ...category,
-    rows: SX_EVENTS.filter(
-      (event) => KINDS[event.kind].category === category.id,
-    ).map((event) => ({
-      event,
-      row: view.events.find((item) => item.id === event.id) as SoundRow,
-    })),
-  })).filter((group) => group.rows.length > 0);
+/** Every moment, in the library's order: calls, leads, reminders, the rest. */
+const moments = (view: SoundsView) =>
+  CATEGORIES.flatMap((category) =>
+    SX_EVENTS.filter((event) => KINDS[event.kind].category === category.id).map(
+      (event) => ({
+        event,
+        row: view.events.find((item) => item.id === event.id) as SoundRow,
+      }),
+    ),
+  );
 
 /** Plays every moment in turn; the ringtone a few seconds only. */
 function useTestAll(view: SoundsView | null) {
@@ -467,32 +444,30 @@ export function MySounds() {
         ) : (
           <>
             <PhoneRows name={locked ? "Set by your owner" : "Your sounds"}>
-              {byCategory(view)
-                .flatMap((group) => group.rows)
-                .map(({ event, row }) => {
-                  const shown = {
-                    ...ROW_ICON[event.id],
-                    title: shortLabel(event),
-                    sub: choiceLabel(row.plays),
-                    value:
-                      running === event.id
-                        ? "Playing"
-                        : row.mine
-                          ? "Yours"
-                          : null,
-                  };
-                  return locked ? (
-                    <PhoneLink key={event.id} {...shown} />
-                  ) : (
-                    <PhoneAction
-                      key={event.id}
-                      {...shown}
-                      opens
-                      feature="sound_open"
-                      onTap={() => setOpen(event.id)}
-                    />
-                  );
-                })}
+              {moments(view).map(({ event, row }) => {
+                const shown = {
+                  ...ROW_ICON[event.id],
+                  title: shortLabel(event),
+                  sub: choiceLabel(row.plays),
+                  value:
+                    running === event.id
+                      ? "Playing"
+                      : row.mine
+                        ? "Yours"
+                        : null,
+                };
+                return locked ? (
+                  <PhoneLink key={event.id} {...shown} />
+                ) : (
+                  <PhoneAction
+                    key={event.id}
+                    {...shown}
+                    opens
+                    feature="sound_open"
+                    onTap={() => setOpen(event.id)}
+                  />
+                );
+              })}
             </PhoneRows>
             <PhoneRows name="More about sounds">
               <PhoneAction
@@ -563,69 +538,61 @@ export function MySounds() {
       {!view ? (
         <RowsReading />
       ) : (
-        <div className={styles.groups}>
-          {byCategory(view).map((group) => (
-            <section
-              key={group.id}
-              className={styles.group}
-              aria-label={group.label}
-            >
-              <h2>{group.label}</h2>
-              <ul className={styles.card}>
-                {group.rows.map(({ event, row }) => {
-                  const body = (
-                    <>
-                      <Tile id={event.id} />
-                      <span className={styles.rowText}>
-                        <strong>{shortLabel(event)}</strong>
-                        {/* The chip sits beside the sound's name, so the
-                            title keeps one line at 390 px. */}
-                        <span className={styles.rowSub}>
-                          <small>{choiceLabel(row.plays)}</small>
-                          {running === event.id ? (
-                            <span className={styles.chip} data-tone="good">
-                              Playing
-                            </span>
-                          ) : row.mine ? (
-                            <span className={styles.chip} data-tone="good">
-                              Mine
-                            </span>
-                          ) : (
-                            <span className={styles.chip}>
-                              {team ? "Team default" : "Default"}
-                            </span>
-                          )}
-                        </span>
+        <ul
+          className={styles.card}
+          aria-label={locked ? "Set by your owner" : "Your sounds"}
+        >
+          {moments(view).map(({ event, row }) => {
+            const body = (
+              <>
+                <RowIcon {...ROW_ICON[event.id]} />
+                <span className={styles.rowText}>
+                  <strong>{shortLabel(event)}</strong>
+                  {/* The chip sits beside the sound's name, so the title
+                      keeps one line. */}
+                  <span className={styles.rowSub}>
+                    <small>{choiceLabel(row.plays)}</small>
+                    {running === event.id ? (
+                      <span className={styles.chip} data-tone="good">
+                        Playing
                       </span>
-                    </>
-                  );
-                  return (
-                    <li key={event.id}>
-                      {locked ? (
-                        <div className={styles.row}>{body}</div>
-                      ) : (
-                        <button
-                          type="button"
-                          className={styles.row}
-                          data-sx-feature="sound_open"
-                          aria-haspopup="dialog"
-                          onClick={() => setOpen(event.id)}
-                        >
-                          {body}
-                          <ChevronRight
-                            size={18}
-                            aria-hidden="true"
-                            className={styles.chevron}
-                          />
-                        </button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))}
-        </div>
+                    ) : row.mine ? (
+                      <span className={styles.chip} data-tone="good">
+                        Mine
+                      </span>
+                    ) : (
+                      <span className={styles.chip}>
+                        {team ? "Team default" : "Default"}
+                      </span>
+                    )}
+                  </span>
+                </span>
+              </>
+            );
+            return (
+              <li key={event.id}>
+                {locked ? (
+                  <div className={styles.row}>{body}</div>
+                ) : (
+                  <button
+                    type="button"
+                    className={styles.row}
+                    data-sx-feature="sound_open"
+                    aria-haspopup="dialog"
+                    onClick={() => setOpen(event.id)}
+                  >
+                    {body}
+                    <ChevronRight
+                      size={18}
+                      aria-hidden="true"
+                      className={styles.chevron}
+                    />
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
       {/* Sellers on Android meet this most: a card they see, not small print. */}
       <aside
@@ -791,33 +758,31 @@ export function TeamSounds() {
               />
             </PhoneRows>
             <PhoneRows name="Sounds for everyone">
-              {byCategory(view)
-                .flatMap((group) => group.rows)
-                .map(({ event }) => {
-                  const current = teamOf(event.id);
-                  return (
-                    <PhoneFold
-                      key={event.id}
-                      {...ROW_ICON[event.id]}
-                      title={shortLabel(event)}
-                      sub={choiceLabel(current)}
+              {moments(view).map(({ event }) => {
+                const current = teamOf(event.id);
+                return (
+                  <PhoneFold
+                    key={event.id}
+                    {...ROW_ICON[event.id]}
+                    title={shortLabel(event)}
+                    sub={choiceLabel(current)}
+                  >
+                    <div
+                      className={styles.rowPick}
+                      data-sx-feature="team_sound_pick"
                     >
-                      <div
-                        className={styles.rowPick}
-                        data-sx-feature="team_sound_pick"
-                      >
-                        {pickFor(event, current)}
-                        <PlayButton
-                          choice={current}
-                          playing={playing === current}
-                          onToggle={() => toggle(current, event.id)}
-                          name={choiceLabel(current)}
-                          feature="team_sound_preview"
-                        />
-                      </div>
-                    </PhoneFold>
-                  );
-                })}
+                      {pickFor(event, current)}
+                      <PlayButton
+                        choice={current}
+                        playing={playing === current}
+                        onToggle={() => toggle(current, event.id)}
+                        name={choiceLabel(current)}
+                        feature="team_sound_preview"
+                      />
+                    </div>
+                  </PhoneFold>
+                );
+              })}
             </PhoneRows>
             <PhoneRows name="Start again">
               <PhoneAction
@@ -873,46 +838,34 @@ export function TeamSounds() {
       {!view ? (
         <RowsReading />
       ) : (
-        <div className={styles.groups}>
-          {byCategory(view).map((group) => (
-            <section
-              key={group.id}
-              className={styles.group}
-              aria-label={group.label}
-            >
-              <h2>{group.label}</h2>
-              <ul className={styles.card}>
-                {group.rows.map(({ event }) => {
-                  const current = teamOf(event.id);
-                  return (
-                    <li key={event.id} className={styles.teamRow}>
-                      <Tile id={event.id} />
-                      <strong className={styles.teamLabel}>
-                        {shortLabel(event)}
-                      </strong>
-                      <span
-                        className={styles.teamPick}
-                        data-sx-feature="team_sound_pick"
-                      >
-                        {/* Its list floats above the page on a computer
-                            (the card clips; issue 234, 22 Nov 2026) and is
-                            the shared sheet on a phone. */}
-                        {pickFor(event, current)}
-                      </span>
-                      <PlayButton
-                        choice={current}
-                        playing={playing === current}
-                        onToggle={() => toggle(current, event.id)}
-                        name={choiceLabel(current)}
-                        feature="team_sound_preview"
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))}
-        </div>
+        <ul className={styles.card} aria-label="Sounds for everyone">
+          {moments(view).map(({ event }) => {
+            const current = teamOf(event.id);
+            return (
+              <li key={event.id} className={styles.teamRow}>
+                <RowIcon {...ROW_ICON[event.id]} />
+                <strong className={styles.teamLabel}>
+                  {shortLabel(event)}
+                </strong>
+                <span
+                  className={styles.teamPick}
+                  data-sx-feature="team_sound_pick"
+                >
+                  {/* Its list floats above the page: the card clips
+                      (issue 234, 22 Nov 2026). */}
+                  {pickFor(event, current)}
+                </span>
+                <PlayButton
+                  choice={current}
+                  playing={playing === current}
+                  onToggle={() => toggle(current, event.id)}
+                  name={choiceLabel(current)}
+                  feature="team_sound_preview"
+                />
+              </li>
+            );
+          })}
+        </ul>
       )}
     </DsScope>
   );
