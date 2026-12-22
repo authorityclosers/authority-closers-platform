@@ -18,7 +18,6 @@ import {
   AlertCircle,
   ArrowRight,
   AudioLines,
-  Check,
   ChevronDown,
   Clock3,
   Copy,
@@ -96,7 +95,7 @@ import { KeyFacts } from "./key-facts";
 import { ReportRawData } from "./report-raw-data";
 import { RECENTS_CHANGED_EVENT } from "./shell/shell-store";
 import type { CallRecord } from "./call-record-contract";
-import { AcquisitionProcessingPanel } from "./acquisition-processing-panel";
+import { CallProgressPanel } from "./call-progress-panel";
 import { withWaveMorph } from "./analysis-wave";
 import { useFileWave, waveForCall } from "./analysis-wave-file";
 import { planView } from "./plan-view";
@@ -113,7 +112,6 @@ import {
 import {
   parseReportLanguage,
   reportLanguageLabels,
-  secondLanguageLabels,
   type ReportLanguage,
 } from "./report-language";
 import {
@@ -143,6 +141,7 @@ import {
 } from "./analyse-resume";
 import { openInCallWorkspace } from "./call-workspace";
 import { useTheme } from "./lightbox/theme-provider";
+import { CallChoices, LanguageChoice } from "./new-analysis/call-choices";
 import { NewAnalysisFooter, NewAnalysisHero } from "./new-analysis-hero";
 import { CallAudioDock } from "./call-audio-dock";
 import { SourceWaveformProvider, clipPressAction } from "./source-waveform";
@@ -167,7 +166,6 @@ import {
 } from "./notice-center";
 import { usePurchasesAllowed } from "./purchase-policy";
 import { analysisTimeLeft } from "./analysis-time";
-import { Picker } from "./ui/picker";
 import styles from "./acquisition-studio.module.css";
 import type { ScopedSavedReport } from "./report-preload";
 
@@ -198,8 +196,8 @@ const RERUN_PATIENCE_MS = 10 * 60_000;
 const isNotReadyYet = (error: unknown) =>
   error instanceof AcquisitionError &&
   (error.status === 404 || error.status === 409);
-/** How long "Your report is ready" holds before the report rises in. */
-const REVEAL_BEAT_MS = 1_100;
+/** How long the voice takes to open outward before the report rises in. */
+const REVEAL_BEAT_MS = 900;
 const prefersStill = () =>
   typeof window !== "undefined" &&
   typeof window.matchMedia === "function" &&
@@ -593,8 +591,8 @@ export function AcquisitionStudio({
       : null;
   // Remembered as it renders (React's "adjust state on change" pattern).
   if (watchingId && watchingId !== watchedId) setWatchedId(watchingId);
-  // The beat between "Your report is ready" and the report: the panel's wave
-  // finishes its last pass, then the report rises in where the panel was.
+  // The beat between "Your report is ready" and the report: the call's voice
+  // opens outward and is gone, then the report rises in where the panel was.
   // Only for a report this page watched being made; reduced motion skips it.
   const [revealHeld, setRevealHeld] = useState<string | null>(null);
   const [revealShown, setRevealShown] = useState<string | null>(null);
@@ -1979,6 +1977,7 @@ export function AcquisitionStudio({
         },
         signal,
         onPut: () => uploadStore?.markSending(id),
+        onSent: (fraction) => uploadStore?.markArrived(id, fraction),
       });
       const bound = outcome.bound;
       const recoveredProgress = outcome.recovered
@@ -2905,6 +2904,127 @@ export function AcquisitionStudio({
             : busy
               ? "uploading"
               : "upload";
+    // What a chosen call still needs before it is sent: its report's language
+    // and yes to these terms (call-choices.tsx draws them under its voice).
+    const callChoices =
+      displayFileSelected &&
+      !busy &&
+      !deletionOnlyId &&
+      policy &&
+      !submission ? (
+        <CallChoices
+          language={
+            entry?.report_languages ? (
+              <LanguageChoice
+                offered={entry.report_languages}
+                value={displayReportLanguage ?? null}
+                disabled={!!busy || reviewSelectionActive}
+                onChange={(key) => {
+                  const selected = parseReportLanguage(key);
+                  chosenReportLanguage.current = selected;
+                  setReportLanguage(selected);
+                }}
+              />
+            ) : null
+          }
+          privacyOpen={displayPrivacyOpen}
+          onPrivacyOpen={reviewSelectionActive ? undefined : setPrivacyOpen}
+          privacy={
+            <>
+              <p>{policy.description}</p>
+              {/* The server's own words come with the terms' fingerprint;
+                  the fixed sentences below are only for older servers. */}
+              {policy.privacy_details ? (
+                <p>{policy.privacy_details}</p>
+              ) : (
+                <>
+                  <p>
+                    {policy.retention_days > STANDARD_RETENTION_DAYS ? (
+                      <>
+                        Your recording is kept privately to improve AC&apos;s
+                        coaching AI until you delete it.
+                      </>
+                    ) : (
+                      <>
+                        Your recording is retained for {policy.retention_days}{" "}
+                        days so this review can finish and remain available.
+                      </>
+                    )}{" "}
+                    You can request deletion from Privacy &amp; support.
+                  </p>
+                  <p>
+                    Approved service providers may process this recording to
+                    prepare the transcript and coaching report. The recording
+                    and report remain private for the retention period above.
+                  </p>
+                </>
+              )}
+            </>
+          }
+          agreed={displayConsent}
+          agreeDisabled={!!busy || reviewSelectionActive}
+          onAgree={(accepted) => {
+            setConsent(accepted);
+            setConsentedPolicySha(
+              accepted ? (policy?.policy_sha256 ?? null) : null,
+            );
+          }}
+          noteId={localObservation ? "observed-consent-note" : undefined}
+          note={
+            localObservation ? (
+              <>
+                <p className="small-text" id="observed-consent-note">
+                  Observed checkbox value only. This does not count as consent
+                  or approval.
+                </p>
+                <p className="small-text" role="status">
+                  {localObservation.verification === "checking"
+                    ? "Upload verification was still checking when this state was observed."
+                    : localObservation.verification === "session-present"
+                      ? "An account or guest session was present at capture; no credentials were restored."
+                      : localObservation.verification ===
+                          "guest-challenge-complete"
+                        ? "Guest verification was completed locally at capture. Its token is not restored or reused."
+                        : "Guest verification was required at capture. The challenge is not run in read-only review."}
+                </p>
+              </>
+            ) : !analysisWriteBlocked &&
+              !embedded &&
+              !(
+                access?.authenticated === false && access.requestAnalysisAccess
+              ) &&
+              !session &&
+              entry?.site_key &&
+              entry.challenge_action ? (
+              <UploadCheck
+                key={checkKey}
+                siteKey={entry.site_key}
+                action={entry.challenge_action}
+                onToken={onToken}
+              />
+            ) : null
+          }
+          analyse={{
+            disabled:
+              analysisWriteBlocked ||
+              !consentCurrent ||
+              (!(
+                access?.authenticated === false && access.requestAnalysisAccess
+              ) &&
+                !session &&
+                !token) ||
+              !!busy ||
+              (allowance?.available_seconds === 0 && !allowance?.unlimited),
+            busy,
+            onClick: () => void upload(),
+          }}
+          blocked={minutesBlockedReason(
+            minutesOut,
+            purchasesAllowed,
+            allowanceLine,
+          )}
+        />
+      ) : null;
     const content = (
       <div
         className={`xray-app simple-app ${styles.app}`}
@@ -3392,7 +3512,9 @@ export function AcquisitionStudio({
                       purchasesAllowed,
                       allowanceLine,
                     )}
-                  />
+                  >
+                    {callChoices}
+                  </AcquisitionFileStage>
                 ) : !displayFileSelected && !submission ? (
                   <div className={styles.dropZone} data-upload-dropzone>
                     <span className="studio-upload-icon">
@@ -3618,255 +3740,9 @@ export function AcquisitionStudio({
                     ) : null}
                   </div>
                 )}
-                {displayFileSelected &&
-                  !busy &&
-                  !deletionOnlyId &&
-                  policy &&
-                  !submission && (
-                    <div className="studio-consent">
-                      <p className={styles.verifyHeading}>
-                        <span>2</span> Verify and continue
-                      </p>
-                      <h3>Upload privately</h3>
-                      {entry?.report_languages && (
-                        <div className={styles.reportLanguage}>
-                          <label htmlFor="report-language">
-                            Report language
-                          </label>
-                          <div className={styles.languagePair}>
-                            <span className={styles.languageFixed}>
-                              <Check size={13} aria-hidden="true" />
-                              English
-                            </span>
-                            <span
-                              className={styles.languagePlus}
-                              aria-hidden="true"
-                            >
-                              +
-                            </span>
-                            <Picker
-                              data-sx-feature="analysis_studio_report_language"
-                              sxKeys={["en", "hi-Deva+en", "mr-Deva+en"]}
-                              id="report-language"
-                              describedBy="report-language-help"
-                              title="Report language"
-                              className={styles.languagePicker}
-                              value={displayReportLanguage ?? null}
-                              placeholder={
-                                localObservation
-                                  ? "No language selection observed"
-                                  : undefined
-                              }
-                              disabled={
-                                !!busy ||
-                                reviewSelectionActive ||
-                                entry.report_languages.length < 2
-                              }
-                              options={[
-                                ...(displayReportLanguage &&
-                                !entry.report_languages.includes(
-                                  displayReportLanguage,
-                                )
-                                  ? [
-                                      {
-                                        key: displayReportLanguage,
-                                        label: `${reportLanguageLabels[displayReportLanguage]} (observed)`,
-                                      },
-                                    ]
-                                  : []),
-                                ...entry.report_languages.map((language) => ({
-                                  key: language,
-                                  label: secondLanguageLabels[language],
-                                })),
-                              ]}
-                              onChange={(key) => {
-                                const selected = parseReportLanguage(key);
-                                chosenReportLanguage.current = selected;
-                                setReportLanguage(selected);
-                              }}
-                            />
-                          </div>
-                          <p id="report-language-help">
-                            {entry.report_languages.length > 1
-                              ? "A second language is written in Devanagari with familiar English sales terms. Quotes stay as spoken; the call’s own language is detected automatically."
-                              : "The call’s spoken language is detected automatically. Second report languages appear here once enabled."}
-                          </p>
-                        </div>
-                      )}
-                      <p className={styles.freeBadge}>
-                        <span aria-hidden="true">
-                          <Check size={13} />
-                        </span>
-                        Free analysis · part of your free trial
-                      </p>
-                      <details
-                        data-sx-feature="analysis_studio_privacy_details"
-                        className={styles.privacyDetails}
-                        open={displayPrivacyOpen}
-                        onClick={(event) => {
-                          if (reviewSelectionActive) event.preventDefault();
-                        }}
-                        onToggle={(event) => {
-                          if (!reviewSelectionActive)
-                            setPrivacyOpen(event.currentTarget.open);
-                        }}
-                      >
-                        <summary data-sx-feature="analysis_studio_privacy_details">
-                          Privacy details
-                        </summary>
-                        <p>{policy.description}</p>
-                        {/* The server's own words come with the terms' fingerprint;
-                            the fixed sentences below are only for older servers. */}
-                        {policy.privacy_details ? (
-                          <p>{policy.privacy_details}</p>
-                        ) : (
-                          <>
-                            <p>
-                              {policy.retention_days >
-                              STANDARD_RETENTION_DAYS ? (
-                                <>
-                                  Your recording is kept privately to improve
-                                  AC&apos;s coaching AI until you delete it.
-                                </>
-                              ) : (
-                                <>
-                                  Your recording is retained for{" "}
-                                  {policy.retention_days} days so this review
-                                  can finish and remain available.
-                                </>
-                              )}{" "}
-                              You can request deletion from Privacy &amp;
-                              support.
-                            </p>
-                            <p>
-                              Approved service providers may process this
-                              recording to prepare the transcript and coaching
-                              report. The recording and report remain private
-                              for the retention period above.
-                            </p>
-                          </>
-                        )}
-                      </details>
-                      <label className={styles.consentLabel}>
-                        <input
-                          data-sx-feature="analysis_studio_enter"
-                          type="checkbox"
-                          checked={displayConsent}
-                          disabled={!!busy || reviewSelectionActive}
-                          aria-describedby={
-                            localObservation
-                              ? "observed-consent-note"
-                              : undefined
-                          }
-                          onChange={(event) => {
-                            const accepted = event.target.checked;
-                            setConsent(accepted);
-                            setConsentedPolicySha(
-                              accepted ? (policy?.policy_sha256 ?? null) : null,
-                            );
-                          }}
-                        />
-                        <span>
-                          I agree to the{" "}
-                          <a
-                            data-sx-feature="analysis_studio_terms"
-                            href="https://app.authorityclosers.com/terms"
-                          >
-                            Terms
-                          </a>{" "}
-                          and{" "}
-                          <a
-                            data-sx-feature="analysis_studio_privacy_policy"
-                            href="https://app.authorityclosers.com/privacy"
-                          >
-                            Privacy Policy
-                          </a>
-                          .
-                        </span>
-                      </label>
-                      {localObservation && (
-                        <p className="small-text" id="observed-consent-note">
-                          Observed checkbox value only. This does not count as
-                          consent or approval.
-                        </p>
-                      )}
-                      <div className={styles.uploadActions}>
-                        {localObservation ? (
-                          <p className="small-text" role="status">
-                            {localObservation.verification === "checking"
-                              ? "Upload verification was still checking when this state was observed."
-                              : localObservation.verification ===
-                                  "session-present"
-                                ? "An account or guest session was present at capture; no credentials were restored."
-                                : localObservation.verification ===
-                                    "guest-challenge-complete"
-                                  ? "Guest verification was completed locally at capture. Its token is not restored or reused."
-                                  : "Guest verification was required at capture. The challenge is not run in read-only review."}
-                          </p>
-                        ) : (
-                          !analysisWriteBlocked &&
-                          !embedded &&
-                          !(
-                            access?.authenticated === false &&
-                            access.requestAnalysisAccess
-                          ) &&
-                          !session &&
-                          entry?.site_key &&
-                          entry.challenge_action && (
-                            <UploadCheck
-                              key={checkKey}
-                              siteKey={entry.site_key}
-                              action={entry.challenge_action}
-                              onToken={onToken}
-                            />
-                          )
-                        )}
-                        <button
-                          data-sx-feature="analysis_studio_upload"
-                          type="button"
-                          className="primary-button studio-wide"
-                          disabled={
-                            analysisWriteBlocked ||
-                            !consentCurrent ||
-                            (!(
-                              access?.authenticated === false &&
-                              access.requestAnalysisAccess
-                            ) &&
-                              !session &&
-                              !token) ||
-                            !!busy ||
-                            (allowance?.available_seconds === 0 &&
-                              !allowance?.unlimited)
-                          }
-                          onClick={() => void upload()}
-                        >
-                          {busy ? (
-                            <LoaderCircle className="spin" size={17} />
-                          ) : (
-                            <ArrowRight size={17} aria-hidden="true" />
-                          )}
-                          {busy || "Analyse my call"}
-                        </button>
-                        {/* Off for want of minutes: why, under the button
-                            itself (Dipak, bugs 200 and 201, 13 Nov 2026: "it
-                            doesn't click here"; his WAV was fine, the reason
-                            sat at the top, out of sight). */}
-                        {minutesBlockedReason(
-                          minutesOut,
-                          purchasesAllowed,
-                          allowanceLine,
-                        ) ? (
-                          <p className="small-text" role="status">
-                            {minutesBlockedReason(
-                              minutesOut,
-                              purchasesAllowed,
-                              allowanceLine,
-                            )}
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-                  )}
+                {/* A review of an earlier screen shows its choices here; the
+                    live ones stand under the chosen call's voice. */}
+                {localObservation ? callChoices : null}
                 {submission && !report && plan && consent && (
                   <div className="studio-consent">
                     <h3>Ready to continue</h3>
@@ -3940,8 +3816,8 @@ export function AcquisitionStudio({
                   // Both states share this one place, so the panel and its
                   // wave stay on screen as sending turns into analysing
                   // instead of being drawn again (owner, 19 Oct).
-                  <AcquisitionProcessingPanel
-                    upload={{ fraction: null }}
+                  <CallProgressPanel
+                    sending
                     localEnvelope={fileWave}
                     stageRows={[]}
                     statusText="Sending your call"
@@ -3953,7 +3829,7 @@ export function AcquisitionStudio({
                     }
                   />
                 ) : submission && !report && showProgress ? (
-                  <AcquisitionProcessingPanel
+                  <CallProgressPanel
                     submissionId={submission.id}
                     localEnvelope={waveForCall(
                       fileSentAs,
@@ -3964,6 +3840,7 @@ export function AcquisitionStudio({
                     progress={progress}
                     waitingForApproval={waitingForApproval}
                     accepted={plan?.accepted ?? false}
+                    opening={revealing}
                     refreshProblem={!!statusIssue}
                     stageRows={processingProjection.rows}
                     statusText={processingProjection.title}
@@ -4056,7 +3933,7 @@ export function AcquisitionStudio({
                         Delete this call…
                       </button>
                     )}
-                  </AcquisitionProcessingPanel>
+                  </CallProgressPanel>
                 ) : null}
                 {/* The progress screen keeps deletion in its ⋯ menu. */}
                 {(deletionOnlyId ||

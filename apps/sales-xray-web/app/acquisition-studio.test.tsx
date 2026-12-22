@@ -53,6 +53,7 @@ import {
   recordingId,
   transcript,
 } from "../tests/acquisition-fixture";
+import { StandInXhr } from "../tests/stand-in-xhr";
 import { OPEN_ADD_EVENT } from "./shell/shell-store";
 
 const secondSubmissionId = "22222222-2222-4222-8222-222222222222";
@@ -142,13 +143,11 @@ async function click(text: string) {
   await flush();
 }
 /** Opens the picker with this id and chooses the row with this key. */
+/** Taps one choice in a row of choices (the report's language). */
 async function pick(id: string, key: string) {
   await act(async () =>
-    container.querySelector<HTMLButtonElement>(`#${id}`)!.click(),
-  );
-  await act(async () =>
     container
-      .querySelector<HTMLElement>(`[role="option"][data-key="${key}"]`)!
+      .querySelector<HTMLButtonElement>(`#${id} button[data-key="${key}"]`)!
       .click(),
   );
   await flush();
@@ -397,6 +396,9 @@ beforeEach(() => {
     randomUUID: () => generatedId,
     subtle: { digest: async () => new Uint8Array(32).buffer },
   });
+  // The file goes by XMLHttpRequest (it says how much has gone): here it asks
+  // the same stand-in server as every fetch below.
+  vi.stubGlobal("XMLHttpRequest", StandInXhr);
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string, init: RequestInit = {}) => {
@@ -903,6 +905,25 @@ it("keeps one source upload alive across client navigation and shows the confirm
   ).toHaveLength(1);
 });
 
+it("tells the screen how much of the file has gone while it is sent, and nothing once it is saved", async () => {
+  deferSourcePut = true;
+  const runs = vi.spyOn(UploadSessionStore.prototype, "run");
+  await mountWithUploadSession();
+  await select();
+  await consent();
+  await click("Complete upload check");
+  await click("Analyse my call");
+  const store = runs.mock.contexts[0] as UploadSessionStore;
+  runs.mockRestore();
+  expect(store.getSnapshot()).toMatchObject({ phase: "uploading" });
+  expect(store.getArrived()).toBeNull();
+  await act(async () => StandInXhr.last!.tell(1, 4));
+  expect(store.getArrived()).toBe(0.25);
+  await saveDeferredSource();
+  await settleAll();
+  expect(store.getArrived()).toBeNull();
+});
+
 it.each(["analyse", "view", "escape"] as const)(
   "handles the earlier-report %s choice",
   async (choice) => {
@@ -1359,7 +1380,9 @@ it("uses one upload consent, auto-accepts the same call's quote, then shows the 
   expect(localStorage.getItem("ac.xray.submission.v1")).toBe(submissionId);
   for (const call of calls) {
     expect(call.init.credentials).toBe("same-origin");
-    expect(call.init.redirect).toBe("error");
+    // The file's own request goes by XMLHttpRequest, which refuses a redirect
+    // once it has answered (upload-transport.test.ts).
+    if (call.init.method !== "PUT") expect(call.init.redirect).toBe("error");
   }
   await clickReportSection("Final Call Outcome");
   expect(
@@ -1927,7 +1950,9 @@ it("keeps the next staged file ready after starting another call", async () => {
     input.dispatchEvent(new Event("change", { bubbles: true })),
   );
   await flush();
-  expect(container.textContent).toContain("2 files added");
+  const added = () =>
+    container.querySelectorAll('[aria-label="Added audio files"] li');
+  expect(added()).toHaveLength(2);
   // The standalone sheet's inspector replaces the guide rail, even for queues.
   expect(
     container.querySelector('[aria-label="Added files and next steps"]'),
@@ -1941,7 +1966,7 @@ it("keeps the next staged file ready after starting another call", async () => {
   await click("Analyse my call");
   expect(calls.filter(({ init }) => init.method === "PUT")).toHaveLength(1);
   await click("Analyse another call");
-  expect(container.textContent).toContain("1 file added");
+  expect(added()).toHaveLength(1);
   expect(
     container.querySelector('[aria-label="Added files and next steps"]'),
   ).toBeNull();
@@ -1979,7 +2004,9 @@ it("never offers an analysed file again after leaving New analysis and coming ba
   const again = await Page({ searchParams: Promise.resolve({}) });
   await act(async () => root.render(withStores(again)));
   await settleAll();
-  expect(container.textContent).not.toContain("file added");
+  expect(
+    container.querySelector('[aria-label="Added audio files"]'),
+  ).toBeNull();
   expect(container.querySelector('li[data-selected="true"]')).toBeNull();
   expect(
     container.querySelector<HTMLInputElement>('input[type="file"]')?.disabled,
@@ -2947,10 +2974,17 @@ it.each([
     };
     await mount();
     await select();
-    const selectLanguage =
-      container.querySelector<HTMLButtonElement>("#report-language")!;
-    expect(selectLanguage.dataset.value).toBe("en");
-    await pick("report-language", language);
+    const languages = container.querySelector<HTMLElement>("#report-language")!;
+    // English is always written; a second language is one tap, not a menu.
+    expect(languages.dataset.value).toBe("en");
+    if (language !== "en") {
+      await pick("report-language", language);
+      expect(languages.dataset.value).toBe(language);
+      // A second tap takes the second language away; English always stays.
+      await pick("report-language", language);
+      expect(languages.dataset.value).toBe("en");
+      await pick("report-language", language);
+    }
     await consent();
     await click("Complete upload check");
     await click("Analyse my call");

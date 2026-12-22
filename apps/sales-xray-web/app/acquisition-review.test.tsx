@@ -127,7 +127,7 @@ it("the mounted page displays observed upload controls without applying consent 
   expect(consent.disabled).toBe(true);
   expect(
     container
-      .querySelector<HTMLButtonElement>("#report-language")
+      .querySelector<HTMLElement>("#report-language")
       ?.getAttribute("data-value"),
   ).toBe("hi-Deva+en");
   const privacy = [...container.querySelectorAll("details")].find(
