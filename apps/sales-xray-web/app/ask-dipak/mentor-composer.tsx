@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../ds";
 import { DsScope } from "../ds/scope";
 import { notify } from "../notice-center";
+import { useOnPhone } from "../ui/desk";
 import css from "./mentor.module.css";
 import { speechAvailable, useDictation } from "./use-dictation";
 
@@ -61,6 +62,7 @@ export function MentorComposer({
   const [language, setLanguage] = useState("hi-IN");
   const [voiceReview, setVoiceReview] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
+  const onPhone = useOnPhone();
   // As on ChatGPT's phone app (owner, live bench, 16 Dec 2026): one line
   // sits beside Send; once the question wraps, the words take the whole
   // width and grow upward, up to six lines, with Send below them. It stays
@@ -142,6 +144,9 @@ export function MentorComposer({
           sentTimer.current = window.setTimeout(() => setSent(false), 520);
           onSend(text);
           if (value === undefined) setDraft("");
+          // On a phone the keyboard goes with the question, so the answer has
+          // the whole screen; on a computer the next one can be typed at once.
+          if (onPhone) field.current?.blur();
         }}
       >
         {!compact && (
