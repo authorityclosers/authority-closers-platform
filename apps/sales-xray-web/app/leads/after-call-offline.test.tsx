@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -77,6 +79,8 @@ const lead = (revision: number, more: object = {}): LeadDetail =>
   }) as unknown as LeadDetail;
 
 let online = false;
+/** The server's no to a save, while it says no. */
+let refusal: { status: number; detail: string } | null = null;
 let onServer: LeadDetail;
 let host: HTMLDivElement;
 let root: Root;
@@ -86,6 +90,7 @@ beforeEach(() => {
   setWriteIdentity("person-1:tenant-1");
   notices.shown.length = 0;
   online = false;
+  refusal = null;
   onServer = lead(3);
   Element.prototype.scrollIntoView = () => undefined;
   vi.stubGlobal(
@@ -93,6 +98,11 @@ beforeEach(() => {
     vi.fn<typeof fetch>(async (url, init) => {
       const write = (init?.method ?? "GET") !== "GET";
       if (write && !online) throw new TypeError("Failed to fetch");
+      if (write && refusal)
+        return Response.json(
+          { detail: refusal.detail },
+          { status: refusal.status },
+        );
       if (write)
         onServer = {
           ...lead(4, {
@@ -221,4 +231,64 @@ it("empties the note box once the note waits on the phone", async () => {
   expect(readDraft(`note:${LEAD}`)).toBe("");
   expect(host.textContent).toContain("Saved on this phone");
   expect(host.querySelector('[role="alert"]')).toBeNull();
+});
+
+// The question is the whole screen: a card lay over the line that says why
+// (360 light, 22 Dec 2026), so the line says it all and carries the next step.
+it("says above Save why an answer wasn't taken, with Reload there and no card over it", async () => {
+  online = true;
+  refusal = { status: 409, detail: "This lead changed." };
+  rememberCallToAnswer(ACCOUNT, ended());
+  await open();
+  await act(async () => button("No answer").click());
+  await flush();
+  const line = () => document.querySelector('[role="alert"]');
+  expect(line()?.textContent).toContain("Someone changed this lead.");
+  expect(line()?.textContent).toContain("Reload to see the latest, then Save.");
+  expect(notices.shown).toEqual([]);
+
+  // The answer is still in it, and goes on the lead as it is now.
+  refusal = null;
+  onServer = lead(7);
+  await act(async () => button("Reload").click());
+  await flush();
+  expect(line()).toBeNull();
+  await act(async () => button("Save").click());
+  await flush();
+  const sent = vi
+    .mocked(fetch)
+    .mock.calls.filter(([url]) => String(url).endsWith("/dispose"))
+    .map(([, init]) => JSON.parse(String(init?.body)));
+  expect(sent.at(-1)).toMatchObject({
+    connected: false,
+    reason: "did_not_pick",
+    expected_revision: 7,
+  });
+});
+
+it("says the server's own reason above Save, with nothing to reload", async () => {
+  online = true;
+  refusal = { status: 422, detail: "Pick a time that's still ahead." };
+  rememberCallToAnswer(ACCOUNT, ended());
+  await open();
+  await act(async () => button("No answer").click());
+  await flush();
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+    "Not saved yet. Pick a time that's still ahead.",
+  );
+  expect(button("Reload")).toBeUndefined();
+  expect(notices.shown).toEqual([]);
+});
+
+// 360 light at 130% text, 22 Dec 2026: the long question squeezed the header to
+// 56 px, so the lead's name met the screen's edge and the next line its words.
+it("gives the header its whole height above a long question", () => {
+  const css = readFileSync(
+    join(process.cwd(), "app/leads/wrap-up.module.css"),
+    "utf8",
+  );
+  expect(css.match(/\n\.screen\s*\{([^}]*)\}/)?.[1]).toMatch(
+    /flex-direction:\s*column/,
+  );
+  expect(css.match(/\n\.head\s*\{([^}]*)\}/)?.[1]).toMatch(/flex:\s*none/);
 });

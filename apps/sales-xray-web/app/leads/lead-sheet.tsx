@@ -1128,10 +1128,10 @@ const answerWaits = (leadId: string | null) =>
     (item) => item.lead === leadId && item.url.endsWith("/dispose"),
   );
 
-/** An answer kept on this phone, in the words the Saved screen says. */
 /** The moment an answer was kept: its save is looked for from then on. */
 const keptAt = () => Date.now();
 
+/** An answer kept on this phone, in the words the Saved screen says. */
 export type KeptAnswer = Readonly<{
   talked: boolean;
   /** The stage picked, as the organisation calls it, or why nobody talked. */
@@ -1191,6 +1191,17 @@ export function saveTrouble(failure: unknown): {
     message: `${failure.message} Your answer is still here: try again.`,
     next: "retry",
   };
+}
+
+/** The same as one line above Save: after a call the question is the whole
+ *  screen, and a card would lie over the reason. */
+export function troubleLine(failure: unknown): string {
+  const said = saveTrouble(failure);
+  if (!(failure instanceof LeadsError))
+    return `${said?.title}. ${said?.message}`;
+  if (!said) return failure.message;
+  // Save itself is the way to try again.
+  return `${said.title}. ${said.next === "retry" ? failure.message : said.message}`;
 }
 
 export function CallOutcome({
@@ -1855,6 +1866,14 @@ export function CallOutcome({
   // a card in plain words with the next step, and a buzz, not only the red
   // line. The picks and the note stay as they are.
   const [latest, setLatest] = useState<LeadDetail | null>(null);
+  // After a call: the lead moved on, so its line above Save has Reload.
+  const [stale, setStale] = useState(false);
+  const troubleRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    // Save stands over the question's foot: the reason comes into view.
+    if (error && wrapUp)
+      troubleRef.current?.scrollIntoView?.({ block: "center" });
+  }, [error, wrapUp]);
   const saveAgain = useRef<(after?: (next: LeadDetail) => void) => void>(
     () => undefined,
   );
@@ -1864,6 +1883,7 @@ export function CallOutcome({
       (fresh) => {
         setLatest(fresh);
         setError(null);
+        setStale(false);
         // The open lead shows it too, with this answer left as it is.
         notifyLeadEvidenceChanged(leadNow);
         notify({
@@ -1888,6 +1908,10 @@ export function CallOutcome({
     const said = saveTrouble(failure);
     if (!said) return;
     haptic("error");
+    if (wrapUp) {
+      setStale(said.next === "reload");
+      return;
+    }
     notify({
       id: `outcome-${leadNow}`,
       tone: "error",
@@ -1912,6 +1936,7 @@ export function CallOutcome({
     setSaving(true);
     setQuickSaving(quick?.answer.reason ?? null);
     setError(null);
+    setStale(false);
     let current: LeadDetail | null = null;
     // The time of the next call it asks for, counted at this tap.
     const nextAt = quick
@@ -2021,9 +2046,11 @@ export function CallOutcome({
       }
       quick?.fallback();
       setError(
-        failure instanceof LeadsError
-          ? failure.message
-          : "Not saved. Try again.",
+        wrapUp
+          ? troubleLine(failure)
+          : failure instanceof LeadsError
+            ? failure.message
+            : "Not saved. Try again.",
       );
       tellTrouble(failure, after);
     } finally {
@@ -2792,8 +2819,20 @@ export function CallOutcome({
       ) : null}
 
       {error ? (
-        <p className={styles.error} role="alert">
+        <p className={styles.error} role="alert" ref={troubleRef}>
           {error}
+          {stale ? (
+            <>
+              {" "}
+              <button
+                type="button"
+                className={styles.linkButton}
+                onClick={reload}
+              >
+                Reload
+              </button>
+            </>
+          ) : null}
         </p>
       ) : null}
       {/* The wrap-up starts ready to save: what is missing shows only once

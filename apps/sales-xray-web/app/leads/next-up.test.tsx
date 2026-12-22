@@ -610,7 +610,7 @@ it("opens step 2 with the answer in it when the one-tap save is refused", async 
   await flush();
   expect(disposeCalls()).toHaveLength(1);
   expect(document.querySelector('[role="alert"]')?.textContent).toContain(
-    "This lead changed",
+    "Someone changed this lead",
   );
   // Nothing lost: No answer is chosen, its next try shown, Save one tap away.
   expect(document.body.textContent).toContain("Step 2 of 2");
