@@ -324,6 +324,8 @@ PHONE_DEVICE_STALE = timedelta(days=30)
 RECORDING_CALL_WITHIN = timedelta(days=14)
 # Auto-reassign moves leads that came in this recently; older uncalled ones stay put.
 SWEEP_DAYS = 3
+# Leads named in one question to the database.
+ASKED_AT_ONCE = 10_000
 # The calls report covers at most this many days at once.
 REPORT_DAYS = 92
 # A missed call waits on the desk this long for a call back.
@@ -1932,8 +1934,14 @@ class LeadDesk:
         says nothing (hardcore phone QA ph1-40, 1 Nov 2026)."""
         if not dials:
             return {}
-        answers = (
-            await self.db.execute(
+        leads = list({row.lead_id for row in dials})
+        since = min(row.at for row in dials) - DIAL_MATCH
+        until = max(row.at for row in dials) + DIAL_ANSWER
+        # By lead and person first, so a dial is held only against its own answers.
+        given: dict[tuple[UUID, UUID | None], list[tuple[datetime, bool]]] = {}
+        # A quarter's report can hold more leads than one question to the database takes.
+        for part in range(0, len(leads), ASKED_AT_ONCE):
+            answers = await self.db.execute(
                 select(
                     LeadEvent.lead_id,
                     LeadEvent.actor_person_id,
@@ -1942,18 +1950,15 @@ class LeadDesk:
                 ).where(
                     LeadEvent.tenant_id == self.tenant_id,
                     LeadEvent.kind == "result",
-                    LeadEvent.lead_id.in_({row.lead_id for row in dials}),
-                    LeadEvent.created_at >= min(row.at for row in dials) - DIAL_MATCH,
-                    LeadEvent.created_at <= max(row.at for row in dials) + DIAL_ANSWER,
+                    LeadEvent.lead_id.in_(leads[part : part + ASKED_AT_ONCE]),
+                    LeadEvent.created_at >= since,
+                    LeadEvent.created_at <= until,
                     not_undone(),
                 )
             )
-        ).all()
-        # By lead and person first, so a dial is held only against its own answers.
-        given: dict[tuple[UUID, UUID | None], list[tuple[datetime, bool]]] = {}
-        for lead, actor, at, data in answers:
-            if isinstance(data, dict) and isinstance(data.get("connected"), bool):
-                given.setdefault((lead, actor), []).append((at, data["connected"]))
+            for lead, actor, at, data in answers.all():
+                if isinstance(data, dict) and isinstance(data.get("connected"), bool):
+                    given.setdefault((lead, actor), []).append((at, data["connected"]))
         said: dict[UUID, bool] = {}
         for row in dials:
             for at, talked in given.get((row.lead_id, row.actor), ()):
