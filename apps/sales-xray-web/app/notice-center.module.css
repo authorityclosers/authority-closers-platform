@@ -866,6 +866,10 @@
     width: 100%;
     justify-content: center;
   }
+  /* The close button keeps its corner. */
+  .islandGo {
+    display: none;
+  }
 }
 /* The countdown: a ring round the initials that runs out clockwise. */
 .islandTimer {
