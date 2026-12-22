@@ -8,6 +8,7 @@ import {
   daySlots,
   GROWTH_VIEWS,
   hourSlots,
+  needHref,
   PulseTiles,
   sellerEffort,
   SpeedTile,
@@ -220,6 +221,27 @@ it("opens the calls each number counts, for the period on screen", () => {
     "/analysis/calls",
   );
   expect(tileLinks(effort, null, "2026-11-02").missed).toBeNull();
+});
+
+// 22 Dec 2026: a seller's "Overdue 5" opened every follow-up they have.
+it("opens the late leads Overdue counts, whose they are and on their lead type", () => {
+  // Your own: the late list, on the lead type the number counts.
+  const own: Effort = {
+    ...effort,
+    team: false,
+    sellers: [],
+    inbound: side({ late: 5 }),
+    cold: side({ backlog: 4 }),
+  };
+  expect(needHref("late", own)).toBe("/leads?tab=all&due=late");
+  expect(needHref("late", { ...own, cold: side({ late: 2 }) })).toBe(
+    "/leads?tab=all&due=late&side=all",
+  );
+  // One seller's, from their sheet.
+  const theirs = sellerEffort(seller("p-3", "Asha Example", { late: 5 }));
+  expect(needHref("late", theirs, { person: "p-3" })).toBe(
+    "/leads?tab=all&due=late&seller=p-3",
+  );
 });
 
 it("keeps the tiles whole with nothing yet: no dash, no squeezed total", () => {

@@ -194,7 +194,8 @@ it("keeps every number of the old tables, Inbound and Cold apart", async () => {
       "/leads?tab=all&stage=interested",
       "/leads?tab=all&stage=won",
       "/leads?view=to_call&side=cold",
-      "/leads?view=follow_ups&when=late",
+      "/leads?tab=all&due=late",
+      "/leads?tab=all&due=late&side=cold",
     ]),
   );
   expect(percent(1, 0)).toBe("–");
@@ -304,8 +305,24 @@ it("shows an owner Growth's pictures, every number, then each seller", async () 
     "/analysis/calls?day=today&person=00000000-0000-4000-8000-000000000001&outcome=missed",
   );
   expect(card?.querySelector('[data-need="late"]')?.getAttribute("href")).toBe(
-    "/leads?view=follow_ups&when=late&seller=00000000-0000-4000-8000-000000000001&side=all",
+    "/leads?tab=all&due=late&seller=00000000-0000-4000-8000-000000000001&side=all",
   );
+  // The same in every number, each lead type its own list: theirs, not the team's.
+  expect(
+    Array.from(
+      card?.querySelectorAll('dd[data-side] a[href*="due=late"]') ?? [],
+      (link) => [link.getAttribute("href"), link.textContent],
+    ),
+  ).toEqual([
+    [
+      "/leads?tab=all&due=late&seller=00000000-0000-4000-8000-000000000001",
+      "2",
+    ],
+    [
+      "/leads?tab=all&due=late&seller=00000000-0000-4000-8000-000000000001&side=cold",
+      "1",
+    ],
+  ]);
   // Breaks: red unless set; ≈ next to a call from the app's Call button.
   const gap = card?.querySelector('[aria-label="3 longest breaks"] li');
   expect(gap?.hasAttribute("data-red")).toBe(true);

@@ -227,7 +227,7 @@ export function needHref(
     );
   if (key === "late")
     return overdue === null
-      ? leads("late", { view: "follow_ups", when: "late" })
+      ? leads("late", { tab: "all", due: "late" })
       : OVERDUE_HREF;
   if (key === "backlog") return leads("backlog", { view: "to_call" });
   const links = tileLinks(effort, person, day);
@@ -237,10 +237,15 @@ export function needHref(
 
 export const sellerCalls = (seller: SellerEffort) => both(seller, "attempted");
 
+/** Whose numbers these are when they are one seller's sheet: a number there
+ *  opens that seller's leads. */
+export type EffortOf = Effort & { person?: string };
+
 /** One seller's numbers as G1's tiles read them, for their day's sheet: over
  *  the page's period, so a tile opens the calls it counts. */
-export function sellerEffort(seller: SellerEffort, days = 1): Effort {
+export function sellerEffort(seller: SellerEffort, days = 1): EffortOf {
   return {
+    person: seller.person_id,
     days,
     start: "",
     end: "",

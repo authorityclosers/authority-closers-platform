@@ -50,6 +50,7 @@ import {
   talkTime,
   tileLinks,
   useRhythm,
+  type EffortOf,
   type GrowthPeriod,
   type Rhythm,
 } from "./growth-visual";
@@ -458,9 +459,12 @@ function callPairs(effort: Effort): Pair[] {
 /** What the calls led to and what is still waiting: Performance's other
  *  numbers, one tap away on Growth and open on Performance. A number still
  *  zero on both sides is named once, under the rows. */
-function morePairs(effort: Effort, past: boolean) {
+function morePairs(effort: EffortOf, past: boolean) {
   const leads = (query: Record<string, string>) => (side: "inbound" | "cold") =>
-    leadsHref(side, query);
+    leadsHref(side, {
+      ...query,
+      ...(effort.person ? { seller: effort.person } : {}),
+    });
   const all: { row: Pair; of: (day: SideEffort) => number }[] = [
     {
       row: pair("Leads called", effort, (day) => day.leads_attempted, {
@@ -501,7 +505,7 @@ function morePairs(effort: Effort, past: boolean) {
           {
             row: {
               ...pair("Overdue", effort, (day) => day.late, {
-                href: leads({ view: "follow_ups", when: "late" }),
+                href: leads({ tab: "all", due: "late" }),
               }),
               // A Cold list has no promised time to be late against.
               ...(effort.cold.late ? {} : { cold: null }),
@@ -565,7 +569,7 @@ export function SideGlass({
   open = false,
   past = false,
 }: {
-  effort: Effort;
+  effort: EffortOf;
   /** Every number from the start (Performance), not one tap away. */
   open?: boolean;
   /** A chosen past day: how the leads stand now is left out. */
