@@ -21,6 +21,7 @@ import { accountInitials } from "../shell/account-initials";
 import { OrgLogo } from "../shell/org-logo";
 import { useShellProfile } from "../shell/profile-store";
 import { AccountAvatarImage } from "../speaker-avatar";
+import { useDesk } from "../ui/desk";
 import { useWorkspaceAccess } from "../workspace-access";
 import { useCanHere } from "../workspace-role";
 import { DaySummaryRow } from "./day-summary";
@@ -395,6 +396,7 @@ export function SettingsGroupIndex({
   /** Your own group ends with the look and the way out. */
   mine: boolean;
 }) {
+  const desk = useDesk();
   const ids = useMemo(() => groups.flatMap((group) => group.ids), [groups]);
   const { values } = useSettingValues("owner", ids);
   return (
@@ -417,6 +419,7 @@ export function SettingsGroupIndex({
         <>
           <Shown name="Look">
             <LookRow />
+            {desk ? <LayoutRow /> : null}
           </Shown>
           <SignOut />
         </>

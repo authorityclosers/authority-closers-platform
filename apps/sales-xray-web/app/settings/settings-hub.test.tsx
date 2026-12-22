@@ -74,7 +74,7 @@ vi.mock("../shell/profile-store", () => ({
 
 import { setKeptStoreForTests } from "../shell/kept-data";
 import { WorkspaceAccessContext } from "../workspace-access";
-import { SettingsHub, recordingState } from "./settings-hub";
+import { SettingsGroupView, SettingsHub, recordingState } from "./settings-hub";
 import { MAP_SIDE_PERSONAL, cardsFor } from "./settings-map";
 import { SETTINGS_SECTIONS } from "./settings-sections";
 import { forgetSettingValues } from "./settings-values";
@@ -527,6 +527,27 @@ it("lists Sellers' phones on a computer for someone who may see the team", async
     expect(
       cardsFor(MAP_SIDE_PERSONAL, () => true).flatMap((card) => card.ids),
     ).toContain("phones");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("has the Layout row beside Look on a computer, on the group's own page too", async () => {
+  try {
+    const mine = inOrg("member", "t1", <SettingsGroupView group="Just me" />);
+    width(true);
+    await act(async () => root.render(mine));
+    await settle();
+    expect(
+      host.querySelector('section[aria-label="Look"] [data-layout-row]'),
+    ).not.toBeNull();
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    width(false);
+    await act(async () => root.render(mine));
+    await settle();
+    expect(host.querySelector('section[aria-label="Look"]')).not.toBeNull();
+    expect(host.querySelector("[data-layout-row]")).toBeNull();
   } finally {
     vi.unstubAllGlobals();
   }
