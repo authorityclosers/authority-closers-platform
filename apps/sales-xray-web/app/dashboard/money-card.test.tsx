@@ -132,6 +132,9 @@ const draw = async (side: FloorSide = "all") => {
   await act(async () => root.render(<MoneyCard side={side} />));
   await settle();
 };
+/** The counts asked for, in order. */
+const lists = () =>
+  asked.map(({ path }) => path).filter((path) => path.includes("/leads?"));
 const cells = () =>
   Array.from(host.querySelectorAll("[data-cell]"), (cell) => [
     cell.getAttribute("data-cell"),
@@ -174,11 +177,10 @@ it("says what is slipping and what can still come, and every count opens its own
 it("reads and opens the lead type Home shows", async () => {
   answer(ALL);
   await draw("cold");
-  expect(
-    asked.map(({ path }) => path).filter((path) => path.includes("/leads?")),
-  ).toEqual([
+  // The late ones as their list asks for them: To Call's, no test lead in it.
+  expect(lists()).toEqual([
     "/v1/lead-desk/leads?scope=team&side=cold&offset=100000",
-    "/v1/lead-desk/leads?scope=team&side=cold&due=late&offset=100000",
+    "/v1/lead-desk/leads?scope=team&side=cold&due=late&view=to_call&offset=100000",
   ]);
   expect(cells()[0]?.[2]).toBe("/leads?tab=all&stage=not_connected&side=cold");
 });

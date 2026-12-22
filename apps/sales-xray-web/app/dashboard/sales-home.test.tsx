@@ -279,7 +279,7 @@ const stages = (
     ...page(0),
     stage_counts: all,
   },
-  "/v1/lead-desk/leads?scope=team&due=late&offset=100000": {
+  "/v1/lead-desk/leads?scope=team&due=late&view=to_call&offset=100000": {
     ...page(0),
     stage_counts: late,
   },

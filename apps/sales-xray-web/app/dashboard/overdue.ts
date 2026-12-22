@@ -9,6 +9,13 @@ import { useHomeRead } from "./home-load";
 
 export const OVERDUE_HREF = "/leads?tab=all&due=late&side=all";
 
+/** The late leads as the list on that link asks for them: To Call's, so a test
+ *  lead is in neither the number nor the list. */
+export const LATE_LEADS = "&due=late&view=to_call";
+
+/** Past the end of any list: the server answers with the counts, no leads. */
+export const COUNT_ONLY = 100_000;
+
 /** The team's count; "wait" until it is read, null where it isn't asked for
  *  or didn't come. */
 export function useOverdue(asked: boolean): number | "wait" | null {
@@ -17,9 +24,10 @@ export function useOverdue(asked: boolean): number | "wait" | null {
     async (signal) =>
       asked
         ? (
-            await deskRequest<LeadPage>("/leads?scope=team&due=late", {
-              signal,
-            })
+            await deskRequest<LeadPage>(
+              `/leads?scope=team${LATE_LEADS}&offset=${COUNT_ONLY}`,
+              { signal },
+            )
           ).total
         : null,
   );

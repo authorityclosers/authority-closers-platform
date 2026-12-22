@@ -29,6 +29,7 @@ import { useDesk } from "../ui/desk";
 import { useHomeRead } from "./home-load";
 import { sideParam, type FloorSide } from "./home-side";
 import styles from "./money-card.module.css";
+import { COUNT_ONLY, LATE_LEADS } from "./overdue";
 import { inr, readRevenueTargets, type RevenueTargets } from "./revenue-client";
 import { RiskFire } from "./risk-fire";
 import { leadsHref } from "./seller-home";
@@ -101,9 +102,6 @@ export function moneyIn(
   };
 }
 
-/** Past the end of any list: the server answers with the counts, no leads. */
-const COUNT_ONLY = 100_000;
-
 async function readCounts(
   side: FloorSide,
   signal: AbortSignal,
@@ -113,7 +111,7 @@ async function readCounts(
       `/leads?scope=team${sideParam(side)}${more}&offset=${COUNT_ONLY}`,
       { signal },
     ).then((page) => page.stage_counts ?? {});
-  const [all, late] = await Promise.all([read(""), read("&due=late")]);
+  const [all, late] = await Promise.all([read(""), read(LATE_LEADS)]);
   return { all, late };
 }
 
