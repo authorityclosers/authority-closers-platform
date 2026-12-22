@@ -97,17 +97,23 @@
   box-shadow: var(--sx-focus-ring);
 }
 
+/* Side by side; with large text one under the other, never a cut date. */
 .inputs {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   max-width: 560px;
 }
 
 .field {
   display: grid;
+  flex: 1 1 0;
   gap: 4px;
-  min-width: 0;
+  min-width: max-content;
+}
+
+.field:first-child {
+  flex-grow: 1.2;
 }
 
 .field > span {

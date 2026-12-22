@@ -29,6 +29,10 @@ describe("reminder times", () => {
     expect(css.match(/\n\.grid\s*\{([^}]*)\}/)?.[1]).toMatch(
       /flex-wrap:\s*wrap/,
     );
+    // The date and the time are never cut either.
+    expect(css.match(/\n\.field\s*\{([^}]*)\}/)?.[1]).toMatch(
+      /min-width:\s*max-content/,
+    );
   });
 
   it("offers the owner's presets in order", () => {
