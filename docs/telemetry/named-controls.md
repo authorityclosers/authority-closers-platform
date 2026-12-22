@@ -1727,6 +1727,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `prospects_company_try_again`                      | `tap`                               | —                |
 | `prospects_filter_all_stages`                      | `change`                            | `all`            |
 | `prospects_filter_missing_stage`                   | `toggle`                            | `all`, `missing` |
+| `prospects_list_clear_search`                      | `tap`                               | —                |
 | `prospects_list_detected`                          | `tap`                               | —                |
 | `prospects_list_handle_load_more`                  | `more`                              | —                |
 | `prospects_list_open_my_calls`                     | `tap`                               | —                |
