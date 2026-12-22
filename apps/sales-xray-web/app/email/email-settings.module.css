@@ -85,6 +85,36 @@
   margin-block-start: 10px;
 }
 
+/* What each lead fills in, by its plain name: a tap puts it where you write. */
+.fills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fills button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fills button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.fills button:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
+
 /* The field and its button on one line. */
 .find {
   display: grid;

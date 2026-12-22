@@ -216,6 +216,26 @@ async function change(
   });
 }
 
+it("puts what each lead fills in where the person writes, by its plain name", async () => {
+  api.call.mockImplementation(async (path: string) =>
+    path === "/settings"
+      ? { ...settings, variables: ["createdAt", "firstName", "newOne"] }
+      : [],
+  );
+  await render(<EmailSettingsPanel />);
+  await click("New template");
+  const group = host.querySelector('[aria-label="Fill in for each lead"]')!;
+  expect(
+    [...group.querySelectorAll("button")].map((item) => item.textContent),
+  ).toEqual(["First name", "Date added", "newOne"]);
+  const field = host.querySelector("textarea")!;
+  await change(field, "Hello , thank you");
+  field.focus();
+  field.setSelectionRange(6, 6);
+  await click("First name");
+  expect(field.value).toBe("Hello {{firstName}}, thank you");
+});
+
 it("reuses the exact template command after a lost save response", async () => {
   let attempts = 0;
   api.call.mockImplementation(async (path: string, method: string) => {

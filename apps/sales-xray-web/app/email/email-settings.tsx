@@ -39,6 +39,28 @@ const PROVIDERS = {
 
 const NEW = "new";
 
+/** What a template can fill in for each lead, the most used first. */
+const FILLS: readonly (readonly [variable: string, name: string])[] = [
+  ["firstName", "First name"],
+  ["fullName", "Full name"],
+  ["lastName", "Last name"],
+  ["project", "Project"],
+  ["source", "Source"],
+  ["campaign", "Campaign"],
+  ["status", "Stage"],
+  ["phone", "Phone number"],
+  ["email", "Email address"],
+  ["createdAt", "Date added"],
+];
+
+/** The server's list by plain names; one it added since keeps its own. */
+const fillsOf = (variables: readonly string[]) => [
+  ...FILLS.filter(([variable]) => variables.includes(variable)),
+  ...variables
+    .filter((item) => !FILLS.some(([variable]) => variable === item))
+    .map((item) => [item, item] as const),
+];
+
 type Envelope = { path: string; method: string; body: unknown };
 /** One thing at a time; what goes wrong is said in the corner. */
 type Run = (work: () => Promise<void>) => Promise<void>;
@@ -334,6 +356,28 @@ function Templates({
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const editing = templates.find((item) => item.id === at) ?? null;
+  // A fill-in goes where the person was writing: the message, or the subject.
+  const writing = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const message = useRef<HTMLTextAreaElement>(null);
+  const fill = (variable: string) => {
+    const field = writing.current?.isConnected
+      ? writing.current
+      : message.current;
+    if (!field) return;
+    const words = field.value;
+    const from = field.selectionStart ?? words.length;
+    const to = field.selectionEnd ?? from;
+    const added = `{{${variable}}}`;
+    const next = words.slice(0, from) + added + words.slice(to);
+    if (field.maxLength > 0 && next.length > field.maxLength) return;
+    if (field === message.current) setBody(next);
+    else setSubject(next);
+    const end = from + added.length;
+    requestAnimationFrame(() => {
+      field.focus();
+      field.setSelectionRange(end, end);
+    });
+  };
 
   const take = (template: Template | null) => {
     setName(template?.name ?? "");
@@ -409,24 +453,44 @@ function Templates({
             required
             maxLength={256}
             value={subject}
+            onFocus={(event) => {
+              writing.current = event.currentTarget;
+            }}
             onChange={(event) => setSubject(event.target.value)}
           />
         </label>
         <label>
           Message
           <textarea
+            ref={message}
             data-sx-feature="settings_email_main_enter"
             required
             maxLength={100000}
             value={body}
+            onFocus={(event) => {
+              writing.current = event.currentTarget;
+            }}
             onChange={(event) => setBody(event.target.value)}
           />
         </label>
       </fieldset>
-      <p className={styles.words}>
-        Filled in for each lead:{" "}
-        {variables.map((item) => `{{${item}}}`).join(", ")}
-      </p>
+      <div
+        className={styles.fills}
+        role="group"
+        aria-label="Fill in for each lead"
+      >
+        {fillsOf(variables).map(([variable, label]) => (
+          <button
+            key={variable}
+            data-sx-feature="settings_email_main_fill_in"
+            type="button"
+            disabled={busy || waiting}
+            onClick={() => fill(variable)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className={styles.actions}>
         <Button
           data-sx-feature="settings_email_main_save_template"
