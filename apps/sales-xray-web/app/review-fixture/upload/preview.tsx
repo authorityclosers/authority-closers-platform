@@ -14,9 +14,16 @@ import { useEarlyWords } from "../../early-words";
 import { UploadSessionProvider } from "../../hooks/upload-session";
 import { HeardLines } from "../../voice-stage/heard-lines";
 import { WorkspaceAccessProvider } from "../../workspace-access";
+import type { SalesReport } from "../../report-contract";
 import { amitReport, amitTranscript } from "../report/story/amit-call";
 
-export type UploadStep = "start" | "picked" | "details" | "analysing" | "words";
+export type UploadStep =
+  | "start"
+  | "picked"
+  | "details"
+  | "sending"
+  | "analysing"
+  | "words";
 
 /**
  * Where the stand-in server says the analysis is (`?step=analysing&at=`). `walk`
@@ -175,6 +182,8 @@ function progress(id: string, moment: Moment, sha = "0".repeat(64)) {
     source_sha256: sha,
     local_state: "completed",
     allowance: ALLOWANCE,
+    display_name: "Call with Amit Sharma",
+    display_name_revision: 1,
   };
   if (moment === "waiting")
     return {
@@ -250,12 +259,53 @@ const words = (sha = "0".repeat(64)) => ({
   segments: amitTranscript.segments,
 });
 
+const quoted = (evidence: { segment_id: string; quote: string }[]) =>
+  evidence.map(({ segment_id, quote }) => ({ segment_id, quote }));
+
+/** The made-up call's report, as the server sends one. */
 function report(id: string, sha = "0".repeat(64)) {
-  const { review_status, source_label, ...content } = {
-    ...amitReport,
-  } as Record<string, unknown>;
-  delete content.source_sha256;
-  delete content.transcript_revision;
+  const { review_status, source_label, dimensions, story, summary } =
+    amitReport as unknown as SalesReport;
+  const { summary_evidence, strengths, missed_opportunities, improvements } =
+    amitReport;
+  const { objection_analysis, closing_analysis, verdict } = amitReport;
+  const content = {
+    summary,
+    summary_evidence,
+    strengths,
+    missed_opportunities,
+    improvements,
+    objection_analysis,
+    closing_analysis,
+    verdict,
+    dimensions: dimensions.map((dimension) => ({
+      ...dimension,
+      citations: [{ doc: "Doc-1", sections: ["Fictional source section"] }],
+    })),
+    // A story's quotes come without their times (the transcript has them), and a
+    // day only in the words of its quote: this made-up one says it in others.
+    story: story && {
+      ...story,
+      outcome: {
+        ...story.outcome,
+        next_step_when: null,
+        evidence: quoted(story.outcome.evidence),
+      },
+      next_step: story.next_step && {
+        ...story.next_step,
+        evidence: quoted(story.next_step.evidence),
+      },
+      prospect_commitments: story.prospect_commitments.map((note) => ({
+        ...note,
+        evidence: quoted(note.evidence),
+      })),
+      seller_commitments: story.seller_commitments.map((note) => ({
+        ...note,
+        due_text: null,
+        evidence: quoted(note.evidence),
+      })),
+    },
+  };
   return {
     schema: "ac.sales-xray.report-envelope/2",
     submission_id: id,
@@ -281,12 +331,101 @@ function json(body: unknown, status = 200) {
   });
 }
 
+/** How long the stand-in recording is on its way. */
+const SENDING_MS = 7_000;
+
+/**
+ * The recording itself goes by XMLHttpRequest (upload-transport.ts). Its stand-in
+ * answers through the same stand-in server once every byte has "arrived": over a
+ * few seconds, or never past `hold` (0-1).
+ */
+function installSending(hold: number | null) {
+  const Real = window.XMLHttpRequest;
+  const text = Symbol("answer");
+  window.XMLHttpRequest = class extends Real {
+    private asked: { url: string; method: string; headers: Headers } | null =
+      null;
+    private clock = 0;
+    private answer: { [text]: string; response: Response } | null = null;
+
+    override open(method: string, url: string | URL, ...rest: unknown[]) {
+      const address = new URL(url, window.location.href);
+      const ours =
+        address.origin === window.location.origin &&
+        address.pathname.startsWith(`${ACQUISITION}/`);
+      this.asked = ours
+        ? { url: address.href, method, headers: new Headers() }
+        : null;
+      if (!ours)
+        Reflect.apply(Real.prototype.open, this, [method, url, ...rest]);
+    }
+    override setRequestHeader(name: string, value: string) {
+      if (this.asked) this.asked.headers.set(name, value);
+      else super.setRequestHeader(name, value);
+    }
+    override send(body?: XMLHttpRequestBodyInit | null) {
+      const { asked } = this;
+      if (!asked) return super.send(body);
+      const total = body instanceof Blob ? body.size : 1;
+      const tell = (type: string, part: number) =>
+        this.upload.dispatchEvent(
+          new ProgressEvent(type, {
+            lengthComputable: true,
+            loaded: Math.round(total * part),
+            total,
+          }),
+        );
+      const began = Date.now();
+      tell("loadstart", 0);
+      this.clock = window.setInterval(() => {
+        const part = Math.min(1, (Date.now() - began) / SENDING_MS);
+        tell("progress", Math.min(part, hold ?? 1));
+        if (part < 1 || hold !== null) return;
+        window.clearInterval(this.clock);
+        tell("load", 1);
+        void window
+          .fetch(asked.url, { method: asked.method, headers: asked.headers })
+          .then(async (response) => {
+            this.answer = { [text]: await response.text(), response };
+            this.dispatchEvent(new ProgressEvent("load"));
+          });
+      }, 120);
+    }
+    override abort() {
+      window.clearInterval(this.clock);
+      if (this.asked) this.dispatchEvent(new ProgressEvent("abort"));
+      else super.abort();
+    }
+    override get status() {
+      return this.answer?.response.status ?? super.status;
+    }
+    override get statusText() {
+      return this.answer?.response.statusText ?? super.statusText;
+    }
+    override get responseText() {
+      return this.answer?.[text] ?? super.responseText;
+    }
+    override get responseURL() {
+      return this.asked && this.answer ? this.asked.url : super.responseURL;
+    }
+    override getAllResponseHeaders() {
+      return this.answer
+        ? [...this.answer.response.headers]
+            .map(([name, value]) => `${name}: ${value}`)
+            .join("\r\n")
+        : super.getAllResponseHeaders();
+    }
+  };
+}
+
 /**
  * Answers the API reads the studio and shell make, as a signed-in person with a
  * personal workspace would get them. Unknown API paths get a 404, so no real
  * account data can appear in a recording.
  */
-function installApi(step: UploadStep, at: string | null) {
+function installApi(step: UploadStep, params: URLSearchParams) {
+  // A file that is sent goes on through the whole analysis by itself.
+  const at = params.get("at") ?? (step === "sending" ? "walk" : null);
   const marked = window as Window & { __uploadFixture?: boolean };
   if (marked.__uploadFixture) return;
   marked.__uploadFixture = true;
@@ -308,6 +447,8 @@ function installApi(step: UploadStep, at: string | null) {
   };
   // The studio checks the server bound exactly the file it sent.
   const shas = new Map<string, string>();
+  const hold = params.get("sent");
+  installSending(hold === null ? null : Number(hold) / 100);
   const real = window.fetch.bind(window);
   window.fetch = async (input, init = {}) => {
     const raw =
@@ -434,16 +575,13 @@ function recording(): File {
   return new File([buffer], FILE_NAME, { type: "audio/wav" });
 }
 
+const STEPS: readonly string[] = ["picked", "details", "sending", "analysing"];
+
 const Studio = dynamic(
   async () => {
     const params = new URLSearchParams(window.location.search);
-    const step = params.get("step");
-    installApi(
-      step === "picked" || step === "details" || step === "analysing"
-        ? step
-        : "start",
-      params.get("at"),
-    );
+    const step = params.get("step") ?? "";
+    installApi(STEPS.includes(step) ? (step as UploadStep) : "start", params);
     return (await import("../../acquisition-studio")).AcquisitionStudio;
   },
   { ssr: false },
@@ -480,17 +618,17 @@ function Words() {
 
 const WordsPreview = dynamic(
   async () => {
-    installApi("analysing", "finding");
+    installApi("analysing", new URLSearchParams("at=finding"));
     return Words;
   },
   { ssr: false },
 );
 
 export function UploadPreview({ step }: { step: UploadStep }) {
-  // Pick the recording (and tick the terms) as the person would, once the
-  // studio's upload page is ready.
+  // Pick the recording (tick the terms, press Analyse) as the person would,
+  // once the studio's upload page is ready.
   useEffect(() => {
-    if (step !== "picked" && step !== "details") return;
+    if (step !== "picked" && step !== "details" && step !== "sending") return;
     let seen = 0;
     let picked = false;
     const timer = window.setInterval(() => {
@@ -514,6 +652,13 @@ export function UploadPreview({ step }: { step: UploadStep }) {
       if (!box) return;
       if (!box.checked) box.click();
       box.closest(".studio-consent")?.scrollIntoView({ block: "center" });
+      if (step === "sending") {
+        const analyse = document.querySelector<HTMLButtonElement>(
+          '[data-sx-feature="analysis_studio_upload"]',
+        );
+        if (!analyse || analyse.disabled) return;
+        analyse.click();
+      }
       window.clearInterval(timer);
     }, 250);
     return () => window.clearInterval(timer);
