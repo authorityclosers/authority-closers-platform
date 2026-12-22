@@ -21,7 +21,7 @@ import {
   UserRoundPlus,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   phoneNeedsHelp,
@@ -31,6 +31,7 @@ import {
   readOrganisationSettings,
   readSeats,
 } from "../organisation/organisation-api";
+import type { Capability } from "../organisation/roles";
 import { Skeleton } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
 import { useCanHere } from "../workspace-role";
@@ -88,11 +89,11 @@ export const HOURS_HREF = "/settings/lead-rules?part=hours";
 type Part = { item: SetupItem; facts: SetupFacts };
 
 /** One read for each step, what it says about it and the cards' facts. */
-const PARTS: readonly ((
-  tenantId: string,
-  signal?: AbortSignal,
-) => Promise<Part>)[] = [
-  async (tenantId, signal) => {
+const PARTS: Record<
+  SetupItem["key"],
+  (tenantId: string, signal?: AbortSignal) => Promise<Part>
+> = {
+  company: async (tenantId, signal) => {
     const value = await readOrganisationSettings(tenantId, signal);
     const done = Boolean(value.logo_url || value.legal_name || value.gstin);
     return {
@@ -106,7 +107,7 @@ const PARTS: readonly ((
       },
     };
   },
-  async (_, signal) => {
+  team: async (_, signal) => {
     const seats = await readSeats(signal);
     return {
       facts: { people: seats.activeMembers, invited: seats.pendingInvites },
@@ -119,7 +120,7 @@ const PARTS: readonly ((
       },
     };
   },
-  async (_, signal) => {
+  sources: async (_, signal) => {
     const { apps } = await readHealth(signal);
     const connected = apps.filter(
       (app) => app.state === "ready" || app.connections.length > 0,
@@ -135,7 +136,7 @@ const PARTS: readonly ((
       },
     };
   },
-  async (_, signal) => {
+  hours: async (_, signal) => {
     const done = (await readNotify(signal)).working_hours !== null;
     return {
       facts: { hoursSet: done },
@@ -148,7 +149,7 @@ const PARTS: readonly ((
       },
     };
   },
-  async (_, signal) => {
+  phones: async (_, signal) => {
     const { people } = await readCaptureTeam(signal);
     const waiting = people.filter(phoneNeedsHelp);
     return {
@@ -168,7 +169,7 @@ const PARTS: readonly ((
       },
     };
   },
-];
+};
 
 /**
  * The checklist and the cards' facts from whatever answered. `onPart` hears
@@ -179,6 +180,8 @@ export async function readSetupFacts(
   tenantId: string,
   signal?: AbortSignal,
   onPart?: (setup: Setup) => void,
+  /** A part this person may not read (the seats, for a sales manager). */
+  skip: readonly SetupItem["key"][] = [],
 ): Promise<Setup> {
   const known: Part[] = [];
   const setup = (whole: boolean): Setup => ({
@@ -189,8 +192,8 @@ export async function readSetupFacts(
     whole,
   });
   await Promise.allSettled(
-    PARTS.map(async (read) => {
-      known.push(await read(tenantId, signal));
+    ORDER.filter((key) => !skip.includes(key)).map(async (key) => {
+      known.push(await PARTS[key](tenantId, signal));
       onPart?.(setup(false));
     }),
   );
@@ -214,6 +217,41 @@ const STEP: Record<SetupItem["key"], { icon: LucideIcon; action: string }> = {
   phones: { icon: Smartphone, action: "Set up phones" },
 };
 
+/** The steps only some of them may take: the server's own rule for each. */
+const STEP_NEEDS: Partial<Record<SetupItem["key"], Capability>> = {
+  company: "org.manage",
+  team: "members.manage",
+};
+
+/**
+ * The setup as one person can act on it: a step left that they may not take (a
+ * sales manager and the company's logo) is no step of theirs, and nothing says
+ * it waits for them.
+ */
+export function setupFor(
+  setup: Setup,
+  may: (capability: Capability) => boolean,
+): Setup {
+  const closed = setup.items.filter((item) => {
+    const needs = STEP_NEEDS[item.key];
+    return !item.done && needs !== undefined && !may(needs);
+  });
+  if (closed.length === 0) return setup;
+  const facts = { ...setup.facts };
+  for (const { key } of closed) {
+    if (key === "company") delete facts.companyDone;
+    if (key === "team") {
+      delete facts.people;
+      delete facts.invited;
+    }
+  }
+  return {
+    ...setup,
+    items: setup.items.filter((item) => !closed.includes(item)),
+    facts,
+  };
+}
+
 /**
  * The setup and the cards' facts for an organisation's owners, admins and
  * managers; null for everyone else and until the first read answers.
@@ -224,6 +262,9 @@ export function useSetup(): Setup | null {
   const tenantId = useWorkspaceAccess()?.context?.tenantId ?? null;
   const manages =
     org !== null && tenantId !== null && canHere("leads.manage") === true;
+  const company = canHere("org.manage") === true;
+  const invites = canHere("members.manage") === true;
+  const seats = invites || canHere("billing.view") === true;
   const [setup, setSetup] = useState<{ tenant: string; value: Setup } | null>(
     null,
   );
@@ -239,10 +280,23 @@ export function useSetup(): Setup | null {
           : { tenant: tenantId, value },
       );
     };
-    void readSetupFacts(tenantId, controller.signal, show).then(show);
+    void readSetupFacts(
+      tenantId,
+      controller.signal,
+      show,
+      seats ? [] : ["team"],
+    ).then(show);
     return () => controller.abort();
-  }, [manages, tenantId]);
-  return manages && setup?.tenant === tenantId ? setup.value : null;
+  }, [manages, seats, tenantId]);
+  const here = manages && setup?.tenant === tenantId ? setup.value : null;
+  return useMemo(
+    () =>
+      here &&
+      setupFor(here, (capability) =>
+        capability === "org.manage" ? company : invites,
+      ),
+    [here, company, invites],
+  );
 }
 
 /** The ring: how many of the setup steps are done. */

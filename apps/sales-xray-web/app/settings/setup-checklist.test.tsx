@@ -65,7 +65,7 @@ afterEach(async () => {
   host.remove();
 });
 
-const inOrg = (role: "owner" | "member") => (
+const inOrg = (role: "owner" | "manager" | "member") => (
   <WorkspaceAccessContext.Provider
     value={{
       status: "ready",
@@ -112,6 +112,32 @@ it("says how much is set up, with a button for every step left", async () => {
   ).toBe("3");
   // The progress shows once: the ring, no second bar.
   expect(host.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
+});
+
+it("offers a sales manager only the steps a manager may take", async () => {
+  // The company's details and invites are for an owner or an admin.
+  reads.company.mockResolvedValue({ logo_url: "", legal_name: "", gstin: "" });
+  reads.seats.mockResolvedValue({ activeMembers: 1, pendingInvites: 0 });
+  reads.seats.mockClear();
+  await act(async () => root.render(inOrg("manager")));
+  await act(async () => {
+    for (let n = 0; n < 4; n++) await Promise.resolve();
+  });
+  expect(host.textContent).toContain("Your company is 1 of 3 set up");
+  expect(host.textContent).not.toContain("logo");
+  expect(host.textContent).not.toContain("Invite");
+  expect(
+    [...host.querySelectorAll("a")].map((link) => link.getAttribute("href")),
+  ).toEqual(["/settings/apps", "/settings/phones"]);
+  // Nor is the server asked for the seats it keeps from a manager.
+  expect(reads.seats).not.toHaveBeenCalled();
+  // The same company, seen by its owner: every step.
+  await act(async () => root.render(inOrg("owner")));
+  await act(async () => {
+    for (let n = 0; n < 4; n++) await Promise.resolve();
+  });
+  expect(host.textContent).toContain("Your company is 1 of 5 set up");
+  expect(host.querySelectorAll("a")).toHaveLength(4);
 });
 
 it("says so, with no button, once everything is set up", async () => {
