@@ -112,7 +112,7 @@ export function standouts(data: ReportsData): Standout[] {
       fact(
         "overdue",
         overdue,
-        overdue === 1 ? "overdue follow-up" : "overdue follow-ups",
+        `${overdue === 1 ? "follow-up" : "follow-ups"} overdue`,
         team === null ? "/leads?tab=tasks&tasks=overdue" : OVERDUE_HREF,
       ),
     );

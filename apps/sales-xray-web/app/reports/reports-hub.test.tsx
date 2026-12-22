@@ -60,7 +60,7 @@ it("says what stands out, most urgent first, at most three", () => {
   const said = (data: ReportsData) =>
     standouts(data).map((fact) => `${fact.figure} ${fact.words}`);
   expect(said(REPORTS_FIXTURE)).toEqual([
-    "12 overdue follow-ups",
+    "12 follow-ups overdue",
     "2 new leads waited past 10 min for a first call",
     "46% of calls connected, up from 38% the week before",
   ]);
