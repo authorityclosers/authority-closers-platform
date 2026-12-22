@@ -1308,7 +1308,12 @@ export function NoticeCenter() {
     item.id !== said.id &&
     leadNameOf(item.title) === said.lead;
   const workLine = useMemo(() => (work ? fromAlert(work) : null), [work]);
-  const workCard = workLine && !repeats(workLine) ? workLine : null;
+  // The open list of notices already names every new lead: no card over it.
+  const listed =
+    workLine !== null &&
+    leadNameOf(workLine.title) !== null &&
+    sheet?.dataset.sxFeature === "shell_updates_bell_notifications_sheet";
+  const workCard = workLine && !listed && !repeats(workLine) ? workLine : null;
   const workGone = useCallback(() => {
     if (work) clearAlert(work.id);
   }, [work]);

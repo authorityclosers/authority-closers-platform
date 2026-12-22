@@ -559,6 +559,39 @@ it("a new lead's card opens the lead at a tap anywhere on it, but never calls th
   await act(async () => new Promise((done) => setTimeout(done, 500)));
 });
 
+it("puts no new-lead card over the open list of notices, which names the lead", async () => {
+  vi.useFakeTimers();
+  const boxes = new Map<Element, Box>();
+  const restore = phone(boxes);
+  const { sheet } = leadSheet(boxes);
+  const arrives = async (title: string) => {
+    await act(async () =>
+      raiseAlert({ id: title, level: "normal", title, timeout: 600_000 }),
+    );
+    await frames();
+  };
+  try {
+    sheet.dataset.sxFeature = "shell_updates_bell_notifications_sheet";
+    await act(async () => sheet.setAttribute("open", ""));
+    await frames();
+    await arrives("New lead: Ria Fictional");
+    expect(document.body.textContent).not.toContain("Ria Fictional");
+    // Any other sheet still hears about a new lead.
+    sheet.dataset.sxFeature = "fictional_sheet";
+    await arrives("New lead: Jai Fictional");
+    expect(sheet.textContent).toContain("Jai Fictional");
+  } finally {
+    await act(async () => {
+      sheet.remove();
+      clearAlert("New lead: Ria Fictional");
+      clearAlert("New lead: Jai Fictional");
+    });
+    await frames();
+    restore();
+    vi.useRealTimers();
+  }
+});
+
 it("a new lead's card waits while someone types on a phone", async () => {
   const wide = window.innerWidth;
   const box = document.createElement("input");
