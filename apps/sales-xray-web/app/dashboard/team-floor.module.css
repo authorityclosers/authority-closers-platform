@@ -597,16 +597,13 @@ a.row:focus-visible {
 }
 
 .needsBlock {
-  animation-delay: 50ms;
+  animation-delay: 10ms;
 }
 
 .sellers,
-.splitBlock {
-  animation-delay: 100ms;
-}
-
+.splitBlock,
 .sales {
-  animation-delay: 150ms;
+  animation-delay: 20ms;
 }
 
 @keyframes block-in {
@@ -1790,7 +1787,7 @@ a.row:focus-visible {
       transparent 60%
     ),
     var(--sx-tile-fill);
-  animation-delay: 60ms;
+  animation-delay: 15ms;
 }
 .stats > .stat:nth-child(2) {
   border: 0.5px solid color-mix(in oklab, var(--sx-ink) 9%, transparent);
@@ -1805,7 +1802,7 @@ a.row:focus-visible {
       transparent 60%
     ),
     var(--sx-tile-fill);
-  animation-delay: 120ms;
+  animation-delay: 30ms;
 }
 .stats > .team {
   padding: 14px 14px 12px;
@@ -1816,7 +1813,7 @@ a.row:focus-visible {
       transparent 55%
     ),
     var(--sx-tile-fill);
-  animation-delay: 180ms;
+  animation-delay: 40ms;
 }
 @keyframes tileRise {
   from {
