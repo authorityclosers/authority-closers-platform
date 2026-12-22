@@ -167,3 +167,46 @@ it("waits its own 8 s on every return to a kept Home before it says a word", asy
   await act(async () => vi.advanceTimersByTime(1_100));
   expect(mocks.notices).toHaveLength(1);
 });
+
+// 22 Dec 2026: a number that didn't load on another page is no gap on Home.
+it("forgets a failed read with the part that asked for it", async () => {
+  const Part = ({ at }: { at: string }) => (
+    <p>
+      {useHomeRead(at, async () => {
+        if (at === "elsewhere") throw new Error("offline");
+        return 4;
+      }).value ?? "…"}
+    </p>
+  );
+  await act(async () => root.render(<Part key="elsewhere" at="elsewhere" />));
+  expect(host.textContent).toBe("…");
+  // Home opens, and everything on it loads.
+  await act(async () =>
+    root.render(
+      <>
+        <HomeLoadWatch />
+        <Part key="home" at="home" />
+      </>,
+    ),
+  );
+  await act(async () => vi.advanceTimersByTime(9_000));
+  expect(host.textContent).toBe("4");
+  expect(mocks.notices).toEqual([]);
+});
+
+it("ends the note once the part whose number is missing has gone", async () => {
+  answers = [async () => Promise.reject(new Error("offline"))];
+  await act(async () =>
+    root.render(
+      <>
+        <HomeLoadWatch />
+        <Figure />
+      </>,
+    ),
+  );
+  await act(async () => vi.advanceTimersByTime(8_000));
+  expect(mocks.notices).toHaveLength(1);
+  mocks.dismissed.length = 0;
+  await act(async () => root.render(<HomeLoadWatch />));
+  expect(mocks.dismissed).toEqual(["home-load"]);
+});
