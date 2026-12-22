@@ -303,8 +303,11 @@ export function phoneChip(row: CaptureTeamRow): {
 } {
   if (!needsAction(row)) return { label: "Phone ready", tone: "good" };
   const badge = captureBadge(row);
-  return badge.tone === "good"
-    ? { label: "Call logging off", tone: "amber" }
+  if (badge.tone === "good")
+    return { label: "Call logging off", tone: "amber" };
+  // One word for a phone not set up, begun or not.
+  return badge.label === BADGE.phone_pending
+    ? { ...badge, label: BADGE.not_started }
     : badge;
 }
 
