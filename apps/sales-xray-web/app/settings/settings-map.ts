@@ -105,7 +105,7 @@ const MINE: MapCard = {
 };
 const OURS: MapCard = {
   label: "Company",
-  ids: ["team", "organisation", "plan", "analysis-time"],
+  ids: ["team", "phones", "organisation", "plan", "analysis-time"],
 };
 const REST: MapCard = { label: "Set once", ids: ["privacy", "help"] };
 

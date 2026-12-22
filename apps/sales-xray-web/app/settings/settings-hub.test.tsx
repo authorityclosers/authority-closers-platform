@@ -15,6 +15,15 @@ const reads = vi.hoisted(() => ({
   theme: { preference: "light", setPreference: vi.fn() },
   signOut: vi.fn(),
   routing: vi.fn(),
+  /** What the phone app says of its own uploads; null outside the app. */
+  uploads: null as null | Record<string, unknown>,
+}));
+vi.mock("../leads/native-phone", async (original) => ({
+  ...(await original<object>()),
+  autoCaptureStatus: async () => reads.uploads,
+}));
+vi.mock("../shell/layout-choice/layout-choice", () => ({
+  LayoutChoice: () => <li data-layout-row="">Layout</li>,
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/settings",
@@ -66,6 +75,7 @@ vi.mock("../shell/profile-store", () => ({
 import { setKeptStoreForTests } from "../shell/kept-data";
 import { WorkspaceAccessContext } from "../workspace-access";
 import { SettingsHub, recordingState } from "./settings-hub";
+import { MAP_SIDE_PERSONAL, cardsFor } from "./settings-map";
 import { SETTINGS_SECTIONS } from "./settings-sections";
 import { forgetSettingValues } from "./settings-values";
 
@@ -107,6 +117,7 @@ beforeEach(() => {
   root = createRoot(host);
   setKeptStoreForTests(noStore);
   forgetSettingValues();
+  reads.uploads = null;
   // The small reads (settings-values.test.tsx) don't answer here.
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline")));
   reads.setup.mockResolvedValue(captureSetup());
@@ -151,7 +162,11 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const inOrg = (role: "owner" | "member", tenantId = "t1") => (
+const inOrg = (
+  role: "owner" | "member" | "viewer",
+  tenantId = "t1",
+  screen = <SettingsHub />,
+) => (
   <WorkspaceAccessContext.Provider
     value={{
       status: "ready",
@@ -169,7 +184,7 @@ const inOrg = (role: "owner" | "member", tenantId = "t1") => (
       retry: () => {},
     }}
   >
-    <SettingsHub />
+    {screen}
   </WorkspaceAccessContext.Provider>
 );
 
@@ -498,6 +513,20 @@ it("gives a seller's phone recording and alerts first, and no owner's rows", asy
     ]);
     expect(phoneValue("notifications")).toEqual(["Needs a fix", true]);
     expect(reads.routing).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("lists Sellers' phones on a computer for someone who may see the team", async () => {
+  try {
+    width(true);
+    await act(async () => root.render(inOrg("viewer")));
+    await settle();
+    expect(phoneHref("phones")).toBe("/settings/phones");
+    expect(
+      cardsFor(MAP_SIDE_PERSONAL, () => true).flatMap((card) => card.ids),
+    ).toContain("phones");
   } finally {
     vi.unstubAllGlobals();
   }
