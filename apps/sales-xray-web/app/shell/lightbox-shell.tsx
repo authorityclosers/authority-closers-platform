@@ -106,6 +106,7 @@ import {
   ALL_LEADS_HREF,
   areaFor,
   pageHere,
+  rowPlaceFor,
   sidebarAreas,
 } from "./sidebar-areas";
 import { can } from "../organisation/roles";
@@ -571,6 +572,7 @@ function LightboxShellFrame({
   // while a tapped workspace loads.
   const outline = standIn ?? (switchingTo ? pathname : null);
   const place = shellActiveFor(shownPath, active);
+  const rowPlace = rowPlaceFor(place, shownPath);
   // Reports has its own row in the sidebar; elsewhere it belongs to Home.
   const reportsHere =
     shownPath === "/reports" || Boolean(shownPath?.startsWith("/reports/"));
@@ -2111,11 +2113,11 @@ function LightboxShellFrame({
                         {page.hubTab ? (
                           <HubPlace
                             section={page.hubTab}
-                            place={place}
+                            place={rowPlace}
                             row={row}
                           />
                         ) : (
-                          row(pageHere(page.key, place, reportsHere))
+                          row(pageHere(page.key, rowPlace, reportsHere))
                         )}
                         {page.subs?.map((sub) => (
                           <SubPlace key={sub.href} {...sub} />

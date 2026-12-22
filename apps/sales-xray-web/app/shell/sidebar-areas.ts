@@ -245,6 +245,13 @@ export function areaFor(
   }
 }
 
+/** The place whose row a page lights in the panel: a person's page belongs to
+ *  Team, not to the group's first row. */
+export const rowPlaceFor = (
+  place: string | undefined,
+  pathname: string | null | undefined,
+) => (pathname?.startsWith("/organisation/people/") ? "team" : place);
+
 /** Whether a page's row is lit: Reports sits on Home's place in the shell;
  *  the hub's sections light by the ?tab= the hub shows (`tab`). */
 export function pageHere(
