@@ -1140,6 +1140,79 @@ def test_a_flex_route_asks_flex_and_falls_back_once_to_standard(monkeypatch) -> 
     assert seen == ["flex", "flex"]
 
 
+@pytest.mark.parametrize("minutes", [9, 25])
+@pytest.mark.parametrize("waits", [True, False])
+def test_a_call_somebody_waits_for_is_heard_on_standard_at_once_on_the_flex_route(
+    monkeypatch, minutes, waits
+) -> None:
+    from ac_platform.conversation_intelligence import gemini_tiers
+    from ac_platform.conversation_intelligence.admin_pricing import estimate_provider_usage
+
+    lengths = {SPEECH: minutes * 60_000}
+
+    def cut(_speech, start, length, **_):
+        piece = f"piece-{start}".encode()
+        lengths[piece] = length
+        return piece
+
+    monkeypatch.setattr(gemini_audio, "speech_mp3", lambda audio, **_: SPEECH)
+    monkeypatch.setattr(gemini_audio, "speech_ms", lengths.__getitem__)
+    monkeypatch.setattr(gemini_audio, "sound_ms", lambda *_: 0)
+    monkeypatch.setattr(gemini_audio, "cut", cut)
+    asked: list[str | None] = []
+    allowed: list[float] = []
+
+    def handler(request):
+        asked.append(json.loads(request.read()).get("service_tier"))
+        return httpx.Response(200, json=_response())
+
+    adapter = client(handler)
+    monkeypatch.setattr(adapter, "_monotonic", lambda: 1_000.0)
+    send = adapter._gemini_request
+
+    def watched(*args, **kwargs):
+        allowed.append(kwargs["deadline"] - 1_000.0)
+        return send(*args, **kwargs)
+
+    monkeypatch.setattr(adapter, "_gemini_request", watched)
+    g = grant(AUDIO, provider="gemini", model=MODEL + ":flex", operation=gemini_audio.OPERATION)
+    options = {"person_waits": True} if waits else {}
+    result = adapter.transcribe(g, AUDIO, broker_deadline=1_790.0, **options)
+    parts = len(gemini_audio.plan_parts(minutes * 60_000))
+    assert parts == (1 if minutes == 9 else 3)
+    assert asked == [None if waits else "flex"] * parts
+    # Standard's own time for somebody who waits; the queue's five minutes on top otherwise.
+    own = gemini_audio.DEADLINE_SECONDS if parts == 1 else gemini_audio.WAVE_SECONDS
+    assert set(allowed) == {own + (0 if waits else gemini_tiers.FLEX_WINDOW_SECONDS)}
+    # The route is still the Flex one, and its receipt prices the audio at the rate it went at.
+    assert result.model == MODEL + ":flex"
+    assert bool(result.usage.get(gemini_tiers.FLEX_USAGE)) is not waits
+    heard = result.usage[gemini_audio.REQUEST_AUDIO_MS]
+    assert result.usage[gemini_audio.STANDARD_AUDIO_MS] == (heard if waits else 0)
+    tokens = {"promptTokenCount": 640_000, "candidatesTokenCount": 90_000}
+    on_route, standard = (
+        estimate_provider_usage("gemini", model, {**result.usage, **tokens}, duration_ms=heard)
+        for model in (MODEL + ":flex", MODEL)
+    )
+    assert on_route["paise"] * (1 if waits else 2) == pytest.approx(standard["paise"], abs=1)
+
+
+def test_somebody_waiting_changes_nothing_on_a_standard_route(monkeypatch) -> None:
+    monkeypatch.setattr(gemini_audio, "speech_mp3", lambda audio: SPEECH)
+    monkeypatch.setattr(gemini_audio, "speech_ms", lambda _: 5 * 60_000)
+    monkeypatch.setattr(gemini_audio, "sound_ms", lambda *_: 0)
+    bodies: list[dict] = []
+
+    def handler(request):
+        bodies.append(json.loads(request.read()))
+        return httpx.Response(200, json=_response())
+
+    plain = client(handler).transcribe(_grant(), AUDIO)
+    waited = client(handler).transcribe(_grant(), AUDIO, person_waits=True)
+    assert bodies[0] == bodies[1] and "service_tier" not in bodies[0]
+    assert plain == waited
+
+
 @pytest.mark.parametrize(("minutes", "tier"), [(1, None), (2.9, None), (3, "flex"), (9, "flex")])
 def test_a_short_call_on_the_flex_route_does_not_wait_in_its_queue(
     monkeypatch, minutes, tier

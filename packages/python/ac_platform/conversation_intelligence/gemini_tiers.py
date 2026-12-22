@@ -12,8 +12,10 @@ or a busy answer (429/503), the request goes once more on standard (billed at st
 and recorded on the receipt), so a person never waits much longer than five minutes.
 
 A listening request under ``FLEX_MIN_AUDIO_MS`` goes on standard at once: half of a few
-paise is not worth a queue. A longer one goes on standard only when Flex refused it; one
-that got no answer in time may have been heard, so it is never sent twice.
+paise is not worth a queue. So does every listening request of a call somebody waits for
+(``waiting_person``: added by hand, started with a tap, tried again). Any other goes on
+standard only when Flex refused it; one that got no answer in time may have been heard, so
+it is never sent twice.
 """
 
 from __future__ import annotations

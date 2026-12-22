@@ -300,6 +300,39 @@ async def test_exact_current_approval_selects_gemini_audio_c2_child() -> None:
 
 
 @pytest.mark.asyncio
+async def test_the_router_hands_on_only_the_listening_options_that_are_asked_for() -> None:
+    told: list[dict[str, Any]] = []
+
+    class OptionChild(FakeChild):
+        async def execute(
+            self, reservation: Reservation, payload: bytes, **options: Any
+        ) -> ProviderResult:
+            told.append(options)
+            return await super().execute(reservation, payload)
+
+    route = {
+        "provider_id": "gemini",
+        "recipe_revision": "gemini-3.1-flash-lite-audio-v1",
+    }
+    model = "gemini-3.1-flash-lite:flex"
+    bundle = _bundle(_stage(model_id=model, **route))
+    reservation = _reservation(
+        bundle, provider_model=model, operation="transcribe_gemini_audio", **route
+    )
+    router = _router({"bundle": bundle}, OptionChild())
+    asked = (
+        {},
+        {"person_waits": True},
+        {"split_audio": True},
+        {"split_audio": True, "person_waits": True},
+        {"split_audio": False, "person_waits": False},
+    )
+    for options in asked:
+        await router.execute(reservation, SOURCE, **options)
+    assert told == [{name: True for name, value in item.items() if value} for item in asked]
+
+
+@pytest.mark.asyncio
 async def test_changed_credential_reference_is_rejected_before_child() -> None:
     child = FakeChild()
     bundle_box = {"bundle": _bundle(_stage(credential_ref="ref:credential/elevenlabs/v2"))}

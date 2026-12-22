@@ -210,6 +210,84 @@ async def test_gemini_audio_keeps_parent_ceiling_and_passes_earlier_child_deadli
     assert observed == [(deadline, True)]
 
 
+def _listening(audio: bytes) -> Reservation:
+    reservation = _reservation(audio)
+    quote = replace(
+        reservation.quote,
+        provider_model=gemini_audio.MODEL + ":flex",
+        recipe_revision=gemini_audio.RECIPE,
+        operation=gemini_audio.OPERATION,
+    )
+    return replace(
+        reservation,
+        quote=quote,
+        permission=replace(reservation.permission, quote_fingerprint=quote.fingerprint),
+    )
+
+
+@pytest.mark.parametrize("waits", [True, False])
+async def test_the_child_hears_that_somebody_waits_only_when_somebody_does(
+    waits, monkeypatch
+) -> None:
+    audio = b"synthetic audio"
+    reservation = _listening(audio)
+    heard: list[dict[str, Any]] = []
+
+    class FakeProviders:
+        def __init__(self, *, credentials, authorize):
+            self.authorize = authorize
+
+        def transcribe(self, current, payload, **options):
+            self.authorize(current)
+            heard.append(options)
+            return ProviderResult(
+                "gemini",
+                gemini_audio.MODEL + ":flex",
+                "synthetic-audio",
+                hashlib.sha256(b"{}").hexdigest(),
+                b"{}",
+                {},
+                {},
+                current.quote.input_sha256,
+            )
+
+    def child(header, payload):
+        # The frame of a call nobody waits for is the frame there always was.
+        assert ("person_waits" in header) is waits
+        with monkeypatch.context() as scope:
+            scope.setattr(os, "environ", {"GEMINI_API_KEY": "synthetic-child-key"})
+            scope.setattr(
+                "ac_platform.conversation_intelligence.inference_broker.BoundedProviders",
+                FakeProviders,
+            )
+            return _child_execute(_encode_frame(header, payload))
+
+    broker = ProcessInferenceBroker(python_executable=sys.executable, runner=FakeRunner(child))
+    await broker.execute(reservation, audio, **({"person_waits": True} if waits else {}))
+    (options,) = heard
+    assert options.pop("broker_deadline") > 0
+    assert options == {"split_audio": False, **({"person_waits": True} if waits else {})}
+
+
+async def test_a_waiting_person_is_said_only_of_listening_and_only_as_true() -> None:
+    body = canonical({"input": "synthetic"})
+    text = _reservation(body)
+    runner = FakeRunner(lambda _header, payload: _response(text, payload, b"{}"))
+    broker = ProcessInferenceBroker(python_executable=sys.executable, runner=runner)
+    with pytest.raises(InferenceBrokerError, match="broker_request_invalid"):
+        await broker.execute(text, body, person_waits=True)
+    with pytest.raises(InferenceBrokerError, match="broker_request_invalid"):
+        await broker.execute(_listening(b"audio"), b"audio", person_waits=1)  # type: ignore[arg-type]
+    assert runner.calls == []
+    header = _request_header(_listening(b"audio"), b"audio")
+    timed = {**header, "audio_deadline_ns": 1, "split_audio": False}
+    for wrong in ({**timed, "person_waits": False}, {**header, "person_waits": True}):
+        answer, _ = _decode_frame(
+            _child_execute(_encode_frame(wrong, b"audio")), maximum_payload=1024
+        )
+        assert (answer["status"], answer["error_code"]) == ("error", "broker_request_invalid")
+
+
 @pytest.mark.asyncio
 async def test_execute_binds_route_and_deserializes_only_raw_response() -> None:
     body = canonical({"model": "synthetic", "input": "private source stays in the pipe"})

@@ -506,6 +506,7 @@ class BoundedProviders:
         audio: bytes,
         *,
         split_audio: bool = False,
+        person_waits: bool = False,
         broker_deadline: float | None = None,
     ) -> ProviderResult:
         if type(audio) is not bytes or not 0 < len(audio) <= MAX_AUDIO_BYTES:
@@ -538,7 +539,12 @@ class BoundedProviders:
         if provider == "gemini" and model in gemini_audio.MODELS:
             self._admit(reservation, provider, gemini_audio.OPERATION, audio)
             return self._gemini_audio(
-                reservation, model, audio, split_audio=split_audio, broker_deadline=broker_deadline
+                reservation,
+                model,
+                audio,
+                split_audio=split_audio,
+                person_waits=person_waits,
+                broker_deadline=broker_deadline,
             )
         raise ProviderError("provider_model_not_supported")
 
@@ -549,11 +555,14 @@ class BoundedProviders:
         audio: bytes,
         *,
         split_audio: bool,
+        person_waits: bool,
         broker_deadline: float | None,
     ) -> ProviderResult:
-        """Transcribe one admitted source with bounded subdivision and one receipt."""
+        """Transcribe one admitted source with bounded subdivision and one receipt. On a Flex
+        route, a call somebody waits for is heard on standard, within standard's own time."""
         ceiling = math.inf if broker_deadline is None else broker_deadline
-        flex_seconds = gemini_tiers.FLEX_WINDOW_SECONDS if gemini_tiers.is_flex(model) else 0
+        flex_route = gemini_tiers.is_flex(model)
+        flex_seconds = gemini_tiers.FLEX_WINDOW_SECONDS if flex_route and not person_waits else 0
 
         def transcode_timeout() -> float:
             seconds = ceiling - self._monotonic()
@@ -615,7 +624,12 @@ class BoundedProviders:
             ) as pool:
                 futures = [
                     pool.submit(
-                        self._gemini_request, reservation, model, piece, deadline=wave_deadline
+                        self._gemini_request,
+                        reservation,
+                        model,
+                        piece,
+                        deadline=wave_deadline,
+                        person_waits=person_waits,
                     )
                     for piece in pieces
                 ]
@@ -648,14 +662,18 @@ class BoundedProviders:
         results: list[ProviderResult] | None
         if len(plan) == 1:
             single = self._gemini_request(
-                reservation, model, speech, deadline=deadline(gemini_audio.DEADLINE_SECONDS)
+                reservation,
+                model,
+                speech,
+                deadline=deadline(gemini_audio.DEADLINE_SECONDS),
+                person_waits=person_waits,
             )
             split = gemini_audio.split_part(*plan[0])
             original = with_duration(single, plan[0][1])
             if not gemini_audio.hit_token_limit(single.data) or len(split) == 1:
                 if not gemini_audio.unheard_ends(plan, [single.data]):
                     # On the Flex route the receipt says which rate the audio went at.
-                    return original if flex_seconds else single
+                    return original if flex_route else single
                 results = [original]
             else:
                 results = send(split, recovery=True)
@@ -770,7 +788,13 @@ class BoundedProviders:
         )
 
     def _gemini_request(
-        self, reservation: Reservation, model: str, speech: bytes, *, deadline: float
+        self,
+        reservation: Reservation,
+        model: str,
+        speech: bytes,
+        *,
+        deadline: float,
+        person_waits: bool = False,
     ) -> ProviderResult:
         """Run generateContent for one piece of speech MP3."""
         key = self._credentials.get("gemini", "")
@@ -796,7 +820,8 @@ class BoundedProviders:
                 deadline_seconds=gemini_audio.DEADLINE_SECONDS,
                 deadline=deadline,
                 retry_part=True,
-                worth_flex=gemini_audio.speech_ms(speech) >= gemini_tiers.FLEX_MIN_AUDIO_MS,
+                worth_flex=not person_waits
+                and gemini_audio.speech_ms(speech) >= gemini_tiers.FLEX_MIN_AUDIO_MS,
             )
         finally:
             if uploaded is not None:
