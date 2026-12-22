@@ -5,8 +5,9 @@ import { CALLS_PATH, NEW_ANALYSIS_PATH } from "../analysis-routes";
  * Reports and Growth; the + is in the top bar and your avatar opens You. A
  * page that is not a tab lights the place it belongs to: Chats and Prospects
  * under Leads, the calls and a call's report under Reports (it opens on All
- * Calls), Coaching under Growth, the organisation's pages under Home.
- * Settings lights none.
+ * Calls), Results and what it opens (Insights, Review) there too, Coaching
+ * under Growth, the organisation's other pages under Home. Settings lights
+ * none.
  */
 export type PhoneTab =
   | "dashboard"
@@ -43,8 +44,8 @@ const FROM_ACTIVE: Record<ShellActive, PhoneTab | null> = {
   ask: "ask",
   account: null,
   organisation: "dashboard",
-  insights: "dashboard",
-  review: null,
+  insights: "reports",
+  review: "reports",
 };
 
 const under = (pathname: string, root: string) =>
@@ -69,7 +70,13 @@ export function phoneTabFor(
     if (under(pathname, "/chats")) return "leads";
     if (under(pathname, CALLS_PATH) || under(pathname, "/calls"))
       return "reports";
-    if (under(pathname, "/reports")) return "reports";
+    // Results, and the pages opened from it: the lit tab stays where it was.
+    if (
+      ["/reports", "/organisation/insights", "/review"].some((root) =>
+        under(pathname, root),
+      )
+    )
+      return "reports";
     // One page on a phone (22 Dec 2026): both addresses open it.
     if (under(pathname, "/growth") || under(pathname, "/performance"))
       return "growth";
