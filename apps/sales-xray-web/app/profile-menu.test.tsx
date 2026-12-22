@@ -71,6 +71,7 @@ it.each(["header", "rail"] as const)(
     expect(trigger.getAttribute("aria-label")).toBe("Open Morgan Lee menu");
     // The top bar shows the avatar alone (one fixed size, no shift when the
     // name arrives); the name is the button's label and heads the menu.
+    expect(trigger.querySelector("[data-empty]")).toBeNull();
     if (variant === "header") expect(trigger.textContent).toBe("ML");
     else expect(trigger.textContent).toContain("Morgan Lee");
     expect(trigger.querySelector('[aria-hidden="true"]')?.textContent).toBe(
@@ -100,10 +101,13 @@ it("keeps the avatar an empty circle until the profile arrives", async () => {
   await act(async () =>
     root.render(<ProfileMenu authenticated accountHref="/calls" />),
   );
-  expect(
-    host.querySelector('button[aria-expanded] > span[aria-hidden="true"]')
-      ?.textContent,
-  ).toBe("");
+  const circle = host.querySelector(
+    'button[aria-expanded] > span[aria-hidden="true"]',
+  );
+  expect(circle?.textContent).toBe("");
+  // Quiet, not a solid disc of ink; its menu opens meanwhile.
+  expect(circle?.hasAttribute("data-empty")).toBe(true);
+  expect(host.querySelector("[data-pending]")).toBeNull();
 });
 
 it("keeps a neutral label when the canonical profile has no name", async () => {

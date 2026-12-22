@@ -99,6 +99,10 @@
 .menu[data-pending] .headerTrigger .avatarInitials > * {
   visibility: hidden;
 }
+/* Signed in, the profile still on its way: quiet too, and the menu opens. */
+.headerTrigger .avatarInitials[data-empty] {
+  background: var(--lx-sunken);
+}
 
 .avatarInitials {
   display: flex;
