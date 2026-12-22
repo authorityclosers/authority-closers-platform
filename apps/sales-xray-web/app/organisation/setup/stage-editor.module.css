@@ -844,3 +844,106 @@
 .previewToggle span {
   text-wrap: balance;
 }
+
+/* ---------- In a phone's Settings (owner, 18 Dec 2026) ---------- */
+
+@media (max-width: 899.98px) {
+  :global([data-settings-layer]) .rows {
+    overflow: hidden;
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+
+  :global([data-settings-layer]) .row,
+  :global([data-settings-layer]) .rowFront {
+    background: transparent;
+  }
+
+  :global([data-settings-layer]) .row[data-dragged] {
+    background: var(--sx-elevated);
+  }
+
+  :global([data-settings-layer]) .row + .row {
+    border-top: 0;
+  }
+
+  :global([data-settings-layer]) .row + .row::before {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 55px;
+    border-top: 1px solid var(--sx-hairline);
+    content: "";
+  }
+
+  :global([data-settings-layer]) .rowFront {
+    min-height: 52px;
+    padding: 0 4px 0 14px;
+    gap: 11px;
+  }
+
+  :global([data-settings-layer]) .dot {
+    width: 30px;
+    height: 52px;
+    border-radius: 9px;
+  }
+
+  :global([data-settings-layer]) .dot::before {
+    display: none;
+  }
+
+  :global([data-settings-layer]) .dot:disabled {
+    opacity: 1;
+  }
+
+  :global([data-settings-layer]) .iconButton {
+    margin-left: -11px;
+  }
+
+  :global([data-settings-layer]) .name {
+    padding: 10px 0;
+    line-height: var(--sx-leading-20);
+  }
+
+  :global([data-settings-layer]) .name span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  :global([data-settings-layer]) .nameInput {
+    height: 44px;
+    margin: 0;
+    border-color: transparent;
+    border-radius: 12px;
+    background: var(--sx-fill);
+  }
+
+  :global([data-settings-layer]) .previewToggle,
+  :global([data-settings-layer]) .linkRow {
+    min-height: 52px;
+    padding: 0 14px;
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+
+  :global([data-settings-layer]) .linkRow {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  :global([data-settings-layer]) .chip {
+    min-height: 40px;
+    border-color: transparent;
+    background: var(--sx-fill);
+  }
+
+  :global([data-settings-layer]) .addLabel {
+    margin-left: 14px;
+  }
+}
+
+/* ---------- end of a phone's Settings ---------- */

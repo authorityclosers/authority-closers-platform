@@ -26,6 +26,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { indiaToday, shiftDay } from "../dashboard/home-day";
 import { breakLength } from "../dashboard/home-today";
 import { displayName } from "../display-name";
 import { readDayCalls, type ActivityPage } from "../leads/leads-client";
@@ -39,6 +40,8 @@ export type GrowthView = (typeof GROWTH_VIEWS)[number];
 
 /** The Growth period: today, 7 days, or this month so far. */
 export type GrowthPeriod = "1" | "7" | "month";
+/** What the hours are read for: a past day other than yesterday has none. */
+export type RhythmDay = "today" | "yesterday" | null;
 
 type Sides = { inbound: SideEffort; cold: SideEffort };
 type Summed =
@@ -50,7 +53,7 @@ type Summed =
   | "reached"
   | "meetings";
 
-const both = (sides: Sides, key: Summed) =>
+export const both = (sides: Sides, key: Summed) =>
   sides.inbound[key] + sides.cold[key];
 export const talkTime = (seconds: number) =>
   breakLength(Math.round(seconds / 60));
@@ -199,7 +202,7 @@ export function attention(effort: Effort) {
   return rows.filter((row) => row.value > 0);
 }
 
-const sellerCalls = (seller: SellerEffort) => both(seller, "attempted");
+export const sellerCalls = (seller: SellerEffort) => both(seller, "attempted");
 
 /** One seller's numbers as G1's tiles read them, for their day's sheet. */
 export function sellerEffort(seller: SellerEffort): Effort {
@@ -236,10 +239,20 @@ function Side({ value, words }: { value: string; words: string }) {
  * Interested, where meetings are booked. Calls' address takes one day, so a
  * 7-day or month Growth opens the calls list.
  */
-export function tileLinks(effort: Effort, person: string | null) {
+export function tileLinks(
+  effort: Effort,
+  person: string | null,
+  /** A chosen past day: Calls' address knows only today and yesterday. */
+  past: string | null = null,
+) {
   const calls = (outcome?: "connected") => {
-    if (effort.days !== 1) return "/analysis/calls";
-    const params = new URLSearchParams({ day: "today" });
+    const day = !past
+      ? "today"
+      : past === shiftDay(indiaToday(), -1)
+        ? "yesterday"
+        : null;
+    if (effort.days !== 1 || !day) return "/analysis/calls";
+    const params = new URLSearchParams({ day });
     if (effort.team) params.set("team", "1");
     else if (person) params.set("person", person);
     if (outcome) params.set("outcome", outcome);
@@ -590,34 +603,12 @@ const monthDays = () =>
     }).format(new Date()),
   );
 
-async function readRhythm(
-  period: GrowthPeriod,
+/** Calls made each day, oldest first, today last. */
+export async function readDailyCalls(
+  days: number,
   team: boolean,
   signal: AbortSignal,
-) {
-  if (period === "1") {
-    const items: ActivityPage["items"] = [];
-    let before: string | null = null;
-    let timezone = "Asia/Kolkata";
-    for (let page = 0; page < PAGES; page++) {
-      const read: ActivityPage = await readDayCalls(
-        "today",
-        { person: null, team },
-        before,
-        signal,
-      );
-      items.push(...read.items);
-      timezone = read.timezone ?? timezone;
-      before = read.next_before;
-      if (!before) break;
-    }
-    return {
-      slots: hourSlots(items, timezone),
-      byHour: true,
-      partial: before !== null,
-    };
-  }
-  const days = period === "7" ? 7 : monthDays();
+): Promise<Slot[]> {
   // The team's days for those who see the team, a seller's own otherwise.
   const query = new URLSearchParams({ days: String(days) });
   if (team) query.set("team", "true");
@@ -634,25 +625,63 @@ async function readRhythm(
     today: string;
     people?: { daily?: { day: string; calls: number }[] }[];
   };
+  return daySlots(summary.people ?? [], summary.start, summary.today);
+}
+
+async function readRhythm(
+  period: GrowthPeriod,
+  team: boolean,
+  signal: AbortSignal,
+  day: RhythmDay = "today",
+) {
+  if (period === "1" && !day)
+    return { slots: [], byHour: true, partial: false };
+  if (period === "1" && day) {
+    const items: ActivityPage["items"] = [];
+    let before: string | null = null;
+    let timezone = "Asia/Kolkata";
+    for (let page = 0; page < PAGES; page++) {
+      const read: ActivityPage = await readDayCalls(
+        day,
+        { person: null, team },
+        before,
+        signal,
+      );
+      items.push(...read.items);
+      timezone = read.timezone ?? timezone;
+      before = read.next_before;
+      if (!before) break;
+    }
+    return {
+      slots: hourSlots(items, timezone),
+      byHour: true,
+      partial: before !== null,
+    };
+  }
+  const days = period === "7" ? 7 : monthDays();
   return {
-    slots: daySlots(summary.people ?? [], summary.start, summary.today),
+    slots: await readDailyCalls(days, team, signal),
     byHour: false,
     partial: false,
   };
 }
 
-function useRhythm(period: GrowthPeriod, team: boolean): Rhythm {
+export function useRhythm(
+  period: GrowthPeriod,
+  team: boolean,
+  day: RhythmDay = "today",
+): Rhythm {
   // Each answer is kept with the read it is for, so a new period reads as
   // loading until its own answer lands, with no reset inside the effect.
-  const key = `${period}:${team}`;
+  const key = `${period}:${team}:${day}`;
   const [rhythm, setRhythm] = useState<{ key: string; value: Rhythm }>({
     key,
     value: { status: "loading" },
   });
   useEffect(() => {
     const controller = new AbortController();
-    const asked = `${period}:${team}`;
-    readRhythm(period, team, controller.signal).then(
+    const asked = `${period}:${team}:${day}`;
+    readRhythm(period, team, controller.signal, day).then(
       (ready) =>
         setRhythm({ key: asked, value: { status: "ready", ...ready } }),
       (reason: unknown) => {
@@ -662,7 +691,7 @@ function useRhythm(period: GrowthPeriod, team: boolean): Rhythm {
       },
     );
     return () => controller.abort();
-  }, [period, team]);
+  }, [period, team, day]);
   return rhythm.key === key ? rhythm.value : { status: "loading" };
 }
 

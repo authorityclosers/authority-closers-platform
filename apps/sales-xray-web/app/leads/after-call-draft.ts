@@ -59,6 +59,9 @@ export type AnswerPicks = Readonly<{
   }>;
   deal?: string;
   note?: string;
+  /** "Interested in", and whether it was typed under Other. */
+  interest?: string | null;
+  interestOther?: boolean;
   /** The lead's stage and step when the picks were made: a moved lead starts fresh. */
   leadStage?: string | null;
   leadStep?: string | null;

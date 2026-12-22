@@ -418,3 +418,38 @@
   color: var(--sx-ink);
   font: inherit;
 }
+
+/* ---------- In a phone's Settings (owner, 18 Dec 2026) ---------- */
+
+@media (max-width: 899.98px) {
+  :global([data-settings-layer]) .try {
+    gap: 8px;
+    padding: 12px 0 0;
+    border-top: 1px solid var(--sx-hairline);
+    border-radius: 0;
+    background: none;
+  }
+
+  :global([data-settings-layer]) .tryFields input[aria-label="Value"] {
+    grid-column: 1 / -1;
+  }
+
+  :global([data-settings-layer]) .try h3 {
+    font-weight: 600;
+  }
+
+  :global([data-settings-layer]) .condition {
+    padding: 12px 0 0;
+    border: 0;
+    border-top: 1px solid var(--sx-hairline);
+    border-radius: 0;
+  }
+
+  :global([data-settings-layer]) .result {
+    padding: 8px 0;
+    border-radius: 0;
+    background: none;
+  }
+}
+
+/* ---------- end of a phone's Settings ---------- */

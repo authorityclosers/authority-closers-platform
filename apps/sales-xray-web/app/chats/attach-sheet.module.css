@@ -1,0 +1,137 @@
+/* The + sheet of a chat: four ways in one row, then the team's files. */
+.body {
+  display: grid;
+  gap: 16px;
+}
+
+.ways {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.ways > button {
+  --tone: var(--lx-home-emerald);
+
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ways > [data-tone="violet"] {
+  --tone: var(--lx-home-violet);
+}
+
+.ways > [data-tone="rose"] {
+  --tone: var(--lx-home-rose);
+}
+
+.ways > [data-tone="sky"] {
+  --tone: var(--lx-home-sky);
+}
+
+.ways > button > span {
+  display: grid;
+  width: 60px;
+  height: 60px;
+  place-items: center;
+  border-radius: 22px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--tone) 30%, var(--sx-elevated)),
+    color-mix(in oklab, var(--tone) 16%, var(--sx-elevated))
+  );
+  box-shadow: inset 0 1px 0 color-mix(in oklab, white 22%, transparent);
+  color: var(--tone);
+}
+
+.ways > button:active > span {
+  transform: scale(0.94);
+}
+
+.files {
+  display: grid;
+  margin: 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--sx-hairline);
+  list-style: none;
+}
+
+.files button {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.files li + li button {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.files svg,
+.files small {
+  color: var(--sx-muted);
+}
+
+.files small {
+  font-size: var(--sx-text-xs);
+}
+
+.files button:active {
+  opacity: 0.6;
+}
+
+.templates {
+  display: grid;
+  gap: 12px;
+}
+
+.back {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.ways > button:focus-visible,
+.files button:focus-visible,
+.back:focus-visible {
+  border-radius: 14px;
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}

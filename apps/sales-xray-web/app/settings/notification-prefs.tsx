@@ -10,6 +10,15 @@
  */
 
 import { controlChoiceValue } from "../ui/kit";
+import {
+  BellRing,
+  CalendarClock,
+  ChartColumn,
+  ClockAlert,
+  MoonStar,
+  Send,
+  UsersRound,
+} from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
@@ -20,6 +29,8 @@ import {
 } from "../dashboard/owner-alerts-client";
 import { inPhoneApp } from "../leads/native-phone";
 import { notify } from "../notice-center";
+import { OnOff } from "../organisation/setup/on-off";
+import { useDesk } from "../ui/desk";
 import { Panel, Skeleton } from "../ui/kit";
 import {
   NotifyError,
@@ -31,6 +42,12 @@ import {
   type DueLead,
   type NotifyPrefs,
 } from "./notifications-client";
+import {
+  PhoneAction,
+  PhoneFold,
+  PhoneRows,
+  PhoneRowsGhost,
+} from "./phone-rows";
 import styles from "./notification-prefs.module.css";
 
 type Switch =
@@ -151,6 +168,7 @@ function Reading() {
 }
 
 export function NotificationPrefs() {
+  const desk = useDesk();
   const [prefs, setPrefs] = useState<NotifyPrefs | null>(null);
   const [owner, setOwner] = useState<OwnerAlerts | null>(null);
   // No Leads in this workspace: the panel stays away.
@@ -202,7 +220,8 @@ export function NotificationPrefs() {
     };
   }, []);
   if (away) return null;
-  if (!prefs) return <Reading />;
+  if (!prefs)
+    return desk ? <Reading /> : <PhoneRowsGhost rows={[6]} label="Loading" />;
 
   const save = async (change: Partial<NotifyPrefs>) => {
     const next = { ...prefs, ...change };
@@ -288,6 +307,125 @@ export function NotificationPrefs() {
     />
   );
 
+  const whenChips = (
+    <span className={styles.chips} role="radiogroup" aria-label="When">
+      {LEADS.map((lead) => (
+        <button
+          data-sx-feature="settings_notice_advance_select"
+          data-sx-value={controlChoiceValue(
+            {
+              "0": "minutes_0",
+              "15": "minutes_15",
+              "60": "minutes_60",
+            },
+            String(lead.minutes),
+          )}
+          data-sx-kind="change"
+          key={lead.minutes}
+          type="button"
+          role="radio"
+          aria-checked={prefs.due_lead_minutes === lead.minutes}
+          className={styles.chip}
+          disabled={busy}
+          onClick={() => void save({ due_lead_minutes: lead.minutes })}
+        >
+          {lead.label}
+        </button>
+      ))}
+    </span>
+  );
+
+  // A phone: one card of switches; the follow-up's timing opens under its own.
+  if (!desk) {
+    const onOff = (key: Switch, label: string) => (
+      <OnOff
+        feature="settings_notice_toggle"
+        label={label}
+        on={prefs[key]}
+        disabled={busy}
+        onChange={(next) => void save({ [key]: next })}
+      />
+    );
+    return (
+      <PhoneRows name="Notifications">
+        <PhoneFold
+          icon={BellRing}
+          tone="leads"
+          title="New enquiry"
+          control={onOff("new_enquiry", "New enquiry")}
+        />
+        <PhoneFold
+          icon={CalendarClock}
+          tone="leads"
+          title="Follow-up due"
+          control={onOff("follow_up_due", "Follow-up due")}
+          open={prefs.follow_up_due}
+        >
+          {whenChips}
+        </PhoneFold>
+        <PhoneFold
+          icon={ClockAlert}
+          tone="leads"
+          title="Missed follow-up"
+          sub="At 12, 2, 4 and 6"
+          control={onOff("missed_follow_up", "Missed follow-up")}
+        />
+        {prefs.manager ? (
+          <PhoneFold
+            icon={UsersRound}
+            tone="company"
+            title="Team alerts"
+            control={onOff("team_alerts", "Team alerts")}
+          />
+        ) : null}
+        {prefs.manager && owner ? (
+          <PhoneFold
+            icon={ChartColumn}
+            tone="company"
+            title="Daily summary"
+            sub={
+              owner.summary_days.length > 0
+                ? summaryWhen(owner.summary_days)
+                : undefined
+            }
+            control={
+              <OnOff
+                feature="settings_notice_daily_summary"
+                label="Daily summary"
+                on={owner.summary_days.length > 0}
+                disabled={busy}
+                onChange={(next) => void summary(next)}
+              />
+            }
+          />
+        ) : null}
+        <PhoneFold
+          icon={MoonStar}
+          tone="me"
+          title="Quiet after work"
+          sub={prefs.working_hours ?? "No working hours set yet"}
+          control={onOff("quiet", "Quiet outside working hours")}
+        />
+        <PhoneAction
+          feature="settings_notice_send_test"
+          icon={Send}
+          tone="me"
+          title={testing ? "Sending…" : "Send a test"}
+          sub={
+            prefs.phones !== 0
+              ? undefined
+              : inPhoneApp()
+                ? "Allow notifications on this phone first"
+                : "Sign in to the phone app first"
+          }
+          label="Send me a test notification"
+          disabled={testing}
+          onTap={() => void test()}
+        />
+      </PhoneRows>
+    );
+  }
+
   return (
     <Panel title="Notifications">
       <ul className={styles.list}>
@@ -296,43 +434,7 @@ export function NotificationPrefs() {
         </Row>
         <Row
           title="Follow-up due"
-          line={
-            prefs.follow_up_due ? (
-              <span
-                className={styles.chips}
-                role="radiogroup"
-                aria-label="When"
-              >
-                {LEADS.map((lead) => (
-                  <button
-                    data-sx-feature="settings_notice_advance_select"
-                    data-sx-value={controlChoiceValue(
-                      {
-                        "0": "minutes_0",
-                        "15": "minutes_15",
-                        "60": "minutes_60",
-                      },
-                      String(lead.minutes),
-                    )}
-                    data-sx-kind="change"
-                    key={lead.minutes}
-                    type="button"
-                    role="radio"
-                    aria-checked={prefs.due_lead_minutes === lead.minutes}
-                    className={styles.chip}
-                    disabled={busy}
-                    onClick={() =>
-                      void save({ due_lead_minutes: lead.minutes })
-                    }
-                  >
-                    {lead.label}
-                  </button>
-                ))}
-              </span>
-            ) : (
-              "Off"
-            )
-          }
+          line={prefs.follow_up_due ? whenChips : "Off"}
         >
           {flip("follow_up_due", "Follow-up due")}
         </Row>

@@ -10,6 +10,7 @@ Nothing here logs or returns transcript text, quotes or lead values.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -17,7 +18,7 @@ from typing import Any
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import insert, select, text, update
+from sqlalchemy import insert, or_, select, text, update
 
 from ac_platform.call_data import taxonomy
 from ac_platform.call_data.extraction import Draft, Segment, segments_from_transcript
@@ -29,8 +30,11 @@ from ac_platform.call_data.models import (
 )
 from ac_platform.call_data.policy import PROFILE_FIELDS, Plan
 from ac_platform.call_data.settings import validate
+from ac_platform.identity.models import Person
 from ac_platform.lead_desk.models import Lead, LeadEvent
 from ac_platform.lead_desk.store import CALL_REVISION
+from ac_platform.tenancy.models import Membership
+from ac_platform.tenancy.roles import ORG_ROLES
 
 IST = ZoneInfo("Asia/Kolkata")
 FAST_VERSION = "fast/1"
@@ -756,6 +760,23 @@ def lead_state(connection: Any, tenant_id: UUID, lead_id: UUID) -> LeadState | N
             "interest": lead.interest,
         },
     )
+
+
+def team_names(connection: Any, tenant_id: UUID, callers: Collection[UUID]) -> list[str]:
+    """The names of a workspace's own people: whose calls these are (``callers``, even after
+    they left) and its active members. Academy learners are customers, never the team."""
+    members = select(Membership.person_id).where(
+        Membership.tenant_id == tenant_id,
+        Membership.status == "active",
+        Membership.ended_at.is_(None),
+        Membership.role.in_(ORG_ROLES),
+    )
+    rows = connection.execute(
+        select(Person.display_name, Person.first_name).where(
+            or_(Person.id.in_(callers), Person.id.in_(members))
+        )
+    )
+    return sorted({name for row in rows for name in row if name})
 
 
 def write_lead(

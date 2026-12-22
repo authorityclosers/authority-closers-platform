@@ -252,3 +252,70 @@ details.hint > summary {
   color: var(--sx-ink-2);
   font-size: var(--sx-text-sm);
 }
+
+/* ---------- A phone's Settings rows (owner, 18 Dec 2026) ---------- */
+
+/* Words inside an open row. */
+.rowWords {
+  margin: 0 0 12px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+:global([data-inside]) .download {
+  display: flex;
+  margin: 0;
+}
+
+:global([data-inside]) .fileLink {
+  margin: 0;
+}
+
+.notice {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.notice p {
+  margin: 0 0 10px;
+}
+
+.notice a {
+  color: var(--sx-tone-good);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+/* The phone's own upload checks, in a card under the switch. */
+.uploads {
+  padding: 8px 14px;
+}
+
+.uploads small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.uploads section a {
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
+/* Light or dark, beside its name. */
+.lookRow {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 56px;
+  padding: 4px 8px 4px 14px;
+}
+
+.lookRow > span[id] {
+  flex: 1 1 auto;
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}

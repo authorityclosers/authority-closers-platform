@@ -59,6 +59,11 @@ const PARAMS = {
   // Settings groups (sx-redesign, 21 Nov 2026): the hub card opens Leads.
   group: "leads",
 };
+/** A route whose segments only mean something together, as one address. */
+const WHOLE = {
+  // A screen inside a section (18 Dec 2026): an app in Connected apps.
+  "settings/[section]/[...screen]": "/settings/apps/whatsapp",
+};
 
 /** Pages drawn in the app shell (navigation rail on wide windows). */
 export const SHELL_PAGE =
@@ -79,6 +84,11 @@ export function discoverRoutes(root = APP) {
       if (statSync(path).isDirectory()) {
         if (!name.startsWith("_") && name !== "node_modules") walk(path);
       } else if (name === "page.tsx") {
+        const whole = WHOLE[relative(root, dir).split(sep).join("/")];
+        if (whole) {
+          routes.push(whole);
+          continue;
+        }
         const parts = relative(root, dir)
           .split(sep)
           .filter((part) => part && !/^\(.*\)$/.test(part))

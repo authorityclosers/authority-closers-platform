@@ -810,6 +810,10 @@
 }
 
 .who[data-quick] > .whoTop {
+  /* A long email or name fills the card and wraps; it never widens the three
+     buttons, which would push Log out off the screen. */
+  width: 0;
+  min-width: 100%;
   padding: 2px 2px 4px;
 }
 
@@ -824,16 +828,111 @@
   text-align: center;
 }
 
+/* A long email never widens the card: the three buttons set its width. */
+.who[data-quick] > .whoTop {
+  width: 0;
+  min-width: 100%;
+  box-sizing: border-box;
+}
+
 .who[data-quick] > .whoTop .whoText {
   justify-items: center;
   max-width: 100%;
 }
 
+/* One line when it fits; a longer email breaks after its "@" (ui/address). */
 .who[data-quick] > .whoTop .whoText small {
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+/* Your banner, edge to edge on the card's top; your face sits on its lower
+   edge and changes your photo, the pencil in its corner changes it (owner,
+   18 Dec 2026). One height whatever it shows, so nothing moves. */
+.who[data-quick] > .whoTop {
+  padding-top: 0;
+}
+
+.banner {
+  position: relative;
+  display: block;
+  justify-self: stretch;
+  height: 92px;
+  margin: -12px -12px 0;
+  border-radius: var(--lx-radius-lg) var(--lx-radius-lg) 18px 18px;
+}
+
+.who[data-quick] {
+  position: relative;
+}
+
+.photo {
+  position: absolute;
+  top: 128px;
+  right: 12px;
+  left: 12px;
+  z-index: 3;
+}
+
+.whoTop:has(> .banner[data-none]) ~ .photo {
+  top: 88px;
+}
+
+.banner[data-none] {
+  height: 52px;
+}
+
+.bannerEdit {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--sx-surface) 88%, transparent);
+  box-shadow: 0 2px 8px color-mix(in oklab, black 22%, transparent);
+  color: var(--sx-ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* A thumb's size to tap, a small thing to look at. */
+.bannerEdit::after {
+  position: absolute;
+  inset: -8px;
+  content: "";
+}
+
+.bannerEdit:active {
+  transform: scale(var(--sx-press-scale));
+}
+
+.bannerEdit:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.who[data-quick] > .whoTop .avatar {
+  position: relative;
+  z-index: 1;
+  width: 64px;
+  height: 64px;
+  margin-top: -42px;
+  padding: 0;
+  border: 0;
+  box-shadow: 0 0 0 4px var(--sx-surface);
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.who[data-quick] > .whoTop .avatar:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
 }
 
 @media (prefers-reduced-motion: no-preference) {

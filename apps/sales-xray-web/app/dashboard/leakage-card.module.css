@@ -5,6 +5,8 @@
 .card {
   --tone: var(--lx-home-emerald);
 
+  position: relative;
+  isolation: isolate;
   display: grid;
   gap: 16px;
   min-width: 0;
@@ -40,6 +42,14 @@
   .card {
     order: 6;
   }
+}
+
+/* The words stand over the fire. */
+.head,
+.halves,
+.figures {
+  position: relative;
+  z-index: 1;
 }
 
 .head {
@@ -120,7 +130,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.ring strong[data-long] {
+.ring strong[data-size="mid"] {
+  font-size: var(--sx-text-xl);
+}
+
+.ring strong[data-size="long"] {
   font-size: var(--sx-text-md);
 }
 
@@ -275,6 +289,15 @@
   line-height: var(--sx-leading-16);
 }
 
+/* While it burns, the quiet words over the flames turn to full ink. */
+.figures li > span:last-child {
+  transition: color 240ms linear;
+}
+
+.card[data-burning] .figures li > span:last-child {
+  color: var(--sx-ink);
+}
+
 /* The narrowest phones: a count in the thousands needs the arrow's place. */
 @media (max-width: 359.98px) {
   .way {
@@ -288,7 +311,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ring[data-seen] .arc,
-  .way {
+  .way,
+  .figures li > span:last-child {
     transition: none;
   }
 }

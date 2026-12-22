@@ -1,19 +1,95 @@
-/* Settings → Profile: the photo, user id, title and team (25 Oct 2026). */
-
-/* The card body: the standard card padding, like the other settings cards. */
-.body {
+/* Settings → Profile: one banner with the way back on it, your picture over
+   its curved end, your name, then one list with one set of columns (owner,
+   18 Dec 2026). A row keeps its height while it is changed. */
+.page {
   display: grid;
-  padding: 14px 16px 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.top {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  padding-top: 104px;
+}
+
+.banner {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 164px;
+  overflow: hidden;
+  border-radius: 24px 24px 50% 50% / 24px 24px 34px 34px;
+  background: var(--sx-fill);
+}
+
+/* Back and the pencil: round glass on the banner, at its two corners. */
+.onBanner {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 14px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid color-mix(in oklab, white 70%, transparent);
+  border-radius: 50%;
+  background: color-mix(in oklab, white 58%, transparent);
+  box-shadow: 0 6px 16px -6px color-mix(in oklab, black 45%, transparent);
+  color: color-mix(in oklab, black 88%, white);
+  cursor: pointer;
+  backdrop-filter: blur(14px) saturate(1.5);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.onBanner + .onBanner {
+  right: 14px;
+  left: auto;
+}
+
+.onBanner::after {
+  position: absolute;
+  inset: -4px;
+  content: "";
+}
+
+.onBanner:active {
+  transform: scale(0.94);
+}
+
+.onBanner:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.face {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  width: 100%;
+  justify-items: center;
 }
 
 .avatarButton {
   position: relative;
-  flex: none;
   padding: 0;
   border: 0;
   border-radius: 50%;
   background: none;
+  box-shadow:
+    0 0 0 4px var(--sx-elevated),
+    0 14px 34px -6px color-mix(in oklab, var(--sx-accent) 46%, transparent);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+.avatarButton:active {
+  transform: scale(var(--sx-press-scale));
 }
 
 .avatarButton:focus-visible {
@@ -27,72 +103,368 @@
   bottom: -2px;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  border: 2px solid var(--sx-surface);
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--sx-elevated);
   border-radius: 50%;
-  background: var(--lx-home-primary);
-  color: var(--lx-film-text);
+  background: var(--sx-gloss);
+  color: var(--sx-gloss-ink);
 }
 
-.phoneNote {
-  margin: 0 0 12px;
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-}
-
-/* With large text the name and buttons go under the photo when they don't fit
-   beside it: "Choose a character" stays one line, so it pushed the whole card
-   past the screen's edge at 130 % (bug sweep N13, 8 Nov 2026). */
-.photoRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-  padding: 4px 0 12px;
-}
-
-.photoText {
-  display: grid;
-  /* A small base, so the row breaks only when the words can't fit beside it. */
-  flex: 1 1 10rem;
-  gap: 4px;
-  min-width: min(100%, min-content);
-}
-
-/* The name is the largest thing in the card (sx-redesign, 21 Nov 2026). */
-.photoText strong {
-  color: var(--sx-ink);
-  font-family: var(--lx-font-display);
-  font-size: var(--sx-text-xl);
-  font-weight: 750;
-  line-height: var(--sx-leading-28);
-  overflow-wrap: anywhere;
-}
-
-.photoText > span:not(.photoActions) {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-  overflow-wrap: anywhere;
-}
-
-.photoActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-/* Opened by the Change photo button; kept out of sight and out of the tab order. */
-.picker {
+/* The photo choices, over the list from the picture down. */
+.photo {
   position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+  z-index: 2;
+  top: calc(100% + 10px);
+  width: min(100%, 320px);
+  box-sizing: border-box;
+}
+
+/* Your name, changed where it stands. */
+.name {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  min-height: 44px;
+  box-sizing: border-box;
+  margin: 6px 0 0;
+  padding: 0 0 0 23px;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.name > span {
+  min-width: 0;
+}
+
+.name > .ghost {
+  width: 160px;
+}
+
+.name > svg {
+  flex: 0 0 auto;
+  color: var(--sx-muted);
+}
+
+.name:focus-visible {
+  border-radius: 14px;
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.nameEditor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 10px;
+  width: min(100% - 32px, 320px);
+  min-height: 44px;
+  margin-top: 6px;
+}
+
+.nameEditor .issue {
+  grid-column: 1 / -1;
+  padding: 0;
+}
+
+.card {
+  padding: 4px 14px;
+  border: 1px solid transparent;
+  border-radius: 24px;
+  background:
+    linear-gradient(var(--sx-glass-fill), var(--sx-glass-fill)) padding-box,
+    linear-gradient(160deg, var(--sx-glass-rim-hi), var(--sx-glass-rim-lo))
+      border-box;
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 1px 2px color-mix(in oklab, var(--lx-film) 6%, transparent),
+    0 18px 36px -22px color-mix(in oklab, var(--lx-film) 45%, transparent);
+}
+
+.rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li + li {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 26px 5.1rem minmax(0, 1fr) 34px;
+  align-items: center;
+  column-gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: start;
+}
+
+button.row {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button.row:active {
+  background: color-mix(in oklab, var(--sx-ink) 5%, transparent);
+}
+
+button.row:focus-visible {
+  outline: none;
+  border-radius: 12px;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  color: var(--sx-accent);
+}
+
+.icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* An email needs the room its short label leaves. */
+.row[data-address] {
+  grid-template-columns: 26px max-content minmax(0, 1fr) 34px;
+  padding-block: 4px;
+}
+
+.label {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 550;
   white-space: nowrap;
 }
 
+.value {
+  min-width: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  text-align: end;
+}
+
+.value small {
+  display: block;
+  color: var(--sx-warn);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.value[data-empty] {
+  color: var(--sx-accent);
+}
+
+.mark {
+  justify-self: center;
+  color: var(--sx-muted);
+}
+
+.ghost {
+  justify-self: end;
+  width: 62%;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--sx-fill);
+}
+
+/* Changing a value: the field stands where the value was. */
+:is(.row, .nameEditor) input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1.5px solid var(--sx-accent);
+  border-radius: 12px;
+  outline: none;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+}
+
+:is(.row, .nameEditor) input[aria-invalid] {
+  border-color: var(--sx-bad);
+}
+
+.save {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sx-gloss);
+  box-shadow: var(--sx-gloss-depth);
+  color: var(--sx-gloss-ink);
+  cursor: pointer;
+}
+
+/* A finger's room around the small button. */
+.save::after {
+  position: absolute;
+  inset: -5px;
+  content: "";
+}
+
+.save:disabled {
+  opacity: 0.6;
+}
+
+.save:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.issue {
+  grid-column: 3 / -1;
+  padding: 2px 0 10px;
+  color: var(--sx-bad);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+/* Look and language: the same columns as the list above. */
+.lookRow,
+.languageRow {
+  display: grid;
+  grid-template-columns: 26px 5.1rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  min-height: 60px;
+}
+
+.lookRow > :last-child {
+  justify-self: end;
+}
+
+.lookRow + .languageRow {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.languages {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px 0;
+}
+
+/* A language is its own first letter; the one in use is lit green glass. */
+.language {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-width: 0;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+}
+
+.language b {
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  line-height: var(--sx-leading-24);
+}
+
+.language > span {
+  font-size: var(--sx-text-2xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+}
+
+.language[aria-checked="true"] {
+  background: var(--sx-gloss);
+  box-shadow: var(--sx-gloss-depth);
+  color: var(--sx-gloss-ink);
+}
+
+.language > svg {
+  position: absolute;
+  top: 6px;
+  right: 7px;
+}
+
+.language:disabled {
+  opacity: 0.45;
+}
+
+.language:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* A phone: the banner runs to the screen's edges and up behind the status
+   bar; the settings title row steps aside, its words are on the page. */
+@media (max-width: 899.98px) {
+  .page {
+    --up: env(safe-area-inset-top, 0px);
+
+    margin: -24px -16px 0;
+    padding-inline: 16px;
+  }
+
+  .top {
+    margin-inline: -16px;
+    padding-top: calc(112px + var(--up));
+  }
+
+  .banner {
+    height: calc(172px + var(--up));
+    border-radius: 0 0 50% 50% / 0 0 34px 34px;
+  }
+
+  .onBanner {
+    top: calc(10px + var(--up));
+  }
+
+  :global(#settings-content):has(> .page) > header,
+  :global(#settings-content):has(> .page) > .computerOnly {
+    display: none;
+  }
+}
+
+/* On a computer the settings' own title row has the way back, and the look
+   and language are in the panel under this one. */
+@media (min-width: 900px) {
+  .onBanner[data-settings-back],
+  .card[data-look] {
+    display: none;
+  }
+}
+
+/* The Home card's progress. */
 .progress {
   display: grid;
   gap: 6px;
@@ -104,156 +476,8 @@
   font-size: var(--sx-text-xs);
 }
 
-/* One grid: every field's label and box start on the same lines. */
-.form {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  align-items: start;
-  gap: 12px;
-}
-
-/* Save: the one solid deep-green button, once something changed. */
-button.save[data-variant]:not(:disabled) {
-  border-color: transparent;
-  background: var(--sx-gloss);
-  box-shadow: var(--sx-gloss-depth);
-  color: var(--sx-gloss-ink);
-}
-
-/* Before anything changed: plain grey, never a washed green (v1.96). */
-button.save[data-variant]:disabled {
-  border-color: transparent;
-  background: var(--sx-fill);
-  box-shadow: none;
-  color: var(--sx-muted);
-  opacity: 1;
-}
-
-/* The address on one line where it fits, else at its "@" (v1.96). */
-.email {
-  font-size: var(--sx-text-xs);
-  overflow-wrap: anywhere;
-}
-
-/* Email, phone and the two ways on, as short rows (sx-redesign, 21 Nov 2026). */
-.contact {
-  display: grid;
-  margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
-}
-
-.contact > li + li {
-  border-top: 1px solid var(--sx-hairline);
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 56px;
-  box-sizing: border-box;
-  padding: 8px 0;
-  border: 0;
-  background: transparent;
-  color: var(--sx-ink);
-  font: inherit;
-  text-align: start;
-}
-
-button.row {
-  cursor: pointer;
-}
-
-button.row:hover .rowName {
-  text-decoration: underline;
-}
-
-button.row:focus-visible {
-  outline: none;
-  box-shadow: var(--sx-focus-ring);
-}
-
-.tile {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--sx-fill);
-  color: var(--lx-ink);
-}
-
-.rowText {
-  display: grid;
-  flex: 1;
-  gap: 2px;
-  min-width: 0;
-}
-
-.rowName {
-  flex: 1;
-  color: var(--sx-ink);
-  font-size: var(--sx-text-md);
-  font-weight: 650;
-}
-
-.rowText .rowName {
-  flex: none;
-}
-
-.rowHint {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-sm);
-  overflow-wrap: break-word;
-}
-
-.rowValue {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  min-width: 0;
-  color: var(--sx-ink-2);
-  font-size: var(--sx-text-sm);
-  text-align: end;
-  overflow-wrap: anywhere;
-}
-
-.chevron {
-  flex: none;
-  color: var(--sx-muted);
-}
-
-.badge {
-  padding: 1px 8px;
-  border-radius: var(--sx-radius-pill);
-  font-size: var(--sx-text-xs);
-  font-weight: 700;
-}
-
-.badge[data-tone="ok"] {
-  background: var(--lx-strength-soft);
-  color: var(--lx-strength-ink);
-}
-
-.badge[data-tone="pending"] {
-  background: var(--lx-focus-soft);
-  color: var(--lx-focus-ink);
-}
-
-/* While the profile loads: about its own height (measured 3 Nov 2026 with
-   email and phone in it: 943 px at 390, 578 px at 1440, both with the card's
-   head), in em so it grows with the phone's text size. */
-.loading {
-  min-height: 55em;
-}
-
-@media (min-width: 761px) {
-  .loading {
-    min-height: 32.5em;
+@media (prefers-reduced-motion: reduce) {
+  .avatarButton {
+    transition: none;
   }
 }

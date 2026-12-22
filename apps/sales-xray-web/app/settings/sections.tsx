@@ -8,7 +8,7 @@
 import Link from "next/link";
 import { EmailSettingsPanel } from "../email/email-settings";
 import type { ReactNode } from "react";
-import { Download, RefreshCw, Smartphone } from "lucide-react";
+import { Download, Palette, RefreshCw, Smartphone } from "lucide-react";
 
 import {
   AccountSettings,
@@ -32,14 +32,27 @@ import { BILLING_WITH_OWNER, useApkLinksAllowed } from "../purchase-policy";
 import { Panel } from "../ui/kit";
 import { AiAppsSection } from "./ai-apps";
 import { AnalysisTimeSection } from "./analysis-time";
+import { AppScreen } from "./app-screens";
 import { ConnectedApps } from "./connected-apps";
 import { DevelopersSection } from "./developers";
 import { NotificationPrefs } from "./notification-prefs";
-import { MicrophoneCard } from "../organisation/setup/microphone";
+import {
+  MicrophoneAccess,
+  MicrophoneCard,
+} from "../organisation/setup/microphone";
+import { useDesk } from "../ui/desk";
+import {
+  PhoneAction,
+  PhoneFold,
+  PhoneLink,
+  PhoneRows,
+  RowIcon,
+} from "./phone-rows";
 import { PhoneSetupPanel, VibrationPanel } from "./phone-panel";
 import { PrivacySettings } from "./privacy";
 import { CallUploads } from "./call-uploads/call-uploads";
 import { ProfileDetailsPanel } from "./profile-details";
+import profileStyles from "./profile-details.module.css";
 import { SellingSettings } from "./selling";
 import { ThemePills } from "./theme-pills";
 import { MySounds, TeamSounds } from "./sounds";
@@ -88,6 +101,64 @@ function AppPanel() {
   // The Google Play app updates only through Play: no APK link there (Play policy).
   const apkLinks = useApkLinksAllowed();
   const iPhone = useIPhoneApp();
+  const desk = useDesk();
+  if (!desk)
+    return (
+      <PhoneRows name="The app on your phone">
+        {iPhone ? (
+          <PhoneLink
+            icon={Smartphone}
+            tone="leads"
+            title="iPhone app"
+            sub={IPHONE_APP_LINE}
+          />
+        ) : apkLinks ? (
+          <PhoneFold
+            icon={Smartphone}
+            tone="leads"
+            title="Android app"
+            value="Get it"
+            adds
+          >
+            <p className={styles.rowWords}>
+              {PLAY.switching}
+              <UnsentBeforeSwitch />
+            </p>
+            <a
+              data-sx-feature="settings_sections_download"
+              className={styles.download}
+              href={PLAY.url}
+              rel="noopener"
+            >
+              {PLAY.get}
+            </a>
+            <a
+              data-sx-feature="settings_sections_file"
+              className={styles.fileLink}
+              href={ANDROID_APK_URL}
+              rel="noopener"
+            >
+              {PLAY.file}
+            </a>
+          </PhoneFold>
+        ) : (
+          <PhoneLink
+            icon={Smartphone}
+            tone="leads"
+            title="Android app"
+            value="From Google Play"
+          />
+        )}
+        <PhoneAction
+          feature="settings_sections_refresh_app_data"
+          icon={RefreshCw}
+          tone="me"
+          title="Refresh app data"
+          sub="If a screen hangs. You stay signed in."
+          onTap={() => void refreshAppData()}
+        />
+      </PhoneRows>
+    );
   return (
     <Panel title="Sales XRay on your phone">
       {iPhone ? (
@@ -156,7 +227,7 @@ function PhoneAndAlerts() {
       <NotificationPrefs />
       <VibrationPanel />
       <PrivacySettings />
-      <p className={styles.hint}>
+      <p className={styles.hint} data-explain="">
         Product updates show under the bell at the top of the app. Sign-in
         codes, new sign-in methods and invitations always come by email.
       </p>
@@ -170,6 +241,22 @@ function PhoneAndAlerts() {
  * same Appearance and Notifications as Phone & alerts).
  */
 function AppsAndDevices() {
+  const desk = useDesk();
+  if (!desk)
+    return (
+      <div className={styles.stack}>
+        <AppPanel />
+        <PhoneSetupPanel />
+        <PhoneRows name="This device">
+          <li className={styles.lookRow}>
+            <RowIcon icon={Palette} tone="me" />
+            <span id="device-look">Look</span>
+            <ThemePills labelledBy="device-look" />
+          </li>
+          <MicrophoneAccess row />
+        </PhoneRows>
+      </div>
+    );
   return (
     <div className={styles.stack}>
       <AppPanel />
@@ -204,9 +291,12 @@ function PlanSection({ billing }: { billing?: SettingsBillingProps }) {
 export function SettingsSectionView({
   id,
   billing,
+  screen,
   headless = false,
 }: {
   id: SettingsSectionId;
+  /** A screen inside the section, by its slug (settings-subscreens.ts). */
+  screen?: string;
   /** Inside the organisation hub, which has the organisation's header. */
   headless?: boolean;
   /** Plan & usage's billing from elsewhere (review pages); else it reads its own. */
@@ -222,7 +312,10 @@ export function SettingsSectionView({
               it too (owner, 3 Nov 2026: "Your profile 2 of 6" beside
               "Profile: Complete" said two things). */}
           <ProfileDetailsPanel />
-          <AccountSettings only={["general"]} />
+          {/* A phone has the look and language on the card itself. */}
+          <div className={profileStyles.computerOnly}>
+            <AccountSettings only={["general"]} />
+          </div>
         </>
       );
     case "selling":
@@ -274,7 +367,7 @@ export function SettingsSectionView({
     case "call-ai":
       return <CallAiSettingsSection />;
     case "apps":
-      return <ConnectedApps />;
+      return screen ? <AppScreen slug={screen} /> : <ConnectedApps />;
     case "ai-replies":
       return (
         <OrganisationView

@@ -419,13 +419,17 @@ export function MessageSenders({
     );
 
   return (
-    <section className={card.card} aria-labelledby="message-senders-title">
-      <div className={card.head}>
+    <section
+      className={card.card}
+      aria-labelledby="message-senders-title"
+      data-card=""
+    >
+      <div className={card.head} data-twice="">
         <h3 id="message-senders-title" className={card.title}>
           Message senders
         </h3>
       </div>
-      <p className={card.sub}>
+      <p className={card.sub} data-explain="">
         Tools that message leads for you. Each logs every message here and
         follows the limits above.
       </p>

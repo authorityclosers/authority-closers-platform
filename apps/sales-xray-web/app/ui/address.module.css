@@ -1,0 +1,21 @@
+/* An email or web address that never breaks inside a word (address.tsx). */
+
+.address {
+  overflow-wrap: anywhere;
+}
+
+/* A part moves to the next line whole; alone there, it may use all of it. */
+@media (max-width: 899.98px) {
+  .part {
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: top;
+  }
+}
+
+/* Where it slides it stays on one line: a <wbr> would break it even there. */
+@media (max-width: 599px) and (prefers-reduced-motion: no-preference) {
+  .part wbr {
+    display: none;
+  }
+}

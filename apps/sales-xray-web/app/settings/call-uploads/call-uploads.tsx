@@ -167,7 +167,12 @@ export function CallUploads() {
 
   return (
     <div className={styles.screen}>
-      <section className={styles.card} data-tone={top.tone} aria-live="polite">
+      <section
+        className={styles.card}
+        data-card=""
+        data-tone={top.tone}
+        aria-live="polite"
+      >
         <div className={styles.head}>
           <Icon className={styles.icon} size={40} aria-hidden="true" />
           <div>
@@ -249,7 +254,7 @@ export function CallUploads() {
       </section>
 
       {failed.length ? (
-        <section className={styles.card} aria-label="Needs you">
+        <section className={styles.card} data-card="" aria-label="Needs you">
           <h3 className={styles.cardTitle}>Needs you</h3>
           <ul className={styles.rows}>
             {failed.map((item) => (
@@ -314,7 +319,7 @@ export function CallUploads() {
       ) : null}
 
       {waiting.length ? (
-        <section className={styles.card} aria-label="Waiting">
+        <section className={styles.card} data-card="" aria-label="Waiting">
           <h3 className={styles.cardTitle}>Waiting</h3>
           <ul className={styles.rows}>
             {waiting.map((item) => {
@@ -347,7 +352,11 @@ export function CallUploads() {
       ) : null}
 
       {where === "android" && status?.supported && top.tone !== "blocked" ? (
-        <section className={styles.card} aria-label="Upload settings">
+        <section
+          className={styles.card}
+          data-card=""
+          aria-label="Upload settings"
+        >
           <h3 className={styles.cardTitle}>Settings</h3>
           <div className={styles.setting}>
             <span className={styles.rowText}>

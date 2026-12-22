@@ -242,8 +242,14 @@ def review_instructions() -> str:
 
 @functools.cache
 def call_data_instructions() -> str:
+    """Without the salesperson's-name rule: a plan finds its paid C4 read by the request's
+    digest, so new words here would pay for that read again on every open plan. The rule
+    is kept in code either way (call_data.policy.sellers_own_name)."""
     system, _ = extraction.build_prompt(
-        [], types=TYPES, call_date="given with the transcript (resolve relative days to it)"
+        [],
+        types=TYPES,
+        call_date="given with the transcript (resolve relative days to it)",
+        sellers_name_rule=False,
     )
     return system
 

@@ -4,6 +4,7 @@ import {
   CLOSE_RATE,
   DEFAULT_DEAL,
   leakage,
+  ringSize,
   standardStages,
 } from "./leakage-card";
 
@@ -48,6 +49,15 @@ it("knows a workspace with its own stages, so the card can stay away instead of 
   expect(standardStages({ new: 3, not_connected: 2, won: 1 })).toBe(true);
   expect(standardStages({})).toBe(true);
   expect(standardStages({ contacted: 4, demo_booked: 2 })).toBe(false);
+});
+
+it("steps the amount down before it reaches its ring", () => {
+  expect(ringSize("₹0")).toBeUndefined();
+  expect(ringSize("₹45 L")).toBeUndefined();
+  expect(ringSize("₹5,000")).toBe("mid");
+  expect(ringSize("₹45,000")).toBe("long");
+  expect(ringSize("₹12.5 L")).toBe("long");
+  expect(ringSize("₹12.35 Cr")).toBe("long");
 });
 
 it("splits the ring between the sides, and closes it when only one has leads", () => {

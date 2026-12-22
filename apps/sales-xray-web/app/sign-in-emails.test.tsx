@@ -229,3 +229,75 @@ it("asks before removing a working email, and cancels a pending one at once", as
     "/v1/me/sign-in-methods/emails/waiting/remove",
   ]);
 });
+
+it("adds and removes an email from a phone's rows with the same calls", async () => {
+  // A phone: happy-dom's own window is a computer's width.
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  const calls: { url: string; body: unknown }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({
+        url,
+        body: init?.body ? JSON.parse(String(init.body)) : null,
+      });
+      return new Response(
+        JSON.stringify({ pending: "hr@example.test", removed: "x" }),
+        { status: 200 },
+      );
+    }),
+  );
+  act(() =>
+    root.render(
+      <SignInEmails
+        emails={[
+          MAIN,
+          {
+            ...MAIN,
+            id: "work",
+            email: "work@example.test",
+            main: false,
+            removable: true,
+          },
+        ]}
+        maxEmails={5}
+        freshMinutes={10}
+        onChanged={vi.fn()}
+        phone
+      />,
+    ),
+  );
+  expect(host.textContent).toContain("Email codework@example.test");
+  // The address may break after its "@" and nowhere inside a word.
+  expect(
+    [...host.querySelectorAll("li small [class*=part]")].map(
+      (part) => part.textContent,
+    ),
+  ).toEqual(["work@", "example.test"]);
+  await act(async () => button("Remove")?.click());
+  expect(calls).toEqual([]);
+  await act(async () => button("Remove?")?.click());
+  await flush();
+  const add = Array.from(host.querySelectorAll("button")).find((item) =>
+    item.textContent?.startsWith("Add an email"),
+  );
+  await act(async () => add?.click());
+  await type(
+    host.querySelector<HTMLInputElement>('input[type="email"]')!,
+    "hr@example.test",
+  );
+  await submit(host.querySelector("form")!);
+  expect(calls).toEqual([
+    { url: "/v1/me/sign-in-methods/emails/work/remove", body: null },
+    {
+      url: "/v1/me/sign-in-methods/emails/add",
+      body: { email: "hr@example.test" },
+    },
+  ]);
+  expect(host.textContent).toContain("Code sent to hr@example.test");
+});

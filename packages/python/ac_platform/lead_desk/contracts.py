@@ -1888,6 +1888,8 @@ class Disposition(Command):
     reason_note: str | None = Field(default=None, max_length=500)
     meeting: MeetingInput | None = None
     suggestion_ref: str | None = Field(default=None, max_length=120)
+    # What the person wants ("Interested in"), picked after the call; left out, it stays.
+    interest: str | None = Field(default=None, max_length=200)
 
     @field_validator("deal_value")
     @classmethod
@@ -2048,6 +2050,8 @@ class LeadFilter(Command):
     shelf: Literal["archived", "bin"] | None = None
     # The leads carrying this tag (migration 0165, tags.py).
     tag: UUID | None = None
+    # "Interested in", as allocation.key reads it (SX-AFTERCALL, 19 Dec 2026).
+    interest: str | None = Field(default=None, max_length=200)
 
     catalogue: str | None = Field(default=None, max_length=200)
     campaign: str | None = Field(default=None, max_length=200)

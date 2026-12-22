@@ -255,6 +255,52 @@ function ChannelIcon({
 
 /* ---------- The counter line ---------- */
 
+/** A touch that never reached the lead is not one the server counts from. */
+const NEVER_WENT = new Set(["failed", "expired", "queued"]);
+
+/**
+ * The channel of the touch the counter line speaks of ("Touched today at
+ * 2:18 pm"). The guard's own channel is the one the next message would use, so
+ * a call showed WhatsApp's icon (live app, 18 Dec 2026). A call's two records
+ * can be a second or two apart; null when the touch isn't among these, and
+ * undefined when the lead was never touched.
+ */
+export function lastTouchChannel(
+  guard: OutreachGuard,
+  touches: readonly (TouchView | null | undefined)[],
+): OutreachChannel | null | undefined {
+  if (!guard.last_touch_at) return undefined;
+  const at = Date.parse(guard.last_touch_at);
+  let best: TouchView | null = null;
+  let gap = 60_000;
+  for (const touch of touches) {
+    if (!touch || NEVER_WENT.has(touch.status)) continue;
+    const away = Math.abs(Date.parse(touch.sent_at) - at);
+    if (away < gap) {
+      best = touch;
+      gap = away;
+    }
+  }
+  return best?.channel ?? null;
+}
+
+/** The counter line's icon: its last touch, or before a send that channel. */
+function LineIcon({
+  guard,
+  last,
+  size,
+}: {
+  guard: OutreachGuard;
+  last?: OutreachChannel | null;
+  size: number;
+}) {
+  return last === null ? (
+    <Clock3 size={size} aria-hidden="true" />
+  ) : (
+    <ChannelIcon channel={last ?? guard.channel} size={size} />
+  );
+}
+
 /**
  * "Last touched 2 days ago · 3 touches this week · 2 calls", with an amber
  * chip on a warning and a red one on a hold, and why and when it is OK again.
@@ -264,9 +310,12 @@ export function OutreachLine({
   guard,
   onOpen,
   label,
+  last,
   tight = false,
 }: {
   guard: OutreachGuard;
+  /** On the lead: the last touch's channel (lastTouchChannel). */
+  last?: OutreachChannel | null;
   /** In a lead's head: one clear row (last contact, counts, See all). */
   tight?: boolean;
   /** Opens the lead's touches (the touch sheet). */
@@ -289,7 +338,7 @@ export function OutreachLine({
         data-sx-feature="outreach_line"
       >
         <span className={styles.tightMark} aria-hidden="true">
-          <ChannelIcon channel={guard.channel} size={16} />
+          <LineIcon guard={guard} last={last} size={16} />
         </span>
         <span className={styles.tightWords}>
           <span className={styles.tightTitle}>{parts[0]}</span>
@@ -330,7 +379,7 @@ export function OutreachLine({
     >
       <p className={styles.counter}>
         <span className={styles.icon} aria-hidden="true">
-          <ChannelIcon channel={guard.channel} size={14} />
+          <LineIcon guard={guard} last={last} size={14} />
         </span>
         <span className={styles.words}>
           {label ? <strong>{label}: </strong> : null}
@@ -742,12 +791,15 @@ export function TouchSheet({
   leadId,
   name,
   guard,
+  last,
   onClose,
 }: {
   open: boolean;
   leadId: string;
   name: string;
   guard?: OutreachGuard | null;
+  /** The last touch's channel, for the counter line's icon. */
+  last?: OutreachChannel | null;
   onClose: () => void;
 }) {
   const [pages, setPages] = useState<{
@@ -795,7 +847,7 @@ export function TouchSheet({
       wide="right"
       className={styles.opaque}
     >
-      {guard ? <OutreachLine guard={guard} /> : null}
+      {guard ? <OutreachLine guard={guard} last={last} /> : null}
       {mine === null && state !== "error" ? (
         <p className={styles.small} aria-busy="true">
           Reading the touches…

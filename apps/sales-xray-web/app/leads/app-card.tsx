@@ -96,7 +96,7 @@ export function AppCard({
   label?: string;
 }) {
   return (
-    <section className={styles.card} aria-label={label ?? title}>
+    <section className={styles.card} aria-label={label ?? title} data-card="">
       <header className={styles.head}>
         {logo}
         <div className={styles.headText}>
@@ -124,7 +124,12 @@ export function AppCardSkeleton({
   lines?: number;
 }) {
   return (
-    <section className={styles.card} aria-label={title} aria-busy="true">
+    <section
+      className={styles.card}
+      aria-label={title}
+      aria-busy="true"
+      data-card=""
+    >
       <header className={styles.head}>
         {logo}
         <div className={styles.headText}>

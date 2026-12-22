@@ -25,6 +25,14 @@ vi.mock("../../leads/seller-sheet", () => ({
 }));
 vi.mock("../../leads/team-view", () => ({
   TeamView: () => <div>More settings</div>,
+  ListsPanel: () => <div>Limits</div>,
+  useCanEditTeam: () => true,
+  useStrictLanguage: () => ({
+    strict: false,
+    busy: false,
+    note: null,
+    save: vi.fn(),
+  }),
 }));
 vi.mock("../../call-ai/call-ai-client", () => ({
   readCallAi: () => Promise.resolve(null),

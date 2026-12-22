@@ -1,0 +1,67 @@
+.menu {
+  display: grid;
+}
+
+.faces {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  padding-bottom: 12px;
+}
+
+.faces > button {
+  display: grid;
+  height: 52px;
+  margin: 0;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font-size: var(--sx-text-3xl);
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.faces > button:active {
+  transform: scale(1.22);
+}
+
+.faces > button[aria-pressed="true"] {
+  background: var(--sx-fill);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-top: 1px solid var(--sx-hairline);
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.row:active {
+  opacity: 0.6;
+}
+
+.faces > button:focus-visible,
+.row:focus-visible {
+  border-radius: 14px;
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .faces > button {
+    transition: none;
+  }
+}

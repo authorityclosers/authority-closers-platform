@@ -325,26 +325,134 @@ it("never shows a seller the split card, nor reads the rules", async () => {
   expect(reads.routing).not.toHaveBeenCalled();
 });
 
-// IA-fix R1 (11 Dec 2026): on a computer the Connections card opens Connected
-// apps itself, with no list in between; a phone keeps its list (the phone UI
-// is final).
-it("opens Connected apps from the Connections card on a computer only", async () => {
-  const width = (desk: boolean) =>
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: desk && query === "(min-width: 900px)",
-      media: query,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }));
-  const href = (slug: string) =>
-    host.querySelector(`a[data-group="${slug}"]`)?.getAttribute("href");
+const width = (desk: boolean) =>
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: desk && query === "(min-width: 900px)",
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+
+// The phone's list (owner, 18 Dec 2026): every setting one tap away, what
+// loses sales first on top, with what each is set to now.
+const phoneRows = () =>
+  [...host.querySelectorAll<HTMLAnchorElement>("[data-settings-index] a")].map(
+    (link) => link.getAttribute("href")?.replace("/settings/", ""),
+  );
+const phoneValue = (id: string) => {
+  const value = host.querySelector<HTMLElement>(
+    `[data-settings-index] a[data-section="${id}"] [class*="value"]`,
+  );
+  return value && [value.textContent, value.hasAttribute("data-wants")];
+};
+const type = (text: string) =>
+  act(async () => {
+    const field = host.querySelector<HTMLInputElement>(
+      '[role="search"] input',
+    )!;
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(field, text);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+it("lists every setting on an owner's phone, leads first, with its value", async () => {
   try {
     width(false);
     await act(async () => root.render(inOrg("owner")));
     await settle();
-    expect(href("connections")).toBe("/settings/group/connections");
-    await act(async () => root.unmount());
-    root = createRoot(host);
+    expect(phoneRows().slice(0, 10)).toEqual([
+      "lead-rules",
+      "apps",
+      "sources",
+      "stages",
+      "phones",
+      "call-ai",
+      "analysis-time",
+      "team",
+      "organisation",
+      "plan",
+    ]);
+    // Nothing is left out: the ones that open inside another too.
+    expect(new Set(phoneRows())).toEqual(
+      new Set(SETTINGS_SECTIONS.map((section) => section.id)),
+    );
+    expect(phoneRows()).toHaveLength(SETTINGS_SECTIONS.length);
+    expect(phoneValue("lead-rules")).toEqual(["Percent", false]);
+    expect(phoneValue("apps")).toEqual(["None yet", true]);
+    expect(phoneValue("phones")).toEqual(["1 of 2 ready", true]);
+    expect(phoneValue("team")).toEqual(["6 people", false]);
+    expect(phoneValue("organisation")).toBeNull();
+    expect(host.querySelector("h1")?.textContent).toBe("Settings");
+    const out = [...host.querySelectorAll("button")].at(-1);
+    expect(out?.textContent).toBe("Sign out");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("gives a seller's phone recording and alerts first, and no owner's rows", async () => {
+  reads.setup.mockResolvedValue(
+    captureSetup({ phones: [{ ...phone, recordings: false }] }),
+  );
+  try {
+    width(false);
+    await act(async () => root.render(inOrg("member")));
+    await settle();
+    expect(phoneRows()).toEqual([
+      "notifications",
+      "call-uploads",
+      "selling",
+      "sounds",
+      "profile",
+      "email",
+      "security",
+      "ai-apps",
+      "devices",
+      "team",
+      "organisation",
+      "analysis-time",
+      "privacy",
+      "help",
+    ]);
+    expect(phoneValue("notifications")).toEqual(["Needs a fix", true]);
+    expect(reads.routing).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("finds a setting by what people call it", async () => {
+  try {
+    width(false);
+    await act(async () => root.render(inOrg("owner")));
+    await settle();
+    await type("whats");
+    expect(phoneRows()).toContain("apps");
+    await type("working hours");
+    expect(phoneRows()).toEqual(["lead-rules"]);
+    // The one called that is first.
+    await type("phone");
+    expect(phoneRows()[0]).toBe("phones");
+    await type("zzz");
+    expect(phoneRows()).toEqual([]);
+    expect(host.textContent).toContain("Nothing for “zzz”");
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[aria-label="Clear"]')!.click(),
+    );
+    expect(phoneRows()).toHaveLength(SETTINGS_SECTIONS.length);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+// IA-fix R1 (11 Dec 2026): on a computer the Connections card opens Connected
+// apps itself, with no list in between.
+it("opens Connected apps from the Connections card on a computer", async () => {
+  const href = (slug: string) =>
+    host.querySelector(`a[data-group="${slug}"]`)?.getAttribute("href");
+  try {
     width(true);
     await act(async () => root.render(inOrg("owner")));
     await settle();

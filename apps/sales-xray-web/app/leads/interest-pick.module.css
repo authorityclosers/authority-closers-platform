@@ -1,0 +1,92 @@
+/* "Interested in" after a call (SX-AFTERCALL, 19 Dec 2026): the Next call
+   pills' family (reminder-time.module.css), sized to their words since the
+   company's values differ in length; a long one wraps inside its pill. */
+
+.pick {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.label {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 560px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 6px 16px;
+  border: var(--sx-well-edge);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-well-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: transform var(--sx-dur-instant, 90ms) var(--sx-ease-out, ease);
+}
+
+.pill > svg {
+  flex: none;
+  color: var(--sx-ink-2);
+}
+
+.pill:active {
+  transform: var(--sx-press-sink, scale(0.98));
+}
+
+.pill[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--sx-gloss);
+  box-shadow: var(--sx-gloss-depth);
+  color: var(--sx-gloss-ink);
+}
+
+.pill[aria-pressed="true"] > svg {
+  color: inherit;
+}
+
+.pill:focus-visible,
+.input:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 560px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 14px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill {
+    transition: none;
+  }
+}

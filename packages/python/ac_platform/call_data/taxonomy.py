@@ -139,10 +139,12 @@ class ObjectType:
 
 _SIMPLE = AutoFill(min_confidence=0.85, min_mentions=1, simple=True)
 
+LEAD_NAME = "person.name"
+
 _TYPES: tuple[ObjectType, ...] = (
     # People
     ObjectType(
-        "person.name",
+        LEAD_NAME,
         "people",
         "Name",
         "text",

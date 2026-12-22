@@ -31,6 +31,7 @@ const CARD_ROLES: readonly SpeakerRole[] = [
   "other",
 ];
 /** Roles only one speaker can hold: choosing one that is taken swaps them. */
+const SELLER_ROLES = new Set<SpeakerRole>(["you", "salesperson"]);
 const ONE_ONLY = new Set<SpeakerRole>(["you", "prospect"]);
 
 /** The first thing each voice said, so people can tell who is who. */
@@ -403,6 +404,18 @@ export function SpeakerServerProfiles({
         for (const [other, profile] of Object.entries(next))
           if (other !== id && profile.role === role)
             next[other] = { ...profile, role: before };
+      // With two people, one sells and one buys: naming the seller moves the
+      // other off the seller's side, so a swapped call is one tap to put right
+      // and never saves as two salespeople (19 Dec 2026).
+      const others = Object.entries(next).filter(([other]) => other !== id);
+      if (SELLER_ROLES.has(role) && others.length === 1) {
+        const [other, profile] = others[0];
+        if (profile.role && SELLER_ROLES.has(profile.role))
+          next[other] = {
+            ...profile,
+            role: before && !SELLER_ROLES.has(before) ? before : "prospect",
+          };
+      }
       return next;
     });
   // Cancel on a card the report opened closes it: it has no guess to show.

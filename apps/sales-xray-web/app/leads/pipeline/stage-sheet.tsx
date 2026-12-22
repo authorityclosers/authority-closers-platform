@@ -44,6 +44,9 @@ import {
   type WhenPick,
 } from "./blocks";
 import { noteLeadMoved } from "../lead-moves";
+import { answerAccount } from "../pending-answer";
+import { noteStageUsed, usedMost } from "../used-stages";
+import { useWorkspaceAccess } from "../../workspace-access";
 import { moveLead, type MoveInput, type MoveOption } from "./pipeline-client";
 import styles from "./pipeline.module.css";
 import { finalLine, leadKind, moveVerb } from "./words";
@@ -174,6 +177,7 @@ export function moveInput(move: MoveOption, draft: Draft): MoveInput {
 }
 
 const GROUP_WORDS = {
+  used: "Used most",
   active: "Open stages",
   closed: "Close the lead",
   won: "Won",
@@ -212,6 +216,9 @@ export function StageSheet({
   // Something changed in this opening: worth keeping (an untouched sheet
   // never overwrites what another move kept).
   const [touched, setTouched] = useState(false);
+  // Where the picked stage was tapped (Used most or the list): its questions
+  // open under that tile.
+  const [from, setFrom] = useState<"used" | "list">("list");
   const [saving, setSaving] = useState(false);
   // A new opening starts again from its own target, or from what was kept.
   const [openedFor, setOpenedFor] = useState({ open, initial });
@@ -224,6 +231,7 @@ export function StageSheet({
       setTarget(again.target);
       setDraft(again.draft);
       setTouched(false);
+      setFrom("list");
     }
   }
   useEffect(() => {
@@ -284,6 +292,16 @@ export function StageSheet({
         .filter((part) => part.moves.length),
     [moves],
   );
+  // This person's most used stages first (SX-KAVITA-1222), the full list below
+  // as it was. Read as the sheet opens; a move closes it.
+  const account = answerAccount(useWorkspaceAccess()?.context ?? null);
+  const used = useMemo(
+    () => (open ? usedMost(account, moves) : []),
+    [open, moves, account],
+  );
+  const parts = used.length
+    ? [{ group: "used" as const, moves: used }, ...grouped]
+    : grouped;
   const lacking = move ? missing(move, draft) : [];
   const asks = new Set(move ? [...move.needs, ...move.asks] : []);
   const set = (next: Partial<Draft>) => {
@@ -297,6 +315,7 @@ export function StageSheet({
     try {
       // A reopen is a move too: the same lead, back to work, its history kept.
       await moveLead(lead, move.step, { ...moveInput(move, draft), via });
+      noteStageUsed(account, move.step, move.kind);
       forget();
       const moved = await readLead(lead.lead_id);
       // Every list and To call follow the move at once (lead-moves.ts).
@@ -439,7 +458,7 @@ export function StageSheet({
     <Sheet open={open} onClose={close} title={title} footer={footer}>
       {grouped.length ? (
         <div className={styles.sheetBody}>
-          {grouped.map((part) => (
+          {parts.map((part) => (
             <section key={part.group} aria-label={GROUP_WORDS[part.group]}>
               <h3 className={styles.groupLabel} data-group={part.group}>
                 {GROUP_WORDS[part.group]}
@@ -456,6 +475,7 @@ export function StageSheet({
                         aria-pressed={item.step === target}
                         onClick={() => {
                           setTouched(true);
+                          setFrom(part.group === "used" ? "used" : "list");
                           setTarget(item.step === target ? null : item.step);
                         }}
                       >
@@ -481,7 +501,9 @@ export function StageSheet({
                         />
                       </button>
                     </li>
-                    {item.step === target && questions ? (
+                    {item.step === target &&
+                    questions &&
+                    (part.group === "used") === (from === "used") ? (
                       <li className={styles.asksRow} ref={asksRow}>
                         <div className={styles.asks}>{questions}</div>
                       </li>

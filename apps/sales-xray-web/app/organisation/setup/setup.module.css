@@ -1081,3 +1081,115 @@
   text-align: start;
   cursor: pointer;
 }
+
+/* ---------- In a phone's Settings (owner, 18 Dec 2026) ---------- */
+
+@media (max-width: 899.98px) {
+  :global([data-settings-layer]) .hero {
+    padding: 14px;
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+
+  :global([data-settings-layer]) .more,
+  :global([data-settings-layer]) .rows {
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+
+  :global([data-settings-layer]) .pageCard {
+    padding: 14px;
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+
+  :global([data-settings-layer]) .heroCopy h2,
+  :global([data-settings-layer]) .moreText strong {
+    font-weight: 600;
+    line-height: var(--sx-leading-20);
+  }
+
+  :global([data-settings-layer]) .more > .details {
+    position: relative;
+  }
+
+  :global([data-settings-layer]) .more > .details + .details,
+  :global([data-settings-layer]) .rows > li + li {
+    border-top: 0;
+  }
+
+  :global([data-settings-layer]) .more > .details + .details::before {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 55px;
+    border-top: 1px solid var(--sx-hairline);
+    content: "";
+  }
+
+  :global([data-settings-layer]) .more > .details > summary {
+    gap: 11px;
+    min-height: 52px;
+    padding: 4px 14px;
+  }
+
+  :global([data-settings-layer]) .more > .details > div {
+    padding: 2px 14px 14px;
+  }
+
+  :global([data-settings-layer]) .moreTile {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+
+  :global([data-settings-layer]) .moreTile svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  :global([data-settings-layer]) .moreText small {
+    display: none;
+  }
+
+  :global([data-settings-layer]) .pick,
+  :global([data-settings-layer]) .formRow,
+  :global([data-settings-layer]) .pageRow {
+    min-height: 52px;
+  }
+
+  :global([data-settings-layer]) .status::before {
+    display: none;
+  }
+
+  :global([data-settings-layer]) .status[data-tone="good"] {
+    background: var(--sx-tone-good-soft);
+    color: var(--sx-tone-good);
+  }
+
+  :global([data-settings-layer]) .status[data-tone="warn"] {
+    background: var(--sx-tone-action-soft);
+    color: var(--sx-tone-action);
+  }
+
+  :global([data-settings-layer]) .chip {
+    min-height: 40px;
+    background: var(--sx-fill);
+  }
+
+  :global([data-settings-layer]) .card {
+    padding: 14px;
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+}
+
+/* ---------- end of a phone's Settings ---------- */

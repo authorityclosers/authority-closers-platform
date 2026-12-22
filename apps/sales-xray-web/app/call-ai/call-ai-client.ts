@@ -43,12 +43,17 @@ export type CallAiPerson = {
   level: CallAiLevel;
 };
 
+/** What a call under a minute where both sides talk gets: its full report
+ *  (the default) or, held, only its transcript and lead details. */
+export type ShortCalls = "report" | "hold";
+
 export type CallAiSettings = {
   revision: number | null;
   default: CallAiLevel;
   people: CallAiPerson[];
   you: { level: CallAiLevel; source: "person" | "organisation" };
   levels: { id: CallAiLevel; name: string; hint: string }[];
+  short_calls: ShortCalls;
   can_edit: boolean;
 };
 
@@ -128,6 +133,8 @@ export function parseCallAi(value: unknown): CallAiSettings {
           name: LEVEL_NAMES[id],
           hint: LEVEL_HINTS[id],
         })),
+    // Anything else reads as the server's default.
+    short_calls: item.short_calls === "hold" ? "hold" : "report",
     can_edit: item.can_edit === true,
   };
 }
@@ -186,6 +193,13 @@ export const saveCallAiDefault = (
   revision: number | null,
   level: CallAiLevel,
 ) => request("/default", put({ expected_revision: revision, level }));
+
+/** What the organisation's calls under a minute get (owners and admins). */
+export const saveShortCalls = (revision: number | null, choice: ShortCalls) =>
+  request(
+    "/short-calls",
+    put({ expected_revision: revision, short_calls: choice }),
+  );
 
 /** One seller's own level; null puts them back on the organisation's default. */
 export const saveCallAiPerson = (

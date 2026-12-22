@@ -6,10 +6,13 @@
  * with Undo for 7 days, and for owners and admins the workspace's switch that pauses
  * every change from apps. Shown only in an organisation, where leads live.
  */
+import { ClipboardList, History, PencilLine, StickyNote } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { SwitchRow } from "../leads/app-card";
 import { notify } from "../notice-center";
+import { OnOff } from "../organisation/setup/on-off";
+import { useDesk } from "../ui/desk";
 import { Badge, Button, List, Panel, Row, SkeletonRow } from "../ui/kit";
 import {
   changeWords,
@@ -21,11 +24,13 @@ import {
   type AiWritesSwitch,
   type AppChange,
 } from "./ai-apps-client";
+import { PhoneFold, PhoneLine, PhoneLink, PhoneRows } from "./phone-rows";
 import styles from "./ai-apps.module.css";
 
 export function AppChangesPanel() {
   const [changes, setChanges] = useState<AppChange[] | null | "none">(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const desk = useDesk();
   const load = useCallback((signal?: AbortSignal) => {
     readAppChanges(signal).then(
       (next) => setChanges(next ?? "none"),
@@ -77,6 +82,47 @@ export function AppChangesPanel() {
       },
     );
   };
+  if (!desk) {
+    if (changes === null) return null;
+    if (changes.length === 0)
+      return (
+        <PhoneRows name="Changes from AI apps">
+          <PhoneLink
+            icon={History}
+            tone="me"
+            title="Changes in 30 days"
+            value="None"
+          />
+        </PhoneRows>
+      );
+    return (
+      <PhoneRows label="Changes in 30 days">
+        {changes.map((change) => (
+          <PhoneFold
+            key={change.id}
+            icon={change.action === "task" ? ClipboardList : StickyNote}
+            tone="me"
+            title={change.leadName ?? "A deleted lead"}
+            sub={`${changeWords(change.action)} · ${change.via} · ${dayWords(change.at)}`}
+            value={change.status === "undone" ? "Undone" : null}
+            control={
+              change.status !== "undone" && change.canUndo ? (
+                <button
+                  data-sx-feature="settings_ai_changes_undo"
+                  type="button"
+                  className={styles.rowUndo}
+                  disabled={busy === change.id}
+                  onClick={() => undo(change)}
+                >
+                  {busy === change.id ? "Undoing…" : "Undo"}
+                </button>
+              ) : null
+            }
+          />
+        ))}
+      </PhoneRows>
+    );
+  }
   return (
     <Panel
       title="Changes from AI apps"
@@ -129,6 +175,7 @@ export function AppChangesPanel() {
 export function AiWritesPanel() {
   const [current, setCurrent] = useState<AiWritesSwitch | null>(null);
   const [busy, setBusy] = useState(false);
+  const desk = useDesk();
   useEffect(() => {
     const control = new AbortController();
     readAiWrites(control.signal).then(setCurrent, () => undefined);
@@ -153,6 +200,63 @@ export function AiWritesPanel() {
       },
     );
   };
+  if (!desk)
+    return (
+      <PhoneRows name="AI apps in this workspace">
+        <PhoneFold
+          icon={PencilLine}
+          tone="leads"
+          title="Apps can add to leads"
+          control={
+            <OnOff
+              feature="settings_ai_changes_allow"
+              label="Let AI apps and API keys add to leads"
+              on={!current.paused}
+              disabled={busy}
+              onChange={(on) => save({ ...current, paused: !on })}
+            />
+          }
+          open={!current.paused}
+        >
+          <PhoneLine title="Notes">
+            <OnOff
+              feature="settings_ai_changes_notes"
+              label="Notes"
+              on={current.note}
+              disabled={busy}
+              onChange={(on) => save({ ...current, note: on })}
+            />
+          </PhoneLine>
+          <PhoneLine title="Tasks and reminders">
+            <OnOff
+              feature="settings_ai_changes_tasks"
+              label="Tasks and reminders"
+              on={current.task}
+              disabled={busy}
+              onChange={(on) => save({ ...current, task: on })}
+            />
+          </PhoneLine>
+          <PhoneLine
+            title={
+              <>
+                Lead details
+                <small className={styles.lineSub}>
+                  Never the phone number or email
+                </small>
+              </>
+            }
+          >
+            <OnOff
+              feature="settings_ai_changes_lead_details"
+              label="Lead details"
+              on={current.update}
+              disabled={busy}
+              onChange={(on) => save({ ...current, update: on })}
+            />
+          </PhoneLine>
+        </PhoneFold>
+      </PhoneRows>
+    );
   return (
     <Panel title="AI apps in this workspace">
       <SwitchRow

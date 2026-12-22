@@ -12,31 +12,29 @@
 import {
   ArrowLeft,
   Camera,
+  ChevronDown,
   ExternalLink,
   FileText,
   Image as ImageIcon,
   MapPin,
   Mic,
   Paperclip,
+  Phone,
   RotateCcw,
-  SendHorizontal,
   Smile,
   Sticker,
   UserRound,
   Video,
 } from "lucide-react";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+
+import Link from "next/link";
 
 import { LeadsError } from "../leads/leads-client";
-import { notify } from "../notice-center";
+import { dismissNotice, notify } from "../notice-center";
+import { SlideText } from "../report-library/call-parts";
+import { useOnPhone } from "../ui/desk";
 import { Skeleton } from "../ui/kit";
-import { AiChip, useLeadAiState } from "./ai-chip";
 import { ChatAvatar } from "./channel-mark";
 import {
   attachmentLabel,
@@ -46,6 +44,7 @@ import {
   hasMedia,
   readThread,
   sendTeamReply,
+  sendReaction,
   sendText,
   TEAM_CHAT_LABEL,
   type ChatChannel,
@@ -53,11 +52,11 @@ import {
   type ChatMessage,
   type ChatThread,
 } from "./chats-client";
+import { Composer, deliver, notSent, type Delivery } from "./chat-composer";
 import styles from "./chats.module.css";
 import { MessageMedia } from "./message-media";
-import { OptInBox, TemplateComposer } from "./template-composer";
+import { MessageMenu, useBubbleTouch } from "./message-menu";
 import { Ticks } from "./ticks";
-import { askFeedback } from "../feedback/ask";
 
 // The open chat reads again every 10 s while in view (a shared server).
 const POLL_MS = 10 * 1000;
@@ -87,12 +86,24 @@ const ATTACHMENT_ICONS: Record<string, typeof Paperclip> = {
   reaction: Smile,
 };
 
+/** The message being answered, small, above the answer. */
+export function Quote({ of }: { of: NonNullable<ChatMessage["replyTo"]> }) {
+  return (
+    <span className={styles.quote}>
+      <strong>{of.direction === "out" ? (of.by ?? "You") : "They said"}</strong>
+      <span>{of.text || attachmentLabel(of.kind) || "Message"}</span>
+    </span>
+  );
+}
+
 function Bubble({
   channel,
   message,
   first,
   last,
   onRetry,
+  onMenu,
+  onReply,
 }: {
   channel: ChatChannel;
   message: ChatMessage;
@@ -100,8 +111,12 @@ function Bubble({
   last: boolean;
   /** A written message that didn't go: send the same words again. */
   onRetry?: () => void;
+  /** Reactions, Reply and Copy; none where the chat can't take them. */
+  onMenu?: () => void;
+  onReply?: () => void;
 }) {
-  const media = hasMedia(message);
+  const touch = useBubbleTouch(onMenu ? { onMenu, onReply } : null);
+  const media = !message.localUrl && hasMedia(message);
   const attachment = media ? null : attachmentLabel(message.kind);
   const Icon = ATTACHMENT_ICONS[message.kind] ?? Paperclip;
   const out = message.direction === "out";
@@ -120,7 +135,27 @@ function Bubble({
       <div
         className={styles.bubble}
         data-failed={message.status === "failed" || undefined}
+        data-reacted={message.reactions?.length ? "" : undefined}
+        data-holds={onMenu ? "" : undefined}
+        {...touch}
       >
+        {onMenu ? (
+          <button
+            data-sx-feature="chats_message_menu"
+            type="button"
+            className={styles.bubbleMore}
+            aria-label="Message options"
+            aria-haspopup="dialog"
+            onClick={onMenu}
+          >
+            <ChevronDown size={16} aria-hidden="true" />
+          </button>
+        ) : null}
+        {message.replyTo ? <Quote of={message.replyTo} /> : null}
+        {message.localUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a photo still on this phone
+          <img className={styles.localPhoto} src={message.localUrl} alt="" />
+        ) : null}
         {message.kind === "comment" ? (
           <span className={styles.bubbleTag}>Comment on your post</span>
         ) : null}
@@ -154,6 +189,14 @@ function Bubble({
           )}
           {out ? <Ticks status={message.status} size={14} /> : null}
         </span>
+        {message.reactions?.length ? (
+          <span
+            className={styles.reactions}
+            aria-label={`Reactions: ${message.reactions.map((each) => each.emoji).join(" ")}`}
+          >
+            {message.reactions.map((each) => each.emoji).join("")}
+          </span>
+        ) : null}
       </div>
       {message.status === "failed" ? (
         <p className={styles.failedLine}>
@@ -187,167 +230,21 @@ function MessagesSkeleton() {
   );
 }
 
-type Delivery = {
-  onSent: (next: ChatDetail | null) => void;
-  onPending: (message: ChatMessage | null) => void;
-};
+const REACTION_NOTICE = "chats-reaction";
 
-/**
- * Send written words: a "Sending…" bubble at once, then the server's answer
- * (queued, sent or refused, with Meta's reason). Throws when the request
- * itself failed, after taking the bubble back.
- */
-async function deliver(
-  send: (text: string) => Promise<ChatDetail | null>,
-  words: string,
-  { onSent, onPending }: Delivery,
-): Promise<ChatDetail | null> {
-  onPending({
-    id: `pending-${Date.now()}`,
-    direction: "out",
-    kind: "text",
-    text: words,
-    status: "queued",
-    at: new Date().toISOString(),
-  });
-  try {
-    const next = await send(words);
-    onSent(next);
-    askFeedback("chats_used");
-    return next;
-  } catch (reason) {
-    onPending(null);
-    throw reason;
-  }
-}
-
-function notSent(reason: unknown) {
+/** A reaction that didn't go, said as that: never "message not sent". */
+function notReacted(reason?: unknown) {
   notify({
-    id: "chats-send",
+    id: REACTION_NOTICE,
     tone: "error",
-    title: "Not sent",
+    title: "Reaction not sent",
     message:
       reason instanceof LeadsError
         ? reason.message
-        : "That didn't go. Try again.",
+        : reason
+          ? "It didn't go. Try again."
+          : "WhatsApp didn't take it. Try again.",
   });
-}
-
-function LeadDraft({
-  detail,
-  leadId,
-  onDraft,
-}: {
-  detail: ChatDetail;
-  leadId: string;
-  onDraft: (text: string) => void;
-}) {
-  const ai = useLeadAiState(leadId);
-  return (
-    <AiChip
-      ai={ai}
-      leadId={leadId}
-      channel={detail.channel}
-      accountId={detail.accountId}
-      onDraft={onDraft}
-    />
-  );
-}
-
-function Composer({
-  detail,
-  leadId,
-  sendReply,
-  onSent,
-  onPending,
-}: {
-  detail: ChatDetail;
-  leadId: string | null;
-  sendReply: (text: string) => Promise<ChatDetail | null>;
-  onSent: (next: ChatDetail | null) => void;
-  onPending: (message: ChatMessage | null) => void;
-}) {
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const state = composerState(detail);
-  const send = async () => {
-    const words = text.trim();
-    if (!words || busy) return;
-    setBusy(true);
-    setText("");
-    try {
-      const next = await deliver(sendReply, words, { onSent, onPending });
-      const last = next?.messages[next.messages.length - 1];
-      if (last?.direction === "out" && last.status === "failed") setText(words);
-    } catch (reason) {
-      setText(words);
-      notSent(reason);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    // Enter sends on a keyboard; on a touch screen Enter is a new line.
-    if (
-      event.key === "Enter" &&
-      !event.shiftKey &&
-      !event.nativeEvent.isComposing &&
-      window.matchMedia("(pointer: fine)").matches
-    ) {
-      event.preventDefault();
-      void send();
-    }
-  };
-  return (
-    <div className={styles.composer}>
-      {state.line ? (
-        <p className={styles.windowLine} data-tone={state.tone}>
-          {state.line}
-        </p>
-      ) : null}
-      {leadId && detail.channel === "whatsapp" && !detail.windowOpen ? (
-        detail.optedIn ? (
-          <TemplateComposer detail={detail} leadId={leadId} onSent={onSent} />
-        ) : (
-          <OptInBox leadId={leadId} onSaved={onSent} />
-        )
-      ) : null}
-      {leadId && state.canWrite ? (
-        <LeadDraft detail={detail} leadId={leadId} onDraft={setText} />
-      ) : null}
-      {state.canWrite ? (
-        <div className={styles.composeBox}>
-          <textarea
-            data-sx-feature="chats_composer_message"
-            aria-label="Write a reply"
-            placeholder="Write a reply"
-            rows={1}
-            value={text}
-            maxLength={
-              detail.channel === "instagram"
-                ? 1000
-                : detail.channel === "messenger"
-                  ? 2000
-                  : 4096
-            }
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={onKey}
-          />
-          <button
-            data-sx-feature="chats_composer_send"
-            type="button"
-            className={styles.sendButton}
-            aria-label="Send"
-            title="Send"
-            disabled={busy || !text.trim()}
-            onClick={() => void send()}
-          >
-            <SendHorizontal size={18} aria-hidden="true" />
-          </button>
-        </div>
-      ) : null}
-    </div>
-  );
 }
 
 export function ThreadView({
@@ -381,6 +278,8 @@ export function ThreadView({
   const { channel, leadId, accountId, waId } = thread;
   const findingTeamChat = !leadId && !waId && thread.leadName === undefined;
 
+  const [menu, setMenu] = useState<ChatMessage | null>(null);
+  const [quote, setQuote] = useState<ChatMessage | null>(null);
   const [round, setRound] = useState(0);
   const again = () => setRound((value) => value + 1);
   // A read that started before a send must not undo the sent message: each
@@ -472,6 +371,45 @@ export function ThreadView({
     if (box && stick.current) box.scrollTop = box.scrollHeight;
   }, [count]);
 
+  const phone = useOnPhone();
+  const loaded = detail !== null;
+  // On a phone the keyboard opening or the reply box growing takes room from the
+  // messages, and a photo or file fills its bubble once it has loaded: the
+  // newest stays in view, as on WhatsApp.
+  useEffect(() => {
+    const box = scroller.current;
+    if (!phone || !box || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => {
+      if (stick.current) box.scrollTop = box.scrollHeight;
+    });
+    watch.observe(box);
+    for (const child of Array.from(box.children)) watch.observe(child);
+    return () => watch.disconnect();
+  }, [phone, loaded, count]);
+
+  // iPhones lay the keyboard over the page: the chat keeps that much room free,
+  // so the reply box stands on the keyboard. Android shrinks the page itself.
+  const pane = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!phone || !view) return;
+    const fit = () => {
+      const covered = window.innerHeight - view.height;
+      const open = view.scale === 1 && covered > 80;
+      pane.current?.style.setProperty(
+        "--chat-keyboard",
+        open ? `${Math.round(covered)}px` : "0px",
+      );
+      if (open && view.offsetTop > 0) window.scrollTo(0, 0);
+    };
+    view.addEventListener("resize", fit);
+    view.addEventListener("scroll", fit);
+    return () => {
+      view.removeEventListener("resize", fit);
+      view.removeEventListener("scroll", fit);
+    };
+  }, [phone]);
+
   const onScroll = () => {
     const box = scroller.current;
     if (box)
@@ -493,11 +431,53 @@ export function ThreadView({
       onChanged();
     },
   };
+  // Holding or swiping a message on a phone, where the server takes it.
+  const can = phone && leadId ? (detail?.can ?? []) : [];
+  const answers = can.includes("replies");
+  const reacts = can.includes("reactions");
+  const react = (message: ChatMessage, emoji: string) => {
+    if (!leadId) return;
+    const turn = ++epoch.current;
+    const show = (reactions: ChatMessage["reactions"]) =>
+      setDetail((now) =>
+        now
+          ? {
+              ...now,
+              messages: now.messages.map((each) =>
+                each.id === message.id ? { ...each, reactions } : each,
+              ),
+            }
+          : now,
+      );
+    const before = message.reactions ?? [];
+    show([
+      ...before.filter((one) => one.direction === "in"),
+      ...(emoji ? [{ emoji, direction: "out" as const }] : []),
+    ]);
+    sendReaction(leadId, message.id, emoji).then(
+      ({ chat, refused }) => {
+        // Something else was sent meanwhile: its answer is the newer one.
+        if (turn === epoch.current) {
+          epoch.current += 1;
+          setDetail(chat);
+        } else {
+          if (refused) show(before);
+          again();
+        }
+        if (refused) notReacted();
+        else dismissNotice(REACTION_NOTICE);
+      },
+      (reason: unknown) => {
+        show(before);
+        notReacted(reason);
+      },
+    );
+  };
   const sendReply =
     detail && (leadId || waId)
-      ? (words: string) =>
+      ? (words: string, replyToId?: string) =>
           leadId
-            ? sendText(leadId, detail, words)
+            ? sendText(leadId, detail, words, replyToId)
             : sendTeamReply(thread, words)
       : null;
   const retry = (words: string) => {
@@ -509,6 +489,7 @@ export function ThreadView({
   const name = thread.leadName;
   return (
     <section
+      ref={pane}
       className={styles.thread}
       aria-label={name ? `Chat with ${name}` : "Chat"}
     >
@@ -528,7 +509,14 @@ export function ThreadView({
           {name === undefined ? (
             <Skeleton width={140} height={14} />
           ) : (
-            <strong>{name || "This chat"}</strong>
+            <strong>
+              {/* A long name slides to its end on a phone, never cut. */}
+              {phone ? (
+                <SlideText>{name || "This chat"}</SlideText>
+              ) : (
+                name || "This chat"
+              )}
+            </strong>
           )}
           <small>
             {waId ? TEAM_CHAT_LABEL : (detail?.place ?? thread.place ?? " ")}
@@ -536,6 +524,16 @@ export function ThreadView({
         </span>
         {thread.binned ? (
           <span className={styles.channelTag}>In the Bin</span>
+        ) : null}
+        {leadId ? (
+          <Link
+            data-sx-feature="chats_thread_call"
+            className={styles.headCall}
+            href={`/leads#lead=${leadId}&call=1`}
+            aria-label={name ? `Call ${name}` : "Call"}
+          >
+            <Phone size={20} strokeWidth={2} aria-hidden="true" />
+          </Link>
         ) : null}
         {leadId ? (
           <button
@@ -546,7 +544,7 @@ export function ThreadView({
             onClick={onLead}
           >
             <UserRound size={15} aria-hidden="true" />
-            Lead
+            <span>Lead</span>
           </button>
         ) : null}
       </header>
@@ -572,6 +570,16 @@ export function ThreadView({
                       message={item.message}
                       first={item.first}
                       last={item.last}
+                      {...((answers || reacts) &&
+                      item.message !== pending &&
+                      item.message.status !== "failed"
+                        ? {
+                            onMenu: () => setMenu(item.message),
+                            ...(answers
+                              ? { onReply: () => setQuote(item.message) }
+                              : {}),
+                          }
+                        : {})}
                       onRetry={
                         item.message.direction === "out" &&
                         item.message.status === "failed" &&
@@ -609,6 +617,8 @@ export function ThreadView({
           detail={detail}
           leadId={leadId}
           sendReply={sendReply}
+          quote={quote}
+          onQuoteDone={() => setQuote(null)}
           onPending={delivery.onPending}
           onSent={delivery.onSent}
         />
@@ -617,6 +627,12 @@ export function ThreadView({
           <div className={styles.composeBox} data-placeholder />
         </div>
       )}
+      <MessageMenu
+        message={menu}
+        onClose={() => setMenu(null)}
+        onReply={answers ? setQuote : undefined}
+        onReact={reacts ? react : undefined}
+      />
     </section>
   );
 }

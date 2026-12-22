@@ -59,7 +59,7 @@ export function formsWords(page: MetaPage): string {
 }
 
 /** The Pages as the health read has them, while /meta/status is on its way or can't be read. */
-function pagesFrom(app: AppHealth): MetaPage[] {
+export function pagesFrom(app: AppHealth): MetaPage[] {
   return app.connections.map((item) => ({
     pageId: item.id,
     name: item.label,
@@ -105,7 +105,7 @@ function Step({
 }
 
 /** Meta's Leads Access Manager: once a business uses it, Sales Xray must be on its list. */
-function LeadAccessHelp() {
+export function LeadAccessHelp() {
   return (
     <details className={styles.help} open>
       <summary data-sx-feature="settings_meta_setup_allow_sales_xray_in">
@@ -132,6 +132,32 @@ function LeadAccessHelp() {
       </ol>
     </details>
   );
+}
+
+/** Asks Meta for these Pages' new leads now and says what came. */
+export async function checkPages(on: readonly MetaPage[]): Promise<boolean> {
+  try {
+    let count = 0;
+    for (const page of on) count += await checkPage(page.pageId);
+    notify({
+      id: "meta-setup",
+      tone: "success",
+      title: count ? `${leads(count)} came in` : "No new leads yet",
+      message: count
+        ? "They’re in Leads now."
+        : "Sales XRay also checks by itself every 10 minutes.",
+      timeout: 6000,
+    });
+    return true;
+  } catch (error) {
+    notify({
+      id: "meta-setup",
+      tone: "error",
+      title: "Couldn’t check for new leads",
+      message: failed(error),
+    });
+    return false;
+  }
 }
 
 export function MetaSetup({
@@ -173,29 +199,8 @@ export function MetaSetup({
 
   async function checkNow() {
     setChecking(true);
-    try {
-      let count = 0;
-      for (const page of on) count += await checkPage(page.pageId);
-      notify({
-        id: "meta-setup",
-        tone: "success",
-        title: count ? `${leads(count)} came in` : "No new leads yet",
-        message: count
-          ? "They’re in Leads now."
-          : "Sales XRay also checks by itself every 10 minutes.",
-        timeout: 6000,
-      });
-      changed();
-    } catch (error) {
-      notify({
-        id: "meta-setup",
-        tone: "error",
-        title: "Couldn’t check for new leads",
-        message: failed(error),
-      });
-    } finally {
-      setChecking(false);
-    }
+    if (await checkPages(on)) changed();
+    setChecking(false);
   }
 
   return (

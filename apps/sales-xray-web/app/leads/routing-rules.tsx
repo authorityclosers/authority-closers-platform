@@ -162,10 +162,12 @@ export function RoutingRules() {
   };
 
   return (
-    <section className={styles.section} aria-labelledby={titleId}>
+    <section className={styles.section} aria-labelledby={titleId} data-card="">
       <header className={styles.head}>
-        <h2 id={titleId}>Who gets which leads</h2>
-        <p>
+        <h2 id={titleId} data-twice="">
+          Who gets which leads
+        </h2>
+        <p data-explain="">
           The first rule that fits a new lead, with someone free, gives it out.
           Leads no rule fits go by the split, or are shared fairly.
         </p>

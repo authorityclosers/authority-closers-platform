@@ -349,6 +349,8 @@ it.each([
   "/settings/ai-replies/",
   "/settings/group/leads",
   "/settings/group/calls-phones/",
+  "/settings/apps/whatsapp",
+  "/settings/apps/whatsapp/replies",
   "/outreach",
 ])("keeps %s inside the existing authenticated app boundary", async (route) => {
   pathname = route;

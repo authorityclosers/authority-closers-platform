@@ -949,6 +949,8 @@ export type WorkView = "to_call" | "follow_ups" | "all";
 export type FollowUpWhen = "today" | "overdue" | "upcoming";
 export type ListMore = {
   fresh?: "1";
+  /** "Interested in", as matching reads it (SX-AFTERCALL, 19 Dec 2026). */
+  interest?: string | null;
   catalogue?: string | null;
   campaign?: string | null;
   ad_set?: string | null;
@@ -988,6 +990,7 @@ export function moreParams(
       ["when", more.when],
       ["source", more.source],
       ...[
+        "interest",
         "catalogue",
         "campaign",
         "ad_set",
@@ -1340,6 +1343,7 @@ export type BulkJobAction =
 /** A Leads list as `GET /leads` names it, frozen when the bulk change arrives. */
 export type LeadFilter = {
   fresh?: boolean;
+  interest?: string | null;
   catalogue?: string | null;
   campaign?: string | null;
   ad_set?: string | null;
@@ -1810,6 +1814,8 @@ export type Disposition = {
   outcome_reason?: string;
   /** The words for an "Other" reason. */
   reason_note?: string;
+  /** What the person wants ("Interested in"); left out, it stays. */
+  interest?: string;
   /** The meeting the call booked (Meeting Scheduled asks when and how). */
   meeting?: {
     starts_at: string;
@@ -3148,6 +3154,19 @@ export function readRemovalImpact(leadIds: string[]) {
   return request<RemovalImpact>(
     "/leads/removal-impact",
     json("POST", { lead_ids: leadIds }),
+  );
+}
+
+/** The company's own most used "Interested in" values, most used first
+ *  (SX-AFTERCALL, 19 Dec 2026): the after-call quick pick. */
+export function readInterests(signal?: AbortSignal) {
+  return request<{ values?: unknown }>("/leads/interests", { signal }).then(
+    (found) =>
+      Array.isArray(found?.values)
+        ? found.values.filter(
+            (value): value is string => typeof value === "string",
+          )
+        : [],
   );
 }
 

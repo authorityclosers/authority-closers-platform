@@ -64,11 +64,15 @@ import {
 } from "./connected-apps-client";
 import { Picker } from "../ui/picker";
 import { Sheet } from "../ui/sheet";
+import { useDesk } from "../ui/desk";
+import { appHref } from "./app-screen-links";
+import { keepHealth } from "./apps-store";
 import { MetaSetup } from "./meta-setup";
 import { GoogleFilesCard } from "./google-files-card";
+import { PhoneRowsGhost } from "./phone-rows";
 import styles from "./connected-apps.module.css";
 
-const LOGOS: Record<AppKey, { brands?: string[]; icon?: LucideIcon }> = {
+export const LOGOS: Record<AppKey, { brands?: string[]; icon?: LucideIcon }> = {
   // Lead ads, not the networks: a dark ink megaphone (sx-redesign board 15).
   meta_leads: { icon: Megaphone },
   whatsapp: { brands: ["whatsapp"] },
@@ -90,7 +94,7 @@ const STATUS: Record<AppState, { label: string; tone: Tone }> = {
 };
 
 // Where an app's full settings live, for what the sheet doesn't hold itself.
-const MORE: Partial<Record<AppKey, { href: string; label: string }>> = {
+export const MORE: Partial<Record<AppKey, { href: string; label: string }>> = {
   meta_leads: { href: "/settings/sources", label: "Older leads and ad spend" },
   google_ads: { href: "/settings/sources", label: "Forms and lead sources" },
   webhook_sources: { href: "/settings/sources", label: "Webhooks and sheets" },
@@ -195,7 +199,7 @@ export function appReturnNotice(
 }
 
 /** A full-page connect, remembering which card it started from. */
-function connectApp(app: AppHealth) {
+export function connectApp(app: AppHealth) {
   try {
     window.sessionStorage.setItem(PENDING_KEY, app.app);
   } catch {
@@ -269,8 +273,8 @@ function checkedWords(at: string | null): string | null {
   return words?.startsWith("in ") ? "just now" : words;
 }
 
-const POLL_MS = 2000;
-const POLL_LIMIT = 45;
+export const POLL_MS = 2000;
+export const POLL_LIMIT = 45;
 
 type Loaded =
   | { state: "loading" }
@@ -285,7 +289,7 @@ type SheetState = {
 } | null;
 
 /** How a test went, inside its card (or the sheet), as it happens. */
-function Outcome({
+export function Outcome({
   result,
   onDismiss,
 }: {
@@ -360,6 +364,9 @@ function AppCard({
   onDismiss: () => void;
 }) {
   const titleId = useId();
+  // A phone opens the app's own screen (app-screens.tsx); its tests are there.
+  const desk = useDesk();
+  const screen = desk ? null : appHref(app.app);
   // Set up on a page of its own (lead stages): not set up, never "not
   // connected", as an app would be (phone personas ph1-55, 1 Nov 2026).
   const status =
@@ -406,6 +413,15 @@ function AppCard({
         <PlugZap size={15} aria-hidden="true" />
         Reconnect
       </Button>
+    ) : screen && GUIDED.has(app.app) && !connected && app.connect ? (
+      <Link
+        data-sx-feature="settings_connected_apps_set_up"
+        href={screen}
+        className={styles.linkButton}
+        data-variant={lead ? "primary" : "tinted"}
+      >
+        Set up
+      </Link>
     ) : !connected && app.connect && app.state !== "off" ? (
       <Button
         data-sx-feature={
@@ -435,7 +451,7 @@ function AppCard({
         {GUIDED.has(app.app) ? "Set up" : "Connect"}
       </Button>
     ) : null;
-  const testable = offer && app.state !== "not_set_up";
+  const testable = desk && offer && app.state !== "not_set_up";
   const passed = result?.status === "passed";
   return (
     // Its cover below opens it; the card passes on the clicks the cover
@@ -500,6 +516,14 @@ function AppCard({
           aria-label={`Manage ${app.name}`}
           data-card-main=""
         />
+      ) : screen ? (
+        <Link
+          data-sx-feature="settings_connected_apps_open"
+          href={screen}
+          className={styles.open}
+          aria-label={app.name}
+          data-card-main=""
+        />
       ) : (
         <button
           data-sx-feature="settings_connected_apps_manage"
@@ -524,6 +548,7 @@ function SignInCard({ option }: { option: ConnectOption }) {
     <article
       className={styles.card}
       data-app={`sign-in-${option.kind}`}
+      data-state={option.connected ? "ready" : "not_connected"}
       aria-labelledby={titleId}
       {...wholeCard}
     >
@@ -578,7 +603,7 @@ function CardSkeleton() {
 }
 
 /** The fields a test needs before it runs (a Page and form, a number, a message). */
-function TestForm({
+export function TestForm({
   app,
   offer,
   running,
@@ -869,12 +894,19 @@ function ManageSheet({
   onDismiss: () => void;
   onChanged: () => void;
 }) {
+  const desk = useDesk();
   const status = STATUS[app.state];
   const more = MORE[app.app];
+  // A phone's row has room for one action, so every test is in here too.
   const offers =
     mode === "test" && offer
       ? [offer]
-      : app.tests.filter((item) => item.needs.length || item.confirm);
+      : app.tests.filter(
+          (item) =>
+            item.needs.length ||
+            item.confirm ||
+            (!desk && app.state !== "not_set_up"),
+        );
   const guided = mode === "manage" && GUIDED.has(app.app);
   const runsIn =
     offers.length && workspace ? (
@@ -1057,13 +1089,43 @@ function ManageSheet({
   );
 }
 
-export function ConnectedApps() {
+/** A phone's first row: the app that can't do its whole job, and its fix. */
+function FixFirst({ app }: { app: AppHealth }) {
+  const href = appHref(app.app);
+  if (!href) return null;
+  return (
+    <Link
+      data-sx-feature="settings_connected_apps_fix_first"
+      href={href}
+      className={styles.fixFirst}
+    >
+      <BrandTile {...LOGOS[app.app]} size={44} />
+      <span>
+        <strong>{app.name}</strong>
+        <small>
+          {app.state === "problem" ? cardWords(app) : app.blockers[0].short}
+        </small>
+      </span>
+      <b>Fix</b>
+    </Link>
+  );
+}
+
+export function ConnectedApps({
+  opens,
+}: {
+  /** The app whose sheet is open at first (its address, on a computer). */
+  opens?: AppKey;
+} = {}) {
+  const desk = useDesk();
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [signIn, setSignIn] = useState<ConnectOption[]>([]);
   const [tests, setTests] = useState<Partial<Record<AppKey, Running>>>({});
-  const [sheet, setSheet] = useState<SheetState>(null);
+  const [sheet, setSheet] = useState<SheetState>(
+    opens ? { app: opens, mode: "manage" } : null,
+  );
   // The last sheet's app stays drawn while the sheet slides away (ui/sheet).
   const [drawn, setDrawn] = useState<SheetState>(null);
   if (sheet && sheet !== drawn) setDrawn(sheet);
@@ -1095,6 +1157,7 @@ export function ConnectedApps() {
       (health) => {
         window.clearTimeout(limit);
         lastRead.current = Date.now();
+        keepHealth(health);
         setLoaded({
           state: "ready",
           apps: health.apps,
@@ -1328,6 +1391,20 @@ export function ConnectedApps() {
           (app): app is AppHealth =>
             app !== undefined && (!show || showOf(app) === show) && offers(app),
         )?.app ?? null);
+  // A phone shows a chip only where it has apps, and none when one would hold
+  // them all ("0 To fix" says nothing).
+  const held = SHOWS.filter(
+    (item) => desk || counts[item.key] || show === item.key,
+  );
+  const chips = desk || show || held.length > 1 ? held : [];
+  const toFix = desk
+    ? undefined
+    : apps.find(
+        (app) =>
+          !app.page &&
+          (app.state === "problem" ||
+            (app.state === "ready" && app.blockers.length > 0)),
+      );
   const checked = checkedWords(
     loaded.state === "ready" ? loaded.checkedAt : null,
   );
@@ -1382,26 +1459,32 @@ export function ConnectedApps() {
             />
           </Button>
         </div>
-        {loaded.state === "ready" ? (
+        {loaded.state === "ready" && chips.length ? (
           // One row: at 320 px it scrolls inside itself, never wraps.
           <SideScroll chosen={show ?? ""}>
             <div role="group" aria-label="Show apps" className={styles.filters}>
-              {SHOWS.map((item) => (
-                <button
-                  data-sx-feature="settings_connected_apps_choose"
-                  key={item.key}
-                  type="button"
-                  className={styles.filter}
-                  data-tone={item.tone}
-                  aria-pressed={show === item.key}
-                  onClick={() => choose(show === item.key ? null : item.key)}
-                >
-                  <span className={styles.dot} aria-hidden="true" />
-                  {/* Keyed by its number, so a new count rolls in. */}
-                  <strong key={counts[item.key]}>{counts[item.key]}</strong>
-                  {item.label}
-                </button>
-              ))}
+              {chips
+                // Its own row below already says the one to fix (a phone).
+                .filter(
+                  (item) =>
+                    !toFix || item.tone !== "warn" || counts[item.key] > 1,
+                )
+                .map((item) => (
+                  <button
+                    data-sx-feature="settings_connected_apps_choose"
+                    key={item.key}
+                    type="button"
+                    className={styles.filter}
+                    data-tone={item.tone}
+                    aria-pressed={show === item.key}
+                    onClick={() => choose(show === item.key ? null : item.key)}
+                  >
+                    <span className={styles.dot} aria-hidden="true" />
+                    {/* Keyed by its number, so a new count rolls in. */}
+                    <strong key={counts[item.key]}>{counts[item.key]}</strong>
+                    {item.label}
+                  </button>
+                ))}
             </div>
           </SideScroll>
         ) : null}
@@ -1418,9 +1501,20 @@ export function ConnectedApps() {
           </button>
         ) : null}
       </div>
+      {toFix && !show ? <FixFirst app={toFix} /> : null}
       <div className={styles.groups} aria-busy={loaded.state === "loading"}>
+        {/* Their names stand from the start, so the rows land in place. */}
+        {loaded.state === "loading" && !desk
+          ? GROUPS.map((group) => (
+              <section key={group.title} className={styles.group}>
+                <h3 className={styles.groupTitle}>{group.title}</h3>
+                <PhoneRowsGhost rows={[group.apps.length]} />
+              </section>
+            ))
+          : null}
         {loaded.state === "loading"
-          ? SKELETON_GROUPS.map((size, group) => (
+          ? desk &&
+            SKELETON_GROUPS.map((size, group) => (
               <section key={group} className={styles.group} aria-hidden="true">
                 <Skeleton width={110} height={12} />
                 <div className={styles.grid}>
@@ -1434,7 +1528,9 @@ export function ConnectedApps() {
               const members = group.apps
                 .map((key) => apps.find((app) => app.app === key))
                 .filter((app): app is AppHealth => app !== undefined)
-                .filter((app) => !show || showOf(app) === show);
+                .filter((app) => !show || showOf(app) === show)
+                // On a phone it stands at the top with its fix.
+                .filter((app) => show || app !== toFix);
               return members.length ? (
                 <section
                   key={group.title}

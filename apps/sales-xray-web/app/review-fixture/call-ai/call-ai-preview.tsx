@@ -4,7 +4,10 @@
  * AI on calls with fictional people, for screenshots on GitHub (wb-ci --visual).
  * The screens' own API calls are answered here and nothing leaves the browser.
  *
- * `?view=settings` (default): Settings → AI on calls, an owner's view.
+ * `?view=settings` (default): Settings → AI on calls, an owner's view; the
+ * short-call switch saves here (in the browser only).
+ * `?view=held`: the same with calls under a minute held (the switch off).
+ * `?view=seller`: Settings → AI on calls as a seller sees it.
  * `?view=sellers`: Leads → Team, each seller's AI on calls level.
  * `?view=team`: the same, then a seller's lead rules with their AI level.
  * `?view=call`: a Data only call (owner or admin: Get full report) and an Off
@@ -62,6 +65,7 @@ const settings = {
   })),
   you: { level: "full", source: "organisation" },
   levels: LEVELS,
+  short_calls: "report",
   can_edit: true,
 };
 
@@ -107,9 +111,26 @@ function answer(body: unknown, status = 200) {
 function install() {
   if (typeof window === "undefined") return true;
   const real = window.fetch.bind(window);
+  const view = new URLSearchParams(window.location.search).get("view");
+  let current = {
+    ...settings,
+    short_calls: view === "held" ? "hold" : "report",
+    can_edit: view !== "seller",
+  };
   window.fetch = async (input, init) => {
     const url = String(input instanceof Request ? input.url : input);
-    if (url.includes("/v1/sales-xray/call-ai")) return answer(settings);
+    if (url.includes("/v1/sales-xray/call-ai/short-calls")) {
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        short_calls?: string;
+      };
+      current = {
+        ...current,
+        revision: current.revision + 1,
+        short_calls: body.short_calls === "hold" ? "hold" : "report",
+      };
+      return answer(current);
+    }
+    if (url.includes("/v1/sales-xray/call-ai")) return answer(current);
     if (url.includes("/v1/lead-desk/team")) return answer(team);
     // The Team tab's other panels: nothing to show in this fixture.
     if (url.includes("/v1/lead-desk/"))

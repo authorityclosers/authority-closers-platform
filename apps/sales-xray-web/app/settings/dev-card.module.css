@@ -286,3 +286,46 @@
   min-width: 0;
   border-top: 1px solid var(--sx-hairline);
 }
+
+/* ---------- In a phone's Settings (owner, 18 Dec 2026) ---------- */
+
+@media (max-width: 899.98px) {
+  :global([data-settings-layer]) .card {
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+
+  :global([data-settings-layer]) .card > p {
+    margin: 0;
+    padding: 0 14px 12px;
+    color: var(--sx-muted);
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+
+  :global([data-settings-layer]) .head {
+    min-height: 52px;
+    gap: 11px;
+  }
+
+  :global([data-settings-layer]) .tile {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+
+  :global([data-settings-layer]) .tile svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  :global([data-settings-layer]) .title {
+    font-weight: 600;
+    line-height: var(--sx-leading-20);
+    white-space: normal;
+  }
+}
+
+/* ---------- end of a phone's Settings ---------- */

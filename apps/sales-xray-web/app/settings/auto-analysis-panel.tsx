@@ -10,6 +10,8 @@
 import { Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { OnOff } from "../organisation/setup/on-off";
+import { useDesk } from "../ui/desk";
 import { Panel, Skeleton } from "../ui/kit";
 import { StateSwitch } from "../ui/state-switch";
 import {
@@ -19,6 +21,7 @@ import {
 } from "./auto-analysis-client";
 import { AutoCapturePanel } from "./auto-capture-panel";
 import { AutoAnalysisSheet } from "./auto-analysis-sheet";
+import { PhoneFold, PhoneRows, PhoneRowsGhost, PhoneSlot } from "./phone-rows";
 import { resumeAfterAgreeing } from "./resume-after-agreeing";
 import styles from "./sections.module.css";
 
@@ -27,6 +30,7 @@ export function AutoAnalysisPanel() {
     "loading",
   );
   const [asking, setAsking] = useState(false);
+  const desk = useDesk();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -38,6 +42,8 @@ export function AutoAnalysisPanel() {
 
   if (view === "failed" || (view !== "loading" && view.state === "unavailable"))
     return null;
+  if (view === "loading" && !desk)
+    return <PhoneRowsGhost rows={[1]} label="Loading" />;
   if (view === "loading")
     return (
       <Panel title="Calls">
@@ -46,36 +52,90 @@ export function AutoAnalysisPanel() {
     );
 
   const title = view.notice?.title ?? "Automatic analysis";
+  const running = (
+    <StateSwitch
+      data-sx-feature="settings_analysis_auto_toggle"
+      icon={<Sparkles size={18} />}
+      label={title}
+      meaning={view.notice?.text ?? ""}
+      onText={
+        view.can_start
+          ? "On: each call you record here is analysed as it arrives"
+          : "On, but AI on calls is off for you: calls are saved, not analysed"
+      }
+      offText="Off: each call waits for your tap"
+      chipOn="Automatic analysis on"
+      chipOff="Automatic analysis off"
+      on
+      confirmOff={{
+        title: "Stop analysing your calls automatically?",
+        points: [
+          "Calls you record from now on wait for your tap.",
+          "Calls already analysed keep their reports.",
+        ],
+        confirm: "Turn off",
+        keep: "Keep it on",
+      }}
+      onChange={async () =>
+        setView(await chooseAutoAnalysis({ decision: "withdrawn" }))
+      }
+    />
+  );
+  const uploads = (
+    <AutoCapturePanel
+      consentOn={view.can_start}
+      consentGiven={view.state === "on"}
+    />
+  );
+  const agree = (
+    <AutoAnalysisSheet
+      open={asking}
+      onClose={() => setAsking(false)}
+      onSaved={(next) => {
+        setView(next);
+        if (next.state === "on") void resumeAfterAgreeing();
+      }}
+    />
+  );
+
+  if (!desk)
+    return (
+      <>
+        <PhoneRows label="Calls">
+          {view.state === "on" ? (
+            <PhoneSlot>{running}</PhoneSlot>
+          ) : (
+            <PhoneFold
+              icon={Sparkles}
+              tone="calls"
+              title={title}
+              sub={
+                view.state === "ask" && view.since
+                  ? "The terms changed. Read them to turn it on."
+                  : undefined
+              }
+              control={
+                <OnOff
+                  feature="settings_analysis_auto_toggle"
+                  label={`Turn on ${title}`}
+                  on={false}
+                  onChange={() => setAsking(true)}
+                />
+              }
+            />
+          )}
+        </PhoneRows>
+        <div data-card="" className={styles.uploads}>
+          {uploads}
+        </div>
+        {agree}
+      </>
+    );
+
   return (
     <Panel title="Calls">
       {view.state === "on" ? (
-        <StateSwitch
-          data-sx-feature="settings_analysis_auto_toggle"
-          icon={<Sparkles size={18} />}
-          label={title}
-          meaning={view.notice?.text ?? ""}
-          onText={
-            view.can_start
-              ? "On: each call you record here is analysed as it arrives"
-              : "On, but AI on calls is off for you: calls are saved, not analysed"
-          }
-          offText="Off: each call waits for your tap"
-          chipOn="Automatic analysis on"
-          chipOff="Automatic analysis off"
-          on
-          confirmOff={{
-            title: "Stop analysing your calls automatically?",
-            points: [
-              "Calls you record from now on wait for your tap.",
-              "Calls already analysed keep their reports.",
-            ],
-            confirm: "Turn off",
-            keep: "Keep it on",
-          }}
-          onChange={async () =>
-            setView(await chooseAutoAnalysis({ decision: "withdrawn" }))
-          }
-        />
+        running
       ) : (
         <div className={styles.note}>
           <span className={styles.noteIcon} aria-hidden="true">
@@ -102,18 +162,8 @@ export function AutoAnalysisPanel() {
           />
         </div>
       )}
-      <AutoCapturePanel
-        consentOn={view.can_start}
-        consentGiven={view.state === "on"}
-      />
-      <AutoAnalysisSheet
-        open={asking}
-        onClose={() => setAsking(false)}
-        onSaved={(next) => {
-          setView(next);
-          if (next.state === "on") void resumeAfterAgreeing();
-        }}
-      />
+      {uploads}
+      {agree}
     </Panel>
   );
 }

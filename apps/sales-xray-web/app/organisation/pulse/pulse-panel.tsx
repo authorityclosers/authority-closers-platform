@@ -11,6 +11,9 @@ import { Link2, RefreshCw, Unplug, UsersRound } from "lucide-react";
 
 import { SwitchRow } from "../../leads/app-card";
 import { notify } from "../../notice-center";
+import { PhoneLink, PhoneRows } from "../../settings/phone-rows";
+import { Address } from "../../ui/address";
+import { useDesk } from "../../ui/desk";
 import { PulseTile } from "../../ui/pulse-mark";
 import {
   Avatar,
@@ -75,6 +78,7 @@ export function PulsePanel() {
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmUnlink, setConfirmUnlink] = useState(false);
   const told = useRef(false);
+  const desk = useDesk();
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -149,7 +153,7 @@ export function PulsePanel() {
   // Pulse isn't offered to this organisation, say so in one calm card.
   if (loaded.state === "hidden")
     return (
-      <section className={styles.hero} aria-label="Vitals OS">
+      <section className={styles.hero} data-card="" aria-label="Vitals OS">
         <PulseTile size={44} />
         <div className={styles.heroText}>
           <h2>Vitals OS</h2>
@@ -179,7 +183,7 @@ export function PulsePanel() {
     <div data-pulse-panel="" className={styles.stack}>
       {/* One calm card: the mark, whether it's linked, and its one action
           (owner, 29 Oct 2026). */}
-      <section className={styles.hero} aria-label="Vitals OS">
+      <section className={styles.hero} data-card="" aria-label="Vitals OS">
         <PulseTile size={44} />
         <div className={styles.heroText}>
           <h2>
@@ -297,7 +301,14 @@ export function PulsePanel() {
                       size={32}
                     />
                   }
-                  title={member.name ?? member.email ?? "A Vitals OS member"}
+                  title={
+                    member.name ??
+                    (member.email ? (
+                      <Address value={member.email} />
+                    ) : (
+                      "A Vitals OS member"
+                    ))
+                  }
                   meta={[
                     [member.title, member.team].filter(Boolean).join(" · "),
                     member.pulseRole ? `Vitals OS ${member.pulseRole}` : null,
@@ -376,57 +387,68 @@ export function PulsePanel() {
         </Panel>
       ) : null}
 
-      <Panel
-        title="Vitals OS access here"
-        sub="Allowed by each person"
-        className={styles.fit}
-      >
-        {access.length ? (
-          <List label="Vitals OS connections">
-            {access.map((item) => (
-              <Row
-                key={item.id}
-                icon={<PulseTile size={28} />}
-                title={sentence(
-                  item.scopes
-                    .map((scope) => SCOPE_WORDS[scope] ?? scope)
-                    .join(", "),
-                )}
-                meta={[
-                  `Since ${when(item.createdAt) ?? "—"}`,
-                  item.lastUsedAt ? `Used ${when(item.lastUsedAt)}` : null,
-                ]}
-                end={
-                  <Button
-                    data-sx-feature="org_pulse_end"
-                    variant="ghost"
-                    className={styles.chip}
-                    disabled={busy !== null}
-                    onClick={() =>
-                      void run(
-                        `revoke:${item.id}`,
-                        async () => {
-                          await revokePulseAccess(item.id);
-                          return (await readPulse()) ?? undefined;
-                        },
-                        "Vitals OS access ended",
-                      )
-                    }
-                  >
-                    End
-                  </Button>
-                }
-              />
-            ))}
-          </List>
-        ) : (
-          <Empty
+      {access.length === 0 && !desk ? (
+        <PhoneRows name="Vitals OS access here">
+          <PhoneLink
             icon={Link2}
-            title="Vitals OS has no access here"
-            text="People connect Sales XRay from Vitals OS → Apps; their access shows here."
+            tone="company"
+            title="People who gave access"
+            value="None"
           />
-        )}
-      </Panel>
+        </PhoneRows>
+      ) : (
+        <Panel
+          title="Vitals OS access here"
+          sub="Allowed by each person"
+          className={styles.fit}
+        >
+          {access.length ? (
+            <List label="Vitals OS connections">
+              {access.map((item) => (
+                <Row
+                  key={item.id}
+                  icon={<PulseTile size={28} />}
+                  title={sentence(
+                    item.scopes
+                      .map((scope) => SCOPE_WORDS[scope] ?? scope)
+                      .join(", "),
+                  )}
+                  meta={[
+                    `Since ${when(item.createdAt) ?? "—"}`,
+                    item.lastUsedAt ? `Used ${when(item.lastUsedAt)}` : null,
+                  ]}
+                  end={
+                    <Button
+                      data-sx-feature="org_pulse_end"
+                      variant="ghost"
+                      className={styles.chip}
+                      disabled={busy !== null}
+                      onClick={() =>
+                        void run(
+                          `revoke:${item.id}`,
+                          async () => {
+                            await revokePulseAccess(item.id);
+                            return (await readPulse()) ?? undefined;
+                          },
+                          "Vitals OS access ended",
+                        )
+                      }
+                    >
+                      End
+                    </Button>
+                  }
+                />
+              ))}
+            </List>
+          ) : (
+            <Empty
+              icon={Link2}
+              title="Vitals OS has no access here"
+              text="People connect Sales XRay from Vitals OS → Apps; their access shows here."
+            />
+          )}
+        </Panel>
+      )}
     </div>
   );
 }

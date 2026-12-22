@@ -1457,6 +1457,22 @@
   padding-right: 10px;
 }
 
+/* A long domain slides inside its chip, beside its remove button. */
+@media (max-width: 599px) {
+  .chip {
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .chip > span {
+    min-width: 0;
+  }
+
+  .chip > button {
+    flex: none;
+  }
+}
+
 .chip button {
   display: grid;
   width: 20px;
@@ -2502,4 +2518,29 @@
   margin: 0;
   font-size: var(--sx-text-md);
   font-weight: 750;
+}
+
+/* Company on a phone (owner, 18 Dec 2026): the logo in its row's icon place,
+   and the two buttons of a logo just picked. */
+.logoMark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--sx-fill);
+}
+
+.logoMark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.phoneActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

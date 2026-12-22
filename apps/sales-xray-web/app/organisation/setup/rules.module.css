@@ -706,3 +706,48 @@
     transition: none;
   }
 }
+
+/* A phone's rows (settings/phone-rows.tsx): wells, not boxes in a card. */
+@media (max-width: 899.98px) {
+  .stepper,
+  .time input {
+    border-color: transparent;
+    background: var(--sx-fill);
+  }
+
+  .stepper input {
+    border-inline: 0;
+  }
+
+  .days button {
+    border-color: transparent;
+    background: var(--sx-fill);
+  }
+
+  .checkNow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: var(--sx-radius-pill);
+    background: var(--sx-fill);
+    color: var(--sx-ink);
+    font: inherit;
+    font-size: var(--sx-text-sm);
+    font-weight: 650;
+  }
+
+  /* The bar runs on under the tab bar's curve, so no page shows in between. */
+  .rail {
+    bottom: calc(
+      var(--lx-bottom-nav-h, 64px) + env(safe-area-inset-bottom, 0px) - 36px
+    );
+    z-index: 29;
+  }
+
+  .save {
+    padding-bottom: 46px;
+  }
+}

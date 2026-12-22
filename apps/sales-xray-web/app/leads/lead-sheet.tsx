@@ -8,7 +8,11 @@
  */
 
 import { appOrigin } from "../app-origin";
-import { usePhoneEvidenceRefresh } from "./use-phone-evidence-refresh";
+import { InterestPick } from "./interest-pick";
+import {
+  notifyLeadEvidenceChanged,
+  usePhoneEvidenceRefresh,
+} from "./use-phone-evidence-refresh";
 import { AutoCaptureState } from "./auto-capture-state";
 import {
   UserRound,
@@ -99,6 +103,7 @@ import {
   readAnswerState,
   type AnswerPicks,
 } from "./after-call-draft";
+import { noteStageUsed, usedMost } from "./used-stages";
 import { haptic } from "../ui/haptics";
 import { isPlaying, playSound } from "../sounds/player";
 import { playsFor } from "../sounds/prefs";
@@ -136,6 +141,7 @@ import {
   nextCallTime,
   peekPendingCall,
   readLead,
+  readInterests,
   undoAppChange,
   readNext,
   rememberCall,
@@ -143,6 +149,7 @@ import {
   when,
   type CallTime,
   type Desk,
+  type Disposition,
   type LeadDetail,
   type LeadEvent,
   type LeadRow,
@@ -190,6 +197,7 @@ import { chatFacts, chatOrigin } from "./chat-origin";
 import { SocialThread } from "./social-thread";
 import { WhatsAppThread } from "./whatsapp-thread";
 import {
+  lastTouchChannel,
   OutreachLine,
   OverrideSheet,
   TouchLine,
@@ -1036,6 +1044,54 @@ function keptPicks(
   };
 }
 
+/** A refused after-call Save in plain words: what went wrong and what to do
+ *  next (SX-AFTERCALL, 19 Dec 2026). Null when nothing is wrong: an answer
+ *  kept on this phone goes by itself. */
+export function saveTrouble(failure: unknown): {
+  title: string;
+  message: string;
+  next: "reload" | "retry" | null;
+} | null {
+  if (!(failure instanceof LeadsError))
+    return {
+      title: "Not saved",
+      message: "Something went wrong. Your answer is still here: try again.",
+      next: "retry",
+    };
+  if (failure.kept) return null;
+  if (failure.status === 409)
+    return {
+      title: "Someone changed this lead",
+      message:
+        "Your answer is still here. Reload to see the latest, then Save.",
+      next: "reload",
+    };
+  if (failure.status === 422)
+    return {
+      title: "Not saved yet",
+      message: failure.message,
+      next: /reload/i.test(failure.message) ? "reload" : null,
+    };
+  if (failure.status === 403)
+    return {
+      title: "You can't save this call",
+      message: `${failure.message} Ask your manager.`,
+      next: null,
+    };
+  if (failure.status === 404)
+    return {
+      title: "This lead is gone",
+      message:
+        "It was deleted or taken off your desk, so this answer can't be saved.",
+      next: null,
+    };
+  return {
+    title: "Not saved",
+    message: `${failure.message} Your answer is still here: try again.`,
+    next: "retry",
+  };
+}
+
 export function CallOutcome({
   detail,
   submitLabel,
@@ -1113,6 +1169,23 @@ export function CallOutcome({
     restored?.closeReason ?? null,
   );
   const [closeNote, setCloseNote] = useState(restored?.closeNote ?? "");
+  // "Interested in" (SX-AFTERCALL): the lead's own until another is picked.
+  const [interest, setInterest] = useState<string | null>(
+    restored?.interest !== undefined
+      ? restored.interest
+      : (detail.lead.interest ?? null),
+  );
+  const [interestOther, setInterestOther] = useState(
+    restored?.interestOther ?? false,
+  );
+  const [interests, setInterests] = useState<string[]>([]);
+  const talked = talk === "talked";
+  useEffect(() => {
+    if (!talked) return;
+    const controller = new AbortController();
+    readInterests(controller.signal).then(setInterests, () => undefined);
+    return () => controller.abort();
+  }, [talked]);
   const [reason, setReason] = useState<string | null>(
     restored?.reason !== undefined
       ? restored.reason
@@ -1278,6 +1351,8 @@ export function CallOutcome({
           meeting,
           deal,
           note,
+          interest,
+          interestOther,
           leadStage,
           leadStep,
         },
@@ -1309,6 +1384,8 @@ export function CallOutcome({
     meeting,
     deal,
     note,
+    interest,
+    interestOther,
     leadStage,
     leadStep,
   ]);
@@ -1356,6 +1433,9 @@ export function CallOutcome({
       if (found.meeting !== undefined)
         setMeeting(found.meeting as MeetingDraft);
       if (found.deal !== undefined) setDeal(found.deal);
+      if (found.interest !== undefined) setInterest(found.interest);
+      if (found.interestOther !== undefined)
+        setInterestOther(found.interestOther);
       if (found.note && !readDraft(draftKey)) setNoteState(found.note);
     };
     window.addEventListener(ANSWER_STATE_EVENT, take);
@@ -1438,6 +1518,8 @@ export function CallOutcome({
       },
     );
   const [saving, setSaving] = useState(false);
+  // The one-tap No answer on its way: its tile says so (saveNoAnswer).
+  const [quickSaving, setQuickSaving] = useState(false);
   const backShown = wrapUp && talk !== null && !saving;
   useEffect(() => {
     if (!wrapBack) return;
@@ -1490,10 +1572,6 @@ export function CallOutcome({
   // Whose call this is, in the question itself (the name may be above the fold).
   const first = detail.lead.name.split(" ")[0];
 
-  // The wrap-up's stage list stays open while the chosen stage is none of the
-  // set's (the lead's own stage kept, or one picked from the list).
-  const stageKept = wrapUp && stage !== null && nextId === null;
-  const showStages = !wrapUp || !nexts.length || allStages || stageKept;
   // Behind Change stage: only the stages none of the set's tiles is (v1.93
   // judge round 2: "Interested" showed twice, both lit).
   const otherStages = wrapUp
@@ -1507,6 +1585,21 @@ export function CallOutcome({
           ),
       )
     : [];
+  // This seller's most used stages of those, in sight under the set
+  // (SX-KAVITA-1222: "Finding stages takes too long"); Change stage keeps the
+  // full list as it was. Read as the question opens, so it never reshuffles.
+  const [used] = useState(() =>
+    usedMost(
+      keepIdentity,
+      otherStages.map((item) => ({ ...item, kind: item.key })),
+    ),
+  );
+  const usedPicked = used.some((item) => !!step && item.step === step);
+  // The wrap-up's stage list stays open while the chosen stage is none of the
+  // set's (the lead's own stage kept, or one picked from the list), unless it
+  // is one of the most used, in sight already.
+  const stageKept = wrapUp && stage !== null && nextId === null && !usedPicked;
+  const showStages = !wrapUp || !nexts.length || allStages || stageKept;
   const closes = stage === "won" || stage === "lost";
   // What the picked stage's move needs, by the server's rules.
   const chosenMove =
@@ -1535,9 +1628,12 @@ export function CallOutcome({
   // A Won deal says what it was worth (revenue targets, owner meeting 28 Oct 2026).
   const worth = amountOf(deal);
   const needsAmount = talk === "talked" && stage === "won" && worth === null;
+  // A call that didn't connect needs only why (Dipak for Kavita's sellers, 22
+  // Dec 2026): its next try is optional; with none chosen, the desk picks it
+  // and the line under the time says when.
   const valid =
     talk === "missed"
-      ? reason !== null && (retry === null || at !== null)
+      ? reason !== null
       : talk === "talked" &&
         stage !== null &&
         (!needsTime || at !== null) &&
@@ -1550,9 +1646,7 @@ export function CallOutcome({
   const missing = valid
     ? null
     : talk === "missed"
-      ? reason === null
-        ? "Pick what happened to save"
-        : "Pick when to try again to save"
+      ? "Pick what happened to save"
       : stage === null
         ? "Pick what happens next to save"
         : wantsMeeting && !meetingReady(meeting)
@@ -1652,6 +1746,8 @@ export function CallOutcome({
           }
         : undefined,
     });
+    // The stage this seller chose, for their most used (used-stages.ts).
+    if (talk === "talked") noteStageUsed(keepIdentity, step, stage);
     after(saved);
     // Reviews engine (owner, 23 Oct 2026): asks later, when nothing is in the way.
     askFeedback("call_outcome");
@@ -1694,14 +1790,73 @@ export function CallOutcome({
       live = false;
     };
   }, [arrived, kept]);
-  const submit = async (after: (next: LeadDetail) => void = onSaved) => {
-    if (!valid || saving || busy.current) return;
+  // A Save the server refused for a real reason (SX-AFTERCALL, 19 Dec 2026):
+  // a card in plain words with the next step, and a buzz, not only the red
+  // line. The picks and the note stay as they are.
+  const [latest, setLatest] = useState<LeadDetail | null>(null);
+  const saveAgain = useRef<(after?: (next: LeadDetail) => void) => void>(
+    () => undefined,
+  );
+  const leadNow = detail.lead.lead_id;
+  const reload = () => {
+    void readLead(leadNow).then(
+      (fresh) => {
+        setLatest(fresh);
+        setError(null);
+        // The open lead shows it too, with this answer left as it is.
+        notifyLeadEvidenceChanged(leadNow);
+        notify({
+          id: `outcome-${leadNow}`,
+          tone: "info",
+          title: "This is the latest",
+          message: "Your answer is still here. Check it, then Save.",
+          timeout: 6000,
+        });
+      },
+      () =>
+        notify({
+          id: `outcome-${leadNow}`,
+          tone: "error",
+          title: "The latest didn't load",
+          message: "Check your internet, then try again.",
+          action: { label: "Try again", run: reload },
+        }),
+    );
+  };
+  const tellTrouble = (failure: unknown, after: (next: LeadDetail) => void) => {
+    const said = saveTrouble(failure);
+    if (!said) return;
+    haptic("error");
+    notify({
+      id: `outcome-${leadNow}`,
+      tone: "error",
+      title: said.title,
+      message: said.message,
+      action:
+        said.next === "reload"
+          ? { label: "Reload", run: reload }
+          : said.next === "retry"
+            ? { label: "Try again", run: () => saveAgain.current(after) }
+            : undefined,
+    });
+  };
+  // `quick`: an answer given in one tap (No answer), sent as it is; refused
+  // or kept on the phone, its fallback opens step 2 with that answer in it.
+  const submit = async (
+    after: (next: LeadDetail) => void = onSaved,
+    quick?: { answer: Disposition; fallback: () => void },
+  ) => {
+    if ((!quick && !valid) || saving || busy.current) return;
     busy.current = true;
     setSaving(true);
+    setQuickSaving(!!quick);
     setError(null);
     let current: LeadDetail | null = null;
     try {
       current = await beforeSave();
+      // Reloaded after "Someone changed this lead": saves on the latest.
+      if (latest && latest.lead.revision > current.lead.revision)
+        current = latest;
       const unconfirmed = current.events.find(
         (event) =>
           event.kind === "call" &&
@@ -1721,37 +1876,46 @@ export function CallOutcome({
           talk === "talked",
         ).catch(() => undefined);
       }
-      const saved = await dispose(current.lead, {
-        connected: talk === "talked",
-        reason: talk === "missed" ? (reason ?? undefined) : undefined,
-        stage: talk === "talked" ? (stage ?? undefined) : undefined,
-        step: talk === "talked" ? (step ?? undefined) : undefined,
-        outcome_reason: wantsReason
-          ? (closeReason ?? undefined)
-          : stillOpen && openReason
-            ? openReason
-            : undefined,
-        reason_note:
-          wantsReason && closeReason === "other"
-            ? closeNote.trim() || undefined
-            : undefined,
-        meeting:
-          wantsMeeting && meetingAt && meeting.mode
-            ? {
-                starts_at: meetingAt.toISOString(),
-                mode: meeting.mode,
-                link: meeting.link.trim() || undefined,
-                location: meeting.location.trim() || undefined,
-              }
-            : undefined,
-        follow_up_at: at
-          ? (timeNow() ?? at).toISOString()
-          : meetingAt
-            ? meetingAt.toISOString()
-            : undefined,
-        remark: note.trim() || undefined,
-        deal_value: worth !== null ? String(worth) : deal.trim() || undefined,
-      });
+      const saved = await dispose(
+        current.lead,
+        quick?.answer ?? {
+          connected: talk === "talked",
+          reason: talk === "missed" ? (reason ?? undefined) : undefined,
+          stage: talk === "talked" ? (stage ?? undefined) : undefined,
+          step: talk === "talked" ? (step ?? undefined) : undefined,
+          outcome_reason: wantsReason
+            ? (closeReason ?? undefined)
+            : stillOpen && openReason
+              ? openReason
+              : undefined,
+          reason_note:
+            wantsReason && closeReason === "other"
+              ? closeNote.trim() || undefined
+              : undefined,
+          meeting:
+            wantsMeeting && meetingAt && meeting.mode
+              ? {
+                  starts_at: meetingAt.toISOString(),
+                  mode: meeting.mode,
+                  link: meeting.link.trim() || undefined,
+                  location: meeting.location.trim() || undefined,
+                }
+              : undefined,
+          follow_up_at: at
+            ? (timeNow() ?? at).toISOString()
+            : meetingAt
+              ? meetingAt.toISOString()
+              : undefined,
+          remark: note.trim() || undefined,
+          deal_value: worth !== null ? String(worth) : deal.trim() || undefined,
+          interest:
+            talk === "talked" &&
+            interest?.trim() &&
+            interest.trim() !== (current.lead.interest ?? "")
+              ? interest.trim()
+              : undefined,
+        },
+      );
       setKept(null);
       finish(saved, current.lead, after);
     } catch (failure) {
@@ -1761,15 +1925,79 @@ export function CallOutcome({
         // The write queue holds the answer itself now (sync/write-queue.ts).
         forgetKept();
       }
+      quick?.fallback();
       setError(
         failure instanceof LeadsError
           ? failure.message
           : "Not saved. Try again.",
       );
+      tellTrouble(failure, after);
     } finally {
       busy.current = false;
       setSaving(false);
+      setQuickSaving(false);
     }
+  };
+  // "No answer" in one tap (Dipak for Kavita's sellers, 22 Dec 2026: about
+  // nine calls in ten end so): saved at once, no step 2 and no time to pick.
+  // The next try is the one step 2 would have chosen, in the working day; the
+  // notice says when, with Undo. A note typed for this call goes with it.
+  const saveNoAnswer = (reasonKey: string) => {
+    const chosen = daytimeRetry(
+      detail.lead.attempts ?? 0,
+      new Date(),
+      teamHours,
+    );
+    const nextTry = timeOf(chosen.pick, chosen.custom, teamHours);
+    void submit(undefined, {
+      answer: {
+        connected: false,
+        reason: reasonKey,
+        follow_up_at: nextTry?.toISOString(),
+        remark: note.trim() || undefined,
+      },
+      fallback: () => {
+        setTalk("missed");
+        setQuick(true);
+        setReason(reasonKey);
+        setStage(null);
+        setStep(null);
+        setCustom(chosen.custom);
+        setRetry(chosen.pick);
+      },
+    });
+  };
+  // The one-tap save as of the latest render, called from the tap (as
+  // backLatest and finishLatest are).
+  const noAnswerLatest = useRef(saveNoAnswer);
+  useEffect(() => {
+    noAnswerLatest.current = saveNoAnswer;
+  });
+  // One of the wrap-up's four answers tapped.
+  const tapAnswer = (answer: (typeof WRAP_ANSWERS)[number]) => {
+    if (answer.key === "talked") {
+      setTalk("talked");
+      setReason(null);
+      setRetry(null);
+      // The likely next step and its time, chosen already: Save is ready.
+      talkedInHours();
+      if (firstNext) chooseNext(firstNext, false);
+      else setStage((current) => current ?? lastStage);
+      return;
+    }
+    if (answer.key === "no_answer") {
+      noAnswerLatest.current(answer.reason);
+      return;
+    }
+    setTalk("missed");
+    setQuick(true);
+    setReason(answer.reason);
+    setStage(null);
+    setStep(null);
+    // The next try is set in the same tap, in the working day (v1.93); a
+    // wrong number has none.
+    if (NO_RETRY.has(answer.reason)) setRetry(null);
+    else retryInHours();
   };
 
   // "Called by mistake" (owner and Dipak, 19 Dec 2026): one tap, nothing more to
@@ -1867,13 +2095,7 @@ export function CallOutcome({
       return;
     }
     flow.blocked(
-      talk === "missed"
-        ? reason === null
-          ? "reason"
-          : "next"
-        : stage === null
-          ? "stage"
-          : "next",
+      talk === "missed" ? "reason" : stage === null ? "stage" : "next",
     );
     setNudges((count) => count + 1);
     stepRef.current?.scrollIntoView?.({
@@ -1881,6 +2103,10 @@ export function CallOutcome({
       behavior: "smooth",
     });
   };
+  // "Try again" on the card saves what the sheet holds then, not at the error.
+  useEffect(() => {
+    saveAgain.current = trySave;
+  });
 
   return (
     <section
@@ -1965,31 +2191,18 @@ export function CallOutcome({
                 className={wrap.tile}
                 data-tone={answer.tone}
                 data-sx-feature={`wrap_up_${answer.key}`}
-                onClick={() => {
-                  if (answer.key === "talked") {
-                    setTalk("talked");
-                    setReason(null);
-                    setRetry(null);
-                    // The likely next step and its time, chosen already:
-                    // Save is ready.
-                    talkedInHours();
-                    if (firstNext) chooseNext(firstNext, false);
-                    else setStage((current) => current ?? lastStage);
-                    return;
-                  }
-                  setTalk("missed");
-                  setQuick(true);
-                  setReason(answer.reason);
-                  setStage(null);
-                  setStep(null);
-                  // The next try is set in the same tap, in the working day
-                  // (v1.93); a wrong number has none.
-                  if (NO_RETRY.has(answer.reason)) setRetry(null);
-                  else retryInHours();
-                }}
+                disabled={saving}
+                aria-busy={
+                  quickSaving && answer.key === "no_answer" ? true : undefined
+                }
+                onClick={() => tapAnswer(answer)}
               >
                 <answer.icon size={28} aria-hidden="true" />
-                <span>{answer.label}</span>
+                <span>
+                  {quickSaving && answer.key === "no_answer"
+                    ? "Saving…"
+                    : answer.label}
+                </span>
               </button>
             ))}
           </div>
@@ -2139,6 +2352,10 @@ export function CallOutcome({
               onCustom={setCustom}
             />
           ) : null}
+          {/* The time is optional: none chosen, the desk picks the next try. */}
+          {wrapUp && reason && !NO_RETRY.has(reason) && at === null ? (
+            <p className={wrap.timeNote}>{autoRetry}</p>
+          ) : null}
           {!wrapUp && reason && retry === null ? (
             <p className={styles.retryLine}>
               {autoRetry}
@@ -2204,6 +2421,35 @@ export function CallOutcome({
           {/* Send details is a message: its counter first (v1.95). */}
           {wrapUp && nextId === "send-details" && detail.outreach ? (
             <OutreachLine guard={detail.outreach} />
+          ) : null}
+          {wrapUp && used.length ? (
+            <div className={wrap.stages}>
+              <span className={wrap.timeLabel} id={`${id}-used`}>
+                Used most
+              </span>
+              <div
+                className={wrap.stageChips}
+                role="group"
+                aria-labelledby={`${id}-used`}
+              >
+                {used.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={wrap.stage}
+                    data-sx-feature="wrap_up_used_stage"
+                    aria-pressed={nextId === null && step === item.step}
+                    onClick={() => {
+                      setStage(item.key);
+                      setStep(item.step ?? null);
+                      setNextId(null);
+                    }}
+                  >
+                    {breakable(item.label)}
+                  </button>
+                ))}
+              </div>
+            </div>
           ) : null}
           {wrapUp && nexts.length && otherStages.length && !stageKept ? (
             <button
@@ -2381,6 +2627,16 @@ export function CallOutcome({
               This closes the lead. It reopens if they get in touch again.
             </p>
           ) : null}
+          <InterestPick
+            values={interests}
+            current={detail.lead.interest ?? null}
+            value={interest}
+            other={interestOther}
+            onChange={(value, other) => {
+              setInterest(value);
+              setInterestOther(other);
+            }}
+          />
           {/* The wrap-up asks only what Save needs: an optional deal value
               waits for the lead's stage sheet (v1.93, board 1 option B). */}
           {(stage === "interested" && !wrapUp) || stage === "won" ? (
@@ -3035,7 +3291,13 @@ export function eventText(event: LeadEvent): {
       return { title: `${who} added a note`, detail: event.note ?? undefined };
     case "message":
       return {
-        title: `${who} sent ${event.channel === "SMS" ? "an SMS" : "a WhatsApp"}${
+        title: `${who} ${
+          // One that failed was never sent (live app, 18 Dec 2026: "sent a
+          // WhatsApp" over "Failed").
+          event.touch?.status === "failed" || event.touch?.status === "expired"
+            ? "tried to send"
+            : "sent"
+        } ${event.channel === "SMS" ? "an SMS" : "a WhatsApp"}${
           event.template_label ? ` · ${event.template_label}` : ""
         }`,
       };
@@ -5538,6 +5800,12 @@ export function LeadCard({
       ?.replace(/\.$/, "") ?? null;
   const latestNote =
     detail.events.find((event) => event.kind === "note" && event.note) ?? null;
+  const lastTouch = detail.outreach
+    ? lastTouchChannel(
+        detail.outreach,
+        detail.events.map((event) => event.touch),
+      )
+    : undefined;
   const toRecording = () =>
     document
       .querySelector<HTMLElement>('[aria-label="Call recording"]')
@@ -5658,6 +5926,7 @@ export function LeadCard({
             <OutreachLine
               tight
               guard={detail.outreach}
+              last={lastTouch}
               onOpen={() => setTouching(true)}
             />
           </div>
@@ -5979,6 +6248,7 @@ export function LeadCard({
         leadId={lead.lead_id}
         name={lead.name}
         guard={detail.outreach ?? null}
+        last={lastTouch}
         onClose={() => setTouching(false)}
       />
       {emailHold ? (

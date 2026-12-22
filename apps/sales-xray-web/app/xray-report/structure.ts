@@ -85,6 +85,67 @@ function roles(stats: Json | null): StructureRoles {
   return found;
 }
 
+/**
+ * The report's own numbers, sorted again by the roles saved now. The server
+ * counted each voice and then grouped them by the roles it knew at that read;
+ * after a correction the sides would stay swapped until the next load (owner,
+ * 19 Dec 2026). Same counts, same rule, and nothing changes while the roles
+ * agree, or where the server could not split the call by side.
+ */
+export function regroupStats(
+  stats: Json | null,
+  saved: Record<string, string | null | undefined> | undefined,
+): Json | null {
+  if (!stats || !saved || !Array.isArray(stats.speakers)) return stats;
+  const share = isObject(stats.talk_share_percent)
+    ? stats.talk_share_percent
+    : {};
+  if (num(share.rep) === null || num(share.prospect) === null) return stats;
+  const rows = stats.speakers.filter(isObject);
+  const now = rows.map((row) => {
+    const role = saved[text(row.speaker_id, 120) ?? ""];
+    return role === "you" || role === "salesperson" ? "rep" : (role ?? null);
+  });
+  if (
+    rows.length !== stats.speakers.length ||
+    now.some((role) => role === null) ||
+    rows.every((row, index) => row.role === now[index])
+  )
+    return stats;
+  const speakers = rows.map((row, index) => ({
+    ...row,
+    role: now[index],
+    role_source: "confirmed",
+  }));
+  const side = (role: string, field: string) => {
+    const values = rows
+      .filter((_, index) => now[index] === role)
+      .map((row) => num(row[field]));
+    return values.length && values.every((value) => value !== null)
+      ? (values as number[])
+      : null;
+  };
+  const both = now.includes("rep") && now.includes("prospect");
+  const total = (role: string, field: string) =>
+    both
+      ? (side(role, field)?.reduce((sum, value) => sum + value, 0) ?? null)
+      : null;
+  const longest = side("rep", "longest_turn_ms");
+  return {
+    ...stats,
+    speakers,
+    talk_share_percent: {
+      rep: total("rep", "talk_share_percent"),
+      prospect: total("prospect", "talk_share_percent"),
+    },
+    questions_asked: {
+      rep: total("rep", "questions"),
+      prospect: total("prospect", "questions"),
+    },
+    longest_rep_turn: longest ? { duration_ms: Math.max(...longest) } : null,
+  };
+}
+
 function statsFrom(value: unknown): XrayView["overview"]["stats"] | null {
   if (!isObject(value) || value.status !== "available") return null;
   // Owner 18 Oct: roles may be guessed from the call; say so (the speakers
@@ -188,13 +249,16 @@ export function readStructure(
   transcript: Transcript | undefined,
   sellerId: string | null,
   prospectId: string | null,
+  /** The roles saved on the speaker card now, by speaker. */
+  savedRoles?: Record<string, string | null | undefined>,
 ): StructureView | null {
   if (!isObject(structure) || structure.version !== "report-structure/1")
     return null;
   const overview = isObject(structure.overview) ? structure.overview : {};
-  const stats = isObject(overview.call_statistics)
-    ? overview.call_statistics
-    : null;
+  const stats = regroupStats(
+    isObject(overview.call_statistics) ? overview.call_statistics : null,
+    savedRoles,
+  );
   const apiRoles = roles(stats);
   const who = (speakerId: string | null): PointerQuote["who"] => {
     if (!speakerId) return "other";

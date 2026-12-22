@@ -244,3 +244,16 @@
     transform: none;
   }
 }
+
+/* In a phone's Settings: rows, then Save once something changed. */
+.phone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.profile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}

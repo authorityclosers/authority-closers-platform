@@ -12,7 +12,9 @@
 
 import { useEffect, useState } from "react";
 
+import { useHomeDay } from "../dashboard/home-day";
 import { BreakRow, breakLength } from "../dashboard/home-today";
+import { useOnPhone } from "../ui/desk";
 import { Segmented, SkeletonRow } from "../ui/kit";
 import { SectionBoundary } from "../ui/section-boundary";
 import {
@@ -30,6 +32,8 @@ import {
   SpeedTile,
 } from "./growth-visual";
 import { GrowthOutcomes, GrowthReach, GrowthSides } from "./growth-more";
+import { GrowthDays } from "./growth-days";
+import { GrowthPhone } from "./growth-phone";
 import { RevenueSplit } from "./revenue-split";
 import { SellerDay } from "./seller-day";
 import { SellerTable } from "./seller-table";
@@ -302,8 +306,11 @@ type State =
  */
 export function PerformanceLoading({
   withPeriod = false,
+  visual = false,
 }: {
   withPeriod?: boolean;
+  /** Growth, whose phone page has no title row. */
+  visual?: boolean;
 }) {
   const card = (
     <section
@@ -318,7 +325,7 @@ export function PerformanceLoading({
     </section>
   );
   return withPeriod ? (
-    <div className={styles.page}>
+    <div className={styles.page} data-growth-page={visual ? "" : undefined}>
       <div className={styles.periodRoom} aria-hidden="true" />
       {card}
     </div>
@@ -340,11 +347,25 @@ export function PerformanceView({
   const [attempt, setAttempt] = useState(0);
   const [opened, setOpened] = useState<SellerEffort | null>(null);
   const chosen = PERIODS.find((item) => item.key === period) ?? PERIODS[0];
+  const phone = useOnPhone() && visual;
+  // A phone's Growth can show any one past day (owner, 18 Dec 2026).
+  const [pickedDay, pickDay] = useHomeDay();
+  const day = phone && period === "1" ? pickedDay : null;
+  // The last numbers, kept on screen while another day is read on a phone.
+  const [last, setLast] = useState<Effort | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     const asked = PERIODS.find((item) => item.key === period) ?? PERIODS[0];
-    readEffort(asked.days, controller.signal, asked.month).then(
-      (effort) => setState({ status: "ready", effort }),
+    readEffort(
+      asked.days,
+      controller.signal,
+      asked.month,
+      day ?? undefined,
+    ).then(
+      (effort) => {
+        setLast(effort);
+        setState({ status: "ready", effort });
+      },
       (reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError")
           return;
@@ -352,32 +373,55 @@ export function PerformanceView({
       },
     );
     return () => controller.abort();
-  }, [period, attempt]);
+  }, [period, attempt, day]);
 
-  const effort = state.status === "ready" ? state.effort : null;
+  const effort =
+    state.status === "ready"
+      ? state.effort
+      : phone && state.status === "loading"
+        ? last
+        : null;
+  const change = (next: Period) => {
+    // The period already shown stays: no read follows a tap on it, so loading
+    // would never end (Redmi QA on the owner's production build, 13 Nov 2026:
+    // Growth > Today sat on its skeleton).
+    if (next === period) return;
+    // Loading until the new period's read lands.
+    setState({ status: "loading" });
+    setOpened(null);
+    setPeriod(next);
+  };
   const approximate = effort?.sellers.some((seller) =>
     seller.breaks.some((gap) => gap.approximate),
   );
   return (
-    <div className={styles.page}>
-      <Segmented
-        data-sx-feature="performance_main_performance_for"
-        telemetryValues={{ "1": "days_1", "7": "days_7", month: "month" }}
-        label="Performance for"
-        value={period}
-        onChange={(key) => {
-          // The period already shown stays: no read follows a tap on it, so
-          // loading would never end (Redmi QA on the owner's production
-          // build, 13 Nov 2026: Growth > Today sat on its skeleton).
-          if (key === period) return;
-          // Loading until the new period's read lands.
-          setState({ status: "loading" });
-          setOpened(null);
-          setPeriod(key as Period);
-        }}
-        items={PERIODS.map(({ key, label }) => ({ key, label }))}
-      />
-      {state.status === "loading" ? (
+    <div className={styles.page} data-growth-page={visual ? "" : undefined}>
+      {phone ? (
+        <GrowthDays
+          period={period}
+          day={day}
+          team={last?.team ?? null}
+          onPeriod={(next) => {
+            if (pickedDay) pickDay(null);
+            change(next);
+          }}
+          onDay={(next) => {
+            if (next !== day) setState({ status: "loading" });
+            if (next !== pickedDay) pickDay(next);
+            change("1");
+          }}
+        />
+      ) : (
+        <Segmented
+          data-sx-feature="performance_main_performance_for"
+          telemetryValues={{ "1": "days_1", "7": "days_7", month: "month" }}
+          label="Performance for"
+          value={period}
+          onChange={(key) => change(key as Period)}
+          items={PERIODS.map(({ key, label }) => ({ key, label }))}
+        />
+      )}
+      {state.status === "loading" && !effort ? (
         <PerformanceLoading />
       ) : state.status === "error" || !effort ? (
         <p className={styles.quiet} role="alert">
@@ -398,7 +442,21 @@ export function PerformanceView({
         <>
           {/* Growth: tiles and the day rhythm, the team's or a seller's own
               (owner, 10 Nov 2026: "In 2026 we don't work with tables"). */}
-          {visual ? (
+          {phone ? (
+            <div
+              className={styles.phone}
+              aria-busy={state.status === "loading" || undefined}
+            >
+              <GrowthPhone
+                effort={effort}
+                period={period}
+                day={day}
+                onOpen={setOpened}
+              />
+              {/* Sales are kept by period, not by one past day. */}
+              {day ? null : <GrowthOutcomes days={chosen.days} waves />}
+            </div>
+          ) : visual ? (
             <>
               <SpeedTile effort={effort} />
               <GrowthReach effort={effort} label={chosen.label} />
@@ -409,6 +467,10 @@ export function PerformanceView({
                   <DayRhythm key={view} effort={effort} period={period} />
                 ),
               )}
+            </>
+          ) : null}
+          {visual && !phone ? (
+            <>
               <GrowthSides effort={effort} label={chosen.label} />
               <GrowthOutcomes days={chosen.days} />
             </>

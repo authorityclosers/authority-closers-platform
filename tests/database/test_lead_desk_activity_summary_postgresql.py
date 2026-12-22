@@ -14,7 +14,7 @@ from sqlalchemy import event as sql_event
 
 from ac_platform.lead_desk.activity_summary import summarize
 from ac_platform.lead_desk.errors import DeskError
-from ac_platform.lead_desk.models import LeadEvent
+from ac_platform.lead_desk.models import Lead, LeadEvent
 from ac_platform.lead_desk.store import PRIVATE_CALL, LeadDesk, Viewer
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run, seed
@@ -295,5 +295,44 @@ def test_summary_counts_calls_out_as_seat_use_does(postgres_harness: Any, tmp_pa
             # Growth's Calls by day draws these daily rows beside its Calls attempted tile
             # (Redmi QA on production, 13 Nov 2026: the bars said 9 where the tile said 7).
             assert sum(day.calls for day in mine.daily) == mine.current.calls
+
+    run(exercise())
+
+
+def test_open_and_late_numbers_leave_out_archived_and_binned_leads(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """Live check of v1.167.0 (19 Dec 2026): Home said 22 overdue follow-ups and its list
+    showed 20; the other two were archived leads whose follow-up time had passed."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            on_list, archived, binned = [
+                UUID(await here.add(f"Fictional Late {n}", f"98760 8101{n}")) for n in range(3)
+            ]
+            seller = here.seller.person_id
+            async with here.setup.sessions() as db, db.begin():
+                for key in (on_list, archived, binned):
+                    lead = await db.get_one(Lead, key)
+                    lead.owner_person_id = seller
+                    lead.pipeline = None
+                    lead.stage = "new"
+                    lead.next_action_at = NOW - timedelta(hours=2)
+                await db.flush()
+                admin = Viewer(
+                    here.setup.state.person_id, here.tenant_id, "admin", "Fictional Admin"
+                )
+
+                async def numbers() -> tuple[int, int, int]:
+                    side = (await LeadDesk(db, admin, now=NOW).effort(1)).inbound
+                    return side.late, side.eligible, side.backlog
+
+                before = await numbers()
+                (await db.get_one(Lead, archived)).archived_at = NOW - timedelta(hours=1)
+                (await db.get_one(Lead, binned)).binned_at = NOW - timedelta(hours=1)
+                await db.flush()
+                after = await numbers()
+            assert before[0] == 3
+            assert after == tuple(number - 2 for number in before)
 
     run(exercise())

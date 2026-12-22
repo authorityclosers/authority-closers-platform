@@ -699,3 +699,137 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Growth on a phone (owner, 18 Dec 2026): two by two in one piece of glass,
+   each number standing on the wave of its days. */
+.waves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border-radius: 28px;
+  background: var(--sx-hairline);
+  box-shadow: var(--sx-shadow-1);
+}
+
+.waves > button {
+  --tone: var(--lx-home-emerald);
+
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 14px 0 0;
+  border: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 5%, var(--sx-surface)),
+    var(--sx-surface)
+  );
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.waves > [data-look="sky"] {
+  --tone: var(--lx-home-sky);
+}
+
+.waves > [data-look="violet"] {
+  --tone: var(--lx-home-violet);
+}
+
+.waves > [data-look="orange"] {
+  --tone: var(--lx-home-orange);
+}
+
+.waves > [data-look="rose"] {
+  --tone: var(--lx-home-rose);
+}
+
+.waveName,
+.waveFigure {
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.waveName {
+  gap: 7px;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.waveName svg {
+  color: var(--tone);
+}
+
+/* Large counts take a second line instead of running out of the tile. */
+.waveFigure {
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 8px;
+}
+
+.waveFigure strong {
+  font-size: var(--sx-text-3xl);
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  line-height: var(--sx-leading-36);
+  font-variant-numeric: tabular-nums;
+}
+
+.dayWave {
+  display: block;
+  width: 100%;
+  height: 40px;
+}
+
+.dayWave stop {
+  stop-color: var(--tone);
+  stop-opacity: 0.42;
+}
+
+.dayWave stop[data-deep] {
+  stop-opacity: 0.04;
+}
+
+.dayWave [data-crest] {
+  fill: none;
+  stroke: var(--tone);
+  stroke-linecap: round;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.waves > button:active {
+  background: var(--sx-sunken);
+}
+
+.waves > button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--tone);
+}
+
+/* As tall as a loaded tile, so nothing moves. */
+.waveGhost {
+  height: 121px;
+  background: var(--sx-surface);
+}
+
+@media (max-width: 359.98px) {
+  .waveName,
+  .waveFigure {
+    padding: 0 10px;
+  }
+
+  .waveFigure {
+    column-gap: 4px;
+  }
+}

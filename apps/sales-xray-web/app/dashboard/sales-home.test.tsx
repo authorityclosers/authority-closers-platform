@@ -427,6 +427,9 @@ it.each([
     await act(async () => Promise.resolve());
   const leak = host.querySelector("[data-leakage]")!;
   expect(leak.textContent).toContain("₹15,000");
+  // It burns on a phone only, behind the words; a tap on the money lights it.
+  expect(leak.firstElementChild?.tagName === "CANVAS").toBe(!wide);
+  expect(leak.querySelector("[data-ignite]") !== null).toBe(!wide);
   expect(
     Array.from(leak.querySelectorAll("a"), (link) => [
       link.getAttribute("href"),

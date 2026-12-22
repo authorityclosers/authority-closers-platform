@@ -26,11 +26,14 @@ import {
   groupBySlug,
   groupScope,
   isSettingsSection,
+  phoneName,
   sectionById,
   type SettingsGroup,
   type SettingsSectionId,
 } from "./settings-sections";
+import { subScreenAt } from "./settings-subscreens";
 import { useCanHere } from "../workspace-role";
+import { useDesk } from "../ui/desk";
 import { ScopeChip } from "./scope-chip";
 import {
   SettingsHub,
@@ -38,6 +41,7 @@ import {
   useInOrganisation,
   useVisibleGroups,
 } from "./settings-hub";
+import { SettingsStack } from "./settings-stack";
 import styles from "./settings-shell.module.css";
 
 export { useInOrganisation, useVisibleGroups };
@@ -132,11 +136,26 @@ export function SectionList({
   );
 }
 
-export function SettingsShell({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  const current = currentSection(pathname);
-  const group = current ? null : currentGroup(pathname);
+/**
+ * One screen of Settings: its title row (the way back, the name; on a
+ * computer who it affects and one line too) and what it holds.
+ */
+function ScreenFrame({
+  path,
+  onTop,
+  children,
+}: {
+  path: string;
+  onTop: boolean;
+  children: ReactNode;
+}) {
+  const desk = useDesk();
+  const current = currentSection(path);
+  const group = current ? null : currentGroup(path);
   const section = current ? sectionById(current) : null;
+  const inside = subScreenAt(path);
+  // One step up from an app's own part is the app; from the app, the section.
+  const above = inside ? path.slice(0, path.lastIndexOf("/")) : null;
   // A section your role can't use keeps its name, not its promise ("Your plan
   // and invoices" over a seller's billing line): the section says why itself.
   const canHere = useCanHere();
@@ -146,11 +165,11 @@ export function SettingsShell({ children }: { children: ReactNode }) {
   const promised = !section?.needs || canHere(section.needs) !== false;
   // The section it opens inside says who it is for (Privacy in Phone & alerts).
   const home = section?.within ? sectionById(section.within) : section;
-  useOwnTitle(Boolean(section || group));
   // Back goes one step up: on the owner's hub a section of a group with
-  // several opens from the group's page; everything else from Settings.
+  // several opens from the group's page; everything else from Settings. A
+  // phone lists every section in Settings itself (owner, 18 Dec 2026).
   const parent: SettingsGroup | null =
-    home && kind === "owner"
+    desk && home && kind === "owner"
       ? home.group === "This phone"
         ? "Just me"
         : home.group
@@ -174,10 +193,15 @@ export function SettingsShell({ children }: { children: ReactNode }) {
   const title =
     section && home
       ? {
-          name: section.label,
-          line: promised ? section.hint : null,
+          name: inside?.title ?? (desk ? section.label : phoneName(section.id)),
+          line: promised && !inside ? section.hint : null,
           scope: groupScope(home.group, inOrganisation),
-          back,
+          back: inside
+            ? {
+                href: above ?? `/settings/${section.id}`,
+                label: `Back to ${subScreenAt(above)?.title ?? section.label}`,
+              }
+            : back,
         }
       : group
         ? {
@@ -187,6 +211,57 @@ export function SettingsShell({ children }: { children: ReactNode }) {
             back: { href: "/settings", label: "Back to Settings" },
           }
         : null;
+  return (
+    <div className={styles.content} id={onTop ? "settings-content" : undefined}>
+      {title ? (
+        // One row: the way back, the name, who it affects; one line under.
+        <header className={styles.header}>
+          <div className={styles.titleRow}>
+            <Link
+              data-sx-feature="settings_shell_back"
+              href={title.back.href}
+              className={styles.back}
+              aria-label={title.back.label}
+              title={title.back.label}
+              data-settings-back=""
+            >
+              <ChevronLeft size={24} aria-hidden="true" />
+            </Link>
+            <h1 tabIndex={-1}>{title.name}</h1>
+            <span className={styles.scope}>
+              <ScopeChip scope={title.scope} short />
+            </span>
+          </div>
+          {title.line ? <p>{title.line}</p> : null}
+        </header>
+      ) : null}
+      {children}
+    </div>
+  );
+}
+
+const drawFrame = (path: string, content: ReactNode, onTop: boolean) => (
+  <ScreenFrame path={path} onTop={onTop}>
+    {content}
+  </ScreenFrame>
+);
+
+export function SettingsShell({
+  children,
+  routePath,
+}: {
+  children: ReactNode;
+  /**
+   * The address the router drew `children` for (layout.tsx). With it, a phone
+   * slides between screens by itself (settings-stack.tsx); without it (an
+   * outline, a preview) `children` is the one screen.
+   */
+  routePath?: string | null;
+}) {
+  const pathname = usePathname();
+  const current = currentSection(pathname);
+  const group = current ? null : currentGroup(pathname);
+  useOwnTitle(Boolean(current || group));
   return (
     <div
       className={styles.shell}
@@ -206,30 +281,9 @@ export function SettingsShell({ children }: { children: ReactNode }) {
         </Link>
         <SectionList current={current} variant="nav" />
       </nav>
-      <div className={styles.content} id="settings-content">
-        {title ? (
-          // One row: the way back, the name, who it affects; one line under.
-          <header className={styles.header}>
-            <div className={styles.titleRow}>
-              <Link
-                data-sx-feature="settings_shell_back"
-                href={title.back.href}
-                className={styles.back}
-                aria-label={title.back.label}
-                title={title.back.label}
-              >
-                <ChevronLeft size={24} aria-hidden="true" />
-              </Link>
-              <h1>{title.name}</h1>
-              <span className={styles.scope}>
-                <ScopeChip scope={title.scope} short />
-              </span>
-            </div>
-            {title.line ? <p>{title.line}</p> : null}
-          </header>
-        ) : null}
+      <SettingsStack routePath={routePath} frame={drawFrame}>
         {children}
-      </div>
+      </SettingsStack>
     </div>
   );
 }

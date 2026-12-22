@@ -451,4 +451,8 @@ async def source_options(desk: LeadDesk) -> dict[str, list[dict[str, str]]]:
     options["import_batch"] = [
         {"value": str(key), "label": name or "Imported file"} for key, name in imports
     ]
+    # "Interested in": the company's most used values (SX-AFTERCALL, 19 Dec 2026).
+    options["interest"] = [
+        {"value": value, "label": value} for value in (await desk.interest_choices()).values
+    ]
     return options

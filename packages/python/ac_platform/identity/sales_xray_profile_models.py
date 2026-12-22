@@ -162,3 +162,43 @@ class PersonPhoto(Base):
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     revision: Mapped[int] = mapped_column(Integer, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PersonBanner(Base):
+    """The banner behind a person's own card (migration 0177): a ready-made one's key, or
+    their own picture. Only they see it; the bytes are loaded only to serve them."""
+
+    __tablename__ = "person_banners"
+    __table_args__ = (
+        CheckConstraint("(preset IS NULL) = (sha256 IS NOT NULL)", name="person_banner_one"),
+        CheckConstraint(
+            "(sha256 IS NOT NULL) = (picture IS NOT NULL OR storage_key IS NOT NULL)",
+            name="person_banner_kept",
+        ),
+        CheckConstraint(
+            "preset IS NULL OR length(preset) BETWEEN 3 AND 16", name="person_banner_preset"
+        ),
+        CheckConstraint(
+            "byte_size IS NULL OR byte_size BETWEEN 1 AND 4194304", name="person_banner_size"
+        ),
+        CheckConstraint("sha256 IS NULL OR length(sha256) = 64", name="person_banner_sha256"),
+        CheckConstraint("revision >= 1", name="person_banner_revision"),
+    )
+
+    person_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey(
+            "persons.id",
+            name="fk_person_banners_person_id_persons",
+            ondelete="CASCADE",
+        ),
+        primary_key=True,
+    )
+    preset: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    storage_key: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    picture: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    animated: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    byte_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

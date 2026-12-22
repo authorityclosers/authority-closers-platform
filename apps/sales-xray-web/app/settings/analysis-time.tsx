@@ -8,6 +8,7 @@
  * what each member used of the shared time. Time only, never a price.
  */
 
+import { Hourglass, Plus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -15,7 +16,10 @@ import type { Allowance } from "../acquisition-client";
 import { analysisTimeLeft, formatAnalysisTime } from "../analysis-time";
 import { readAllowance } from "../dashboard/dashboard-data";
 import { displayName } from "../display-name";
+import { PersonAvatar } from "../people/person-avatar";
+import { useDesk } from "../ui/desk";
 import { useCanHere } from "../workspace-role";
+import { PhoneLink, PhoneRows, PhoneRowsGhost } from "./phone-rows";
 import styles from "./analysis-time.module.css";
 
 type Read =
@@ -94,6 +98,61 @@ export function AnalysisTimeSection() {
     return () => controller.abort();
   }, [pays]);
   const shared = team !== null && team.length > 0;
+  const desk = useDesk();
+
+  // A phone: what is left with the way to add more, then each person.
+  if (!desk)
+    return (
+      <div className={styles.stack}>
+        {read.status === "loading" ? (
+          <PhoneRowsGhost rows={[2]} label="Checking analysis time" />
+        ) : (
+          <PhoneRows name="Analysis time">
+            <PhoneLink
+              icon={Hourglass}
+              tone="calls"
+              title={
+                read.status === "error"
+                  ? "Couldn't check right now"
+                  : analysisTimeHeadline(read.allowance)
+              }
+              sub={pays === false ? "Your owner or admin adds more" : undefined}
+            />
+            {pays ? (
+              <PhoneLink
+                icon={Plus}
+                tone="leads"
+                title="Add minutes"
+                href="/settings/plan"
+              />
+            ) : null}
+          </PhoneRows>
+        )}
+        {shared ? (
+          <PhoneRows label="Used by each person">
+            {team.map((person) => (
+              <PhoneLink
+                key={person.person_id}
+                face={
+                  <PersonAvatar
+                    personId={person.person_id}
+                    name={displayName(person.name)}
+                    size={36}
+                  />
+                }
+                title={displayName(person.name)}
+                value={
+                  person.used_seconds > 0
+                    ? formatAnalysisTime(person.used_seconds)
+                    : "None"
+                }
+              />
+            ))}
+          </PhoneRows>
+        ) : null}
+      </div>
+    );
+
   return (
     <div className={styles.stack}>
       <section

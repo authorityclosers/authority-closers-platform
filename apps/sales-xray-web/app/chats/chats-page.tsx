@@ -50,6 +50,13 @@ import {
   useManagesChats,
 } from "./chats-skeleton";
 import { ThreadFilters, ThreadList } from "./thread-list";
+import {
+  InboxBar,
+  InboxBarSkeleton,
+  inboxOf,
+  NO_INBOX_FILTER,
+  type InboxFilter,
+} from "./inbox-phone";
 import { LeadPanel, LeadSheetDialog } from "./lead-panel";
 import { readPanelChoice, savePanelChoice, useMedia } from "./media";
 import { ThreadView } from "./thread-view";
@@ -131,6 +138,7 @@ export function ChatsRoute() {
   const [me, setMe] = useState<Desk["me"] | null>(null);
   const [sla, setSla] = useState<Sla | null>(null);
   const [filter, setFilter] = useState<ChatFilter>(NO_FILTER);
+  const [inbox, setInbox] = useState<InboxFilter>(NO_INBOX_FILTER);
   const marks = useSeenMarks(personId);
   const manages = useManagesChats();
   // One shared reader: every 15 s while this screen is open and in view,
@@ -255,6 +263,7 @@ export function ChatsRoute() {
   const channels = [...new Set(threads.map((thread) => thread.channel))];
   const waiting = threads.filter((thread) => thread.waiting).length;
   const unread = threads.filter((thread) => isUnread(thread, marks)).length;
+  const phoneInbox = inboxOf(threads, inbox, marks);
   const shownThread = opened
     ? {
         ...opened,
@@ -281,7 +290,7 @@ export function ChatsRoute() {
       authenticated
       active="chats"
       mobileFit
-      immersive={!!opened}
+      immersive={narrow || !!opened}
       pageName={unread ? `Chats (${unread})` : "Chats"}
     >
       <ChatsFrame
@@ -301,22 +310,36 @@ export function ChatsRoute() {
         list={
           ready ? (
             <>
-              <ThreadFilters
-                filter={filter}
-                onChange={setFilter}
-                showScopes={showScopes}
-                counts={{ waiting }}
-                channels={channels}
-                resultCount={
-                  filter.search.trim()
-                    ? filterThreads(threads, filter, me?.person_id ?? personId)
-                        .length
-                    : undefined
-                }
-              />
+              {narrow ? (
+                <InboxBar
+                  filter={inbox}
+                  onChange={setInbox}
+                  threads={threads}
+                  views={phoneInbox.views}
+                  manages={showScopes}
+                />
+              ) : (
+                <ThreadFilters
+                  filter={filter}
+                  onChange={setFilter}
+                  showScopes={showScopes}
+                  counts={{ waiting }}
+                  channels={channels}
+                  resultCount={
+                    filter.search.trim()
+                      ? filterThreads(
+                          threads,
+                          filter,
+                          me?.person_id ?? personId,
+                        ).length
+                      : undefined
+                  }
+                />
+              )}
               <ThreadList
                 threads={threads}
-                filter={filter}
+                only={narrow ? phoneInbox.shown : undefined}
+                filter={narrow ? NO_FILTER : filter}
                 me={me?.person_id ?? personId}
                 marks={marks}
                 sla={list?.sla ?? sla}
@@ -324,12 +347,16 @@ export function ChatsRoute() {
                 showOwner={showScopes}
                 now={now}
                 onOpen={(thread) => openChat(thread, !!opened)}
-                onClear={() => setFilter(NO_FILTER)}
+                onClear={() => {
+                  setFilter(NO_FILTER);
+                  setInbox(NO_INBOX_FILTER);
+                }}
                 canConnect={canManage}
               />
             </>
           ) : (
             <>
+              <InboxBarSkeleton />
               <FiltersSkeleton scopes={canManage} />
               <ThreadListSkeleton />
             </>

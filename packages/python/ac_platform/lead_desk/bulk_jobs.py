@@ -210,6 +210,7 @@ async def _selection(desk: LeadDesk, command: BulkJobCommand) -> list[UUID]:
         form=chosen.form,
         page=chosen.page,
         import_batch=chosen.import_batch,
+        interest=chosen.interest,
         offset=0,
         test_only=chosen.test,
         older_only=chosen.older,

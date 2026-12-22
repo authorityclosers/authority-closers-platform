@@ -2,8 +2,9 @@
 
 /**
  * Settings → AI on calls: the organisation's default level for every seller's
- * recorded calls, and who has their own. Owners and admins choose; everyone
- * else sees what applies to their calls. Errors are corner cards.
+ * recorded calls, who has their own, and whether calls under a minute get a
+ * report. Owners and admins choose; everyone else sees what applies to their
+ * calls. Errors are corner cards.
  */
 
 import {
@@ -11,22 +12,37 @@ import {
   CircleOff,
   FileText,
   Sparkles,
+  Timer,
   Users,
   WandSparkles,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { notify } from "../notice-center";
+import { Initials } from "../organisation/family";
+import {
+  PhoneChoice,
+  PhoneLink,
+  PhoneRows,
+  PhoneRowsGhost,
+  PhoneSlot,
+} from "../settings/phone-rows";
+import { useDesk } from "../ui/desk";
+import { trackControlChange } from "../telemetry-controls";
+import { haptic, tick } from "../ui/haptics";
 import { Badge, Button, Empty, Panel, Skeleton } from "../ui/kit";
+import switchStyles from "../ui/state-switch.module.css";
 import {
   CallAiError,
   LEVEL_NAMES,
   readCallAi,
   saveCallAiDefault,
+  saveShortCalls,
   type CallAiLevel,
   type CallAiSettings,
+  type ShortCalls,
 } from "./call-ai-client";
 import styles from "./call-ai.module.css";
 
@@ -104,6 +120,96 @@ function LevelMark({ level }: { level: CallAiLevel }) {
   );
 }
 
+/**
+ * Report for calls under a minute (Dipak, 20 Dec 2026): on is a full report
+ * (`report`, the default), off holds them (`hold`). It saves on the tap with
+ * the settings' revision; the knob moves at once and goes back if the save
+ * fails. The words under it grow downward only, so the knob never moves.
+ */
+function ShortCallsSwitch({
+  settings,
+  onSaved,
+}: {
+  settings: CallAiSettings;
+  onSaved: (next: CallAiSettings) => void;
+}) {
+  const [pending, setPending] = useState<ShortCalls | null>(null);
+  const noteId = useId();
+  const on = (pending ?? settings.short_calls) === "report";
+  const label = "Report for calls under a minute";
+
+  const flip = async () => {
+    // A tap while the last one saves changes nothing.
+    if (pending !== null) return;
+    tick();
+    const next: ShortCalls = on ? "hold" : "report";
+    setPending(next);
+    try {
+      const saved = await saveShortCalls(settings.revision, next);
+      onSaved(saved);
+      haptic("success");
+      trackControlChange(
+        "call_ai_short_calls",
+        "toggle",
+        next === "report" ? "on" : "off",
+      );
+      notify({
+        id: "call-ai-short-calls",
+        tone: "success",
+        title: "Saved",
+        message:
+          saved.short_calls === "report"
+            ? "New calls under a minute get the full report."
+            : "New calls under a minute keep the transcript and lead details.",
+      });
+    } catch (reason) {
+      haptic("error");
+      notify({
+        id: "call-ai-short-calls",
+        tone: "error",
+        title: "Not saved",
+        message:
+          reason instanceof CallAiError
+            ? reason.message
+            : "Not saved. Try again.",
+      });
+    } finally {
+      setPending(null);
+    }
+  };
+
+  return (
+    <div className={styles.short} data-on={on ? "" : undefined}>
+      <span className={styles.mark} aria-hidden="true">
+        <Timer size={18} />
+      </span>
+      <span className={styles.shortText}>
+        <strong>{label}</strong>
+        <small id={noteId}>
+          Recordings are still kept.
+          {on
+            ? null
+            : " Transcript and lead details stay; Get full report on tap."}
+        </small>
+      </span>
+      <button
+        data-sx-feature="call_ai_short_calls"
+        data-sx-kind="managed"
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={label}
+        aria-describedby={noteId}
+        aria-busy={pending !== null || undefined}
+        className={switchStyles.switch}
+        onClick={() => void flip()}
+      >
+        <span aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 const initials = (name: string) =>
   name
     .split(/\s+/)
@@ -113,6 +219,7 @@ const initials = (name: string) =>
     .join("");
 
 export function CallAiSettingsSection() {
+  const desk = useDesk();
   const [settings, setSettings] = useState<CallAiSettings | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [choice, setChoice] = useState<CallAiLevel | null>(null);
@@ -138,7 +245,9 @@ export function CallAiSettingsSection() {
       <Empty icon={Sparkles} title="AI on calls didn't load" text={failed} />
     );
   if (!settings)
-    return (
+    return !desk ? (
+      <PhoneRowsGhost rows={[4, 1]} label="Loading AI on calls" />
+    ) : (
       <div aria-busy="true" aria-label="Loading AI on calls">
         <Skeleton height={320} />
       </div>
@@ -172,6 +281,99 @@ export function CallAiSettingsSection() {
     }
   };
 
+  const actions = (
+    <div className={styles.actions}>
+      {choice !== null && choice !== settings.default ? (
+        <Button
+          data-sx-feature="call_ai_settings_cancel"
+          variant="ghost"
+          disabled={saving}
+          onClick={() => setChoice(null)}
+        >
+          Cancel
+        </Button>
+      ) : null}
+      <Button
+        data-sx-feature="call_ai_settings_save"
+        variant="primary"
+        disabled={saving || selected === settings.default}
+        onClick={() => void save()}
+      >
+        {saving ? "Saving…" : "Save default"}
+      </Button>
+    </div>
+  );
+  // A phone: the levels as rows, the sellers who have their own, and Save only
+  // once something is picked (owner, 18 Dec 2026).
+  if (!desk)
+    return (
+      <div className={styles.stack}>
+        {settings.can_edit ? (
+          <PhoneRows name="How much AI reads each call">
+            {settings.levels.map((level) => (
+              <PhoneChoice
+                feature="call_ai_settings_id"
+                key={level.id}
+                icon={LEVEL_ICON[level.id]}
+                tone={level.id === "off" ? "me" : "calls"}
+                title={level.name}
+                sub={LEVEL_LINE[level.id]}
+                picked={level.id === selected}
+                disabled={saving}
+                onPick={() => setChoice(level.id)}
+              />
+            ))}
+          </PhoneRows>
+        ) : (
+          <PhoneRows name="AI on your calls">
+            <PhoneLink
+              icon={LEVEL_ICON[settings.you.level]}
+              tone="calls"
+              title={LEVEL_NAMES[settings.you.level]}
+              sub={LEVEL_LINE[settings.you.level]}
+            />
+          </PhoneRows>
+        )}
+        {settings.can_edit && selected !== settings.default ? actions : null}
+        {settings.can_edit ? (
+          <PhoneRows name="Short calls">
+            <PhoneSlot>
+              <ShortCallsSwitch settings={settings} onSaved={setSettings} />
+            </PhoneSlot>
+          </PhoneRows>
+        ) : null}
+        {settings.people.length || settings.can_edit ? (
+          <PhoneRows
+            label={settings.people.length ? "Their own level" : undefined}
+            name="One seller's level"
+          >
+            {settings.people.map((person) => (
+              <PhoneLink
+                key={person.person_id}
+                face={
+                  <Initials
+                    name={person.name}
+                    id={person.person_id}
+                    size={38}
+                  />
+                }
+                title={person.name}
+                value={LEVEL_NAMES[person.level]}
+              />
+            ))}
+            {settings.can_edit ? (
+              <PhoneLink
+                icon={Users}
+                tone="company"
+                title="One seller's level"
+                href="/organisation?tab=team"
+              />
+            ) : null}
+          </PhoneRows>
+        ) : null}
+      </div>
+    );
+
   return (
     <div className={styles.stack}>
       <Panel
@@ -192,26 +394,7 @@ export function CallAiSettingsSection() {
                 disabled={saving}
                 name="Organisation default"
               />
-              <div className={styles.actions}>
-                {choice !== null && choice !== settings.default ? (
-                  <Button
-                    data-sx-feature="call_ai_settings_cancel"
-                    variant="ghost"
-                    disabled={saving}
-                    onClick={() => setChoice(null)}
-                  >
-                    Cancel
-                  </Button>
-                ) : null}
-                <Button
-                  data-sx-feature="call_ai_settings_save"
-                  variant="primary"
-                  disabled={saving || selected === settings.default}
-                  onClick={() => void save()}
-                >
-                  {saving ? "Saving…" : "Save default"}
-                </Button>
-              </div>
+              {actions}
             </>
           ) : (
             <p className={styles.yours}>
@@ -227,6 +410,11 @@ export function CallAiSettingsSection() {
             </p>
           )}
         </div>
+        {/* Owners and admins only, as the levels above; the server refuses
+            anyone else. */}
+        {settings.can_edit ? (
+          <ShortCallsSwitch settings={settings} onSaved={setSettings} />
+        ) : null}
       </Panel>
 
       <Panel

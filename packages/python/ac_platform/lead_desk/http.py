@@ -379,11 +379,13 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         form: str | None = Query(default=None, max_length=200),
         page: str | None = Query(default=None, max_length=200),
         import_batch: UUID | None = None,
+        interest: str | None = Query(default=None, max_length=200),
     ) -> LeadPage:
         no_query(
             request,
             frozenset(
                 {
+                    "interest",
                     "tag",
                     "catalogue",
                     "campaign",
@@ -464,6 +466,7 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                 form=form,
                 page=page,
                 import_batch=import_batch,
+                interest=interest,
             )
 
     @router.get("/sides", response_model=SideNumbers, response_model_by_alias=True)
@@ -538,6 +541,14 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         no_query(request)
         async with desk_for(request, response) as lead_desk:
             return await list_tools.source_options(lead_desk)
+
+    @router.get("/leads/interests", response_model=choices.Interests, response_model_by_alias=True)
+    async def lead_interests(request: Request, response: Response) -> choices.Interests:
+        """The company's most used "Interested in" values: the after-call quick pick and the
+        Leads filter (SX-AFTERCALL, 19 Dec 2026)."""
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return await lead_desk.interest_choices()
 
     @router.post("/leads/export")
     async def export_leads(

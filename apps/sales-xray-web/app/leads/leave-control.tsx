@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import { CalendarOff } from "lucide-react";
+import { PhoneAction, PhoneLink, PhoneSlot } from "../settings/phone-rows";
+import { useDesk } from "../ui/desk";
 import { Button, Field, Panel } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
 import { DidntLoad, useLoadDeadline } from "../ui/didnt-load";
@@ -15,7 +18,8 @@ import {
 } from "./leave-client";
 import styles from "./leave-control.module.css";
 
-function LeaveForm({
+/** The leave sheet, opened on the revision it was asked with. */
+export function LeaveForm({
   value,
   self,
   close,
@@ -218,13 +222,37 @@ export function LeaveControl({
   );
 }
 
+/** "20 Dec": a day of the leave in a row's few words. */
+const shortDay = (day: string | null) => {
+  const at = day ? new Date(`${day}T00:00:00`) : null;
+  return at && !Number.isNaN(at.getTime())
+    ? at.toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+    : "";
+};
+
+/** Where the leave stands, in a row's few words. */
+function leaveShort(value: Availability): string {
+  if (value.state === "scheduled")
+    return `From ${shortDay(value.starts_on)}${value.ends_on ? ` to ${shortDay(value.ends_on)}` : ""}`;
+  if (value.state === "on_leave")
+    return value.ends_on
+      ? `On leave to ${shortDay(value.ends_on)}`
+      : "On leave";
+  return "None booked";
+}
+
 export function MyLeave({
   onChanged,
   onAvailability,
+  row = false,
 }: {
   onChanged?: () => void;
   onAvailability?: (value: Availability) => void;
+  /** One of a phone's Settings rows: it opens the same sheet. */
+  row?: boolean;
 }) {
+  const desk = useDesk();
+  const [editing, setEditing] = useState<Availability | null>(null);
   const [value, setValue] = useState<Availability | null>(null);
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0);
@@ -250,6 +278,52 @@ export function MyLeave({
       window.clearInterval(timer);
     };
   }, [version, onAvailability]);
+  const took = (answer: Availability) => {
+    setValue(answer);
+    onAvailability?.(answer);
+    onChanged?.();
+  };
+  if (row && !desk) {
+    if (failed || late)
+      return (
+        <PhoneSlot>
+          <DidntLoad
+            what="Your availability"
+            onRetry={() => setVersion((count) => count + 1)}
+          />
+        </PhoneSlot>
+      );
+    if (!value || value.can_edit === false)
+      return (
+        <PhoneLink
+          icon={CalendarOff}
+          tone="me"
+          title="Leave"
+          value={value ? leaveShort(value) : null}
+        />
+      );
+    return (
+      <>
+        <PhoneAction
+          feature="leads_leave_manage"
+          icon={CalendarOff}
+          tone="me"
+          title="Leave"
+          value={leaveShort(value)}
+          label={`Manage leave for yourself: ${availabilityWords(value)}`}
+          onTap={() => setEditing(value)}
+        />
+        {editing ? (
+          <LeaveForm
+            value={editing}
+            self
+            close={() => setEditing(null)}
+            changed={took}
+          />
+        ) : null}
+      </>
+    );
+  }
   return (
     <Panel title="Leave and availability">
       {failed || late ? (
@@ -266,15 +340,7 @@ export function MyLeave({
           (value.state === "scheduled" || value.state === "on_leave") ? (
             <p>{value.reason}</p>
           ) : null}
-          <LeaveControl
-            value={value}
-            self
-            onChanged={(answer) => {
-              setValue(answer);
-              onAvailability?.(answer);
-              onChanged?.();
-            }}
-          />
+          <LeaveControl value={value} self onChanged={took} />
         </>
       ) : (
         <p role="status">Loading your availability…</p>

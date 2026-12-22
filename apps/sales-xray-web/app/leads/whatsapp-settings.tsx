@@ -49,14 +49,17 @@ const RETURNED: Record<string, string> = {
   cancelled: "Connecting WhatsApp was cancelled.",
   failed: "That didn't finish. Try connecting WhatsApp again.",
 };
-const TEMPLATE_STATUS: Record<string, { tone: CardTone; words: string }> = {
+export const TEMPLATE_STATUS: Record<
+  string,
+  { tone: CardTone; words: string }
+> = {
   APPROVED: { tone: "good", words: "Approved" },
   PENDING: { tone: "warn", words: "Meta is reviewing" },
   REJECTED: { tone: "bad", words: "Rejected" },
   PAUSED: { tone: "bad", words: "Paused by Meta" },
   DISABLED: { tone: "bad", words: "Turned off by Meta" },
 };
-const QUALITY: Record<string, { tone: CardTone; words: string }> = {
+export const QUALITY: Record<string, { tone: CardTone; words: string }> = {
   GREEN: { tone: "good", words: "Good quality" },
   YELLOW: { tone: "warn", words: "Quality dropping" },
   RED: { tone: "bad", words: "Low quality" },
@@ -64,7 +67,7 @@ const QUALITY: Record<string, { tone: CardTone; words: string }> = {
 const TITLE = "WhatsApp";
 const LOGO = <AppLogo brands={["whatsapp"]} />;
 
-function problem(title: string, reason: unknown) {
+export function problem(title: string, reason: unknown) {
   notify({
     id: "whatsapp-settings",
     tone: "error",
@@ -77,26 +80,19 @@ function problem(title: string, reason: unknown) {
 }
 
 /** "visit_reminder" → "Visit reminder". */
-function readable(name: string): string {
+export function readable(name: string): string {
   const words = name.replace(/_/g, " ").trim();
   return words ? words[0].toUpperCase() + words.slice(1) : name;
 }
 
-function AutoRepliesForm({
-  number,
-  approved,
-  onSaved,
-}: {
-  number: WaNumber;
-  approved: { name: string; language: string }[];
-  onSaved: (status: WaStatus) => void;
-}) {
+/** One number's automatic replies as they are edited, and saving them. */
+export function useAutoReplies(
+  number: WaNumber,
+  onSaved: (status: WaStatus) => void,
+) {
   const [rules, setRules] = useState<AutoReplies>(number.autoReplies);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
-  const first = rules.firstReply;
-  const every = first.who === "every_lead";
-  const late = rules.outOfHours;
   const dirty = JSON.stringify(rules) !== JSON.stringify(number.autoReplies);
   const change = (next: AutoReplies) => {
     setSaved(false);
@@ -119,6 +115,26 @@ function AutoRepliesForm({
       setBusy(false);
     }
   };
+  const discard = () => setRules(number.autoReplies);
+  return { rules, change, dirty, busy, saved, save, discard };
+}
+
+function AutoRepliesForm({
+  number,
+  approved,
+  onSaved,
+}: {
+  number: WaNumber;
+  approved: { name: string; language: string }[];
+  onSaved: (status: WaStatus) => void;
+}) {
+  const { rules, change, dirty, busy, saved, save, discard } = useAutoReplies(
+    number,
+    onSaved,
+  );
+  const first = rules.firstReply;
+  const every = first.who === "every_lead";
+  const late = rules.outOfHours;
   return (
     <Group title="Automatic replies">
       <SwitchRow
@@ -250,7 +266,7 @@ function AutoRepliesForm({
         saved={saved}
         label="Save auto replies"
         onSave={() => void save()}
-        onDiscard={() => setRules(number.autoReplies)}
+        onDiscard={discard}
       />
     </Group>
   );

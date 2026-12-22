@@ -346,7 +346,7 @@ export function NextCallPlan({
       >
         {!people.roles ? (
           <Empty icon={Users}>
-            Mark who the salesperson is on the call map to list the promises.
+            Mark who’s speaking in Call Statistics to list the promises.
           </Empty>
         ) : promised.length ? (
           <ul className={styles.promises}>

@@ -116,7 +116,7 @@ const tile = (label: string) =>
 // stays on the lead (J213, 1 Nov 2026: a note or a follow-up often comes
 // next). Since the wrap-up screen (round-2 board 1, 20 Nov 2026) the question
 // is a screen of its own with four answers, and a one-off call ends on Saved
-// with Back to the lead.
+// with Back to the lead. No answer saves in its own tap (22 Dec 2026).
 it.each([false, true])(
   "after a call opened with queue %s, a missed call saves",
   async (queue) => {
@@ -140,9 +140,8 @@ it.each([false, true])(
     expect(document.querySelector("[data-wrap-up]")).not.toBeNull();
     expect(tile("I didn't call")).toBeDefined();
     await act(async () => tile("No answer").click());
-    expect(document.body.textContent).toContain("Step 2 of 2");
-    await act(async () => tile("Save").click());
     await flush();
+    expect(document.body.textContent).not.toContain("Step 2 of 2");
     expect(onClose).not.toHaveBeenCalled();
     if (queue) {
       expect(onNext).toHaveBeenCalledWith(ONE);
@@ -175,7 +174,6 @@ it("asks once when opened to log a call, then stays on the lead", async () => {
   await flush();
   expect(document.body.textContent).toContain("How did the call with Ravi go?");
   await act(async () => tile("No answer").click());
-  await act(async () => tile("Save").click());
   await flush();
   await act(async () => tile("Back to Ravi").click());
   expect(onClose).not.toHaveBeenCalled();
@@ -526,7 +524,15 @@ it("puts a missed call's next try in the working day", () => {
   );
 });
 
-it("sends the missed call's next try it shows", async () => {
+const disposeCalls = () =>
+  vi
+    .mocked(fetch)
+    .mock.calls.filter(
+      ([url, init]) =>
+        String(url).endsWith("/dispose") && init?.method === "POST",
+    );
+
+async function openQuestion() {
   await act(async () =>
     root.render(
       <LeadSheet
@@ -539,24 +545,92 @@ it("sends the missed call's next try it shows", async () => {
     ),
   );
   await flush();
+}
+
+// Dipak for Kavita's sellers (22 Dec 2026): about nine calls in ten end
+// unanswered. No answer ("Not received") saves in its own tap: one request,
+// no step 2, no time to pick; the next try is the working-day one step 2
+// would have chosen (v1.93 judge round 3: never 4 am).
+it("saves No answer in one tap, one request, the next try in the working day", async () => {
+  await openQuestion();
   await act(async () => tile("No answer").click());
-  const chosen = document.querySelector(
-    '[aria-label="When"] [aria-pressed="true"]',
-  );
-  // One of the chips, or a time of its own: either way the exact time is shown.
-  expect(document.body.textContent).toMatch(/Reminds you .*\d{1,2}:\d{2}/);
-  await act(async () => tile("Save").click());
   await flush();
-  const sent = vi
-    .mocked(fetch)
-    .mock.calls.find(([url]) => String(url).endsWith("/dispose"));
-  const body = JSON.parse(String(sent?.[1]?.body));
+  const sent = disposeCalls();
+  expect(sent).toHaveLength(1);
+  const body = JSON.parse(String(sent[0][1]?.body));
   expect(body).toMatchObject({ connected: false, reason: "did_not_pick" });
+  expect(body.stage).toBeUndefined();
+  expect(body.step).toBeUndefined();
   const when = new Date(body.follow_up_at);
   const minutes = when.getHours() * 60 + when.getMinutes();
   expect(minutes).toBeGreaterThanOrEqual(9 * 60 + 30);
   expect(minutes).toBeLessThanOrEqual(19 * 60 + 30);
-  expect(chosen === null || chosen.textContent !== "").toBe(true);
+  expect(when.getTime()).toBeGreaterThan(Date.now());
+  // Never a second screen or a time picker: straight to Saved.
+  expect(document.body.textContent).not.toContain("When to try again?");
+  expect(document.querySelector('[aria-label="When"]')).toBeNull();
+  expect(document.body.textContent).toContain("Saved");
+});
+
+it("sends one request when No answer is tapped twice", async () => {
+  await openQuestion();
+  await act(async () => {
+    tile("No answer").click();
+    tile("No answer").click();
+  });
+  await flush();
+  expect(disposeCalls()).toHaveLength(1);
+});
+
+it("opens step 2 with the answer in it when the one-tap save is refused", async () => {
+  const served = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, init) =>
+    String(url).endsWith("/dispose")
+      ? Response.json(
+          { detail: "This lead changed while you were on it." },
+          { status: 409 },
+        )
+      : served(url, init),
+  );
+  await openQuestion();
+  await act(async () => tile("No answer").click());
+  await flush();
+  expect(disposeCalls()).toHaveLength(1);
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+    "This lead changed",
+  );
+  // Nothing lost: No answer is chosen, its next try shown, Save one tap away.
+  expect(document.body.textContent).toContain("Step 2 of 2");
+  expect(document.body.textContent).toContain("When to try again?");
+  expect(document.body.textContent).toMatch(/Reminds you .*\d{1,2}:\d{2}/);
+  vi.mocked(fetch).mockImplementation(served);
+  await act(async () => tile("Save").click());
+  await flush();
+  const sent = disposeCalls();
+  expect(sent).toHaveLength(2);
+  expect(JSON.parse(String(sent[1][1]?.body))).toMatchObject({
+    connected: false,
+    reason: "did_not_pick",
+  });
+  expect(document.body.textContent).toContain("Saved");
+});
+
+// The other misses keep their step 2: Busy, call back asks when (above), and
+// Something else asks what happened, its time chosen and optional.
+it("keeps Something else to two steps, ready to save once the reason is picked", async () => {
+  await openQuestion();
+  await act(async () => tile("Something else").click());
+  expect(disposeCalls()).toHaveLength(0);
+  await act(async () => tile("Couldn't connect").click());
+  expect(document.body.textContent).toContain("When to try again?");
+  await act(async () => tile("Save").click());
+  await flush();
+  const sent = disposeCalls();
+  expect(sent).toHaveLength(1);
+  expect(JSON.parse(String(sent[0][1]?.body))).toMatchObject({
+    connected: false,
+    reason: "not_connected",
+  });
 });
 
 // v1.93.1 (owner, 22 Nov 2026): the next try uses the team's real hours, in the

@@ -193,6 +193,16 @@
   transform: scale(0.98);
 }
 
+/* No answer saves in its own tap (22 Dec 2026): while it goes, the tiles
+   wait; the tapped one says "Saving…" in its own place, nothing moves. */
+.tile:disabled {
+  cursor: progress;
+}
+
+.tile:disabled:active {
+  transform: none;
+}
+
 /* Each answer's faint wash and an edge of the same family: no answer wears a
    stronger edge than the others (v1.93: Busy's was the full amber). */
 .tile[data-tone="good"] {

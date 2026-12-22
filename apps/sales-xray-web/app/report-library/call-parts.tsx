@@ -81,8 +81,8 @@ export function DayStrip({
         </span>
       ) : null}
       <span className={styles.dayWords}>
-        {rows.length} {rows.length === 1 ? "call" : "calls"} ·{" "}
-        {talkWords(total)}
+        {rows.length} {rows.length === 1 ? "call" : "calls"}
+        {total > 0 ? ` · ${talkWords(total)}` : null}
       </span>
     </span>
   );

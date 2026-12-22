@@ -27,6 +27,8 @@ def test_progress_reads_as_a_few_plain_words() -> None:
     assert plain_state({"failure_code": "provider_failed"}, None)[0] == "failed"
     assert plain_state({"automatic_progression": True}, None) == ("analysing", None)
     assert plain_state({}, {"reason": "terms"}) == ("held", key_upload.CLOSED)
+    held, why = plain_state({}, {"reason": "report_language"})
+    assert held == "held" and why is not None and 'report_language "en"' in why
     assert plain_state({}, None) == ("queued", None)
 
 
@@ -79,3 +81,25 @@ async def test_the_file_passes_the_body_limit_only_on_its_own_route(
     ) as client:
         response = await client.request(method, path, content=b"x" * (1024 * 1024 + 1))
     assert response.status_code == expected
+
+
+def test_report_languages_follow_the_coaching_engine() -> None:
+    """coaching-v3 and v10 write English only; the API refuses other languages up front,
+    and the plan's refusal is named so a held call says why (16 Dec 2026)."""
+    from ac_platform.conversation_intelligence.analysis_settings import (
+        DEFAULT_ANALYSIS_SETTINGS,
+        NON_ENGLISH_DENIED,
+        report_languages,
+    )
+    from ac_platform.conversation_intelligence.application import ConversationDenied
+
+    english_only = DEFAULT_ANALYSIS_SETTINGS.model_copy(
+        update={"c5_coaching_prompt_revision": "coaching-v10"}
+    )
+    versioned = DEFAULT_ANALYSIS_SETTINGS.model_copy(
+        update={"c5_coaching_prompt_revision": "coaching-v5"}
+    )
+    assert report_languages(DEFAULT_ANALYSIS_SETTINGS) == ("en",)
+    assert report_languages(english_only) == ("en",)
+    assert report_languages(versioned) == ("en", "hi-Deva+en", "mr-Deva+en")
+    assert str(ConversationDenied(NON_ENGLISH_DENIED)) == NON_ENGLISH_DENIED

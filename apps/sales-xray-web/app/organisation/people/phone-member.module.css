@@ -1,0 +1,144 @@
+/* A person in Settings › Team on a phone: one row (owner, 18 Dec 2026). */
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 0;
+  box-sizing: border-box;
+}
+
+.row + .row::before {
+  position: absolute;
+  top: 0;
+  right: -16px;
+  left: 52px;
+  border-top: 1px solid var(--sx-hairline);
+  content: "";
+}
+
+.text {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+/* The whole row opens the person; the buttons sit over it. */
+.name::after {
+  position: absolute;
+  inset: 0 -16px;
+  content: "";
+}
+
+.name:focus-visible {
+  outline: none;
+}
+
+.name:focus-visible::after {
+  box-shadow: inset 0 0 0 2px var(--sx-accent);
+}
+
+.row:has(.name:active)::after {
+  position: absolute;
+  inset: 0 -16px;
+  z-index: -1;
+  background: var(--sx-fill);
+  content: "";
+}
+
+.name > :first-child {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* Your own row: "(you)" follows the name, not the space after it. */
+.row[data-you] .name > :first-child {
+  width: auto;
+}
+
+.name small {
+  flex: none;
+  white-space: nowrap;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+}
+
+.sub {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.sub[data-tone="away"] {
+  color: var(--sx-tone-action);
+  font-weight: 600;
+}
+
+/* Their phone: green records calls, amber doesn't yet. */
+.phone {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--sx-fill);
+  color: var(--sx-muted);
+}
+
+.phone[data-tone="good"] {
+  background: var(--sx-tone-good-soft);
+  color: var(--sx-tone-good);
+}
+
+.phone[data-tone="amber"],
+.phone[data-tone="red"] {
+  background: var(--sx-tone-action-soft);
+  color: var(--sx-tone-action);
+}
+
+.more {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -12px;
+  margin-left: -6px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--sx-muted);
+  cursor: pointer;
+}
+
+.more:active {
+  background: var(--sx-fill);
+}
+
+.more:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.more:disabled {
+  opacity: 0.5;
+}

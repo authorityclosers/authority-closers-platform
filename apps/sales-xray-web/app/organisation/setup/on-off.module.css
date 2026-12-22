@@ -67,10 +67,62 @@
   }
 }
 
-/* A phone: a card's title keeps its one line beside the switch. */
-@media (max-width: 599px) {
+/* A phone: the switch alone, its track green when on (owner, 18 Dec 2026:
+   Settings as an iPhone's). The words stay for readers. */
+@media (max-width: 899.98px) {
+  .switch {
+    position: relative;
+    width: 50px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
   .switch span {
-    min-width: 42px;
-    padding: 0 8px;
+    display: none;
+  }
+
+  .switch::before {
+    position: absolute;
+    inset: 7px 0;
+    border-radius: var(--sx-radius-pill);
+    background: color-mix(in oklab, var(--lx-ink) 18%, transparent);
+    content: "";
+    transition: background-color 220ms var(--sx-ease-out);
+  }
+
+  .switch::after {
+    position: absolute;
+    top: 9px;
+    left: 2px;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 2px 6px -1px color-mix(in oklab, black 40%, transparent);
+    content: "";
+    transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .switch[aria-checked="true"]::before {
+    background: var(--lx-home-primary);
+  }
+
+  .switch[aria-checked="true"]::after {
+    transform: translateX(20px);
+  }
+
+  .switch:focus-visible {
+    border-radius: var(--sx-radius-pill);
+    box-shadow: var(--sx-focus-ring, var(--lx-ring-focus));
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: reduce) {
+  .switch::before,
+  .switch::after {
+    transition: none;
   }
 }

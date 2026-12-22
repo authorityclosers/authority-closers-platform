@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Mail } from "lucide-react";
@@ -50,4 +52,16 @@ it("draws a library logo, a corner logo, or our own icon, on a decorative tile",
   expect(tiles[0].style.getPropertyValue("--tile")).toBe("40px");
   expect(tiles[0].querySelector('[data-brand="instagram"]')).not.toBeNull();
   expect(tiles[1].querySelector("svg")).not.toBeNull();
+});
+
+// Coordinator's check, 18 Dec 2026: Apple's black logo vanished on a dark tile.
+it("draws the black logos white on a dark screen", () => {
+  const css = readFileSync(
+    join(process.cwd(), "app", "ui", "brand-tile.module.css"),
+    "utf8",
+  );
+  const dark = css.slice(css.indexOf(':global(:root[data-theme="dark"])'));
+  for (const brand of ["apple", "chatgpt", "instagram"])
+    expect(dark).toContain(`[data-brand="${brand}"]`);
+  expect(dark.match(/fill: white;/g)).toHaveLength(2);
 });

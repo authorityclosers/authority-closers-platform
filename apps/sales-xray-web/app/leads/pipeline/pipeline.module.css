@@ -1542,15 +1542,16 @@
   margin-top: 2px;
 }
 
-/* A last open stage alone: the full row, mark beside the words. */
-.targets[data-tiles="active"]
+/* A last open stage alone (Used most too): the full row, mark beside the
+   words. */
+.targets:is([data-tiles="active"], [data-tiles="used"])
   > li:not(.asksRow):nth-child(odd of :not(.asksRow)):nth-last-child(
     1 of :not(.asksRow)
   ) {
   grid-column: 1 / -1;
 }
 
-.targets[data-tiles="active"]
+.targets:is([data-tiles="active"], [data-tiles="used"])
   > li:not(.asksRow):nth-child(odd of :not(.asksRow)):nth-last-child(
     1 of :not(.asksRow)
   )
@@ -1564,7 +1565,7 @@
   align-items: center;
 }
 
-.targets[data-tiles="active"]
+.targets:is([data-tiles="active"], [data-tiles="used"])
   > li:not(.asksRow):nth-child(odd of :not(.asksRow)):nth-last-child(
     1 of :not(.asksRow)
   )

@@ -5,7 +5,9 @@ request's transaction). Rules on every read:
 - only current objects: none a later object supersedes, none retracted or erased;
 - a person's decision wins: accepted shows as confirmed, edited shows the
   person's value, rejected is hidden;
-- an object quoting a segment that is now marked sensitive is hidden whole.
+- an object quoting a segment that is now marked sensitive is hidden whole;
+- one of our own people's names is hidden as the prospect's name, and so is its question,
+  unless a person kept it or it is on the lead.
 """
 
 from __future__ import annotations
@@ -18,8 +20,8 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import insert, select, text
 
-from ac_platform.call_data import reply, taxonomy
-from ac_platform.call_data.engine import IST, PLACEHOLDER_NAMES
+from ac_platform.call_data import names, reply, taxonomy
+from ac_platform.call_data.engine import IST, PLACEHOLDER_NAMES, team_names
 from ac_platform.call_data.models import CallDataRun, CallObject, CallObjectDecision
 from ac_platform.call_data.values import CallValueError, display, similar, validate_value
 from ac_platform.lead_desk.models import LeadEvent
@@ -96,6 +98,7 @@ class Item:
     decision: Any | None  # newest decision row, if any
     call_at: datetime
     roles: dict[str, str]
+    our_name: bool = False  # one of our own people's names (``_mark_our_names``)
 
     @property
     def status(self) -> str:
@@ -122,7 +125,28 @@ class Item:
         return str(self.row.basis)
 
 
-def _items(connection: Any, where: Any, *, analysis: bool = False) -> list[Item]:
+def _mark_our_names(connection: Any, items: list[Item]) -> None:
+    """Mark the name facts that are one of our own people's: whose call it is, or an active
+    member of the same workspace. A person's answer and a name on the lead are left."""
+    open_names = [
+        item
+        for item in items
+        if item.row.type_key == taxonomy.LEAD_NAME
+        and item.status not in PERSON_DECISIONS
+        and not (item.decision is not None and item.decision.lead_written)
+    ]
+    for tenant_id in {item.row.tenant_id for item in open_names}:
+        mine = [item for item in open_names if item.row.tenant_id == tenant_id]
+        team = team_names(connection, tenant_id, {item.row.person_id for item in mine})
+        for item in mine:
+            item.our_name = names.is_ours(item.shown_display, team)
+
+
+def _items(
+    connection: Any, where: Any, *, analysis: bool = False, our_names: bool = False
+) -> list[Item]:
+    """The current objects. ``our_names`` also returns our own people's names, marked, for a
+    caller that needs every call the facts came from."""
     objects = connection.execute(
         select(CallObject.__table__).where(where, CallObject.erased_at.is_(None))
     ).all()
@@ -167,7 +191,8 @@ def _items(connection: Any, where: Any, *, analysis: bool = False) -> list[Item]
             {str(k): str(v) for k, v in raw_roles.items()} if isinstance(raw_roles, dict) else {}
         )
         items.append(Item(obj, decisions.get(obj.id), obj.created_at, roles))
-    return items
+    _mark_our_names(connection, items)
+    return items if our_names else [item for item in items if not item.our_name]
 
 
 def quotes(item: Item, limit: int = 2) -> list[dict[str, Any]]:
@@ -320,7 +345,8 @@ def lead_facts(
     connection: Any, tenant_id: UUID, lead_id: UUID, lead_columns: dict[str, str | None]
 ) -> dict[str, Any]:
     where = (CallObject.tenant_id == tenant_id) & (CallObject.lead_id == lead_id)
-    items = _items(connection, where)
+    every = _items(connection, where, our_names=True)
+    items = [item for item in every if not item.our_name]
     asked = sorted(
         (item for item in items if item.status == "asked"),
         key=lambda i: (-i.row.created_at.timestamp(), taxonomy.TYPES[i.row.type_key].priority),
@@ -337,7 +363,7 @@ def lead_facts(
                 "lead_value": lead_columns.get(decision.lead_field or ""),
             }
         )
-    recordings = {item.row.recording_id for item in items}
+    recordings = {item.row.recording_id for item in every}
     pipelines = _pipelines(
         connection,
         (CallDataRun.tenant_id == tenant_id) & CallDataRun.recording_id.in_(recordings)
@@ -378,8 +404,9 @@ def lead_facts(
 
 def prospect_facts(connection: Any, where: Any, subject: dict[str, str]) -> dict[str, Any]:
     """The agreed read for Prospect's Information (prospect-facts/1)."""
-    items = _items(connection, where)
-    recordings = {item.row.recording_id for item in items}
+    every = _items(connection, where, our_names=True)
+    items = [item for item in every if not item.our_name]
+    recordings = {item.row.recording_id for item in every}
     facts = []
     for item in _merge(items):
         fact = _fact(item)

@@ -24,7 +24,8 @@ function same(a: string, b: string): boolean {
   return a.replace(/\D/g, "").slice(-10) === b.replace(/\D/g, "").slice(-10);
 }
 
-export function WhatsAppNotLeads() {
+/** The list as it is edited, and saving it. */
+export function useNotLeads() {
   const [list, setList] = useState<WaNotLeads | null>(null);
   const [hidden, setHidden] = useState(false);
   const [draft, setDraft] = useState<WaNotLead[]>([]);
@@ -53,9 +54,8 @@ export function WhatsAppNotLeads() {
     };
   }, []);
 
-  if (hidden || !list || !list.canEdit) return null;
-
-  const dirty = JSON.stringify(draft) !== JSON.stringify(list.entries);
+  const dirty =
+    list !== null && JSON.stringify(draft) !== JSON.stringify(list.entries);
 
   const add = () => {
     const typed = number.trim();
@@ -79,7 +79,7 @@ export function WhatsAppNotLeads() {
   };
 
   const save = async () => {
-    if (sending.current) return;
+    if (sending.current || !list) return;
     sending.current = true;
     setBusy(true);
     try {
@@ -116,6 +116,52 @@ export function WhatsAppNotLeads() {
     }
   };
 
+  return {
+    list,
+    hidden,
+    draft,
+    number,
+    setNumber,
+    label,
+    setLabel,
+    invalid,
+    busy,
+    saved,
+    dirty,
+    add,
+    remove: (item: WaNotLead) => {
+      setSaved(false);
+      setDraft(draft.filter((other) => other !== item));
+    },
+    save,
+    discard: () => {
+      setDraft(list?.entries ?? []);
+      setInvalid("");
+    },
+  };
+}
+
+export function WhatsAppNotLeads() {
+  const {
+    list,
+    hidden,
+    draft,
+    number,
+    setNumber,
+    label,
+    setLabel,
+    invalid,
+    busy,
+    saved,
+    dirty,
+    add,
+    remove,
+    save,
+    discard,
+  } = useNotLeads();
+
+  if (hidden || !list || !list.canEdit) return null;
+
   return (
     <Group
       title="Not leads"
@@ -142,10 +188,7 @@ export function WhatsAppNotLeads() {
                 className={cardStyles.quiet}
                 data-danger=""
                 disabled={busy}
-                onClick={() => {
-                  setSaved(false);
-                  setDraft(draft.filter((other) => other !== item));
-                }}
+                onClick={() => remove(item)}
               >
                 Remove
               </button>
@@ -217,10 +260,7 @@ export function WhatsAppNotLeads() {
         label="Save Not leads"
         savedText="Not leads saved."
         onSave={() => void save()}
-        onDiscard={() => {
-          setDraft(list.entries);
-          setInvalid("");
-        }}
+        onDiscard={discard}
       />
     </Group>
   );

@@ -14,6 +14,8 @@ import { useState, type FormEvent } from "react";
 import { Mail } from "lucide-react";
 
 import { notify } from "./notice-center";
+import { PhoneFold } from "./settings/phone-rows";
+import { Address } from "./ui/address";
 import { BrandTile } from "./ui/brand-tile";
 import styles from "./account-view.module.css";
 import local from "./sign-in-methods.module.css";
@@ -118,13 +120,18 @@ export function SignInEmails({
   maxEmails,
   freshMinutes,
   onChanged,
+  phone = false,
 }: {
   emails: EmailAddress[];
   maxEmails: number;
   freshMinutes: number;
   onChanged: () => void;
+  /** A phone's Settings draws them as its rows. */
+  phone?: boolean;
 }) {
   const [step, setStep] = useState<Step>({ state: "closed" });
+  // A phone's row can be shut while a code is on its way, and opened again.
+  const [shut, setShut] = useState(false);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -265,6 +272,181 @@ export function SignInEmails({
     }
   }
 
+  const form = (
+    <>
+      {step.state === "email" ? (
+        <form
+          className={styles.form}
+          aria-label="Add an email"
+          onSubmit={(event) => void sendCode(event)}
+        >
+          <label>
+            <span>Email address</span>
+            <input
+              data-sx-feature="settings_signin_emails_email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              maxLength={320}
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              autoFocus
+            />
+          </label>
+          {problem ? (
+            <p className={styles.errorText} role="alert">
+              {problem}
+            </p>
+          ) : null}
+          <div className={styles.actions}>
+            <button
+              data-sx-feature="settings_signin_emails_send_code"
+              data-sx-kind="submit"
+              type="submit"
+              className={styles.primary}
+              disabled={busy !== null}
+            >
+              {busy === "send" ? "Sending…" : "Send code"}
+            </button>
+            <button
+              data-sx-feature="settings_signin_emails_cancel"
+              type="button"
+              className={styles.secondary}
+              onClick={() => {
+                setProblem(null);
+                setStep({ state: "closed" });
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : null}
+      {step.state === "code" ? (
+        <form
+          className={styles.form}
+          aria-label="Enter the code"
+          onSubmit={(event) => void confirm(event)}
+        >
+          <label>
+            <span>
+              Code sent to <Address value={step.email} />
+            </span>
+            <input
+              data-sx-feature="settings_signin_emails_code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]*"
+              maxLength={6}
+              value={code}
+              onChange={(event) =>
+                setCode(event.target.value.replace(/[^0-9]/g, ""))
+              }
+              autoFocus
+            />
+            <small>
+              It works for 10 minutes. Check spam if you don’t see it.
+            </small>
+          </label>
+          {problem ? (
+            <p className={styles.errorText} role="alert">
+              {problem}
+            </p>
+          ) : null}
+          <div className={styles.actions}>
+            <button
+              data-sx-feature="settings_signin_emails_add_email"
+              data-sx-kind="submit"
+              type="submit"
+              className={styles.primary}
+              disabled={busy !== null}
+            >
+              {busy === "confirm" ? "Checking…" : "Add email"}
+            </button>
+            <button
+              data-sx-feature="settings_signin_emails_send_code"
+              type="button"
+              className={styles.secondary}
+              disabled={busy !== null}
+              onClick={() => void sendCode()}
+            >
+              {busy === "send" ? "Sending…" : "Send a new code"}
+            </button>
+          </div>
+        </form>
+      ) : null}
+    </>
+  );
+
+  if (phone)
+    return (
+      <>
+        {extras.map((row) => (
+          <PhoneFold
+            key={row.id ?? row.email}
+            icon={Mail}
+            tone="me"
+            title={row.pending ? "Waiting for its code" : "Email code"}
+            // Under the name: it breaks after the "@", never inside a word.
+            sub={<Address value={row.email} />}
+            control={
+              row.removable && row.id ? (
+                <button
+                  data-sx-feature="settings_signin_emails_remove"
+                  type="button"
+                  className={local.rowRemove}
+                  disabled={busy !== null}
+                  data-sure={confirming === row.id || undefined}
+                  aria-label={
+                    busy === row.id || row.pending
+                      ? undefined
+                      : confirming === row.id
+                        ? `Remove ${row.email}? Tap again to remove it`
+                        : `Remove ${row.email}`
+                  }
+                  onClick={() => void remove(row)}
+                >
+                  {busy === row.id
+                    ? "Removing…"
+                    : row.pending
+                      ? "Cancel"
+                      : confirming === row.id
+                        ? "Remove?"
+                        : "Remove"}
+                </button>
+              ) : null
+            }
+          />
+        ))}
+        {atLimit ? (
+          <PhoneFold
+            icon={Mail}
+            tone="me"
+            title="Another email"
+            sub={`${maxEmails} is the most. Remove one first.`}
+            control={null}
+          />
+        ) : (
+          <PhoneFold
+            icon={Mail}
+            tone="me"
+            title="Add an email"
+            feature="settings_signin_emails_add"
+            open={step.state !== "closed" && !shut}
+            onToggle={(open) => {
+              setShut(!open);
+              if (open && step.state === "closed") {
+                setProblem(null);
+                setStep({ state: "email" });
+              }
+            }}
+          >
+            {form}
+          </PhoneFold>
+        )}
+      </>
+    );
+
   return (
     <>
       {extras.map((row) => (
@@ -330,105 +512,7 @@ export function SignInEmails({
           </div>
         )}
       </div>
-      {step.state === "email" ? (
-        <form
-          className={styles.form}
-          aria-label="Add an email"
-          onSubmit={(event) => void sendCode(event)}
-        >
-          <label>
-            <span>Email address</span>
-            <input
-              data-sx-feature="settings_signin_emails_email"
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              maxLength={320}
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              autoFocus
-            />
-          </label>
-          {problem ? (
-            <p className={styles.errorText} role="alert">
-              {problem}
-            </p>
-          ) : null}
-          <div className={styles.actions}>
-            <button
-              data-sx-feature="settings_signin_emails_send_code"
-              data-sx-kind="submit"
-              type="submit"
-              className={styles.primary}
-              disabled={busy !== null}
-            >
-              {busy === "send" ? "Sending…" : "Send code"}
-            </button>
-            <button
-              data-sx-feature="settings_signin_emails_cancel"
-              type="button"
-              className={styles.secondary}
-              onClick={() => {
-                setProblem(null);
-                setStep({ state: "closed" });
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
-      ) : null}
-      {step.state === "code" ? (
-        <form
-          className={styles.form}
-          aria-label="Enter the code"
-          onSubmit={(event) => void confirm(event)}
-        >
-          <label>
-            <span>{`Code sent to ${step.email}`}</span>
-            <input
-              data-sx-feature="settings_signin_emails_code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]*"
-              maxLength={6}
-              value={code}
-              onChange={(event) =>
-                setCode(event.target.value.replace(/[^0-9]/g, ""))
-              }
-              autoFocus
-            />
-            <small>
-              It works for 10 minutes. Check spam if you don’t see it.
-            </small>
-          </label>
-          {problem ? (
-            <p className={styles.errorText} role="alert">
-              {problem}
-            </p>
-          ) : null}
-          <div className={styles.actions}>
-            <button
-              data-sx-feature="settings_signin_emails_add_email"
-              data-sx-kind="submit"
-              type="submit"
-              className={styles.primary}
-              disabled={busy !== null}
-            >
-              {busy === "confirm" ? "Checking…" : "Add email"}
-            </button>
-            <button
-              data-sx-feature="settings_signin_emails_send_code"
-              type="button"
-              className={styles.secondary}
-              disabled={busy !== null}
-              onClick={() => void sendCode()}
-            >
-              {busy === "send" ? "Sending…" : "Send a new code"}
-            </button>
-          </div>
-        </form>
-      ) : null}
+      {form}
     </>
   );
 }

@@ -30,16 +30,12 @@ function policyKey(id: string, policy: WaDispatchPolicy | undefined) {
   ]);
 }
 
-/** Owners/admins set one number's send limit; primary action: Save controls. */
-export function WhatsAppDispatchPolicy({
-  number,
-  onSaved,
-}: {
-  number: WaNumber;
-  onSaved: (status: WaStatus) => void;
-}) {
+/** One number's send limit as it is edited, and saving it. */
+export function useDispatchPolicy(
+  number: WaNumber,
+  onSaved: (status: WaStatus) => void,
+) {
   const current = number.dispatchPolicy;
-  const errorId = useId();
   const sending = useRef(false);
   const [checked, setChecked] = useState({ id: number.id, policy: current });
   const [mode, setMode] = useState<WaDispatchPolicy["mode"]>(
@@ -129,6 +125,60 @@ export function WhatsAppDispatchPolicy({
       setBusy(false);
     }
   }
+  return {
+    current,
+    mode,
+    setMode: (next: WaDispatchPolicy["mode"]) => {
+      setMode(next);
+      setConfirmed(false);
+    },
+    phones,
+    setPhones,
+    paused,
+    setPaused,
+    reason,
+    setReason,
+    confirmed,
+    setConfirmed,
+    busy,
+    saved,
+    invalid,
+    dirty,
+    changed,
+    loadLatest,
+    save,
+  };
+}
+
+/** Owners/admins set one number's send limit; primary action: Save controls. */
+export function WhatsAppDispatchPolicy({
+  number,
+  onSaved,
+}: {
+  number: WaNumber;
+  onSaved: (status: WaStatus) => void;
+}) {
+  const errorId = useId();
+  const {
+    current,
+    mode,
+    setMode,
+    phones,
+    setPhones,
+    paused,
+    setPaused,
+    reason,
+    setReason,
+    confirmed,
+    setConfirmed,
+    busy,
+    saved,
+    invalid,
+    dirty,
+    changed,
+    loadLatest,
+    save,
+  } = useDispatchPolicy(number, onSaved);
   return (
     <Group title="Send controls">
       <StatusPill
@@ -166,10 +216,9 @@ export function WhatsAppDispatchPolicy({
             </span>
             <select
               value={mode ?? "DRY_RUN"}
-              onChange={(event) => {
-                setMode(event.target.value as WaDispatchPolicy["mode"]);
-                setConfirmed(false);
-              }}
+              onChange={(event) =>
+                setMode(event.target.value as WaDispatchPolicy["mode"])
+              }
               style={{
                 minHeight: 48,
                 width: "100%",

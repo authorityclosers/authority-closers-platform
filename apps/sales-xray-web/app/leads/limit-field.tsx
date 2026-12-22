@@ -88,7 +88,11 @@ export function LimitField({
           No limit
         </label>
       </div>
-      {hint ? <p className={styles.hint}>{hint}</p> : null}
+      {hint ? (
+        <p className={styles.hint} data-explain="">
+          {hint}
+        </p>
+      ) : null}
     </fieldset>
   );
 }

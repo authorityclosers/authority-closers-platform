@@ -1091,3 +1091,330 @@
   max-width: 100%;
   row-gap: 6px;
 }
+
+/* ---------- In a phone's Settings (owner, 18 Dec 2026) ---------- */
+
+@media (max-width: 899.98px) {
+  :global([data-settings-layer]) .summary {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 0 0 0 14px;
+    background: none;
+    box-shadow: none;
+    border: 0;
+  }
+
+  :global([data-settings-layer]) .summary:has(.filters) {
+    padding-left: 0;
+  }
+
+  :global([data-settings-layer]) .summaryHead {
+    display: contents;
+  }
+
+  :global([data-settings-layer]) .summaryTitle {
+    display: block;
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  :global([data-settings-layer]) .summaryTitle h2,
+  :global([data-settings-layer]) .summary:has(.filters) .summaryTitle {
+    position: absolute;
+    display: block;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  :global([data-settings-layer]) .summaryTitle p {
+    font-size: var(--sx-text-sm);
+    font-weight: 500;
+  }
+
+  :global([data-settings-layer]) .refresh {
+    grid-row: 1;
+    grid-column: 2;
+    min-width: 44px;
+    min-height: 44px;
+    margin-right: -4px;
+  }
+
+  :global([data-settings-layer]) .summary > :not(.summaryHead) {
+    grid-column: 1;
+  }
+
+  :global([data-settings-layer]) .summary .filters.filters {
+    flex-wrap: nowrap;
+  }
+
+  :global([data-settings-layer]) .filter {
+    flex: none;
+    min-height: 40px;
+    padding: 0 11px;
+    background: var(--sx-fill);
+  }
+
+  :global([data-settings-layer]) .filter .dot {
+    display: none;
+  }
+
+  :global([data-settings-layer]) .filter[aria-pressed="true"] {
+    border-color: transparent;
+    background: var(--sx-ink);
+    color: var(--sx-paper);
+  }
+
+  :global([data-settings-layer]) .filter[aria-pressed="true"] strong {
+    color: inherit;
+  }
+
+  :global([data-settings-layer])
+    .filter[data-tone="warn"][aria-pressed="true"] {
+    border-color: transparent;
+    background: var(--sx-tone-action-soft);
+    color: var(--sx-tone-action);
+  }
+
+  :global([data-settings-layer]) .groupTitle {
+    margin: 0 14px;
+    color: var(--sx-muted);
+    font-size: var(--sx-text-sm);
+    font-weight: 650;
+  }
+
+  :global([data-settings-layer]) .grid {
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+
+  :global([data-settings-layer]) .card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    align-items: center;
+    gap: 0 10px;
+    min-height: 60px;
+    padding: 8px 14px;
+  }
+
+  :global([data-settings-layer]) .card + .card {
+    border-top: 0;
+  }
+
+  :global([data-settings-layer]) .card + .card::before {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 63px;
+    border-top: 1px solid var(--sx-hairline);
+    content: "";
+  }
+
+  :global([data-settings-layer]) .cardHead {
+    grid-column: 1;
+    gap: 11px;
+  }
+
+  :global([data-settings-layer]) .card:not(:has(> .actions > *)) .cardHead {
+    grid-column: 1 / -1;
+  }
+
+  :global([data-settings-layer]) .card:has(> .actions > *) .chevron {
+    display: none;
+  }
+
+  :global([data-settings-layer]) .chevron {
+    width: 16px;
+    height: 16px;
+  }
+
+  :global([data-settings-layer]) .cardTitle {
+    gap: 0;
+  }
+
+  :global([data-settings-layer]) .cardTitle h3 {
+    font-size: var(--sx-text-md);
+    font-weight: 600;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  :global([data-settings-layer]) .cardTitle > [data-tone] {
+    min-height: 0;
+    padding: 0;
+    background: none;
+    font-size: var(--sx-text-sm);
+    font-weight: 500;
+    line-height: var(--sx-leading-20);
+    color: var(--sx-muted);
+  }
+
+  :global([data-settings-layer]) .cardTitle > [data-tone]::before {
+    display: none;
+  }
+
+  :global([data-settings-layer]) .cardTitle > [data-tone="good"] {
+    color: var(--sx-tone-good);
+  }
+
+  :global([data-settings-layer]) .cardTitle > [data-tone="warn"] {
+    color: var(--sx-tone-action);
+    font-weight: 600;
+  }
+
+  :global([data-settings-layer])
+    .card[data-state="not_connected"]:has(> .actions > *)
+    .cardTitle
+    > [data-tone] {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  :global([data-settings-layer]) .words,
+  :global([data-settings-layer]) .reviewLine {
+    grid-column: 1 / -1;
+    margin-left: 49px;
+  }
+
+  :global([data-settings-layer]) .card > .words,
+  :global([data-settings-layer]) .card > .reviewLine {
+    display: none;
+  }
+
+  :global([data-settings-layer]) .card[data-state="problem"] > .words,
+  :global([data-settings-layer]) .card[data-state="problem"] > .reviewLine,
+  :global([data-settings-layer]) .card > .actions ~ .words {
+    display: block;
+    margin-top: 2px;
+    color: var(--sx-ink-2);
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+
+  :global([data-settings-layer]) .card > .actions {
+    grid-row: 1;
+    grid-column: 2;
+    flex-wrap: nowrap;
+    margin: 0;
+  }
+
+  :global([data-settings-layer]) .card > .actions > :not(:first-child) {
+    display: none;
+  }
+
+  :global([data-settings-layer]) .card > .actions > button[data-variant],
+  :global([data-settings-layer]) .card > .actions > .linkButton {
+    min-height: 34px;
+    padding: 0 13px;
+    font-size: var(--sx-text-sm);
+  }
+
+  :global([data-settings-layer])
+    .card
+    > .actions
+    > button[data-variant]
+    > svg:not(.spin),
+  :global([data-settings-layer]) .card > .actions > .linkButton > svg {
+    display: none;
+  }
+
+  :global([data-settings-layer])
+    .card[data-app="google_files"]:is(
+      [data-state="ready"],
+      [data-state="problem"]
+    )
+    > .actions {
+    grid-row: auto;
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+
+  :global([data-settings-layer])
+    .card[data-app="google_files"]:is(
+      [data-state="ready"],
+      [data-state="problem"]
+    )
+    > .actions
+    > * {
+    display: inline-flex;
+  }
+
+  :global([data-settings-layer]) .card[data-app="google_files"] > label {
+    grid-column: 1 / -1;
+  }
+
+  :global([data-settings-layer]) .card > .outcome {
+    grid-column: 1 / -1;
+    margin-top: 8px;
+  }
+}
+
+.fixFirst {
+  display: none;
+}
+
+@media (max-width: 899.98px) {
+  .fixFirst {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    min-height: 72px;
+    padding: 12px 14px;
+    box-sizing: border-box;
+    border: 1px solid
+      color-mix(in oklab, var(--sx-tone-action) 34%, transparent);
+    border-radius: var(--sx-tile-radius);
+    background: color-mix(
+      in oklab,
+      var(--sx-tone-action) 10%,
+      var(--sx-elevated)
+    );
+    box-shadow: var(--sx-tile-depth);
+    color: var(--sx-ink);
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .fixFirst > span:not([aria-hidden]) {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .fixFirst strong {
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-20);
+  }
+
+  .fixFirst small {
+    color: var(--sx-ink-2);
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+
+  .fixFirst b {
+    display: grid;
+    place-items: center;
+    min-width: 64px;
+    min-height: 40px;
+    border-radius: var(--sx-radius-pill);
+    background: var(--lx-home-primary);
+    color: var(--lx-on-teal);
+    font-size: var(--sx-text-sm);
+    font-weight: 700;
+  }
+}
+
+/* ---------- end of a phone's Settings ---------- */

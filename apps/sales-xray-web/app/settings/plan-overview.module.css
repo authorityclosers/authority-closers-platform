@@ -151,3 +151,65 @@ button.rowCard:disabled {
   gap: 8px;
   padding: 14px 16px;
 }
+
+/* ---------- In a phone's Settings (owner, 18 Dec 2026) ---------- */
+
+@media (max-width: 899.98px) {
+  :global([data-settings-layer]) .overview {
+    gap: 16px;
+  }
+
+  :global([data-settings-layer]) .planLine {
+    gap: 11px;
+    margin-bottom: 2px;
+  }
+
+  :global([data-settings-layer]) .planName {
+    font-size: var(--sx-text-md);
+    font-weight: 600;
+    line-height: var(--sx-leading-20);
+  }
+
+  :global([data-settings-layer]) .rows {
+    gap: 0;
+    overflow: hidden;
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+
+  :global([data-settings-layer]) .rows .rowCard {
+    position: relative;
+    gap: 11px;
+    min-height: 60px;
+    padding: 8px 14px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  :global([data-settings-layer]) .rows .rowCard > span:nth-child(2) {
+    gap: 0;
+  }
+
+  :global([data-settings-layer]) .rows .rowCard + .rowCard::before {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 55px;
+    border-top: 1px solid var(--sx-hairline);
+    content: "";
+  }
+
+  :global([data-settings-layer]) .rows .rowCard > button {
+    min-height: 44px;
+    padding: 0 2px;
+    border: 0;
+    background: none;
+    color: var(--sx-tone-good);
+  }
+}
+
+/* ---------- end of a phone's Settings ---------- */

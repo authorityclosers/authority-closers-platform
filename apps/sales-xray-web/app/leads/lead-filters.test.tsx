@@ -13,7 +13,7 @@ vi.mock("../notice-center", () => ({
 }));
 
 import { notify, dismissNotice } from "../notice-center";
-import { readSourceOptions } from "./leads-client";
+import { moreParams, readSourceOptions } from "./leads-client";
 import { resetBackCloseForTests } from "../ui/back-close";
 import {
   ActiveFilters,
@@ -432,9 +432,11 @@ it("asks for the pipeline first, then Assigned to, then source, date and follow-
   );
   expect(fields[0]).toContain("Pipeline");
   expect(fields[1]).toContain("Assigned to");
-  expect(fields).toHaveLength(13);
+  expect(fields).toHaveLength(14);
   expect(fields[2]).toContain("Lead source");
   [
+    // What the person wants, as set after a call (SX-AFTERCALL, 19 Dec 2026).
+    "Interested in",
     "Catalogue item",
     "Campaign",
     "Ad set",
@@ -443,9 +445,9 @@ it("asks for the pipeline first, then Assigned to, then source, date and follow-
     "Social page",
     "Import file",
   ].forEach((label, index) => expect(fields[index + 3]).toContain(label));
-  expect(fields[10]).toContain("Date");
-  expect(fields[11]).toContain("Follow-up");
-  expect(fields[12]).toContain("Sort by");
+  expect(fields[11]).toContain("Date");
+  expect(fields[12]).toContain("Follow-up");
+  expect(fields[13]).toContain("Sort by");
 });
 
 // Redmi QA F1 (10 Nov 2026): "Sort: Next due" at the top and "Sort by Any" at
@@ -662,4 +664,13 @@ it("over the list, the sort says it is one at any width", async () => {
   expect(
     document.querySelector('button[aria-haspopup="listbox"]')?.textContent,
   ).toBe("Sort: Next call first");
+});
+
+// SX-AFTERCALL (19 Dec 2026): "Interested in" is a filter of its own, in the
+// address, counted and shown as a chip like the others.
+it("counts Interested in as a filter, with its chip and its address", () => {
+  const on: LeadFilters = { ...NONE, more: { interest: "Fictional Course A" } };
+  expect(filtersOn(on, "team")).toBe(1);
+  expect(filterNames(on, "team")).toEqual(["Interested in"]);
+  expect(moreParams(on.more)).toEqual([["interest", "Fictional Course A"]]);
 });

@@ -11,7 +11,13 @@
  * split is off too (greyed), so the page explains itself; the page's one Save
  * button saves it with the other rules (`useLeadSplit().save`).
  */
-import { Check, ChevronDown } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Percent,
+  UserRoundCheck,
+  UsersRound,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { notify } from "../../notice-center";
 import {
@@ -23,6 +29,7 @@ import {
   type RoutingPerson,
   type RoutingRule,
 } from "../../leads/routing-client";
+import { PhoneChoice, PhoneFold } from "../../settings/phone-rows";
 import { Skeleton } from "../../ui/kit";
 import { initialsOf } from "../family";
 import { OnOff } from "./on-off";
@@ -328,6 +335,7 @@ function ShareRow({
           data-sx-feature="org_setup_lead_split_option_0"
           type="text"
           inputMode="numeric"
+          data-plain=""
           aria-label={`${part.name}'s share in percent`}
           value={split.shares[part.id] ?? ""}
           placeholder="0"
@@ -340,9 +348,155 @@ function ShareRow({
   );
 }
 
+/** Each seller's share, the sum and whose turn is next. */
+function Shares({ split }: { split: LeadSplitState }) {
+  const [showAll, setShowAll] = useState(false);
+  const { on, parts, canEdit, busy, total } = split;
+  const editable = canEdit && on && !busy;
+  // Sellers not taking leads, at 0 %, wait behind one row (v1.93 judge r2):
+  // the off state stays one screen, and one tap shows them to give a share.
+  const away = new Set(
+    split.people
+      .filter((person) => !person.available)
+      .map((person) => person.person_id),
+  );
+  const resting = (part: SplitPart) => away.has(part.id) && part.share === 0;
+  const restingCount = parts.filter(resting).length;
+  const shown = parts.filter((part) => part.share > 0);
+  if (parts.length === 0)
+    return (
+      <p className={styles.sub}>Invite a seller from Team to split leads.</p>
+    );
+  return (
+    <div className={styles.split}>
+      <ul className={styles.people} aria-label="Shares">
+        {(showAll ? parts : parts.filter((part) => !resting(part))).map(
+          (part) => (
+            <ShareRow
+              key={part.id}
+              part={part}
+              split={split}
+              editable={editable}
+            />
+          ),
+        )}
+      </ul>
+      {restingCount ? (
+        <button
+          data-sx-feature="org_setup_lead_split_show_all"
+          type="button"
+          className={styles.more}
+          aria-expanded={showAll}
+          onClick={() => setShowAll((value) => !value)}
+        >
+          <span>
+            {showAll
+              ? `Hide the ${restingCount} not taking leads`
+              : `${restingCount} not taking leads`}
+          </span>
+          <ChevronDown aria-hidden="true" />
+        </button>
+      ) : null}
+      <div className={styles.bar} aria-hidden="true">
+        {shown.map((part) => (
+          <span
+            key={part.id}
+            title={`${part.name} ${part.share} %`}
+            style={{ flexBasis: `${Math.min(100, part.share)}%` }}
+          />
+        ))}
+      </div>
+      {/* Off: no sums or "out of 10", which would read as a rule in force
+          (v1.93 judge r3); the rows and shares stay to show the split. */}
+      {on ? (
+        <div className={styles.sum} aria-live="polite">
+          {total === 100 ? (
+            <span className={styles.good}>
+              Adds up to 100 %
+              <Check size={16} strokeWidth={2.5} aria-hidden="true" />
+            </span>
+          ) : (
+            <span className={styles.short}>
+              Adds up to {total} %:{" "}
+              {total < 100
+                ? `${100 - total} % left to give`
+                : `${total - 100} % too much`}
+            </span>
+          )}
+          {shown.length ? (
+            <span className={styles.ten} data-explain="">
+              Out of every 10 new leads: {perTen(parts)}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      {split.turns.length ? (
+        <p className={styles.next} data-inline-preview="">
+          <strong>The next 5 leads go to:</strong>
+          <span>{split.turns.join(", ")}</span>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The same choice as two rows of a phone's list: whoever is free, or by
+ * percent, with the shares under it (owner, 18 Dec 2026). The tick says which,
+ * so no sentence has to.
+ */
+export function LeadSplitRows({ split }: { split: LeadSplitState }) {
+  if (split.status === "hidden")
+    return (
+      <PhoneFold
+        icon={UsersRound}
+        tone="leads"
+        title="The split didn't load"
+        control={
+          <button
+            data-sx-feature="org_setup_lead_split_try_again"
+            type="button"
+            className={styles.retry}
+            onClick={split.retry}
+          >
+            Try again
+          </button>
+        }
+      />
+    );
+  const { on, canEdit, busy } = split;
+  const pick = (next: boolean) => () => {
+    if (next !== on) split.setOn(next);
+  };
+  const ready = split.status === "ready";
+  return (
+    <>
+      <PhoneChoice
+        feature="lead_split_whoever_is_free"
+        icon={UserRoundCheck}
+        tone="leads"
+        title="Whoever is free"
+        picked={ready && !on}
+        disabled={!ready || !canEdit || busy}
+        onPick={pick(false)}
+      />
+      <PhoneChoice
+        icon={Percent}
+        tone="leads"
+        title="Split by percent"
+        picked={ready && on}
+        disabled={!ready || !canEdit || busy}
+        feature="lead_split_switch"
+        onPick={pick(true)}
+      >
+        {ready ? <Shares split={split} /> : null}
+      </PhoneChoice>
+    </>
+  );
+}
+
 /** The "Who gets new leads" card. */
 export function LeadSplitCard({ split }: { split: LeadSplitState }) {
-  const [showAll, setShowAll] = useState(false);
   if (split.status === "hidden")
     return (
       <section className={styles.card}>
@@ -365,19 +519,7 @@ export function LeadSplitCard({ split }: { split: LeadSplitState }) {
       </div>
     );
 
-  const { on, parts, canEdit, busy, total } = split;
-  const editable = canEdit && on && !busy;
-  // Sellers not taking leads, at 0 %, wait behind one row (v1.93 judge r2):
-  // the off state stays one screen, and one tap shows them to give a share.
-  const away = new Set(
-    split.people
-      .filter((person) => !person.available)
-      .map((person) => person.person_id),
-  );
-  const resting = (part: SplitPart) => away.has(part.id) && part.share === 0;
-  const restingCount = parts.filter(resting).length;
-  const shown = parts.filter((part) => part.share > 0);
-
+  const { on, canEdit, busy } = split;
   return (
     <section
       className={styles.card}
@@ -401,79 +543,7 @@ export function LeadSplitCard({ split }: { split: LeadSplitState }) {
           ? "Split by percent. Rules for some leads, below, come first."
           : "Off: each new lead goes to whoever is free with the fewest open leads. Turn on to split by percent."}
       </p>
-      {parts.length === 0 ? (
-        <p className={styles.sub}>Invite a seller from Team to split leads.</p>
-      ) : (
-        <div className={styles.split}>
-          <ul className={styles.people} aria-label="Shares">
-            {(showAll ? parts : parts.filter((part) => !resting(part))).map(
-              (part) => (
-                <ShareRow
-                  key={part.id}
-                  part={part}
-                  split={split}
-                  editable={editable}
-                />
-              ),
-            )}
-          </ul>
-          {restingCount ? (
-            <button
-              data-sx-feature="org_setup_lead_split_show_all"
-              type="button"
-              className={styles.more}
-              aria-expanded={showAll}
-              onClick={() => setShowAll((value) => !value)}
-            >
-              <span>
-                {showAll
-                  ? `Hide the ${restingCount} not taking leads`
-                  : `${restingCount} not taking leads`}
-              </span>
-              <ChevronDown aria-hidden="true" />
-            </button>
-          ) : null}
-          <div className={styles.bar} aria-hidden="true">
-            {shown.map((part) => (
-              <span
-                key={part.id}
-                title={`${part.name} ${part.share} %`}
-                style={{ flexBasis: `${Math.min(100, part.share)}%` }}
-              />
-            ))}
-          </div>
-          {/* Off: no sums or "out of 10", which would read as a rule in force
-              (v1.93 judge r3); the rows and shares stay to show the split. */}
-          {on ? (
-            <div className={styles.sum} aria-live="polite">
-              {total === 100 ? (
-                <span className={styles.good}>
-                  Adds up to 100 %
-                  <Check size={16} strokeWidth={2.5} aria-hidden="true" />
-                </span>
-              ) : (
-                <span className={styles.short}>
-                  Adds up to {total} %:{" "}
-                  {total < 100
-                    ? `${100 - total} % left to give`
-                    : `${total - 100} % too much`}
-                </span>
-              )}
-              {shown.length ? (
-                <span className={styles.ten}>
-                  Out of every 10 new leads: {perTen(parts)}
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-          {split.turns.length ? (
-            <p className={styles.next} data-inline-preview="">
-              <strong>The next 5 leads go to:</strong>
-              <span>{split.turns.join(", ")}</span>
-            </p>
-          ) : null}
-        </div>
-      )}
+      <Shares split={split} />
     </section>
   );
 }

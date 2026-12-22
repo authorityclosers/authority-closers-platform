@@ -1009,3 +1009,39 @@
     padding: 6px 0;
   }
 }
+
+/* ---------- In a phone's Settings (owner, 18 Dec 2026) ---------- */
+
+@media (max-width: 899.98px) {
+  :global([data-settings-layer])
+    .settings[data-variant="embedded"]
+    .pane:is(
+      [id="account-pane-security"],
+      [id="account-pane-help"],
+      [id="account-pane-billing"]
+    ) {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    animation: none;
+  }
+
+  :global([data-settings-layer])
+    .pane:is([id="account-pane-security"], [id="account-pane-help"])
+    .rows {
+    gap: 16px;
+  }
+
+  :global([data-settings-layer])
+    .settings[data-variant="embedded"]
+    .deleteAccount {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+}
+
+/* ---------- end of a phone's Settings ---------- */

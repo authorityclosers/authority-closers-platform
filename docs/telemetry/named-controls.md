@@ -604,6 +604,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `report_call_outcome_reload`                      | `tap`                               | —                                                                                   |
 | `report_call_outcome_save`                        | `tap`                               | —                                                                                   |
 | `report_call_outcome_show_value`                  | `tap`                               | —                                                                                   |
+| `report_change_speakers`                          | `tap`                               | —                                                                                   |
 | `report_context_go_to_report_section`             | `tap`                               | —                                                                                   |
 | `report_deal_coaching_open`                       | `tap`                               | —                                                                                   |
 | `report_deal_cta`                                 | `tap`                               | —                                                                                   |

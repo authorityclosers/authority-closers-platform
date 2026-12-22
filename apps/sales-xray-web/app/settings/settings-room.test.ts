@@ -13,11 +13,14 @@ it("lets a settings row's words break inside its card", () => {
 });
 
 // The test robot, 3 Nov 2026: Profile moved 0.13 as the profile arrived
-// (b7b700e0), because its loading card was two rows tall.
-it("holds the profile's room while it loads, on phones and computers", () => {
-  const file = css("profile-details.module.css");
-  expect(file).toMatch(/\.loading \{\s*min-height: 55em;/);
-  expect(file).toMatch(
-    /@media \(min-width: 761px\) \{\s*\.loading \{\s*min-height: 32\.5em;/,
+// (b7b700e0). Since 18 Dec 2026 the page has no separate loading card: every
+// row stands from the start, with a ghost where its value will be.
+it("holds the profile's room while it loads", () => {
+  const page = readFileSync(
+    join(process.cwd(), "app", "settings", "profile-details.tsx"),
+    "utf8",
   );
+  expect(page).not.toContain("styles.loading");
+  expect(page.match(/styles\.ghost/g)?.length).toBeGreaterThanOrEqual(3);
+  expect(css("profile-details.module.css")).toMatch(/\.ghost \{[^}]*height:/);
 });

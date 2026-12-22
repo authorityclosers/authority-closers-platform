@@ -34,6 +34,8 @@ from ac_platform.lead_desk.journey.templates import template
 DAYS: Final = 90
 FIT_DAYS: Final = 30
 SHOWN: Final = 60
+# The "Interested in" values offered after a call and on the Leads filter.
+INTERESTS: Final = 30
 # A lead's (city, language, interest) and how many leads carry exactly that.
 Row = tuple[str | None, str | None, str | None, int]
 
@@ -162,6 +164,31 @@ def view(rows: Iterable[Row], *, days: int, industry: str | None) -> TeamChoices
         products=shown_products,
         more=More(areas=more_areas, languages=more_languages, products=more_products),
         industry=Industry(id=profile.id, name=profile.name) if profile else None,
+    )
+
+
+class Interests(Model):
+    """The company's own most used "Interested in" values, most used first, each in its most
+    common spelling: the after-call quick pick and the Leads filter offer them (SX-AFTERCALL,
+    19 Dec 2026). Values only, no counts: any seller may read them."""
+
+    schema_: Literal["lead-desk/1"] = Field(SCHEMA, alias="schema")
+    values: tuple[str, ...]
+
+
+def interests(rows: Iterable[tuple[str | None, int]]) -> Interests:
+    """Spellings with one key are one value (``allocation.key``), as matching reads them."""
+    tally = _Tally()
+    for interest, count in rows:
+        if interest and interest.strip():
+            tally.add(allocation.key(interest), _spelling(interest), count)
+    ranked = sorted(tally.leads.items(), key=lambda item: (-item[1], item[0]))[:INTERESTS]
+    # A tie between spellings goes to the first in order, capitals before lower case.
+    return Interests(
+        values=tuple(
+            min(tally.spellings[key].items(), key=lambda item: (-item[1], item[0]))[0]
+            for key, _ in ranked
+        )
     )
 
 
