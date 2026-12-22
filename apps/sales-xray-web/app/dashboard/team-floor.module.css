@@ -43,9 +43,9 @@
     order: 4;
   }
 
-  /* No task and no follow-up of yours: the line that says so waits below the
+  /* Only quiet lines of yours (no task, no follow-up): they wait below the
      team. */
-  .mineBlock:has(> [data-quiet]:only-child) {
+  .mineBlock:not(:has(> section:not([data-quiet]))) {
     order: 4;
   }
 
@@ -1037,6 +1037,10 @@ a.row:focus-visible {
   display: grid;
   gap: 24px;
   min-width: 0;
+}
+
+.mineBlock:empty {
+  display: none;
 }
 
 /* Today's heading (owner's chosen Home, 01_Home.png, 14 Nov 2026): the word,
@@ -3868,7 +3872,15 @@ button.chip {
    the coming one rises from below on a soft spring. */
 .ringFlip > .ringSlide {
   transition:
-    opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1) 160ms,
+    transform 520ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+/* One is gone before the other shows: two numbers never sit over each other. */
+.ringFlip[data-show="a"] > .ringSlide + .ringSlide,
+.ringFlip[data-show="b"] > .ringSlide:first-child {
+  transition:
+    opacity 140ms linear,
     transform 520ms cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
@@ -6254,6 +6266,16 @@ button.chip {
   .sellerWins > span[data-zero],
   .sellerWins > span[data-zero] b {
     color: var(--sx-muted);
+  }
+
+  /* Large text: the three numbers keep to the card. */
+  .sellers[data-look="b"] .deckTrack .sellerCardStats b {
+    font-size: min(var(--sx-text-md), 7.2cqi);
+  }
+
+  .sellers[data-look="b"] .deckTrack .sellerCardStats b em,
+  .sellers[data-look="b"] .deckTrack .sellerCardStats small {
+    font-size: min(var(--sx-text-xs), 5.4cqi);
   }
 }
 

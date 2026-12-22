@@ -21,8 +21,6 @@ vi.mock("../shell/lightbox-shell", () => ({
     <main>{children}</main>
   ),
 }));
-// The one-time face ask reads the profile too (people/choose-face-once.test.tsx).
-vi.mock("../people/choose-face-once", () => ({ ChooseFaceOnce: () => null }));
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }

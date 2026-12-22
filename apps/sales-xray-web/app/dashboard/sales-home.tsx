@@ -44,6 +44,7 @@ import { MeDesk } from "./me-desk";
 import type { Side } from "../ui/side-selector";
 import type { FloorSide } from "./home-side";
 import { SetupStart } from "./home-v2";
+import { ChooseFaceLine } from "../people/choose-face-once";
 import { TeamFloor, type StageKeys } from "./team-floor";
 import {
   HomeLoadWatch,
@@ -208,7 +209,12 @@ function TeamHome({
       controls={manages ? <TeamControls /> : null}
       revenue={revenue}
       manages={manages}
-      mine={mine ? <MyTasks desk={mine} side={side} team /> : null}
+      mine={
+        <>
+          {mine ? <MyTasks desk={mine} side={side} team /> : null}
+          <ChooseFaceLine />
+        </>
+      }
       me={me}
       stages={stages}
       older={older}
@@ -541,7 +547,7 @@ export function SalesHome({
           (Team | Me, Inbound | Cold, Updated), not between them (owner, 15 Dec
           2026: "check this empty space", "making it compact"). */}
         {calm && shown === "team" ? null : (
-          <RevenueBar scope={shown === "team" ? "team" : "mine"} />
+          <RevenueBar key={shown} scope={shown === "team" ? "team" : "mine"} />
         )}
         {manager && shown === "team" && !calm ? (
           <FoundersBrainLink drawn={answered} />
@@ -567,6 +573,7 @@ export function SalesHome({
             <SellerHome state={desk} onDrawn={onDrawn} />
           )}
         </div>
+        {shown === "mine" && calm && answered ? <ChooseFaceLine /> : null}
         {calm && shown === "mine" && desk.status === "ready" ? (
           <OlderNotice count={desk.desk.older} />
         ) : null}

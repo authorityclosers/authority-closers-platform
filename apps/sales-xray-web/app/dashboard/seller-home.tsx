@@ -105,9 +105,10 @@ import { initials } from "../ui/kit";
 import { SlideText } from "../report-library/call-parts";
 import { SideSelector, type Side } from "../ui/side-selector";
 import type { FloorSide } from "./home-side";
+import { ChooseFaceLine } from "../people/choose-face-once";
 import { SlotLayout } from "../ui/slots/slot-layout";
 import { SELLER_HOME } from "./home-slots/plans";
-import { homeKept, keepHome, retryHome } from "./home-load";
+import { homeKept, keepHome, retryHome, sharedRead } from "./home-load";
 import { LaterSheet, SwipeRow, type Later } from "./home-swipe";
 import { breakLength } from "./home-today";
 import { Count } from "./metric-pager";
@@ -343,8 +344,16 @@ export function useTodayTasks(withLate = false): {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    readTasks("today", controller.signal).then(
+    // The attempt is part of the key: a task just added is always read anew.
+    const list = (view: "today" | "overdue") =>
+      sharedRead(
+        `tasks:${view}:${attempt}`,
+        (signal) => readTasks(view, signal),
+        controller.signal,
+      );
+    list("today").then(
       (list) => {
+        if (controller.signal.aborted) return;
         const overdue = list.counts.overdue ?? 0;
         keepHome<Today>(TODAY_KEY, { tasks: list.tasks, overdue });
         setShown(list.tasks);
@@ -356,8 +365,9 @@ export function useTodayTasks(withLate = false): {
     );
     // The late ones are extra: when they don't load, Today's still shows.
     if (withLate)
-      readTasks("overdue", controller.signal).then(
+      list("overdue").then(
         (list) => {
+          if (controller.signal.aborted) return;
           keepHome<ListedTask[]>(LATE_KEY, list.tasks);
           setLateShown(list.tasks);
         },
@@ -2090,13 +2100,16 @@ export function SellerBlocks({
               />
             ) : null,
             done: ready ? (
-              <TodayPerformance
-                side={shown}
-                own={own}
-                other={
-                  desk?.sides?.[shown === "cold" ? "inbound" : "cold"] ?? null
-                }
-              />
+              <div className={styles.doneAndFace}>
+                <TodayPerformance
+                  side={shown}
+                  own={own}
+                  other={
+                    desk?.sides?.[shown === "cold" ? "inbound" : "cold"] ?? null
+                  }
+                />
+                <ChooseFaceLine />
+              </div>
             ) : null,
           }}
         />

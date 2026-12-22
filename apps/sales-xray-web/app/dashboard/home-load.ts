@@ -140,6 +140,18 @@ function board<T>(key: string, read: (signal: AbortSignal) => Promise<T>) {
   };
 }
 
+/** A block that reads on its own: the same request for everyone who asks for
+ *  the same key at the same moment. */
+export function sharedRead<T>(
+  key: string,
+  read: (signal: AbortSignal) => Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  const flight = board(key, read);
+  signal.addEventListener("abort", flight.leave, { once: true });
+  return flight.answer;
+}
+
 type Got<T> = { key: string; value: T | null; failed: boolean };
 
 /** One of Home's reads: its answer (or the last good one) and whether it failed. */

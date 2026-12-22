@@ -2809,6 +2809,13 @@ a.nextName:active::after,
 }
 
 /* Your own work when there is none: one line, and Add task. */
+/* Done today, then the one-time line to choose a face. */
+.doneAndFace {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
 .nothingMine {
   display: flex;
   align-items: center;
