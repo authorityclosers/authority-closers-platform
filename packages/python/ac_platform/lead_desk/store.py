@@ -1836,6 +1836,7 @@ class LeadDesk:
         person: UUID | None = None,
         team: bool = False,
         counted: bool = True,
+        limit: int | None = CALL_ROWS,
     ) -> list[CallRow]:
         """The calls Recent Calls and My work list between two moments, newest first:
         mine, a seller's (``person``) or the whole team's (``team``), for those who may
@@ -1863,7 +1864,7 @@ class LeadDesk:
                     *only,
                 )
                 .order_by(LeadEvent.created_at.desc())
-                .limit(CALL_ROWS)
+                .limit(limit)
             )
         ).all()
         hidden = await self._private_calls(start)
@@ -1948,17 +1949,16 @@ class LeadDesk:
                 )
             )
         ).all()
+        # By lead and person first, so a dial is held only against its own answers.
+        given: dict[tuple[UUID, UUID | None], list[tuple[datetime, bool]]] = {}
+        for lead, actor, at, data in answers:
+            if isinstance(data, dict) and isinstance(data.get("connected"), bool):
+                given.setdefault((lead, actor), []).append((at, data["connected"]))
         said: dict[UUID, bool] = {}
         for row in dials:
-            for lead, actor, at, data in answers:
-                if (
-                    lead == row.lead_id
-                    and actor == row.actor
-                    and row.at - DIAL_MATCH <= at <= row.at + DIAL_ANSWER
-                    and isinstance(data, dict)
-                    and isinstance(data.get("connected"), bool)
-                ):
-                    said[row.event_id] = said.get(row.event_id, False) or data["connected"]
+            for at, talked in given.get((row.lead_id, row.actor), ()):
+                if row.at - DIAL_MATCH <= at <= row.at + DIAL_ANSWER:
+                    said[row.event_id] = said.get(row.event_id, False) or talked
         return said
 
     async def _to_call_today(
@@ -7697,29 +7697,48 @@ class LeadDesk:
                 .limit(CALL_ROWS)
             )
         ).all()
+        open_leads = (
+            Lead.tenant_id == self.tenant_id,
+            Lead.stage.in_(OPEN_STAGES),
+            Lead.owner_person_id.is_not(None),
+            # An archived lead is in no list, so in no number either (19 Dec 2026:
+            # Home said 22 overdue over a list of 20).
+            on_desk(),
+            *owned,
+        )
+        # Counted by the database, so a company's older leads don't slow its Home down.
         open_now = (
             await self.db.execute(
                 select(
                     Lead.owner_person_id,
-                    Lead.id,
                     Lead.pipeline,
-                    Lead.stage,
-                    Lead.calls,
+                    func.count(),
+                    # Still in the first stage, as Leads counts New leads and Unworked
+                    # (hardcore phone QA ph1-31: 898 not called beside 899 Unworked, a
+                    # phantom dial between them).
+                    func.count().filter(Lead.stage == "new"),
                     # Late as the Late list (due=late) shows it: a follow-up time passed.
-                    and_(Lead.next_action_at.is_not(None), Lead.next_action_at < self.now),
+                    func.count().filter(
+                        Lead.next_action_at.is_not(None), Lead.next_action_at < self.now
+                    ),
                 )
-                .where(
-                    Lead.tenant_id == self.tenant_id,
-                    Lead.stage.in_(OPEN_STAGES),
-                    Lead.owner_person_id.is_not(None),
-                    # An archived lead is in no list, so in no number either (19 Dec 2026:
-                    # Home said 22 overdue over a list of 20).
-                    on_desk(),
-                    *owned,
-                )
-                .limit(CALL_ROWS * 5)
+                .where(*open_leads)
+                .group_by(Lead.owner_person_id, Lead.pipeline)
             )
         ).all()
+        # Of the leads called, the ones still open, and with whom.
+        called = {row.lead_id for row in rows if row.actor is not None and call_out(row.data)}
+        still_open = (
+            (
+                await self.db.execute(
+                    select(Lead.id, Lead.owner_person_id, Lead.pipeline).where(
+                        *open_leads, Lead.id.in_(called)
+                    )
+                )
+            ).all()
+            if called
+            else ()
+        )
         arrivals = (
             await self.db.execute(
                 select(Lead.owner_person_id, Lead.pipeline, Lead.created_at, Lead.first_contact_at)
@@ -7751,7 +7770,8 @@ class LeadDesk:
                     "meetings": set(),
                     "won": set(),
                     "backlog": 0,
-                    "open": set(),
+                    "open": 0,
+                    "still_open": set(),
                     "speeds": [],
                     "late": 0,
                     "missed": 0,
@@ -7811,17 +7831,16 @@ class LeadDesk:
             before = data.get("from_stage") or data.get("previous_stage")
             if stage in ("interested", "won") and stage != before:
                 into[stage].add(lead_id)
-        for owner, lead_id, pipeline, stage, _stored_calls, late in open_now:
+        for owner, pipeline, total, not_worked, late in open_now:
             into = bucket(owner, lead_side(pipeline))
-            into["open"].add(lead_id)
-            # Still in the first stage, as Leads counts New leads and Unworked (hardcore phone
-            # QA ph1-31: 898 not called beside 899 Unworked, a phantom dial between them).
-            if stage == "new":
-                into["backlog"] += 1
+            into["open"] += total
+            into["backlog"] += not_worked
             # Home's "Follow-ups late" opens the Late list on Inbound: it counts those only
             # (phone personas, 1 Nov 2026: "2 late" over a list of 0).
-            if late and lead_side(pipeline) == "inbound":
-                into["late"] += 1
+            if lead_side(pipeline) == "inbound":
+                into["late"] += late
+        for lead_id, owner, pipeline in still_open:
+            bucket(owner, lead_side(pipeline))["still_open"].add(lead_id)
         for owner, pipeline, created, first_contact in arrivals:
             minutes = first_call_minutes(created, first_contact)
             if lead_side(pipeline) == "inbound" and minutes is not None:
@@ -7852,7 +7871,8 @@ class LeadDesk:
                 won=len(union("won")),
                 worked_interested=len(tried & (union("interested") | union("won"))),
                 backlog=sum(part["backlog"] for part in parts),
-                eligible=len(union("open") | tried),
+                # The open leads, and the called ones that are closed or someone else's now.
+                eligible=sum(part["open"] for part in parts) + len(tried - union("still_open")),
                 first_call_minutes=(
                     median([minutes for part in parts for minutes in part["speeds"]])
                     if inbound
@@ -7930,22 +7950,22 @@ class LeadDesk:
             if deal.credited_person_id is not None:
                 person_id = deal.credited_person_id
                 won_amount[person_id] = won_amount.get(person_id, 0) + deal.amount
-        # Their follow-ups done, as Home counts them (calls out to a lead past New then).
-        their_calls: dict[UUID, list[CallRow]] = {}
-        for row in rows:
-            if row.actor is not None:
-                their_calls.setdefault(row.actor, []).append(row)
+        # Their follow-ups done, as Home counts them (calls out to a lead past New then): one
+        # look at the leads' stages for everyone, however many sellers.
+        dialled = [
+            (row.actor, row.lead_id, row.at)
+            for row in rows
+            if row.actor is not None and call_out(row.data) and begin <= row.at < until
+        ]
+        stages_then = await self._stages_then([(lead_id, at) for _, lead_id, at in dialled])
+        follow_ups: dict[UUID, int] = {}
+        for (actor, _, _), stage in zip(dialled, stages_then, strict=True):
+            if stage not in (None, "new"):
+                follow_ups[actor] = follow_ups.get(actor, 0) + 1
         # Every seller's photo in one look-up, as the lead page's reps get theirs.
         photos = await person_photos.photo_urls(self.db, people)
         sellers = []
         for person, name in people.items():
-            follow_ups = (
-                (await self._windows(their_calls[person], {"": (begin, until)}))[
-                    ("", None)
-                ].follow_ups_done
-                if person in their_calls
-                else 0
-            )
             seen = spans.get(person, {})
             gaps = [
                 gap
@@ -7977,7 +7997,7 @@ class LeadDesk:
                     last_call_at=max((span.end for span in today), default=None),
                     tasks_late=int(tasks_late.get(person, 0)),
                     missing_recordings=missing.by_person.get(person, 0),
-                    follow_ups_done=follow_ups,
+                    follow_ups_done=follow_ups.get(person, 0),
                     won_amount=int(won_amount.get(person, 0)),
                     photo_url=photos.get(person),
                 )
@@ -8090,32 +8110,15 @@ class LeadDesk:
             .tuples()
             .all()
         )
-        activity = (
-            await self.db.execute(
-                select(LeadEvent.id, LeadEvent.actor_person_id, LeadEvent.kind, LeadEvent.data)
-                .join(
-                    Lead, and_(Lead.id == LeadEvent.lead_id, Lead.tenant_id == LeadEvent.tenant_id)
-                )
-                .where(
-                    LeadEvent.tenant_id == self.tenant_id,
-                    LeadEvent.kind.in_(("result", "call")),
-                    LeadEvent.created_at >= day_start,
-                    *counted,
-                )
-                .limit(20000)
-            )
-        ).all()
-        hidden = await self._private_calls(day_start)
+        # Each seller's calls and connected calls today, as their own Home counts them.
         calls: dict[UUID, int] = {}
         connected: dict[UUID, int] = {}
-        for event_id, actor, kind, data in activity:
-            if actor is None or (kind == "call" and not counted_phone_call(data)):
+        for row in await self._call_rows(day_start, self.now + timedelta(seconds=1), team=True):
+            if row.actor is None or not call_out(row.data):
                 continue
-            if str(event_id) in hidden:
-                continue
-            calls[actor] = calls.get(actor, 0) + 1
-            if isinstance(data, dict) and data.get("connected"):
-                connected[actor] = connected.get(actor, 0) + 1
+            calls[row.actor] = calls.get(row.actor, 0) + 1
+            if call_answered(row.data):
+                connected[row.actor] = connected.get(row.actor, 0) + 1
         # The team's work now: old leads kept as history are in Analytics, not here.
         by_stage: dict[str, int] = dict(
             (
@@ -8238,8 +8241,8 @@ class LeadDesk:
     async def call_report(self, start: date, end: date) -> CallReport:
         """Calls, connected calls, talk time and missed calls per seller per day (India time).
 
-        Counted the way My day counts: a saved call result or a call the phone
-        logged by itself (out, or taken); talk time from every call; missed calls
+        Counted the way Home counts (``call_out``, ``call_answered``): every call out, and
+        connected by the phone's own evidence; talk time from every call; missed calls
         are the leads' calls nobody picked up.
         """
         self._require_team_view()
@@ -8248,62 +8251,42 @@ class LeadDesk:
         days = [start + timedelta(days=offset) for offset in range((end - start).days + 1)]
         begin = datetime.combine(start, time.min, tzinfo=IST).astimezone(UTC)
         finish = datetime.combine(end + timedelta(days=1), time.min, tzinfo=IST).astimezone(UTC)
-        rows = (
-            await self.db.execute(
-                select(
-                    LeadEvent.id,
-                    LeadEvent.actor_person_id,
-                    LeadEvent.kind,
-                    LeadEvent.data,
-                    LeadEvent.created_at,
-                )
+        empty = {"calls": 0, "connected": 0, "talk_seconds": 0, "missed": 0, "mistakes": 0}
+        tally: dict[UUID, dict[date, dict[str, int]]] = {}
+
+        def cell(actor: UUID, at: datetime) -> dict[str, int]:
+            return tally.setdefault(actor, {}).setdefault(at.astimezone(IST).date(), dict(empty))
+
+        # Every call of these days, however many: a total never stops at a page's end.
+        for row in await self._call_rows(begin, finish, team=True, limit=None):
+            if row.actor is None:
+                continue
+            into = cell(row.actor, row.at)
+            if call_out(row.data):
+                into["calls"] += 1
+                into["connected"] += int(call_answered(row.data))
+            into["talk_seconds"] += call_seconds(row.data)
+            into["missed"] += int(missed_call("call", row.data))
+        mistaken = await call_marks.mistakes(self.db, self.tenant_id, since=begin)
+        if mistaken:
+            found = await self.db.execute(
+                select(LeadEvent.actor_person_id, LeadEvent.created_at)
                 .join(
                     Lead, and_(Lead.id == LeadEvent.lead_id, Lead.tenant_id == LeadEvent.tenant_id)
                 )
                 .where(
                     LeadEvent.tenant_id == self.tenant_id,
-                    LeadEvent.kind.in_(("call", "result")),
+                    LeadEvent.id.in_([UUID(call) for call in mistaken]),
+                    LeadEvent.kind == "call",
                     LeadEvent.created_at >= begin,
                     LeadEvent.created_at < finish,
                     LeadEvent.actor_person_id.is_not(None),
                     *await self._counted_leads(),
                 )
             )
-        ).all()
-        empty = {"calls": 0, "connected": 0, "talk_seconds": 0, "missed": 0, "mistakes": 0}
-        tally: dict[UUID, dict[date, dict[str, int]]] = {}
-        said = await call_marks.read(self.db, self.tenant_id, since=begin)
-        timed = await self._call_timings(
-            [
-                event_id
-                for event_id, _, kind, data, _ in rows
-                if kind == "call" and isinstance(data, dict) and is_dial(data)
-            ]
-        )
-        from .call_evidence import evidence_for, overlay
-
-        markers = await evidence_for(
-            self.db, self.tenant_id, [row[0] for row in rows if row[2] == "call"]
-        )
-        for event_id, actor, kind, data, at in rows:
-            data = overlay(data, markers.get(str(event_id), ())) if isinstance(data, dict) else data
-            what = said.get(str(event_id))
-            if not isinstance(data, dict) or what not in {None, call_marks.MISTAKE}:
-                continue
-            cell = tally.setdefault(actor, {}).setdefault(at.astimezone(IST).date(), dict(empty))
-            if what == call_marks.MISTAKE:
-                cell["mistakes"] += 1
-                continue
-            if kind == "result" or counted_phone_call(data):
-                cell["calls"] += 1
-                cell["connected"] += 1 if data.get("connected") else 0
-            if kind == "call":
-                cell["talk_seconds"] += call_seconds(
-                    {**data, PHONE_SECONDS: timed[str(event_id)]}
-                    if str(event_id) in timed
-                    else data
-                )
-                cell["missed"] += 1 if missed_call(kind, data) else 0
+            for actor, at in found.all():
+                if actor is not None:
+                    cell(actor, at)["mistakes"] += 1
         sellers = []
         for rep in await self._reps():
             mine = tally.get(rep.state.person_id, {})

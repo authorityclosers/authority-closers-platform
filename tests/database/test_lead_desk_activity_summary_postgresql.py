@@ -417,5 +417,19 @@ def test_connected_is_the_same_number_as_on_home(postgres_harness: Any, tmp_path
                 assert home == expected
                 mine = (await summarize(desk)).current
                 assert (mine.calls, mine.conversations) == (len(calls), sum(home.values()))
+                # The seller's answer "We talked" alone connects no call and adds none.
+                db.add(event("result", {"connected": True, "outcome": "interested"}, 30))
+                # The team page and the daily report say the same for this seller.
+                manager = Viewer(
+                    here.setup.state.person_id, here.tenant_id, "admin", "Fictional Admin"
+                )
+                team = LeadDesk(db, manager, now=NOW)
+                shown = {rep.person_id: rep for rep in (await team.team()).reps}[seller]
+                everywhere = (len(calls), sum(home.values()))
+                assert (shown.calls_today, shown.connected_today) == everywhere
+                day = NOW.date()
+                report = await team.call_report(day - timedelta(days=1), day)
+                row = next(item for item in report.sellers if item.person_id == seller)
+                assert (row.calls, row.connected) == everywhere
 
     run(exercise())
