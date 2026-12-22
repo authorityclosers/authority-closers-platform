@@ -110,9 +110,10 @@ async def whatsapp_pass(
 
 
 async def settle_pass(sessions: async_sessionmaker[AsyncSession], *, now: datetime) -> int:
-    """Messages a restart cut off say so (inbox.settle_interrupted)."""
+    """Messages a restart cut off say so (inbox.settle_interrupted). While a pass sends in
+    another process, its messages are its own: the next round looks again."""
     async with sessions() as db, db.begin():
-        return await inbox.settle_interrupted(db, now)
+        return await inbox.settle_interrupted(db, now) if await _locked(db) else 0
 
 
 async def sla_pass(

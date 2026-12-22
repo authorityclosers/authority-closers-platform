@@ -26,7 +26,7 @@ from ac_platform.lead_desk.models import (
 )
 from ac_platform.lead_desk.whatsapp import cloud
 from ac_platform.lead_desk.whatsapp.http import install_whatsapp_http
-from ac_platform.lead_desk.whatsapp.runner import settle_pass, whatsapp_pass
+from ac_platform.lead_desk.whatsapp.runner import _locked, settle_pass, whatsapp_pass
 from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_conversation_submission_http_postgresql import ORIGIN, _setup
@@ -211,6 +211,11 @@ def test_a_restart_goes_on_with_a_broadcast_and_nobody_gets_a_message_twice(
                 assert second["first"] == 1
                 assert (await sent_to())[-2:] == ["71", "72"] and len(FakeCloud.sent) == 6
                 assert await settle_pass(setup.sessions, now=now + timedelta(minutes=1)) == 0
+                # A pass still sending keeps its messages; once none is, it is settled.
+                async with setup.sessions() as sending, sending.begin():
+                    assert await _locked(sending)
+                    late = now + timedelta(minutes=6)
+                    assert await settle_pass(setup.sessions, now=late) == 0
                 assert await settle_pass(setup.sessions, now=now + timedelta(minutes=6)) == 1
         finally:
             StoppedCloud.stop_at = set()
