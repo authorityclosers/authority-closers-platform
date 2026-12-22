@@ -6,6 +6,10 @@
  */
 import { fewerGrains, GRAIN } from "./voice-shapes";
 
+/** The sheet reaches this much of the picture's height above and below it, so
+ *  what flies outward at the end is never cut off in a straight line. */
+export const SPILL = 0.45;
+
 /** Everything that changes from frame to frame. */
 export type VoiceFrame = {
   /** Seconds; the same clock for every stage on the page. */
@@ -144,13 +148,19 @@ void main() {
   power *= 1. + ear * .5 + edge * .5;
   power *= mix(1., .62, u_rest);
   power *= 1. - smoothstep(.25, 1., u_open + r3 * .12);
+  /* Thin air towards the sheet's own top and bottom. */
+  float rim = u_size.y * ${SPILL.toFixed(2)};
+  power *= smoothstep(-rim, -rim * .35, at.y) * smoothstep(-rim, -rim * .35, u_size.y - at.y);
 
   float grain = mix(mix(1.5, 1.2 + r3 * 1.4, dust), 1.1 + .95 * front * body, g);
   grain = mix(grain, 1.5 + .5 * wet, p);
   grain *= (1. + ear * .35 + edge * .3) * (1. + u_open * 1.3);
   grain *= mix(1.16, 1., u_dark);
 
-  gl_Position = vec4(at / u_size * vec2(2., -2.) + vec2(-1., 1.), 0., 1.);
+  gl_Position = vec4(
+    at.x / u_size.x * 2. - 1.,
+    1. - (at.y + rim) / (u_size.y + 2. * rim) * 2.,
+    0., 1.);
   gl_PointSize = max(1., grain * u_ratio * 1.35);
   v_soft = mix(.62, .3, clamp(grain / 3., 0., 1.));
   if (glow > .5) {
@@ -252,7 +262,7 @@ export function voiceField(
       count = grains.length / GRAIN;
       box = [width, height];
       canvas.width = Math.max(1, Math.round(width * ratio));
-      canvas.height = Math.max(1, Math.round(height * ratio));
+      canvas.height = Math.max(1, Math.round(height * (1 + 2 * SPILL) * ratio));
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.bufferData(gl.ARRAY_BUFFER, grains, gl.STATIC_DRAW);
     },

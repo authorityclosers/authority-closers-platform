@@ -161,6 +161,7 @@ export function VoiceStage({
     if (!box || typeof window.ResizeObserver === "undefined") return;
     // Its own sheet each time: a kept tab runs this again on the same page.
     const sheet = box.appendChild(document.createElement("canvas"));
+    sheet.dataset.sheet = "";
     /** Drawn on plainly, once, where the graphics chip cannot be used. */
     let paper: HTMLCanvasElement | null = null;
     const ratio = Math.min(2, window.devicePixelRatio || 1);
