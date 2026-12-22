@@ -2420,6 +2420,12 @@
   z-index: 1;
 }
 
+/* A long email goes on in a second line; it is never cut. */
+.teamRow .memberSub {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .teamRow[data-invited] .memberName {
   color: var(--sx-muted);
 }
