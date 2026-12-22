@@ -325,6 +325,7 @@ it("does not announce a confirmed session while access is still pending", async 
   fetchMock.mockReturnValueOnce(pending.promise);
   await mount();
   // New analysis's own upload screen, busy, while the session is checked.
+  await outline('[role="status"][aria-label="Loading New analysis"]');
   expect(
     container.querySelector(
       '[role="status"][aria-label="Loading New analysis"]',
