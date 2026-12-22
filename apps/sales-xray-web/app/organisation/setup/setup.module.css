@@ -880,6 +880,33 @@
   align-items: center;
   gap: 8px;
 }
+/* What stopped a Page, and the one step that brings it back. */
+.pageFix {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--sx-tone-action);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+.pageFixGo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-gloss);
+  box-shadow: var(--sx-gloss-depth);
+  color: var(--sx-gloss-ink);
+  text-decoration: none;
+}
+.pageFixGo:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
 .pageActions > .quietButton {
   margin-left: auto;
 }
@@ -1176,6 +1203,73 @@
   :global([data-settings-layer]) .status[data-tone="warn"] {
     background: var(--sx-tone-action-soft);
     color: var(--sx-tone-action);
+  }
+
+  /* Said in the card's own words, never a box inside it. */
+  :global([data-settings-layer]) .statusLong,
+  :global([data-settings-layer]) .statusLong[data-tone="warn"] {
+    padding: 0;
+    background: none;
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+
+  /* An account's Pages: one card each, its name over them. */
+  .phoneGroup {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .phoneGroup > h3 {
+    margin: 4px 14px -6px;
+    color: var(--sx-muted);
+    font-size: var(--sx-text-sm);
+    font-weight: 650;
+    line-height: var(--sx-leading-20);
+    overflow-wrap: anywhere;
+  }
+
+  /* What an open row holds is flat: the card is already around it. */
+  .plainRows,
+  :global([data-inside]) .rows {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    list-style: none;
+  }
+
+  :global([data-inside]) .pageRow,
+  :global([data-inside]) .formRow {
+    padding-inline: 0;
+  }
+
+  :global([data-inside]) .rowNote,
+  :global([data-inside]) .olderChoice {
+    padding: 0;
+    border: 0;
+  }
+
+  .phoneAsk {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .phoneAsk > p {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    color: var(--sx-ink-2);
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+
+  .phoneAsk > .danger {
+    flex: none;
   }
 
   :global([data-settings-layer]) .chip {

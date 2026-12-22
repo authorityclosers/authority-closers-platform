@@ -25,6 +25,8 @@ export type ChecklistForm = Readonly<{
   status?: string;
   /** Leads Meta holds for the form, when it says. */
   leads?: number | null;
+  /** When the form was made, when it is known. */
+  createdAt?: string | null;
   /** The Page (or other place) the form belongs to; groups the list. */
   group?: string;
 }>;
@@ -51,11 +53,32 @@ const hides = (form: ChecklistForm): boolean =>
 const plural = (count: number, word: string) =>
   `${count.toLocaleString("en-IN")} ${word}${count === 1 ? "" : "s"}`;
 
-/** Whether a form matches what was typed: every word is in its name, id or Page. */
+/** When a form was made: "3 Nov", with the year once it is not this one. */
+export function madeOn(
+  iso: string | null | undefined,
+  now: Date = new Date(),
+): string {
+  const at = iso ? new Date(iso) : null;
+  if (!at || Number.isNaN(at.getTime())) return "";
+  return at.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  });
+}
+
+/** Newest first where the dates are known; the rest keep their order after them. */
+export function newestFirst(forms: readonly ChecklistForm[]): ChecklistForm[] {
+  const at = (form: ChecklistForm) => Date.parse(form.createdAt ?? "") || 0;
+  return [...forms].sort((a, b) => at(b) - at(a));
+}
+
+/** Whether a form matches what was typed: every word is in its name, id, Page or date. */
 export function formMatches(form: ChecklistForm, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
-  const hay = `${form.name} ${form.id} ${form.group ?? ""}`.toLowerCase();
+  const hay =
+    `${form.name} ${form.id} ${form.group ?? ""} ${madeOn(form.createdAt)}`.toLowerCase();
   return words.every((word) => hay.includes(word));
 }
 
@@ -91,8 +114,15 @@ export function FormChecklist({
         status: "UNLISTED",
         group: "No longer listed",
       }));
-    return [...forms, ...lost];
+    return [...newestFirst(forms), ...lost];
   }, [forms, selected]);
+  // Two forms with one name are told apart by their ids; nobody else needs one.
+  const twice = useMemo(() => {
+    const seen = new Set<string>();
+    const more = new Set<string>();
+    for (const { name } of all) (seen.has(name) ? more : seen).add(name);
+    return more;
+  }, [all]);
 
   const shown = useMemo(
     () =>
@@ -147,7 +177,8 @@ export function FormChecklist({
             {[
               statusWords(form.status),
               form.leads == null ? "" : plural(form.leads, "lead"),
-              `ID …${form.id.slice(-6)}`,
+              madeOn(form.createdAt) ? `made ${madeOn(form.createdAt)}` : "",
+              twice.has(form.name) ? `ID …${form.id.slice(-6)}` : "",
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -164,7 +195,7 @@ export function FormChecklist({
           type="search"
           className={styles.search}
           aria-label="Search forms"
-          placeholder="Search by form name, ID or Page"
+          placeholder="Search forms"
           autoComplete="off"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
