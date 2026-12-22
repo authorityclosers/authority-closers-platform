@@ -15,7 +15,9 @@ function thread(high: number, waves: number) {
   )}`;
 }
 
-const THREADS = [thread(8.5, 1), thread(-6, 1), thread(4, 2)] as const;
+// Two waves side by side in the first two: one alone passes through the shape of
+// a tick, which means something else here.
+const THREADS = [thread(8, 2), thread(-6, 2), thread(4.5, 1)] as const;
 
 export function VoiceMark({
   state = "working",

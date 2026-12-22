@@ -31,6 +31,7 @@
   vector-effect: non-scaling-stroke;
   stroke: var(--sx-tone-calls);
   animation: flow 2.2s linear infinite;
+  transition: opacity 320ms ease;
 }
 
 .thread:nth-child(2) {
@@ -57,7 +58,7 @@
 
 /* A row's small mark: two threads read better than three. */
 @container (max-width: 20px) {
-  .thread:nth-child(3) {
+  .mark:not([data-state="rest"]) .thread:nth-child(3) {
     display: none;
   }
 }
@@ -94,13 +95,18 @@
   stroke-dashoffset: 0;
 }
 
+/* Nothing is happening to it: one long, flat wave. */
 .mark[data-state="rest"] .voice {
   animation: none;
-  transform: scaleY(0.42);
+  transform: scaleY(0.8);
 }
 
 .mark[data-state="rest"] .thread {
   stroke: var(--lx-muted);
+}
+
+.mark[data-state="rest"] .thread:not(:nth-child(3)) {
+  opacity: 0;
 }
 
 @keyframes flow {
