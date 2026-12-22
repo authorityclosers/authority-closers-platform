@@ -21,6 +21,7 @@ import {
 } from "./leads-client";
 import { changeTask, type TaskEdit } from "./task-client";
 import { TASK_KINDS, dueWords, localInput, quickTimes } from "./task-words";
+import { tasksChanged } from "./tasks-changed";
 import styles from "./tasks-page.module.css";
 
 /** What happened to a task in the meantime, by how it stands now. */
@@ -136,8 +137,13 @@ export function EditTaskSheet({
           action: {
             label: "Undo",
             run: () =>
-              void taskAction(after, "undo").then(onChanged, (reason) =>
-                failed("Not brought back", reason),
+              void taskAction(after, "undo").then(
+                () => {
+                  onChanged();
+                  // The person may be on another page by now: its list too.
+                  tasksChanged();
+                },
+                (reason) => failed("Not brought back", reason),
               ),
           },
           timeout: 6000,

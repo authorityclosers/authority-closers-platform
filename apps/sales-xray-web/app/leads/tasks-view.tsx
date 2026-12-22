@@ -42,7 +42,7 @@ import {
   type TaskSnoozeChoice,
 } from "./leads-client";
 import { BUCKETS, SNOOZES, dueWords, kindOf } from "./task-words";
-import { useTasksChanged, useTasksFresh } from "./tasks-changed";
+import { tasksChanged, useTasksChanged, useTasksFresh } from "./tasks-changed";
 import styles from "./tasks-page.module.css";
 import sheet from "./tasks.module.css";
 
@@ -160,7 +160,8 @@ export function TasksView({
     try {
       await taskAction(task, "undo");
       hide(task, false);
-      reload();
+      // This page, or the one the person is on by now.
+      tasksChanged();
     } catch (reason) {
       if (kept(reason)) return;
       notify({

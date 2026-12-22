@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * "A task was added": every task list on screen reads again at once (owner,
+ * "The tasks changed": every task list on screen reads again at once (owner,
  * bug reports 218 and 219, 15 Nov 2026: a task added from the header's + "isn't
  * showing up here until refresh", on Home and on Tasks). The Add task sheet
- * says it whichever screen opened it; Home's and Tasks' lists listen.
+ * says it whichever screen opened it, and so does an Undo, tapped on whichever
+ * screen the person is by then; Home's and Tasks' lists listen.
  */
 
 import { useEffect, useRef } from "react";
@@ -17,7 +18,8 @@ export function tasksChanged(): void {
   window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
 }
 
-/** Run `reread` whenever a task is added anywhere in the app. */
+/** Run `reread` whenever a task is added, or brought back, anywhere in the
+ *  app. */
 export function useTasksChanged(reread: () => void): void {
   const latest = useRef(reread);
   useEffect(() => {

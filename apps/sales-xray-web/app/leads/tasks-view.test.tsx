@@ -60,6 +60,7 @@ vi.mock("./leads-client", async (importOriginal) => ({
 }));
 
 import { LeadsError, type TaskList, type TaskView } from "./leads-client";
+import { TASKS_CHANGED_EVENT } from "./tasks-changed";
 import { TasksView } from "./tasks-view";
 
 (
@@ -332,6 +333,25 @@ it("takes a task off on Done and offers Undo", async () => {
     expect.objectContaining({ task_id: "t1", revision: 2 }),
     "undo",
   );
+  expect(calls.read).toHaveBeenCalledTimes(9);
+  expect(container.textContent).toContain("Asked for the 2 BHK brochure");
+});
+
+it("tells the page the person is on by then when Undo brings a task back", async () => {
+  const heard = vi.fn();
+  window.addEventListener(TASKS_CHANGED_EVENT, heard);
+  calls.action.mockResolvedValue(task("t1", { status: "done", revision: 2 }));
+  await show();
+  await act(async () => button("Done: Call back Asha Fictional")!.click());
+  const notice = calls.notify.mock.calls.at(-1)?.[0];
+  // On to Home; the notice is still there.
+  act(() => root.unmount());
+  calls.action.mockRejectedValueOnce(new LeadsError("Try again.", 503));
+  await act(async () => notice.action.run());
+  expect(heard).not.toHaveBeenCalled();
+  await act(async () => notice.action.run());
+  expect(heard).toHaveBeenCalledTimes(1);
+  window.removeEventListener(TASKS_CHANGED_EVENT, heard);
 });
 
 it("counts a Done the phone kept as done", async () => {

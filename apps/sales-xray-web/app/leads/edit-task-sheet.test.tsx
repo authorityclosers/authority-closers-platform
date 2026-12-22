@@ -22,6 +22,7 @@ vi.mock("./leads-client", async (importOriginal) => ({
 import { EditTaskSheet, editOf } from "./edit-task-sheet";
 import { LeadsError, type ListedTask } from "./leads-client";
 import { localInput } from "./task-words";
+import { TASKS_CHANGED_EVENT } from "./tasks-changed";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -212,17 +213,23 @@ it("offers no Undo for a task finished elsewhere before Remove", async () => {
 });
 
 it("removes a task and brings it back with Undo", async () => {
+  const heard = vi.fn();
+  window.addEventListener(TASKS_CHANGED_EVENT, heard);
   calls.action.mockResolvedValue({ ...TASK, status: "cancelled", revision: 5 });
   await act(async () => field("tasks_edit_remove").click());
   expect(calls.action).toHaveBeenCalledWith(TASK, "cancel");
   const notice = calls.notify.mock.calls.at(-1)?.[0];
   expect(notice.title).toBe("Removed: Meeting with Asha");
+  expect(heard).not.toHaveBeenCalled();
   await act(async () => notice.action.run());
   expect(calls.action).toHaveBeenLastCalledWith(
     expect.objectContaining({ revision: 5 }),
     "undo",
   );
   expect(changed).toHaveBeenCalledTimes(2);
+  // Home, or whichever page the person is on by then, hears it too.
+  expect(heard).toHaveBeenCalledTimes(1);
+  window.removeEventListener(TASKS_CHANGED_EVENT, heard);
 });
 
 it("counts nothing as changed until something is", () => {
