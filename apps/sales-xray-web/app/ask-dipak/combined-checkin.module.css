@@ -1,0 +1,215 @@
+/* The question on each pinned skill after a call: two big answers, one tap. */
+
+.card {
+  display: grid;
+  gap: 16px;
+  max-width: 760px;
+  margin-top: 16px;
+  padding: 18px 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: 24px;
+  background: var(--sx-surface);
+  box-shadow: inset 0 1px 0 var(--sx-lit-top);
+  text-align: start;
+}
+
+.head {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+}
+
+.head h3 {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 780;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-24);
+}
+
+.head p {
+  grid-column: 1;
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.card button {
+  font-family: inherit;
+  touch-action: manipulation;
+}
+
+.quiet {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: none;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+}
+
+.head .quiet {
+  grid-area: 1 / 2 / span 2;
+  margin-right: -8px;
+}
+
+.quiet[aria-pressed="true"] {
+  background: var(--sx-accent-soft);
+  color: var(--sx-accent);
+}
+
+.skill {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.skill + .skill {
+  padding-top: 16px;
+  border-top: 1px solid var(--sx-line);
+}
+
+.skill legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+}
+
+.big {
+  display: grid;
+  clear: both;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.answer {
+  display: inline-flex;
+  min-height: 56px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 18px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  line-height: var(--sx-leading-24);
+  cursor: pointer;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms ease;
+}
+
+.answer:active {
+  transform: scale(0.97);
+}
+
+.answer[data-yes] {
+  border-color: transparent;
+  background: var(--sx-accent-soft);
+  color: var(--sx-accent);
+}
+
+.answer[data-yes][aria-pressed="true"] {
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+}
+
+.answer:not([data-yes])[aria-pressed="true"] {
+  border-color: var(--sx-ink);
+  background: var(--sx-fill);
+}
+
+.small {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+.card :where(button):focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.card button:disabled {
+  cursor: default;
+}
+
+/* What the tap did, in the place of the small answers. */
+.count {
+  display: flex;
+  min-height: 44px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  animation: checkin-count 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.count b {
+  color: var(--sx-accent);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.count .quiet {
+  color: var(--sx-accent);
+}
+
+@keyframes checkin-count {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.ghost {
+  display: grid;
+  gap: 10px;
+}
+
+.ghost i {
+  height: 56px;
+  border-radius: 18px;
+  background: var(--sx-fill);
+}
+
+.ghost i:first-child {
+  width: 62%;
+  height: 24px;
+  border-radius: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .count {
+    animation: none;
+  }
+
+  .answer {
+    transition: none;
+  }
+}
