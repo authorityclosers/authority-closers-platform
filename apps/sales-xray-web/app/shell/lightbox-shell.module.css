@@ -3204,6 +3204,42 @@ span.homeName {
   }
 }
 
+/* Phones: the company's name in the bar is never cut (owner, 13 Nov 2026).
+   Each of its two lines gets smaller only when its letters, about 0.72 em
+   each in these capitals, would not fit the room that its mark, the switch
+   and the buttons leave. A report's bar keeps its own rule. */
+@media (max-width: 899.98px) {
+  .mobileBar:not([data-report-bar]) .homeLead {
+    container-type: inline-size;
+  }
+
+  .mobileBar:not([data-report-bar]) .homeName {
+    --sx-home-room: calc(100cqi - 60px);
+  }
+
+  .mobileBar:not([data-report-bar]) button.homeName {
+    --sx-home-room: calc(100cqi - 84px);
+  }
+
+  .mobileBar:not([data-report-bar]) .homeName :is(small, b) {
+    --sx-home-fit: calc(var(--sx-home-room) / (var(--sx-home-chars, 1) * 0.74));
+  }
+
+  .mobileBar:not([data-report-bar]) .homeName small {
+    font-size: min(var(--sx-text-xs), var(--sx-home-fit));
+  }
+
+  .mobileBar:not([data-report-bar]) .homeName b {
+    font-size: min(var(--sx-text-xl), 19px, var(--sx-home-fit));
+  }
+}
+
+@media (max-width: 375px) {
+  .mobileBar:not([data-report-bar]) .homeName b {
+    font-size: min(var(--sx-text-xl), 17px, var(--sx-home-fit));
+  }
+}
+
 /* A phone page's own row under Home's bar (Leads part 02, 15 Nov 2026): its title
    and, on Leads, Chats as a 44 px tile. It scrolls with the page. */
 .pageRow {

@@ -1710,10 +1710,15 @@ function LightboxShellFrame({
   const homeNameTop =
     homeWords.length > 1 ? homeWords.slice(0, -1).join(" ") : null;
   const homeNameLast = homeWords[homeWords.length - 1] ?? "";
+  // Each line's length sizes it to the room beside the buttons, never cut.
+  const letters = (words: string) =>
+    ({ "--sx-home-chars": Math.max(1, words.length) }) as CSSProperties;
   const homeNameLines = workspaceLabel ? (
     <span>
-      {homeNameTop ? <small>{homeNameTop}</small> : null}
-      <b>{homeNameLast}</b>
+      {homeNameTop ? (
+        <small style={letters(homeNameTop)}>{homeNameTop}</small>
+      ) : null}
+      <b style={letters(homeNameLast)}>{homeNameLast}</b>
     </span>
   ) : null;
   const personalWorkspace = workspaces.find(
