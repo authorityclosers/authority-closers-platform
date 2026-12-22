@@ -3759,10 +3759,20 @@
   text-align: center;
 }
 
+/* A computer: the page scrolls to the window's end, with the room for a corner
+   card inside what scrolls, so nothing is cut above a blank strip. */
 @media (min-width: 900px) {
+  :global(main):has(.app[data-variant="standalone"][data-stage="upload"]) {
+    padding-bottom: 0;
+  }
+
   .app.app.app[data-variant="standalone"][data-stage="upload"]
     > :global(.studio-main) {
-    padding: 8px 24px 32px;
+    padding: 8px 24px
+      max(
+        32px,
+        calc(max(var(--sx-corner-h, 0px), var(--sx-guide-h, 0px)) + 16px)
+      );
     scrollbar-gutter: stable both-edges;
   }
 }

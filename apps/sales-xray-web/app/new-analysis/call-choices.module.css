@@ -193,7 +193,7 @@
   text-align: left;
 }
 
-.words p {
+.choices .words p {
   margin: 0;
   color: var(--lx-ink-3);
   font: 400 var(--sx-text-xs) / var(--sx-leading-20) var(--lx-font-ui);
@@ -209,6 +209,17 @@
   display: grid;
   width: min(100%, 440px);
   gap: 8px;
+  isolation: isolate;
+}
+
+/* Long words run out under it instead of showing between the letters. */
+.go::before {
+  position: absolute;
+  z-index: -1;
+  background: linear-gradient(to bottom, transparent, var(--lx-paper) 26px);
+  content: "";
+  inset: -26px -16px -8px;
+  pointer-events: none;
 }
 
 .main,
@@ -243,9 +254,11 @@
   transform: scale(0.98);
 }
 
-/* Not yet: the terms come first. The same button, waiting. */
+/* Not yet: the terms come first. The same button, waiting; a tap goes through
+   to what it stands on, which points at the check box. */
 .main:disabled,
 .analyse:disabled {
+  pointer-events: none;
   background: color-mix(in oklab, var(--lx-ink) 9%, var(--lx-surface));
   box-shadow: none;
   color: var(--lx-muted);

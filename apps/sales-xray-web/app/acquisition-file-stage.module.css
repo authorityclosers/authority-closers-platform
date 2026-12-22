@@ -142,6 +142,7 @@ button.name {
 }
 
 .pick > span {
+  padding-right: 14px;
   overflow: hidden;
   mask-image: linear-gradient(to right, black calc(100% - 14px), transparent);
   white-space: nowrap;
@@ -161,6 +162,7 @@ li[data-selected="true"] > .pick {
   width: 36px;
   height: 40px;
   flex: 0 0 36px;
+  margin-left: -8px;
   transform: none;
 }
 
@@ -182,15 +184,17 @@ li[data-selected="true"] > .pick {
   gap: 4px;
 }
 
+/* Before there is a call the voice has more of the screen; the button stands
+   where Analyse will. */
 .stage[data-has-files="false"] .below {
-  align-content: center;
-  gap: 24px;
+  min-height: 0;
 }
 
 .start {
   display: grid;
   justify-items: center;
   gap: 6px;
+  padding-bottom: 20px;
 }
 
 .headline {
@@ -238,9 +242,11 @@ li[data-selected="true"] > .pick {
   font: var(--sx-text-secondary);
 }
 
-.more {
+/* One quiet line under the button. */
+.under {
   display: flex;
   max-width: 100%;
+  min-height: 44px;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;

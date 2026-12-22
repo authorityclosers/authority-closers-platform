@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { CALL_WAVE_TRANSITION } from "./analysis-wave";
+import { CALL_WAVE_TRANSITION, withWaveMorph } from "./analysis-wave";
 import { useFileWave } from "./analysis-wave-file";
 import { formatClock } from "./lightbox/time";
 import choices from "./new-analysis/call-choices.module.css";
@@ -98,7 +98,16 @@ export function AcquisitionFileStage({
 
   function addFiles(value: FileList | File[] | null) {
     if (disabled || !value || value.length === 0) return;
-    onAddFiles(Array.from(value));
+    const chosen = Array.from(value);
+    // The first call: the resting voice moves into its place under the name
+    // instead of jumping there.
+    if (hasFiles) onAddFiles(chosen);
+    else void withWaveMorph(() => onAddFiles(chosen));
+  }
+
+  function removeFile(file: File) {
+    if (several) onRemove(file);
+    else void withWaveMorph(() => onRemove(file));
   }
 
   function chooseFromInput(event: ChangeEvent<HTMLInputElement>) {
@@ -155,7 +164,7 @@ export function AcquisitionFileStage({
       type="button"
       aria-label={`Remove ${file.name}`}
       disabled={disabled}
-      onClick={() => onRemove(file)}
+      onClick={() => removeFile(file)}
     >
       <X size={several ? 16 : 20} aria-hidden="true" />
     </button>
@@ -290,13 +299,10 @@ export function AcquisitionFileStage({
             >
               {limits.join(" · ") || "Audio or video"}
             </span>
-            {timeLeft && !blocked ? (
-              <span className={styles.timeLeft}>{timeLeft}</span>
-            ) : null}
           </div>
         )}
         {hasFiles ? (
-          <div className={styles.more}>
+          <div className={styles.under}>
             <button
               data-sx-feature="analysis_upload_stage_browse"
               className={styles.quiet}
@@ -305,7 +311,11 @@ export function AcquisitionFileStage({
               onClick={() => input.current?.click()}
             >
               <Plus size={16} strokeWidth={2.4} aria-hidden="true" />
-              {dragActive ? "Drop it here" : "Add another recording"}
+              {dragActive
+                ? "Drop it here"
+                : several
+                  ? "Add another"
+                  : "Add another recording"}
             </button>
             {several ? (
               <button
@@ -330,11 +340,16 @@ export function AcquisitionFileStage({
             >
               Choose a file
             </button>
-            {blocked ? (
-              <p className={styles.blocked} role="status">
-                {blocked}
-              </p>
-            ) : null}
+            {/* Its place is kept, so the button stands where Analyse will. */}
+            <div className={styles.under}>
+              {blocked ? (
+                <p className={styles.blocked} role="status">
+                  {blocked}
+                </p>
+              ) : timeLeft ? (
+                <span className={styles.timeLeft}>{timeLeft}</span>
+              ) : null}
+            </div>
           </>
         )}
         <input

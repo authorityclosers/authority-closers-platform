@@ -9,16 +9,20 @@
  * were agreed to, and when Analyse may run. This only draws them.
  */
 import { ArrowRight, Check, LoaderCircle, Plus } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 import type { ReportLanguage } from "../report-language";
+import { tick } from "../ui/haptics";
 import styles from "./call-choices.module.css";
 
 /** The second language in its own letters, and in English for who reads that. */
-const SECOND: Record<ReportLanguage, { own: string; name: string } | null> = {
+const SECOND: Record<
+  ReportLanguage,
+  { own: string; name: string; code: string } | null
+> = {
   en: null,
-  "hi-Deva+en": { own: "हिन्दी", name: "Hindi" },
-  "mr-Deva+en": { own: "मराठी", name: "Marathi" },
+  "hi-Deva+en": { own: "हिन्दी", name: "Hindi", code: "hi_deva_en" },
+  "mr-Deva+en": { own: "मराठी", name: "Marathi", code: "mr_deva_en" },
 };
 
 export function LanguageChoice({
@@ -64,7 +68,7 @@ export function LanguageChoice({
               key={language}
               data-sx-feature="analysis_studio_report_language"
               data-sx-kind="change"
-              data-sx-value={language}
+              data-sx-value={SECOND[language]!.code}
               data-key={language}
               className={styles.second}
               type="button"
@@ -72,7 +76,10 @@ export function LanguageChoice({
               aria-label={`${SECOND[language]!.name} too`}
               disabled={disabled}
               // English is always written: a second tap leaves it alone.
-              onClick={() => onChange(chosen ? "en" : language)}
+              onClick={() => {
+                tick();
+                onChange(chosen ? "en" : language);
+              }}
             >
               {chosen ? (
                 <Check size={16} strokeWidth={2.6} aria-hidden="true" />
@@ -128,6 +135,25 @@ export function CallChoices({
   analyse,
   blocked,
 }: CallChoicesProps) {
+  const box = useRef<HTMLInputElement>(null);
+  // Analyse waits for one thing only: a tap on it points at the check box
+  // instead of doing nothing ("it doesn't click here").
+  const waitsForYes =
+    analyse.disabled && !agreed && !agreeDisabled && !blocked && !analyse.busy;
+  function askForYes() {
+    tick();
+    box.current?.focus({ preventScroll: true });
+    box.current?.scrollIntoView?.({ block: "nearest" });
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    box.current?.animate?.(
+      [
+        { transform: "scale(1)" },
+        { transform: "scale(1.22)", offset: 0.35 },
+        { transform: "scale(1)" },
+      ],
+      { duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
+  }
   return (
     <div className={`studio-consent ${styles.choices}`}>
       <h3 className="visually-hidden">Upload privately</h3>
@@ -135,12 +161,16 @@ export function CallChoices({
       <div className={styles.terms}>
         <label className={styles.agree}>
           <input
+            ref={box}
             data-sx-feature="analysis_studio_enter"
             type="checkbox"
             checked={agreed}
             disabled={agreeDisabled}
             aria-describedby={noteId}
-            onChange={(event) => onAgree(event.target.checked)}
+            onChange={(event) => {
+              tick();
+              onAgree(event.target.checked);
+            }}
           />
           <span>
             I agree to the{" "}
@@ -176,7 +206,7 @@ export function CallChoices({
         </details>
       </div>
       {note}
-      <div className={styles.go}>
+      <div className={styles.go} onClick={waitsForYes ? askForYes : undefined}>
         <button
           data-sx-feature="analysis_studio_upload"
           type="button"
