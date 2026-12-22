@@ -33,6 +33,7 @@ from ac_platform.http.identity_provider import (
     IdentityProviderUnavailable,
 )
 from ac_platform.identity.services import VerifiedProviderAssertion
+from ac_platform.lead_desk import outbound
 
 APPLE_ISSUER = "https://appleid.apple.com"
 PRIVATE_RELAY_DOMAIN = "privaterelay.appleid.com"
@@ -199,7 +200,9 @@ class AppleSignInProvider:
                 follow_redirects=False,
                 **kwargs,
             )
-        async with httpx.AsyncClient(timeout=self._timeout, follow_redirects=False) as client:
+        async with httpx.AsyncClient(
+            timeout=self._timeout, follow_redirects=False, verify=await outbound.trusted()
+        ) as client:
             return await client.request(method, url, **kwargs)
 
     async def _signing_keys(self, *, refresh: bool) -> dict[str, str]:

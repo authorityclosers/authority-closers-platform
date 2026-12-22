@@ -25,6 +25,7 @@ import httpx
 import structlog
 from sqlalchemy import select
 
+from ac_platform.lead_desk import outbound
 from ac_platform.lead_desk.models import (
     LeadSocialAccount,
     LeadSocialMessage,
@@ -115,9 +116,14 @@ def disposition(mime: str, name: str | None, kind: str) -> str:
     )
 
 
-def client() -> httpx.AsyncClient:
+async def client() -> httpx.AsyncClient:
     """A client for one request to Meta; redirects are checked by hand."""
-    return httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False, transport=TRANSPORT)
+    return httpx.AsyncClient(
+        timeout=TIMEOUT,
+        follow_redirects=False,
+        transport=TRANSPORT,
+        verify=await outbound.trusted(),
+    )
 
 
 def _int(value: Any) -> int | None:
@@ -318,7 +324,7 @@ async def download(source: Source, *, byte_range: str | None) -> Download:
     """Open Meta's file for streaming. A browser's Range (seeking in a voice note or a
     video) is passed on. Each hop must stay on Meta's file hosts; the token only goes
     to the first one."""
-    owner = client()
+    owner = await client()
     url = source.url
     try:
         for hop in range(MAX_HOPS + 1):

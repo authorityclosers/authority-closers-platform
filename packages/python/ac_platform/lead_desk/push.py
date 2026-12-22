@@ -67,6 +67,7 @@ from ac_platform.lead_desk import (
     hours,
     notify_prefs,
     nudge_push,
+    outbound,
     outreach,
     reassign,
     report_push,
@@ -581,7 +582,7 @@ async def run_push_sender(
     with suppress(TimeoutError):
         await asyncio.wait_for(stop.wait(), timeout=first_delay)
     fcm: Fcm | None = None
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(verify=await outbound.trusted()) as client:
         while not stop.is_set():
             cfg = config()
             if cfg is not None:

@@ -15,6 +15,7 @@ from google.oauth2.id_token import verify_oauth2_token
 from ac_platform.http.auth_transactions import AuthTransaction
 from ac_platform.identity.services import VerifiedProviderAssertion
 from ac_platform.kernel.errors import DomainError
+from ac_platform.lead_desk import outbound
 
 
 class IdentityProviderUnavailable(DomainError):
@@ -160,7 +161,9 @@ class GoogleOIDCProvider:
                 timeout=self._timeout,
                 follow_redirects=False,
             )
-        async with httpx.AsyncClient(timeout=self._timeout, follow_redirects=False) as client:
+        async with httpx.AsyncClient(
+            timeout=self._timeout, follow_redirects=False, verify=await outbound.trusted()
+        ) as client:
             return await client.post(self.TOKEN_ENDPOINT, data=form)
 
     async def exchange_code(

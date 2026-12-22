@@ -28,7 +28,7 @@ from fastapi import FastAPI
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ac_platform.lead_desk import push, sla
+from ac_platform.lead_desk import outbound, push, sla
 from ac_platform.lead_desk.models import LeadWhatsAppNumber, LeadWhatsAppTemplate
 from ac_platform.lead_desk.whatsapp import campaigns, cloud, inbox
 from ac_platform.lead_desk.whatsapp.media import MediaStore
@@ -148,7 +148,7 @@ async def run(
     fcm_cfg = push.config()
     fcm = push.Fcm(fcm_cfg) if fcm_cfg is not None else None
     settle_at = datetime.now(UTC) + inbox.IN_FLIGHT
-    async with httpx.AsyncClient(timeout=15) as client:
+    async with httpx.AsyncClient(timeout=15, verify=await outbound.trusted()) as client:
         while not stop.is_set():
             now = datetime.now(UTC)
             if now >= settle_at:

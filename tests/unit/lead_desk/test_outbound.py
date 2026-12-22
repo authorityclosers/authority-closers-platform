@@ -1,8 +1,10 @@
 """One kept-open connection to Meta, WhatsApp and Google (22 Dec 2026): the certificates are
 read once per process, a second request reuses the client, and nothing is shared but the wire."""
 
+import ast
 import asyncio
 import ssl
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -74,3 +76,20 @@ def test_a_client_the_caller_brings_is_used_as_it_is(wire: dict[str, Any]) -> No
     assert (wire["clients"], wire["certificates"]) == (1, 0)
     [request] = wire["requests"]
     assert request.extensions["timeout"]["read"] == 3
+
+
+def test_every_client_uses_the_certificates_read_once() -> None:
+    """A client made without them reads the whole list again while nobody else is answered."""
+    package = Path(outbound.__file__).parents[1]
+    without = []
+    for part in ("lead_desk", "http"):
+        for file in sorted((package / part).rglob("*.py")):
+            for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "AsyncClient"
+                    and not {"verify", "transport"} & {word.arg for word in node.keywords}
+                ):
+                    without.append(f"{file.relative_to(package)}:{node.lineno}")
+    assert without == []

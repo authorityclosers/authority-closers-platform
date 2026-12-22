@@ -16,6 +16,7 @@ import httpx
 from sqlalchemy import delete, select
 
 from ac_platform.identity.models import Person
+from ac_platform.lead_desk import outbound
 from ac_platform.lead_desk.models import LeadDevice
 from ac_platform.lead_desk.push import Fcm, config
 from ac_platform.lead_desk.telephony import ledger
@@ -103,7 +104,7 @@ async def dispatch(
             )
         ).all()
     owned_client = client is None
-    client = client or httpx.AsyncClient()
+    client = client or httpx.AsyncClient(verify=await outbound.trusted())
     sent = 0
     try:
         for token, digest in devices:
