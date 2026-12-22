@@ -319,6 +319,9 @@ PHONE_DEVICES_KEY = "phone_devices"
 # A seller's installs kept, newest first; one not heard from in this long is left out.
 PHONE_DEVICES_KEPT = 5
 PHONE_DEVICE_STALE = timedelta(days=30)
+# A phone keeps offering a recording for 14 days (no network, app closed, sign-in needed):
+# its call is found and logged for as long.
+RECORDING_CALL_WITHIN = timedelta(days=14)
 # Auto-reassign moves leads that came in this recently; older uncalled ones stay put.
 SWEEP_DAYS = 3
 # The calls report covers at most this many days at once.
@@ -2463,7 +2466,10 @@ class LeadDesk:
                 )
         # To Call holds the leads who rang and weren't reached since, first (#9 option A).
         waiting: dict[UUID, tuple[datetime, int]] = {}
-        if view == "to_call" or (side is not None and offset == 0):
+        # The first page of a side, or of a work view over both sides (?side=all), also
+        # carries the tabs' and the stages' numbers.
+        first_page = offset == 0 and (side is not None or view is not None)
+        if view == "to_call" or first_page:
             waiting = await self._waiting_call_back(team=scope != "mine")
         day_end = self._day_start() + timedelta(days=1)
         view_clause: Any = None
@@ -2481,7 +2487,7 @@ class LeadDesk:
             when_clause = in_when(when, self._day_start())
             where.append(when_clause)
         # The stage picker's numbers come with a side's first page (owner, 31 Oct 2026).
-        counting = side is not None and offset == 0 and freeze is None
+        counting = first_page and freeze is None
         journey: journeys.Journey | None = None
         if step is not None or counting:
             journey_key = (
@@ -6633,7 +6639,7 @@ class LeadDesk:
         )
         country = str(config.get("default_country") or "91")
         start = command.started_at
-        if phone is None or not self.now - timedelta(days=3) <= start <= self.now:
+        if phone is None or not self.now - RECORDING_CALL_WITHIN <= start <= self.now:
             raise DeskError(422, "This recording's number or time cannot be matched.")
         # A call with one of my leads uploads at any hour (owner via the Mac orchestrator,
         # 25 Nov 2026, SX-AUTOUPLOAD: "Calls to/from a LEAD upload at ANY hour. Work hours only

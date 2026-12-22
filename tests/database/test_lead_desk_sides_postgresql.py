@@ -130,6 +130,20 @@ def test_each_side_lists_counts_and_numbers_its_own_leads(
             assert {row["side"] for row in inbound_all["leads"]} == {"inbound"}
             more = await page(scope="mine", side="inbound", view="to_call", offset="2")
             assert more["view_counts"] == {}
+            # A work view over both sides (?side=all, so no side here) counts both together,
+            # each tab as its own list does; the plain list and later pages carry none.
+            both = await page(scope="mine", view="to_call")
+            follow = await page(scope="mine", view="follow_ups")
+            everyone = await page(scope="mine", view="all")
+            assert both["view_counts"] == follow["view_counts"] == everyone["view_counts"]
+            assert both["view_counts"] == {
+                "to_call": both["total"],
+                "follow_ups": follow["total"],
+                "all": everyone["total"],
+            }
+            assert everyone["total"] == 6
+            assert (await page(scope="mine", view="all", offset="2"))["view_counts"] == {}
+            assert (await page(scope="mine", stage="open"))["view_counts"] == {}
             # The follow-up filter counts as the list applies it (robot J181, 2 Nov 2026: To
             # Call said 3 over an empty list): To Call's leads are due by today's end, so
             # "Upcoming" leaves none there, and its tab says so.
