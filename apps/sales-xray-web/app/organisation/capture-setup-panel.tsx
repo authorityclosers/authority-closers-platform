@@ -745,7 +745,18 @@ export function CaptureSetupPanel() {
       {desk ? (
         <div className={family.card}>
           {!rows ? (
-            <span className={family.skeleton} />
+            // Rows on their way, the shape and height of real ones.
+            <ul className={family.ghosts} aria-hidden="true">
+              {[34, 46, 28, 40, 32].map((width) => (
+                <li key={width} className={family.row}>
+                  <i className={family.ghostFace} />
+                  <i
+                    className={family.ghostName}
+                    style={{ inlineSize: `${width}%` }}
+                  />
+                </li>
+              ))}
+            </ul>
           ) : (
             <>
               {rows.some((row) => row.capture_coverage) ? (

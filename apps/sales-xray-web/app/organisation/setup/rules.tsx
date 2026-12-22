@@ -118,7 +118,11 @@ export function OrganisationRules() {
             );
       if (typeof limitsSaved === "number") rules.adoptRevision(limitsSaved);
       if (splitSaved && rulesSaved !== false && limitsSaved !== false)
-        notify({ id: "org-rules", tone: "success", title: "Lead rules saved" });
+        notify({
+          id: "org-rules",
+          tone: "success",
+          title: "Saved: who gets new leads",
+        });
     } finally {
       setSaving(false);
     }

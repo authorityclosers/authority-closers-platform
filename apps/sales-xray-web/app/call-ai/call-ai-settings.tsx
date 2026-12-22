@@ -24,10 +24,10 @@ import { notify } from "../notice-center";
 import { Initials } from "../organisation/family";
 import {
   PhoneChoice,
+  PhoneFold,
   PhoneLink,
   PhoneRows,
   PhoneRowsGhost,
-  PhoneSlot,
 } from "../settings/phone-rows";
 import { useDesk } from "../ui/desk";
 import { trackControlChange } from "../telemetry-controls";
@@ -135,6 +135,7 @@ function ShortCallsSwitch({
 }) {
   const [pending, setPending] = useState<ShortCalls | null>(null);
   const noteId = useId();
+  const desk = useDesk();
   const on = (pending ?? settings.short_calls) === "report";
   const label = "Report for calls under a minute";
 
@@ -178,6 +179,39 @@ function ShortCallsSwitch({
     }
   };
 
+  const note = (
+    <span id={noteId}>
+      Recordings are still kept.
+      {on ? null : " Transcript and lead details stay; Get full report on tap."}
+    </span>
+  );
+  const knob = (
+    <button
+      data-sx-feature="call_ai_short_calls"
+      data-sx-kind="managed"
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      aria-describedby={noteId}
+      aria-busy={pending !== null || undefined}
+      className={switchStyles.switch}
+      onClick={() => void flip()}
+    >
+      <span aria-hidden="true" />
+    </button>
+  );
+  // On a phone a row like the levels over it.
+  if (!desk)
+    return (
+      <PhoneFold
+        icon={Timer}
+        tone="calls"
+        title={label}
+        sub={note}
+        control={knob}
+      />
+    );
   return (
     <div className={styles.short} data-on={on ? "" : undefined}>
       <span className={styles.mark} aria-hidden="true">
@@ -185,27 +219,9 @@ function ShortCallsSwitch({
       </span>
       <span className={styles.shortText}>
         <strong>{label}</strong>
-        <small id={noteId}>
-          Recordings are still kept.
-          {on
-            ? null
-            : " Transcript and lead details stay; Get full report on tap."}
-        </small>
+        <small>{note}</small>
       </span>
-      <button
-        data-sx-feature="call_ai_short_calls"
-        data-sx-kind="managed"
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-label={label}
-        aria-describedby={noteId}
-        aria-busy={pending !== null || undefined}
-        className={switchStyles.switch}
-        onClick={() => void flip()}
-      >
-        <span aria-hidden="true" />
-      </button>
+      {knob}
     </div>
   );
 }
@@ -337,9 +353,7 @@ export function CallAiSettingsSection() {
         {settings.can_edit && selected !== settings.default ? actions : null}
         {settings.can_edit ? (
           <PhoneRows name="Short calls">
-            <PhoneSlot>
-              <ShortCallsSwitch settings={settings} onSaved={setSettings} />
-            </PhoneSlot>
+            <ShortCallsSwitch settings={settings} onSaved={setSettings} />
           </PhoneRows>
         ) : null}
         {settings.people.length || settings.can_edit ? (
@@ -376,14 +390,15 @@ export function CallAiSettingsSection() {
 
   return (
     <div className={styles.stack}>
+      {/* The page's own title says what this is; the card says for whom. */}
       <Panel
-        title="AI on calls"
+        title={settings.can_edit ? "For everyone" : "For you"}
         sub={`Default: ${LEVEL_NAMES[settings.default]}`}
       >
         <div className={styles.body}>
           <p className={styles.lead}>
-            How much AI reads each recorded call. Calls are always saved on
-            their lead; changes apply from now on.
+            Calls are always saved on their lead. A change counts from the next
+            call.
           </p>
           {settings.can_edit ? (
             <>
@@ -450,7 +465,7 @@ export function CallAiSettingsSection() {
           >
             <span>
               Set one seller&apos;s level
-              <small>Organisation → Team, tap their name, then Settings</small>
+              <small>On their own page in Team</small>
             </span>
             <ChevronRight size={18} aria-hidden="true" />
           </Link>
