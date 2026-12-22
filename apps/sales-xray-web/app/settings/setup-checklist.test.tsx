@@ -114,6 +114,36 @@ it("says how much is set up, with a button for every step left", async () => {
   expect(host.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
 });
 
+it("shows the other steps while the sellers' phones are still read, then says what came of them", async () => {
+  let answer: (team: unknown) => void = () => undefined;
+  reads.team.mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve;
+    }),
+  );
+  const settle = () =>
+    act(async () => {
+      for (let n = 0; n < 6; n++) await Promise.resolve();
+    });
+  await act(async () => root.render(inOrg("owner")));
+  await settle();
+  expect(host.textContent).toContain("Your company is 3 of 5 set up");
+  expect(host.textContent).toContain("Checking your sellers' phones");
+  expect([...host.querySelectorAll("a")].map((a) => a.textContent)).toEqual([
+    "Connect",
+  ]);
+  const rows = host.querySelectorAll("li").length;
+  answer({
+    people: [{ name: "Asha Fictional", state: "set_up" }],
+    missingToday: 0,
+  });
+  await settle();
+  expect(host.textContent).toContain("Your company is 4 of 5 set up");
+  expect(host.textContent).toContain("Your sellers' phones are ready");
+  // The card keeps its height: the page under it doesn't move.
+  expect(host.querySelectorAll("li")).toHaveLength(rows);
+});
+
 it("offers a sales manager only the steps a manager may take", async () => {
   // The company's details and invites are for an owner or an admin.
   reads.company.mockResolvedValue({ logo_url: "", legal_name: "", gstin: "" });

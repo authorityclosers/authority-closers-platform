@@ -39,7 +39,7 @@ import {
 } from "./settings-map";
 import { sectionById, type SettingsSectionId } from "./settings-sections";
 import { useSettingValues, type SettingValue } from "./settings-values";
-import { SetupHero, SetupOutline } from "./setup-checklist";
+import { SetupHero, SetupOutline, setupShows } from "./setup-checklist";
 import { ThemePills } from "./theme-pills";
 import styles from "./settings-index.module.css";
 
@@ -316,7 +316,7 @@ export function SettingsIndex({
       <h1 className={styles.readerOnly}>Settings</h1>
       {!desk ? null : kind === "personal" ? (
         <RecordingHero state={recording} />
-      ) : setup?.whole ? (
+      ) : setup?.whole || setupShows(setup) ? (
         <SetupHero setup={setup} />
       ) : (
         <SetupOutline />

@@ -42,6 +42,8 @@ let host: HTMLDivElement;
 let root: Root;
 let asked: string[];
 let answers: Record<string, unknown>;
+/** Holds every answer back until the test lets it in. */
+let gate: Promise<void> | null;
 
 beforeEach(() => {
   host = document.createElement("div");
@@ -55,6 +57,7 @@ beforeEach(() => {
   });
   forgetSettingValues();
   asked = [];
+  gate = null;
   answers = {
     "/v1/lead-desk/me": { taking_leads: true },
     "/v1/me/sign-in-methods": {
@@ -65,6 +68,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const path = String(input);
     asked.push(path);
+    if (gate) await gate;
     const known = Object.hasOwn(answers, path);
     return new Response(JSON.stringify(known ? answers[path] : {}), {
       status: known ? 200 : 500,
@@ -134,10 +138,15 @@ it("asks again for a setting whose page was opened, and only for that one", asyn
   root = createRoot(host);
   asked = [];
   answers["/v1/lead-desk/me"] = { taking_leads: false };
+  let letIn: () => void = () => undefined;
+  gate = new Promise((resolve) => {
+    letIn = resolve;
+  });
   act(() => settingOpened("selling"));
   await act(async () => root.render(page(<Rows ids={ids} />)));
   // The old word stays until the new one is in: no empty row in between.
   expect(said("selling")).toBe("Taking leads");
+  letIn();
   await settle();
   expect(said("selling")).toBe("Not taking leads");
   expect(asked).toEqual(["/v1/lead-desk/me"]);
