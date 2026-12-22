@@ -22,7 +22,7 @@ vi.mock("next/link", () => ({
   },
 }));
 
-import { calmPanel, type CalmViewer } from "./calm-areas";
+import { calmPanel, homePages, type CalmViewer } from "./calm-areas";
 import { CalmPanel, type CalmPanelProps } from "./calm-panel";
 
 (
@@ -112,6 +112,40 @@ describe("the calm side panel", () => {
     const never = host.querySelector('[data-calm-row="leads:never"]');
     expect(never?.hasAttribute("data-sub")).toBe(true);
     expect(never?.querySelector("svg")).toBeNull();
+  });
+
+  it("lists Home's own pages, then what was opened last, if anything was", () => {
+    render({
+      sections: homePages(SELLER),
+      pathname: "/dashboard",
+      recents: [],
+    });
+    expect(rows().map(([text]) => text)).toEqual([
+      "Follow-ups today",
+      "Never called",
+      "Board",
+      "Calls to review",
+      "Reports ready",
+      "Growth",
+    ]);
+    expect(host.querySelector('[data-calm-section="recents"]')).toBeNull();
+    render({
+      sections: homePages({ kind: "personal", role: null }),
+      pathname: "/dashboard",
+      recents: [
+        {
+          href: "/leads/synthetic-1",
+          title: "Synthetic Lead",
+          kind: "lead",
+          at: Date.now(),
+        },
+      ],
+    });
+    expect(rows().map(([text]) => text)).toEqual([
+      "Calls to review",
+      "Reports ready",
+      "Synthetic Leadnow",
+    ]);
   });
 
   it("opens Add a lead in place", () => {

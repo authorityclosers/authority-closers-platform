@@ -347,6 +347,36 @@ export function calmPanel(
   }
 }
 
+/**
+ * Home's column: the pages the rail has no icon for, one click away, above
+ * what you opened last (recents.ts).
+ */
+export function homePages(viewer: CalmViewer): CalmSection[] {
+  if (viewer.kind === "guest") return [];
+  const items: CalmItem[] = [];
+  if (works(viewer))
+    items.push(
+      {
+        key: "follow-ups",
+        label: "Follow-ups today",
+        href: "/leads?view=follow_ups&when=today",
+      },
+      { key: "never", label: "Never called", href: "/leads?contact=never" },
+      { key: "board", label: "Board", href: "/leads?tab=board" },
+    );
+  items.push(
+    {
+      key: "review",
+      label: "Calls to review",
+      href: "/analysis/calls?tab=review",
+    },
+    { key: "ready", label: "Reports ready", href: "/analysis/calls?tab=ready" },
+  );
+  if (works(viewer) || seesTeam(viewer))
+    items.push({ key: "growth", label: "Growth", href: "/growth" });
+  return [{ key: "home", title: "Go to", items }];
+}
+
 /** Results' pages per role (IA §1.4). */
 function resultsPages(viewer: CalmViewer): CalmItem[] {
   const org = inOrg(viewer);

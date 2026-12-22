@@ -298,6 +298,11 @@
     margin-bottom: 10px;
   }
 
+  /* Home: what you opened last, set off from the pages above it. */
+  :global([data-ui="calm"]) .section + [data-calm-section="recents"] {
+    margin-top: 12px;
+  }
+
   :global([data-ui="calm"]) .sectionTitle {
     margin: 0 0 2px;
     padding: 0 10px;

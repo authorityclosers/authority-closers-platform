@@ -18,6 +18,7 @@ import {
   areaFor,
   calmAreas,
   calmPanel,
+  homePages,
   type CalmAreaKey,
   type CalmViewer,
 } from "./calm-areas";
@@ -176,7 +177,9 @@ function Sidebar({
         peek={peeked}
       />
       <CalmPanel
-        sections={homeish ? [] : calmPanel(shown, viewer, options)}
+        sections={
+          homeish ? homePages(viewer) : calmPanel(shown, viewer, options)
+        }
         recents={homeish ? recents : null}
         peek={peeked}
         onPointerEnter={(event) => {
