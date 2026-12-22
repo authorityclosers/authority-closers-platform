@@ -176,6 +176,7 @@ import { leavingOverlay } from "../ui/back-close";
 import { leaveTo } from "./leave-to";
 import { pagePlaceOf } from "./page-place";
 import { DeskBack, DeskName, PhoneLead } from "./phone-lead";
+import { plainTap } from "./step-back";
 import { haptic, tick } from "../ui/haptics";
 import { inNextFrame, watchSizes } from "../ui/on-resize";
 import { DueSoonWatch } from "../leads/due-soon";
@@ -1675,9 +1676,16 @@ function LightboxShellFrame({
   // touched the top edge, and the name squeezed beside Back was unreadable).
   const reportBar = homeBar && readingReport;
   const backToCalls = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (pathTrail.current.before !== CALLS_HREF) return;
-    event.preventDefault();
-    window.history.back();
+    if (!plainTap(event)) return;
+    if (pathTrail.current.before === CALLS_HREF) {
+      event.preventDefault();
+      window.history.back();
+    } else if (router) {
+      // Opened from a lead, Home or a notice: Calls takes the report's place,
+      // so the phone's own Back leads on from there, never into it again.
+      event.preventDefault();
+      router.replace(CALLS_HREF);
+    }
   };
   const addButton = (
     <button
