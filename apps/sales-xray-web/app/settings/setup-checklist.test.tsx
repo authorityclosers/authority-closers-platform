@@ -164,9 +164,29 @@ it("reads the cards' facts with the checklist", async () => {
     people: 4,
     invited: 1,
     appsConnected: 0,
+    appsToFix: 0,
+    sourcesOn: 0,
     hoursSet: true,
     phonesReady: 1,
     phonesTotal: 2,
+  });
+});
+
+it("counts the apps that bring leads, and the ones to fix, from the same read", async () => {
+  reads.health.mockResolvedValue({
+    apps: [
+      { app: "meta_leads", state: "ready", connections: [] },
+      { app: "webhook_sources", state: "not_set_up", connections: [{}] },
+      { app: "google_ads", state: "not_connected", connections: [] },
+      { app: "whatsapp", state: "problem", connections: [{}] },
+    ],
+  });
+  const { readSetupFacts } = await import("./setup-checklist");
+  const { facts } = await readSetupFacts("t1");
+  expect(facts).toMatchObject({
+    appsConnected: 3,
+    appsToFix: 1,
+    sourcesOn: 2,
   });
 });
 

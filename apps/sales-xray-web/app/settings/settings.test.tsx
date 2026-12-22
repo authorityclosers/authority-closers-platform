@@ -210,13 +210,33 @@ it("shows every setting on the Settings home too, one click each, in named cards
     ),
   ];
   expect(new Set(listed.map((link) => link.getAttribute("href")))).toEqual(
-    new Set(
-      // Privacy and Apps & devices open inside Phone & alerts (owner, 24 Oct 2026).
-      SETTINGS_SECTIONS.filter((item) => !item.within).map(
-        (item) => `/settings/${item.id}`,
-      ),
-    ),
+    new Set(SETTINGS_SECTIONS.map((item) => `/settings/${item.id}`)),
   );
+  // One map (22 Dec 2026): the same cards, under the same names, in the same
+  // order as Settings itself.
+  const side = [
+    ...host.querySelectorAll(
+      'nav[aria-label="Settings sections"] section[aria-label]',
+    ),
+  ].map((section) => [
+    section.getAttribute("aria-label"),
+    [...section.querySelectorAll("a")].map((link) => link.textContent),
+  ]);
+  const cardsOf = (name: string) =>
+    [
+      ...host.querySelectorAll(
+        `[data-hub] section[aria-label="${name}"] a[data-section] [class*="name"]`,
+      ),
+    ].map((row) => row.textContent);
+  expect(side.map(([name]) => name)).toEqual([
+    "Leads",
+    "Calls",
+    "Company",
+    "Just me",
+    "Your phone",
+    "Set once",
+  ]);
+  for (const [name, rows] of side) expect(rows).toEqual(cardsOf(String(name)));
   // The home names every setting with what it is set to (22 Dec 2026): the
   // cards that only opened a list of them are gone.
   const cards = [
@@ -545,7 +565,7 @@ it("keeps Plan & billing for an organisation's owner and in a personal workspace
   }
 });
 
-it("says Settings once on a phone and lets a row's line wrap", async () => {
+it("says Settings once on a phone and lets a row's name wrap", async () => {
   // Redmi QA on production (10 Nov 2026, 363 px at 130% text): "Settings" in
   // the top bar and again as the heading; row lines cut to "phone a...".
   const read = async (name: string) =>
@@ -555,13 +575,16 @@ it("says Settings once on a phone and lets a row's line wrap", async () => {
     );
   const hub = await read("settings-hub.module.css");
   expect(hub).toMatch(/\.readerOnly \{[^}]*clip-path: inset\(50%\);/);
-  const line = /\n\.line \{([^}]*)\}/.exec(hub)?.[1] ?? "";
-  expect(line).not.toContain("ellipsis");
-  expect(line).not.toContain("nowrap");
+  const list = await read("settings-index.module.css");
+  const name = /\n\.name \{([^}]*)\}/.exec(list)?.[1];
+  expect(name).toBeTruthy();
+  expect(name).not.toContain("ellipsis");
+  expect(name).not.toContain("nowrap");
   const css = await read("settings-shell.module.css");
-  const hint = /\n\.hint \{([^}]*)\}/.exec(css)?.[1] ?? "";
-  expect(hint).not.toContain("ellipsis");
-  expect(hint).not.toContain("nowrap");
+  const beside = /\n\.label \{([^}]*)\}/.exec(css)?.[1];
+  expect(beside).toBeTruthy();
+  expect(beside).not.toContain("ellipsis");
+  expect(beside).not.toContain("nowrap");
   // The frame's "Settings" row steps aside while a section shows its name.
   expect(css).toContain("html[data-sx-settings-own-title]");
 });

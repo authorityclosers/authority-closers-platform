@@ -35,7 +35,7 @@ import type { Capability } from "../organisation/roles";
 import { Skeleton } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
 import { useCanHere } from "../workspace-role";
-import { readHealth } from "./connected-apps-client";
+import { readHealth, type AppKey } from "./connected-apps-client";
 import { readNotify } from "./notifications-client";
 import { useOrgName } from "./scope-chip";
 import styles from "./setup-checklist.module.css";
@@ -61,6 +61,10 @@ export type SetupFacts = {
   phonesReady?: number;
   phonesTotal?: number;
   appsConnected?: number;
+  /** Connected before, and stopped working. */
+  appsToFix?: number;
+  /** Apps that bring new leads by themselves: lead ads, forms, websites. */
+  sourcesOn?: number;
   companyDone?: boolean;
   hoursSet?: boolean;
 };
@@ -87,6 +91,13 @@ export const INVITE_HREF = "/settings/team?invite=1";
 export const HOURS_HREF = "/settings/lead-rules?part=hours";
 
 type Part = { item: SetupItem; facts: SetupFacts };
+
+/** The apps new leads come in from by themselves (Settings > Lead sources). */
+const LEAD_APPS: ReadonlySet<AppKey> = new Set([
+  "meta_leads",
+  "google_ads",
+  "webhook_sources",
+]);
 
 /** One read for each step, what it says about it and the cards' facts. */
 const PARTS: Record<
@@ -122,11 +133,16 @@ const PARTS: Record<
   },
   sources: async (_, signal) => {
     const { apps } = await readHealth(signal);
-    const connected = apps.filter(
+    const on = apps.filter(
       (app) => app.state === "ready" || app.connections.length > 0,
-    ).length;
+    );
+    const connected = on.length;
     return {
-      facts: { appsConnected: connected },
+      facts: {
+        appsConnected: connected,
+        appsToFix: apps.filter((app) => app.state === "problem").length,
+        sourcesOn: on.filter((app) => LEAD_APPS.has(app.app)).length,
+      },
       item: {
         key: "sources",
         done: connected > 0,

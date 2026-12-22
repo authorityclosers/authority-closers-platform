@@ -1,43 +1,26 @@
 "use client";
 
 /**
- * The Settings hub (sx-redesign, owner 21 Nov 2026: "Organisation, Settings
- * and mobile are bad"; he loves the v1.90 Home look). Board pick C, "Summary
- * first", for both people who open it:
+ * The Settings hub: which list this person gets, and what stands on top of it
+ * on a computer. Everyone gets the same list (settings-index.tsx), every
+ * setting by its name with what it is set to:
  *
- * - An owner, admin or manager: one hero with the setup ring and a button for
- *   every step left, the next one green; then every setting by its name with
- *   what it is set to, one click away, in two columns on a computer
- *   (settings-index.tsx, 22 Dec 2026: the cards that only opened a list went).
- * - A seller (or a personal workspace): one hero when call recording matters
- *   ("Call recording is on", a button only when something is wrong), who you
- *   are, then short rows: Just me, This phone, the company's few, Look (Light
- *   or Dark) and Sign out in red at the bottom.
+ * - An owner, admin or manager: the set-up ring first, with a button for every
+ *   step left.
+ * - A seller (or a personal workspace): whether their calls are recorded, with
+ *   a button only when something is wrong.
  *
  * Nothing here deletes anything; every section keeps its own address.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  ChevronRight,
-  LogOut,
-  Moon,
-  PhoneCall,
-  Sun,
-  type LucideIcon,
-} from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { PhoneCall } from "lucide-react";
+import { useEffect, useState } from "react";
 
-import { useSalesXraySignOut } from "../account-navigation";
 import {
   readCaptureSetup,
   type CaptureSetup,
 } from "../capture-setup/capture-setup-client";
-import { useTheme } from "../lightbox/theme-provider";
-import { roleLabel } from "../organisation/roles";
-import { accountInitials } from "../shell/account-initials";
-import { useShellProfile } from "../shell/profile-store";
-import { AccountAvatarImage } from "../speaker-avatar";
 import { useWorkspaceAccess } from "../workspace-access";
 import { useCanHere } from "../workspace-role";
 import { useDesk } from "../ui/desk";
@@ -48,14 +31,12 @@ import {
   groupPageGroups,
   type SettingsGroup,
   type SettingsSection,
-  type SettingsSectionId,
 } from "./settings-sections";
 import {
   SettingsGroupIndex,
   SettingsIndex,
   SettingsIndexOutline,
 } from "./settings-index";
-import { ThemePills } from "./theme-pills";
 import { LayoutChoice } from "../shell/layout-choice/layout-choice";
 import styles from "./settings-hub.module.css";
 import shellStyles from "./settings-shell.module.css";
@@ -148,142 +129,12 @@ function HubOutline() {
   );
 }
 
-function IconTile({ icon: Icon, tone }: { icon: LucideIcon; tone?: "bad" }) {
-  return (
-    <span className={styles.tile} data-tone={tone} aria-hidden="true">
-      <Icon size={20} strokeWidth={1.9} />
-    </span>
-  );
-}
-
-function Label({ children }: { children: ReactNode }) {
-  return <h2 className={styles.label}>{children}</h2>;
-}
-
-/** One short row: dark icon tile, bold name, a quiet value, chevron. */
-function Row({
-  section,
-  value,
-  hint = false,
-}: {
-  section: SettingsSection;
-  value?: string | null;
-  /** A group's page says what each is for, in one line under its name. */
-  hint?: boolean;
-}) {
-  return (
-    <li>
-      <Link
-        data-sx-feature="settings_hub_settings_open"
-        href={`/settings/${section.id}`}
-        className={styles.row}
-        data-section={section.id}
-      >
-        <IconTile icon={section.icon} />
-        <span className={styles.text}>
-          <span className={styles.rowName}>{section.label}</span>
-          {hint ? <span className={styles.line}>{section.hint}</span> : null}
-        </span>
-        {value ? <span className={styles.value}>{value}</span> : null}
-        <ChevronRight size={18} aria-hidden="true" className={styles.chevron} />
-      </Link>
-    </li>
-  );
-}
-
-function Rows({
-  label,
-  showLabel = true,
-  sections,
-  values = {},
-  hint = false,
-  children,
-}: {
-  label: string;
-  /** A group's page with one list: the title above already names it. */
-  showLabel?: boolean;
-  sections: readonly SettingsSection[];
-  values?: Partial<Record<SettingsSectionId, string | null>>;
-  hint?: boolean;
-  children?: ReactNode;
-}) {
-  if (sections.length === 0 && !children) return null;
-  return (
-    <section className={styles.block} aria-label={label}>
-      {showLabel ? <Label>{label}</Label> : null}
-      <ul className={styles.rows}>
-        {sections.map((section) => (
-          <Row
-            key={section.id}
-            section={section}
-            value={values[section.id]}
-            hint={hint}
-          />
-        ))}
-        {children}
-      </ul>
-    </section>
-  );
-}
-
 /**
  * The Layout row, beside Look (computers only; nothing below 900 px): Classic
  * or New, kept for you on every computer (owner, 11 Dec 2026).
  */
 export function LayoutRow() {
   return <LayoutChoice variant="settings" as="li" />;
-}
-
-/** The Look row: Light or Dark. */
-export function LookRow() {
-  const theme = useTheme();
-  if (!theme) return null;
-  return (
-    <li className={styles.look}>
-      <IconTile icon={theme.preference === "dark" ? Moon : Sun} />
-      <span className={styles.rowName} id="settings-look">
-        Look
-      </span>
-      <ThemePills labelledBy="settings-look" />
-    </li>
-  );
-}
-
-/** Sign out: quiet red words at the bottom, never a big button. */
-export function SignOutRow() {
-  const { signOut, signingOut, error } = useSalesXraySignOut();
-  return (
-    <li>
-      <button
-        data-sx-feature="settings_hub_sign_out"
-        type="button"
-        className={styles.signOut}
-        onClick={() => void signOut()}
-        disabled={signingOut}
-      >
-        <IconTile icon={LogOut} tone="bad" />
-        <span className={styles.text}>
-          <span>{signingOut ? "Signing out…" : "Sign out"}</span>
-          {error ? (
-            <span className={styles.error} role="alert">
-              {error}
-            </span>
-          ) : null}
-        </span>
-      </button>
-    </li>
-  );
-}
-
-/** Sign out on its own, the last card. */
-function SignOutCard() {
-  return (
-    <section className={styles.block} aria-label="Sign out">
-      <ul className={styles.rows}>
-        <SignOutRow />
-      </ul>
-    </section>
-  );
 }
 
 /** What call recording on your phone needs, if anything. */
@@ -329,25 +180,50 @@ const RECORDING: Record<
   },
 };
 
-/** Your call recording, read once; null while unknown or when it fails. */
-export function useRecording(enabled: boolean): RecordingState | null {
-  const [state, setState] = useState<RecordingState | null>(null);
+/**
+ * Your call recording, read once: undefined while on its way, null when there
+ * is nothing to say (or the read failed).
+ */
+export function useRecording(
+  enabled: boolean,
+): RecordingState | null | undefined {
+  const [state, setState] = useState<RecordingState | null | undefined>(
+    undefined,
+  );
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
+    const say = (value: RecordingState | null) => {
+      if (!controller.signal.aborted) setState(value);
+    };
     readCaptureSetup(controller.signal).then(
-      (setup) => {
-        if (!controller.signal.aborted) setState(recordingState(setup));
-      },
-      () => undefined,
+      (setup) => say(recordingState(setup)),
+      () => say(null),
     );
     return () => controller.abort();
   }, [enabled]);
-  return enabled ? state : null;
+  return enabled ? state : undefined;
 }
 
-/** The seller's one hero: recording on (no button), or what to fix (one button). */
-function RecordingHero({ state }: { state: RecordingState | null }) {
+/**
+ * On top of a seller's list on a computer: recording on (no button), or what
+ * to fix (one button). Its room is held while it is on its way.
+ */
+export function RecordingHero({
+  state,
+}: {
+  state: RecordingState | null | undefined;
+}) {
+  if (state === undefined)
+    return (
+      <div className={styles.hero} data-outline="" aria-hidden="true">
+        <span className={styles.heroTile} />
+        <span className={styles.heroWords}>
+          <Skeleton width="38%" height={18} />
+          <Skeleton width="24%" height={14} />
+        </span>
+      </div>
+    );
   if (!state) return null;
   const words = RECORDING[state.kind];
   const ok = state.kind === "on";
@@ -388,41 +264,6 @@ function RecordingHero({ state }: { state: RecordingState | null }) {
   );
 }
 
-/** Who you are, with a quiet way to your profile. */
-function ProfileCard() {
-  const access = useWorkspaceAccess();
-  const profile = useShellProfile(access?.authenticated === true);
-  const here = access?.workspaces?.find(
-    (workspace) => workspace.tenant_id === access.context?.tenantId,
-  );
-  const name = profile?.name?.trim() || null;
-  const email = profile?.email ?? null;
-  const line =
-    here?.kind === "organisation"
-      ? `${roleLabel(here.role)} · ${here.name}`
-      : (email ?? "Personal");
-  return (
-    <section className={styles.profile} aria-label="You">
-      <span className={styles.avatar} aria-hidden="true">
-        <AccountAvatarImage key={email ?? ""} photoUrl={profile?.photo_url}>
-          {accountInitials(name, email) || "You"}
-        </AccountAvatarImage>
-      </span>
-      <span className={styles.text}>
-        <span className={styles.profileName}>{name ?? "Your profile"}</span>
-        <span className={styles.line}>{line}</span>
-      </span>
-      <Link
-        data-sx-feature="settings_hub_edit_profile"
-        href="/settings/profile"
-        className={styles.quiet}
-      >
-        Edit profile
-      </Link>
-    </section>
-  );
-}
-
 /** How many AI apps you connected: "2 on", "Off"; null while unknown. */
 export function useAiAppsValue(): string | null {
   const signedIn = useWorkspaceAccess()?.authenticated === true;
@@ -451,70 +292,17 @@ function groupSections(group: SettingsGroup, listed: SettingsSection[]) {
   );
 }
 
-/** The seller's hub (and a personal workspace's). */
-function PersonalHub() {
-  const groups = useVisibleGroups();
-  const inOrganisation = useInOrganisation();
-  const signedIn = useWorkspaceAccess()?.authenticated === true;
-  const recording = useRecording(signedIn);
-  const ai = useAiAppsValue();
-  const listed = (group: SettingsGroup) =>
-    groups.find((entry) => entry.group === group)?.sections ?? [];
-  const mine = groupSections("Just me", listed("Just me")).filter(
-    (section) => section.id !== "profile",
-  );
-  const phone = groupSections("This phone", listed("This phone"));
-  const company = groups
-    .filter(({ group }) => !PERSONAL_GROUPS.includes(group))
-    .flatMap(({ sections }) => sections);
-  const values: Partial<Record<SettingsSectionId, string | null>> = {
-    "ai-apps": ai,
-    notifications:
-      recording?.kind === "on" ? "Ready" : recording ? "Needs a fix" : null,
-    devices:
-      recording?.kind === "on" && recording.app ? `App ${recording.app}` : null,
-  };
-  return (
-    <>
-      <RecordingHero state={recording} />
-      <ProfileCard />
-      <Rows label="Just me" sections={mine} values={values}>
-        <LayoutRow />
-      </Rows>
-      {/* This page is a computer's: "This phone" would name the wrong one. */}
-      <Rows label="My devices" sections={phone} values={values}>
-        <LookRow />
-      </Rows>
-      <Rows
-        label={inOrganisation ? "For everyone" : "Plan"}
-        sections={company}
-      />
-      <SignOutCard />
-    </>
-  );
-}
-
-/** /settings: the hub for whoever opened it. */
+/** /settings: the list for whoever opened it. */
 export function SettingsHub() {
   const kind = useHubKind();
   const desk = useDesk();
-  // Every setting itself, one tap each, with what it is set to
-  // (settings-index.tsx): on a phone for everyone, on a computer for whoever
-  // sets the company up.
-  if (kind === "owner" || (!desk && kind === "personal"))
-    return <SettingsIndex kind={kind} desk={desk} />;
+  if (kind !== "unknown") return <SettingsIndex kind={kind} desk={desk} />;
   return (
     <div className={styles.hub} data-hub={kind}>
       {/* The top bar already says Settings: the heading is for readers. */}
       <h1 className={styles.readerOnly}>Settings</h1>
-      {kind === "personal" ? (
-        <PersonalHub />
-      ) : (
-        <>
-          <HubOutline />
-          <SettingsIndexOutline />
-        </>
-      )}
+      <HubOutline />
+      <SettingsIndexOutline />
     </div>
   );
 }
@@ -529,58 +317,28 @@ function Elsewhere({ group }: { group: SettingsGroup }) {
 }
 
 /**
- * A group's own page (/settings/group/<slug>): its sections as rows, each
- * with one line on what it is for. "Just me" lists "This phone" too, then
+ * A group's own page (/settings/group/<slug>, an old link or a hint's door):
+ * its sections as the list's own rows. "Just me" lists "This phone" too, then
  * Look and Sign out.
  */
 export function SettingsGroupView({ group }: { group: SettingsGroup }) {
   const groups = useVisibleGroups();
-  const desk = useDesk();
   const kind = useHubKind();
   const listed = (name: SettingsGroup) =>
     groups.find((entry) => entry.group === name)?.sections ?? [];
   const shown = groupPageGroups(group);
   if (shown.every((name) => listed(name).length === 0))
     return kind === "unknown" ? <HubOutline /> : <Elsewhere group={group} />;
-  if (!desk)
-    return (
-      <SettingsGroupIndex
-        groups={shown.map((name) => ({
-          name,
-          ids: (PERSONAL_GROUPS.includes(name)
-            ? groupSections(name, listed(name))
-            : listed(name)
-          ).map((section) => section.id),
-        }))}
-        mine={group === "Just me"}
-      />
-    );
   return (
-    <div className={styles.hub} data-hub="group">
-      {shown.map((name) => (
-        <Rows
-          key={name}
-          label={name}
-          showLabel={shown.length > 1}
-          sections={
-            PERSONAL_GROUPS.includes(name)
-              ? groupSections(name, listed(name))
-              : listed(name)
-          }
-          hint
-        />
-      ))}
-      {group === "Just me" ? (
-        <>
-          <section className={styles.block} aria-label="Look">
-            <ul className={styles.rows}>
-              <LookRow />
-              <LayoutRow />
-            </ul>
-          </section>
-          <SignOutCard />
-        </>
-      ) : null}
-    </div>
+    <SettingsGroupIndex
+      groups={shown.map((name) => ({
+        name,
+        ids: (PERSONAL_GROUPS.includes(name)
+          ? groupSections(name, listed(name))
+          : listed(name)
+        ).map((section) => section.id),
+      }))}
+      mine={group === "Just me"}
+    />
   );
 }
