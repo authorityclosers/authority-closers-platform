@@ -218,6 +218,10 @@ it("lets those who manage change what a win is worth, and both figures follow", 
   expect(document.querySelector("dialog dl")?.textContent).toBe(
     "Slipping away₹5.7 LCan still come₹3.6 L",
   );
+  // And how they are counted: a late lead is in one of them only.
+  expect(document.querySelector("dialog form")?.textContent).toContain(
+    "A lead that is late counts once, as slipping.",
+  );
   const save = document.querySelector<HTMLButtonElement>(
     '[data-sx-feature="home_money_deal_save"]',
   )!;

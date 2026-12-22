@@ -414,6 +414,16 @@ button.rule::after {
   font-variant-numeric: tabular-nums;
 }
 
+/* How both figures are counted. */
+.counted {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  text-align: center;
+  text-wrap: balance;
+}
+
 .save {
   width: 100%;
 }

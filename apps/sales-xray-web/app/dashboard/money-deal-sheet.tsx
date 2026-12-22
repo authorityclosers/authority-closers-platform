@@ -133,6 +133,9 @@ export function DealSheet({
             <dd>{inr(money.coming.worth)}</dd>
           </div>
         </dl>
+        <p className={styles.counted}>
+          5 wins in 100 leads. A lead that is late counts once, as slipping.
+        </p>
       </form>
     </Sheet>
   );
