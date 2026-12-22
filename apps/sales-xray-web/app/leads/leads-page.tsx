@@ -680,6 +680,9 @@ export function LeadsRoute({
     null,
   );
   const [headBarSlot, setHeadBarSlot] = useState<HTMLElement | null>(null);
+  // The table's "Syncing…" stands on the head's lower edge and takes no room:
+  // the sort is up there too, so the list has no row of its own for it.
+  const [headSyncSlot, setHeadSyncSlot] = useState<HTMLElement | null>(null);
   const [headLayoutSlot, setHeadLayoutSlot] = useState<HTMLElement | null>(
     null,
   );
@@ -2420,6 +2423,11 @@ export function LeadsRoute({
                   // search with one Filter, the work views and one stage pick.
                   <WorkHead
                     barSlot={setHeadBarSlot}
+                    syncSlot={
+                      wide && tableMode && !paneShown
+                        ? setHeadSyncSlot
+                        : undefined
+                    }
                     side={
                       bothSides || more.side || !wide ? (
                         // Chats sits at the switch's end on a phone, so the
@@ -2751,6 +2759,9 @@ export function LeadsRoute({
                   bare
                   layoutSlot={wide ? headLayoutSlot : sheetLayoutSlot}
                   barSlot={wide ? headBarSlot : null}
+                  syncSlot={
+                    wide && tableMode && !paneShown ? headSyncSlot : null
+                  }
                   layoutInSheet={!wide}
                   // The list's sort in its own row (Leads part 03), out of Filter.
                   sortPick={tableMode && !paneShown ? null : sortPick}
