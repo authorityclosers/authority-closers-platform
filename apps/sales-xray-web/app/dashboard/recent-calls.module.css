@@ -142,31 +142,26 @@
   white-space: nowrap;
 }
 
-.status i {
-  width: 7px;
-  height: 7px;
+.status > svg {
   flex: none;
-  border-radius: 50%;
-  background: var(--lx-muted-2);
+  color: var(--lx-muted-2);
 }
 
 .status[data-tone="ready"] {
   color: var(--lx-ink);
 }
 
-.status[data-tone="ready"] i {
-  background: var(--lx-teal);
+.status[data-tone="ready"] > svg {
+  color: var(--lx-teal);
 }
 
-/* One teal accent: a call still running is a teal ring (ready is filled). */
-.status[data-tone="active"] i {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--lx-teal);
-  animation: pulse 1.4s ease-in-out infinite;
+.status[data-tone="active"] > svg {
+  color: var(--lx-teal);
+  animation: working 1.1s linear infinite;
 }
 
-.status[data-tone="attention"] i {
-  background: var(--lx-warning);
+.status[data-tone="attention"] > svg {
+  color: var(--lx-warning);
 }
 
 .chevron {
@@ -208,6 +203,12 @@
 
 .skeletonRow em {
   width: 100px;
+}
+
+@keyframes working {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes pulse {
@@ -291,7 +292,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .status[data-tone="active"] i,
+  .status[data-tone="active"] > svg,
   .skeletonRow span,
   .skeletonRow em {
     animation: none;

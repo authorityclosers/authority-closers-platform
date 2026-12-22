@@ -337,7 +337,8 @@ const WIDE_WIDTH: Record<Exclude<Column, "name">, number> = {
   age: 84,
   contact: 108,
   reason: 124,
-  created: 68,
+  // "15 Dec, 12:45 pm" whole (it read "15 De…" at 68; 22 Dec 2026).
+  created: 132,
 };
 /** A whole number ("+91 98765 43210") rather than its last four digits. */
 const WIDE_PHONE_FULL = 128;
