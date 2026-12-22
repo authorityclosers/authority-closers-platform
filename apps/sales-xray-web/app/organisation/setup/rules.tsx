@@ -425,7 +425,7 @@ function SellerRules({
                   setRound((value) => value + 1);
                 }}
               >
-                <Face name={rep.name} />
+                <Face id={rep.person_id} name={rep.name} />
                 <span className={family.rowText}>
                   <span className={family.rowTitle}>
                     <PersonDisplayName name={rep.name} />
