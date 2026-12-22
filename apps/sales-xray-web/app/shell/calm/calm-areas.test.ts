@@ -165,7 +165,6 @@ describe("the side panel's pages", () => {
       "Needs review",
       "Reports",
       "Your phone calls",
-      "Older calls",
       "Upload calls",
     ]);
     expect(rows("calls", MANAGER)).toContain("Call recording set up");

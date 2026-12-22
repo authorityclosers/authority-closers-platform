@@ -253,12 +253,6 @@ export function calmPanel(
           also: ["/calls"],
           group: "Your calls",
         },
-        {
-          key: "older",
-          label: "Older calls",
-          href: "/analysis",
-          also: ["/analysis/sample"],
-        },
       ];
       const team = seesTeam(viewer);
       if (team)

@@ -90,7 +90,6 @@ const ICONS: Record<string, LucideIcon> = {
   "calls:ready": FileText,
   "calls:mine": Phone,
   "calls:phones": Mic,
-  "calls:older": History,
   "calls:upload": UploadCloud,
   "ask:chat": MessageCircle,
   "ask:lessons": BookOpen,
