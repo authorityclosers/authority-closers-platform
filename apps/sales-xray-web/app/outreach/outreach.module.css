@@ -219,32 +219,27 @@
 }
 
 .viewSwitch button {
-  display: inline-grid;
-  flex: 1 0 40px;
-  place-items: center;
-  width: 40px;
+  display: inline-flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   height: 38px;
-  padding: 0;
+  padding: 0 10px;
   border: 0;
   border-radius: var(--sx-radius-pill);
   background: transparent;
   color: var(--sx-muted);
   font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .viewSwitch button > svg {
   width: 18px;
   height: 18px;
-}
-
-.viewSwitch button > span {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 .viewSwitch button[aria-pressed="true"] {
@@ -763,26 +758,13 @@
   }
 
   .viewSwitch button {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    width: auto;
     height: 34px;
     padding: 0 14px 0 12px;
-    font-size: var(--sx-text-sm);
-    font-weight: 600;
   }
 
   .viewSwitch button > svg {
     width: 16px;
     height: 16px;
-  }
-
-  .viewSwitch button > span {
-    position: static;
-    width: auto;
-    height: auto;
-    clip-path: none;
   }
 
   .figures {

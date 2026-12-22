@@ -2288,10 +2288,11 @@
     gap: 5px;
   }
 
+  /* It grows with the phone's text, so its two letters stay inside it. */
   .ownerFace,
   .ownerFace[data-tone] {
-    width: 18px;
-    height: 18px;
+    width: 1.125rem;
+    height: 1.125rem;
     background: color-mix(in oklab, var(--sx-ink) 9%, transparent);
     color: var(--sx-ink-2);
   }

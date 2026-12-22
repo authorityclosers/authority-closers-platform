@@ -243,7 +243,7 @@ export function calmPanel(
         },
         {
           key: "ready",
-          label: "Reports ready",
+          label: "Reports",
           href: "/analysis/calls?tab=ready",
         },
         {
@@ -365,7 +365,7 @@ export function homePages(viewer: CalmViewer): CalmSection[] {
       label: "Calls to review",
       href: "/analysis/calls?tab=review",
     },
-    { key: "ready", label: "Reports ready", href: "/analysis/calls?tab=ready" },
+    { key: "ready", label: "Reports", href: "/analysis/calls?tab=ready" },
   );
   if (works(viewer) || seesTeam(viewer))
     items.push({ key: "growth", label: "Growth", href: "/growth" });

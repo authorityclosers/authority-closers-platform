@@ -163,7 +163,7 @@ describe("the side panel's pages", () => {
     expect(rows("calls", SELLER)).toEqual([
       "All calls",
       "Needs review",
-      "Reports ready",
+      "Reports",
       "Your phone calls",
       "Older calls",
       "Upload calls",

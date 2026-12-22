@@ -125,7 +125,7 @@ describe("the calm side panel", () => {
       "Never called",
       "Board",
       "Calls to review",
-      "Reports ready",
+      "Reports",
       "Growth",
     ]);
     expect(host.querySelector('[data-calm-section="recents"]')).toBeNull();
@@ -143,7 +143,7 @@ describe("the calm side panel", () => {
     });
     expect(rows().map(([text]) => text)).toEqual([
       "Calls to review",
-      "Reports ready",
+      "Reports",
       "Synthetic Leadnow",
     ]);
   });
