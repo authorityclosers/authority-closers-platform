@@ -13,6 +13,8 @@ export type ChatMessage = Readonly<{
   founder_question_id?: string;
   /** Dipak's short tip under a founder's answer; one reply on screen. */
   tip?: boolean;
+  /** The tip is the way to its lesson; its text is for app versions that always draw one. */
+  way_only?: boolean;
   lesson_id?: string;
   related_lesson_id?: string;
   version?: string;

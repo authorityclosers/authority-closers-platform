@@ -424,6 +424,8 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                             if tip
                             else {
                                 "text": founders_brain.GO_BY_FOUNDER[language],
+                                # The web of today shows only the way to the lesson.
+                                "way_only": True,
                                 "translated": False,
                                 "translation_reviewed": None,
                             }

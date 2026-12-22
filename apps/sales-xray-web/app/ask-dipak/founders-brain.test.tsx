@@ -581,37 +581,47 @@ it("answers in the chat with the founder's words, then Dipak's tip", async () =>
   expect(more).toHaveBeenCalledWith("More from Dipak");
 });
 
-it("gives only the way to the lesson where the founder's words are the facts", async () => {
-  await act(async () =>
-    root.render(
-      <FounderReply
-        message={{
-          id: "f1",
-          role: "assistant",
-          source: "founder",
-          text: "Ten percent, and only above twenty chairs.",
-        }}
-        tip={{
-          id: "t1",
-          role: "assistant",
-          source: "approved",
-          tip: true,
-          lesson_id: "PB03",
-          text: "",
-        }}
-        active={false}
-        reveal={false}
-        busy={false}
-        onSuggestion={() => {}}
-        onRevealed={() => {}}
-        onMore={() => {}}
-      />,
-    ),
-  );
-  expect(host.textContent).not.toContain("Dipak’s tip");
-  expect(button("See the lesson")).toBeDefined();
-  expect(button("More from Dipak")).toBeUndefined();
-});
+it.each([
+  ["a reply kept from before", { text: "" }],
+  [
+    "a line for older versions of the app",
+    { text: "For this, go by your founder’s answer.", way_only: true },
+  ],
+])(
+  "gives only the way to the lesson where the founder's words are the facts: %s",
+  async (_name, sent) => {
+    await act(async () =>
+      root.render(
+        <FounderReply
+          message={{
+            id: "f1",
+            role: "assistant",
+            source: "founder",
+            text: "Ten percent, and only above twenty chairs.",
+          }}
+          tip={{
+            id: "t1",
+            role: "assistant",
+            source: "approved",
+            tip: true,
+            lesson_id: "PB03",
+            ...sent,
+          }}
+          active={false}
+          reveal={false}
+          busy={false}
+          onSuggestion={() => {}}
+          onRevealed={() => {}}
+          onMore={() => {}}
+        />,
+      ),
+    );
+    expect(host.textContent).not.toContain("Dipak’s tip");
+    expect(host.textContent).not.toContain("go by your founder");
+    expect(button("See the lesson")).toBeDefined();
+    expect(button("More from Dipak")).toBeUndefined();
+  },
+);
 
 it("labels the founder's answer in the chat and gives it no lesson actions", async () => {
   vi.stubGlobal("matchMedia", () => ({

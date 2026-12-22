@@ -127,7 +127,7 @@ export function FounderReply({
       </div>
       {complete && (tip?.text || lesson || active) ? (
         <div className={styles.tip}>
-          {tip?.text ? (
+          {tip?.text && !tip.way_only ? (
             <>
               <p className={styles.tipHead}>{copy.tip}</p>
               <p className={styles.tipWords}>{tip.text}</p>
