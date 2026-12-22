@@ -30,12 +30,15 @@ import Link from "next/link";
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 
 import { breakLength } from "../dashboard/home-today";
+import { useOverdue } from "../dashboard/overdue";
 import { leadsHref } from "../dashboard/seller-home";
 import { indiaToday, shiftDay } from "../dashboard/home-day";
 import { talkOrDash } from "../dashboard/talk-time";
 import { displayName } from "../display-name";
 import { SlideText } from "../report-library/call-parts";
+import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { tick } from "../ui/haptics";
+import desk from "./growth-desk.module.css";
 import styles from "./growth-phone.module.css";
 import {
   attention,
@@ -44,10 +47,14 @@ import {
   needHref,
   NEEDS,
   sellerCalls,
+  SellerRows,
   talkTime,
   tileLinks,
+  useLate,
   useRhythm,
+  type EffortOf,
   type GrowthPeriod,
+  type Overdue,
   type Rhythm,
 } from "./growth-visual";
 import type { Effort, SellerEffort, SideEffort } from "./performance-client";
@@ -306,7 +313,8 @@ function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
 
 function Needs({ effort, day }: { effort: Effort; day: string | null }) {
   // Late and not called yet are how the leads stand now, not on a past day.
-  const rows = attention(effort).filter(
+  const overdue = useLate(effort, null, day);
+  const rows = attention(effort, overdue).filter(
     (row) => !day || (row.key !== "late" && row.key !== "backlog"),
   );
   if (!rows.length) return null;
@@ -318,13 +326,13 @@ function Needs({ effort, day }: { effort: Effort; day: string | null }) {
           <Link
             key={row.key}
             data-sx-feature={`growth_needs_${row.key}`}
-            href={needHref(row.key, effort, { day })}
+            href={needHref(row.key, effort, { day, overdue })}
             data-need={row.key}
             onClick={() => tick()}
           >
             <span>
               <Icon size={24} strokeWidth={1.9} aria-hidden="true" />
-              <strong>{n(row.value)}</strong>
+              <strong>{row.value === null ? "–" : n(row.value)}</strong>
             </span>
             <small>
               <SlideText>
@@ -454,9 +462,12 @@ function callPairs(effort: Effort): Pair[] {
 /** What the calls led to and what is still waiting: Performance's other
  *  numbers, one tap away on Growth and open on Performance. A number still
  *  zero on both sides is named once, under the rows. */
-function morePairs(effort: Effort, past: boolean) {
+function morePairs(effort: EffortOf, past: boolean, late: Overdue) {
   const leads = (query: Record<string, string>) => (side: "inbound" | "cold") =>
-    leadsHref(side, query);
+    leadsHref(side, {
+      ...query,
+      ...(effort.person ? { seller: effort.person } : {}),
+    });
   const all: { row: Pair; of: (day: SideEffort) => number }[] = [
     {
       row: pair("Leads called", effort, (day) => day.leads_attempted, {
@@ -496,8 +507,9 @@ function morePairs(effort: Effort, past: boolean) {
       : [
           {
             row: {
-              ...pair("Late follow-ups", effort, (day) => day.late, {
-                href: leads({ view: "follow_ups", when: "late" }),
+              ...pair("Overdue", effort, (day) => day.late, {
+                show: (value) => (late === "wait" ? "–" : n(value)),
+                href: leads({ tab: "all", due: "late" }),
               }),
               // A Cold list has no promised time to be late against.
               ...(effort.cold.late ? {} : { cold: null }),
@@ -561,7 +573,7 @@ export function SideGlass({
   open = false,
   past = false,
 }: {
-  effort: Effort;
+  effort: EffortOf;
   /** Every number from the start (Performance), not one tap away. */
   open?: boolean;
   /** A chosen past day: how the leads stand now is left out. */
@@ -588,7 +600,22 @@ export function SideGlass({
     ? Math.min(0.64, Math.max(0.36, effort.inbound.attempted / calls))
     : 0.5;
   const at = 328 * split;
-  const more = morePairs(effort, past);
+  // The New layout's lists on a computer leave older leads out: its Overdue is
+  // the Inbound list's own length.
+  const late = useOverdue(
+    useDesktopUi() && all && !past && effort.inbound.late > 0,
+    {
+      who: effort.team ? "team" : (effort.person ?? "mine"),
+      side: "inbound",
+    },
+  );
+  const more = morePairs(
+    typeof late === "number"
+      ? { ...effort, inbound: { ...effort.inbound, late } }
+      : effort,
+    past,
+    late,
+  );
   return (
     <section className={styles.block} aria-labelledby="growth-sides">
       <h2 id="growth-sides">Inbound and Cold</h2>
@@ -855,5 +882,66 @@ export function GrowthPhone({
         past={day !== null}
       />
     </>
+  );
+}
+
+/** Growth on a computer: the same pictures on cards, side by side; each seller
+ *  is a row there, all of them on screen at once. */
+export function GrowthDesk({
+  effort,
+  period,
+  outcomes,
+  onOpen,
+}: {
+  effort: Effort;
+  period: GrowthPeriod;
+  /** How sales are going, for the same period: whoever sees the team. */
+  outcomes: ReactNode;
+  onOpen: (seller: SellerEffort) => void;
+}) {
+  const rhythm = useRhythm(period, effort.team, "today");
+  const working = effort.sellers.filter((seller) => sellerCalls(seller) > 0);
+  const talked =
+    working.filter((seller) => both(seller, "talk_seconds") > 0).length > 1;
+  return (
+    <div className={desk.desk} data-own={effort.team ? undefined : ""}>
+      <div className={desk.card} data-at="speed">
+        <SpeedDial minutes={effort.inbound.first_call_minutes} past={false} />
+        <Needs effort={effort} day={null} />
+      </div>
+      <div className={desk.card} data-at="funnel">
+        <Funnel effort={effort} day={null} />
+      </div>
+      {effort.team && effort.sellers.length ? (
+        <div className={desk.card} data-at="sellers">
+          <section className={styles.block} aria-labelledby="growth-sellers">
+            <h2 id="growth-sellers">Each seller</h2>
+            <SellerRows
+              sellers={effort.sellers}
+              face={(seller) => <Face seller={seller} />}
+              onOpen={onOpen}
+            />
+          </section>
+        </div>
+      ) : null}
+      {effort.team && talked ? (
+        <div className={desk.card} data-at="talk">
+          <TalkBubbles sellers={working} />
+        </div>
+      ) : null}
+      {rhythm.status === "ready" && !rhythm.slots.length ? null : (
+        <div className={desk.card} data-at="hours">
+          <HourWave rhythm={rhythm} period={period} past={false} />
+        </div>
+      )}
+      <div className={desk.card} data-at="sides">
+        <SideGlass effort={effort} />
+      </div>
+      {outcomes ? (
+        <div className={desk.card} data-at="outcomes">
+          {outcomes}
+        </div>
+      ) : null}
+    </div>
   );
 }

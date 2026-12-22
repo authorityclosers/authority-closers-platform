@@ -28,7 +28,7 @@ from ac_platform.conversation_intelligence.application import (
     ConversationConflict,
     ConversationDenied,
 )
-from ac_platform.conversation_intelligence.broker_router import InferenceBroker
+from ac_platform.conversation_intelligence.broker_router import InferenceBroker, audio_options
 from ac_platform.conversation_intelligence.call_map import CALL_MAP_FAILURE_CODES
 from ac_platform.conversation_intelligence.checkpoints import content_hash
 from ac_platform.conversation_intelligence.entitlements import (
@@ -105,6 +105,7 @@ from ac_platform.conversation_intelligence.storage import (
     StorageKey,
     provider_retry_blob_id,
 )
+from ac_platform.conversation_intelligence.waiting_person import person_waits
 from ac_platform.conversation_intelligence.worker import Work, _drain, _FencedExecutor
 from ac_platform.conversation_intelligence.worker_account_gate import (
     AccountProfileRequired,
@@ -151,6 +152,7 @@ _RECEIPT_USAGE_KEYS = frozenset(
         "flexFellBack",
         gemini_audio.REQUEST_AUDIO_MS,
         gemini_audio.STANDARD_AUDIO_MS,
+        gemini_audio.UNANSWERED_AUDIO_MS,
     }
 )
 
@@ -1019,13 +1021,21 @@ class ConversationInferenceWorker:
         return None
 
     async def _execute_broker(
-        self, work: Work, reservation: Reservation, payload: bytes, *, split_audio: bool
+        self,
+        work: Work,
+        reservation: Reservation,
+        payload: bytes,
+        *,
+        split_audio: bool,
+        person_waits: bool = False,
     ) -> ProviderResult:
         try:
             async with asyncio.timeout(_EFFECT_SECONDS):
-                if split_audio:
-                    return await self.broker.execute(reservation, payload, split_audio=True)
-                return await self.broker.execute(reservation, payload)
+                return await self.broker.execute(
+                    reservation,
+                    payload,
+                    **audio_options(split_audio=split_audio, person_waits=person_waits),
+                )
         except InferenceBrokerError as error:
             _LOGGER.warning(
                 "conversation_inference_broker_failed code=%s job_id=%s",
@@ -1070,6 +1080,17 @@ class ConversationInferenceWorker:
                 prior_usage: dict[str, int] = {}
                 duration_ms = (scope.task.intent or {}).get("duration_ms")
                 split_audio = retry or await self._split_from_predecessor(db, scope)
+                # Asked only on a half-price listening route: any other never waits in a queue.
+                waits = (
+                    scope.task.stage == "C2"
+                    and gemini_tiers.is_flex(reservation.quote.provider_model)
+                    and await person_waits(
+                        db,
+                        scope.recording,
+                        quote_id=scope.task.quote_id,
+                        checkpoint=scope.plan.checkpoint.as_dict(),
+                    )
+                )
                 if retry:
                     if before.has_overrun or budget_before.has_overrun:
                         raise ConversationConflict("Unresolved overrun holds further execution.")
@@ -1208,7 +1229,11 @@ class ConversationInferenceWorker:
                             # Person and session reads are unlocked. The next transaction
                             # re-admits with the canonical locks to catch sign-out or suspension.
                             result = await self._execute_broker(
-                                work, reservation, payload, split_audio=split_audio
+                                work,
+                                reservation,
+                                payload,
+                                split_audio=split_audio,
+                                person_waits=waits,
                             )
                             if capped:
                                 token_limit_error = self._precheck_gemini_token_limit(scope, result)

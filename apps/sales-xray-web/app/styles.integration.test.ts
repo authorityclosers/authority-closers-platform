@@ -32,6 +32,15 @@ describe("integrated Sales XRay boundary", () => {
     expect(source).toContain(':scope[data-theme="dark"] {');
   });
 
+  it("draws no ring at all around a control used by tap", () => {
+    // Clear and solid: the browser's own "auto" ring keeps a white line.
+    const rule = styles.match(
+      /:root\[data-sx-input="pointer"\] :focus-visible \{[^}]*\}/,
+    )?.[0];
+    expect(rule).toContain("outline-color: transparent;");
+    expect(rule).toContain("outline-style: solid;");
+  });
+
   it("uses the real learner route without query supplied scope", () => {
     // Saved-call selectors are allowed; tenancy must still come from the session.
     // Mounted route behavior is covered by learner-web's sales-xray/page.test.tsx.

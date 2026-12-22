@@ -1,7 +1,8 @@
 /**
  * Manage's side panel (BUILD-PLAN S1a; IA.md §1.5; A "Final round 3"): the
- * workspace's settings in four groups, People · Leads · Calls · Company, names
- * only, one level. Built from the same sections Settings lists today
+ * workspace's settings in the groups and the order of Settings' own map
+ * (settings/settings-map.ts), Leads · Calls · Company · Set once, names only,
+ * one level. Built from the same sections Settings lists today
  * (settings/settings-sections.ts) and the organisation hub's tabs
  * (organisation/hub-tabs.ts): every row opens an address that works now.
  * Sections without a page of their own stay hidden (later) so no row is a dead
@@ -10,18 +11,19 @@
  * three rows that all opened Lead sources are one row, Lead sources.
  *
  * Who sees what (IA §1.5, last paragraph): owners and admins every group;
- * managers all but Plan & billing and Developers; viewers People and
- * Company › Workspace, read only; finance Plan & billing first, plus
+ * managers all but Plan & billing and Developers; viewers Company › Team &
+ * roles and Company, read only; finance Plan & billing first, plus
  * Workspace and Team & roles, read only; sellers no Manage at all.
  */
 import { can, type Capability } from "../../organisation/roles";
+import { SETTINGS_SECTIONS } from "../../settings/settings-sections";
 import type { CalmItem, CalmViewer } from "./calm-areas";
 
-export type ManageGroupKey = "people" | "leads" | "calls" | "company";
+export type ManageGroupKey = "leads" | "calls" | "company" | "once";
 
 export type ManageGroup = {
   key: ManageGroupKey;
-  label: "People" | "Leads" | "Calls" | "Company";
+  label: "Leads" | "Calls" | "Company" | "Set once";
   items: CalmItem[];
 };
 
@@ -36,10 +38,10 @@ type Section = Omit<CalmItem, "readOnly"> & {
 };
 
 const GROUPS: { key: ManageGroupKey; label: ManageGroup["label"] }[] = [
-  { key: "people", label: "People" },
   { key: "leads", label: "Leads" },
   { key: "calls", label: "Calls" },
   { key: "company", label: "Company" },
+  { key: "once", label: "Set once" },
 ];
 
 /** Home's Team controls holds targets, nudges and team alerts until S7b. */
@@ -47,22 +49,20 @@ const TEAM_CONTROLS = "/dashboard";
 
 export const MANAGE_SECTIONS: readonly Section[] = [
   {
-    group: "people",
-    key: "team",
-    label: "Team & roles",
-    href: "/settings/team",
-    also: ["/organisation?tab=members", "/organisation/people/*"],
-    edit: ["members.manage", "leads.manage"],
-    read: ["team.view", "billing.view"],
+    group: "leads",
+    key: "who",
+    label: "Who gets which leads",
+    href: "/settings/lead-rules",
+    also: ["/leads?tab=team"],
+    edit: ["leads.manage"],
   },
   {
-    group: "people",
-    key: "targets",
-    label: "Targets & nudges",
-    href: TEAM_CONTROLS,
-    also: ["/settings/targets"],
+    group: "leads",
+    key: "connections",
+    label: "Connections",
+    href: "/settings/apps",
+    also: ["/settings/pulse"],
     edit: ["leads.manage"],
-    later: true,
   },
   {
     group: "leads",
@@ -79,14 +79,6 @@ export const MANAGE_SECTIONS: readonly Section[] = [
     href: "/settings/sources",
     edit: ["leads.manage"],
     later: true,
-  },
-  {
-    group: "leads",
-    key: "who",
-    label: "Who gets which leads",
-    href: "/settings/lead-rules",
-    also: ["/leads?tab=team"],
-    edit: ["leads.manage"],
   },
   {
     group: "leads",
@@ -153,11 +145,22 @@ export const MANAGE_SECTIONS: readonly Section[] = [
     edit: ["leads.manage"],
   },
   {
-    group: "calls",
-    key: "sounds",
-    label: "Alert sounds",
-    href: "/settings/team-sounds",
+    group: "company",
+    key: "team",
+    label: "Team & roles",
+    href: "/settings/team",
+    also: ["/organisation?tab=members", "/organisation/people/*"],
+    edit: ["members.manage", "leads.manage"],
+    read: ["team.view", "billing.view"],
+  },
+  {
+    group: "company",
+    key: "targets",
+    label: "Targets & nudges",
+    href: TEAM_CONTROLS,
+    also: ["/settings/targets"],
     edit: ["leads.manage"],
+    later: true,
   },
   {
     group: "company",
@@ -183,22 +186,6 @@ export const MANAGE_SECTIONS: readonly Section[] = [
   },
   {
     group: "company",
-    key: "connections",
-    label: "Connections",
-    href: "/settings/apps",
-    also: ["/settings/pulse"],
-    edit: ["leads.manage"],
-  },
-  {
-    group: "company",
-    key: "developers",
-    label: "Developers",
-    href: "/settings/developers",
-    also: ["/organisation?tab=integrations"],
-    edit: ["org.manage"],
-  },
-  {
-    group: "company",
     key: "alerts",
     label: "Notification defaults",
     href: TEAM_CONTROLS,
@@ -206,7 +193,29 @@ export const MANAGE_SECTIONS: readonly Section[] = [
     edit: ["leads.manage"],
     later: true,
   },
+  {
+    group: "once",
+    key: "sounds",
+    label: "Alert sounds",
+    href: "/settings/team-sounds",
+    edit: ["leads.manage"],
+  },
+  {
+    group: "once",
+    key: "developers",
+    label: "Developers",
+    href: "/settings/developers",
+    also: ["/organisation?tab=integrations"],
+    edit: ["org.manage"],
+  },
 ];
+
+/** A setting has one name everywhere: the one its own page and Settings say
+ *  (22 Dec 2026). Rows with no section of that address keep the name here. */
+function nameOf(href: string, own: string): string {
+  const id = href.match(/^\/settings\/([^/?]+)$/)?.[1];
+  return SETTINGS_SECTIONS.find((item) => item.id === id)?.label ?? own;
+}
 
 /** Manage's groups for this viewer: only an organisation's, only what the
  *  role may open, empty groups left out. */
@@ -224,7 +233,7 @@ export function manageNav(viewer: CalmViewer): ManageGroup[] {
         (has(section.edit) || has(section.read)),
     ).map(({ key: id, label: name, href, also, edit }) => ({
       key: id,
-      label: name,
+      label: nameOf(href, name),
       href,
       ...(also ? { also } : {}),
       ...(has(edit) ? {} : { readOnly: true }),
@@ -233,7 +242,7 @@ export function manageNav(viewer: CalmViewer): ManageGroup[] {
 }
 
 /** Where the rail's Manage opens: Plan & billing for finance (IA §1.2),
- *  else the first section the role sees. */
+ *  Team & roles for whoever sees the team, else the first section. */
 export function manageHref(viewer: CalmViewer): string {
   if (
     can(viewer.role, "billing.view") &&
@@ -241,5 +250,8 @@ export function manageHref(viewer: CalmViewer): string {
     !can(viewer.role, "team.view")
   )
     return "/settings/plan";
-  return manageNav(viewer)[0]?.items[0]?.href ?? "/settings";
+  const items = manageNav(viewer).flatMap((group) => group.items);
+  return (
+    (items.find((item) => item.key === "team") ?? items[0])?.href ?? "/settings"
+  );
 }

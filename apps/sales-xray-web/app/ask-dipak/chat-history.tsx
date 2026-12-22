@@ -153,7 +153,7 @@ export function ChatHistory({
             onClick={() => go({ kind: "missions" })}
           >
             <Target size={20} aria-hidden="true" />
-            My missions
+            Pinned skills
             {missions ? <span className={css.navCount}>{missions}</span> : null}
           </button>
           <button
@@ -296,7 +296,9 @@ export function ChatHistory({
                 )}
                 {deleting === item.id && (
                   <div role="alert" className={css.historyConfirm}>
-                    <p>Delete this chat? Saved lessons and missions stay.</p>
+                    <p>
+                      Delete this chat? Saved lessons and pinned skills stay.
+                    </p>
                     <button
                       data-sx-feature="askdipak_history_delete_confirm"
                       type="button"

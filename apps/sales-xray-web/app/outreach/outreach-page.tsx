@@ -4,9 +4,9 @@
 
 import { AcquisitionShell } from "../acquisition-shell";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
-import { PageHeader, Skeleton } from "../ui/kit";
+import { PageHeader } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
-import { OutreachView } from "./outreach-view";
+import { OutreachGhost, OutreachView } from "./outreach-view";
 import styles from "./outreach.module.css";
 
 const TITLE = "Outreach";
@@ -24,14 +24,25 @@ export function OutreachSkeleton() {
       <div className={styles.pageTitle}>
         <PageHeader title={TITLE} titleInBar />
       </div>
-      <div
-        className={styles.page}
-        aria-busy="true"
-        aria-label="Loading outreach"
-      >
-        <Skeleton height={140} />
-        <Skeleton height={48} />
-        <Skeleton height={320} />
+      <div className={styles.page}>
+        <div className={styles.period}>
+          <span className={styles.ghostPeriod} aria-hidden="true" />
+        </div>
+        <div className={styles.figures} aria-hidden="true">
+          {["Reached", "Replied", "No reply", "Past a limit"].map((label) => (
+            <span key={label} className={styles.figure}>
+              <span className={styles.figureLabel}>{label}</span>
+              <strong className={styles.figureValue} data-wait="">
+                0
+              </strong>
+              <small className={styles.figureNote}>&nbsp;</small>
+            </span>
+          ))}
+        </div>
+        <div className={styles.picks}>
+          <span className={styles.ghostPick} aria-hidden="true" />
+        </div>
+        <OutreachGhost />
       </div>
     </AcquisitionShell>
   );

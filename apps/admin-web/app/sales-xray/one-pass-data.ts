@@ -129,6 +129,8 @@ export type Transcription = {
     model: string | null;
     /** Any route of the active configuration runs on Gemini Flex. */
     flex: boolean;
+    /** Which steps wait in the half-price queue: "asr" is the hearing. */
+    flexTasks: string[];
     /** The active configuration's C4 is the one-pass request. */
     onePass: boolean;
     /** Some route of the active configuration sends call content to OpenAI. */
@@ -144,6 +146,8 @@ export type Transcription = {
   onePassFlex: GeminiTier;
   /** One pass and C5 on OpenAI GPT-6 Luna (the cheapest; the OpenAI DPA gate). */
   luna: GeminiTier;
+  /** Luna with only the hearing on Flex: the report itself stays fast. */
+  lunaListeningFlex: GeminiTier;
   /** The Luna configuration on OpenAI Flex. */
   lunaFlex: GeminiTier;
   /** What the owner types to switch any route onto OpenAI (its DPA is signed). */
@@ -164,6 +168,9 @@ const geminiTier = (raw: unknown, model: string): GeminiTier => {
   };
 };
 
+/** Every step a call goes through: what a whole Flex choice puts in the queue. */
+export const FLEX_STEPS = ["asr", "facts", "coaching"];
+
 export function normalizeTranscription(raw: unknown): Transcription {
   const body = read.object(raw);
   const active = body.active ? read.object(body.active) : null;
@@ -178,6 +185,12 @@ export function normalizeTranscription(raw: unknown): Transcription {
           provider: read.optionalString(route.provider),
           model: read.optionalString(route.model),
           flex: read.boolean(active.flex),
+          // A server that does not name the steps yet has only whole Flex choices.
+          flexTasks: Array.isArray(active.flex_tasks)
+            ? active.flex_tasks.filter((task) => typeof task === "string")
+            : read.boolean(active.flex)
+              ? FLEX_STEPS
+              : [],
           onePass: read.boolean(active.one_pass),
           openai: read.boolean(active.openai),
         }
@@ -187,6 +200,10 @@ export function normalizeTranscription(raw: unknown): Transcription {
     onePass: geminiTier(body.one_pass, "gemini-3.1-flash-lite"),
     onePassFlex: geminiTier(body.one_pass_flex, "gemini-3.1-flash-lite:flex"),
     luna: geminiTier(body.luna, "gemini-3.1-flash-lite"),
+    lunaListeningFlex: geminiTier(
+      body.luna_listening_flex,
+      "gemini-3.1-flash-lite:flex",
+    ),
     lunaFlex: geminiTier(body.luna_flex, "gemini-3.1-flash-lite:flex"),
     openaiConfirm: read.string(body.openai_confirm, "openai_dpa_signed"),
     classicRevision: read.optionalNumber(body.classic_revision),

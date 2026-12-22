@@ -140,7 +140,8 @@ export function useHomeRead<T>(
     );
     return () => {
       controller.abort();
-      if (health.get(key) === "pending") health.delete(key);
+      // What has left the screen is not missing from it.
+      if (health.get(key) !== "ok" && health.delete(key)) emit();
     };
     // The read is the caller's inline function: the key says what it reads.
   }, [key, tick]); // eslint-disable-line react-hooks/exhaustive-deps

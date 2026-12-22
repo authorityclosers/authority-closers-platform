@@ -35,7 +35,7 @@ import type { Capability } from "../organisation/roles";
 import { Skeleton } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
 import { useCanHere } from "../workspace-role";
-import { readHealth } from "./connected-apps-client";
+import { readHealth, type AppKey } from "./connected-apps-client";
 import { readNotify } from "./notifications-client";
 import { useOrgName } from "./scope-chip";
 import styles from "./setup-checklist.module.css";
@@ -61,6 +61,10 @@ export type SetupFacts = {
   phonesReady?: number;
   phonesTotal?: number;
   appsConnected?: number;
+  /** Connected before, and stopped working. */
+  appsToFix?: number;
+  /** Apps that bring new leads by themselves: lead ads, forms, websites. */
+  sourcesOn?: number;
   companyDone?: boolean;
   hoursSet?: boolean;
 };
@@ -70,7 +74,19 @@ export type Setup = {
   facts: SetupFacts;
   /** Every read answered, or failed: the count is the whole count. */
   whole: boolean;
+  /** The steps still being read, until then. */
+  waiting?: readonly SetupItem["key"][];
 };
+
+/**
+ * Whether the card can show: all is in, or only the sellers' phones are still
+ * read (each phone is asked about, so they answer last).
+ */
+export const setupShows = (setup: Setup | null): setup is Setup =>
+  setup !== null &&
+  setup.items.length > 0 &&
+  (setup.whole ||
+    (setup.waiting?.length === 1 && setup.waiting[0] === "phones"));
 
 /** The steps in the order a new company does them. */
 const ORDER: readonly SetupItem["key"][] = [
@@ -87,6 +103,13 @@ export const INVITE_HREF = "/settings/team?invite=1";
 export const HOURS_HREF = "/settings/lead-rules?part=hours";
 
 type Part = { item: SetupItem; facts: SetupFacts };
+
+/** The apps new leads come in from by themselves (Settings > Lead sources). */
+const LEAD_APPS: ReadonlySet<AppKey> = new Set([
+  "meta_leads",
+  "google_ads",
+  "webhook_sources",
+]);
 
 /** One read for each step, what it says about it and the cards' facts. */
 const PARTS: Record<
@@ -122,11 +145,16 @@ const PARTS: Record<
   },
   sources: async (_, signal) => {
     const { apps } = await readHealth(signal);
-    const connected = apps.filter(
+    const on = apps.filter(
       (app) => app.state === "ready" || app.connections.length > 0,
-    ).length;
+    );
+    const connected = on.length;
     return {
-      facts: { appsConnected: connected },
+      facts: {
+        appsConnected: connected,
+        appsToFix: apps.filter((app) => app.state === "problem").length,
+        sourcesOn: on.filter((app) => LEAD_APPS.has(app.app)).length,
+      },
       item: {
         key: "sources",
         done: connected > 0,
@@ -184,17 +212,23 @@ export async function readSetupFacts(
   skip: readonly SetupItem["key"][] = [],
 ): Promise<Setup> {
   const known: Part[] = [];
+  const waiting = new Set(ORDER.filter((key) => !skip.includes(key)));
   const setup = (whole: boolean): Setup => ({
     items: known
       .map((part) => part.item)
       .sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key)),
     facts: Object.assign({}, ...known.map((part) => part.facts)),
     whole,
+    ...(whole ? {} : { waiting: [...waiting] }),
   });
   await Promise.allSettled(
-    ORDER.filter((key) => !skip.includes(key)).map(async (key) => {
-      known.push(await PARTS[key](tenantId, signal));
-      onPart?.(setup(false));
+    [...waiting].map(async (key) => {
+      try {
+        known.push(await PARTS[key](tenantId, signal));
+      } finally {
+        waiting.delete(key);
+        onPart?.(setup(false));
+      }
     }),
   );
   return setup(true);
@@ -356,28 +390,37 @@ export function SetupOutline() {
  */
 export function SetupHero({ setup }: { setup: Setup | null }) {
   const org = useOrgName();
-  if (!setup?.whole || setup.items.length === 0) return null;
+  const shows = setupShows(setup);
+  const checking = shows && !setup.whole;
+  // The line that said "Checking" says what came of it, so nothing moves.
+  const [checked, setChecked] = useState(false);
+  if (checking && !checked) setChecked(true);
+  if (!shows) return null;
   const { items } = setup;
   const done = items.filter((item) => item.done);
   const left = items.filter((item) => !item.done);
+  const total = items.length + (checking ? 1 : 0);
+  const open = left.length > 0 || checking;
+  const phonesReady =
+    checked && !checking && done.some((item) => item.key === "phones");
   return (
     <section
       className={styles.card}
       aria-label="Setup"
-      data-done={left.length ? undefined : ""}
+      data-done={open ? undefined : ""}
     >
-      <SetupRing done={done.length} total={items.length} />
+      <SetupRing done={done.length} total={total} />
       <div className={styles.words}>
         <h2>
-          {left.length ? (
+          {open ? (
             <>
-              Your company is {done.length} of {items.length} set up
+              Your company is {done.length} of {total} set up
             </>
           ) : (
             <>{org ?? "Your company"} is all set up</>
           )}
         </h2>
-        {left.length ? (
+        {open ? (
           <ul className={styles.steps}>
             {left.map(({ key, todo, href }, at) => {
               const { icon: Icon, action } = STEP[key];
@@ -396,6 +439,24 @@ export function SetupHero({ setup }: { setup: Setup | null }) {
                 </li>
               );
             })}
+            {checking || phonesReady ? (
+              <li>
+                {checking ? (
+                  <Smartphone size={18} aria-hidden="true" />
+                ) : (
+                  <CheckCircle2
+                    size={18}
+                    aria-hidden="true"
+                    className={styles.ok}
+                  />
+                )}
+                <span role="status">
+                  {checking
+                    ? "Checking your sellers' phones"
+                    : "Your sellers' phones are ready"}
+                </span>
+              </li>
+            ) : null}
           </ul>
         ) : (
           <p>

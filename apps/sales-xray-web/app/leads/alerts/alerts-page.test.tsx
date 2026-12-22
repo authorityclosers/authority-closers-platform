@@ -119,3 +119,49 @@ it("shows today per seller, with calls missing a recording called out", async ()
   expect(row.textContent).toContain("3 follow-ups");
   expect(row.textContent).toContain("2 calls without a recording");
 });
+
+it("gives every seller the same figures, and says when a seller has none yet", async () => {
+  const seller = {
+    tried: 0,
+    connected: 0,
+    talk_seconds: 0,
+    follow_ups_done: 0,
+    wins: 0,
+    no_recording: 0,
+  };
+  vi.stubGlobal(
+    "fetch",
+    answer({
+      day: "2026-11-01",
+      totals: { sellers: 2, tried: 4, connected: 1, wins: 0 },
+      sellers: [
+        {
+          ...seller,
+          person_id: "p1",
+          name: "priya sample",
+          tried: 4,
+          connected: 1,
+          messages: 2,
+        },
+        { ...seller, person_id: "p2", name: "ravi sample" },
+      ],
+    }),
+  );
+  await act(async () => root.render(<SummaryView />));
+  const rows = [
+    ...host.querySelectorAll('[aria-label="Each seller today"] > li'),
+  ];
+  const figures = (row: Element) =>
+    [...row.querySelectorAll("[data-figure]")].map((figure) =>
+      figure.getAttribute("data-figure"),
+    );
+  expect(figures(rows[0])).toContain("messages");
+  expect(figures(rows[1])).toEqual(figures(rows[0]));
+  // A number opens its calls; nothing stands behind a nought.
+  expect(
+    rows[0].querySelector('a[data-figure="connected"]')?.getAttribute("href"),
+  ).toBe("/analysis/calls?day=today&person=p1&outcome=connected");
+  expect(rows[1].querySelector("a")).toBeNull();
+  expect(rows[0].textContent).not.toContain("Nothing yet");
+  expect(rows[1].textContent).toContain("Nothing yet");
+});

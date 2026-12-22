@@ -1,14 +1,13 @@
-/* Outreach, "what the owner sent" (v1.95, 22 Nov 2026): the v1.90 Home
-   family. One hero, pills for the filters, white radius-22 cards of short
-   rows with dark ink icon tiles, colour only by meaning. Tokens only; light
-   and dark. Phone a list of cards, tablet a centred column, laptop wider. */
+/* Outreach: what the team sent, by whom, and who answered. Four figures that
+   are the filters, one row of picks, then the list: the leads table's own
+   look on a computer, two-line rows on a phone. Tokens only; light and dark. */
 
 .page {
   container: outreach / inline-size;
   display: grid;
-  gap: 14px;
+  gap: 12px;
   width: 100%;
-  max-width: 880px;
+  max-width: 1280px;
   min-width: 0;
   margin: 0;
   padding-bottom: 32px;
@@ -16,117 +15,165 @@
   box-sizing: border-box;
 }
 
-/* ---------- Hero ---------- */
-
-.hero {
-  position: relative;
-  display: grid;
-  gap: 6px;
-  padding: 22px 24px;
-  overflow: hidden;
-  border: var(--sx-tile-edge);
-  border-radius: var(--sx-tile-radius);
-  background: var(--sx-tile-fill);
-  box-shadow: var(--sx-tile-depth);
-  isolation: isolate;
-}
-
-.hero::before {
+.srOnly {
   position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: radial-gradient(
-    120% 140% at 100% 0%,
-    color-mix(in oklab, var(--sx-tone-calls) 14%, transparent),
-    transparent 62%
-  );
-  content: "";
-  pointer-events: none;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
+
+/* ---------- The period ---------- */
 
 .period {
-  margin: 0;
-  color: var(--sx-muted);
-  font-size: var(--sx-text-sm);
-  font-weight: 650;
-}
-
-.heroWords {
-  margin: 0;
-  font-family: var(--lx-font-display);
-  font-size: var(--sx-text-xl);
-  font-weight: 750;
-  line-height: var(--sx-leading-28);
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-.sentence {
-  margin: 0;
-  color: var(--sx-ink-2);
-  font-size: var(--sx-text-md);
-  line-height: var(--sx-leading-24);
-}
-
-.retry,
-.more {
-  justify-self: start;
-  min-height: 44px;
-  padding: 0 18px;
-  border: var(--sx-tile-edge);
-  border-radius: var(--sx-radius-pill);
-  background: var(--sx-tile-fill);
-  box-shadow: var(--sx-tile-depth);
-  color: var(--sx-ink);
-  font: inherit;
-  font-size: var(--sx-text-sm);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.more {
-  justify-self: center;
-}
-
-/* ---------- Filters ---------- */
-
-.filters {
   display: grid;
-  gap: 10px;
   min-width: 0;
 }
 
-.selects {
-  display: flex;
-  flex-wrap: wrap;
+.period > * {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+
+.period > * > button {
+  min-width: 0;
+  padding: 0 8px;
+}
+
+/* The page's outline keeps the room of the controls that come. */
+.period > .ghostPeriod,
+.ghostPick {
+  display: block;
+  height: 46px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+}
+
+.ghostPick {
+  width: min(300px, 100%);
+  height: 44px;
+}
+
+/* ---------- The figures, each one a filter ---------- */
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   min-width: 0;
 }
 
-.selectPill,
-.togglePill {
+.figure {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 72px;
+  padding: 10px 4px;
+  border: var(--sx-tile-edge);
+  border-radius: 18px;
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background 160ms var(--sx-ease-out, ease),
+    transform 120ms var(--sx-ease-out, ease);
+}
+
+.figure:active {
+  transform: scale(0.97);
+}
+
+.figureLabel {
+  order: 1;
+  max-width: 100%;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+  overflow-wrap: anywhere;
+}
+
+.figureValue {
+  font-family: var(--lx-font-display);
+  font-size: var(--sx-text-xl);
+  font-weight: 760;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+}
+
+.figureValue[data-wait] {
+  min-width: 2ch;
+  border-radius: 8px;
+  background: var(--sx-fill);
+  color: transparent;
+}
+
+.figureNote {
+  display: none;
+}
+
+.figure[data-tone="good"] .figureValue {
+  color: var(--sx-tone-good);
+}
+
+.figure[data-tone="amber"] .figureValue {
+  color: var(--sx-tone-action);
+}
+
+.figure[aria-pressed="true"] {
+  background: var(--sx-tone-good-soft);
+}
+
+.figure[aria-pressed="true"] .figureLabel {
+  color: var(--sx-tone-good);
+}
+
+/* ---------- Whose, which channel, by lead or by message ---------- */
+
+.picks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.selectPill {
   position: relative;
   display: inline-flex;
+  flex: 100 1 auto;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
-  min-height: 40px;
+  min-width: 0;
+  min-height: 44px;
   max-width: 100%;
-  padding: 0 14px;
-  border: 1px solid var(--sx-line-strong);
+  padding: 0 12px;
+  border: 1px solid var(--sx-line);
   border-radius: var(--sx-radius-pill);
-  background: var(--lx-elevated, var(--sx-surface));
+  background: var(--sx-surface);
   color: var(--sx-ink);
   font: inherit;
   font-size: var(--sx-text-sm);
-  font-weight: 650;
+  font-weight: 600;
   white-space: nowrap;
   box-sizing: border-box;
   cursor: pointer;
 }
 
 .selectPill > span {
+  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .selectPill svg {
@@ -146,14 +193,7 @@
   cursor: pointer;
 }
 
-.selectPill:focus-within,
-.togglePill:focus-visible {
-  outline: none;
-  box-shadow: var(--sx-focus-ring, var(--lx-ring-focus));
-}
-
-.selectPill[data-set],
-.togglePill[aria-pressed="true"] {
+.selectPill[data-set] {
   border-color: transparent;
   background: var(--sx-tone-good-soft);
   color: var(--sx-tone-good);
@@ -164,174 +204,302 @@
 }
 
 .selectPill[data-locked] {
-  border-style: dashed;
   color: var(--sx-ink-2);
   cursor: default;
 }
 
-.viewRow {
-  display: flex;
-  justify-content: flex-start;
+/* Beside the picks; alone on its row (large text) it fills it. */
+.viewSwitch {
+  display: inline-flex;
+  flex: 1 0 auto;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
 }
 
-/* ---------- Lists ---------- */
+.viewSwitch button {
+  display: inline-flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: transparent;
+  color: var(--sx-muted);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.viewSwitch button > svg {
+  width: 18px;
+  height: 18px;
+}
+
+.viewSwitch button[aria-pressed="true"] {
+  background: var(--sx-surface);
+  box-shadow: var(--sx-shadow-1);
+  color: var(--sx-tone-good);
+}
+
+.figure:focus-visible,
+.selectPill:focus-within,
+.viewSwitch button:focus-visible,
+.retry:focus-visible,
+.more:focus-visible,
+.openLead:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring, var(--lx-ring-focus));
+}
+
+/* ---------- The list ---------- */
 
 .list {
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+  border: var(--sx-tile-edge);
+  border-radius: var(--sx-tile-radius);
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+}
+
+.leads,
+.messages,
+.touches {
+  display: grid;
+  min-width: 0;
   margin: 0;
-  padding: 4px 20px;
+  padding: 0;
   list-style: none;
 }
 
 .lead + .lead,
-.list > .touch + .touch {
+.messages > li + li,
+.touch + .touch,
+.ghostRow + .ghostRow {
   border-top: 1px solid var(--sx-hairline);
 }
 
+.leadHead,
+.messageHead {
+  display: none;
+}
+
+/* A phone: the face is as tall as its two lines; the name over what went out
+   and when, the reply over whose it was. */
 .leadDetails summary {
-  display: flex;
+  display: grid;
+  grid-template-areas:
+    "face name name name chev"
+    "face sent when by chev";
+  grid-template-columns: 40px auto minmax(0, 1fr) auto 16px;
   align-items: center;
-  gap: 12px;
-  min-height: 72px;
-  padding: 12px 0;
+  column-gap: 10px;
+  row-gap: 2px;
+  min-height: 68px;
+  padding: 10px 14px;
+  box-sizing: border-box;
   list-style: none;
   cursor: pointer;
+}
+
+.leadDetails summary[data-replied] {
+  grid-template-areas:
+    "face name name reply chev"
+    "face sent when by chev";
 }
 
 .leadDetails summary::-webkit-details-marker {
   display: none;
 }
 
-.leadDetails summary:focus-visible {
+.leadDetails summary:focus-visible,
+.messageRow:focus-visible {
   outline: none;
-  border-radius: 12px;
-  box-shadow: var(--sx-focus-ring, var(--lx-ring-focus));
+  box-shadow: inset 0 0 0 2px var(--sx-primary-ink);
+}
+
+.leadFace {
+  display: grid;
+  grid-area: face;
 }
 
 .leadText {
   display: grid;
-  flex: 1;
-  gap: 2px;
+  grid-area: name;
   min-width: 0;
 }
 
 .leadName {
+  min-width: 0;
   font-size: var(--sx-text-md);
-  font-weight: 700;
+  font-weight: 650;
   line-height: var(--sx-leading-24);
-  overflow-wrap: anywhere;
 }
 
-.leadMeta,
-.touchMeta {
+.leadFrom {
+  display: none;
+}
+
+.leadSent {
+  display: inline-flex;
+  grid-area: sent;
+  align-items: center;
+  gap: 8px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.sentMark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.leadWhen {
+  grid-area: when;
+  min-width: 0;
   color: var(--sx-muted);
   font-size: var(--sx-text-sm);
   line-height: var(--sx-leading-20);
   overflow-wrap: anywhere;
 }
 
-.leadEnd {
+.leadBy {
   display: inline-flex;
-  flex: none;
+  grid-area: by;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
+  min-width: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  white-space: nowrap;
+}
+
+.leadReply {
+  display: inline-flex;
+  grid-area: reply;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  white-space: nowrap;
+}
+
+.leadReply svg {
+  width: 14px;
+  height: 14px;
+}
+
+.leadReply[data-replied] {
+  color: var(--sx-tone-good);
+  font-weight: 700;
 }
 
 .chevron {
-  width: 18px;
-  height: 18px;
+  grid-area: chev;
+  width: 16px;
+  height: 16px;
   color: var(--sx-muted);
-  transition: transform var(--sx-dur-fast, 160ms) var(--sx-ease-out, ease);
+  transition: transform 180ms var(--sx-ease-out, ease);
 }
 
 .leadDetails[open] .chevron {
   transform: rotate(180deg);
 }
 
+/* What the lead received, newest first, on the row's own ground. */
 .received {
   display: grid;
-  gap: 8px;
-  margin: 0 0 14px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: var(--sx-well-fill);
-}
-
-.receivedTitle {
-  margin: 0;
-  color: var(--sx-ink-2);
-  font-size: var(--sx-text-sm);
-  font-weight: 750;
-}
-
-.touches {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.touches > .touch + .touch {
-  border-top: 1px solid var(--sx-hairline);
+  gap: 4px;
+  padding: 2px 14px 14px 64px;
 }
 
 .touch {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 12px;
-  padding: 10px 0;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 8px 0;
 }
 
-.list > .touch {
-  padding: 14px 0;
-}
-
-.channelTile {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
-  background: var(--sx-fill);
-  color: var(--sx-ink);
-}
-
-.channelTile svg {
-  width: 18px;
-  height: 18px;
-}
-
-.touchText {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
+.touch > .channelTile {
+  grid-row: 1 / span 2;
+  align-self: start;
 }
 
 .touchWhat {
-  font-size: var(--sx-text-md);
-  font-weight: 650;
-  line-height: var(--sx-leading-24);
+  min-width: 0;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
   overflow-wrap: anywhere;
+}
+
+.touchMeta {
+  min-width: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  overflow-wrap: anywhere;
+}
+
+.touch > .touchMeta {
+  grid-row: 2;
+  grid-column: 2 / -1;
+}
+
+.channelTile {
+  display: inline-grid;
+  place-items: center;
+  color: var(--sx-ink-2);
+}
+
+.channelTile svg {
+  width: 16px;
+  height: 16px;
+}
+
+.channelTile[data-channel="call"] {
+  color: var(--sx-tone-good);
 }
 
 .chips {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
-  margin-top: 3px;
 }
 
 .chip {
   display: inline-flex;
   align-items: center;
-  min-height: 24px;
-  padding: 0 9px;
-  border-radius: var(--sx-radius-pill);
-  background: var(--sx-fill);
-  color: var(--sx-ink-2);
+  gap: 4px;
+  color: var(--sx-muted);
   font-size: var(--sx-text-xs);
-  font-weight: 700;
-  white-space: nowrap;
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+}
+
+.chip svg {
+  width: 13px;
+  height: 13px;
+}
+
+.chip[data-tone] {
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: var(--sx-radius-pill);
 }
 
 .chip[data-tone="good"] {
@@ -349,39 +517,107 @@
   color: var(--sx-tone-problem);
 }
 
-.leadLink {
+.openLead,
+.retry,
+.more {
   display: inline-flex;
   align-items: center;
-  min-height: 24px;
-  padding: 0 2px;
-  font-size: var(--sx-text-sm);
-}
-
-.leadLink,
-.openLead {
-  color: var(--sx-primary-ink);
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.openLead {
+  justify-content: center;
   justify-self: start;
-  padding: 4px 0;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
   font-size: var(--sx-text-sm);
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
 }
+
+.openLead {
+  min-height: 40px;
+  margin-top: 4px;
+  border-color: transparent;
+  background: var(--sx-tone-good-soft);
+  color: var(--sx-tone-good);
+}
+
+.more {
+  justify-self: center;
+}
+
+/* ---------- By message: a row that opens its lead ---------- */
+
+.messageRow {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 12px 14px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.messageText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.messageText > .chips {
+  justify-content: flex-start;
+  margin-top: 2px;
+}
+
+.messageRow .touchMeta {
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.messageRow .touchWhat {
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+}
+
+.col {
+  display: none;
+}
+
+/* ---------- Nothing here, and while it is read ---------- */
 
 .empty {
-  display: grid;
-  gap: 4px;
-  padding: 28px 24px;
+  justify-items: center;
+  gap: 10px;
+  padding: 32px 24px;
   text-align: center;
+}
+
+.empty > .retry {
+  justify-self: center;
+}
+
+.emptyMark {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  background: var(--sx-tone-good-soft);
+  color: var(--sx-tone-good);
+}
+
+.emptyMark svg {
+  width: 22px;
+  height: 22px;
 }
 
 .emptyTitle {
   margin: 0;
   font-size: var(--sx-text-md);
-  font-weight: 750;
+  font-weight: 700;
 }
 
 .quiet {
@@ -391,152 +627,310 @@
   line-height: var(--sx-leading-20);
 }
 
-@media (min-width: 600px) {
-  .hero {
-    padding: 26px 28px;
+.ghostRow {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 72px;
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  padding: 0 14px;
+}
+
+.ghostRow > * {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(
+      100deg,
+      transparent 30%,
+      color-mix(in oklab, var(--sx-surface) 60%, transparent) 50%,
+      transparent 70%
+    )
+    0 0 / 240% 100% var(--sx-fill);
+  animation: ghost-sweep 1.4s linear infinite;
+}
+
+.ghostRow > i {
+  height: 36px;
+  border-radius: 50%;
+}
+
+.ghostRow > b {
+  width: min(220px, 70%);
+}
+
+@keyframes ghost-sweep {
+  from {
+    background-position: 120% 0;
   }
 
-  .heroWords {
-    font-size: var(--sx-text-2xl);
-    line-height: var(--sx-leading-36);
-  }
-
-  .filters {
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-  }
-
-  .list {
-    padding: 4px 24px;
+  to {
+    background-position: -120% 0;
   }
 }
 
-@media (max-width: 599px) {
-  .filters > :first-child {
-    justify-self: stretch;
+/* Large text on a phone: the figures stand two by two, never cut, and whose
+   it was is the face alone (the open row says the name). */
+@container outreach (max-width: 19rem) {
+  .figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .filters > :first-child button {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .viewRow > * {
-    flex: 1;
-  }
-
-  .viewRow button {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .list {
-    padding: 4px 16px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chevron {
-    transition: none;
-  }
-}
-
-/* The laptop's top bar already says Outreach (v1.95 judge: not twice). */
-@media (min-width: 1100px) {
-  .pageTitle {
+  .leadByName {
     display: none;
   }
 }
 
-/* ---------- By message: a row that opens its lead ---------- */
+/* A long wait or a small phone: "No reply" is what most rows say, so there
+   only an answer is said. */
+@container outreach (max-width: 480px) {
+  .leadReply:not([data-replied]) {
+    display: none;
+  }
 
-.messages {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+  .leadByName {
+    max-width: 9ch;
+    overflow: hidden;
+  }
 
-.messages > li + li {
-  border-top: 1px solid var(--sx-hairline);
-}
+  .selectPill {
+    gap: 5px;
+    padding-inline: 10px;
+  }
 
-.messageHead {
-  display: none;
-}
-
-.messageRow {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 12px;
-  padding: 14px 0;
-  color: inherit;
-  text-decoration: none;
-}
-
-.messageRow:focus-visible {
-  outline: none;
-  border-radius: 12px;
-  box-shadow: var(--sx-focus-ring, var(--lx-ring-focus));
-}
-
-@media (hover: hover) {
-  .messageRow:hover .touchWhat {
-    text-decoration: underline;
-    text-underline-offset: 3px;
+  .selectPill > svg:first-of-type {
+    display: none;
   }
 }
 
-.messageText {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
+/* ---------- A computer: one line of controls, then the leads table's look ---------- */
+
+@media (min-width: 900px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+  }
+
+  .page > * {
+    grid-column: 1 / -1;
+  }
+
+  .page > .period {
+    grid-row: 1;
+    grid-column: 1;
+    justify-self: start;
+  }
+
+  .page > .picks {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+  }
+
+  .page > .srOnly {
+    grid-row: 1;
+  }
+
+  .period > * > button {
+    min-width: 84px;
+    min-height: 32px;
+    padding: 0 14px;
+  }
+
+  .selectPill {
+    min-height: 40px;
+  }
+
+  .period > .ghostPeriod {
+    width: 268px;
+    height: 40px;
+  }
+
+  .ghostPick {
+    width: 480px;
+    height: 40px;
+  }
+
+  .selectPill,
+  .viewSwitch,
+  .viewSwitch button {
+    flex: none;
+  }
+
+  .viewSwitch button {
+    height: 34px;
+    padding: 0 14px 0 12px;
+  }
+
+  .viewSwitch button > svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .figures {
+    gap: 12px;
+  }
+
+  .figure {
+    align-content: start;
+    justify-items: start;
+    gap: 0;
+    min-height: 0;
+    padding: 14px 18px;
+    text-align: left;
+  }
+
+  .figureLabel {
+    order: 0;
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+
+  .figureValue {
+    font-size: var(--sx-text-2xl);
+    line-height: var(--sx-leading-36);
+  }
+
+  .figureNote {
+    display: block;
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    line-height: var(--sx-leading-16);
+  }
+
+  .openLead {
+    min-height: 36px;
+  }
 }
 
-.col {
-  display: none;
+@media (min-width: 900px) and (hover: hover) {
+  .figure:not([aria-pressed="true"]):hover,
+  .leadDetails summary:hover,
+  .messageRow:hover {
+    background: var(--sx-fill-soft);
+  }
+
+  .viewSwitch button:not([aria-pressed="true"]):hover {
+    color: var(--sx-ink);
+  }
 }
 
-/* A laptop: Message · To · By · When · Status as columns. */
-@container outreach (min-width: 820px) {
+@container outreach (min-width: 740px) {
+  .leadHead,
+  .leadDetails summary,
+  .leadDetails summary[data-replied] {
+    display: grid;
+    grid-template-areas: "face name sent when by reply chev";
+    grid-template-columns:
+      36px minmax(0, 1.7fr) minmax(0, 1fr) 156px
+      minmax(0, 0.9fr) 88px 16px;
+    align-items: center;
+    column-gap: 14px;
+    min-height: 56px;
+    padding: 6px 20px;
+  }
+
+  .leadHead,
+  .messageHead {
+    min-height: 36px;
+    padding-block: 0;
+    border-bottom: 1px solid var(--sx-hairline);
+    background: var(--sx-fill-soft);
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    font-weight: 600;
+  }
+
+  .leadName {
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+
+  .leadFrom {
+    display: block;
+    overflow: hidden;
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    line-height: var(--sx-leading-16);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .leadWhen,
+  .leadBy {
+    color: var(--sx-ink-2);
+  }
+
+  .leadBy,
+  .leadReply {
+    justify-content: flex-start;
+  }
+
+  .leadReply {
+    font-size: var(--sx-text-sm);
+  }
+
+  .received {
+    padding: 0 50px 16px 70px;
+  }
+
+  .touch {
+    grid-template-columns: 24px minmax(0, 1fr) auto auto;
+    column-gap: 10px;
+    padding: 7px 0;
+  }
+
+  .touch > .channelTile {
+    grid-row: auto;
+    align-self: center;
+  }
+
+  .touch > .touchMeta {
+    grid-row: auto;
+    grid-column: auto;
+    order: 1;
+    font-size: var(--sx-text-sm);
+  }
+
   .messageHead,
   .messageRow {
     display: grid;
     grid-template-columns:
-      36px minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1.1fr)
-      150px minmax(0, 1.6fr);
+      24px minmax(0, 1.6fr) minmax(0, 1.2fr) minmax(0, 1.1fr)
+      156px minmax(96px, 0.7fr);
     align-items: center;
-    gap: 14px;
+    column-gap: 14px;
+    min-height: 52px;
+    padding: 6px 20px;
   }
 
   .messageHead {
-    padding: 12px 0 8px;
-    border-bottom: 1px solid var(--sx-hairline);
-    color: var(--sx-muted);
-    font-size: var(--sx-text-xs);
-    font-weight: 700;
+    min-height: 36px;
+    padding-block: 0;
+  }
+
+  .messageRow .touchWhat {
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
   }
 
   .col {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     min-width: 0;
-    overflow-wrap: anywhere;
     color: var(--sx-ink-2);
     font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+
+  .col > span:not(.chip) {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .col.chips {
-    display: flex;
-    margin: 0;
-  }
-
-  /* A long chip ("Sent anyway by …") wraps inside its column. */
-  .col .chip {
-    min-height: 24px;
-    padding-block: 3px;
-    white-space: normal;
-    line-height: var(--sx-leading-16);
+    justify-content: flex-start;
   }
 
   .messageText .touchMeta,
@@ -545,19 +939,20 @@
   }
 }
 
-/* A small computer: the days and all four filters stand on one line. */
-@media (min-width: 900px) and (max-width: 1299.98px) {
-  .filters {
-    gap: 8px;
+@media (prefers-reduced-motion: reduce) {
+  .chevron,
+  .figure {
+    transition: none;
   }
 
-  .selects {
-    gap: 6px;
+  .ghostRow > * {
+    animation: none;
   }
+}
 
-  .selectPill,
-  .togglePill {
-    gap: 4px;
-    padding-inline: 11px;
+/* The laptop's top bar already says Outreach (v1.95 judge: not twice). */
+@media (min-width: 1100px) {
+  .pageTitle {
+    display: none;
   }
 }

@@ -26,6 +26,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { shortName } from "../display-name";
+import { stepBack } from "../shell/step-back";
 import { Avatar, controlChoiceValue } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
 import { ChannelMark } from "./channel-mark";
@@ -104,13 +105,10 @@ const VIEWS: { key: InboxView; label: string; Icon: LucideIcon }[] = [
   { key: "no_seller", label: "No seller", Icon: UserRoundX },
 ];
 
-/** The page this one was opened from; Leads when it was opened on its own. */
+/** The page of this app it was opened from; Leads when it was opened on its own. */
 function useGoBack() {
   const router = useRouter();
-  return () => {
-    if (window.history.length > 1) router.back();
-    else router.push("/leads");
-  };
+  return () => stepBack("/leads", router);
 }
 
 export function InboxBar({

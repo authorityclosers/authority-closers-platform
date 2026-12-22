@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { useSalesXraySignOut } from "./account-navigation";
 import { notify } from "./notice-center";
 import { PhoneFold } from "./settings/phone-rows";
+import { BrandTile } from "./ui/brand-tile";
 import { useDesk } from "./ui/desk";
 import styles from "./account-view.module.css";
 import own from "./account-delete.module.css";
@@ -109,11 +110,14 @@ export function DeleteAccountRow({
   return (
     <>
       <div className={styles.row}>
-        <div className={styles.rowText}>
-          <span className={styles.rowLabel}>Delete account</span>
-          <span className={styles.rowHint}>
-            Close your account and delete its data.
-          </span>
+        <div className={styles.rowLead}>
+          <BrandTile icon={Trash2} size={36} tone="ink" />
+          <div className={styles.rowText}>
+            <span className={styles.rowLabel}>Delete account</span>
+            <span className={styles.rowHint}>
+              Close your account and delete its data.
+            </span>
+          </div>
         </div>
         <div className={styles.rowControl}>
           <button

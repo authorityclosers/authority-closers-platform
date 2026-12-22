@@ -31,8 +31,7 @@
 }
 
 .head h1 {
-  font-size: var(--sx-text-title);
-  line-height: 1.2;
+  font: var(--sx-text-title);
 }
 
 .head p,
@@ -58,8 +57,7 @@
 }
 
 .tile b {
-  font-size: var(--sx-text-kpi);
-  line-height: 1.1;
+  font: var(--sx-text-kpi);
   font-variant-numeric: tabular-nums;
 }
 
@@ -110,7 +108,7 @@
 }
 
 .panel h2 {
-  font-size: var(--sx-text-panel);
+  font: var(--sx-text-panel);
 }
 
 .list {
@@ -332,8 +330,13 @@
 }
 
 .score b {
-  font-size: var(--sx-text-kpi);
   line-height: 1;
+}
+
+@media (min-width: 900px) {
+  .score b {
+    font: var(--sx-text-kpi);
+  }
 }
 
 .score span {
@@ -989,5 +992,181 @@
     font-size: var(--sx-text-2xs);
     line-height: var(--sx-leading-16);
     text-align: center;
+  }
+}
+
+/* ---------- The Review page's start (review-home.tsx) ----------
+   What waits and its one step on one slab, the reviewer's own figures, then
+   the calls as rows of one slab. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.queue {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 14px 14px 18px;
+  border: var(--sx-tile-edge);
+  border-radius: var(--sx-tile-radius);
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+}
+
+.queue > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.queue > p > b {
+  font: var(--sx-text-kpi);
+  font-variant-numeric: tabular-nums;
+}
+
+.queue > p > span {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+}
+
+.queue > .barChip {
+  min-height: 44px;
+  gap: 6px;
+  padding: 0 16px;
+  border: 0;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+}
+
+.queue > .start {
+  grid-column: 1 / -1;
+  min-height: 48px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-gloss);
+  box-shadow: var(--sx-gloss-depth);
+  color: var(--sx-gloss-ink);
+}
+
+.tiles[data-mine] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.queueGhost {
+  height: 74px;
+  border-radius: var(--sx-tile-radius);
+}
+
+.tileGhost {
+  height: 72px;
+}
+
+.calls {
+  display: grid;
+  overflow: hidden;
+  padding: 0;
+  border: var(--sx-tile-edge);
+  border-radius: var(--sx-tile-radius);
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+  list-style: none;
+}
+
+.calls > li + li {
+  border-top: 1px solid color-mix(in oklab, var(--sx-ink) 7%, transparent);
+}
+
+.call {
+  display: grid;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 60px;
+  padding: 10px 14px 10px 18px;
+  color: var(--sx-ink);
+  text-decoration: none;
+}
+
+.call > .bar {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+
+.call > svg {
+  color: var(--sx-muted);
+}
+
+.callWords {
+  display: grid;
+  min-width: 0;
+}
+
+.callWords b {
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+}
+
+.call:focus-visible {
+  outline: 2px solid var(--sx-primary-ink);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .call:hover {
+    background: var(--sx-fill-soft);
+  }
+}
+
+@container (max-width: 560px) {
+  .tiles[data-mine] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tiles[data-mine] > :first-child {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .queueGhost {
+    height: 134px;
+  }
+}
+
+/* A computer: the page takes its whole width from the bar's own left edge. */
+@media (min-width: 900px) {
+  .root {
+    max-width: 1120px;
+    padding: 4px 0 40px;
+  }
+
+  .queue {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .queue > .start {
+    grid-column: auto;
+    min-height: 44px;
+    padding: 0 22px;
+  }
+
+  .call {
+    grid-template-columns: minmax(0, 1fr) minmax(120px, 220px) auto 16px;
+    gap: 16px;
+  }
+
+  .call > .bar {
+    grid-row: auto;
+    grid-column: auto;
   }
 }

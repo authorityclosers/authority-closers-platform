@@ -60,28 +60,72 @@ async function click(words: string) {
   await act(async () => button!.click());
 }
 
-it("shows setup truthfully and disables unconfigured providers and bulk sending", async () => {
+/** What a row says to a reader: its logo is only a picture. */
+const says = (row: Element) => {
+  const copy = row.cloneNode(true) as Element;
+  copy
+    .querySelectorAll('[aria-hidden="true"]')
+    .forEach((item) => item.remove());
+  return copy.textContent;
+};
+
+it("says what is being set up, with nothing to press or fill in for it", async () => {
   api.call.mockImplementation(async (path: string) =>
     path === "/settings" ? settings : [],
   );
   await render(<EmailSettingsPanel />);
-  expect(host.textContent).toContain("Account setup must finish");
-  const connect = [...host.querySelectorAll("button")].filter(
-    (button) => button.textContent === "Being set up",
-  );
-  expect(connect).toHaveLength(2);
-  expect(connect.every((button) => button.disabled)).toBe(true);
-  expect(
-    [...host.querySelectorAll("button")].find(
-      (button) => button.textContent === "Queue campaign",
-    )?.disabled,
-  ).toBe(true);
-  expect(api.call.mock.calls.every((call) => !call[0].includes("/start"))).toBe(
-    true,
-  );
+  const rows = [...host.querySelectorAll("li")].map(says);
+  expect(rows).toEqual([
+    "OutlookBeing set up",
+    "GmailBeing set up",
+    "New template",
+    "Bulk emailBeing set up",
+  ]);
+  // Only a new template can be opened: no mailbox to connect, nothing to send.
+  expect(host.querySelectorAll("button")).toHaveLength(1);
+  expect(host.querySelector("form")).toBeNull();
 });
 
-it("retains a load error and never claims a mailbox is connected", async () => {
+it("shows a mailbox's address and keeps what it can do one tap away", async () => {
+  api.call.mockImplementation(async (path: string) =>
+    path === "/settings"
+      ? {
+          ...settings,
+          manager: false,
+          providers: [
+            { provider: "microsoft", ready: true },
+            { provider: "google", ready: true },
+          ],
+          mailboxes: [
+            {
+              id: "mailbox",
+              provider: "google",
+              status: "connected",
+              address: "sender@example.test",
+              synced_at: null,
+            },
+          ],
+        }
+      : { added: 1 },
+  );
+  await render(<EmailSettingsPanel />);
+  const row = [...host.querySelectorAll("li")][1];
+  expect(says(row)).toBe("Gmailsender@example.testConnected");
+  await act(async () => row.querySelector("button")!.click());
+  await click("Check replies");
+  expect(api.call).toHaveBeenCalledWith("/mailboxes/mailbox/sync", "POST");
+  await click("Disconnect");
+  expect(api.call).toHaveBeenCalledWith(
+    "/mailboxes/mailbox/disconnect",
+    "POST",
+  );
+  // The other one offers its one button on the row.
+  expect(
+    [...host.querySelectorAll("li")][0].querySelector("button")?.textContent,
+  ).toBe("Connect");
+});
+
+it("says a page that didn't load, never that a mailbox is connected, and reads it again", async () => {
   api.call.mockRejectedValue(new Error("Sign in to this workspace."));
   await render(<EmailSettingsPanel />);
   expect(api.notify).toHaveBeenCalledWith(
@@ -90,8 +134,13 @@ it("retains a load error and never claims a mailbox is connected", async () => {
       message: "Sign in to this workspace.",
     }),
   );
-  expect(host.querySelector('[role="alert"]')).toBeNull();
-  expect(host.textContent).not.toContain("Connected:");
+  expect(host.textContent).toContain("Email didn't load");
+  expect(host.textContent).not.toContain("Connected");
+  api.call.mockImplementation(async (path: string) =>
+    path === "/settings" ? settings : [],
+  );
+  await act(async () => host.querySelector("button")!.click());
+  expect(host.textContent).toContain("New template");
 });
 
 it("loads email only on request and labels accepted and uncertain sends accurately", async () => {
@@ -167,6 +216,26 @@ async function change(
   });
 }
 
+it("puts what each lead fills in where the person writes, by its plain name", async () => {
+  api.call.mockImplementation(async (path: string) =>
+    path === "/settings"
+      ? { ...settings, variables: ["createdAt", "firstName", "newOne"] }
+      : [],
+  );
+  await render(<EmailSettingsPanel />);
+  await click("New template");
+  const group = host.querySelector('[aria-label="Fill in for each lead"]')!;
+  expect(
+    [...group.querySelectorAll("button")].map((item) => item.textContent),
+  ).toEqual(["First name", "Date added", "newOne"]);
+  const field = host.querySelector("textarea")!;
+  await change(field, "Hello , thank you");
+  field.focus();
+  field.setSelectionRange(6, 6);
+  await click("First name");
+  expect(field.value).toBe("Hello {{firstName}}, thank you");
+});
+
 it("reuses the exact template command after a lost save response", async () => {
   let attempts = 0;
   api.call.mockImplementation(async (path: string, method: string) => {
@@ -177,6 +246,7 @@ it("reuses the exact template command after a lost save response", async () => {
     return path === "/settings" ? settings : [];
   });
   await render(<EmailSettingsPanel />);
+  await click("New template");
   const form = host.querySelectorAll("form")[0];
   const fields = form.querySelectorAll("input");
   await change(fields[0], "Welcome");
@@ -229,7 +299,8 @@ it("reuses the same frozen welcome campaign after an interrupted response", asyn
     return path === "/templates" ? [template] : [];
   });
   await render(<EmailSettingsPanel />);
-  const form = host.querySelectorAll("form")[1];
+  await click("New bulk email");
+  const form = host.querySelectorAll("form")[0];
   await change(form.querySelector("input")!, "New leads");
   await change(form.querySelectorAll("select")[0], "welcome");
   await change(form.querySelectorAll("select")[1], "template");
@@ -272,8 +343,8 @@ it("uses plain outcome labels in campaign summaries and recipient logs", async (
     return [];
   });
   await render(<EmailSettingsPanel />);
-  await click("Recipient log");
-  expect(host.textContent).toContain("In progress");
+  await click("WelcomeIn progress");
+  await click("Who got it");
   expect(host.textContent).toContain("Sending: 1");
   expect(host.textContent).toContain("Stopped: 1");
   expect(host.textContent).toContain("Delivery unconfirmed");

@@ -1,9 +1,8 @@
-/* Tasks: the seller's promises, Overdue / Today / Upcoming. Phones first: one
-   list, rows divided by hairlines; the due on the right, Later and Done beside
-   it at a thumb's size. Remind's sheet on the lead. Tokens only. */
+/* A lead's open tasks, the Later choices and Remind's sheet on the lead (the
+   Tasks page has tasks-page.module.css): one list, rows divided by hairlines;
+   the due on the right, Later and Done beside it at a thumb's size. Tokens
+   only. */
 
-.tasks,
-.tasks *,
 .remind,
 .remind *,
 .leadTasks,
@@ -11,80 +10,8 @@
   box-sizing: border-box;
 }
 
-.tasks {
-  display: grid;
-  min-width: 0;
-  gap: 12px;
-}
-
-.tasks :is(ol, p),
 .leadTasks :is(ol, p) {
   margin: 0;
-}
-
-/* The three lists, and + to add a task beside them (owner order, 30 Oct
-   2026, fix 4). */
-/* Add task never sits on the list's tabs: at large text the tabs keep their
-   row and Add task wraps below them (robot 31b6b61a, 1 Nov 2026: 360 px at
-   130% put it over Upcoming). */
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.head > :first-child {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* Each list's name whole on one line, a step smaller, at 130 % text on a
-   363 px phone (Redmi QA, 10 Nov 2026: "Overdue / 5", "Toda / y" and
-   "Upcomin / g" broke inside their words). */
-.head > :first-child > button {
-  min-width: 0;
-  padding-inline: 6px;
-  font-size: var(--sx-text-sm);
-  white-space: nowrap;
-}
-
-/* On a touch screen the switch's segments are drawn 40 px tall; each takes
-   taps 4 px above and below from its first frame, a clear layer, so a finger
-   finds 48 px before the kit's tap reach has measured it (QA robot 8e67a27e
-   and fb584118, 9 Nov 2026: a check right after the view opened found 40 px).
-   Nothing moves or shows. */
-@media (pointer: coarse) {
-  .head > :first-child > button::before {
-    position: absolute;
-    inset: -4px 0;
-    content: "";
-  }
-}
-
-.add {
-  display: grid;
-  flex: none;
-  margin-inline-start: auto;
-  width: 44px;
-  height: 44px;
-  place-items: center;
-  border: 0;
-  border-radius: 999px;
-  background: var(--sx-accent);
-  color: var(--sx-accent-ink, var(--sx-surface));
-  cursor: pointer;
-  transition: transform var(--sx-dur-base) var(--sx-spring);
-}
-
-.add:active {
-  transform: scale(0.94);
-}
-
-.add:focus-visible {
-  outline: none;
-  box-shadow: var(--sx-focus-ring);
 }
 
 .list {
@@ -272,13 +199,6 @@
   }
 }
 
-.skeleton {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-}
-
 .choices {
   display: grid;
   gap: 8px;
@@ -411,18 +331,6 @@ textarea.input {
   .times .kind {
     min-height: 36px;
   }
-}
-
-.row[data-static] {
-  cursor: default;
-}
-
-/* The view's own title (persona QA, 31 Oct 2026: the tab showed a blank heading). */
-.title {
-  margin: 0 0 10px;
-  color: var(--sx-ink);
-  font: var(--sx-text-headline);
-  letter-spacing: -0.01em;
 }
 
 /* The Follow-up sheet's choices are 44 px to tap on a touch screen (test robot,

@@ -184,7 +184,7 @@ it("lists only this seller's open leads, each opening the lead", async () => {
 it("lets a manager set the seller's AI level back to the default", async () => {
   await show();
   await act(async () => tab("Settings").click());
-  expect(host.textContent).toContain("Lead rules");
+  expect(host.textContent).toContain("New leads");
   const fallback = host.querySelector<HTMLInputElement>(
     'input[type="radio"][value=""]',
   )!;

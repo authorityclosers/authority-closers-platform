@@ -1,6 +1,5 @@
-import { CallsLibrary } from "../calls-library";
+import { CallsMoved } from "../calls-moved";
 
-/** The analysis section lists every analysis; calls are the first kind. */
 export default function AnalysisPage() {
-  return <CallsLibrary />;
+  return <CallsMoved />;
 }

@@ -173,7 +173,9 @@ export function RiskFire() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
-    const card = canvas?.parentElement;
+    // The part that burns may be one pane of its card.
+    const card =
+      canvas?.closest<HTMLElement>("[data-burns]") ?? canvas?.parentElement;
     if (!canvas || !card || typeof IntersectionObserver === "undefined") return;
     if (!mayBurn()) return;
     let fire: Fire | null = null;

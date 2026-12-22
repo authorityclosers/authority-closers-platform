@@ -84,4 +84,18 @@
   :global(html[data-ui="calm"]) .face {
     display: none;
   }
+
+  /* Between the greeting and the date, which stands 148 px wide at the row's
+     right end (scope-row.module.css). */
+  .beside {
+    flex: 1;
+    min-width: 0;
+    max-width: 640px;
+    margin: 0 168px 0 auto;
+  }
+
+  .hello:has(> .beside:not(:empty)) > .words {
+    flex: none;
+    max-width: 46%;
+  }
 }

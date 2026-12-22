@@ -18,9 +18,14 @@ const phone = vi.hoisted(() => ({
   setupCalls: [] as Array<[boolean, boolean]>,
   setupFails: "" as string,
   openStep: vi.fn(),
+  openSetup: vi.fn(),
+  opened: vi.fn(async () => true),
 }));
 vi.mock("../../capture-setup/permissions-gate", () => ({
   openSetupStep: phone.openStep,
+}));
+vi.mock("../../capture-setup/capture-setup-gate", () => ({
+  openCaptureSetup: phone.openSetup,
 }));
 vi.mock("../../leads/native-phone", () => ({
   inPhoneApp: () => phone.inApp,
@@ -37,6 +42,7 @@ vi.mock("../../leads/native-phone", () => ({
   onPhoneSignal: () => () => undefined,
   pickRecordingsFolder: async () => null,
   recorderOpen: async () => true,
+  setupOpen: phone.opened,
 }));
 vi.mock("../auto-analysis-sheet", () => ({
   AutoAnalysisSheet: ({ open }: { open: boolean }) =>
@@ -464,6 +470,30 @@ describe("<CallUploads>", () => {
     await render();
     await tap("Turn uploads on");
     expect(phone.openStep).toHaveBeenLastCalledWith("alerts");
+  });
+
+  it("a hold the seller can end has its tap here, and the set-up can be walked again", async () => {
+    phone.setup = setup("folder");
+    phone.status = status({ health: "network", healthCalls: 2 });
+    await render();
+    const tap = (words: string) =>
+      [...host.querySelectorAll("button")].find((b) =>
+        b.textContent?.startsWith(words),
+      );
+    await act(async () => tap("Fix battery")!.click());
+    expect(phone.opened).toHaveBeenCalledWith("battery");
+    await act(async () => tap("Go through the set-up again")!.click());
+    expect(phone.openSetup).toHaveBeenCalledTimes(1);
+
+    act(() => root.unmount());
+    root = createRoot(host);
+    phone.status = status({ health: "profile", healthCalls: 1 });
+    await render();
+    expect(
+      host
+        .querySelector('[data-sx-feature="settings_auto_capture_open_profile"]')
+        ?.getAttribute("href"),
+    ).toBe("/settings/profile");
   });
 
   it("stopped by new terms: Read and agree opens the consent sheet", async () => {

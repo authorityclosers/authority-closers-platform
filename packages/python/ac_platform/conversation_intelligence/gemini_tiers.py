@@ -12,8 +12,15 @@ or a busy answer (429/503), the request goes once more on standard (billed at st
 and recorded on the receipt), so a person never waits much longer than five minutes.
 
 A listening request under ``FLEX_MIN_AUDIO_MS`` goes on standard at once: half of a few
-paise is not worth a queue. A longer one goes on standard only when Flex refused it; one
-that got no answer in time may have been heard, so it is never sent twice.
+paise is not worth a queue. So does every listening request of a call somebody waits for
+(``waiting_person``: added by hand, started with a tap, tried again).
+
+Any other goes once more on standard when Flex refused it, and also when Flex gave no answer
+in its window: nobody watches such a call, so it must not end without a report. That lost
+request may have been heard, so it counts as charged at half price beside the standard one
+(``gemini_audio.UNANSWERED_AUDIO_MS``), and it goes again only while the call's ceiling covers
+both. The rest of that call's listening then stays on standard. A listening request that got
+no answer on standard may have been heard too, and is never sent twice.
 """
 
 from __future__ import annotations
@@ -23,6 +30,9 @@ from typing import Final
 FLEX_SUFFIX: Final = ":flex"
 FLEX_WINDOW_SECONDS: Final = 300
 FLEX_MIN_AUDIO_MS: Final = 3 * 60_000
+# Late in a call's listening Flex gets only what standard's own time leaves; under this, a
+# request goes on standard at once.
+FLEX_LEAST_SECONDS: Final = 60
 # A busy Flex answer (or a lost answer) goes once more on standard.
 FLEX_RETRY_STATUSES: Final = frozenset({429, 500, 502, 503, 504})
 # Receipt usage counters (integers only): Flex asked, and Flex fell back to standard.

@@ -623,16 +623,14 @@ export function StageEditor({
                     disabled={!editable}
                     onClick={() => setOpen({ kind: "more", id: stage.id })}
                   >
-                    {/* A phone shows the stage's own icon in its colour (owner,
-                        11 Dec 2026: "no dots, proper SVGs"). */}
-                    {desk ? null : (
-                      <StageGlyph
-                        kind={stage.kind}
-                        milestone={stage.milestone ?? undefined}
-                        color="var(--stage)"
-                        size={30}
-                      />
-                    )}
+                    {/* The stage's own icon in its colour (owner, 11 Dec 2026:
+                        "no dots, proper SVGs"). */}
+                    <StageGlyph
+                      kind={stage.kind}
+                      milestone={stage.milestone ?? undefined}
+                      color="var(--stage)"
+                      size={desk ? 26 : 30}
+                    />
                   </button>
                   {renaming?.id === stage.id ? (
                     <input
@@ -837,7 +835,12 @@ export function StageEditor({
                   style={tone(stageTone(stage))}
                   onClick={() => removeTo(sheetStage, stage)}
                 >
-                  <span className={styles.dotStill} aria-hidden="true" />
+                  <StageGlyph
+                    kind={stage.kind}
+                    milestone={stage.milestone ?? undefined}
+                    color="var(--stage)"
+                    size={26}
+                  />
                   {stage.label}
                 </button>
               ))}

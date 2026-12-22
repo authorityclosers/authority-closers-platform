@@ -382,7 +382,6 @@ export function TeamCoachingStory({ coaching }: { coaching: TeamCoaching }) {
           label={TEAM.top}
           value={first ? `${share(first.suggestion_calls, analysed)}%` : "—"}
           note={first ? (AREA[first.skill_id] ?? first.label) : TEAM.noneYet}
-          tone={first ? "accent" : undefined}
         />
         <Kpi label={TEAM.areas} value={rows.length} note={TEAM.areasNote} />
         {coaching.sandbox ? (

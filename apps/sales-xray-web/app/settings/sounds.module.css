@@ -7,35 +7,10 @@
   min-width: 0;
 }
 
-.lead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-
-.lead p {
-  margin: 0;
-  color: var(--sx-ink-2);
-  font-size: var(--sx-text-sm);
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.groups {
-  display: grid;
-  gap: 18px;
-}
-
-.group h2 {
-  margin: 0 0 8px;
-  color: var(--sx-ink);
-  font-size: var(--sx-text-md);
-  font-weight: 700;
 }
 
 /* The v1.90 Home card (sx-redesign): white, radius 22, a soft shadow. */
@@ -48,18 +23,6 @@
   background: var(--sx-surface);
   box-shadow: var(--sx-shadow-1);
   list-style: none;
-}
-
-/* Dark ink on one soft neutral tile for every moment. */
-.tile {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--sx-fill);
-  color: var(--lx-ink);
 }
 
 /* The sound's name and whose it is, on one line under the title. */
@@ -91,17 +54,19 @@
 }
 
 /* Sounds for everyone: a quiet outlined pill that says it opens a page. */
+/* The same button as Test all beside it, with where it leads. */
 .teamLink {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 40px;
-  padding: 0 12px 0 16px;
-  border: 1px solid var(--sx-line-strong);
-  border-radius: var(--sx-radius-pill);
+  height: var(--ds-control-md);
+  padding: 0 10px 0 14px;
+  border-radius: var(--ds-radius-md);
+  background: var(--sx-surface);
+  box-shadow: var(--ds-ring), var(--sx-shadow-1);
   color: var(--sx-ink);
   font-size: var(--sx-text-sm);
-  font-weight: 650;
+  font-weight: 600;
   text-decoration: none;
 }
 
@@ -178,8 +143,18 @@
   cursor: default;
 }
 
-.card > li + li {
+.card > li {
+  position: relative;
+}
+
+/* The line starts at the words, as in every settings list. */
+.card > li + li::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 56px;
   border-top: 1px solid var(--sx-hairline);
+  content: "";
 }
 
 .row {
@@ -187,8 +162,8 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 64px;
-  padding: 10px 14px;
+  min-height: 56px;
+  padding: 6px 14px;
   border: 0;
   background: transparent;
   color: var(--sx-ink);
@@ -240,8 +215,8 @@ button.row:focus-visible,
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 64px;
-  padding: 10px 14px;
+  min-height: 56px;
+  padding: 6px 14px;
 }
 
 .note {
@@ -249,12 +224,6 @@ button.row:focus-visible,
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   line-height: var(--sx-leading-16);
-}
-
-.count {
-  margin: 0;
-  color: var(--sx-ink-2);
-  font-size: var(--sx-text-sm);
 }
 
 .link {
@@ -400,8 +369,8 @@ button.row:focus-visible,
   grid-template-columns: auto minmax(0, 1fr) minmax(0, 240px) auto;
   align-items: center;
   gap: 12px;
-  min-height: 64px;
-  padding: 10px 14px;
+  min-height: 56px;
+  padding: 6px 14px;
 }
 
 .teamLabel {
@@ -412,14 +381,6 @@ button.row:focus-visible,
 
 .teamPick {
   min-width: 0;
-}
-
-.teamFoot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
 }
 
 .switchRow {

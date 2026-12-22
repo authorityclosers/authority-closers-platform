@@ -177,6 +177,52 @@
   gap: 8px;
 }
 
+/* How far along: bars that fill, as in the set-up panel. */
+.bars {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 5px;
+  width: min(180px, 46%);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bars li {
+  position: relative;
+  overflow: hidden;
+  height: 5px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-line-strong);
+}
+
+.bars li::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--sx-accent);
+  content: "";
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 520ms var(--sx-ease-out);
+}
+
+.bars li[data-on]::after {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bars li::after {
+    transition: none;
+  }
+}
+
+/* Focused as its step opens; it is no control, so no ring. */
+.title:focus {
+  outline: none;
+}
+
 .report {
   justify-self: center;
   padding: 0 12px;
@@ -187,6 +233,11 @@
   font-size: var(--sx-text-sm);
   text-decoration: none;
   cursor: pointer;
+}
+
+.report:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
 }
 
 .hidden {

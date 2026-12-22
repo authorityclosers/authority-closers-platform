@@ -16,6 +16,7 @@ import {
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { openCaptureSetup } from "../../capture-setup/capture-setup-gate";
 import { openSetupStep } from "../../capture-setup/permissions-gate";
 import { isIPhoneApp } from "../../in-app";
 import {
@@ -28,6 +29,7 @@ import {
   onPhoneSignal,
   pickRecordingsFolder,
   recorderOpen,
+  setupOpen,
   setupStatus,
   type AutoCaptureItem,
   type AutoCaptureStatus,
@@ -163,6 +165,17 @@ export function CallUploads() {
         return openSetupStep(GAP_STEP[top.action]);
       case "recorder":
         return void recorderOpen("settings");
+      case "battery":
+        return void setupOpen("battery").then((opened) => {
+          if (!opened)
+            notify({
+              id: "call-uploads",
+              tone: "info",
+              title: "Open your phone's battery settings",
+              message:
+                "Find Sales XRay in Settings → Apps → Battery and choose No restrictions.",
+            });
+        });
       case "share_help":
         return setShareHelp((open) => !open);
       default:
@@ -176,6 +189,7 @@ export function CallUploads() {
     calls: "Allow call history",
     folder: "Fix this",
     recorder: "Open Phone settings",
+    battery: "Fix battery",
     share_help: shareHelp ? "Hide the steps" : "Show me how",
   };
 
@@ -211,6 +225,15 @@ export function CallUploads() {
             href="/new-analysis"
           >
             Upload a call
+          </Link>
+        ) : null}
+        {top.action === "profile" ? (
+          <Link
+            data-sx-feature="settings_auto_capture_open_profile"
+            className={styles.primaryLink}
+            href="/settings/profile"
+          >
+            Open Profile
           </Link>
         ) : null}
         {top.action === "open_app" ? (
@@ -409,6 +432,18 @@ export function CallUploads() {
             </span>
             <ChevronRight size={18} aria-hidden="true" />
           </Link>
+          <button
+            type="button"
+            data-sx-feature="settings_auto_capture_go_through_call_capture"
+            className={styles.setting}
+            onClick={() => openCaptureSetup()}
+          >
+            <span className={styles.rowText}>
+              <strong>Go through the set-up again</strong>
+              <small>What this phone allows, step by step</small>
+            </span>
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
           {status.on ? (
             <Button
               data-sx-feature="settings_call_turn_uploads_off"

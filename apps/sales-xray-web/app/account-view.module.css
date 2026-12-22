@@ -1010,6 +1010,35 @@
   }
 }
 
+/* ---------- On a computer's Settings: rows the height of every other list ---------- */
+
+.rowLead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .settings[data-variant="embedded"] [id="account-pane-security"] {
+    padding: 4px 18px 14px;
+  }
+
+  .settings[data-variant="embedded"] [id="account-pane-security"] .row {
+    box-sizing: border-box;
+    min-height: 60px;
+    padding: 8px 0;
+  }
+
+  /* The closing line stands clear of the last row's rule. */
+  .settings[data-variant="embedded"]
+    [id="account-pane-security"]
+    .rows
+    > .muted:last-child {
+    padding-top: 14px;
+  }
+}
+
 /* ---------- In a phone's Settings (owner, 18 Dec 2026) ---------- */
 
 @media (max-width: 899.98px) {

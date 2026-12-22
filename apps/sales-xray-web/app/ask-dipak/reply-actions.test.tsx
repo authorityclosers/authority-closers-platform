@@ -109,9 +109,9 @@ it("waits for the saved mission before pinning and keeps retries available on fa
       }),
   );
   await mount();
-  await act(async () => button("Pin mission").click());
+  await act(async () => button("Pin skill").click());
   expect(activate).not.toHaveBeenCalled();
-  expect(button("Pin mission").disabled).toBe(true);
+  expect(button("Pin skill").disabled).toBe(true);
   await act(async () => complete(true));
   expect(saveMission).toHaveBeenCalledWith("PB03", "mission", true);
   expect(activate).toHaveBeenCalledWith("PB03", true);
@@ -120,11 +120,11 @@ it("waits for the saved mission before pinning and keeps retries available on fa
 it("does not activate a mission after its save fails", async () => {
   saveMission.mockResolvedValue(false);
   await mount();
-  await act(async () => button("Pin mission").click());
+  await act(async () => button("Pin skill").click());
   expect(activate).not.toHaveBeenCalled();
-  expect(button("Pin mission").disabled).toBe(false);
+  expect(button("Pin skill").disabled).toBe(false);
   expect(notify).toHaveBeenCalledWith(
-    expect.objectContaining({ title: "Couldn’t pin this mission" }),
+    expect.objectContaining({ title: "Couldn’t pin this skill" }),
   );
 });
 it("keeps Listen off until Dipak's own voice is in, and never autoplays", async () => {
@@ -150,7 +150,7 @@ it("uses shared growth on mount and updates every reply after pinning", async ()
     ),
   );
   expect(growth).not.toHaveBeenCalled();
-  await act(async () => button("Pin mission").click());
+  await act(async () => button("Pin skill").click());
   expect(growth).toHaveBeenCalledOnce();
   expect(changed).toHaveBeenLastCalledWith({ active: ["PB03"] });
   await act(async () =>

@@ -1,0 +1,141 @@
+/* The founder's answer is the reply: his words large on one surface, Dipak's
+   tip quiet under it. */
+
+.reply {
+  gap: 12px;
+}
+
+.founder {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 16px 18px 8px;
+  border: 1px solid
+    color-mix(in oklab, var(--lx-home-violet) 26%, var(--sx-line));
+  border-radius: 22px;
+  background: linear-gradient(
+    160deg,
+    color-mix(in oklab, var(--lx-home-violet) 13%, var(--sx-surface)),
+    var(--sx-surface) 62%
+  );
+  box-shadow: inset 0 1px 0 var(--sx-lit-top);
+}
+
+.from {
+  margin: 0;
+  color: var(--lx-home-violet);
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+}
+
+.asked {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.words {
+  display: grid;
+  margin-top: 2px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 550;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.reply:lang(hi) .words,
+.reply:lang(mr) .words,
+.reply:lang(hi) .tipWords,
+.reply:lang(mr) .tipWords {
+  line-height: var(--lx-leading-devanagari);
+}
+
+.measure,
+.typed {
+  grid-area: 1 / 1;
+}
+
+.measure {
+  visibility: hidden;
+}
+
+.reply .copy {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  margin-left: -8px;
+  padding: 0 8px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.tip {
+  display: grid;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.tipHead {
+  margin: 0;
+  color: var(--sx-accent);
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+}
+
+.tipWords {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.reply .ways button {
+  display: inline-flex;
+  min-height: 44px;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-surface);
+  color: var(--sx-accent);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.reply .ways button:active {
+  transform: scale(0.98);
+}
+
+@media (min-width: 900px) {
+  .reply .ways button {
+    flex: 0 0 auto;
+  }
+}

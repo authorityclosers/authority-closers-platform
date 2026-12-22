@@ -6,6 +6,7 @@ import {
   TEAM_ROLES_HREF,
   areaFor,
   pageHere,
+  rowPlaceFor,
   sidebarAreas,
 } from "./sidebar-areas";
 
@@ -25,7 +26,7 @@ it("draws a personal workspace's areas: Home, Work and Results", () => {
   ).toEqual([
     ["Home", [["Home"]]],
     ["Work", [["Leads"], ["Chats"], [CALLS_PAGE_NAME], ["Prospects"]]],
-    ["Results", [["Results"], ["Coaching"]]],
+    ["Results", [["Results"], ["Growth"], ["Coaching"], ["Ask Dipak"]]],
   ]);
 });
 
@@ -50,14 +51,14 @@ it("adds Team for an organisation, with every hub section by role", () => {
         ["Team"],
         ["Analytics"],
         ["Insights"],
-        ["Leads setup"],
-        ["Connections"],
+        ["Who gets new leads"],
+        ["Connected apps"],
         ["AI on calls"],
         ["Company"],
         ["Plan & billing"],
       ],
     ],
-    ["Results", [["Results"], ["Coaching"]]],
+    ["Results", [["Results"], ["Growth"], ["Coaching"], ["Ask Dipak"]]],
   ]);
   const team = owner[2].pages;
   expect(team.map((page) => [page.href, page.hubTab ?? null])).toEqual([
@@ -111,7 +112,7 @@ it("adds Team for an organisation, with every hub section by role", () => {
     "Plan & billing",
   );
   expect(salesManager[2].pages.map((page) => page.label)).toContain(
-    "Leads setup",
+    "Who gets new leads",
   );
   // On the hub outside an organisation: its overview only.
   expect(
@@ -169,7 +170,7 @@ it("puts each place in its area, and lights Reports apart from Home", () => {
     expect(areaFor(place, false)).toBe("work");
   for (const place of ["organisation", "insights"])
     expect(areaFor(place, false)).toBe("team");
-  for (const place of ["coaching", "review"])
+  for (const place of ["growth", "coaching", "ask", "review"])
     expect(areaFor(place, false)).toBe("results");
   expect(areaFor("account", false)).toBeNull();
   expect(pageHere("reports", "dashboard", true)).toBe(true);
@@ -185,4 +186,19 @@ it("lights a hub section by the tab the hub shows", () => {
   expect(here("overview", "organisation", "team")).toBe(false);
   expect(here("team", "organisation", "team")).toBe(true);
   expect(here("team", "insights", "team")).toBe(false);
+});
+
+it("lights Team on a person's page, not the group's first row", () => {
+  const person = rowPlaceFor("organisation", "/organisation/people/8f3c");
+  expect(pageHere("team", person, false)).toBe(true);
+  expect(pageHere("", person, false, { section: "overview", tab: null })).toBe(
+    false,
+  );
+  // The organisation's own page and every other place stay as they are.
+  const own = rowPlaceFor("organisation", "/organisation");
+  expect(pageHere("team", own, false)).toBe(false);
+  expect(pageHere("", own, false, { section: "overview", tab: null })).toBe(
+    true,
+  );
+  expect(rowPlaceFor("growth", "/growth")).toBe("growth");
 });

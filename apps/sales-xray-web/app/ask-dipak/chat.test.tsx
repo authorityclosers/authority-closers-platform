@@ -6,6 +6,7 @@ import { ChatHome } from "./chat-home";
 import { reconciledState } from "./chat-recovery";
 import { ChatMessage } from "./chat-message";
 import { MentorComposer } from "./mentor-composer";
+import { askInChat, takeAsk } from "./nav";
 import {
   EMPTY_CHAT_STATE,
   readState,
@@ -131,6 +132,11 @@ const click = async (text: string) => {
   await act(async () => button(text).click());
 };
 async function type(text: string) {
+  // Lessons has no box of its own: a new chat brings it.
+  if (!host.querySelector("textarea"))
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[aria-label="New chat"]')!.click(),
+    );
   const field = host.querySelector("textarea")!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(
@@ -350,7 +356,7 @@ it("retains the translation label and exact stored better-thinking wording", asy
 });
 
 it.each([false, true])(
-  "keeps three Mentor starters above the composer when an accessible report exists: %s",
+  "keeps three starters on Lessons when an accessible report exists: %s",
   async (report) => {
     accessMock.mockReturnValue({ status: "ready", context: {} });
     callsMock.mockResolvedValue({
@@ -368,7 +374,6 @@ it.each([false, true])(
     expect(
       starters.querySelectorAll(":scope > button, :scope > a"),
     ).toHaveLength(3);
-    expect(host.querySelector("textarea")?.placeholder).toBe("Type your own…");
     expect(starters.textContent).toContain("Price objection");
     expect(starters.textContent).toContain("Practise closing");
     // Every starter answers in the chat; none leaves for Calls.
@@ -909,7 +914,9 @@ it("returns home in one tap, preserves a draft, and resumes the same saved chat"
       .click(),
   );
   expect(host.querySelector('[aria-label="Ask Dipak home"]')).not.toBeNull();
-  expect(host.querySelector("textarea")!.value).toBe("Keep my next question");
+  expect(readState(storageKey("chat-test", "workspace")).draft).toBe(
+    "Keep my next question",
+  );
   expect(posts).toHaveLength(1);
   await act(async () =>
     buttons()
@@ -917,6 +924,7 @@ it("returns home in one tap, preserves a draft, and resumes the same saved chat"
       .click(),
   );
   expect(host.querySelector('[aria-label="Ask Dipak chat"]')).not.toBeNull();
+  expect(host.querySelector("textarea")!.value).toBe("Keep my next question");
   expect(host.textContent).toContain(firstReply.text);
   expect(posts).toHaveLength(1);
   await act(async () =>
@@ -1115,16 +1123,24 @@ it("keeps chat usable when the optional growth response has no active list", asy
   await click("Send");
   await click("Show full reply");
   expect(host.textContent).toContain(firstReply.text);
-  expect(button("Pin mission").disabled).toBe(false);
+  expect(button("Pin skill").disabled).toBe(false);
 });
 
-it("uses one floating composer on home and only offers Send for a written question", async () => {
+it("starts Chat with one box and one big button, Send only for a written question", async () => {
+  vi.stubGlobal("SpeechRecognition", class {});
   await mount();
+  await click("Chat");
   expect(host.querySelectorAll("textarea")).toHaveLength(1);
   expect(
     host.querySelector('[aria-label="Start a conversation"] textarea'),
   ).toBeNull();
-  expect(host.querySelector("[data-notice-bar] textarea")).not.toBeNull();
+  // The box stands on the page, before the starters and the chats.
+  const page = host.querySelector("textarea")!;
+  expect(
+    page.compareDocumentPosition(
+      host.querySelector('[aria-label="Start a conversation"]')!,
+    ) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   expect(button("Send")).toBeUndefined();
   expect(host.querySelector('[aria-label="Speak question"]')).not.toBeNull();
   // No language picker: Dipak follows the language you write in.
@@ -1136,9 +1152,120 @@ it("uses one floating composer on home and only offers Send for a written questi
     .mocked(fetch)
     .mock.calls.find(([, init]) => init?.method === "POST")!;
   expect(JSON.parse(String(request[1]?.body)).language).toBe("auto");
+  // In a conversation the box is at the bottom, above the tab bar.
+  expect(host.querySelector("[data-notice-bar] textarea")).not.toBeNull();
 });
 
-it("keeps learning on Mentor's page, and Saved answers opens saved history", async () => {
+it("lists the chats so far on Chat's own page, today's first", async () => {
+  const chat = (id: string, title: string, ago: number): Conversation => ({
+    id,
+    title,
+    created_at: "2026-12-01T09:00:00Z",
+    updated_at: new Date(Date.now() - ago * 86_400_000).toISOString(),
+    messages: [firstReply],
+  });
+  for (const thread of [
+    chat("now", "Asked just now", 0),
+    chat("old", "Asked last month", 40),
+  ])
+    threads.set(thread.id, thread);
+  await mount();
+  expect(host.querySelector('[aria-label="Your chats"]')).toBeNull();
+  await click("Chat");
+  const list = host.querySelector('[aria-label="Your chats"]')!;
+  expect([...list.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
+    "Today",
+    "Earlier",
+  ]);
+  await act(async () =>
+    [...list.querySelectorAll("button")]
+      .find((item) => item.textContent?.startsWith("Asked last month"))!
+      .click(),
+  );
+  expect(host.querySelector('[aria-label="Ask Dipak chat"]')).not.toBeNull();
+  expect(host.textContent).toContain(firstReply.text);
+  expect(posts).toHaveLength(0);
+});
+
+it("asks a question handed over by another screen in a chat of its own, once", async () => {
+  askInChat("How do you explain the price?");
+  await mount();
+  expect(posts).toEqual(["How do you explain the price?"]);
+  expect(button("Chat").getAttribute("aria-pressed")).toBe("true");
+  // Back leads to where it was asked.
+  expect(
+    host.querySelector('[aria-label="Back to Founders Brain"]'),
+  ).not.toBeNull();
+  expect(takeAsk()).toBeNull();
+});
+
+it("draws the founder's answer and Dipak's tip as one reply, and more only when asked", async () => {
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  const bodies: { text: string; more?: boolean }[] = [];
+  const founder: Message[] = [
+    {
+      id: "f1",
+      role: "assistant",
+      source: "founder",
+      language: "en",
+      text: "Never the price first.",
+      founder_question: "How do you explain the price?",
+    },
+    {
+      id: "t1",
+      role: "assistant",
+      source: "approved",
+      language: "en",
+      tip: true,
+      lesson_id: "PB03",
+      text: "Ask what they compare it with.",
+      suggestions: firstReply.suggestions,
+    },
+  ];
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (init?.method !== "POST") return original(input, init);
+    const body = JSON.parse(String(init.body));
+    bodies.push(body);
+    const id = String(input).split("/").at(-2)!;
+    const thread: Conversation = {
+      id,
+      title: "Price",
+      created_at: "2026-12-02T20:00:00Z",
+      updated_at: "2026-12-02T20:00:00Z",
+      messages: [
+        ...(threads.get(id)?.messages ?? []),
+        {
+          id: `u${bodies.length}`,
+          role: "user",
+          text: body.text,
+          request_id: body.request_id,
+        },
+        ...(body.more ? [secondReply] : founder),
+      ],
+    };
+    threads.set(id, thread);
+    return json(thread);
+  });
+  await mount();
+  await click("Chat");
+  await type("How do you explain the price?");
+  await click("Send");
+  await click("Show full reply");
+  expect(host.querySelectorAll('[aria-label="Ask Dipak reply"]')).toHaveLength(
+    1,
+  );
+  expect(host.textContent).toContain("Never the price first.");
+  expect(host.textContent).toContain("Dipak’s tip");
+  expect(bodies).toHaveLength(1);
+  expect(bodies[0].more).toBeUndefined();
+  await click("More from Dipak");
+  expect(bodies[1]).toMatchObject({ text: "More from Dipak", more: true });
+  expect(host.querySelectorAll('[aria-label="Ask Dipak reply"]')).toHaveLength(
+    2,
+  );
+});
+
+it("keeps learning on Lessons' page, and Saved answers opens saved history", async () => {
   await mount();
   const options = host.querySelector('[aria-label="Learning options"]')!;
   expect(options).not.toBeNull();
@@ -1155,11 +1282,13 @@ it("keeps learning on Mentor's page, and Saved answers opens saved history", asy
   ).toBe(true);
 });
 
-it("defaults to Mentor, remembers the mode per user and keeps private drafts in session storage", async () => {
+it("opens on Lessons, remembers the place per user and keeps private drafts in session storage", async () => {
   await mount();
-  expect(button("Mentor").getAttribute("aria-pressed")).toBe("true");
+  expect(button("Lessons").getAttribute("aria-pressed")).toBe("true");
+  // No box on Lessons: a small Ask leads to Chat.
+  expect(host.querySelector("textarea")).toBeNull();
+  await click("Ask");
   await type("Keep my private question");
-  await click("Chat");
   expect(host.textContent).toContain("First call");
   expect(host.querySelector('[aria-label="Learning options"]')).toBeNull();
   expect(host.querySelector("textarea")?.value).toBe(
@@ -1176,14 +1305,14 @@ it("defaults to Mentor, remembers the mode per user and keeps private drafts in 
   await act(async () =>
     root.render(<ChatHome personId="another-user" tenantId="workspace" />),
   );
-  expect(button("Mentor").getAttribute("aria-pressed")).toBe("true");
+  expect(button("Lessons").getAttribute("aria-pressed")).toBe("true");
   await act(async () =>
     root.render(<ChatHome personId="chat-test" tenantId="workspace" />),
   );
   expect(button("Chat").getAttribute("aria-pressed")).toBe("true");
 });
 
-it("switches modes within the same conversation without posting or losing its draft", async () => {
+it("goes from a conversation to Lessons without posting or losing its draft", async () => {
   await mount();
   await type("Customer says price is high");
   await click("Send");
@@ -1195,24 +1324,19 @@ it("switches modes within the same conversation without posting or losing its dr
   expect(posts).toHaveLength(1);
   expect(host.textContent).toContain(firstReply.text);
   expect(host.querySelector("textarea")?.value).toBe("My next question");
-  await click("Mentor");
-  await act(async () =>
-    host
-      .querySelector<HTMLButtonElement>(
-        '[aria-label="Back to Ask Dipak home"]',
-      )!
-      .click(),
-  );
+  await click("Lessons");
   expect(host.querySelector('[aria-label="Learning options"]')).not.toBeNull();
+  expect(readState(storageKey("chat-test", "workspace")).draft).toBe(
+    "My next question",
+  );
   expect(posts).toHaveLength(1);
 });
 
-it("offers three Mentor starters and no card that repeats the box below", async () => {
+it("offers three starters on Lessons and no card that repeats the box", async () => {
   await mount();
   const starter = host.querySelector('[aria-label="Start a conversation"]')!;
   expect(starter.querySelectorAll(":scope > button")).toHaveLength(3);
   expect(starter.textContent).not.toContain("Type your own");
-  expect(host.querySelector("textarea")?.placeholder).toBe("Type your own…");
 });
 
 it("offers all fifteen practice formats and starts roleplay in the shared answer path", async () => {
@@ -1235,7 +1359,7 @@ it("offers all fifteen practice formats and starts roleplay in the shared answer
   expect(host.querySelector('[aria-label="Learning options"]')).toBeNull();
 });
 
-it("keeps live Chat answer controls and Mentor actions on the same conversation", async () => {
+it("keeps Chat's answer controls, and the learning actions when Lessons continues it", async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
@@ -1262,7 +1386,12 @@ it("keeps live Chat answer controls and Mentor actions on the same conversation"
   await click("See full lesson · optional practice");
   expect(window.location.search).toBe("?lesson=PB03");
   const id = readState(storageKey("chat-test", "workspace")).active;
-  await click("Mentor");
+  await click("Lessons");
+  await act(async () =>
+    buttons()
+      .find((b) => b.textContent?.includes("Continue learning"))!
+      .click(),
+  );
   expect(
     host.querySelector('[aria-label="More answer actions"]'),
   ).not.toBeNull();
@@ -1338,26 +1467,24 @@ it.each(["chat", "mentor"] as const)(
       commits.filter((selection) => selection !== null).length,
     ).toBeGreaterThan(0);
     expect(new Set(commits.filter((selection) => selection !== null))).toEqual(
-      new Set([mode === "chat" ? "Chat" : "Mentor"]),
+      new Set([mode === "chat" ? "Chat" : "Lessons"]),
     );
     expect(
-      button(mode === "chat" ? "Chat" : "Mentor").getAttribute("aria-pressed"),
+      button(mode === "chat" ? "Chat" : "Lessons").getAttribute("aria-pressed"),
     ).toBe("true");
   },
 );
 
-// Dipak, call of 12 Dec 2026: Mentor keeps his ten categories open on its
+// Dipak, call of 12 Dec 2026: Lessons keeps his ten categories open on its
 // first screen, not behind More ways to learn.
-it("shows Dipak's ten topics on Mentor's first screen, each opening its lessons", async () => {
+it("shows Dipak's ten topics on Lessons, each opening its lessons, search on top", async () => {
   await mount();
   const topics = host.querySelector('[aria-label="Dipak’s 10 topics"]')!;
   expect(topics).not.toBeNull();
-  // The heading's own button searches all the lessons.
-  const [search, ...tiles] = topics.querySelectorAll("button");
-  expect(search.textContent).toBe("150+ lessons");
+  const tiles = [...topics.querySelectorAll("button")];
   expect(tiles).toHaveLength(10);
   expect(tiles[0].textContent).toContain("Sales Mindset & Psychology");
-  expect(topics.textContent).toContain("150+ lessons");
+  expect(button("Search 150+ lessons")).toBeDefined();
   await act(async () =>
     tiles
       .find((tile) => tile.textContent?.includes("Problem & Desire Discovery"))!
@@ -1514,7 +1641,7 @@ it("fits the chat above the phone's keyboard with its top back in view", async (
   expect([set("--chat-top"), set("--chat-height")]).toEqual(["0px", "760px"]);
 });
 
-it("puts Continue learning first on Mentor, by the last chat's own words, and says nothing twice", async () => {
+it("puts Continue learning first on Lessons, by the last chat's own words, and says nothing twice", async () => {
   await mount();
   await type("Customer says price is high");
   await click("Send");

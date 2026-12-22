@@ -2,9 +2,7 @@
 
 import { can, mayManage, ROLE_HINT, roleLabel, rolesToGive } from "../roles";
 import {
-  ArrowLeft,
   Building2,
-  ChevronLeft,
   ChevronRight,
   Phone,
   ShieldCheck,
@@ -19,6 +17,7 @@ import { AcquisitionShell } from "../../acquisition-shell";
 import type { OrgRole } from "../organisation-api";
 import { useDisplayDates } from "../../display-clock";
 import { dismissNotice, notify } from "../../notice-center";
+import { usePhoneHead } from "../../shell/phone-head";
 import { Empty, PageHeader } from "../../ui/kit";
 import { SectionBoundary } from "../../ui/section-boundary";
 import { useWorkspaceAccess } from "../../workspace-access";
@@ -255,6 +254,18 @@ function PersonPage({
 
   const member =
     members.status === "ready" ? findMember(members.value, id) : null;
+  // The top bar says whose page it is, with Back before it, on a phone and on
+  // a computer; blank until the name is known.
+  usePhoneHead({
+    title: member
+      ? memberName(member)
+      : members.status === "loading"
+        ? ""
+        : "Person",
+    up: "/settings/team",
+    from: "Team",
+    feature: "org_people_person_back_to_team",
+  });
   const personId = member?.personId ?? (member ? null : id);
   const isYou = personId === viewerId;
   const canManage = can(viewerRole, "members.manage");
@@ -332,24 +343,6 @@ function PersonPage({
     : null;
   return (
     <>
-      <Link
-        data-sx-feature="org_people_person_back_to_team"
-        href="/settings/team"
-        className={styles.backLink}
-        aria-label="Back to Team"
-      >
-        <ArrowLeft size={18} aria-hidden="true" className={styles.backArrow} />
-        <ChevronLeft
-          size={24}
-          aria-hidden="true"
-          className={styles.backChevron}
-        />
-        <span className={styles.backTeam}>Team</span>
-        {/* A phone's title row is the person (the hero then skips the name). */}
-        {member ? (
-          <span className={styles.backName}>{memberName(member)}</span>
-        ) : null}
-      </Link>
       {member ? (
         <PersonHeader
           request={request}
@@ -480,7 +473,7 @@ function PersonPage({
               ) : null}
               {member && member.status === "active" ? (
                 <section className={family.card} aria-label="Role and access">
-                  <div className={family.row}>
+                  <div className={`${family.row} ${styles.roleRow}`}>
                     <span className={family.tile}>
                       <ShieldCheck aria-hidden="true" />
                     </span>

@@ -31,7 +31,7 @@ import {
 } from "../../leads/routing-client";
 import { PhoneChoice, PhoneFold } from "../../settings/phone-rows";
 import { Skeleton } from "../../ui/kit";
-import { initialsOf } from "../family";
+import { MemberFace } from "../../people/member-photos";
 import { OnOff } from "./on-off";
 import styles from "./lead-split.module.css";
 
@@ -302,12 +302,12 @@ export function perTen(parts: readonly SplitPart[]): string {
     .join(" · ");
 }
 
-/** One person's initials on a neutral tile (colour only by meaning). */
-export function Face({ name }: { name: string }) {
+/** One person's face, as the Team page shows them. */
+export function Face({ id, name }: { id: string; name: string }) {
   return (
-    <i className={styles.avatar} aria-hidden="true">
-      {initialsOf(name)}
-    </i>
+    <span className={styles.face}>
+      <MemberFace id={id} name={name} />
+    </span>
   );
 }
 
@@ -323,7 +323,7 @@ function ShareRow({
   const person = split.people.find((item) => item.person_id === part.id);
   return (
     <li className={styles.person}>
-      <Face name={part.name} />
+      <Face id={part.id} name={part.name} />
       <span className={styles.name}>
         <strong>{part.name}</strong>
         {person && !person.available ? (

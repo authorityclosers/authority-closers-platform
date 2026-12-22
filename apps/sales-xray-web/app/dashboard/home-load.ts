@@ -200,7 +200,9 @@ export function useHomeRead<T>(
     return () => {
       gone = true;
       flight.leave();
-      if (health.get(key) === "pending") health.delete(key);
+      // What has left the screen is not missing from it: a number that didn't
+      // load on Growth, or on the lead type shown before, is no gap on Home.
+      if (health.get(key) !== "ok" && health.delete(key)) emit();
     };
     // The read is the caller's inline function: the key says what it reads.
   }, [key, tick]); // eslint-disable-line react-hooks/exhaustive-deps

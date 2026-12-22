@@ -118,7 +118,11 @@ export function OrganisationRules() {
             );
       if (typeof limitsSaved === "number") rules.adoptRevision(limitsSaved);
       if (splitSaved && rulesSaved !== false && limitsSaved !== false)
-        notify({ id: "org-rules", tone: "success", title: "Lead rules saved" });
+        notify({
+          id: "org-rules",
+          tone: "success",
+          title: "Saved: who gets new leads",
+        });
     } finally {
       setSaving(false);
     }
@@ -421,7 +425,7 @@ function SellerRules({
                   setRound((value) => value + 1);
                 }}
               >
-                <Face name={rep.name} />
+                <Face id={rep.person_id} name={rep.name} />
                 <span className={family.rowText}>
                   <span className={family.rowTitle}>
                     <PersonDisplayName name={rep.name} />

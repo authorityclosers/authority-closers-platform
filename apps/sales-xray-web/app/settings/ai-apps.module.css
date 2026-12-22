@@ -125,8 +125,9 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 60px;
-  padding: 10px 0;
+  box-sizing: border-box;
+  min-height: 56px;
+  padding: 8px 0;
 }
 
 .planRow + .planRow {

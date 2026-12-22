@@ -173,3 +173,22 @@ it("shows nothing in a personal workspace", async () => {
   await render();
   expect(host.textContent).toBe("");
 });
+
+it("keeps uploads to one row on a phone, which leads to everything about them", async () => {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    })),
+  );
+  await render();
+  const row = host.querySelector("#automatic-call-uploads");
+  expect(row?.textContent).toBe("Call uploads");
+  expect(row?.querySelector("a")?.getAttribute("href")).toBe(
+    "/settings/call-uploads",
+  );
+  expect(host.textContent).not.toContain("Calls setup check");
+});

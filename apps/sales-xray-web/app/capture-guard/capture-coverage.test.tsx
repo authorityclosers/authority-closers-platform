@@ -104,11 +104,13 @@ it("uses browser language and updates on languagechange without another data rea
       <CaptureCoveragePanel />
     </WorkspaceAccessContext.Provider>,
   );
-  expect(host.querySelector("h2")?.textContent).toBe(COVERAGE_COPY.hi.title);
+  expect(host.querySelector("h2")?.textContent).toBe(
+    COVERAGE_COPY.hi.short.title,
+  );
   for (const [next, title] of [
-    ["mr-IN", COVERAGE_COPY.mr.title],
-    ["en-IN", COVERAGE_COPY.en.title],
-    ["fr-FR", COVERAGE_COPY.en.title],
+    ["mr-IN", COVERAGE_COPY.mr.short.title],
+    ["en-IN", COVERAGE_COPY.en.short.title],
+    ["fr-FR", COVERAGE_COPY.en.short.title],
   ]) {
     locale = next;
     await act(async () => window.dispatchEvent(new Event("languagechange")));
@@ -152,11 +154,8 @@ it("waits for its counts without calling them missing, and keeps them when a lat
   vi.useRealTimers();
 });
 
-it("names the panel shortly on a phone, and shows there that old calls are left out", async () => {
-  for (const [phone, title] of [
-    [true, COVERAGE_COPY.en.short.title],
-    [false, COVERAGE_COPY.en.title],
-  ] as const) {
+it("has one short name on a phone and on a computer, and says that old calls are left out", async () => {
+  for (const phone of [true, false]) {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: phone && query.includes("max-width"),
       addEventListener: () => {},
@@ -168,7 +167,7 @@ it("names the panel shortly on a phone, and shows there that old calls are left 
     );
     await render(
       <WorkspaceAccessContext.Provider
-        key={title}
+        key={String(phone)}
         value={{
           status: "ready",
           authenticated: true,
@@ -183,9 +182,97 @@ it("names the panel shortly on a phone, and shows there that old calls are left 
         <CaptureCoveragePanel />
       </WorkspaceAccessContext.Provider>,
     );
-    expect(host.querySelector("h2")?.textContent).toBe(title);
+    expect(host.querySelector("h2")?.textContent).toBe(
+      COVERAGE_COPY.en.short.title,
+    );
     expect(host.querySelector("[data-shown]")?.textContent).toBe(
       COVERAGE_COPY.en.truncated,
     );
+  }
+});
+
+it("marks only the notes that have something to say", async () => {
+  const marks = () =>
+    [...host.querySelectorAll('ul[aria-hidden="true"] li')].map(
+      (li) => li.textContent,
+    );
+  await render(<CaptureCoverageView value={value} compact />);
+  expect(marks()).toEqual(["24 hNot synced", "3No outcome", "2Unconfirmed"]);
+  await render(
+    <CaptureCoverageView
+      value={{
+        ...value,
+        notes: {
+          unmatched_calls: 0,
+          dials_without_outcome: 5,
+          no_sync_24h: false,
+        },
+      }}
+      compact
+    />,
+  );
+  expect(marks()).toEqual(["5No outcome"]);
+  await render(
+    <CaptureCoverageView
+      value={{
+        ...value,
+        notes: {
+          unmatched_calls: 0,
+          dials_without_outcome: 0,
+          no_sync_24h: false,
+        },
+      }}
+      compact
+    />,
+  );
+  expect(marks()).toEqual([]);
+});
+
+it("has no card for someone who makes no calls, and keeps it while there is something to say", async () => {
+  const none: CaptureCoverage = {
+    periods: value.periods.map((period) => ({
+      ...period,
+      answered: 0,
+      found: 0,
+      rate: null,
+    })),
+    notes: {
+      unmatched_calls: 0,
+      dials_without_outcome: 0,
+      no_sync_24h: false,
+    },
+    truncated: false,
+  };
+  for (const [name, answer, shown] of [
+    ["no calls", none, false],
+    [
+      "a missed sync",
+      { ...none, notes: { ...none.notes, no_sync_24h: true } },
+      true,
+    ],
+    ["calls", value, true],
+  ] as const) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () => Response.json(answer)),
+    );
+    await render(
+      <WorkspaceAccessContext.Provider
+        key={name}
+        value={{
+          status: "ready",
+          authenticated: true,
+          context: {
+            personId: "fictional-member",
+            tenantId: "fictional-workspace",
+            sessionId: "fictional-session",
+          },
+          retry: () => {},
+        }}
+      >
+        <CaptureCoveragePanel />
+      </WorkspaceAccessContext.Provider>,
+    );
+    expect(Boolean(host.querySelector("h2")), name).toBe(shown);
   }
 });

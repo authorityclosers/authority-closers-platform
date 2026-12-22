@@ -63,3 +63,42 @@ export const brainWho = (
   context: Readonly<{ tenantId: string; personId: string }> | null | undefined,
 ): string | null =>
   context ? `${context.tenantId}:${context.personId}` : null;
+
+/** When this person last opened the answers here: what came later is new. */
+const SEEN = "sx:founders-brain:seen:";
+
+export function lastSeen(who: string | null): number {
+  try {
+    return Number(window.localStorage.getItem(`${SEEN}${who}`)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function markSeen(who: string | null, at = Date.now()) {
+  if (!who) return;
+  try {
+    window.localStorage.setItem(`${SEEN}${who}`, String(at));
+  } catch {
+    // Not kept: they show as new once more.
+  }
+}
+
+/** The three lines on what this is show once, before the first answer. */
+const MET = "sx:founders-brain:met:";
+
+export function hasMet(who: string | null): boolean {
+  try {
+    return window.localStorage.getItem(`${MET}${who}`) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function markMet(who: string | null) {
+  try {
+    window.localStorage.setItem(`${MET}${who}`, "1");
+  } catch {
+    // Not kept: the lines show once more.
+  }
+}

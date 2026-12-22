@@ -81,7 +81,10 @@ step AS (
         AND e.key IN ('promptTokenCount', 'candidatesTokenCount', 'thoughtsTokenCount',
                       'totalTokenCount', 'cachedContentTokenCount',
                       'input_tokens', 'output_tokens', 'prompt_tokens', 'completion_tokens',
-                      'total_tokens', 'cached_tokens', 'cache_write_tokens', 'reasoning_tokens')
+                      'total_tokens', 'cached_tokens', 'cache_write_tokens', 'reasoning_tokens',
+                      -- How much of a hearing went at which rate: its price depends on it.
+                      'geminiAudioDurationMs', 'geminiStandardAudioDurationMs',
+                      'geminiUnansweredAudioDurationMs')
     ) AS usage
   FROM step_raw s
 ),

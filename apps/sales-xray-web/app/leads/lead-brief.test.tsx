@@ -202,7 +202,7 @@ it("opens the other five areas in place with See more, the unknown ones on one l
   expect(host.querySelectorAll("h4")).toHaveLength(0);
   expect(host.textContent).not.toContain("Not known yet: Industry");
   expect(host.textContent).toContain(
-    "To find out on the call: What They Want — & Why · Can & Will They Buy?",
+    "To find out on the call: What They Want, and Why · Can & Will They Buy?",
   );
 });
 

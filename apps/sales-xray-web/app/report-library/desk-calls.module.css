@@ -1,0 +1,324 @@
+/* The calls list on a computer (desk-calls.tsx). Phones never draw it. */
+
+.row {
+  position: relative;
+  display: grid;
+  box-sizing: border-box;
+  min-height: 66px;
+  grid-template-areas: "face who what end save go";
+  grid-template-columns:
+    40px minmax(150px, 0.85fr) minmax(0, 2fr) minmax(0, 116px)
+    36px 18px;
+  align-items: center;
+  column-gap: 14px;
+  padding: 11px 14px 11px 16px;
+  transition: background-color var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+.row[data-team] {
+  grid-template-areas: "face who what end seller save go";
+  grid-template-columns:
+    40px minmax(150px, 0.85fr) minmax(0, 2fr) minmax(0, 116px) minmax(0, 104px)
+    36px 18px;
+}
+
+.row:hover {
+  background: var(--sx-fill-soft);
+}
+
+.row:active {
+  background: var(--sx-fill);
+}
+
+.face {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  grid-area: face;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--sx-tone-calls-soft);
+  color: var(--sx-tone-calls);
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  letter-spacing: 0.02em;
+}
+
+.who {
+  display: grid;
+  min-width: 0;
+  grid-area: who;
+}
+
+.who h3 {
+  margin: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+}
+
+.open {
+  color: var(--sx-ink);
+  text-decoration: none;
+}
+
+/* The whole row opens the report; Save sits above it. */
+.open::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.open:focus-visible {
+  outline: none;
+}
+
+.row:has(.open:focus-visible) {
+  outline: 2px solid var(--sx-primary-ink);
+  outline-offset: -2px;
+}
+
+.meta {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-20);
+}
+
+.what {
+  min-width: 0;
+  grid-area: what;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.end {
+  display: flex;
+  min-width: 0;
+  grid-area: end;
+}
+
+.word {
+  display: inline-flex;
+  min-height: 26px;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+  line-height: var(--sx-leading-16);
+}
+
+.beingMade {
+  width: 14px;
+  height: 14px;
+}
+
+.seller {
+  display: flex;
+  min-width: 0;
+  grid-area: seller;
+  align-items: center;
+  gap: 8px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.sellerFace {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sx-tone-calls-soft);
+  color: var(--sx-tone-calls);
+  font-size: var(--sx-text-2xs);
+  font-style: normal;
+  font-weight: 750;
+  line-height: 1;
+}
+
+.face[data-tone="good"],
+.sellerFace[data-tone="good"],
+.word[data-tone="good"] {
+  background: var(--sx-tone-good-soft);
+  color: var(--sx-tone-good);
+}
+
+.face[data-tone="info"],
+.sellerFace[data-tone="info"] {
+  background: var(--sx-tone-info-soft);
+  color: var(--sx-tone-info);
+}
+
+.face[data-tone="action"],
+.sellerFace[data-tone="action"],
+.word[data-tone="action"] {
+  background: var(--sx-tone-action-soft);
+  color: var(--sx-tone-action);
+}
+
+.face[data-tone="problem"],
+.sellerFace[data-tone="problem"] {
+  background: var(--sx-tone-problem-soft);
+  color: var(--sx-tone-problem);
+}
+
+.word[data-tone="calls"] {
+  background: var(--sx-tone-calls-soft);
+  color: var(--sx-tone-calls);
+}
+
+.face[data-tone="muted"] {
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+}
+
+.save {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  grid-area: save;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: transparent;
+  color: var(--sx-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    background-color var(--sx-dur-fast) var(--sx-ease-out),
+    opacity var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+.save:hover {
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+}
+
+/* Save waits until the row is pointed at or reached by keyboard; a saved
+   report always shows its mark. */
+.row:hover .save,
+.row:focus-within .save,
+.save[aria-pressed="true"] {
+  opacity: 1;
+}
+
+.save[aria-pressed="true"] {
+  color: var(--sx-primary-ink);
+}
+
+.save[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+.save:focus-visible {
+  outline: 2px solid var(--sx-primary-ink);
+}
+
+.go {
+  grid-area: go;
+  color: var(--sx-muted);
+  transition: transform var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+.row:hover .go {
+  transform: translateX(2px);
+  color: var(--sx-ink);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A finger has no pointer to wait for. */
+@media (hover: none) {
+  .save {
+    opacity: 1;
+  }
+}
+
+/* A narrower page: what happened takes its own line under the name, so a
+   row keeps its height. */
+.list {
+  container: desk-calls / inline-size;
+}
+
+@container desk-calls (max-width: 960px) {
+  .row {
+    grid-template-areas:
+      "face who end save go"
+      "face what end save go";
+    grid-template-columns: 40px minmax(0, 1fr) auto 36px 18px;
+    align-content: center;
+  }
+
+  .row[data-team] {
+    grid-template-areas:
+      "face who end seller save go"
+      "face what end seller save go";
+    grid-template-columns: 40px minmax(0, 1fr) auto minmax(0, 104px) 36px 18px;
+  }
+
+  /* The name and its length read as one line. */
+  .who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 10px;
+  }
+
+  .what:empty {
+    display: none;
+  }
+
+  .row:has(.what:empty) .who {
+    grid-row: 1 / -1;
+  }
+}
+
+/* Whose calls, beside Filters and in the same finish. */
+.sellerPicker {
+  max-width: 260px;
+  flex: none;
+}
+
+.sellerPicker > button {
+  min-height: 44px;
+  border: var(--sx-tile-edge);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+  color: var(--sx-ink);
+  font-weight: 650;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row,
+  .save,
+  .go {
+    transition: none;
+  }
+
+  .row:hover .go {
+    transform: none;
+  }
+}

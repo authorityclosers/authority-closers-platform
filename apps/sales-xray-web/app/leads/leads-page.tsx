@@ -24,13 +24,13 @@ import { leadSearchCommands } from "./search-commands";
 import dynamic from "next/dynamic";
 import {
   ArrowDownWideNarrow,
-  ArrowLeft,
   Building2,
-  Settings as SettingsIcon,
+  Ellipsis,
   ListTodo,
   NotebookPen,
   PhoneCall,
   Plus,
+  Settings as SettingsIcon,
   X,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -101,9 +101,11 @@ import { ExportLeadsSheet } from "./export-leads";
 import { filterOf } from "./manage-bar";
 import { LeadsMenu, type LeadsMenuItem } from "./leads-menu";
 import { ArrivedPick, LeadsPerDaySheet } from "./arrived-pick";
+import { askContacts, CONTACTS_SILENT } from "./contacts-answer";
 import { TagPick } from "./tag-pick";
 import { useSideSwap } from "./side-swap";
 import { useMarkSeen } from "./arrival";
+import { notify } from "../notice-center";
 import { screenChanged, track } from "../telemetry";
 
 import { useNudgeCard } from "./nudge-card";
@@ -113,7 +115,6 @@ import {
   LeadsError,
   linkedAfterCall,
   linkedLead,
-  pickContacts,
   readDesk,
   readLeads,
   readTeam,
@@ -256,6 +257,8 @@ import { displayName } from "../display-name";
 import type { LeadFace } from "./list-view";
 import styles from "./leads.module.css";
 import { OPEN_ADD_EVENT, setViewedLeadsSide } from "../shell/shell-store";
+import { usePhoneHead } from "../shell/phone-head";
+import { cameFromTheApp } from "../shell/step-back";
 import { LEADS_SIDES_WAIT_MS, useSideNumbers } from "./side-numbers";
 
 type Manage = "team" | "sources" | "stages" | "numbers";
@@ -1122,6 +1125,77 @@ export function LeadsRoute({
         ? picked.pipeline
         : fromAddressPipeline
       : null;
+  // Tabs and filters change the address in place, so Back never steps
+  // through them; a view with its own Back is a step of its own.
+  const go = (next: string) => {
+    if (next === NOTES) {
+      router.push(viewHref(NOTES));
+      return;
+    }
+    const href = viewHref(next, pipeline, filters);
+    setPicked({ view: next, at: addressKey, pipeline });
+    if (
+      next === "team" ||
+      next === "sources" ||
+      next === "stages" ||
+      next === "numbers" ||
+      next === TEST
+    ) {
+      pushedSettings.current = true;
+      window.history.pushState(null, "", href);
+    } else window.history.replaceState(null, "", href);
+  };
+  // Back from a view inside Leads: to the list it was opened from, to the page
+  // that linked to it (Home's Tasks), or to the list when nothing is behind.
+  const leaveView = () => {
+    if (!pushedSettings.current && cameFromTheApp()) {
+      window.history.back();
+      return;
+    }
+    setPicked({ view: OPENING_STAGE, at: addressKey });
+    if (pushedSettings.current) {
+      pushedSettings.current = false;
+      window.history.back();
+    } else window.history.replaceState(null, "", viewHref(OPENING_STAGE));
+  };
+  // A view inside Leads (Tasks, My work, Analytics) has one head, the top bar:
+  // Back and its name, and on a phone the settings too.
+  const inside = manage
+    ? MANAGE_TITLE[manage]
+    : tasks
+      ? "Tasks"
+      : board
+        ? "Board"
+        : work
+          ? "My work"
+          : view === TEST
+            ? "Test leads"
+            : null;
+  const settingsButton = useMemo(
+    () => (
+      <button
+        type="button"
+        className={styles.toolButton}
+        aria-label="Leads settings"
+        aria-haspopup="dialog"
+        onClick={() => setSettingsOpen(true)}
+      >
+        <SettingsIcon size={20} aria-hidden="true" />
+      </button>
+    ),
+    [],
+  );
+  usePhoneHead(
+    !inside
+      ? null
+      : wide
+        ? { title: inside, up: LEADS_PATH, from: "Leads" }
+        : {
+            title: inside,
+            onBack: leaveView,
+            tools: manage ? undefined : settingsButton,
+          },
+  );
   // Start the first stage page beside the desk, using the confirmed directory
   // role only to choose the request. The API still enforces its normal access.
   const role = access?.workspaces?.find(
@@ -1752,34 +1826,8 @@ export function LeadsRoute({
     )?.name ?? "";
   const toCall = toCallNow(desk);
 
-  // Tabs and filters change the address in place, so Back never steps
-  // through them; a settings page is a step of its own, so Back returns.
-  const go = (next: string) => {
-    if (next === NOTES) {
-      router.push(viewHref(NOTES));
-      return;
-    }
-    const href = viewHref(next, pipeline, filters);
-    setPicked({ view: next, at: addressKey, pipeline });
-    if (
-      next === "team" ||
-      next === "sources" ||
-      next === "stages" ||
-      next === "numbers"
-    ) {
-      pushedSettings.current = true;
-      window.history.pushState(null, "", href);
-    } else window.history.replaceState(null, "", href);
-  };
   // Inbound | Cold, the work views, the Follow-ups split and the stage pick
   // change the list in place (items 44-73), so Back leaves Leads.
-  const leaveSettings = () => {
-    setPicked({ view: OPENING_STAGE, at: addressKey });
-    if (pushedSettings.current) {
-      pushedSettings.current = false;
-      window.history.back();
-    } else window.history.replaceState(null, "", viewHref(OPENING_STAGE));
-  };
   // An empty list's "Clear filters": everyone's (or your own) leads, no search.
   const filtersOn =
     !!query ||
@@ -1957,8 +2005,8 @@ export function LeadsRoute({
           },
           {
             key: "team",
-            label: "Lead rules",
-            note: "Who gets leads and when",
+            label: "Who gets new leads",
+            note: "Rules, limits and work hours",
             // Approved map, slice 5: Leads' settings live in Settings.
             onPick: () => {
               setSettingsOpen(false);
@@ -2038,7 +2086,7 @@ export function LeadsRoute({
           {
             key: "archived",
             label: "Archived",
-            note: "Leads taken off your lists, to bring back",
+            note: "Leads taken off your lists",
             onPick: () => {
               setSettingsOpen(false);
               leavingOverlay();
@@ -2304,7 +2352,11 @@ export function LeadsRoute({
     ) : null;
 
   return (
-    <AcquisitionShell authenticated active="leads">
+    <AcquisitionShell
+      authenticated
+      active="leads"
+      pageName={inside ?? undefined}
+    >
       <MessageSetup.Provider
         value={{ templates: desk.templates ?? [], myName: desk.me.name, org }}
       >
@@ -2322,102 +2374,40 @@ export function LeadsRoute({
             {inApp ? <PhoneSetupBar /> : null}
             {manage ? (
               <div className={styles.wideOnly}>
-                <PageHeader
-                  title={manage ? MANAGE_TITLE[manage] : "Leads"}
-                  titleInBar
-                  context={[
-                    desk.me.can_manage
-                      ? "Your calls and your team's leads"
-                      : "Who to call today",
-                    desk.sandbox ? (
-                      <Badge key="label">Test leads</Badge>
-                    ) : desk.call_mode === "simulated" ? (
-                      <Badge key="label">Sample calls</Badge>
-                    ) : null,
-                  ]}
-                  actions={
-                    <>
-                      {/* On a computer the header's tools share this row (owner,
-                      25 Oct 2026: the top half of Leads was empty space). */}
-                      <TakingSwitch
-                        key={`taking-head-${desk.me.taking_leads !== false}`}
-                        initial={desk.me.taking_leads !== false}
-                        place="chip"
-                        pausedUntil={desk.me.paused_until ?? null}
-                        onChanged={refresh}
-                      />
-                      <button
-                        type="button"
-                        className={styles.toolButton}
-                        aria-label="Leads settings"
-                        aria-haspopup="dialog"
-                        onClick={() => setSettingsOpen(true)}
-                      >
-                        <SettingsIcon size={20} aria-hidden="true" />
-                      </button>
-                      <Button onClick={() => begin("menu", setMenu)}>
-                        <Plus size={14} aria-hidden="true" />
-                        Add leads
-                      </Button>
-                      <Button
-                        variant="primary"
-                        onClick={() => void callToCall()}
-                        disabled={desk.counts.open === 0}
-                      >
-                        <PhoneCall size={14} aria-hidden="true" />
-                        Start calling
-                      </Button>
-                    </>
-                  }
-                />
-              </div>
-            ) : null}
-            {manage ? (
-              <div className={styles.toolbar}>
-                <button
-                  type="button"
-                  className={styles.backChip}
-                  onClick={leaveSettings}
-                >
-                  <ArrowLeft size={16} aria-hidden="true" />
-                  Leads
-                </button>
-                <h2 className={styles.toolbarTitle}>{MANAGE_TITLE[manage]}</h2>
+                {/* The bar says the name and has Back; the tools stay here. */}
+                <header className={styles.viewTools}>
+                  <h1 className={styles.srOnly}>{MANAGE_TITLE[manage]}</h1>
+                  {desk.sandbox ? (
+                    <Badge>Test leads</Badge>
+                  ) : desk.call_mode === "simulated" ? (
+                    <Badge>Sample calls</Badge>
+                  ) : null}
+                  <div className={styles.viewActions}>
+                    <TakingSwitch
+                      key={`taking-head-${desk.me.taking_leads !== false}`}
+                      initial={desk.me.taking_leads !== false}
+                      place="chip"
+                      pausedUntil={desk.me.paused_until ?? null}
+                      onChanged={refresh}
+                    />
+                    {settingsButton}
+                    <Button onClick={() => begin("menu", setMenu)}>
+                      <Plus size={14} aria-hidden="true" />
+                      Add leads
+                    </Button>
+                    <Button
+                      variant="primary"
+                      onClick={() => void callToCall()}
+                      disabled={desk.counts.open === 0}
+                    >
+                      <PhoneCall size={14} aria-hidden="true" />
+                      Start calling
+                    </Button>
+                  </div>
+                </header>
               </div>
             ) : (
               <>
-                {/* One header on every view (owner, 25 Oct 2026): Taking leads and the
-                  gear for Leads settings, in the same place on each (on a
-                  computer they sit in the page header's row). */}
-                {stageView && view !== TEST ? null : (
-                  <div className={styles.viewHeader}>
-                    {stageView ? null : (
-                      <button
-                        type="button"
-                        className={styles.backChip}
-                        onClick={() => go(OPENING_STAGE)}
-                      >
-                        <ArrowLeft size={16} aria-hidden="true" />
-                        Leads
-                      </button>
-                    )}
-                    <div className={styles.toolbar} data-head="">
-                      {/* Taking new leads is on Home's Today line (owner, #69:
-                      a crowded header); the views and the gear stay here. */}
-                      <span className={styles.toolbarEnd}>
-                        <button
-                          type="button"
-                          className={styles.toolButton}
-                          aria-label="Leads settings"
-                          aria-haspopup="dialog"
-                          onClick={() => setSettingsOpen(true)}
-                        >
-                          <SettingsIcon size={20} aria-hidden="true" />
-                        </button>
-                      </span>
-                    </div>
-                  </div>
-                )}
                 {stageView && view !== TEST ? (
                   // Dipak's handoff (31 Oct 2026, items 44-73): the lead type,
                   // search with one Filter, the work views and one stage pick.
@@ -2574,6 +2564,19 @@ export function LeadsRoute({
                                 aria-hidden="true"
                               />
                               Add
+                            </button>
+                            {/* Export, share out, outreach and notes: the list
+                              had no way to them on a computer. */}
+                            <button
+                              type="button"
+                              className={styles.headMore}
+                              data-sx-feature="leads_more_open"
+                              aria-label="Leads settings"
+                              title="Export, share out, outreach"
+                              aria-haspopup="dialog"
+                              onClick={() => setSettingsOpen(true)}
+                            >
+                              <Ellipsis size={18} aria-hidden="true" />
                             </button>
                           </>
                         }
@@ -3215,13 +3218,21 @@ export function LeadsRoute({
                   if (view === "sources") return;
                   go("sources");
                 } else
-                  pickContacts()
-                    .then((people) => {
-                      if (!people.length) return;
+                  askContacts(
+                    (people) => {
                       setPicks(people);
                       begin("contacts", setContacts);
-                    })
-                    .catch(() => undefined);
+                    },
+                    // Nothing opened: say so, with the form to type it open.
+                    () => {
+                      notify({
+                        id: "contacts-silent",
+                        tone: "info",
+                        title: CONTACTS_SILENT,
+                      });
+                      begin("adding", setAdding);
+                    },
+                  );
               }}
             />
           ) : null}

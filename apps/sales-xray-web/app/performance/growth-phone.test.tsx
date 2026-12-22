@@ -2,6 +2,13 @@ import { act, Activity } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+// The New layout on a computer; off by default.
+const desktopUi = vi.hoisted(() => ({ calm: false }));
+vi.mock("../shell/calm/desktop-ui", async (original) => ({
+  ...(await original<typeof import("../shell/calm/desktop-ui")>()),
+  useDesktopUi: () => desktopUi.calm,
+}));
+
 import { indiaToday, shiftDay } from "../dashboard/home-day";
 import { SideGlass, speedTurn } from "./growth-phone";
 import type { Effort, SellerEffort, SideEffort } from "./performance-client";
@@ -144,6 +151,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  desktopUi.calm = false;
   await act(async () => root.unmount());
   host.remove();
   window.history.replaceState(null, "", "/");
@@ -162,15 +170,36 @@ const words = (node: Element | null) =>
   node?.textContent?.replace(/\s+/g, " ").trim();
 const reads = () => asked.filter((url) => url.includes("/sellers?"));
 
-it("keeps the computer's Growth exactly as it was", async () => {
+it("gives a computer the same pictures side by side, under its own period switch", async () => {
   width(1280);
   await mount();
   expect(named("Performance for")).not.toBeNull();
+  // The seven days are a phone's: a computer neither shows nor reads them.
   expect(named("Growth for")).toBeNull();
-  expect(named("From calls to meetings")).toBeNull();
   expect(asked.some((url) => url.includes("activity/summary?days=30"))).toBe(
     false,
   );
+  expect(words(named("Speed to new lead"))).toContain("7 min");
+  expect(
+    [...named("From calls to meetings")!.querySelectorAll("a")].map((step) =>
+      words(step),
+    ),
+  ).toEqual([
+    "100calls",
+    "28connected28%",
+    "25leads reached",
+    "7interested9%",
+    "2meetings",
+  ]);
+  // Every seller who called is a row, most calls first; the rest are one line.
+  const rows = named("Each seller's calls")!;
+  expect(
+    [...rows.querySelectorAll("button")].map((row) =>
+      row.getAttribute("data-sx-feature"),
+    ),
+  ).toEqual(Array(2).fill("performance_growth_visual_seller"));
+  expect(words(rows)).toMatch(/^Ravi Sample.*Asha Fictional/);
+  expect(host.textContent).toContain("1 more seller with no calls yet.");
 });
 
 it("tells a phone each number once, from calls down to meetings", async () => {
@@ -340,4 +369,33 @@ it("parts Inbound and Cold where their calls part, with room for both", async ()
   expect(words(host)).toContain("Cold 49 50%");
   // Unknown outcomes show only when the server counts them.
   expect(host.textContent).not.toContain("Unknown outcomes");
+});
+
+// 22 Dec 2026: the New layout's lists on a computer leave older leads out.
+it("says the length of the list Overdue opens under every number", async () => {
+  const lists: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input) => {
+      lists.push(String(input));
+      return Response.json({ leads: [], total: 1 });
+    }),
+  );
+  const own: Effort = { ...team, cold: side() };
+  const overdue = () => {
+    const link = host.querySelector('dd[data-side="inbound"] a[href*="late"]');
+    return [link?.textContent, link?.getAttribute("href")];
+  };
+  await act(async () => root.render(<SideGlass effort={own} open />));
+  await settle();
+  // Elsewhere the day's own number is that length already.
+  expect(overdue()).toEqual(["2", "/leads?tab=all&due=late"]);
+  expect(lists).toEqual([]);
+  desktopUi.calm = true;
+  await act(async () => root.render(<SideGlass effort={{ ...own }} open />));
+  await settle();
+  expect(overdue()).toEqual(["1", "/leads?tab=all&due=late"]);
+  expect(lists).toEqual([
+    "/v1/lead-desk/leads?scope=team&side=inbound&due=late&view=to_call&fresh=1&offset=100000",
+  ]);
 });

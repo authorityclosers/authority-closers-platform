@@ -68,6 +68,22 @@ def lesson_reply(
     }
 
 
+def quick_answer(code: str, language: Language, served: library.Served) -> str:
+    """The lesson's own short answer, in the chat's language where that was written."""
+    local = translated(code, language, served.lessons)
+    return str(local["quick"] if local else served.lessons[code]["quick"])
+
+
+def tip_reply(
+    code: str, language: Language, served: library.Served, answered: set[str], text: str
+) -> dict[str, Any]:
+    """Dipak's part under a founder's own answer: a short tip in his lesson's words (or only
+    the way to the lesson) and what to ask next, never a second full answer."""
+    lesson = lesson_reply(code, language, served, answered)
+    lesson.pop("translation_unavailable")
+    return {**lesson, "text": text, "tip": True}
+
+
 def normalize(text: str) -> str:
     return re.sub(r"[^\w\s\u0900-\u097f]", " ", text.casefold()).strip()
 
@@ -333,7 +349,9 @@ def plan(
     prior = previous.get("lesson_id") or previous.get("related_lesson_id")
     if not candidates and isinstance(prior, str) and prior in served.lessons:
         candidates = [prior, *served.lessons[prior]["next"][:2]]
-    if not candidates:
+    # Nothing in the library is about this: the opening lessons ground the model.
+    unmatched = not candidates
+    if unmatched:
         candidates = ["OB02", "PG01", "CF01"]
     if practising:
         # Keep the original practice lesson first even when a seller's line
@@ -344,4 +362,6 @@ def plan(
         result = fallback_reply(candidates, language, served, answered)
         result.update(practice=True, suggestions=[])
         return result
-    return fallback_reply(candidates, language, served, answered)
+    # Which lesson the question is about, for a tip under a founder's own answer.
+    about = ("PB03" if price else None) if unmatched else candidates[0]
+    return {**fallback_reply(candidates, language, served, answered), "about": about}

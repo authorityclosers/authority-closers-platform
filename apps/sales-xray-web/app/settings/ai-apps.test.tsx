@@ -287,7 +287,8 @@ it("shows what the plan includes, naming the plan that adds the rest", async () 
   await act(async () => root.render(<AiAppsSection />));
   await settle();
   expect(host.textContent).toContain("What your plan includes");
-  expect(host.textContent).toContain("Included");
+  // A tick says "included"; only a locked line has words under it.
+  expect(host.textContent).not.toContain("Included");
   expect(host.textContent).toContain("Comes with Organisation");
   expect(host.querySelector('a[href="/plans"]')?.textContent).toBe("See plans");
   expect(host.textContent).not.toMatch(/₹|price/i);

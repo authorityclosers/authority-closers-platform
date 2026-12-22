@@ -127,6 +127,62 @@ it("All time says it counts old leads and folds ended campaigns", async () => {
   expect(fold?.textContent).toContain("first call –");
 });
 
+it("lists the campaign that wins most first, and folds a long list", async () => {
+  const report = fixtureReport();
+  const campaigns = Array.from({ length: 9 }, (_, index) => ({
+    ...(report.campaigns ?? [])[0],
+    key: `campaign-${index}`,
+    label: `Fictional list ${index}`,
+    status: "live",
+    created: 100,
+    won: index,
+  })) as CampaignRow[];
+  serve({ ...report, campaigns });
+  await act(async () => {
+    root.render(<PipelineDashboard pipeline="main" />);
+  });
+  const names = (list: string) =>
+    [...container.querySelectorAll(`[aria-label="${list}"] > li`)].map(
+      (row) => row.firstElementChild?.textContent,
+    );
+  expect(names("Live campaigns")).toEqual(
+    [8, 7, 6, 5, 4, 3].map((index) => `Fictional list ${index}`),
+  );
+  expect(names("More live campaigns")).toHaveLength(3);
+  expect(container.textContent).toContain("3 more");
+});
+
+it("draws the folded campaigns to the same scale as the ones in sight", async () => {
+  const report = fixtureReport();
+  const campaigns = Array.from({ length: 9 }, (_, index) => ({
+    ...(report.campaigns ?? [])[0],
+    key: `campaign-${index}`,
+    label: `Fictional list ${index}`,
+    status: "live",
+    created: 100,
+    won: index,
+  })) as CampaignRow[];
+  serve({ ...report, campaigns });
+  await act(async () => {
+    root.render(<PipelineDashboard pipeline="main" />);
+  });
+  const bars = (list: string) =>
+    [
+      ...container.querySelectorAll<HTMLElement>(
+        `[aria-label="${list}"] > li > [aria-hidden="true"] > span`,
+      ),
+    ].map((bar) => bar.style.width);
+  expect(bars("Live campaigns")).toEqual([
+    "100%",
+    "87.5%",
+    "75%",
+    "62.5%",
+    "50%",
+    "37.5%",
+  ]);
+  expect(bars("More live campaigns")).toEqual(["25%", "12.5%", "0%"]);
+});
+
 it("says the numbers will come when there are few leads", async () => {
   serve({ ...fixtureReport(), enough: false, total: 4 });
   await act(async () => {

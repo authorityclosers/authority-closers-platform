@@ -230,8 +230,14 @@
   background: none;
   color: var(--sx-accent);
   font: var(--sx-text-meta);
-  text-decoration: underline;
+  font-weight: 700;
+  text-decoration: none;
   cursor: pointer;
+}
+
+.fixLink:hover,
+.download:hover {
+  text-decoration: underline;
 }
 
 .fixForm {
@@ -293,7 +299,7 @@
 .download {
   color: var(--sx-accent);
   font: var(--sx-text-label);
-  text-decoration: underline;
+  text-decoration: none;
   text-underline-offset: 3px;
 }
 

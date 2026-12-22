@@ -645,13 +645,13 @@ function SellerSettings({
         />
       ) : (
         <Card
-          title="Lead rules"
+          title="New leads"
           icon={<CircleUserRound aria-hidden />}
           hue="sky"
         >
           <p className={styles.quiet}>
-            {firstName} isn&apos;t on the Leads team yet. Their rules appear
-            once they can take leads.
+            {firstName} isn&apos;t on the Leads team yet. Which leads they get
+            is set here once they can take them.
           </p>
         </Card>
       )}
@@ -714,18 +714,19 @@ function RulesCard({
       notify({
         id: "seller-rules",
         tone: "success",
-        title: "Lead rules saved",
+        title: "Saved",
+        message: "New leads follow it from now on.",
         timeout: 3000,
       });
     } catch (reason) {
-      problem("seller-rules", "Lead rules not saved", reason);
+      problem("seller-rules", "Not saved", reason);
     } finally {
       setSaving(false);
     }
   };
   return (
     <Card
-      title="Lead rules"
+      title="New leads"
       sub="Empty boxes mean no limit. New leads go to whoever fits and has the fewest open leads."
       icon={<ListChecks aria-hidden />}
       hue="sky"

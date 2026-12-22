@@ -288,22 +288,6 @@ details.hint > summary {
   text-decoration: none;
 }
 
-/* The phone's own upload checks, in a card under the switch. */
-.uploads {
-  padding: 8px 14px;
-}
-
-.uploads small {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-sm);
-  line-height: var(--sx-leading-20);
-}
-
-.uploads section a {
-  margin-inline: 0;
-  padding-inline: 0;
-}
-
 /* Light or dark, beside its name. */
 .lookRow {
   display: flex;

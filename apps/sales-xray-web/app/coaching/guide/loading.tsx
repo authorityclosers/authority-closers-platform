@@ -16,11 +16,13 @@ export default function Loading() {
       active="coaching"
     >
       <div className={styles.root}>
-        <PageHeader
-          data-sx-feature="coaching_guide_loading_back"
-          title={GUIDE.title}
-          back={{ href: "/coaching", label: GUIDE.back }}
-        />
+        <div className={styles.head}>
+          <PageHeader
+            data-sx-feature="coaching_guide_loading_back"
+            title={GUIDE.title}
+            back={{ href: "/coaching", label: GUIDE.back }}
+          />
+        </div>
         <GuideSkeleton />
       </div>
     </AcquisitionShell>

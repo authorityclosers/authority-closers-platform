@@ -12,13 +12,13 @@ runs no call data engine (`ac-call-data@` exists for development-live and stagin
 
 For a 14-minute call at list price (₹100 a dollar; cost research, 20 Oct 2026):
 
-| stage | today | Google-only |
-|---|---|---|
-| C2 transcription | Scribe ₹5.08 | Gemini 3.1 Flash-Lite ≈ ₹3.2 |
-| C4 facts | ₹1.15 | ₹1.15 |
-| C5 report and coaching | ₹2.46 | ₹2.46 |
-| pointer review | ₹2.13 | ₹2.13 |
-| per call (per minute) | ₹10.8 (≈ ₹0.78) | ≈ ₹8.9 (≈ ₹0.64) |
+| stage                  | today           | Google-only                  |
+| ---------------------- | --------------- | ---------------------------- |
+| C2 transcription       | Scribe ₹5.08    | Gemini 3.1 Flash-Lite ≈ ₹3.2 |
+| C4 facts               | ₹1.15           | ₹1.15                        |
+| C5 report and coaching | ₹2.46           | ₹2.46                        |
+| pointer review         | ₹2.13           | ₹2.13                        |
+| per call (per minute)  | ₹10.8 (≈ ₹0.78) | ≈ ₹8.9 (≈ ₹0.64)             |
 
 Flash-Lite transcription measured ₹0.233 a minute on 16 real calls (standard tier; it
 writes 500–1,330 output tokens a minute), against Scribe's ₹0.367.
@@ -77,11 +77,11 @@ one (`one_pass/c2_route.py`, the exact rule; `scripts/ops/one_pass_c2_seal.py`, 
 
 **Steps.**
 
-1. *Admin (control account):* Admin → Sales Xray → One pass → Transcription (C2) →
+1. _Admin (control account):_ Admin → Sales Xray → One pass → Transcription (C2) →
    **Prepare Gemini 3.1 Flash-Lite transcription**. It saves the derived configuration as a
    provider revision and shows its digest (audited `analysis_pipeline.gemini_transcription_prepared`).
    Nothing changes for calls.
-2. *Root (P0 card):* export, read-only, the active and the prepared configurations (the
+2. _Root (P0 card):_ export, read-only, the active and the prepared configurations (the
    `configuration` column of `conversation_provider_configurations` for the two revisions
    the page shows) and run:
 
@@ -93,12 +93,13 @@ one (`one_pass/c2_route.py`, the exact rule; `scripts/ops/one_pass_c2_seal.py`, 
    Check the summary (`classic_stages_unchanged: true`, one profile per policy), then
    install `hosted-approval.json` and its `hosted-approval.sha256` in the release metadata
    as for any re-seal, and restart the API and workers.
-3. *Owner:* the page then offers **Switch transcription to Gemini 3.1 Flash-Lite**: type
+
+3. _Owner:_ the page then offers **Switch transcription to Gemini 3.1 Flash-Lite**: type
    `one_pass`, give the reason in the owner's words, signed in within ten minutes. It is
    the provider activation (`POST /v1/admin/conversation/providers/activate`), audited as
    `conversation.providers.gemini_transcription_on`. New plans quote and run C2 on Gemini;
    plans already running keep their frozen route.
-4. *Fallback, one click:* **Back to Scribe** activates the classic revision again.
+4. _Fallback, one click:_ **Back to Scribe** activates the classic revision again.
 
 ## Slice 3 (v0.73): Gemini Flex as its own approved routes
 
@@ -227,7 +228,7 @@ on OpenAI's Flex tier.
   "Add OpenAI GPT-6 Luna in Providers first".
 - **Approval:** profiles `luna-one-pass` and `luna-one-pass-flex`, built with
   `python scripts/ops/one_pass_c2_seal.py --one-pass --luna [--flex] --openai-governance
-  FILE ...`. FILE is Root's JSON of the OpenAI stages' `privacy_revision`,
+FILE ...`. FILE is Root's JSON of the OpenAI stages' `privacy_revision`,
   `privacy_notice`, `retention_ref` and `professional_gate_ref`. The consent wording is
   governance, never inferred.
 - **Switch:** onto any OpenAI route, the owner types `openai_dpa_signed`, confirming the
@@ -245,7 +246,7 @@ Flex with the Flex tier.
 
 - **Configuration:**
   - `c2_route.derive_configuration(classic, one_pass=True, luna=True, luna_report=False,
-    openai=<entry>)`, with Root profiles `luna-c4-one-pass` and `luna-c4-one-pass-flex`.
+openai=<entry>)`, with Root profiles `luna-c4-one-pass` and `luna-c4-one-pass-flex`.
   - Whole Luna (`luna_report=True`, profiles `luna-one-pass`/`-flex`) stays available.
 - **Where the OpenAI entry lives:**
   - It is built from existing records and saved inside the Luna configuration only.
@@ -254,7 +255,7 @@ Flex with the Flex tier.
   - The seal script takes that entry from `--configuration` when the classic configuration has none, and
     prints its references for Root to check.
 - **Production data change:** `scripts/data-changes/one-pass-flex-production.py --tier standard
-  --one-pass --luna --openai-credential-ref R --openai-permission-ref P`, then `prepare`, `export target`
+--one-pass --luna --openai-credential-ref R --openai-permission-ref P`, then `prepare`, `export target`
   and `switch`.
   - The terms, privacy and endpoint-approval references default to the ones the OpenAI C5 adapter's
     entry already carries (25 Sep 2026).
@@ -274,6 +275,67 @@ Flex with the Flex tier.
     (`pointer_review_missing`).
   - The pointer review job then runs today's review for that call, so no report goes without one; it
     costs one more Gemini review call.
+
+## Slice L3: only the hearing at half price (the report stays fast)
+
+One more choice beside whole Luna, with one route changed. The hearing (C2) runs on
+`gemini-3.1-flash-lite:flex`; the one-pass C4 request and C5 stay on GPT-6 Luna at standard speed.
+Root profile `luna-one-pass-listening-flex` (`luna-one-pass-v2-listening-flex` with `--brain4`).
+
+- **Who never waits in the queue.**
+  - A call somebody added by hand, started with a tap or tried again is heard on standard at once
+    (`conversation_intelligence/waiting_person.py`). So is every request under three minutes of speech.
+    A call whose upload names no capture source counts as added by hand.
+  - Only a longer call that the phone sent, and that started without a tap, is asked on Flex.
+  - The worker reads this from existing records when it sends the request. Nothing is stored for it, and
+    calls already in the queue need nothing.
+- **What a phone call's report may wait.**
+  - Up to five minutes more for one round of requests (`gemini_tiers.FLEX_WINDOW_SECONDS`): at most 470
+    seconds for a call heard in one piece and 450 for one heard in parts, a second send included. The
+    whole hearing step still ends within 790 seconds.
+  - A busy or refused Flex answer is asked once more on standard, billed at standard.
+  - A Flex request that gets no answer goes once more on standard by itself, in the same attempt. The
+    receipt counts both: the lost one as possibly charged, at half price, and the standard one in full.
+    The rest of that call's hearing then stays on standard.
+  - That second send needs room under the call's cost ceiling for the whole round sent both ways: a call
+    of up to about 84 minutes. Without that room, or when the second send fails too, the call shows
+    **Try again** as before, and that one is heard on standard. Nothing is ever sent a third time.
+  - A request that got no answer on standard is still never sent again.
+- **The background pointer review** stays on standard: it follows the report's steps, not the hearing.
+- **Cost.** Each receipt says how much audio went at which rate, so Admin prices each part correctly.
+
+**Steps, in this order.**
+
+1. _Admin (control account):_ Admin → Sales Xray → One pass → Transcription (C2) → line **Hear long phone
+   calls at half price (report stays fast)** → **Prepare**. It saves a provider revision, and the line
+   shows its number and digest. Nothing changes for calls.
+2. _Root:_ export, read-only, the `configuration` column of two `conversation_provider_configurations`
+   rows: the Scribe configuration last in use (`classic.json`) and the revision Prepare saved
+   (`listening-flex.json`). Then run:
+
+   ```
+   python scripts/ops/one_pass_c2_seal.py --one-pass --luna --listening-flex \
+       --openai-governance openai-governance.json \
+       --bundle <current hosted-approval.json> \
+       --classic classic.json --configuration listening-flex.json \
+       --out /root/one-pass-c2-seal
+   ```
+
+   - `openai-governance.json` is the file that sealed `luna-one-pass`: `privacy_revision`,
+     `privacy_notice`, `retention_ref`, `professional_gate_ref` and `gemini_privacy_notice`.
+   - A policy holds at most eight profiles. When it is full, add `--retire PROFILE` for one that is no
+     longer used, never the profile in use or the one to go back to.
+   - Check the summary (`classic_stages_unchanged: true`, the new profile once per policy). Install
+     `hosted-approval.json` and `hosted-approval.sha256` as for any re-seal, and restart the API and
+     workers.
+
+3. _Owner:_ the line now offers **Switch to this**. Give the reason (at least ten characters), type
+   `one_pass`, press **Switch**, signed in within ten minutes. New calls follow it; plans already running
+   keep their frozen route.
+
+**Going back** is one click, without the word: line **One pass and report on OpenAI GPT-6 Luna (the
+cheapest)** → **Switch back to this**. That needs `luna-one-pass` to be still sealed, so never retire it
+in step 2.
 
 ## A good first production analysis (after the C2 switch)
 

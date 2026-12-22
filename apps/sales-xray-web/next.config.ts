@@ -155,6 +155,11 @@ const config: NextConfig = {
               destination: "/analysis/calls",
               permanent: false,
             },
+            {
+              source: "/analysis",
+              destination: "/analysis/calls",
+              permanent: false,
+            },
             // The organisation's settings live in Settings (owner, 20 Oct);
             // its overview stays at /organisation.
             // Not Company: since 23 Oct it lives in the hub, and

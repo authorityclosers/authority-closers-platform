@@ -339,6 +339,39 @@ a.tile:focus-visible {
   border-top: 0;
 }
 
+/* A face beside the seller's name, bar and counts. */
+.sellerRow[data-face] {
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 14px;
+}
+
+.sellerRow[data-face] > * {
+  grid-column: 2;
+}
+
+.sellerRow[data-face] > .sellerFace {
+  display: grid;
+  grid-row: 1 / span 3;
+  grid-column: 1;
+  align-self: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.sellerFace :is(img, svg, span) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (hover: hover) {
+  .sellerRow[data-face]:hover .sellerName {
+    color: var(--sx-accent);
+  }
+}
+
 .sellerRow:disabled {
   cursor: default;
 }
@@ -377,7 +410,7 @@ a.tile:focus-visible {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: color-mix(in oklab, var(--sx-accent) 35%, var(--sx-surface));
+  background: color-mix(in oklab, var(--sx-accent) 46%, var(--sx-surface));
 }
 
 .sellerSpoke {

@@ -166,8 +166,8 @@ describe("calm panel reach (IA §1.3, §1.5)", () => {
       "/leads/shelf",
       "/prospects",
       "/chats",
+      // The saved-calls list of before, /analysis, leads here too.
       "/analysis/calls",
-      "/analysis",
       "/analysis/new",
       "/ask-dipak",
       "/reports",

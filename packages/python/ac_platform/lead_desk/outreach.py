@@ -2051,13 +2051,28 @@ async def outreach_page(
             raise DeskError(422, "By is person:<id>, sender:<id> or automation:<rule>.") from None
     if channel is not None:
         conditions.append(LeadTouch.channel == channel)
-    if replied == "replied":
-        conditions.append(LeadTouch.replied_at.is_not(None))
-    elif replied == "no_reply":
-        conditions.append(LeadTouch.replied_at.is_(None))
     if over:
         conditions.append(_over())
     joined = and_(Lead.tenant_id == LeadTouch.tenant_id, Lead.id == LeadTouch.lead_id)
+    if replied == "replied":
+        conditions.append(LeadTouch.replied_at.is_not(None))
+    elif replied == "no_reply":
+        if view == "leads":
+            # A reply marks the one message it answers, and the lead has answered: by lead,
+            # an answered message in the same filter leaves the lead out, so the list holds
+            # the leads its figure counts (reached less replied).
+            answered_leads = (
+                select(LeadTouch.lead_id)
+                .join(Lead, joined)
+                .where(*conditions, LeadTouch.replied_at.is_not(None))
+                .subquery()
+            )
+            conditions.append(
+                ~select(answered_leads.c.lead_id)
+                .where(answered_leads.c.lead_id == LeadTouch.lead_id)
+                .exists()
+            )
+        conditions.append(LeadTouch.replied_at.is_(None))
     limit = max(1, min(limit, 100))
 
     totals = (

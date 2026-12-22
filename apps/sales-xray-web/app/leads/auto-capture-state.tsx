@@ -46,43 +46,43 @@ const holds: Record<string, { label: string; href: string }> = {
   allowance: {
     // Who can fix it, never prices (owner's rule); the call waits on the phone.
     label: "Waiting for analysis minutes · your owner or an admin can add them",
-    href: "/settings/privacy#calls-setup",
+    href: "/settings/call-uploads",
   },
   signed_out: {
     label: "Waiting · sign in on your phone",
-    href: "/settings/privacy#calls-setup",
+    href: "/settings/call-uploads",
   },
   workspace: {
     label: "Waiting · switch to your organisation",
-    href: "/settings/privacy#calls-setup",
+    href: "/settings/call-uploads",
   },
   folder: {
     label: "Waiting · pick the recordings folder",
-    href: "/settings/privacy#calls-setup",
+    href: "/settings/call-uploads",
   },
   network: {
     label: "Waiting · phone blocks background uploads",
-    href: "/settings/privacy#calls-setup",
+    href: "/settings/call-uploads",
   },
   access: {
     label: "Waiting · tried again every hour",
-    href: "/settings/privacy#calls-setup",
+    href: "/settings/call-uploads",
   },
   consent: {
     label: "Paused · automatic uploads are off",
-    href: "/settings/privacy#automatic-call-uploads",
+    href: "/settings/call-uploads",
   },
   notices: {
     label: "Paused · upload notices are off",
-    href: "/settings/privacy#automatic-call-uploads",
+    href: "/settings/call-uploads",
   },
   off: {
     label: "Paused · uploads are off",
-    href: "/settings/privacy#automatic-call-uploads",
+    href: "/settings/call-uploads",
   },
   expired: {
     label: "Too old to upload by itself",
-    href: "/settings/privacy#calls-setup",
+    href: "/settings/call-uploads",
   },
 };
 export function CaptureStateLabel({
@@ -147,7 +147,7 @@ export type Track = {
 };
 const setupFix = {
   label: "Fix recording",
-  href: "/settings/privacy#calls-setup",
+  href: "/settings/call-uploads",
   sheet: true,
 };
 

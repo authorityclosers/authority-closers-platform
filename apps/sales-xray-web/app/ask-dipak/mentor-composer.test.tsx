@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MentorComposer, type Recognition } from "./mentor-composer";
+import { SLOW_START_MS, SURELY_OPEN_MS } from "./use-dictation";
 
 const notices = vi.hoisted(() => vi.fn());
 vi.mock("../notice-center", () => ({ notify: notices }));
@@ -130,6 +131,35 @@ it("supports text without browser speech and never starts speech automatically",
   await type("A typed question");
   await submit();
   expect(send).toHaveBeenCalledWith("A typed question");
+});
+
+it("says the microphone is still opening until it really listens", async () => {
+  vi.useFakeTimers();
+  try {
+    await mount();
+    const says = () => host.querySelector('[role="status"]')!.textContent;
+    await click("Speak question");
+    // Open at once: nothing about waiting is ever shown.
+    await act(async () => latest().onstart?.());
+    await act(async () => vi.advanceTimersByTime(SLOW_START_MS * 2));
+    expect(says()).toContain("Listening…");
+    await click("Stop microphone");
+    // A phone's first tap asks for the microphone first.
+    await click("Speak question");
+    await act(async () => vi.advanceTimersByTime(SLOW_START_MS));
+    expect(says()).toBe("Opening the microphone…");
+    await act(async () => latest().onstart?.());
+    expect(says()).toContain("Listening…");
+    await click("Stop microphone");
+    // Where nothing says that it is open, the wait still ends.
+    await click("Speak question");
+    await act(async () => vi.advanceTimersByTime(SLOW_START_MS));
+    expect(says()).toBe("Opening the microphone…");
+    await act(async () => vi.advanceTimersByTime(SURELY_OPEN_MS));
+    expect(says()).toContain("Listening…");
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("stops on language change/unmount and ignores a late result after Stop", async () => {

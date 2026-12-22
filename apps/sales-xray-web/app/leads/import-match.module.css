@@ -295,8 +295,7 @@
   background: none;
   color: var(--sx-accent);
   font: var(--sx-text-label);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration: none;
   cursor: pointer;
 }
 
