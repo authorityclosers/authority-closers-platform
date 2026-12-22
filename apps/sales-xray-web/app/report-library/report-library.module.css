@@ -3026,7 +3026,7 @@
 }
 
 .page section[aria-label="Automatic analysis"] :is(a, button[data-fix]) {
-  background: color-mix(in srgb, var(--sx-accent) 14%, transparent);
+  background: var(--lx-surface);
   color: var(--sx-primary-ink);
 }
 
@@ -3039,6 +3039,7 @@
   .page section[aria-label="Automatic analysis"] p > span:first-child {
     grid-column: 1 / -1;
     text-align: center;
+    text-wrap: balance;
   }
 }
 
@@ -3050,5 +3051,10 @@
   .page section[aria-label="Automatic analysis"] p {
     grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 8px;
+  }
+
+  .page section[aria-label="Automatic analysis"] :is(a, button) {
+    min-height: 38px;
+    padding-inline: 20px;
   }
 }
