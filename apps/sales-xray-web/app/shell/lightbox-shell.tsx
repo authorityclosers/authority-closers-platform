@@ -137,6 +137,7 @@ import {
   updateShellState,
 } from "./shell-store";
 import { ThemeToggle } from "./theme-toggle";
+import { useTabName } from "./use-tab-name";
 import type { CalmViewer } from "./calm/calm-areas";
 import { CalmSidebar } from "./calm/calm-sidebar";
 import { useDesktopUi } from "./calm/desktop-ui";
@@ -626,6 +627,9 @@ function LightboxShellFrame({
   };
   // Phones call the dashboard Home, as its tab does (owner, 17 Oct).
   const barTitle = place === "dashboard" && !pageName ? "Home" : pageTitle;
+  useTabName(
+    authenticated ? (pagePlaceOf(shownPath)?.title ?? barTitle ?? null) : null,
+  );
   // The selected capsule glides to the new place, on the rail and the tabs.
   const tabBarRef = useRef<HTMLElement | null>(null);
   // At large text a tab's name takes two lines and the bar grows: pages keep
