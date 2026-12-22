@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * The left side of the phone's top bar. A tab shows the workspace, as the
+ * The left side of the top bar. A tab shows the workspace on a phone, as the
  * shell draws it (`children`). Every other page shows Back and its own name
  * there, one size and one place for all of them, so where you are and how
- * you leave never move from page to page.
+ * you leave never move from page to page. On a computer the bar names the
+ * page too, with the same Back before it on a page one step down.
  */
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
@@ -13,25 +14,100 @@ import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { tick } from "../ui/haptics";
 import { useAppRouter } from "./app-router";
 import { pagePlaceOf } from "./page-place";
-import { useSaidHead } from "./phone-head";
+import { useSaidHead, type PhoneHead } from "./phone-head";
 import { markStep, plainTap, stepBack } from "./step-back";
 import styles from "./phone-lead.module.css";
+
+/** What a screen reader hears for the arrow: where it leads. */
+function backWords(from: string | undefined): string {
+  if (!from) return "Back";
+  return /^back\b/i.test(from) ? from : `Back to ${from}`;
+}
+
+/** Back, on both: a plain link, not ScreenLink, which moves the screen on the
+ *  finger's way down, before Back knows where it goes. */
+function BackLink({
+  up,
+  words,
+  className,
+  size,
+  feature,
+}: {
+  up: string;
+  words: PhoneHead | null;
+  className: string;
+  size: number;
+  feature: string;
+}) {
+  const router = useAppRouter();
+  return (
+    <Link
+      data-sx-feature={words?.feature ?? feature}
+      data-phone-back=""
+      className={className}
+      href={up}
+      onClick={(event) => {
+        if (!plainTap(event)) return;
+        event.preventDefault();
+        tick();
+        if (words?.onBack) words.onBack();
+        else stepBack(up, router);
+      }}
+    >
+      <ChevronLeft size={size} strokeWidth={2.25} aria-hidden="true" />
+      <span className={styles.hear}>{backWords(words?.from)}</span>
+    </Link>
+  );
+}
+
+/** A computer's words: a view inside a tab keeps its own head there. */
+function useDeskHead(path: string | null, settled: boolean) {
+  const said = useSaidHead();
+  const words = settled && !said?.onBack ? said : null;
+  const place = pagePlaceOf(path);
+  return {
+    words,
+    name: words?.title ?? place?.title,
+    up: words?.up ?? (place?.back ? place.up : undefined),
+  };
+}
+
+type At = {
+  /** The page on screen, or the tapped one while its outline stands in. */
+  path: string | null;
+  /** False while a tapped place's outline stands in for its page. */
+  settled: boolean;
+};
+
+/** Back in a computer's top bar, on a page one step down. */
+export function DeskBack({ path, settled }: At) {
+  const { up, words } = useDeskHead(path, settled);
+  return up ? (
+    <BackLink
+      up={up}
+      words={words}
+      className={styles.deskBack}
+      size={24}
+      feature="page_header_back"
+    />
+  ) : null;
+}
+
+/** The page's name in a computer's top bar. */
+export function DeskName({ path, settled, title }: At & { title: string }) {
+  return useDeskHead(path, settled).name ?? title;
+}
 
 export function PhoneLead({
   path,
   settled,
   title,
   children,
-}: {
-  /** The page on screen, or the tapped one while its outline stands in. */
-  path: string | null;
-  /** False while a tapped place's outline stands in for its page. */
-  settled: boolean;
+}: At & {
   /** The page's name as the shell knows it. */
   title: string | null;
   children: ReactNode;
 }) {
-  const router = useAppRouter();
   const said = useSaidHead();
   const words = settled ? said : null;
   const place = pagePlaceOf(path);
@@ -44,24 +120,13 @@ export function PhoneLead({
   const up = words?.up ?? place?.up ?? "/dashboard";
   return (
     <div className={styles.lead} data-phone-head="">
-      {/* A plain link, not ScreenLink: that one moves the screen on the
-          finger's way down, before Back knows where it goes. */}
-      <Link
-        data-sx-feature="shell_phone_back"
-        data-phone-back=""
+      <BackLink
+        up={up}
+        words={words}
         className={styles.back}
-        href={up}
-        aria-label="Back"
-        onClick={(event) => {
-          if (!plainTap(event)) return;
-          event.preventDefault();
-          tick();
-          if (words?.onBack) words.onBack();
-          else stepBack(up, router);
-        }}
-      >
-        <ChevronLeft size={26} strokeWidth={2.25} aria-hidden="true" />
-      </Link>
+        size={26}
+        feature="shell_phone_back"
+      />
       <p
         className={styles.name}
         data-phone-title=""

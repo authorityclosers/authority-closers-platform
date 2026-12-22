@@ -1,7 +1,43 @@
 /* Back and the page's name in the phone's bar (phone-lead.tsx), in the place
    and size Chats has them: Back 44 px at 8 px, the name from 56 px. */
-.lead {
+.lead,
+.deskBack {
   display: none;
+}
+
+/* Where Back leads, for a screen reader. */
+.hear {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A computer's top bar: the arrow's tip on the page's own left edge. */
+@media (min-width: 900px) {
+  .deskBack {
+    position: relative;
+    display: grid;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin: -8px 0 -8px -16px;
+    place-items: center;
+    border-radius: 50%;
+    color: var(--lx-ink);
+    transition: background-color 150ms linear;
+  }
+
+  .deskBack:hover {
+    background: var(--sx-fill);
+  }
+
+  .deskBack:focus-visible {
+    outline: none;
+    box-shadow: var(--sx-focus-ring);
+  }
 }
 
 @media (max-width: 899.98px) {
@@ -15,6 +51,7 @@
   }
 
   .back {
+    position: relative;
     display: grid;
     flex: none;
     width: 44px;

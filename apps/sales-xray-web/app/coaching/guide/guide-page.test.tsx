@@ -8,6 +8,7 @@ import example from "../../review-fixture/coaching-guide/example.json";
 import { GuideEntry } from "./guide-entry";
 import { parseGuide, type Guide } from "./guide-content";
 import { GuidePage } from "./guide-page";
+import { headSaid } from "../../shell/phone-head";
 
 const mocks = vi.hoisted(() => ({
   access: null as WorkspaceAccessValue | null,
@@ -76,9 +77,8 @@ describe("Dipak's answers page", () => {
     expect(host.querySelector("h1")?.textContent).toBe("Dipak’s answers");
     expect(host.textContent).toContain("1 question");
     expect(host.textContent).not.toContain("1 questions");
-    expect(host.querySelector('a[href="/coaching"]')?.textContent).toContain(
-      "Coaching",
-    );
+    // The top bar draws Back and the name (shell/phone-lead.test.tsx).
+    expect(headSaid()).toMatchObject({ up: "/coaching", from: "Coaching" });
     expect(host.textContent).toContain("Fictional question?");
   });
 

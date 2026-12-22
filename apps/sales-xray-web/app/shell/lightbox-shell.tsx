@@ -175,7 +175,7 @@ import { useLeadOpener } from "../leads/lead-opener";
 import { leavingOverlay } from "../ui/back-close";
 import { leaveTo } from "./leave-to";
 import { pagePlaceOf } from "./page-place";
-import { PhoneLead } from "./phone-lead";
+import { DeskBack, DeskName, PhoneLead } from "./phone-lead";
 import { haptic, tick } from "../ui/haptics";
 import { inNextFrame, watchSizes } from "../ui/on-resize";
 import { DueSoonWatch } from "../leads/due-soon";
@@ -2518,6 +2518,9 @@ function LightboxShellFrame({
               ? workspaceSwitch
               : pageTitle && (
                   <div className={styles.titleWrap}>
+                    {authenticated && !guest ? (
+                      <DeskBack path={shownPath} settled={standIn === null} />
+                    ) : null}
                     <div className={styles.topBarTitle}>
                       <span className={styles.contextRow}>
                         {workspaceLabel ? workspaceMark : null}
@@ -2541,7 +2544,11 @@ function LightboxShellFrame({
                           {phoneTab === "ask" ? (
                             <AskDipakLockup inBar />
                           ) : (
-                            pageTitle
+                            <DeskName
+                              path={shownPath}
+                              settled={standIn === null}
+                              title={pageTitle}
+                            />
                           )}
                         </span>
                       )}

@@ -7,7 +7,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { PageHeader } from "../ui/kit";
-import { PhoneLead } from "./phone-lead";
+import { DeskBack, DeskName, PhoneLead } from "./phone-lead";
 import { usePhoneHead } from "./phone-head";
 import { resetStepsForTests } from "./step-back";
 
@@ -49,9 +49,7 @@ const lead = (
 const show = (node: ReactNode) => act(async () => root.render(node));
 const name = () => host.querySelector("[data-phone-title]")?.textContent;
 const back = () =>
-  host.querySelector<HTMLAnchorElement>(
-    'a[data-phone-back][aria-label="Back"]',
-  );
+  host.querySelector<HTMLAnchorElement>("[data-phone-head] a[data-phone-back]");
 const tap = () =>
   act(async () => {
     back()?.dispatchEvent(
@@ -113,4 +111,53 @@ it("gives a view inside a tab the bar, with the view's own Back", async () => {
   expect(router.replace).not.toHaveBeenCalled();
   await show(lead("/leads"));
   expect(host.textContent).toBe("Workspace");
+});
+
+const desk = (path: string, page: ReactNode = null, settled = true) => (
+  <AppRouterContext value={router as never}>
+    <PathnameContext value={path}>
+      <header>
+        <DeskBack path={path} settled={settled} />
+        <b>
+          <DeskName path={path} settled={settled} title="Leads" />
+        </b>
+      </header>
+      {page}
+    </PathnameContext>
+  </AppRouterContext>
+);
+const deskName = () => host.querySelector("header b")?.textContent;
+const deskBack = () => host.querySelector<HTMLAnchorElement>("header a");
+
+// 22 Dec 2026: on a computer the bar said Leads over "‹ Leads" over Notes.
+it("names the page once in a computer's bar, with Back before it one step down", async () => {
+  const notes = (
+    <PageHeader title="Notes" back={{ href: "/leads", label: "Leads" }} />
+  );
+  await show(desk("/leads/notes", notes));
+  expect(deskName()).toBe("Notes");
+  expect(deskBack()?.getAttribute("href")).toBe("/leads");
+  expect(deskBack()?.textContent).toBe("Back to Leads");
+  // The page keeps its one heading, and draws neither again.
+  expect(host.querySelectorAll("h1")).toHaveLength(1);
+  expect(host.querySelectorAll("a")).toHaveLength(1);
+  // From the tap on, before the page has arrived.
+  await show(desk("/leads/notes", null, false));
+  expect(deskName()).toBe("Notes");
+  expect(deskBack()?.getAttribute("href")).toBe("/leads");
+});
+
+it("shows no Back on a computer for a place its side list has", async () => {
+  await show(desk("/reports", <PageHeader title="Results" />));
+  expect(deskName()).toBe("Results");
+  expect(deskBack()).toBeNull();
+  await show(desk("/leads"));
+  expect(deskName()).toBe("Leads");
+  expect(deskBack()).toBeNull();
+});
+
+it("leaves a view inside a tab to its page on a computer", async () => {
+  await show(desk("/leads", <View onBack={() => undefined} />));
+  expect(deskName()).toBe("Leads");
+  expect(deskBack()).toBeNull();
 });
