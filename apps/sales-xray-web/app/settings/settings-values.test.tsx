@@ -152,6 +152,34 @@ it("asks again for a setting whose page was opened, and only for that one", asyn
   expect(asked).toEqual(["/v1/lead-desk/me"]);
 });
 
+it("asks once more a moment later, for a change that was still being saved at Back", async () => {
+  vi.useFakeTimers();
+  const wait = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  try {
+    await act(async () => root.render(page(<Rows ids={["selling"]} />)));
+    await wait(20);
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    act(() => settingOpened("selling"));
+    await act(async () => root.render(page(<Rows ids={["selling"]} />)));
+    await wait(20);
+    // Read before the change was in: still the old word.
+    expect(said("selling")).toBe("Taking leads");
+    answers["/v1/lead-desk/me"] = { taking_leads: false };
+    await wait(5_000);
+    expect(said("selling")).toBe("Not taking leads");
+    // Once: the list never asks on its own again.
+    asked = [];
+    await wait(60_000);
+    expect(asked).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("keeps what a row said when its read fails, and never shows another company's", async () => {
   await act(async () => root.render(page(<Rows ids={["selling"]} />)));
   await settle();

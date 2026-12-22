@@ -293,6 +293,8 @@ const READS: readonly Read[] = [
 const FRESH_MS = 5 * 60 * 1000;
 /** Small reads at one time: the page itself comes first. */
 const AT_ONCE = 3;
+/** A change made just before Back is saved by then. */
+const AGAIN_MS = 4_000;
 const KEPT = "settings:values";
 const KEPT_SETUP = "settings:setup";
 const NOTHING: SettingValues = {};
@@ -332,6 +334,8 @@ let said: { owner: string | null; values: SettingValues } = {
 };
 /** Settings whose page was opened since then: they may be set by now. */
 let opened: ReadonlySet<SettingsSectionId> = new Set();
+/** Opened, and not read a second time yet: the first read may be too early. */
+const changing = new Set<SettingsSectionId>();
 /** The rows that say what another page's setting does. */
 const ALSO: Partial<Record<SettingsSectionId, readonly SettingsSectionId[]>> = {
   sounds: ["team-sounds"],
@@ -343,7 +347,10 @@ const ALSO: Partial<Record<SettingsSectionId, readonly SettingsSectionId[]>> = {
 export function settingOpened(id: SettingsSectionId): void {
   const these = [id, ...(ALSO[id] ?? [])];
   const at = { ...shelf.at };
-  for (const one of these) delete at[one];
+  for (const one of these) {
+    delete at[one];
+    changing.add(one);
+  }
   shelf = { ...shelf, at };
   opened = new Set([...opened, ...these]);
   tell();
@@ -354,6 +361,7 @@ export function forgetSettingValues(): void {
   shelf = { owner: null, values: NOTHING, at: {} };
   said = { owner: null, values: NOTHING };
   opened = new Set();
+  changing.clear();
   tell();
 }
 
@@ -373,29 +381,40 @@ function useReadValues(
     const { at } = shelfOf(owner);
     const now = Date.now();
     const rows = new Set(wanted.split(" "));
-    const due = READS.filter(({ ids: said }) =>
-      said.some((id) => rows.has(id) && now - (at[id] ?? 0) > FRESH_MS),
+    const mine = (which: (id: SettingsSectionId) => boolean) =>
+      READS.filter(({ ids: said }) =>
+        said.some((id) => rows.has(id) && which(id)),
+      );
+    const due = mine(
+      (id) => changing.has(id) || now - (at[id] ?? 0) > FRESH_MS,
     );
+    const twice = mine((id) => changing.has(id));
     const controller = new AbortController();
-    let next = 0;
-    const work = async () => {
-      while (next < due.length && !controller.signal.aborted) {
-        const { read } = due[next++];
-        try {
-          const answer = await read(controller.signal);
-          if (controller.signal.aborted) return;
-          put(owner, answer);
-        } catch {
-          // The row keeps what it said last, or says nothing.
+    const run = (reads: readonly Read[]) => {
+      let next = 0;
+      const work = async () => {
+        while (next < reads.length && !controller.signal.aborted) {
+          const { read } = reads[next++];
+          try {
+            const answer = await read(controller.signal);
+            if (controller.signal.aborted) return;
+            put(owner, answer);
+          } catch {
+            // The row keeps what it said last, or says nothing.
+          }
         }
-      }
+      };
+      for (let lane = 0; lane < AT_ONCE; lane += 1) void work();
     };
     // After the page itself has painted.
-    const start = window.setTimeout(() => {
-      for (let lane = 0; lane < AT_ONCE; lane += 1) void work();
-    }, 0);
+    const start = window.setTimeout(() => run(due), 0);
+    const again = window.setTimeout(() => {
+      for (const id of twice.flatMap((read) => read.ids)) changing.delete(id);
+      run(twice);
+    }, AGAIN_MS);
     return () => {
       window.clearTimeout(start);
+      window.clearTimeout(again);
       controller.abort();
     };
   }, [owner, wanted]);
