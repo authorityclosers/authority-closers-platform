@@ -63,6 +63,7 @@
 }
 
 .option {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -79,6 +80,13 @@
   cursor: pointer;
   transition: color var(--sx-dur-base) var(--sx-ease-out);
   -webkit-tap-highlight-color: transparent;
+}
+
+/* A 44 px tap on a slimmer pill. */
+.option::after {
+  position: absolute;
+  inset: -4px 0;
+  content: "";
 }
 
 .option[aria-checked="true"] {

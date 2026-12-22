@@ -1,6 +1,7 @@
 /* A seller's past day (owner, 15 Nov 2026): the pill beside Today's overview, and
    the day's four figures as the same measured tiles as Home (28 | 13 | 32 | 8 | 18). */
 .pill {
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -20,6 +21,12 @@
   white-space: nowrap;
   cursor: pointer;
   transition: transform 140ms ease-out;
+}
+/* A 44 px tap on a slimmer pill. */
+.pill::after {
+  position: absolute;
+  inset: -4px 0;
+  content: "";
 }
 .pill svg {
   color: var(--sx-primary-ink);

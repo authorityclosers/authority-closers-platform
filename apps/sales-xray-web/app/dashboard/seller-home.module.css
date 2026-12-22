@@ -2912,3 +2912,14 @@ a.nextName:active::after,
 .homeCard[data-look="list"] .followRow .cardText strong {
   display: block;
 }
+
+/* A follow-up's round call button: a 44 px tap on its 36 px. */
+.followCall {
+  position: relative;
+}
+
+.followCall::after {
+  position: absolute;
+  inset: -4px;
+  content: "";
+}
