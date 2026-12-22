@@ -236,12 +236,11 @@ function ThreadRow({
     >
       <Hourglass size={11} aria-hidden="true" />
       <span className={styles.waitWhole}>{waitedFor(since, now)}</span>
-      {/* A phone's row says the biggest part: "1 h", "2 d". */}
-      {phone ? (
-        <span className={styles.waitShort} aria-hidden="true">
-          {waitedFor(since, now).split(" ").slice(0, 2).join(" ")}
-        </span>
-      ) : null}
+      {/* A narrow row (a phone, or beside an open chat) says the biggest
+          part: "1 h", "2 d". */}
+      <span className={styles.waitShort} aria-hidden="true">
+        {waitedFor(since, now).split(" ").slice(0, 2).join(" ")}
+      </span>
     </span>
   ) : null;
   return (

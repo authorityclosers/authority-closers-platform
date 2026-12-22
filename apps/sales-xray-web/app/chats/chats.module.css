@@ -609,6 +609,19 @@
   color: var(--sx-ink-2);
   font-size: var(--sx-text-xs);
   font-weight: 650;
+  transition: opacity 320ms ease-out;
+}
+
+/* The day floats over the messages while they move; once they rest it lets
+   the words under it be read. */
+.messages:not([data-moving]) .dayLine[data-over] span {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dayLine span {
+    transition: none;
+  }
 }
 
 .bubbleRow {
@@ -2274,6 +2287,22 @@
 .waitShort,
 .headCall {
   display: none;
+}
+
+/* Beside an open chat the list is narrow: the biggest part of the wait, so
+   every row keeps one height. */
+@media (min-width: 900px) {
+  .root[data-open="thread"] .waitWhole {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .root[data-open="thread"] .waitShort {
+    display: inline;
+  }
 }
 
 @media (max-width: 899.98px) {

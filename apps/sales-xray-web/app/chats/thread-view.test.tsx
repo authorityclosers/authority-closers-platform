@@ -448,3 +448,29 @@ it("reports the newest message on screen as read", async () => {
   await settle();
   expect(seen).toHaveBeenCalledWith(socialMessages[0].at, ACCOUNT);
 });
+
+it("the day over the messages shows while they move and leaves once they rest", async () => {
+  await act(async () => root.render(view("messenger")));
+  await settle();
+  const day = host.querySelector<HTMLElement>("[data-day]")!;
+  const box = day.closest<HTMLElement>("[aria-live]")!;
+  let from = 60;
+  day.getBoundingClientRect = () => ({ top: from }) as DOMRect;
+  day.parentElement!.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
+  vi.useFakeTimers();
+  try {
+    // Held at the top, over the words: gone once the scrolling stops.
+    box.dispatchEvent(new Event("scroll", { bubbles: true }));
+    expect(box.hasAttribute("data-moving")).toBe(true);
+    vi.advanceTimersByTime(1_000);
+    expect(box.hasAttribute("data-moving")).toBe(false);
+    expect(day.hasAttribute("data-over")).toBe(true);
+    // In its own place it covers nothing, so it stays.
+    from = 0;
+    box.dispatchEvent(new Event("scroll", { bubbles: true }));
+    vi.advanceTimersByTime(1_000);
+    expect(day.hasAttribute("data-over")).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

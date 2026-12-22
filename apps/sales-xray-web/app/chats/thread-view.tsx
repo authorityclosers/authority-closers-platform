@@ -64,6 +64,10 @@ const MIN_GAP_MS = 5 * 1000;
 const SENDING_EVERY_MS = 2 * 1000;
 const SENDING_FOR_MS = 60 * 1000;
 const STICK_PX = 96;
+/** How long the day stays over the messages once they stop moving. */
+const DAY_SHOWS_MS = 900;
+/** A day line moved further than this from its own place covers a message. */
+const DAY_REST_PX = 14;
 
 const AUTO: Record<string, string> = {
   first_reply: "Automatic first reply",
@@ -431,11 +435,24 @@ export function ThreadView({
     };
   }, [phone]);
 
+  const resting = useRef(0);
+  useEffect(() => () => window.clearTimeout(resting.current), []);
   const onScroll = () => {
     const box = scroller.current;
-    if (box)
-      stick.current =
-        box.scrollHeight - box.scrollTop - box.clientHeight < STICK_PX;
+    if (!box) return;
+    stick.current =
+      box.scrollHeight - box.scrollTop - box.clientHeight < STICK_PX;
+    // The day over the messages shows while they move, then leaves.
+    box.dataset.moving = "";
+    window.clearTimeout(resting.current);
+    resting.current = window.setTimeout(() => {
+      for (const line of box.querySelectorAll<HTMLElement>("[data-day]")) {
+        const top = line.getBoundingClientRect().top;
+        const start = line.parentElement?.getBoundingClientRect().top ?? top;
+        line.toggleAttribute("data-over", top - start > DAY_REST_PX);
+      }
+      delete box.dataset.moving;
+    }, DAY_SHOWS_MS);
   };
 
   const messages = [...(detail?.messages ?? []), ...pending];
@@ -599,7 +616,7 @@ export function ThreadView({
           <ol className={styles.days}>
             {dayGroups(messages).map((group) => (
               <li key={group.day}>
-                <p className={styles.dayLine}>
+                <p className={styles.dayLine} data-day="">
                   <span>{group.day}</span>
                 </p>
                 <ol className={styles.bubbles}>
