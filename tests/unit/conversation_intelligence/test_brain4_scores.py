@@ -68,8 +68,8 @@ def test_scores_come_from_the_half_price_tier(gemini: Any) -> None:
     assert half * 2 == full == Decimal("6.75")
 
 
-@pytest.mark.parametrize("status", [429, 500, 502, 503])
-def test_a_busy_flex_goes_once_on_standard_and_is_priced_at_standard(
+@pytest.mark.parametrize("status", [429, 500, 502, 503, 400, 404])
+def test_a_flex_that_takes_no_request_goes_once_on_standard_and_is_priced_at_standard(
     gemini: Any, status: int
 ) -> None:
     answer, tiers = gemini(status, 200)
@@ -85,13 +85,16 @@ def test_a_busy_flex_goes_once_on_standard_and_is_priced_at_standard(
         (httpx.ReadTimeout("slow"), "timeout"),
         (httpx.RemoteProtocolError("closed"), "transport_error"),
         (504, "provider_http_504"),
-        (400, "provider_http_400"),
     ],
 )
 def test_a_request_gemini_may_have_received_is_sent_once(
     gemini: Any, answer: Any, outcome: str
 ) -> None:
     assert gemini(answer) == (outcome, ["flex"])
+
+
+def test_a_request_that_standard_does_not_take_either_ends_there(gemini: Any) -> None:
+    assert gemini(400, 400) == ("provider_http_400", ["flex", "standard"])
 
 
 def _job(attempts: int, queued_at: datetime = NOW) -> Any:

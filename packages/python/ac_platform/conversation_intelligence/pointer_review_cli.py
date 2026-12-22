@@ -43,6 +43,8 @@ _PROVIDER = "gemini"
 _CANDIDATES = 50
 BRAIN4_WAIT_SECONDS = 240.0
 BRAIN4_REFUSED = frozenset({429, 500, 502, 503})
+# Flex is best effort for each model: these answers say it does not take the request.
+FLEX_NOT_TAKEN = frozenset({400, 404})
 # The timer starts a pass every two minutes. Between passes the running one keeps looking,
 # so the coaching scores of a call start as soon as its report is saved.
 WATCH_SECONDS = 110
@@ -367,13 +369,14 @@ def _call_gemini(
     tier: dict[str, int] = {}
     response = None
     if feature == "brain4_shadow":
-        # One answer per durable attempt. A busy Flex queue refuses a request without reading
-        # it, so that request goes once on standard. A timeout can mean Gemini received it:
-        # it is never sent again, so the wait is long enough for a slow Flex answer.
+        # One answer per durable attempt. A Flex queue that is busy, or does not take this
+        # request, answers without reading it, so that request goes once on standard. A
+        # timeout can mean Gemini received it: it is never sent again, so the wait is long
+        # enough for a slow Flex answer.
         if flex:
             tier = {gemini_tiers.FLEX_USAGE: 1}
             response = post({**body, "service_tier": "flex"}, BRAIN4_WAIT_SECONDS)
-            if response.status_code in BRAIN4_REFUSED:
+            if response.status_code in BRAIN4_REFUSED | FLEX_NOT_TAKEN:
                 response, tier = None, {**tier, gemini_tiers.FALLBACK_USAGE: 1}
     elif flex:
         try:
