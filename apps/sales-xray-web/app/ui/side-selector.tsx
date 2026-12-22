@@ -96,7 +96,14 @@ export function SideSelector({
                   <Icon size={16} strokeWidth={2.5} />
                 </span>
               ) : null}
-              {short ? side.label.replace(/ Leads$/, "") : side.label}
+              {short ? (
+                side.label.replace(/ Leads$/, "")
+              ) : (
+                <span>
+                  {side.label.replace(/ Leads$/, "")}
+                  <span className={styles.leads}> Leads</span>
+                </span>
+              )}
             </button>
           );
         })}

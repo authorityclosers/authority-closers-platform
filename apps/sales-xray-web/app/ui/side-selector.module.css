@@ -295,6 +295,13 @@
   font-size: min(var(--sx-text-sm), 4.8cqi);
 }
 
+/* Narrower than its words: "Inbound" and "Cold" say it whole. */
+@container (max-width: 304px) {
+  .selector[data-tone="home"] .leads {
+    display: none;
+  }
+}
+
 /* Inbound | Cold on Home as one glossy pill that slides between the two with a
    soft spring, green for Inbound, blue for Cold; the colour blends on the way,
    the chosen icon turns in and the words brighten (owner, live bench, 11 Dec
