@@ -43,6 +43,9 @@ export function needsReach(control: Element): boolean {
 export type Ready = (control: Element) => boolean;
 /** How long until controls that were not ready are looked at again. */
 export const REACH_AGAIN_MS = 600;
+/** A control not ready for this long never will be (one a page wrote as plain
+ *  HTML): it gets its reach, and nothing keeps looking. */
+export const REACH_WAIT_MS = 15_000;
 
 /**
  * Tags every control under `root` that needs the reach and returns how many.
@@ -89,6 +92,16 @@ export function watchTapReach(
   )
     return () => undefined;
   const seen = new WeakSet<Element>();
+  const since = new WeakMap<Element, number>();
+  const settled: Ready | undefined =
+    ready &&
+    ((control) => {
+      if (ready(control)) return true;
+      const now = Date.now();
+      const from = since.get(control) ?? now;
+      since.set(control, from);
+      return now - from >= REACH_WAIT_MS;
+    });
   let queued = false;
   let again: number | undefined;
   const idle = (run: () => void) =>
@@ -100,7 +113,7 @@ export function watchTapReach(
     queued = true;
     idle(() => {
       queued = false;
-      tagTapReach(root, seen, ready, () => {
+      tagTapReach(root, seen, settled, () => {
         window.clearTimeout(again);
         again = window.setTimeout(schedule, REACH_AGAIN_MS);
       });

@@ -3460,11 +3460,11 @@ span.homeName {
     transform: scale(0.94);
   }
 
-  /* The page's end keeps room for it, so the last row is never under it: it
-     stands 46 px above the bar, and the row keeps clear by 14 px. */
+  /* The page's end keeps room for it, so the last row is never under it: its
+     top is 64 px above the page's end, and the row keeps clear by 12 px. */
   .shell:has(.barAdd[data-float]) .main {
     padding-bottom: max(
-      60px,
+      76px,
       calc(
         var(--sx-corner-h, 0px) - var(--lx-bottom-nav-h) -
           env(safe-area-inset-bottom, 0px) + 16px
