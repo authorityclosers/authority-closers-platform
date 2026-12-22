@@ -229,58 +229,50 @@ export function CoachingPage({
       loading={awaitingAccess && !seed}
     >
       <div className={styles.root}>
-        <PageHeader
-          data-sx-feature="coaching_main_back"
-          titleInBar={!callId && !sharedPersonId && !team}
-          title={
-            callId
-              ? PAGE.call
-              : sharedPersonId
-                ? (seededPerson?.person_name ?? PAGE.rep)
-                : team
-                  ? PAGE.team
-                  : PAGE.mine
-          }
-          context={
-            callId
-              ? [
-                  seededCall?.call_label ?? PAGE.callContext,
-                  seededCall?.focus
-                    ? callDate(seededCall.focus.selected_at)
-                    : "",
-                ]
-              : sharedPersonId
-                ? sandbox
+        {callId || sharedPersonId ? (
+          <PageHeader
+            data-sx-feature="coaching_main_back"
+            title={callId ? PAGE.call : (seededPerson?.person_name ?? PAGE.rep)}
+            context={
+              callId
+                ? [
+                    seededCall?.call_label ?? PAGE.callContext,
+                    seededCall?.focus
+                      ? callDate(seededCall.focus.selected_at)
+                      : "",
+                  ]
+                : sandbox
                   ? [...PAGE.sandboxRep]
                   : [PAGE.sharedRep]
-                : team
-                  ? sandbox
-                    ? [...PAGE.sandboxTeam]
-                    : [PAGE.teamContext]
-                  : [PAGE.mineContext]
-          }
-          back={
-            sharedPersonId || (callId && sandbox)
-              ? { href: "/coaching?view=team", label: PAGE.backToTeam }
-              : callId
-                ? {
+            }
+            back={
+              sharedPersonId || sandbox
+                ? { href: "/coaching?view=team", label: PAGE.backToTeam }
+                : {
                     href: `/analysis/calls/${callId}`,
                     label: PAGE.backToReport,
                   }
-                : undefined
-          }
-          actions={
-            callId ? (
-              <Link
-                data-sx-feature="coaching_main_coaching_open"
-                className={kitStyles.button}
-                href="/coaching"
-              >
-                {PAGE.mine}
-              </Link>
-            ) : undefined
-          }
-        />
+            }
+            actions={
+              callId ? (
+                <Link
+                  data-sx-feature="coaching_main_coaching_open"
+                  className={kitStyles.button}
+                  href="/coaching"
+                >
+                  {PAGE.mine}
+                </Link>
+              ) : undefined
+            }
+          />
+        ) : (
+          // The bar names the page and the tabs name its part: this heading
+          // is for screen readers.
+          <h1 className={styles.srOnly}>{team ? PAGE.team : PAGE.mine}</h1>
+        )}
+        {team && sandbox ? (
+          <p className={styles.note}>{PAGE.sandboxTeam.join(" · ")}</p>
+        ) : null}
         {!callId && !sharedPersonId && showTeam ? (
           <QueryTabs
             data-sx-feature="coaching_main_sections"

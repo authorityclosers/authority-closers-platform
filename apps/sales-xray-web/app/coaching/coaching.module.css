@@ -1549,3 +1549,27 @@
 .callList a[href] {
   min-height: 24px;
 }
+
+/* Labelled lines need no rule beside them: the label says it. The report on a
+   phone keeps its own look. */
+.root :is(.fact, .wording li) {
+  padding-inline-start: 0;
+  border-left: 0;
+}
+
+@media (min-width: 900px) {
+  .fact,
+  .wording li {
+    padding-inline-start: 0;
+    border-left: 0;
+  }
+
+  /* One left and one right edge: the bar's title, the tabs and every card. */
+  .root {
+    padding: 4px 0 40px;
+  }
+
+  .root .conversation {
+    max-width: none;
+  }
+}
