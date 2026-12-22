@@ -832,8 +832,26 @@ class AcquisitionReports:
                     except Exception as error:
                         stage_progress["queue"] = None
                         _LOGGER.warning("Provider queue unavailable (%s)", type(error).__name__)
+        from ac_platform.conversation_intelligence.acquisition_library import (
+            latest_plan_state,
+            report_state,
+        )
+        from ac_platform.conversation_intelligence.acquisition_models import (
+            ConversationAcquisitionUsage,
+        )
+
+        usage = await self.database.get(ConversationAcquisitionUsage, scope.usage_id)
         return {
             **stage_progress,
+            # As the call's row in the list says it, with the seconds left.
+            "report": report_state(
+                submission_id,
+                has_report=has_report,
+                plan_state=latest_plan_state(plan),
+                seconds=None if usage is None else usage.reserved_seconds,
+                since=None if usage is None else usage.created_at,
+                now=self.ownership.clock(),
+            ),
             "partial_results": partial,
             "submission_id": str(submission_id),
             "recording_id": str(recording.id),

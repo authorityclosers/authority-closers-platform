@@ -52,6 +52,7 @@ from tests.database.test_conversation_postgresql import run, seed
 from tests.database.test_conversation_reporting_pipeline_postgresql import ReportingBroker
 from tests.database.test_conversation_submission_http_postgresql import (
     ORIGIN,
+    PREFIX,
     _make_due,
     _setup,
     _upload_for_read_test,
@@ -438,6 +439,17 @@ def test_a_stopped_call_keeps_its_transcript_and_an_admin_gets_its_full_report(
                 assert stopped["failure_code"] == code
                 assert (stopped["run_state"], stopped["minute_state"]) == ("failed", "released")
                 assert stopped["retry_available"] is False
+                listed = (await client.get(f"{PREFIX}/submissions?include_report=true")).json()[
+                    "submissions"
+                ]
+                assert stopped["report"] == next(
+                    row["report"] for row in listed if row["submission_id"] == str(submission)
+                )
+                assert stopped["report"] == {
+                    "id": str(submission),
+                    "state": "none" if why == "data_only" else "short",
+                    "eta_s": None,
+                }
                 assert stopped["ai_skip"] == {
                     "level": seller_level,
                     "reason": reason,
