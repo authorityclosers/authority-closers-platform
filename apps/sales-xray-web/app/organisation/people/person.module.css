@@ -879,6 +879,37 @@
   }
 }
 
+/* The call button has a row of its own here; the menu stays in the corner
+   beside the name, never on a line by itself. */
+@media (max-width: 1099.98px) {
+  .header > .iconButton {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: start;
+  }
+
+  .header .email {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+/* What a role may do reads across the card; its button stands under it. */
+@media (max-width: 599px) {
+  .roleRow.roleRow {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .roleRow > button {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .roleRow > span:empty {
+    display: none;
+  }
+}
+
 @media (min-width: 1100px) {
   .header.header {
     grid-template-columns: auto minmax(0, 1fr) auto auto;

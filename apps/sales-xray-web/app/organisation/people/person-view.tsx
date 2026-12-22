@@ -473,7 +473,7 @@ function PersonPage({
               ) : null}
               {member && member.status === "active" ? (
                 <section className={family.card} aria-label="Role and access">
-                  <div className={family.row}>
+                  <div className={`${family.row} ${styles.roleRow}`}>
                     <span className={family.tile}>
                       <ShieldCheck aria-hidden="true" />
                     </span>
