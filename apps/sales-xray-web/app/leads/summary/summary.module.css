@@ -246,6 +246,7 @@
   .figure[data-figure="missing"],
   .figure[data-figure="missing"][data-none] {
     display: flex;
+    flex-wrap: nowrap;
     grid-column: auto;
     align-items: center;
     justify-self: start;
