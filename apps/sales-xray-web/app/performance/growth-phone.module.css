@@ -562,6 +562,11 @@
   .sides > div > span > svg {
     display: none;
   }
+
+  /* Large text on a narrow phone: a side's words end before the wave. */
+  .sides small {
+    font-size: min(var(--sx-text-xs), 3.7cqi);
+  }
 }
 
 /* Each number as two wings from the middle, the larger side full: soft glass
