@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import Engine, update
 
 from ac_platform.lead_desk.models import Lead, LeadEvent
-from ac_platform.lead_desk.store import LeadDesk, Viewer
+from ac_platform.lead_desk.store import CallRow, LeadDesk, Viewer
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run, seed
 from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE, world
@@ -135,5 +135,37 @@ def test_a_lead_is_in_the_whole_once_open_or_called(postgres_harness: Any, tmp_p
                 3,
                 1,
             )
+
+    run(exercise())
+
+
+def test_a_quarters_dials_are_all_matched_with_their_answers(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """The calls report covers 92 days: its dials' leads are asked about in parts, so any
+    number of them is read, and an answer still finds its dial."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            lead = await here.add("Fictional Quarter", "98760 67091")
+            answered = await here.dispose(
+                lead,
+                connected=True,
+                stage="interested",
+                follow_up_at=(datetime.now(UTC) + timedelta(days=1)).isoformat(),
+            )
+            assert answered.status_code == 200, answered.text
+            now = datetime.now(UTC)
+            seller = here.seller.person_id
+            dials = [CallRow(uuid4(), seller, uuid4(), now, {}) for _ in range(66_000)]
+            theirs = CallRow(uuid4(), seller, UUID(lead), now, {})
+            async with here.setup.sessions() as db:
+                desk = LeadDesk(
+                    db,
+                    Viewer(
+                        person_id=seller, tenant_id=here.tenant_id, role="member", name="Seller"
+                    ),
+                )
+                assert await desk._dials_talked([*dials, theirs]) == {theirs.event_id: True}
 
     run(exercise())
