@@ -38,6 +38,7 @@ import {
 import { flushSync } from "react-dom";
 
 import { startEarlyReads } from "../early-reads";
+import { STEP_KEY } from "../shell/step-back";
 import { useDesk } from "../ui/desk";
 import { SettingsScreen, hasScreen, loadSections } from "./settings-screens";
 import {
@@ -416,7 +417,13 @@ export function SettingsStack({
         window.history.back();
       } else {
         const path = hasScreen(up) ? up : SETTINGS_ROOT;
-        window.history.replaceState({}, "", path);
+        // The same step of the visit (step-back.ts), and nothing else of the
+        // entry: with the router's own mark on it the router would not follow.
+        const { [STEP_KEY]: step } = (window.history.state ?? {}) as Record<
+          string,
+          unknown
+        >;
+        window.history.replaceState({ [STEP_KEY]: step }, "", path);
         go(path);
       }
     },
