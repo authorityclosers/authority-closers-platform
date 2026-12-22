@@ -42,6 +42,47 @@ export function failureReason(
   return code ? "Something went wrong on our side." : null;
 }
 
+/**
+ * The one way on that a stopped call offers, or null: the full report for a
+ * call saved without one, a retry or the person's OK for one that stopped.
+ */
+export function StatusAction({
+  submissionId,
+  progress,
+}: {
+  submissionId: string;
+  progress: Progress | null;
+}) {
+  if (!hasStatusAction(progress)) return null;
+  const skip = progress.ai_skip;
+  return (
+    <AnalysisRetryAction
+      key={submissionId}
+      submissionId={submissionId}
+      recordingId={progress.recording_id}
+      {...(skip
+        ? { label: "Get full report", fullReport: true, level: skip.level }
+        : {
+            label: NEEDS_OK.has(progress.failure_code ?? "")
+              ? "Continue analysis"
+              : undefined,
+          })}
+    />
+  );
+}
+
+export function hasStatusAction(
+  progress: Progress | null,
+): progress is Progress & { recording_id: string } {
+  if (progress?.run_state !== "failed" || !progress.recording_id) return false;
+  // No conversation (a voicemail, a network message, dead air): nothing to
+  // coach, so no full report to get (owner, 11 Dec 2026).
+  return progress.ai_skip
+    ? progress.ai_skip.can_upgrade &&
+        progress.ai_skip.reason !== "no_conversation"
+    : progress.retry_available === true;
+}
+
 function ObservedStatus({
   title,
   description,
@@ -94,6 +135,7 @@ export function ProcessingStatusCopy({
   needsAttention,
   refreshProblem = false,
   waitingForApproval = false,
+  action = true,
 }: {
   submissionId: string;
   progress: Progress | null;
@@ -102,6 +144,8 @@ export function ProcessingStatusCopy({
   needsAttention: boolean;
   refreshProblem?: boolean;
   waitingForApproval?: boolean;
+  /** False where the page puts StatusAction somewhere else (in thumb's reach). */
+  action?: boolean;
 }) {
   if (progress?.run_state === "failed" && progress.ai_skip) {
     // AI on calls (owner, 21 Oct 2026): the seller's level or a short call, not a failure.
@@ -132,18 +176,9 @@ export function ProcessingStatusCopy({
               : "Its transcript and lead facts are saved."}
         </p>
         {progress.ai_skip.can_upgrade && progress.recording_id ? (
-          // No conversation (a voicemail, a network message, dead air): nothing
-          // to coach, so no full report to get (owner, 11 Dec 2026).
-          reason === "no_conversation" ? null : (
-            <AnalysisRetryAction
-              key={submissionId}
-              submissionId={submissionId}
-              recordingId={progress.recording_id}
-              label="Get full report"
-              fullReport
-              level={progress.ai_skip.level}
-            />
-          )
+          action ? (
+            <StatusAction submissionId={submissionId} progress={progress} />
+          ) : null
         ) : (
           <p>An owner or admin can get the full report for this call.</p>
         )}
@@ -173,14 +208,9 @@ export function ProcessingStatusCopy({
                 .filter(Boolean)
                 .join(" ")}
         </p>
-        {progress.retry_available && progress.recording_id && (
-          <AnalysisRetryAction
-            key={submissionId}
-            submissionId={submissionId}
-            recordingId={progress.recording_id}
-            label={needsOk ? "Continue analysis" : undefined}
-          />
-        )}
+        {action ? (
+          <StatusAction submissionId={submissionId} progress={progress} />
+        ) : null}
       </div>
     );
   }

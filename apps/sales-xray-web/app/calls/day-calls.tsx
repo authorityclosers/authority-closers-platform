@@ -7,13 +7,7 @@
  * the seller, how long they talked as a dial, then where the report is. A tap
  * opens the report, or the lead at that call.
  */
-import {
-  ChevronLeft,
-  CircleDashed,
-  FileText,
-  MicOff,
-  PhoneOff,
-} from "lucide-react";
+import { ChevronLeft, FileText, MicOff, PhoneOff } from "lucide-react";
 import Link from "next/link";
 import { useRef, type MouseEvent } from "react";
 
@@ -42,6 +36,7 @@ import {
   useOpenedPlace,
   type CallsFilter,
 } from "./call-rows";
+import { VoiceMark } from "../voice-stage/voice-mark";
 import styles from "./day-calls.module.css";
 import { readyChip, type CallReady } from "./ready-state";
 
@@ -92,13 +87,12 @@ function ReportMark({ ready }: { ready: CallReady | null | undefined }) {
   const Icon =
     ready.state === "ready"
       ? FileText
-      : ready.state === "reading"
-        ? CircleDashed
-        : ready.state === "no_recording"
-          ? MicOff
-          : null;
+      : ready.state === "no_recording"
+        ? MicOff
+        : null;
   return (
     <span className={styles.mark} data-state={ready.state} title={chip.label}>
+      {ready.state === "reading" ? <VoiceMark /> : null}
       {Icon ? <Icon size={18} strokeWidth={2} aria-hidden="true" /> : null}
       <span className={list.srOnly}>{chip.label}</span>
     </span>

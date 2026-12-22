@@ -58,3 +58,35 @@ it("renders nothing where the theme control is disabled", async () => {
   await render(false);
   expect(button()).toBeNull();
 });
+
+it("spreads in a circle on a computer in the New layout, and only for the theme", async () => {
+  const page = document.documentElement;
+  const { matchMedia } = window;
+  window.matchMedia = ((query: string) => ({
+    matches: query === "(min-width: 900px)",
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia;
+  page.dataset.ui = "calm";
+  let finish = () => {};
+  Object.assign(document, {
+    startViewTransition(update: () => void) {
+      update();
+      return { finished: new Promise<void>((resolve) => (finish = resolve)) };
+    },
+  });
+  try {
+    await render(true);
+    expect(page.hasAttribute("data-theme-spread")).toBe(false);
+    await act(async () => button()?.click());
+    expect(page.getAttribute("data-theme")).toBe("dark");
+    expect(page.hasAttribute("data-theme-spread")).toBe(true);
+    // Once it is over, another change of the page fades as everywhere.
+    await act(async () => finish());
+    expect(page.hasAttribute("data-theme-spread")).toBe(false);
+  } finally {
+    delete (document as { startViewTransition?: unknown }).startViewTransition;
+    delete page.dataset.ui;
+    window.matchMedia = matchMedia;
+  }
+});

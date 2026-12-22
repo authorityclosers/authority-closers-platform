@@ -15,7 +15,7 @@ import {
   type RecordingHealth,
 } from "./native-phone";
 import { readCaptureGuard, type CaptureCall } from "./capture-guard-client";
-import { CallReportProgress, reportRows } from "./wrap-up";
+import { CallReportProgress, reportSaid } from "./wrap-up";
 
 vi.mock("./native-phone", async (original) => ({
   ...(await original<typeof import("./native-phone")>()),
@@ -150,16 +150,16 @@ it("keeps no-recorder wrap-up guidance separate from ambiguous file matches", as
     health({ state: "no_recorder", cause: "no_recorder", fix: "manual" }),
   )!;
   expect(noRecorder.manualPick).not.toBe(true);
-  expect(reportRows(noRecorder, "Taylor")).toMatchObject({
+  expect(reportSaid(noRecorder, "Taylor")).toMatchObject({
     title: "This phone has no call recorder",
-    rows: [],
+    voice: "rest",
     line: "Attach a recording to get a report for this call.",
   });
   const ambiguous = trackFor(
     { eventId: call.event_id, state: "ambiguous" },
     call,
   );
-  expect(reportRows(ambiguous, "Taylor").line).toContain(
+  expect(reportSaid(ambiguous, "Taylor").line).toContain(
     "More than one file matched",
   );
   const host = document.createElement("div");

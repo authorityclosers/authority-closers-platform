@@ -378,3 +378,17 @@
 .card a:focus-visible {
   outline-color: var(--sx-primary-ink);
 }
+
+/* Round one button the frame is a pill too, and the word stands on its edge
+   instead of over the button's own. */
+.coach[data-button] {
+  border-radius: 999px;
+  outline: 3px solid color-mix(in oklab, var(--sx-primary-ink) 22%, transparent);
+}
+
+.coach[data-button] span {
+  top: 0;
+  right: 28px;
+  border-radius: 999px;
+  translate: 0 -62%;
+}

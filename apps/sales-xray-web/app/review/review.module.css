@@ -275,21 +275,6 @@
   overflow-wrap: anywhere;
 }
 
-/* 44 px to tap, the look kept slim. */
-@media (pointer: coarse) {
-  .topLine a,
-  .topLine button {
-    position: relative;
-  }
-
-  .topLine a::after,
-  .topLine button::after {
-    position: absolute;
-    inset: -7px -4px;
-    content: "";
-  }
-}
-
 .counter {
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);

@@ -155,9 +155,10 @@
   color: var(--lx-teal);
 }
 
-.status[data-tone="active"] > svg {
-  color: var(--lx-teal);
-  animation: working 1.1s linear infinite;
+.status .voice {
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 
 .status[data-tone="attention"] > svg {
@@ -203,12 +204,6 @@
 
 .skeletonRow em {
   width: 100px;
-}
-
-@keyframes working {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 @keyframes pulse {
@@ -292,7 +287,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .status[data-tone="active"] > svg,
   .skeletonRow span,
   .skeletonRow em {
     animation: none;

@@ -447,100 +447,98 @@ The screen headings describe where the control is defined. Shared controls repor
 
 ### Call analysis and upload
 
-| Name                                           | Kind                             | Values                           |
-| ---------------------------------------------- | -------------------------------- | -------------------------------- |
-| `analyse_all_control_main_analyse_all`         | `tap`                            | —                                |
-| `analyse_all_control_main_close`               | `tap`                            | —                                |
-| `analyse_all_control_main_dialog`              | `tap`, `open`, `close`           | —                                |
-| `analyse_all_control_main_done`                | `tap`                            | —                                |
-| `analyse_all_control_main_start`               | `tap`                            | —                                |
-| `analyse_all_control_main_stop`                | `tap`                            | —                                |
-| `analysis_availability_contact_the_ac_team`    | `tap`                            | —                                |
-| `analysis_bulk_confirmation_cancel`            | `tap`                            | —                                |
-| `analysis_bulk_running_cancel`                 | `tap`                            | —                                |
-| `analysis_dashboard_action_open`               | `tap`                            | —                                |
-| `analysis_dashboard_panels_expand`             | `tap`                            | —                                |
-| `analysis_dashboard_panels_explore_a_sample`   | `tap`                            | —                                |
-| `analysis_dashboard_panels_view_all`           | `tap`                            | —                                |
-| `analysis_hero_get_more_minutes`               | `tap`                            | —                                |
-| `analysis_new_activate`                        | `tap`                            | —                                |
-| `analysis_new_calls_open`                      | `tap`                            | —                                |
-| `analysis_new_choose_file`                     | `tap`                            | —                                |
-| `analysis_new_handle_file_change`              | `tap`                            | —                                |
-| `analysis_new_upload_audio_file_dropzone`      | `tap`                            | —                                |
-| `analysis_processing_call_actions`             | `tap`                            | —                                |
-| `analysis_processing_delete_call`              | `tap`                            | —                                |
-| `analysis_processing_keep_call`                | `tap`                            | —                                |
-| `analysis_processing_more_actions`             | `tap`                            | —                                |
-| `analysis_processing_open_report`              | `tap`                            | —                                |
-| `analysis_recent_call_open`                    | `tap`                            | —                                |
-| `analysis_retry_status_privacy_terms`          | `tap`                            | —                                |
-| `analysis_retry_status_retry`                  | `tap`                            | —                                |
-| `analysis_sample_report_add_your_first_lead`   | `tap`                            | —                                |
-| `analysis_studio_all_states`                   | `tap`                            | —                                |
-| `analysis_studio_analyse_again`                | `tap`                            | —                                |
-| `analysis_studio_analyse_another_call`         | `tap`                            | —                                |
-| `analysis_studio_approve_plan`                 | `tap`                            | —                                |
-| `analysis_studio_audio`                        | `tap`                            | —                                |
-| `analysis_studio_change_selected_call`         | `tap`                            | —                                |
-| `analysis_studio_check_again`                  | `tap`                            | —                                |
-| `analysis_studio_choose_a_file`                | `tap`                            | —                                |
-| `analysis_studio_choose_sales_call_audio`      | `tap`                            | —                                |
-| `analysis_studio_copied`                       | `tap`                            | —                                |
-| `analysis_studio_delete_call`                  | `tap`                            | —                                |
-| `analysis_studio_delete_confirm`               | `tap`                            | —                                |
-| `analysis_studio_delete_recording_and_report`  | `tap`                            | —                                |
-| `analysis_studio_dialog`                       | `open`, `close`                  | —                                |
-| `analysis_studio_dismiss`                      | `tap`                            | —                                |
-| `analysis_studio_email_the_ac_team`            | `tap`                            | —                                |
-| `analysis_studio_enter`                        | `toggle`                         | `off`, `on`                      |
-| `analysis_studio_error`                        | `tap`                            | —                                |
-| `analysis_studio_expand`                       | `tap`                            | —                                |
-| `analysis_studio_forget_this_saved_call`       | `tap`                            | —                                |
-| `analysis_studio_fresh_plan`                   | `tap`                            | —                                |
-| `analysis_studio_get_more_minutes`             | `tap`                            | —                                |
-| `analysis_studio_keep_call`                    | `tap`                            | —                                |
-| `analysis_studio_next_state`                   | `tap`                            | —                                |
-| `analysis_studio_open_the_live_call`           | `tap`                            | —                                |
-| `analysis_studio_playback_expanded`            | `tap`                            | —                                |
-| `analysis_studio_preview_recording`            | `tap`                            | —                                |
-| `analysis_studio_previous_state`               | `tap`                            | —                                |
-| `analysis_studio_privacy_details`              | `tap`                            | —                                |
-| `analysis_studio_privacy_policy`               | `tap`                            | —                                |
-| `analysis_studio_refresh_and_continue`         | `tap`                            | —                                |
-| `analysis_studio_report_language`              | `tap`, `change`, `open`, `close` | `en`, `hi_deva_en`, `mr_deva_en` |
-| `analysis_studio_review_controls`              | `tap`                            | —                                |
-| `analysis_studio_save_to_my_account`           | `tap`                            | —                                |
-| `analysis_studio_sign_in`                      | `tap`                            | —                                |
-| `analysis_studio_sign_in_to_recover`           | `tap`                            | —                                |
-| `analysis_studio_start_a_new_call`             | `tap`                            | —                                |
-| `analysis_studio_start_analysis`               | `tap`                            | —                                |
-| `analysis_studio_terms`                        | `tap`                            | —                                |
-| `analysis_studio_this_call_s_link`             | `tap`                            | —                                |
-| `analysis_studio_upload`                       | `tap`                            | —                                |
-| `analysis_studio_view_earlier_report`          | `tap`                            | —                                |
-| `analysis_studio_void`                         | `tap`                            | —                                |
-| `analysis_upload_stage_browse`                 | `tap`                            | —                                |
-| `analysis_upload_stage_choose_from_input`      | `tap`                            | —                                |
-| `analysis_upload_stage_clear_all`              | `tap`                            | —                                |
-| `analysis_upload_stage_next`                   | `tap`                            | —                                |
-| `analysis_upload_stage_previous`               | `tap`                            | —                                |
-| `analysis_upload_stage_remove`                 | `tap`                            | —                                |
-| `analysis_upload_stage_select`                 | `tap`                            | —                                |
-| `bulk_import_preview_main_cancel`              | `tap`                            | —                                |
-| `bulk_import_preview_main_file_choose`         | `tap`                            | —                                |
-| `bulk_recording_import_item_actions_link_open` | `tap`                            | —                                |
-| `bulk_recording_import_item_actions_try_again` | `tap`                            | —                                |
-| `bulk_recording_import_main_begin`             | `tap`                            | —                                |
-| `bulk_recording_import_main_consent`           | `toggle`                         | `off`, `on`                      |
-| `bulk_recording_import_main_folders`           | `tap`, `change`, `open`, `close` | `custom`                         |
-| `bulk_recording_import_main_pause`             | `tap`                            | —                                |
-| `call_engine_facts_cancel`                     | `tap`                            | —                                |
-| `call_engine_facts_change`                     | `tap`                            | —                                |
-| `call_engine_facts_draft`                      | `tap`                            | —                                |
-| `call_engine_facts_save`                       | `submit`                         | —                                |
-| `call_engine_facts_what_the_calls_told`        | `tap`                            | —                                |
-| `upload_check_main_retry_check`                | `tap`                            | —                                |
+| Name                                           | Kind                             | Values                     |
+| ---------------------------------------------- | -------------------------------- | -------------------------- |
+| `analyse_all_control_main_analyse_all`         | `tap`                            | —                          |
+| `analyse_all_control_main_close`               | `tap`                            | —                          |
+| `analyse_all_control_main_dialog`              | `tap`, `open`, `close`           | —                          |
+| `analyse_all_control_main_done`                | `tap`                            | —                          |
+| `analyse_all_control_main_start`               | `tap`                            | —                          |
+| `analyse_all_control_main_stop`                | `tap`                            | —                          |
+| `analysis_availability_contact_the_ac_team`    | `tap`                            | —                          |
+| `analysis_bulk_confirmation_cancel`            | `tap`                            | —                          |
+| `analysis_bulk_running_cancel`                 | `tap`                            | —                          |
+| `analysis_dashboard_action_open`               | `tap`                            | —                          |
+| `analysis_dashboard_panels_expand`             | `tap`                            | —                          |
+| `analysis_dashboard_panels_explore_a_sample`   | `tap`                            | —                          |
+| `analysis_dashboard_panels_view_all`           | `tap`                            | —                          |
+| `analysis_hero_get_more_minutes`               | `tap`                            | —                          |
+| `analysis_new_activate`                        | `tap`                            | —                          |
+| `analysis_new_calls_open`                      | `tap`                            | —                          |
+| `analysis_new_choose_file`                     | `tap`                            | —                          |
+| `analysis_new_handle_file_change`              | `tap`                            | —                          |
+| `analysis_new_upload_audio_file_dropzone`      | `tap`                            | —                          |
+| `analysis_processing_call_actions`             | `tap`                            | —                          |
+| `analysis_processing_delete_call`              | `tap`                            | —                          |
+| `analysis_processing_keep_call`                | `tap`                            | —                          |
+| `analysis_processing_more_actions`             | `tap`                            | —                          |
+| `analysis_processing_open_report`              | `tap`                            | —                          |
+| `analysis_recent_call_open`                    | `tap`                            | —                          |
+| `analysis_retry_status_privacy_terms`          | `tap`                            | —                          |
+| `analysis_retry_status_retry`                  | `tap`                            | —                          |
+| `analysis_sample_report_add_your_first_lead`   | `tap`                            | —                          |
+| `analysis_studio_all_states`                   | `tap`                            | —                          |
+| `analysis_studio_analyse_again`                | `tap`                            | —                          |
+| `analysis_studio_analyse_another_call`         | `tap`                            | —                          |
+| `analysis_studio_approve_plan`                 | `tap`                            | —                          |
+| `analysis_studio_audio`                        | `tap`                            | —                          |
+| `analysis_studio_change_selected_call`         | `tap`                            | —                          |
+| `analysis_studio_check_again`                  | `tap`                            | —                          |
+| `analysis_studio_choose_a_file`                | `tap`                            | —                          |
+| `analysis_studio_choose_sales_call_audio`      | `tap`                            | —                          |
+| `analysis_studio_copied`                       | `tap`                            | —                          |
+| `analysis_studio_delete_call`                  | `tap`                            | —                          |
+| `analysis_studio_delete_confirm`               | `tap`                            | —                          |
+| `analysis_studio_delete_recording_and_report`  | `tap`                            | —                          |
+| `analysis_studio_dialog`                       | `open`, `close`                  | —                          |
+| `analysis_studio_dismiss`                      | `tap`                            | —                          |
+| `analysis_studio_email_the_ac_team`            | `tap`                            | —                          |
+| `analysis_studio_enter`                        | `toggle`                         | `off`, `on`                |
+| `analysis_studio_error`                        | `tap`                            | —                          |
+| `analysis_studio_expand`                       | `tap`                            | —                          |
+| `analysis_studio_forget_this_saved_call`       | `tap`                            | —                          |
+| `analysis_studio_fresh_plan`                   | `tap`                            | —                          |
+| `analysis_studio_get_more_minutes`             | `tap`                            | —                          |
+| `analysis_studio_keep_call`                    | `tap`                            | —                          |
+| `analysis_studio_next_state`                   | `tap`                            | —                          |
+| `analysis_studio_open_the_live_call`           | `tap`                            | —                          |
+| `analysis_studio_playback_expanded`            | `tap`                            | —                          |
+| `analysis_studio_preview_recording`            | `tap`                            | —                          |
+| `analysis_studio_previous_state`               | `tap`                            | —                          |
+| `analysis_studio_privacy_details`              | `tap`                            | —                          |
+| `analysis_studio_privacy_policy`               | `tap`                            | —                          |
+| `analysis_studio_refresh_and_continue`         | `tap`                            | —                          |
+| `analysis_studio_report_language`              | `tap`, `change`                  | `hi_deva_en`, `mr_deva_en` |
+| `analysis_studio_review_controls`              | `tap`                            | —                          |
+| `analysis_studio_save_to_my_account`           | `tap`                            | —                          |
+| `analysis_studio_sign_in`                      | `tap`                            | —                          |
+| `analysis_studio_sign_in_to_recover`           | `tap`                            | —                          |
+| `analysis_studio_start_a_new_call`             | `tap`                            | —                          |
+| `analysis_studio_start_analysis`               | `tap`                            | —                          |
+| `analysis_studio_terms`                        | `tap`                            | —                          |
+| `analysis_studio_this_call_s_link`             | `tap`                            | —                          |
+| `analysis_studio_upload`                       | `tap`                            | —                          |
+| `analysis_studio_view_earlier_report`          | `tap`                            | —                          |
+| `analysis_studio_void`                         | `tap`                            | —                          |
+| `analysis_upload_stage_browse`                 | `tap`                            | —                          |
+| `analysis_upload_stage_choose_from_input`      | `tap`                            | —                          |
+| `analysis_upload_stage_clear_all`              | `tap`                            | —                          |
+| `analysis_upload_stage_remove`                 | `tap`                            | —                          |
+| `analysis_upload_stage_select`                 | `tap`                            | —                          |
+| `bulk_import_preview_main_cancel`              | `tap`                            | —                          |
+| `bulk_import_preview_main_file_choose`         | `tap`                            | —                          |
+| `bulk_recording_import_item_actions_link_open` | `tap`                            | —                          |
+| `bulk_recording_import_item_actions_try_again` | `tap`                            | —                          |
+| `bulk_recording_import_main_begin`             | `tap`                            | —                          |
+| `bulk_recording_import_main_consent`           | `toggle`                         | `off`, `on`                |
+| `bulk_recording_import_main_folders`           | `tap`, `change`, `open`, `close` | `custom`                   |
+| `bulk_recording_import_main_pause`             | `tap`                            | —                          |
+| `call_engine_facts_cancel`                     | `tap`                            | —                          |
+| `call_engine_facts_change`                     | `tap`                            | —                          |
+| `call_engine_facts_draft`                      | `tap`                            | —                          |
+| `call_engine_facts_save`                       | `submit`                         | —                          |
+| `call_engine_facts_what_the_calls_told`        | `tap`                            | —                          |
+| `upload_check_main_retry_check`                | `tap`                            | —                          |
 
 ### Call report and playback
 

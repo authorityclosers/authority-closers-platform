@@ -32,6 +32,9 @@ function calmDesktop(): boolean {
   }
 }
 
+/** Which spread is the latest: a quick second press keeps its own circle. */
+let spreads = 0;
+
 /**
  * Top-bar theme switch: Light and Dark. It renders only where the theme
  * control is enabled, so production stays light until the theme matrix passes.
@@ -66,11 +69,24 @@ export function ThemeToggle() {
         };
         const start = (
           document as Document & {
-            startViewTransition?: (update: () => void) => unknown;
+            startViewTransition?: (
+              update: () => void,
+            ) => { finished?: Promise<unknown> } | undefined;
           }
         ).startViewTransition;
-        if (typeof start === "function") start.call(document, now);
-        else now();
+        if (typeof start !== "function") {
+          now();
+          return;
+        }
+        // The circle belongs to the theme: a page that changes for another
+        // reason (a call is chosen or sent) doesn't spread from a corner.
+        const mine = ++spreads;
+        const over = () => {
+          if (mine === spreads) root.removeAttribute("data-theme-spread");
+        };
+        root.setAttribute("data-theme-spread", "");
+        const spread = start.call(document, now);
+        void Promise.resolve(spread?.finished).then(over, over);
       }}
       aria-label={label}
       title={label}

@@ -545,8 +545,9 @@ def install_submission_http(
 
     async def read_account_or_guest_owner(request: Request) -> AsyncIterator[_Owner]:
         # Every read route also runs its own guard: that one decides which of these
-        # keys it takes (only one call's own read takes include_lead, slice 7).
-        host = guard(request, Response(), write=False, allowed=frozenset({"include_lead"}))
+        # keys it takes (only one call's own read takes include_lead, slice 7, and
+        # only its transcript takes early).
+        host = guard(request, Response(), write=False, allowed=frozenset({"include_lead", "early"}))
         if host == "learner":
             try:
                 async with learner_read_account(request) as auth:
@@ -1247,11 +1248,18 @@ def install_submission_http(
 
     @router.get("/submissions/{submission_id}/transcript")
     async def transcript(
-        submission_id: UUID, request: Request, response: Response, owner: _Owner = read_dependency
+        submission_id: UUID,
+        request: Request,
+        response: Response,
+        owner: _Owner = read_dependency,
+        early: bool = False,
     ) -> dict[str, Any]:
-        guard(request, response)
+        """`early`: also while the report is being made, as soon as the listening step is
+        saved, for the person who added the call (the waiting screen shows a few of its
+        lines). The same shape; lines with a number or an address wait for the report."""
+        guard(request, response, allowed=frozenset({"early"}))
         return await AcquisitionReports(owner.ownership).transcript(
-            submission_id, **owner.arguments, allow_organisation_read=True
+            submission_id, **owner.arguments, allow_organisation_read=True, early=early
         )
 
     @router.get("/submissions/{submission_id}/waveform")

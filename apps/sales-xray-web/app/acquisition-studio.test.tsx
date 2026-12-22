@@ -53,6 +53,7 @@ import {
   recordingId,
   transcript,
 } from "../tests/acquisition-fixture";
+import { StandInXhr } from "../tests/stand-in-xhr";
 import { OPEN_ADD_EVENT } from "./shell/shell-store";
 
 const secondSubmissionId = "22222222-2222-4222-8222-222222222222";
@@ -142,13 +143,11 @@ async function click(text: string) {
   await flush();
 }
 /** Opens the picker with this id and chooses the row with this key. */
+/** Taps one choice in a row of choices (the report's language). */
 async function pick(id: string, key: string) {
   await act(async () =>
-    container.querySelector<HTMLButtonElement>(`#${id}`)!.click(),
-  );
-  await act(async () =>
     container
-      .querySelector<HTMLElement>(`[role="option"][data-key="${key}"]`)!
+      .querySelector<HTMLButtonElement>(`#${id} button[data-key="${key}"]`)!
       .click(),
   );
   await flush();
@@ -397,6 +396,9 @@ beforeEach(() => {
     randomUUID: () => generatedId,
     subtle: { digest: async () => new Uint8Array(32).buffer },
   });
+  // The file goes by XMLHttpRequest (it says how much has gone): here it asks
+  // the same stand-in server as every fetch below.
+  vi.stubGlobal("XMLHttpRequest", StandInXhr);
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string, init: RequestInit = {}) => {
@@ -852,7 +854,7 @@ it("keeps one source upload alive across client navigation and shows the confirm
   expect(
     container.querySelector('[data-upload-indicator="uploading"]'),
   ).not.toBeNull();
-  expect(container.textContent).toContain("Uploading privately");
+  expect(container.textContent).toContain("Sending your call");
   expect(
     container.querySelector('[aria-label="Sales call report"]'),
   ).not.toBeNull();
@@ -885,7 +887,7 @@ it("keeps one source upload alive across client navigation and shows the confirm
       '[data-upload-indicator="saved"][data-analysis-start="accepted"]',
     ),
   ).not.toBeNull();
-  expect(container.textContent).toContain("Analysis started");
+  expect(container.textContent).toContain("Your call report is on its way");
   expect(quotes()).toHaveLength(1);
   expect(accepts()).toHaveLength(1);
   expect(
@@ -901,6 +903,25 @@ it("keeps one source upload alive across client navigation and shows the confirm
       ({ path, init }) => path.endsWith("/source") && init.method === "PUT",
     ),
   ).toHaveLength(1);
+});
+
+it("tells the screen how much of the file has gone while it is sent, and nothing once it is saved", async () => {
+  deferSourcePut = true;
+  const runs = vi.spyOn(UploadSessionStore.prototype, "run");
+  await mountWithUploadSession();
+  await select();
+  await consent();
+  await click("Complete upload check");
+  await click("Analyse my call");
+  const store = runs.mock.contexts[0] as UploadSessionStore;
+  runs.mockRestore();
+  expect(store.getSnapshot()).toMatchObject({ phase: "uploading" });
+  expect(store.getArrived()).toBeNull();
+  await act(async () => StandInXhr.last!.tell(1, 4));
+  expect(store.getArrived()).toBe(0.25);
+  await saveDeferredSource();
+  await settleAll();
+  expect(store.getArrived()).toBeNull();
 });
 
 it.each(["analyse", "view", "escape"] as const)(
@@ -1037,7 +1058,7 @@ it("waits for native file checks after navigating away mid-upload, then starts o
   expect(
     container.querySelector('[data-analysis-start="checking"]'),
   ).not.toBeNull();
-  expect(container.textContent).toContain("Checking recording");
+  expect(container.textContent).toContain("Checking your recording");
   expect(quotes()).toHaveLength(0);
   expect(
     container.querySelector('[aria-label="Dismiss upload status"]'),
@@ -1103,7 +1124,7 @@ it("settles never-ready native checks to a visible action and keeps the saved ca
     container.querySelector('[data-analysis-start="needs_action"]'),
   ).not.toBeNull();
   expect(container.textContent).toContain("file checks are still running");
-  expect(container.textContent).not.toContain("Upload not confirmed");
+  expect(container.textContent).not.toContain("Not sure it arrived");
   expect(quotes()).toHaveLength(0);
   expect(accepts()).toHaveLength(0);
   expect(
@@ -1359,7 +1380,9 @@ it("uses one upload consent, auto-accepts the same call's quote, then shows the 
   expect(localStorage.getItem("ac.xray.submission.v1")).toBe(submissionId);
   for (const call of calls) {
     expect(call.init.credentials).toBe("same-origin");
-    expect(call.init.redirect).toBe("error");
+    // The file's own request goes by XMLHttpRequest, which refuses a redirect
+    // once it has answered (upload-transport.test.ts).
+    if (call.init.method !== "PUT") expect(call.init.redirect).toBe("error");
   }
   await clickReportSection("Final Call Outcome");
   expect(
@@ -1927,7 +1950,9 @@ it("keeps the next staged file ready after starting another call", async () => {
     input.dispatchEvent(new Event("change", { bubbles: true })),
   );
   await flush();
-  expect(container.textContent).toContain("2 files added");
+  const added = () =>
+    container.querySelectorAll('[aria-label="Added audio files"] li');
+  expect(added()).toHaveLength(2);
   // The standalone sheet's inspector replaces the guide rail, even for queues.
   expect(
     container.querySelector('[aria-label="Added files and next steps"]'),
@@ -1941,7 +1966,7 @@ it("keeps the next staged file ready after starting another call", async () => {
   await click("Analyse my call");
   expect(calls.filter(({ init }) => init.method === "PUT")).toHaveLength(1);
   await click("Analyse another call");
-  expect(container.textContent).toContain("1 file added");
+  expect(added()).toHaveLength(1);
   expect(
     container.querySelector('[aria-label="Added files and next steps"]'),
   ).toBeNull();
@@ -1979,7 +2004,9 @@ it("never offers an analysed file again after leaving New analysis and coming ba
   const again = await Page({ searchParams: Promise.resolve({}) });
   await act(async () => root.render(withStores(again)));
   await settleAll();
-  expect(container.textContent).not.toContain("file added");
+  expect(
+    container.querySelector('[aria-label="Added audio files"]'),
+  ).toBeNull();
   expect(container.querySelector('li[data-selected="true"]')).toBeNull();
   expect(
     container.querySelector<HTMLInputElement>('input[type="file"]')?.disabled,
@@ -2251,7 +2278,7 @@ it("shows the live processing stages without inventing a percentage", async () =
   await mount();
   // One true headline with a realistic estimate; the steps move on their own.
   expect(container.querySelector('[role="status"] h2')?.textContent).toBe(
-    "Analysing your call",
+    "Listening to your call",
   );
   expect(container.textContent).toContain("Usually 2–3 minutes");
   expect(
@@ -2605,7 +2632,7 @@ it("retains confirmed work during a refresh failure and clears the connection wa
   ).toHaveLength(0);
 });
 
-it("keeps checking a call on screen through repeated misses, with one corner card that offers a retry", async () => {
+it("keeps checking a call on screen through repeated misses, and after the third offers a retry in the same place", async () => {
   existing = true;
   processingMode = "running";
   localStorage.setItem("ac.xray.submission.v1", submissionId);
@@ -2614,21 +2641,23 @@ it("keeps checking a call on screen through repeated misses, with one corner car
     calls.filter(({ path }) => path.endsWith(`/submissions/${submissionId}`))
       .length;
   savedLookupUnavailable = true;
-  // Misses at +3 s and +6 s show only in the steps' line.
+  // Misses at +3 s and +6 s change only the line under the headline.
   for (const wait of [3_000, 6_000]) {
     await act(async () => vi.advanceTimersByTimeAsync(wait));
     await flush();
   }
   expect(container.textContent).toContain("We can't check on it right now");
-  expect(container.querySelector('[role="alert"]')).toBeNull();
-  // The third (+12 s) raises the corner card.
+  expect(container.textContent).not.toContain("Try again");
+  // The third (+12 s) adds the way on; no card lies over the steps.
   await act(async () => vi.advanceTimersByTimeAsync(12_000));
   await flush();
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+  const screen = container.querySelector('[aria-label="Analysis progress"]')!;
+  expect(screen.textContent).toContain("We can't check on it right now");
+  expect(screen.textContent).toContain("this page keeps checking");
+  expect(screen.textContent).toContain("Try again");
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(container.textContent).not.toContain(
     "Can’t refresh this call’s status",
-  );
-  expect(container.textContent).toContain(
-    "Sales XRay keeps checking by itself",
   );
   expect(container.querySelector('[data-stage="C2"] small')?.textContent).toBe(
     "In progress",
@@ -2641,9 +2670,7 @@ it("keeps checking a call on screen through repeated misses, with one corner car
   expect(lookups()).toBe(before + 1);
   savedLookupUnavailable = false;
   await click("Try again");
-  expect(container.textContent).not.toContain(
-    "Can’t refresh this call’s status",
-  );
+  expect(container.textContent).not.toContain("Try again");
   expect(container.textContent).not.toContain("We can't check on it right now");
   expect(
     calls.filter(({ init }) =>
@@ -2947,10 +2974,17 @@ it.each([
     };
     await mount();
     await select();
-    const selectLanguage =
-      container.querySelector<HTMLButtonElement>("#report-language")!;
-    expect(selectLanguage.dataset.value).toBe("en");
-    await pick("report-language", language);
+    const languages = container.querySelector<HTMLElement>("#report-language")!;
+    // English is always written; a second language is one tap, not a menu.
+    expect(languages.dataset.value).toBe("en");
+    if (language !== "en") {
+      await pick("report-language", language);
+      expect(languages.dataset.value).toBe(language);
+      // A second tap takes the second language away; English always stays.
+      await pick("report-language", language);
+      expect(languages.dataset.value).toBe("en");
+      await pick("report-language", language);
+    }
     await consent();
     await click("Complete upload check");
     await click("Analyse my call");
@@ -3162,7 +3196,7 @@ it("keeps one steady headline through a long wait without changing progress, ide
   // No "no update yet" worry line: the estimate and the live steps say it.
   expect(container.querySelector("[data-update-delayed]")).toBeNull();
   expect(container.querySelector('[role="status"] h2')?.textContent).toBe(
-    "Analysing your call",
+    "Listening to your call",
   );
   expect(container.querySelector('[data-stage="C2"] small')?.textContent).toBe(
     "In progress",
@@ -3220,7 +3254,7 @@ it("replaces delayed guidance with real paused recovery without restarting analy
   expect(container.querySelector("[data-update-delayed]")).toBeNull();
   expect(container.textContent).toContain("Analysis paused");
   expect(container.textContent).toContain(
-    "The transcript is saved with this call",
+    "The transcript and part of the analysis are saved with this call",
   );
   expect(
     calls.filter(({ init }) => init.method && init.method !== "GET"),
@@ -3239,18 +3273,15 @@ it("shows saved completed work when an uncertain stage pauses processing", async
     "It stopped part-way. Your recording is saved.",
   );
   expect(container.textContent).toContain(
-    "Part of the analysis is saved with this call",
-  );
-  expect(container.textContent).toContain(
-    "The transcript is saved with this call",
+    "The transcript and part of the analysis are saved with this call",
   );
   expect(container.querySelector('[data-stage="C2"] small')?.textContent).toBe(
     "Done",
   );
   expect(container.querySelector('[data-stage="C4"] small')?.textContent).toBe(
-    "Paused · needs attention",
+    "Paused",
   );
-  // A step that hasn't begun is an empty circle, not "Not started".
+  // A step that hasn't begun has its own sign and no words, not "Not started".
   expect(container.querySelector('[data-stage="C5"] small')?.textContent).toBe(
     "",
   );
@@ -3305,6 +3336,96 @@ it("says a failed run once: the panel's Analysis failed and Try again, no corner
   expect(button("Try again")).toBeDefined();
   expect(container.textContent).not.toContain("This analysis needs attention");
   expect(container.querySelector('[role="alert"]')).toBeNull();
+});
+
+it.each([
+  "conversation_provider_http_503",
+  "conversation_broker_service_identity_unavailable",
+])(
+  "keeps the reason and Try again of a held call that failed with %s",
+  async (failure_code) => {
+    existing = true;
+    progressOverride = {
+      ...progress,
+      state: "held",
+      local_state: "completed",
+      has_report: false,
+      run_state: "failed",
+      minute_state: "released",
+      retry_available: true,
+      failure_code,
+      stages: [
+        { stage: "C2", state: "completed" },
+        { stage: "C4", state: "failed" },
+      ],
+    };
+    localStorage.setItem("ac.xray.submission.v1", submissionId);
+    await mount();
+    expect(container.textContent).toContain("This call wasn't analysed");
+    expect(container.textContent).toContain(
+      "Your recording is saved and your minutes are back.",
+    );
+    expect(button("Try again")).toBeDefined();
+    // A new quote never starts a run that failed, and closes its Try again.
+    expect(container.textContent).not.toContain("fresh plan");
+    expect(container.textContent).not.toContain("Review and continue analysis");
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(
+      calls.filter(({ init }) => init.method && init.method !== "GET"),
+    ).toHaveLength(0);
+  },
+);
+
+it("gives a colleague's short call another call to analyse, never a quote", async () => {
+  existing = true;
+  progressOverride = {
+    ...progress,
+    state: "held",
+    local_state: "completed",
+    has_report: false,
+    run_state: "failed",
+    minute_state: "released",
+    retry_available: false,
+    ai_skip: { reason: "short_call", level: null, can_upgrade: false },
+    stages: [
+      { stage: "C2", state: "completed" },
+      { stage: "C4", state: "completed" },
+    ],
+  };
+  localStorage.setItem("ac.xray.submission.v1", submissionId);
+  await mount();
+  expect(container.textContent).toContain("Short call, no report");
+  expect(container.textContent).not.toContain("Review and continue analysis");
+  expect(button("Analyse another call")).toBeDefined();
+});
+
+it("says so when a finished report can't be read any more, with a way on", async () => {
+  existing = true;
+  progressOverride = {
+    ...progress,
+    state: "completed",
+    local_state: "completed",
+    has_report: false,
+    run_state: "queued",
+    minute_state: null,
+    retry_available: false,
+    stages: [
+      { stage: "C2", state: "completed" },
+      { stage: "C4", state: "completed" },
+      { stage: "C5", state: "completed" },
+    ],
+  };
+  localStorage.setItem("ac.xray.submission.v1", submissionId);
+  await mount();
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+    "This analysis needs attention",
+  );
+  expect(container.textContent).toContain(
+    "Your call is saved, and so is everything that was finished.",
+  );
+  expect(container.textContent).not.toContain("Starting soon");
+  expect(button("Analyse again")).toBeDefined();
+  expect(button("Check again")).toBeDefined();
 });
 
 function reloadHeldCall() {
@@ -3382,8 +3503,16 @@ it("keeps a reloaded held call, with no minutes shown, when a new quote is denie
   await mount();
   expect(container.textContent).not.toContain("Remaining analysis time");
   await click("Review and continue analysis");
-  const alert = container.querySelector('[role="alert"]');
-  expect(alert).not.toBeNull();
+  // Said by the call's own screen, with the way on in its foot: no card lies
+  // over the steps.
+  const screen = container.querySelector('[aria-label="Analysis progress"]')!;
+  expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  const alert = screen.querySelector('[role="alert"]');
+  expect(alert?.querySelector("h2")?.textContent).toBeTruthy();
+  expect(screen.querySelector('[data-stage="C2"]')).toBeNull();
+  expect(
+    screen.querySelectorAll('[data-sx-feature="analysis_studio_error"]'),
+  ).toHaveLength(1);
   expect(alert?.textContent).not.toContain("private-provider-context");
   expect(localStorage.getItem("ac.xray.submission.v1")).toBe(submissionId);
   expect(container.querySelector("audio")?.getAttribute("src")).toContain(
@@ -3478,9 +3607,6 @@ it.each(["failed", "cancelled"])(
     expect(
       container.querySelector('[data-phase][data-paused="true"]'),
     ).not.toBeNull();
-    expect(container.textContent).toContain(
-      "The full transcript isn’t confirmed yet",
-    );
     expect(container.textContent).not.toContain(
       "The transcript is saved with this call",
     );
@@ -3522,10 +3648,7 @@ it("keeps an uncertain transcription honest about missing completed work", async
   };
   await mount();
   expect(container.querySelector('[data-stage="C2"] small')?.textContent).toBe(
-    "Paused · needs attention",
-  );
-  expect(container.textContent).toContain(
-    "The full transcript isn’t confirmed yet",
+    "Paused",
   );
   expect(container.textContent).not.toContain(
     "The transcript is saved with this call",

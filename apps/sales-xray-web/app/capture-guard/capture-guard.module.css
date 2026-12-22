@@ -133,7 +133,8 @@
   align-items: center;
   min-height: 44px;
 }
-/* A call's seven steps, dialled to report (owner order, 30 Oct 2026). */
+/* Where a call is on its way to a report (owner order, 30 Oct 2026): its
+   voice and the words. */
 .track {
   display: flex;
   flex-wrap: wrap;
@@ -142,8 +143,17 @@
   min-width: 0;
 }
 .track small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   color: var(--sx-ink-2);
   overflow-wrap: anywhere;
+}
+.track small .voice {
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 .track[data-stuck] small {
   color: color-mix(in srgb, var(--sx-bad) 75%, var(--sx-ink));
@@ -155,29 +165,6 @@
   color: var(--sx-accent);
   text-decoration: none;
 }
-.steps {
-  display: inline-flex;
-  flex: none;
-  gap: 3px;
-}
-.steps i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--sx-line);
-}
-.steps i[data-done] {
-  background: var(--sx-accent);
-}
-.steps i[data-now] {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--sx-accent);
-}
-.track[data-stuck] .steps i[data-now] {
-  background: var(--sx-bad);
-  box-shadow: none;
-}
-
 /* A call's Fix recording: a link-like button that opens the check over the call. */
 .fix {
   display: inline-flex;
@@ -217,18 +204,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* On a phone the seven dots meant nothing to anyone (owner, live bench, 12
-   Dec 2026): the call's state reads as one soft pill, its fix a small pill
-   beside it; the dots' words stay for readers. */
+/* On a phone the call's state reads as one soft pill, its fix a small pill
+   beside it (owner, live bench, 12 Dec 2026). */
 @media (max-width: 599.98px) {
-  .steps {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
   .track {
     gap: 6px 8px;
   }
@@ -277,6 +255,14 @@
     padding-inline: 8px;
     font-size: var(--sx-text-xs);
     white-space: nowrap;
+  }
+
+  /* A long reason ("Waiting for analysis minutes · …") goes on in a second
+     line inside its pill instead of running out of the card. */
+  .track small {
+    padding-block: 5px;
+    border-radius: 13px;
+    white-space: normal;
   }
 }
 

@@ -1,8 +1,8 @@
 /* Find my old calls (owner, 20 Nov 2026; board option C, summary first). */
 
 .card {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   align-items: center;
   padding: 12px 14px;
@@ -13,13 +13,21 @@
 }
 
 .card > svg {
+  flex: none;
   color: var(--sx-accent);
 }
 
+/* The words keep room to read: beside them the button is its own size, and
+   with large text it takes the line under them, full width. */
 .card > span {
   display: grid;
+  flex: 999 1 9rem;
   gap: 2px;
   min-width: 0;
+}
+
+.card > :is(button, a) {
+  flex: 1 0 auto;
 }
 
 .card small {
@@ -72,16 +80,10 @@
   font-size: var(--sx-text-sm);
 }
 
-.scanSteps {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0 0 0 20px;
-  color: var(--sx-ink);
-}
-
-.scanSteps li:last-child {
-  color: var(--sx-muted);
+/* The calls' voice while the phone looks and while they are sent. */
+.hero .voice {
+  width: 56px;
+  height: 56px;
 }
 
 .buckets {
@@ -205,6 +207,18 @@
   color: inherit;
 }
 
+.callLine .state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.callLine .rowVoice {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
 .state[data-state="done"] {
   color: color-mix(in oklab, var(--sx-good) 70%, var(--sx-ink));
   font-weight: 600;
@@ -212,10 +226,6 @@
 
 .state[data-state="failed"] {
   color: var(--sx-bad);
-}
-
-.doneIcon {
-  color: var(--sx-good);
 }
 
 .rowActions {

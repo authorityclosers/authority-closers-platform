@@ -53,6 +53,26 @@ it("lists each call once with its real name, or the shared unnamed-call name", a
   expect(rows[0].getAttribute("href")).toContain(calls[0].id);
 });
 
+it("shows the call's voice only beside a report being made", async () => {
+  const [made, ready, held] = calls;
+  await act(async () =>
+    root.render(
+      <RecentCallsList
+        calls={[
+          { ...made, state: "processing" },
+          { ...ready, state: "completed" },
+          { ...held, state: "held" },
+        ]}
+      />,
+    ),
+  );
+  const rows = [...host.querySelectorAll("li")];
+  expect(rows[0].textContent).toContain("Analysis in progress");
+  expect(
+    rows.map((row) => !!row.querySelector('[data-state="working"]')),
+  ).toEqual([true, false, false]);
+});
+
 it("shows only the rows that fit and reports how many did not", async () => {
   let resize: (() => void) | undefined;
   vi.stubGlobal(
