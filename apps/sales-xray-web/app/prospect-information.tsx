@@ -375,7 +375,7 @@ export function ProspectInformation({
           prospect.can_confirm !== false &&
           onSaved && (
             <div className={styles.detected}>
-              <span>Detected from a call · not yet confirmed</span>
+              <span>Heard on a call, not yet confirmed</span>
               <button
                 data-sx-feature="prospect_information_confirm_prospect"
                 type="button"

@@ -2086,7 +2086,7 @@ export function LeadsRoute({
           {
             key: "archived",
             label: "Archived",
-            note: "Leads taken off your lists, to bring back",
+            note: "Leads taken off your lists",
             onPick: () => {
               setSettingsOpen(false);
               leavingOverlay();

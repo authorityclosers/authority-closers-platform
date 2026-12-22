@@ -473,7 +473,9 @@
 
 /* One height for every label, with or without its lock. */
 .known section dt {
-  min-height: 22px;
+  display: flex;
+  align-items: center;
+  min-height: 24px;
   font-weight: 500;
 }
 
