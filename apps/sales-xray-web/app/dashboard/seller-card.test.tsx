@@ -113,3 +113,30 @@ it("leaves the computer's card as it is", async () => {
   expect(gap.children).toHaveLength(0);
   expect(card().querySelector("strong")!.children).toHaveLength(0);
 });
+
+it("says No calls on a day that is over, and No calls yet today", async () => {
+  await show(false);
+  const none = {
+    ...seller,
+    last_call_at: null,
+    inbound: { ...seller.inbound, attempted: 0, connected: 0 },
+    breaks: [],
+  };
+  const words = async (past: boolean) => {
+    await act(async () =>
+      root.render(
+        <SellerCards
+          sellers={[none]}
+          label="Each seller"
+          past={past}
+          onOpen={vi.fn()}
+        />,
+      ),
+    );
+    return card().textContent;
+  };
+  expect(await words(false)).toContain("No calls yet");
+  const over = await words(true);
+  expect(over).toContain("No calls");
+  expect(over).not.toContain("No calls yet");
+});

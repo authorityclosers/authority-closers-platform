@@ -9,8 +9,9 @@
  * - After 8 s with a read still missing or failed, one calm corner card says
  *   so with Retry, which reads everything again; it goes once all is in.
  * - A workspace switch forgets every answer (workspace-change.ts).
- * - Offline, Home says so (useOnline) and the card stays quiet; back online,
- *   everything is read again (QA robot 331fa263, 1 Nov 2026).
+ * - Offline, the app's own line says so (shell/offline-watch.tsx) and the card
+ *   stays quiet; back online, everything is read again (QA robot 331fa263,
+ *   1 Nov 2026).
  */
 
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -268,7 +269,7 @@ export function HomeLoadWatch() {
     };
   }, [tick]);
   const states = [...health.values()];
-  // Offline, Home's own line says why; no "Couldn't load" card on top of it.
+  // Offline, the app's own line says why; no "Couldn't load" card on top of it.
   const stuck =
     online &&
     late === tick &&

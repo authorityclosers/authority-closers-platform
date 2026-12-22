@@ -285,9 +285,8 @@ function needs(
           count: day?.missing_recordings ?? effort.missing_recordings,
           label: "Calls missing a recording",
           tone: "slate",
-          // Today's connected calls on this lead type: each row says whether
-          // its recording came.
-          href: `${CALLS(side)}&outcome=connected`,
+          // The very calls it counts, as Growth opens them.
+          href: `${CALLS(side)}&outcome=no_recording`,
         }
       : null,
   ].filter((need): need is Need => !!need && need.count > 0);
@@ -473,6 +472,7 @@ function SellerRow({
   me,
   tone,
   deck = false,
+  past = false,
   onOpen,
 }: {
   seller: SellerEffort;
@@ -481,6 +481,8 @@ function SellerRow({
   tone: number | undefined;
   /** In the swipe deck: one big card with the seller's connect ring. */
   deck?: boolean;
+  /** A day that is over: no calls then, not "yet". */
+  past?: boolean;
   /** On Growth: opens this seller's day here instead of going there. */
   onOpen?: () => void;
 }) {
@@ -497,7 +499,9 @@ function SellerRow({
     ? `Last call ${lastAt}`
     : side !== "all" && seller[other].attempted
       ? `${seller[other].attempted} on ${SIDE_WORD[other]}`
-      : "No calls yet";
+      : past
+        ? "No calls"
+        : "No calls yet";
   // A gap is time between calls inside the working day: worth a chip only when
   // it was an hour or more and not a set break.
   const unplanned = longCallGap(seller);
@@ -826,11 +830,14 @@ function Sellers({
 export function SellerCards({
   sellers,
   label,
+  past = false,
   onOpen,
 }: {
   /** Sellers with calls, most first, their calls summed under `inbound`. */
   sellers: readonly SellerEffort[];
   label: string;
+  /** The day shown is over, so a seller without calls had none. */
+  past?: boolean;
   onOpen: (personId: string) => void;
 }) {
   const tones = faceTones([...sellers]);
@@ -861,6 +868,7 @@ export function SellerCards({
             me={null}
             tone={tones.get(seller.person_id)}
             deck
+            past={past}
             onOpen={() => onOpen(seller.person_id)}
           />
         ))}

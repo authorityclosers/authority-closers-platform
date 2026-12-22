@@ -385,6 +385,12 @@ it("gives an owner both lead types first, then either one alone", async () => {
   expect(host.querySelector("[data-figure=first_call]")).toBeNull();
   // Needs you now, worst first; a missing recording is not a missed call.
   expect(jobs()).toEqual(["late", "fresh", "unowned", "gaps", "recordings"]);
+  // Calls with no recording opens those calls, not every connected one.
+  expect(
+    host.querySelector(
+      'a[href="/analysis/calls?day=today&team=1&outcome=no_recording"]',
+    ),
+  ).not.toBeNull();
   // Each seller's card: the unexplained hour-long gap as its chip (owner's
   // pick B, 11 Dec 2026).
   const seller = host.querySelector('[aria-label="Each seller today"] a');
@@ -700,48 +706,9 @@ it("leaves out Open leads where the organisation has no such stage", async () =>
   expect(asked.some((path) => path.includes("open_leads"))).toBe(false);
 });
 
-// QA robot 331fa263 (1 Nov 2026): offline, Home said nothing. It says so
-// calmly, keeps the numbers it had, and reads again once back online.
-it("says it is offline, keeps what it had, and reads again when back", async () => {
-  answer({
-    "/v1/lead-desk": owner(desk([])),
-    "/v1/lead-desk/reports/performance*": performance(),
-    "/v1/lead-desk/team": team({ new: 4 }),
-    "/v1/lead-desk/performance/sellers*": effort(true),
-    ...counts("all", 4, 7, 2),
-  });
-  await mount(true);
-  await act(async () => Promise.resolve());
-  await act(async () => Promise.resolve());
-  let online = false;
-  Object.defineProperty(navigator, "onLine", {
-    configurable: true,
-    get: () => online,
-  });
-  try {
-    await act(async () => {
-      window.dispatchEvent(new Event("offline"));
-    });
-    expect(host.textContent).toContain(
-      "You're offline. Showing what was saved.",
-    );
-    expect(figures()[0]).toEqual(["new", "4", true]);
-    const asked = vi.mocked(fetch).mock.calls.length;
-    online = true;
-    await act(async () => {
-      window.dispatchEvent(new Event("online"));
-    });
-    await act(async () => Promise.resolve());
-    expect(host.textContent).not.toContain("You're offline");
-    expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(asked);
-  } finally {
-    delete (navigator as { onLine?: boolean }).onLine;
-  }
-});
-
-// ux-audit (9 Nov 2026): in the page's flow, the offline line moved Home 28 to
-// 40 px as it came and went. It is a corner card, over the page, so Home stays.
-it("says it is offline in the corner, over the page, not in Home's flow", async () => {
+// Offline, every screen has one line of its own (shell/offline-watch.tsx).
+// Home adds no second one, keeps the numbers it had, and reads again once back.
+it("keeps what it had offline without a line of its own, and reads again when back", async () => {
   answer({
     "/v1/lead-desk": owner(desk([])),
     "/v1/lead-desk/reports/performance*": performance(),
@@ -754,6 +721,8 @@ it("says it is offline in the corner, over the page, not in Home's flow", async 
   const cornerRoot = createRoot(corner);
   await act(async () => cornerRoot.render(<NoticeCenter />));
   await mount(true);
+  await act(async () => Promise.resolve());
+  await act(async () => Promise.resolve());
   let online = false;
   Object.defineProperty(navigator, "onLine", {
     configurable: true,
@@ -763,17 +732,15 @@ it("says it is offline in the corner, over the page, not in Home's flow", async 
     await act(async () => {
       window.dispatchEvent(new Event("offline"));
     });
-    expect(document.querySelector("[data-corner-own]")?.textContent).toBe(
-      "You're offline. Showing what was saved.",
-    );
-    expect(host.querySelector("[data-home]")?.textContent).not.toContain(
-      "You're offline",
-    );
+    expect(document.body.textContent).not.toContain("offline");
+    expect(figures()[0]).toEqual(["new", "4", true]);
+    const asked = vi.mocked(fetch).mock.calls.length;
     online = true;
     await act(async () => {
       window.dispatchEvent(new Event("online"));
     });
-    expect(document.querySelector("[data-corner-own]")?.textContent).toBe("");
+    await act(async () => Promise.resolve());
+    expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(asked);
   } finally {
     delete (navigator as { onLine?: boolean }).onLine;
     await act(async () => cornerRoot.unmount());

@@ -23,7 +23,7 @@
  */
 
 import { HomeHello } from "./home-hello";
-import { ChartColumn, FileText, UsersRound, WifiOff } from "lucide-react";
+import { ChartColumn, FileText, UsersRound } from "lucide-react";
 import Link from "next/link";
 import {
   useEffect,
@@ -53,7 +53,6 @@ import {
   sharedRead,
   useHomeAutoRefresh,
   useHomeRead,
-  useOnline,
 } from "./home-load";
 import { PullMark, usePullToRefresh } from "../shell/pull-refresh";
 import { FoundersBrainLink } from "./founders-brain-link";
@@ -63,7 +62,6 @@ import { TeamControls } from "./team-controls";
 import { readDesk, readTeam, type Desk } from "../leads/leads-client";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderNotice } from "../shell/calm/older/older-notice";
-import { InCorner } from "../notice-center";
 import { ScopeRow } from "./scope-row";
 import type { HomeDesk } from "./my-day-client";
 import styles from "./sales-home.module.css";
@@ -485,7 +483,6 @@ export function SalesHome({
   );
   useHomeAutoRefresh();
   const [view, setView] = useHomeView();
-  const online = useOnline();
   // Team | Me: Team every visit for those who manage, Me only once chosen in
   // this visit, in the address so Back returns to it. Nothing switches the
   // view after Home has drawn (owner, 10 Nov 2026, his OnePlus: on Home, even
@@ -545,17 +542,8 @@ export function SalesHome({
         <PullMark mark={spinner} />
         <HomeLoadWatch />
         <HomeHello />
-        {/* Offline: a corner card over the page, with the other corner cards,
-          so Home never moves as it comes and goes (ux-audit, 9 Nov 2026: in
-          the page's flow it moved Home 28 to 40 px each way at 363). */}
-        {online ? null : (
-          <InCorner>
-            <p className={styles.offline} role="status">
-              <WifiOff size={16} aria-hidden="true" />
-              You&apos;re offline. Showing what was saved.
-            </p>
-          </InCorner>
-        )}
+        {/* No internet is said once, by every screen's own line
+          (shell/offline-watch.tsx). */}
         {/* Team | Me and today's date on a row of their own, as in the
           owner's chosen Home (01_Home.png, 14 Nov 2026). */}
         {manager && works ? (
