@@ -1021,6 +1021,41 @@ it("starts a new organisation's owner with Add your team", async () => {
   expect(host.textContent).toContain("Add your team");
 });
 
+// 22 Dec 2026: counted only once the desk had answered, a new company saw the
+// team's page first and its first steps a moment later.
+it("counts the team's leads beside the desk, so a new company opens on its first steps", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const asked: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input) => {
+      const path = String(input);
+      asked.push(path);
+      if (path === "/v1/lead-desk/team")
+        return new Response(JSON.stringify(team({})));
+      if (path.startsWith("/v1/lead-desk/performance/sellers"))
+        return new Response(JSON.stringify(effort(false)));
+      if (path !== "/v1/lead-desk") return new Response("{}", { status: 404 });
+      await held;
+      return new Response(JSON.stringify(owner(empty())));
+    }),
+  );
+  await mount(true);
+  expect(asked).toContain("/v1/lead-desk/team");
+  // The day has answered and has no calls: the page keeps its outline, for a
+  // new company's page is another one.
+  expect(
+    asked.some((path) => path.startsWith("/v1/lead-desk/performance/sellers")),
+  ).toBe(true);
+  expect(host.textContent).not.toContain("No calls yet today");
+  await act(async () => release());
+  await vi.waitFor(() => expect(host.textContent).toContain("Add your team"));
+  expect(asked.filter((path) => path === "/v1/lead-desk/team")).toHaveLength(1);
+});
+
 it("keeps the team's Home for an owner whose sellers have leads", async () => {
   answer({
     "/v1/lead-desk": owner(empty()),

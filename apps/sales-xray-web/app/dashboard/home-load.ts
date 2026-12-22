@@ -261,7 +261,11 @@ export function HomeLoadWatch() {
   const [late, setLate] = useState<number | null>(null);
   useEffect(() => {
     const timer = window.setTimeout(() => setLate(tick), 8_000);
-    return () => window.clearTimeout(timer);
+    // Home is kept while another tab is open: each return waits its own 8 s.
+    return () => {
+      window.clearTimeout(timer);
+      setLate(null);
+    };
   }, [tick]);
   const states = [...health.values()];
   // Offline, Home's own line says why; no "Couldn't load" card on top of it.

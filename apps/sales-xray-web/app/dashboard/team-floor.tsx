@@ -2238,6 +2238,8 @@ type FloorProps = {
   me?: string | null;
   /** The stages the lead cards open (undefined until the desk is read). */
   stages: StageKeys | undefined;
+  /** Home does not know yet whether this company is new. */
+  undecided?: boolean;
   older?: number;
 };
 
@@ -2258,13 +2260,21 @@ export function TeamFloor(props: FloorProps) {
   const settled =
     (effortRead.value !== null || effortRead.failed) &&
     (countsRead.value !== null || countsRead.failed);
+  const effort = staleEffort ? lastEffort : effortRead.value;
+  // A day with no calls may be a new company's, which opens on its first steps
+  // instead: the outline stays until Home knows which it is (22 Dec 2026).
+  const waits =
+    props.undecided === true &&
+    effort !== null &&
+    !effort.inbound?.attempted &&
+    !effort.cold?.attempted;
   return (
     <FloorBody
       {...props}
-      effort={staleEffort ? lastEffort : effortRead.value}
+      effort={waits ? null : effort}
       stale={staleEffort}
       counts={countsRead.value}
-      settled={settled}
+      settled={settled && !waits}
       chosenDay={day}
     />
   );

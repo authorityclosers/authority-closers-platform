@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from "react";
+import { act, Activity } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -140,4 +140,30 @@ it("never shows one workspace's answer in another", async () => {
   expect(homeKept("figure")).toBeNull();
   await act(async () => lands[1](8));
   expect(host.textContent).toBe("8");
+});
+
+// 22 Dec 2026: Home stays mounted while another tab is open. Its wait had run
+// out on the first visit, so every return said "still loading" at once.
+it("waits its own 8 s on every return to a kept Home before it says a word", async () => {
+  answers = [async () => 12, () => new Promise<number>(() => undefined)];
+  const show = (mode: "visible" | "hidden") =>
+    act(async () =>
+      root.render(
+        <Activity mode={mode}>
+          <HomeLoadWatch />
+          <Figure />
+        </Activity>,
+      ),
+    );
+  await show("visible");
+  await act(async () => vi.advanceTimersByTime(9_000));
+  expect(mocks.notices).toHaveLength(0);
+  await show("hidden");
+  await show("visible");
+  expect(answers).toHaveLength(0);
+  await act(async () => vi.advanceTimersByTime(7_000));
+  expect(host.textContent).toBe("12");
+  expect(mocks.notices).toHaveLength(0);
+  await act(async () => vi.advanceTimersByTime(1_100));
+  expect(mocks.notices).toHaveLength(1);
 });

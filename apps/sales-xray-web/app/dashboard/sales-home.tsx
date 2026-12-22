@@ -48,7 +48,9 @@ import { ChooseFaceLine } from "../people/choose-face-once";
 import { TeamFloor, type StageKeys } from "./team-floor";
 import {
   HomeLoadWatch,
+  keepHome,
   retryHome,
+  sharedRead,
   useHomeAutoRefresh,
   useHomeRead,
   useOnline,
@@ -84,20 +86,31 @@ function useDesk(
       : { status: "loading" };
 }
 
-/** All the organisation's leads, for an owner or admin; null until read, and
- *  still null if the read fails (Home then stays as it is). */
-function useTeamLeadCount(enabled: boolean): number | null {
-  const [total, setTotal] = useState<number | null>(null);
+/** All the organisation's leads, for an owner or admin; undefined until read,
+ *  null if the read fails (Home then stays as it is). Read beside the desk, not
+ *  after it, so a new company opens on its first steps and never on the team's
+ *  page first. Revenue at risk shows the same read. */
+function useTeamLeadCount(enabled: boolean): number | null | undefined {
+  const [total, setTotal] = useState<number | null | undefined>(undefined);
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    readTeam(controller.signal).then(
-      (team) =>
+    sharedRead(
+      "team:stages",
+      (signal) => readTeam(signal),
+      controller.signal,
+    ).then(
+      (team) => {
+        if (controller.signal.aborted) return;
+        keepHome("team:stages", team);
         setTotal(
           Object.values(team.by_stage).reduce((sum, n) => sum + n, 0) +
             (team.unassigned ?? 0),
-        ),
-      () => undefined,
+        );
+      },
+      () => {
+        if (!controller.signal.aborted) setTotal((known) => known ?? null);
+      },
     );
     return () => controller.abort();
   }, [enabled]);
@@ -191,6 +204,7 @@ function TeamHome({
   mine,
   me,
   stages,
+  undecided,
   older,
   revenue = null,
 }: {
@@ -199,6 +213,8 @@ function TeamHome({
   mine: HomeDesk | null;
   me: string | null;
   stages: StageKeys | undefined;
+  /** Home does not know yet whether this company is new. */
+  undecided: boolean;
   older?: number;
 }) {
   const [side, setSide] = useTeamSide();
@@ -217,6 +233,7 @@ function TeamHome({
       }
       me={me}
       stages={stages}
+      undecided={undecided}
       older={older}
       // The team's size is in the read the floor already makes (22 Dec 2026:
       // the week's whole report was read for this one badge).
@@ -488,10 +505,13 @@ export function SalesHome({
   const works = me === null || can(me.role, "leads.work");
   const manages = me?.can_manage === true;
   // A brand-new workspace: three first steps, not empty figures (owner, #20).
-  // The team's leads are counted only when the desk itself is empty.
   const empty = desk.status === "ready" && works && brandNew(desk.desk);
-  const teamLeads = useTeamLeadCount(empty && manager);
+  const teamLeads = useTeamLeadCount(manager);
   const starting = empty && (!manager || teamLeads === 0);
+  // Until it is known whether this company is new.
+  const undecided =
+    manager &&
+    (desk.status === "loading" || (empty && teamLeads === undefined));
   // Team | Me (owner, 31 Oct 2026): for those who manage sellers and work
   // leads, one toggle; the whole screen slides in from its side.
   const shown: HomeView =
@@ -500,8 +520,8 @@ export function SalesHome({
   // answered; My day says so itself, once the seller's sides are known too.
   const answered = desk.status !== "loading";
   useEffect(() => {
-    if (answered && (starting || shown === "team")) onDrawn?.();
-  }, [answered, starting, shown, onDrawn]);
+    if (answered && !undecided && (starting || shown === "team")) onDrawn?.();
+  }, [answered, undecided, starting, shown, onDrawn]);
   // On a computer in the New layout, Team is the callboard below (owner,
   // desktop bench, 12 Dec 2026: "Callboard", chosen over the First calls
   // Team Home of v1.121).
@@ -567,6 +587,7 @@ export function SalesHome({
               mine={works && desk.status === "ready" ? desk.desk : null}
               me={desk.status === "ready" ? desk.desk.me.person_id : null}
               stages={stagesOf(desk)}
+              undecided={undecided}
               older={
                 calm && desk.status === "ready" ? desk.desk.older : undefined
               }
