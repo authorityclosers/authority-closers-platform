@@ -11,6 +11,7 @@
 import { CalendarClock, Clock3, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { displayName } from "../display-name";
 import { Sheet } from "../ui/sheet";
 import { Avatar, Button } from "../ui/kit";
 import { arrivedAt, fullTime } from "./arrival";
@@ -23,6 +24,10 @@ export type PeekPart = "source" | "time" | "owner" | "step";
 
 const upFirst = (words: string) =>
   words ? words[0].toLocaleUpperCase() + words.slice(1) : words;
+
+/** The words above say the day; only another year needs the whole date. */
+const thisYear = (iso: string) =>
+  new Date(iso).getFullYear() === new Date().getFullYear();
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -151,10 +156,18 @@ export function LeadPeek({
           ) : null}
           {part === "time" ? (
             <>
-              <Fact label="Came in">{fullTime(arrived)}</Fact>
-              <Fact label="Given to owner">
-                {row.assigned_at ? upFirst(when(row.assigned_at)) : "Not yet"}
-              </Fact>
+              {thisYear(arrived) ? null : (
+                <Fact label="Came in">{fullTime(arrived)}</Fact>
+              )}
+              {!row.owner_name ? (
+                <Fact label="Given to a seller">Not yet</Fact>
+              ) : row.assigned_at ? (
+                <Fact
+                  label={`Given to ${displayName(row.owner_name).split(" ")[0]}`}
+                >
+                  {upFirst(when(row.assigned_at))}
+                </Fact>
+              ) : null}
               <Fact label="Last call">
                 {row.last_contact_at
                   ? upFirst(when(row.last_contact_at))
@@ -164,9 +177,11 @@ export function LeadPeek({
           ) : null}
           {part === "owner" ? (
             <>
-              <Fact label="Given to them">
-                {row.assigned_at ? upFirst(when(row.assigned_at)) : "—"}
-              </Fact>
+              {row.assigned_at ? (
+                <Fact label="Given to them">
+                  {upFirst(when(row.assigned_at))}
+                </Fact>
+              ) : null}
               <Fact label="Calls">{callWords}</Fact>
               {row.last_result_label ? (
                 <Fact label="Last call">{row.last_result_label}</Fact>

@@ -235,7 +235,9 @@
   }
 }
 
+/* With large text the figures' notes go under them, never into a thin column. */
 .storyNumbers {
+  flex-wrap: wrap;
   margin: 10px 0;
 }
 .storyNumbers > strong {
@@ -247,6 +249,7 @@
   margin-left: 6px;
 }
 .storyNumbers p {
+  flex: 1 1 8.5rem;
   font-size: var(--sx-text-xs);
   line-height: var(--sx-leading-16);
 }

@@ -109,6 +109,7 @@ export function ProspectDetailView({ prospectId }: { prospectId: string }) {
     )
       return;
     setLoadingMore(true);
+    setError(null);
     const controller = new AbortController();
     pagination.current = controller;
     void fetchProspectDetail({
@@ -128,9 +129,9 @@ export function ProspectDetailView({ prospectId }: { prospectId: string }) {
           err instanceof Error && !(err instanceof ProspectsContractError)
             ? err.message
             : "This prospect didn't load. Try again.";
+        // The person and the calls already read stay on the page.
         setError(msg);
         setErrorContext(contextKey);
-        setLoadedContext(null);
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoadingMore(false);
@@ -177,14 +178,14 @@ export function ProspectDetailView({ prospectId }: { prospectId: string }) {
       active="prospects"
     >
       <div className={styles.page}>
-        {visibleError ? (
+        {visibleError && prospect ? (
           <div className={informationStyles.cornerError} role="alert">
             <span>{visibleError}</span>
             <button
               data-sx-feature="prospects_prospect_detail_try_again"
               type="button"
               className={styles.button}
-              onClick={handleRetry}
+              onClick={handleLoadMoreCalls}
             >
               <RefreshCw size={14} aria-hidden="true" />
               Try again
@@ -195,8 +196,18 @@ export function ProspectDetailView({ prospectId }: { prospectId: string }) {
         {showLoading ? (
           <ProspectsGhost label="Loading prospect information" />
         ) : !prospect ? (
-          <div className={`${styles.list} ${styles.empty}`}>
-            <p className={styles.emptyTitle}>This prospect isn&apos;t here</p>
+          // One message, the server's own: not here, or not read just now.
+          <div className={`${styles.list} ${styles.empty}`} role="alert">
+            <p className={styles.emptyTitle}>{visibleError}</p>
+            <button
+              data-sx-feature="prospects_prospect_detail_try_again"
+              type="button"
+              className={styles.button}
+              onClick={handleRetry}
+            >
+              <RefreshCw size={14} aria-hidden="true" />
+              Try again
+            </button>
             <Link className={styles.button} href="/prospects">
               See all prospects
             </Link>

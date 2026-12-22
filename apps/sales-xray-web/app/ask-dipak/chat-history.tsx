@@ -145,7 +145,7 @@ export function ChatHistory({
             onClick={() => go({ kind: "topics" })}
           >
             <Compass size={20} aria-hidden="true" />
-            Explore lessons
+            All lessons
           </button>
           <button
             data-sx-feature="askdipak_chat_history_my_missions"

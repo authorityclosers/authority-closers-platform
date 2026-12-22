@@ -1604,6 +1604,13 @@
   }
 }
 
+/* On a phone the three ways on start level with the call's name over them. */
+@media (max-width: 899.98px) {
+  .root .repCallLinks .actions {
+    margin-inline-start: -4px;
+  }
+}
+
 /* Inside the page the outline stands where the cards will. */
 .root .skeleton {
   padding: 0;

@@ -18,6 +18,9 @@ const NAMES: readonly (readonly [string, string])[] = [
   ["/analysis/calls", CALLS_PAGE_NAME],
   ["/calls", CALLS_PAGE_NAME],
   ["/outreach", "Outreach"],
+  ["/leads/notes", "Notes"],
+  ["/leads/alerts", "Alerts"],
+  ["/chats", "Chats"],
 ];
 
 /** The opener for a page's path, or null for a page Back doesn't return to. */

@@ -1196,7 +1196,7 @@ function Preview({
               aria-pressed={side === "inbound"}
               onClick={() => onSide("inbound")}
             >
-              Inbound Leads
+              Inbound
             </button>
             <button
               data-sx-feature="org_setup_stage_editor_cold_leads"
@@ -1204,7 +1204,7 @@ function Preview({
               aria-pressed={side === "cold"}
               onClick={() => onSide("cold")}
             >
-              Cold Leads
+              Cold
             </button>
           </div>
           <div className={styles.views} aria-hidden="true">
@@ -1224,7 +1224,12 @@ function Preview({
               <strong>Neha Kapoor</strong>
               {first ? (
                 <small style={tone(stageTone(first))}>
-                  <i />
+                  <StageGlyph
+                    kind={first.kind}
+                    milestone={first.milestone ?? undefined}
+                    color="var(--stage)"
+                    size={14}
+                  />
                   <span>
                     {stageName(first, side)} ·{" "}
                     {side === "cold" ? "Bulk Import" : "Meta Ads"}

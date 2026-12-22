@@ -10,7 +10,7 @@
  * what needs an eye first; a seller sees their own.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { dayName, useHomeDay } from "../dashboard/home-day";
 import { BreakRow, breakLength } from "../dashboard/home-today";
@@ -56,6 +56,44 @@ const PERIODS: {
   { key: "7", label: "7 days", days: 7, file: "7-days" },
   { key: "month", label: "Month", days: 30, month: true, file: "month" },
 ];
+
+const PERIOD_EVENT = "sx:growth-period";
+
+const readPeriod = (): Period => {
+  const asked = new URLSearchParams(window.location.search).get("period");
+  return PERIODS.find((item) => item.key === asked)?.key ?? "1";
+};
+
+const onPeriod = (change: () => void) => {
+  window.addEventListener("popstate", change);
+  window.addEventListener(PERIOD_EVENT, change);
+  return () => {
+    window.removeEventListener("popstate", change);
+    window.removeEventListener(PERIOD_EVENT, change);
+  };
+};
+
+/** The period, kept in the address without a step of its own (?period=7; Today
+ *  is the plain address): a link can open it, and Back from a list it led to
+ *  comes back to it. */
+function usePeriod(): [Period, (next: Period) => void] {
+  const period = useSyncExternalStore(onPeriod, readPeriod, () => "1" as const);
+  return [
+    period,
+    (next) => {
+      const params = new URLSearchParams(window.location.search);
+      if (next === "1") params.delete("period");
+      else params.set("period", next);
+      const query = params.toString();
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${window.location.pathname}${query ? `?${query}` : ""}`,
+      );
+      window.dispatchEvent(new Event(PERIOD_EVENT));
+    },
+  ];
+}
 
 /** "42%", or a dash when there is nothing to divide. */
 export const percent = (part: number, whole: number) =>
@@ -255,7 +293,7 @@ export function PerformanceView({
    *  with tables"). */
   visual?: boolean;
 } = {}) {
-  const [period, setPeriod] = useState<Period>("1");
+  const [period, setPeriod] = usePeriod();
   const [answer, setState] = useState<State>({ status: "loading" });
   // Try again: the same period read once more.
   const [attempt, setAttempt] = useState(0);
@@ -326,14 +364,14 @@ export function PerformanceView({
           period={period}
           day={day}
           team={last?.team ?? null}
-          onPeriod={(next) => {
-            if (pickedDay) pickDay(null);
-            change(next);
-          }}
+          // A chosen day stays in the address under 7 days or the month: a
+          // second tap on those goes back to it.
+          onPeriod={change}
           onDay={(next) => {
             if (next !== day) setState({ status: "loading" });
-            if (next !== pickedDay) pickDay(next);
+            // The period first: the day's own step starts from Today.
             change("1");
+            if (next !== pickedDay) pickDay(next);
           }}
         />
       ) : (
@@ -456,6 +494,16 @@ export function PerformanceView({
               <SellerDay
                 key={opened?.person_id ?? "none"}
                 seller={opened}
+                day={day}
+                when={
+                  period === "7"
+                    ? "Last 7 days"
+                    : period === "month"
+                      ? "This month"
+                      : day
+                        ? dayName(day)
+                        : null
+                }
                 onClose={() => setOpened(null)}
               >
                 {opened ? (

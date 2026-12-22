@@ -7,12 +7,14 @@ const notices = vi.hoisted(
   () =>
     [] as Array<{
       title: string;
+      message?: string;
       action?: { label: string; run: () => void };
     }>,
 );
 vi.mock("../notice-center", () => ({
   notify: (notice: {
     title: string;
+    message?: string;
     action?: { label: string; run: () => void };
   }) => notices.push(notice),
 }));
@@ -55,18 +57,25 @@ const detail = { lead: { lead_id: LEAD }, can_edit: true, tasks: [task] };
 let host: HTMLDivElement;
 let root: Root;
 let asked: Array<{ url: string; body: string }> = [];
+/** What the server answers to a move and to Done: a move it made counts one. */
+let moved: Partial<TaskView>;
+let ended: Partial<TaskView>;
+/** The lead can't be read again. */
+let unread: boolean;
 beforeEach(() => {
   notices.length = 0;
   asked = [];
+  moved = { starts_at: "2026-11-02T05:30:00Z", snoozes: 1, revision: 3 };
+  ended = { status: "done", revision: 3 };
+  unread = false;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       asked.push({ url, body: String(init?.body ?? "") });
-      if (url.endsWith("/snooze"))
-        return Response.json({ ...task, starts_at: "2026-11-02T05:30:00Z" });
-      if (url.endsWith("/done"))
-        return Response.json({ ...task, status: "done", revision: 3 });
+      if (url.endsWith("/snooze")) return Response.json({ ...task, ...moved });
+      if (url.endsWith("/done")) return Response.json({ ...task, ...ended });
       if (url.endsWith("/undo")) return Response.json({ ...task, revision: 4 });
+      if (unread) return new Response(null, { status: 500 });
       return Response.json({ ...detail, tasks: [] });
     }),
   );
@@ -102,6 +111,43 @@ it("shows a task by the words its seller gave it", async () => {
 
 // Redmi QA (10 Nov 2026): Done made the row vanish 2-3 s later, with no tick
 // and no Undo. It ticks at once, and its card's Undo puts the task back.
+it("shows the next three of five open tasks, and all five after See more", async () => {
+  const show = (count: number) =>
+    act(async () =>
+      root.render(
+        <LeadTasks
+          detail={
+            {
+              ...detail,
+              tasks: Array.from({ length: count }, (_, index) => ({
+                ...task,
+                task_id: `task-${index}`,
+                title: `Task ${index + 1}`,
+              })),
+            } as unknown as LeadDetail
+          }
+          onChanged={() => undefined}
+          now={() => NOW}
+        />,
+      ),
+    );
+  const rows = () =>
+    [...host.querySelectorAll("li strong")].map((row) => row.textContent);
+  const more = () =>
+    [...host.querySelectorAll("button")].find((button) =>
+      /^See (more|less)$/.test(button.textContent ?? ""),
+    );
+  await show(5);
+  expect(host.querySelector("h3")?.textContent).toBe("Open tasks (5)");
+  expect(rows()).toEqual(["Task 1", "Task 2", "Task 3"]);
+  await act(async () => more()!.click());
+  expect(rows()).toHaveLength(5);
+  expect(more()!.textContent).toBe("See less");
+  await show(3);
+  expect(rows()).toHaveLength(3);
+  expect(more()).toBeUndefined();
+});
+
 it("ticks a task done at once, with Undo in its card", async () => {
   const changed = vi.fn();
   await act(async () =>
@@ -184,4 +230,73 @@ it("snoozes an open task from the lead, beside Done", async () => {
   });
   expect(notices.at(-1)?.title).toMatch(/^Moved to /);
   expect(changed).toHaveBeenCalledTimes(1);
+});
+
+/** The lead with its one open task on screen, and a tap by its words. */
+async function show() {
+  const changed = vi.fn();
+  await act(async () =>
+    root.render(
+      <LeadTasks
+        detail={detail as unknown as LeadDetail}
+        onChanged={changed}
+        now={() => NOW}
+      />,
+    ),
+  );
+  return changed;
+}
+async function tap(find: (button: HTMLButtonElement) => boolean) {
+  await act(async () =>
+    [...document.querySelectorAll("button")].find(find)!.click(),
+  );
+  await act(async () => {
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+  });
+}
+const named = (words: string) => (button: HTMLButtonElement) =>
+  button.getAttribute("aria-label") === words || button.textContent === words;
+
+it("says a task moved only when it moved: finished elsewhere, it stays finished", async () => {
+  moved = { status: "done", snoozes: 0, revision: 5 };
+  const changed = await show();
+  await tap(named("Later: Call Ravi back"));
+  await tap(named("1 hour"));
+  expect(notices.at(-1)).toMatchObject({
+    title: "Not moved",
+    message: "This task was finished elsewhere.",
+  });
+  // The lead reads again, so the finished task leaves it.
+  expect(changed).toHaveBeenCalledTimes(1);
+});
+
+it("says Done only when it is: removed elsewhere, it stays removed", async () => {
+  ended = { status: "cancelled", revision: 5 };
+  const changed = await show();
+  await tap(named("Done: Call Ravi back"));
+  expect(notices.at(-1)).toMatchObject({
+    title: "Not marked done",
+    message: "This task was removed elsewhere.",
+  });
+  expect(notices.at(-1)?.action).toBeUndefined();
+  expect(host.querySelector("li[data-ticked]")).toBeNull();
+  expect(changed).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a move and a tick that were made when the lead can't be read again", async () => {
+  unread = true;
+  vi.useFakeTimers();
+  try {
+    await show();
+    await tap(named("Later: Call Ravi back"));
+    await tap(named("1 hour"));
+    expect(notices.at(-1)?.title).toMatch(/^Moved to /);
+    await tap(named("Done: Call Ravi back"));
+    await act(async () => vi.advanceTimersByTimeAsync(5_000));
+    expect(notices.at(-1)?.title).toBe("Done");
+    // Still struck through: it is done, whatever the old list says.
+    expect(host.querySelector("li[data-ticked]")).not.toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

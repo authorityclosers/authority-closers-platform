@@ -341,19 +341,42 @@ export async function reportRecordingHealth(report: {
   if (!response.ok) throw new Error("Recording health not sent.");
 }
 
-/** Each seller's state, for owners, admins and managers (Team). */
+/**
+ * The team's phones as this tab last read them, and for whom. The Settings
+ * list, Team and Sellers' phones ask for the same thing: each opens with the
+ * last answer and reads again behind it. Only here and only for ten minutes: it
+ * says what happened today, so it isn't kept on the device (kept-data.ts).
+ */
+let lastTeam: { account: string; team: CaptureTeam; at: number } | null = null;
+const TEAM_KEPT_MS = 10 * 60_000;
+
+export function rememberedCaptureTeam(account: string): CaptureTeam | null {
+  return account !== "" &&
+    lastTeam?.account === account &&
+    Date.now() - lastTeam.at < TEAM_KEPT_MS
+    ? lastTeam.team
+    : null;
+}
+
+/**
+ * Each seller's state, for owners, admins and managers (Team). `account`
+ * ("organisation:person") keeps the answer for that account's next screen;
+ * an account that may no longer see it keeps nothing.
+ */
 export async function readCaptureTeam(
   signal?: AbortSignal,
+  account?: string,
 ): Promise<CaptureTeam> {
-  return answer(
-    await fetch(`${CAPTURE_SETUP_PATH}/team`, {
-      credentials: "same-origin",
-      cache: "no-store",
-      headers: { accept: "application/json" },
-      signal,
-    }),
-    parseCaptureTeam,
-  );
+  const response = await fetch(`${CAPTURE_SETUP_PATH}/team`, {
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { accept: "application/json" },
+    signal,
+  });
+  if (response.status === 401 || response.status === 403) lastTeam = null;
+  const team = await answer(response, parseCaptureTeam);
+  if (account) lastTeam = { account, team, at: Date.now() };
+  return team;
 }
 
 /**

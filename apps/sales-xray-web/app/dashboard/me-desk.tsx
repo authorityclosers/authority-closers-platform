@@ -20,7 +20,8 @@ import type { Side } from "../ui/side-selector";
 import { HomeLeadHost } from "./home-lead";
 import { retryHome } from "./home-load";
 import { SIDE_WORD } from "./home-side";
-import type { HomeDesk } from "./my-day-client";
+import type { HomeDesk, HomeSide } from "./my-day-client";
+import { useFollowUpCount } from "./overdue";
 import {
   MyTasks,
   PendingAction,
@@ -147,7 +148,8 @@ function Row({ row }: { row: InboxRow }) {
         <b>{name}</b>
         <small>
           {first ? "First call" : lead.why}
-          {lead.next_action_at && !first
+          {/* The time stands once: here for a late one, else on the right. */}
+          {row.late && lead.next_action_at && !first
             ? ` · ${clock(lead.next_action_at)}`
             : ""}
         </small>
@@ -192,14 +194,21 @@ const TABS: { key: Tab; label: string; title: string }[] = [
 const SHOWN = 6;
 
 /** The inbox's rows, from what Home already read: the desk's queue on this
- *  side, its next planned follow-ups, and today's tasks with the late ones. */
+ *  side, its next planned follow-ups, and today's tasks with the late ones.
+ *  The queue is the day's first leads of both sides, so a long Cold list can
+ *  leave an Inbound lead out: the one Next up names is always here too. */
 function buildRows(
   side: Side,
   queue: LeadRow[],
+  next: LeadRow | null,
   upcoming: LeadRow[],
   tasks: ListedTask[] | null,
 ) {
-  const leads = onSide(queue, side);
+  const queued = onSide(queue, side);
+  const leads =
+    next && !queued.some((lead) => lead.lead_id === next.lead_id)
+      ? [next, ...queued]
+      : queued;
   const firsts: InboxRow[] = leads
     .filter((lead) => lead.stage === "new")
     .map((lead) => ({
@@ -236,46 +245,101 @@ function buildRows(
   return { firsts, follows, taskRows };
 }
 
+/** Still ahead after today: it needs nobody yet. */
+const afterToday = (row: InboxRow) => {
+  if (row.late || !row.at) return false;
+  const when = new Date(row.at);
+  return when.getTime() > Date.now() && !sameDay(when);
+};
+
+/** What waits while a tab has no row to show: the day's queue holds only its
+ *  first leads. Empty when nothing does. */
+function leftOut(
+  tab: Tab,
+  total: Record<Tab, number | "wait" | null>,
+  today = 0,
+): string {
+  const say = (count: number, one: string, end: string) =>
+    `${count} ${one}${count === 1 ? "" : "s"} ${end} Open the full list to see ${count === 1 ? "it" : "them"}.`;
+  const first = Number(total.first) || 0;
+  if ((tab === "first" || tab === "priority") && first > 0)
+    return say(first, "first call", "waiting.");
+  if (tab === "priority" && today > 0)
+    return say(today, "follow-up", "due today.");
+  if (tab !== "follow") return "";
+  if (total.follow === null)
+    return "Follow-ups didn't load. Open the full list to see them.";
+  return Number(total.follow) > 0
+    ? say(Number(total.follow), "follow-up", "planned.")
+    : "";
+}
+
 function WorkInbox({
   side,
   queue,
-  upcoming,
+  own,
   tasks,
   loading,
   onOther = null,
 }: {
   side: Side;
   queue: LeadRow[];
-  upcoming: LeadRow[];
+  own: HomeSide | null;
   tasks: ListedTask[] | null;
   loading: boolean;
   /** Opens the other lead type, while someone waits for a call there. */
   onOther?: (() => void) | null;
 }) {
   const [tab, setTab] = useState<Tab>("priority");
-  const { firsts, follows, taskRows } = buildRows(side, queue, upcoming, tasks);
+  const planned = useFollowUpCount(side);
+  const { firsts, follows, taskRows } = buildRows(
+    side,
+    queue,
+    own?.next_lead ?? null,
+    own?.upcoming ?? [],
+    tasks,
+  );
+  // What needs you today; a call promised for later waits under Follow-ups.
   const priority = [
     ...follows.filter((row) => row.late),
     ...taskRows.filter((row) => row.late),
     ...firsts,
-    ...follows.filter((row) => !row.late),
+    ...follows.filter((row) => !row.late && !afterToday(row)),
     ...taskRows.filter((row) => !row.late),
   ];
   const lists: Record<Tab, InboxRow[]> = {
     priority,
     first: firsts,
-    follow: follows,
+    // A missed call with no time planned waits under Priority only: the
+    // Follow-ups list doesn't hold it.
+    follow: follows.filter((row) => row.at !== null),
     tasks: taskRows,
   };
+  // Each number is the length of the list it opens, also where the day's queue
+  // holds only its first leads.
+  const total: Record<Tab, number | "wait" | null> = {
+    priority: priority.length,
+    first: Math.max(firsts.length, own?.counts?.new ?? 0),
+    follow: planned,
+    tasks: taskRows.length,
+  };
   const full: Record<Tab, string> = {
-    priority: leadsHref(side, { view: "to_call" }),
-    first: leadsHref(side, { view: "to_call", step: "new" }),
-    follow: leadsHref(side, { view: "follow_ups", when: "today" }),
+    // Your own leads, as counted: who sees the team's would open the team's.
+    priority: leadsHref(side, { view: "to_call", who: "mine" }),
+    first: leadsHref(side, { view: "to_call", step: "new", who: "mine" }),
+    follow: leadsHref(side, { view: "follow_ups", who: "mine" }),
     tasks: "/leads?tab=tasks",
   };
   const current = TABS.find((one) => one.key === tab) ?? TABS[0];
   const rows = lists[tab];
-  const waiting = loading || (tab === "tasks" && tasks === null);
+  const waiting =
+    loading ||
+    (tab === "tasks" && tasks === null) ||
+    (rows.length === 0 && total[tab] === "wait");
+  const shown = Math.min(rows.length, SHOWN);
+  const count = total[tab];
+  const unseen =
+    rows.length === 0 ? leftOut(tab, total, own?.counts?.follow_ups_today) : "";
   return (
     <section className={styles.inbox} aria-labelledby="me-inbox-title">
       <nav className={styles.tabs} aria-label="Work inbox">
@@ -301,9 +365,10 @@ function WorkInbox({
               <span>{one.label}</span>
               {one.key === "priority" ? null : (
                 <b>
-                  {one.key === "tasks" && tasks === null
+                  {(one.key === "tasks" && tasks === null) ||
+                  typeof total[one.key] !== "number"
                     ? "–"
-                    : lists[one.key].length}
+                    : total[one.key]}
                 </b>
               )}
             </button>
@@ -329,8 +394,12 @@ function WorkInbox({
         </header>
         {waiting ? (
           <p className={styles.quiet} role="status">
-            {loading ? "Loading your work…" : "Loading tasks…"}
+            {!loading && tab === "tasks"
+              ? "Loading tasks…"
+              : "Loading your work…"}
           </p>
+        ) : unseen ? (
+          <p className={styles.quiet}>{unseen}</p>
         ) : rows.length === 0 && onOther && tab !== "tasks" ? (
           <p className={styles.quiet}>
             Nothing left on {SIDE_WORD[side]}.{" "}
@@ -356,9 +425,9 @@ function WorkInbox({
             ))}
           </ul>
         )}
-        {rows.length > SHOWN ? (
+        {!waiting && shown > 0 && typeof count === "number" && count > shown ? (
           <p className={styles.count}>
-            Showing {SHOWN} of {rows.length}
+            Showing {shown} of {count}
           </p>
         ) : null}
       </div>
@@ -388,8 +457,6 @@ function TodaysPlan({ rows, waiting }: { rows: InboxRow[]; waiting: boolean }) {
         <p className={styles.quiet} role="status">
           Loading tasks…
         </p>
-      ) : shown.length === 0 ? (
-        <p className={styles.quiet}>Nothing planned for today.</p>
       ) : (
         <ol className={styles.timeline}>
           {shown.map((row) => {
@@ -484,7 +551,16 @@ export function MeDesk({
           ),
           ...tasks,
         ];
-  const rows = buildRows(shown, desk?.queue ?? [], own?.upcoming ?? [], all);
+  const rows = buildRows(
+    shown,
+    desk?.queue ?? [],
+    own?.next_lead ?? null,
+    own?.upcoming ?? [],
+    all,
+  );
+  const today = [...rows.follows, ...rows.taskRows]
+    .filter((row) => row.late || (row.at !== null && sameDay(new Date(row.at))))
+    .sort((a, b) => timeOf(a.at) - timeOf(b.at));
   const beside: Side = shown === "cold" ? "inbound" : "cold";
   const more =
     access?.inbound && access.cold && desk?.sides?.[beside]?.next_lead;
@@ -513,7 +589,7 @@ export function MeDesk({
         <WorkInbox
           side={shown}
           queue={desk?.queue ?? []}
-          upcoming={own?.upcoming ?? []}
+          own={own}
           tasks={all}
           loading={desk === null}
           onOther={more ? () => chooseSide(beside) : null}
@@ -525,18 +601,11 @@ export function MeDesk({
         ) : null}
         {desk ? (
           <div className={styles.plan}>
-            <TodaysPlan
-              rows={[...rows.follows, ...rows.taskRows]
-                .filter(
-                  (row) =>
-                    row.late ||
-                    (row.at !== null &&
-                      new Date(row.at).toDateString() ===
-                        new Date().toDateString()),
-                )
-                .sort((a, b) => timeOf(a.at) - timeOf(b.at))}
-              waiting={all === null}
-            />
+            {/* An empty day has no plan card: My tasks above says so, with
+                Add task, and Done today takes the row. */}
+            {all === null || today.length ? (
+              <TodaysPlan rows={today} waiting={all === null} />
+            ) : null}
             <TodayPerformance
               side={shown}
               own={own}

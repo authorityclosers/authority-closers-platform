@@ -19,6 +19,7 @@ const conversion = (
 });
 
 export const REPORTS_FIXTURE: ReportsData = {
+  overdue: 12,
   calls: { total: 24, processing: 2, completed: 19, needsAttention: 3 },
   pipeline: {
     pipeline: "main",

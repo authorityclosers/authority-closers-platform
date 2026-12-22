@@ -24,7 +24,7 @@ import {
   type Calls,
   type Growth,
 } from "./coaching-client";
-import { COPY } from "./copy";
+import { COPY, yesLine } from "./copy";
 import { AskIcon } from "./icons";
 import {
   CATEGORIES,
@@ -224,10 +224,8 @@ export function MissionStrip({ open }: { open: Open }) {
               <p className={styles.checkinNote} role="status">
                 {COPY.checkinThanks(mission.done_calls)}
               </p>
-            ) : mission.done_calls ? (
-              <p className={styles.checkinNote}>
-                {COPY.triedOn(mission.done_calls)}
-              </p>
+            ) : yesLine(mission) ? (
+              <p className={styles.checkinNote}>{yesLine(mission)}</p>
             ) : null}
             <a
               data-sx-feature="askdipak_home_desk_mission_ask"

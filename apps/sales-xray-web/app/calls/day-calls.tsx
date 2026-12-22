@@ -7,78 +7,36 @@
  * the seller, how long they talked as a dial, then where the report is. A tap
  * opens the report, or the lead at that call.
  */
-import { ChevronLeft, FileText, MicOff, PhoneOff } from "lucide-react";
+import { ChevronRight, FileText, MicOff, PhoneOff } from "lucide-react";
 import Link from "next/link";
 import { useRef, type MouseEvent } from "react";
 
 import { callHref } from "../acquisition-client";
-import { CALLS_PATH } from "../analysis-routes";
 import { displayName } from "../display-name";
 import { handOverLead } from "../leads/lead-handoff";
 import type { ActivityItem, LeadEvent } from "../leads/leads-client";
 import {
   avatarTone,
   CallLengthDial,
-  DayStrip,
   firstName,
   initials,
   SlideText,
 } from "../report-library/call-parts";
 import list from "../report-library/report-library.module.css";
-import { useAppRouter } from "../shell/app-router";
+import { lengthWords } from "../report-library/call-words";
+import desk from "../report-library/desk-calls.module.css";
 import {
   clock,
-  filterTitle,
   keepPlace,
   rowFromActivity,
   rowFromTheirs,
   useGo,
   useOpenedPlace,
-  type CallsFilter,
+  type CallRow,
 } from "./call-rows";
 import { VoiceMark } from "../voice-stage/voice-mark";
 import styles from "./day-calls.module.css";
-import { readyChip, type CallReady } from "./ready-state";
-
-/** Back, the day's calls in a word or two, and the day's bars. */
-export function DayCallsHead({
-  filter,
-  items,
-}: {
-  filter: CallsFilter;
-  items: readonly ActivityItem[] | null;
-}) {
-  const router = useAppRouter();
-  const back = (click: MouseEvent) => {
-    // Where they came from (Home, Team); Calls itself when opened by a link.
-    if (!router || window.history.length < 2) return;
-    click.preventDefault();
-    router.back();
-  };
-  return (
-    <header className={styles.head}>
-      <Link
-        className={styles.back}
-        href={CALLS_PATH}
-        aria-label="Back"
-        onClick={back}
-      >
-        <ChevronLeft size={24} strokeWidth={2.2} aria-hidden="true" />
-      </Link>
-      <h2 id="your-calls-title">{filterTitle(filter)}</h2>
-      <span className={styles.strip}>
-        {items?.length ? (
-          <DayStrip
-            rows={items.map((item) => ({
-              id: item.event_id,
-              durationSeconds: item.event.duration_seconds ?? 0,
-            }))}
-          />
-        ) : null}
-      </span>
-    </header>
-  );
-}
+import { OPEN_FILL, readyChip, type CallReady } from "./ready-state";
 
 /** Where a call's report is, as one small mark after the dial. */
 function ReportMark({ ready }: { ready: CallReady | null | undefined }) {
@@ -99,19 +57,179 @@ function ReportMark({ ready }: { ready: CallReady | null | undefined }) {
   );
 }
 
-export function DayCallRows({
-  items,
-  answers,
-  theirs,
-  label,
-}: {
+type DayRowsProps = {
   items: readonly ActivityItem[];
   answers: ReadonlyMap<string, LeadEvent>;
   /** A seller's or the team's day: each row names who called. */
   theirs: boolean;
   label: string;
-}) {
+};
+
+/** A call as both widths show it: its words, who made it and its report. */
+function dayCall(
+  item: ActivityItem,
+  answers: DayRowsProps["answers"],
+  theirs: boolean,
+) {
+  const answer = answers.get(item.event_id) ?? null;
+  const row = theirs
+    ? rowFromTheirs(item, answer)
+    : rowFromActivity(item, answer);
+  const seconds = item.event.duration_seconds ?? 0;
+  return {
+    row,
+    answer,
+    seconds,
+    seller:
+      theirs && item.event.actor_name
+        ? displayName(item.event.actor_name)
+        : null,
+    report: row.ready?.state === "ready" ? row.ready.id : row.report,
+    // How it ended, only when nobody talked: "no answer", "not
+    // connected: did not pick", "outcome unknown".
+    ending: seconds ? null : row.line.replace(/^.*? called · /, ""),
+  };
+}
+
+/** A tap opens the call's report, else its lead at that call, and the row is
+ *  where it was when they come back. */
+function useOpenCall() {
   const go = useGo();
+  return (row: CallRow, report: string | null, click: MouseEvent) => {
+    const box = (click.currentTarget as HTMLElement).closest<HTMLElement>(
+      "[data-call-key]",
+    );
+    if (box) keepPlace(row.key, box);
+    if (report || !row.leadId) return;
+    click.preventDefault();
+    handOverLead(row.leadId, false, row.at, true);
+    go("/leads");
+  };
+}
+
+/** Where a computer's row says its call's report is; an open one in green. */
+function ReportWord({ ready }: { ready: CallReady | null | undefined }) {
+  const chip = readyChip(ready ?? null);
+  if (!ready || !chip) return null;
+  // The phone's small mark: most rows of a day can have it.
+  if (ready.state === "no_recording") return <ReportMark ready={ready} />;
+  const open = chip.tone === "open";
+  return (
+    <span
+      className={`${desk.word} ${open ? "" : styles.quietWord}`}
+      style={open ? OPEN_FILL : undefined}
+      data-ready={ready.state}
+    >
+      {ready.state === "reading" ? (
+        <VoiceMark className={desk.beingMade} />
+      ) : open ? (
+        <FileText size={14} aria-hidden="true" />
+      ) : null}
+      <span aria-hidden={chip.label !== chip.word ? true : undefined}>
+        {chip.word}
+      </span>
+      {chip.label !== chip.word ? (
+        <span className={desk.srOnly}>{chip.label}</span>
+      ) : null}
+    </span>
+  );
+}
+
+/** What came of a call where they talked: they rang, or its seller's answer. */
+function talkedWords(row: CallRow, answer: LeadEvent | null): string | null {
+  if (row.kind === "incoming") return "They called";
+  return answer?.connected ? answer.stage_label : null;
+}
+
+/**
+ * The same calls on a computer, in the lines its Calls list has (owner, 18
+ * Dec 2026: "it doesn't follow the Calls one"): the lead, how long and when,
+ * what came of it, where its report is and who called.
+ */
+export function DeskDayRows({ items, answers, theirs, label }: DayRowsProps) {
+  const open = useOpenCall();
+  const rows = useRef<HTMLOListElement>(null);
+  useOpenedPlace(rows);
+  return (
+    <ol
+      ref={rows}
+      className={`${list.rowsCard} ${list.list} ${desk.list}`}
+      aria-label={label}
+    >
+      {items.map((item) => {
+        const { row, answer, seconds, seller, report, ending } = dayCall(
+          item,
+          answers,
+          theirs,
+        );
+        return (
+          <li key={row.key}>
+            <article
+              className={desk.row}
+              data-call-key={row.key}
+              data-missed={row.kind === "missed" ? "" : undefined}
+              data-ready={row.ready?.state}
+              data-team={theirs ? "" : undefined}
+            >
+              <span
+                className={desk.face}
+                data-tone={avatarTone(row.name)}
+                aria-hidden="true"
+              >
+                {initials(row.name)}
+              </span>
+              <span className={desk.who}>
+                <h3>
+                  <Link
+                    className={desk.open}
+                    href={report ? callHref(report) : "/leads"}
+                    data-sx-action={report ? "report_open" : "lead_open"}
+                    onClick={(click) => open(row, report, click)}
+                  >
+                    {row.name}
+                    <span className={desk.srOnly}>, {row.line}</span>
+                  </Link>
+                </h3>
+                <span className={desk.meta}>
+                  {seconds ? `${lengthWords(seconds)} · ` : null}
+                  <time dateTime={row.at}>{clock(row.at)}</time>
+                </span>
+              </span>
+              <span
+                className={`${desk.what} ${ending ? styles.deskEnding : ""}`}
+                aria-hidden={ending ? true : undefined}
+              >
+                {ending ?? talkedWords(row, answer)}
+              </span>
+              <span className={desk.end}>
+                <ReportWord ready={row.ready} />
+              </span>
+              {theirs ? (
+                <span className={desk.seller} aria-hidden="true">
+                  {seller ? (
+                    <>
+                      <i
+                        className={desk.sellerFace}
+                        data-tone={avatarTone(seller)}
+                      >
+                        {initials(seller)}
+                      </i>
+                      {firstName(seller)}
+                    </>
+                  ) : null}
+                </span>
+              ) : null}
+              <ChevronRight className={desk.go} size={18} aria-hidden="true" />
+            </article>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function DayCallRows({ items, answers, theirs, label }: DayRowsProps) {
+  const open = useOpenCall();
   const rows = useRef<HTMLOListElement>(null);
   useOpenedPlace(rows);
   return (
@@ -121,20 +239,11 @@ export function DayCallRows({
       aria-label={label}
     >
       {items.map((item) => {
-        const answer = answers.get(item.event_id) ?? null;
-        const row = theirs
-          ? rowFromTheirs(item, answer)
-          : rowFromActivity(item, answer);
-        const seller =
-          theirs && item.event.actor_name
-            ? displayName(item.event.actor_name)
-            : null;
-        const seconds = item.event.duration_seconds ?? 0;
-        const report = row.ready?.state === "ready" ? row.ready.id : row.report;
-        const leadId = row.leadId;
-        // How it ended, only when nobody talked: "no answer", "not
-        // connected: did not pick", "outcome unknown".
-        const ending = seconds ? null : row.line.replace(/^.*? called · /, "");
+        const { row, seconds, seller, report, ending } = dayCall(
+          item,
+          answers,
+          theirs,
+        );
         return (
           <li key={row.key}>
             <Link
@@ -144,13 +253,7 @@ export function DayCallRows({
               data-missed={row.kind === "missed" ? "" : undefined}
               data-call-key={row.key}
               data-ready={row.ready?.state}
-              onClick={(click) => {
-                keepPlace(row.key, click.currentTarget);
-                if (report || !leadId) return;
-                click.preventDefault();
-                handOverLead(leadId, false, row.at, true);
-                go("/leads");
-              }}
+              onClick={(click) => open(row, report, click)}
             >
               <span
                 className={list.avatar}

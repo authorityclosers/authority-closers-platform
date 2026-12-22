@@ -4,13 +4,26 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { StageView } from "./journey/journey-client";
 import { LeadPageFrame, lightRow } from "./lead-page-frame";
-import { LeadCard } from "./lead-sheet";
-import type { LeadDetail } from "./leads-client";
+import { LeadCard, LogThis } from "./lead-sheet";
+import type { Desk, LeadDetail } from "./leads-client";
 import { MessageSetup } from "./message-context";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
+
+// What the corner notices said, for the taps that only answer with one.
+const told = vi.hoisted(
+  () =>
+    [] as {
+      title: string;
+      action?: { label: string; run?: () => void };
+    }[],
+);
+vi.mock("../notice-center", async (original) => ({
+  ...(await original<typeof import("../notice-center")>()),
+  notify: (notice: (typeof told)[number]) => void told.push(notice),
+}));
 
 vi.mock("next/link", () => ({
   default: ({ children }: { children: unknown }) => children,
@@ -243,6 +256,56 @@ it("gives a viewer no Note, Follow-up or stage taps, and More only Ask Dipak and
       item.textContent?.trim(),
     ),
   ).toEqual(["Ask Dipak about Shrikant", "Copy link"]);
+});
+
+it("answers Upload recording on a lead with no call: log the call first", async () => {
+  const log = vi.fn();
+  const open = async (detail: LeadDetail) => {
+    await act(async () =>
+      root.render(
+        <LeadCard
+          detail={detail}
+          stages={STAGES}
+          me={{ person_id: "p1" } as unknown as Desk["me"]}
+          onChanged={() => undefined}
+          outcome={<LogThis hint={null} onOpen={log} />}
+        />,
+      ),
+    );
+    await act(async () =>
+      buttons()
+        .find(
+          (button) =>
+            button.getAttribute("aria-label") === `More for ${base.lead.name}`,
+        )!
+        .click(),
+    );
+    return [...document.querySelectorAll("dialog button")].find(
+      (button) => button.textContent?.trim() === "Upload recording",
+    ) as HTMLButtonElement;
+  };
+  const item = await open(base);
+  expect(item.getAttribute("aria-disabled")).toBe("true");
+  await act(async () => item.click());
+  expect(told.at(-1)?.title).toBe("Recording: log its call first");
+  const action = told.at(-1)?.action;
+  expect(action?.label).toBe("Log a call");
+  vi.useFakeTimers();
+  await act(async () => {
+    action?.run?.();
+    vi.runAllTimers();
+  });
+  vi.useRealTimers();
+  expect(log).toHaveBeenCalledOnce();
+  // With a call on the lead it goes to the recording's place, as before.
+  told.length = 0;
+  const ready = await open({
+    ...base,
+    lead: { ...base.lead, calls: 1 },
+  });
+  expect(ready.hasAttribute("aria-disabled")).toBe(false);
+  await act(async () => ready.click());
+  expect(told).toEqual([]);
 });
 
 it("puts Add a phone number in the Call's place when there is no number", async () => {

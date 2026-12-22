@@ -195,3 +195,20 @@ it("keeps every word of a Mentor tile's title at the title's size", () => {
   expect(chat).toMatch(/\.mentorTopicWords > span \{[^}]*--sx-text-xs/);
   expect(chat).not.toMatch(/\.mentorTopicWords span/);
 });
+
+it("keeps New chat on the screen: a chat's Back gives up its word, whole, when the row is full", () => {
+  const chat = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "chat.module.css"),
+    "utf8",
+  );
+  const back = chat.match(/\.chat \.header \.homeBack \{([^}]*)\}/)?.[1] ?? "";
+  // The word falls to a second line, and only the first one shows.
+  expect(back).toMatch(/flex:\s*0 1 auto/);
+  expect(back).toMatch(/flex-wrap:\s*wrap/);
+  expect(back).toMatch(/height:\s*44px/);
+  expect(back).toMatch(/overflow:\s*hidden/);
+  // The switch and New chat never shrink for it.
+  expect(chat).toMatch(
+    /\.header > \.modeSwitch,\s*\.header > button:last-child \{\s*flex:\s*none/,
+  );
+});

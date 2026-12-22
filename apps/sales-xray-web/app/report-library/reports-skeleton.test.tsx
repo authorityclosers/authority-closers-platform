@@ -71,11 +71,18 @@ it.each([
   expect(host.querySelector('[data-reports-calls="day"]')).not.toBeNull();
 });
 
-it("keeps the whole page's outline for a day the list doesn't have, and on a computer", async () => {
+it("keeps the whole page's outline for a day the list doesn't have", async () => {
   await load("/analysis/calls?day=2026-11-13");
   expect(hero()).not.toBeNull();
-  act(() => root?.unmount());
-  width(1280);
-  await load("/analysis/calls?day=today");
-  expect(hero()).not.toBeNull();
 });
+
+it.each(["/analysis/calls?day=today", "/analysis/calls?view=calls"])(
+  "draws only the list's outline on a computer, whose bar has the name and Back: %s",
+  async (address) => {
+    width(1280);
+    await load(address);
+    expect(hero()).toBeNull();
+    expect(ghosts()).toBe(8);
+    expect(host.querySelector("svg")).toBeNull();
+  },
+);

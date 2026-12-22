@@ -26,6 +26,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type MouseEvent,
   type ReactNode,
@@ -36,6 +37,7 @@ import { CHANNELS } from "../chats/chats-client";
 import { CallGlyph } from "../leads/brand-glyphs";
 import { handOverLead } from "../leads/lead-handoff";
 import { readTeam } from "../leads/leads-client";
+import { leaveAtRow, useBackAtRow } from "../leads/notes/left-at";
 import { PillSwitch } from "../organisation/family";
 import { SlideText } from "../report-library/call-parts";
 import { Avatar } from "../ui/kit";
@@ -60,6 +62,12 @@ import {
   whenWords,
 } from "./outreach-words";
 import styles from "./outreach.module.css";
+
+/** The photo of the person who sent it; an app that sent it has none. */
+const photoOf = (touch: TouchView | undefined) =>
+  touch?.sender_type === "person" && touch.person_id
+    ? `/v1/people/${encodeURIComponent(touch.person_id)}/photo`
+    : undefined;
 
 const ICONS: Record<string, ReactNode> = {
   sms: <MessageSquareText aria-hidden="true" />,
@@ -194,20 +202,22 @@ function TouchLine({ touch }: { touch: TouchView }) {
 /** Opens the lead on Leads; its Back comes back here. A new tab still works. */
 function useOpenLead() {
   const router = useRouter();
-  return (leadId: string) => (event: MouseEvent<HTMLAnchorElement>) => {
-    if (
-      event.defaultPrevented ||
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    )
-      return;
-    event.preventDefault();
-    handOverLead(leadId, false, null, true);
-    router.push("/leads");
-  };
+  return (leadId: string, row: string) =>
+    (event: MouseEvent<HTMLAnchorElement>) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      event.preventDefault();
+      leaveAtRow(row);
+      handOverLead(leadId, false, null, true);
+      router.push("/leads");
+    };
 }
 
 /** By message: one message as a row that opens its lead. A phone reads it
@@ -218,13 +228,13 @@ export function MessageRow({ touch }: { touch: TouchView }) {
   const when = whenWords(touch.sent_at);
   const openLead = useOpenLead();
   return (
-    <li>
+    <li data-left-row={touch.touch_id}>
       <Link
         data-sx-feature="outreach_message_row_message"
         className={styles.messageRow}
         href={`/leads?lead=${encodeURIComponent(touch.lead_id)}`}
         aria-label={`${whatWords(touch)}, to ${to}, by ${touch.by_name}, ${when}`}
-        onClick={openLead(touch.lead_id)}
+        onClick={openLead(touch.lead_id, touch.touch_id)}
       >
         <ChannelTile channel={touch.channel} />
         <span className={styles.messageText}>
@@ -241,7 +251,7 @@ export function MessageRow({ touch }: { touch: TouchView }) {
           <span>{to}</span>
         </span>
         <span className={styles.col}>
-          <Avatar name={touch.by_name} size={20} />
+          <Avatar name={touch.by_name} photoUrl={photoOf(touch)} size={20} />
           <span>{touch.by_name}</span>
         </span>
         <span className={`${styles.col} ${styles.colWhen}`}>{when}</span>
@@ -273,7 +283,7 @@ function LeadCard({ row }: { row: OutreachLeadRow }) {
   const from = fromWords(row);
   const openLead = useOpenLead();
   return (
-    <li className={styles.lead}>
+    <li className={styles.lead} data-left-row={row.lead_id}>
       <details className={styles.leadDetails}>
         <summary
           data-sx-feature="outreach_lead_card_no_reply"
@@ -310,7 +320,13 @@ function LeadCard({ row }: { row: OutreachLeadRow }) {
           <span className={styles.leadBy}>
             {senders.length ? (
               <>
-                <Avatar name={senders[0]} size={20} />
+                <Avatar
+                  name={senders[0]}
+                  photoUrl={photoOf(
+                    row.received.find((touch) => touch.by_name === senders[0]),
+                  )}
+                  size={20}
+                />
                 <span className={styles.leadByName}>
                   {senders[0].split(" ")[0]}
                   {senders.length > 1 ? ` +${senders.length - 1}` : ""}
@@ -323,7 +339,8 @@ function LeadCard({ row }: { row: OutreachLeadRow }) {
             data-replied={row.replied ? "" : undefined}
           >
             {row.replied ? <Reply aria-hidden="true" /> : null}
-            {row.replied ? "Replied" : "No reply"}
+            {/* Nothing sent yet: there is no answer to wait for. */}
+            {row.replied ? "Replied" : row.touches ? "No reply" : null}
           </span>
           <ChevronDown className={styles.chevron} aria-hidden="true" />
         </summary>
@@ -344,7 +361,7 @@ function LeadCard({ row }: { row: OutreachLeadRow }) {
             data-sx-feature="outreach_lead_card_open_lead"
             className={styles.openLead}
             href={`/leads?lead=${encodeURIComponent(row.lead_id)}`}
-            onClick={openLead(row.lead_id)}
+            onClick={openLead(row.lead_id, row.lead_id)}
           >
             Open lead
           </Link>
@@ -658,9 +675,11 @@ export function OutreachView() {
       : null;
   const everyone = query.replied === "any" && !query.over;
   const byMessage = query.view === "touches";
+  const list = useRef<HTMLDivElement>(null);
+  useBackAtRow(list, leads.length + touches.length > 0);
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} ref={list}>
       <h2 className={styles.srOnly}>
         {hero ? heroWords(hero) : "Outreach in this period"}
       </h2>
@@ -677,6 +696,8 @@ export function OutreachView() {
         />
       </div>
 
+      {/* A figure opens what it counts: leads, or for Past a limit the calls
+          and messages themselves. */}
       <div className={styles.figures} role="group" aria-label="Show">
         <Figure
           feature="outreach_figure_reached"
@@ -695,7 +716,7 @@ export function OutreachView() {
               : "Calls and messages"
           }
           on={everyone}
-          onPick={() => go({ replied: "any", over: false })}
+          onPick={() => go({ replied: "any", over: false, view: "leads" })}
         />
         <Figure
           feature="outreach_filter_replied"
@@ -708,6 +729,7 @@ export function OutreachView() {
             go({
               replied: query.replied === "replied" ? "any" : "replied",
               over: false,
+              view: "leads",
             })
           }
         />
@@ -725,6 +747,7 @@ export function OutreachView() {
             go({
               replied: query.replied === "no_reply" ? "any" : "no_reply",
               over: false,
+              view: "leads",
             })
           }
         />
@@ -735,7 +758,13 @@ export function OutreachView() {
           note="Calls and messages"
           tone="amber"
           on={!!query.over}
-          onPick={() => go({ over: !query.over, replied: "any" })}
+          onPick={() =>
+            go({
+              over: !query.over,
+              replied: "any",
+              view: query.over ? "leads" : "touches",
+            })
+          }
         />
       </div>
 

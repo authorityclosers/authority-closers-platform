@@ -187,11 +187,14 @@ export function ReviewRailLink({
   className,
   activeClassName,
   nameStyle,
+  iconClassName = "",
 }: {
   live: boolean;
   className: string;
   activeClassName: string;
   nameStyle: CSSProperties;
+  /** Sizes and colours the icon as the list's own rows have theirs. */
+  iconClassName?: string;
 }) {
   const badge = useReviewBadge(live);
   const active = onReview(usePathname());
@@ -207,7 +210,7 @@ export function ReviewRailLink({
       data-rail-tip={label}
       aria-current={active ? "page" : undefined}
     >
-      <span className={styles.badgeIcon}>
+      <span className={`${styles.badgeIcon} ${iconClassName}`.trim()}>
         <ClipboardCheck size={20} strokeWidth={1.75} aria-hidden="true" />
         <Count waiting={badge.waiting} />
       </span>

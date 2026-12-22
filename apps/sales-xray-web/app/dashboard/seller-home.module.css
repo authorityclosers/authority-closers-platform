@@ -2082,11 +2082,6 @@ a.nextName:active::after,
   line-height: var(--sx-leading-16);
 }
 
-.listLate {
-  color: var(--lx-danger);
-  font-weight: 800;
-}
-
 .homeCard[data-look="list"] .cardRows {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -2277,6 +2272,20 @@ a.nextName:active::after,
 
 .homeCard[data-look="list"] .cardAction + .cardAction {
   border-left: 0;
+}
+
+/* Two equal halves while the words fit. With larger text the longer one takes
+   the room it needs, and drops to a line of its own before it touches an edge. */
+@media (max-width: 899.98px) {
+  .homeCard[data-look="list"] .cardFoot {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .homeCard[data-look="list"] .cardAction {
+    min-width: max-content;
+    padding: 0 10px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2520,7 +2529,6 @@ a.nextName:active::after,
   flex: none;
   justify-items: end;
   gap: 4px;
-  max-width: 96px;
   text-align: right;
   pointer-events: none;
 }
@@ -2534,6 +2542,7 @@ a.nextName:active::after,
 .whenStack b {
   font-size: var(--sx-text-xs);
   font-weight: 800;
+  white-space: nowrap;
 }
 
 .whenStack small {
@@ -2555,6 +2564,36 @@ a.nextName:active::after,
 .whenStack[data-late-time] b,
 .whenStack[data-late-time] small {
   color: var(--lx-danger);
+}
+
+/* Large text on a small phone: the time goes under the task, as a follow-up's
+   does, so the title keeps the row's width. */
+@container followups (max-width: 16rem) {
+  .homeCard[data-look="list"] .taskRow .swipeFace {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px 8px;
+  }
+
+  .homeCard[data-look="list"] .taskRow .check {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
+  .homeCard[data-look="list"] .taskRow .rowSide {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 2;
+    align-items: center;
+    gap: 4px 8px;
+    text-align: left;
+  }
+
+  .homeCard[data-look="list"] .taskRow .whenStack {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 6px;
+  }
 }
 
 .rowSide .listKind {
@@ -2655,6 +2694,10 @@ a.nextName:active::after,
   color: var(--sx-ink);
   font-size: var(--sx-text-md);
   font-weight: 800;
+}
+
+.clearWords b[data-late] {
+  color: var(--lx-danger);
 }
 
 .clearWords small {

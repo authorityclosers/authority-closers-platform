@@ -286,10 +286,11 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
-  align-content: center;
+  /* The figures stay in one line when a label takes two. */
+  align-content: start;
   gap: 4px;
   min-height: 48px;
-  padding: 0 6px;
+  padding: 0 2px;
   color: var(--sx-ink);
   text-align: center;
   text-decoration: none;
@@ -337,6 +338,7 @@
   font-size: var(--sx-text-xs);
   font-weight: 550;
   line-height: var(--sx-leading-16);
+  text-wrap: balance;
 }
 
 .needs a:active {

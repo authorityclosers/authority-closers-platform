@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import {
   phoneNeedsHelp,
   readCaptureTeam,
+  rememberedCaptureTeam,
   type CaptureRecording,
   type CaptureTeam,
   type CaptureTeamDevice,
@@ -104,7 +105,7 @@ function dayName(at: number, now: number): string {
  * (owner, 12 Dec 2026); in a browser, capture setup's steps as before. The
  * recording check (the dialer's own recording) keeps capture setup's step.
  */
-function setUpMine(step?: "recordings") {
+export function setUpMine(step?: "recordings") {
   if (!step && inPhoneApp()) openSetupStep();
   else openCaptureSetup(step);
 }
@@ -312,10 +313,16 @@ export function phoneChip(row: CaptureTeamRow): {
     : badge;
 }
 
-/** Refresh phone state while the admin keeps Phones open; scope every result to its account. */
+/**
+ * Refresh phone state while the admin keeps Phones open; scope every result to
+ * its account. Opens with what this tab read last, and a read that fails keeps
+ * what is on screen.
+ */
 export function useCaptureTeam(on = true): {
   team: CaptureTeam | null;
-  failed: boolean;
+  /** The last read failed: "refused" when this account may not see the phones. */
+  failed: false | "refused" | "failed";
+  retry: () => void;
 } {
   const context = useWorkspaceAccess()?.context;
   const account = context ? `${context.tenantId}:${context.personId}` : "";
@@ -323,7 +330,8 @@ export function useCaptureTeam(on = true): {
     account: string;
     team: CaptureTeam;
   } | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<false | "refused" | "failed">(false);
+  const [turn, setTurn] = useState(0);
   useEffect(() => {
     if (!on) return;
     const controller = new AbortController();
@@ -332,13 +340,18 @@ export function useCaptureTeam(on = true): {
       if (busy) return;
       busy = true;
       try {
-        const team = await readCaptureTeam(controller.signal);
+        const team = await readCaptureTeam(controller.signal, account);
         if (!controller.signal.aborted) {
           setReading({ account, team });
           setFailed(false);
         }
-      } catch {
-        if (!controller.signal.aborted) setFailed(true);
+      } catch (reason) {
+        if (!controller.signal.aborted)
+          setFailed(
+            [401, 403].includes((reason as { status?: number }).status ?? 0)
+              ? "refused"
+              : "failed",
+          );
       }
       busy = false;
     };
@@ -348,11 +361,40 @@ export function useCaptureTeam(on = true): {
       controller.abort();
       clearInterval(timer);
     };
-  }, [on, account]);
-  return { team: reading?.account === account ? reading.team : null, failed };
+  }, [on, account, turn]);
+  return {
+    team:
+      failed === "refused"
+        ? null
+        : reading?.account === account
+          ? reading.team
+          : rememberedCaptureTeam(account),
+    failed,
+    retry: () => {
+      setFailed(false);
+      setTurn((value) => value + 1);
+    },
+  };
 }
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
+
+/** The one button for whoever still has it to do. How many is the ring's to say. */
+export const helpWords = (rows: readonly CaptureTeamRow[]) =>
+  rows.length === 1
+    ? `Help ${firstName(rows[0].name)} set up`
+    : "Help them set up";
+
+/** The button's place while the phones are read: the card is as tall then as after. */
+export function KeptHelp() {
+  return (
+    <div className={family.heroActions} data-kept="" aria-hidden="true">
+      <span className={`${family.primary} ${family.helpWords}`}>
+        {helpWords([])}
+      </span>
+    </div>
+  );
+}
 
 /**
  * What each seller who still needs it does on their own phone, in a sheet
@@ -420,7 +462,7 @@ export function SetupStepsSheet({
 export function CaptureSetupPanel() {
   const desk = useDesk();
   const me = useWorkspaceAccess()?.context?.personId ?? null;
-  const { team, failed } = useCaptureTeam();
+  const { team, failed, retry } = useCaptureTeam();
   const [now] = useState(() => Date.now());
   // This phone's install, in the phone app: its own fix opens here.
   const [here, setHere] = useState<string | null>(null);
@@ -448,7 +490,29 @@ export function CaptureSetupPanel() {
   }, []);
 
   const rows = team?.people ?? null;
-  if (failed || (rows && !rows.length)) return null;
+  if (rows ? !rows.length : failed === "refused") return null;
+  if (!rows && failed)
+    return (
+      <section className={family.stack} aria-labelledby="org-capture-setup">
+        <div className={family.hero} data-ringless="" role="alert">
+          <div className={family.heroBody}>
+            <h2 id="org-capture-setup" className={family.heroTitle}>
+              The phones didn&apos;t load
+            </h2>
+            <div className={family.heroActions}>
+              <button
+                data-sx-feature="org_capture_setup_try_again"
+                type="button"
+                className={family.primary}
+                onClick={retry}
+              >
+                Try again
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
   const waiting = rows?.filter(needsAction) ?? [];
   const ready = rows?.filter((row) => !needsAction(row)) ?? [];
   // Whoever is counted here is whoever the button helps, never fewer.
@@ -715,18 +779,18 @@ export function CaptureSetupPanel() {
               {calls(unrecorded)} not recorded today
             </p>
           ) : null}
-          {mine || others.length ? (
+          {!rows ? (
+            <KeptHelp />
+          ) : mine || others.length ? (
             <div className={family.heroActions}>
               {others.length ? (
                 <button
                   data-sx-feature="org_capture_setup_helping"
                   type="button"
-                  className={family.primary}
+                  className={`${family.primary} ${family.helpWords}`}
                   onClick={() => setHelping(others)}
                 >
-                  {others.length === 1
-                    ? `Help ${firstName(others[0].name)} set up`
-                    : `Help ${others.length} people set up`}
+                  {helpWords(others)}
                 </button>
               ) : (
                 <button

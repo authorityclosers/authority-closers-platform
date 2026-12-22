@@ -228,6 +228,57 @@ def test_summary_matches_feed_privacy_undo_attachments_and_permissions(
     run(exercise())
 
 
+def test_a_recordings_own_call_is_found_by_its_id(postgres_harness: Any, tmp_path: Path) -> None:
+    """The team's phones and Home read a quarter of calls with this: a recording's call is
+    one look at the index, never a read of the whole history for each recording."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            lead = UUID(await here.add("Fictional Recording", "98760 81009"))
+            async with here.setup.sessions() as db, db.begin():
+
+                def call(**data: Any) -> UUID:
+                    key = uuid4()
+                    db.add(
+                        LeadEvent(
+                            id=key,
+                            tenant_id=here.tenant_id,
+                            lead_id=lead,
+                            kind="call",
+                            actor_person_id=here.seller.person_id,
+                            data=data,
+                            created_at=NOW - timedelta(hours=1),
+                        )
+                    )
+                    return key
+
+                placed = call(via="phone", duration_seconds=12)
+                call(for_call=str(placed), recording=True)  # the same call, not a second one
+                alone = {call(for_call=str(uuid4())), call(for_call="not an id"), call(for_call="")}
+                await db.flush()
+                queries: list[str] = []
+
+                def record(_conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
+                    queries.append(statement)
+
+                viewer = Viewer(
+                    here.setup.state.person_id, here.tenant_id, "admin", "Fictional Admin"
+                )
+                sql_event.listen(here.setup.engine.sync_engine, "before_cursor_execute", record)
+                try:
+                    rows = await LeadDesk(db, viewer, now=NOW)._call_rows(
+                        NOW - timedelta(days=90), NOW, team=True
+                    )
+                finally:
+                    sql_event.remove(here.setup.engine.sync_engine, "before_cursor_execute", record)
+                assert {row.event_id for row in rows} == {placed, *alone}
+                looked = [query for query in queries if "activity_parent" in query]
+                assert looked
+                assert not any("CAST(activity_parent.id" in query for query in looked)
+
+    run(exercise())
+
+
 def test_summary_api_contract_and_query_guards(postgres_harness: Any, tmp_path: Path) -> None:
     async def exercise() -> None:
         async with world(postgres_harness, tmp_path) as here:

@@ -46,8 +46,49 @@
   color: var(--lx-ink);
   font-size: var(--sx-text-xs);
   font-weight: 500;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+.name > span {
+  display: inline-block;
+}
+/* A name longer than its room rests at its start for most of the round, so it
+   reads as a name, then slides to its end and back. The left fade covers only
+   its own sliver of padding. */
+.name[data-sliding] {
+  margin-left: -4px;
+  padding-left: 4px;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 4px,
+    black calc(100% - 12px),
+    transparent
+  );
+}
+@media (prefers-reduced-motion: no-preference) {
+  .name[data-sliding] > span {
+    animation: recent-name var(--slide-time, 8s) ease-in-out
+      calc(var(--i, 0) * 0.4s) infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .name {
+    white-space: normal;
+  }
+}
+@keyframes recent-name {
+  0%,
+  55% {
+    transform: translateX(0);
+  }
+  70%,
+  78% {
+    transform: translateX(var(--slide-by, 0));
+  }
+  93%,
+  100% {
+    transform: translateX(0);
+  }
 }
 .name[data-unnamed] {
   color: var(--lx-muted);

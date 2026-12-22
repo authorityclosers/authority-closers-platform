@@ -13,7 +13,6 @@ import {
   Inbox,
   ListFilter,
   Trash2,
-  UserRound,
   UserRoundX,
   UsersRound,
   X,
@@ -145,7 +144,6 @@ export function ThreadFilters({
         </div>
         {showScopes ? (
           <label className={styles.pickChip}>
-            <UserRound size={13} aria-hidden="true" />
             <Picker
               data-sx-feature="chats_filter_owner"
               sxKeys={["all", "mine", "unassigned"]}
@@ -224,6 +222,8 @@ function ThreadRow({
 }) {
   const since = thread.waiting ? (thread.waitingSince ?? thread.lastAt) : null;
   const gone = !thread.leadId && !thread.waId;
+  const failed =
+    thread.lastDirection === "out" && thread.lastStatus === "failed";
   // Their messages since this person last read the chat, when the server
   // counts them; a dot when only this phone knows it is unread.
   const count = unread && thread.unread ? thread.unread : 0;
@@ -289,6 +289,12 @@ function ThreadRow({
             {thread.lastDirection === "out" ? (
               <Ticks status={thread.lastStatus ?? "sent"} size={14} />
             ) : null}
+            {/* A phone has a Not sent view of its own (inbox-phone.tsx). */}
+            {!phone && failed ? (
+              <em className={styles.rowFailed} aria-hidden="true">
+                Not sent
+              </em>
+            ) : null}
             <span>{previewLine(thread)}</span>
             {count ? (
               <span className={styles.unreadCount}>
@@ -324,20 +330,17 @@ function ThreadRow({
                 data-none={!thread.ownerId || undefined}
                 title={thread.ownerName ?? undefined}
               >
-                {phone ? (
-                  <span className={styles.ownerFace} aria-hidden="true">
-                    {thread.ownerId ? (
-                      <Avatar
-                        name={thread.ownerName ?? "?"}
-                        photoUrl={`/v1/people/${thread.ownerId}/photo`}
-                        size={20}
-                      />
-                    ) : (
-                      <UserRoundX size={18} strokeWidth={2} />
-                    )}
-                  </span>
-                ) : null}
-                <UserRound size={11} aria-hidden="true" />
+                <span className={styles.ownerFace} aria-hidden="true">
+                  {thread.ownerId ? (
+                    <Avatar
+                      name={thread.ownerName ?? "?"}
+                      photoUrl={`/v1/people/${thread.ownerId}/photo`}
+                      size={phone ? 20 : 18}
+                    />
+                  ) : (
+                    <UserRoundX size={phone ? 18 : 14} strokeWidth={2} />
+                  )}
+                </span>
                 <span className={styles.ownerName}>
                   {thread.ownerName
                     ? shortName(thread.ownerName)

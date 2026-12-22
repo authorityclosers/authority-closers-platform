@@ -168,7 +168,9 @@ export function FoundersBrainScreen({
     );
   return (
     <div className={styles.screen}>
-      <Breadcrumb onBack={back}>{to}</Breadcrumb>
+      <Breadcrumb onBack={back} title="Founders Brain">
+        {to}
+      </Breadcrumb>
       {failed && !brain ? (
         <div className={styles.note} role="alert">
           <p>
@@ -639,7 +641,9 @@ function Interview({
   return (
     <div className={styles.screen}>
       <div className={styles.top}>
-        <Breadcrumb onBack={deeper ? close : back}>{label}</Breadcrumb>
+        <Breadcrumb onBack={deeper ? close : back} title="Founders Brain">
+          {label}
+        </Breadcrumb>
         {at.kind !== "all" && !meet && !learned ? (
           <button
             type="button"

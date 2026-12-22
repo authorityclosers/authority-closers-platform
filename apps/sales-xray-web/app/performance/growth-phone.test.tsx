@@ -127,7 +127,10 @@ beforeEach(() => {
       asked.push(url);
       if (url.includes("/performance/sellers")) {
         if (held) await held;
-        return Response.json(team);
+        return Response.json({
+          ...team,
+          days: Number(/days=(\d+)/.exec(url)?.[1] ?? team.days),
+        });
       }
       if (url.includes("/activity/summary"))
         return Response.json({
@@ -224,6 +227,9 @@ it("tells a phone each number once, from calls down to meetings", async () => {
       need.getAttribute("data-need"),
     ),
   ).toEqual(expect.arrayContaining(["late", "backlog", "recordings"]));
+  expect(words(needs.querySelector('[data-need="recordings"]'))).toMatch(
+    /No recording$/,
+  );
   // Two sellers talked: each one's share. One without calls has no card.
   const talk = named("Talk time by seller")!;
   expect([...talk.querySelectorAll("b")].map((b) => b.textContent)).toEqual([
@@ -260,7 +266,7 @@ it("opens a past day from its tube, and steps the old numbers back meanwhile", a
     named("From calls to meetings")!.querySelector("a")!.getAttribute("href"),
   ).toBe("/analysis/calls?day=yesterday&team=1");
 
-  // 7 days, and a second tap goes back to today.
+  // 7 days, and a second tap goes back to the day.
   const week = [...host.querySelectorAll("button")].find(
     (button) => button.textContent === "7 days",
   )!;
@@ -271,6 +277,91 @@ it("opens a past day from its tube, and steps the old numbers back meanwhile", a
   await act(async () => week.click());
   await settle();
   expect(reads().at(-1)).toContain("days=1");
+  expect(reads().at(-1)).toContain(yesterday);
+});
+
+it("opens the period its address asks for, and keeps the one chosen there", async () => {
+  const at = async (mode: "visible" | "hidden") => {
+    await act(async () =>
+      root.render(
+        <Activity mode={mode}>
+          <PerformanceView visual />
+        </Activity>,
+      ),
+    );
+    await settle();
+  };
+  const tap = async (name: string) => {
+    await act(async () =>
+      [...host.querySelectorAll("button")]
+        .find((button) => button.textContent === name)!
+        .click(),
+    );
+    await settle();
+  };
+  width(390);
+  // A link to the week, as Results has: the week, not today.
+  window.history.replaceState(null, "", "/growth?period=7");
+  await at("visible");
+  expect(host.querySelector("strong")?.textContent).toBe("Last 7 days");
+  expect(reads()).toEqual(["/v1/lead-desk/performance/sellers?days=7"]);
+  // The calls without a recording are today's alone, and the label says so.
+  expect(words(host.querySelector('[data-need="recordings"]'))).toMatch(
+    /Unrecorded today$/,
+  );
+  // The choice is in the address, so Back from a list finds it again.
+  await tap("Month");
+  expect(window.location.search).toBe("?period=month");
+  await tap("Month");
+  expect(window.location.search).toBe("");
+  expect(reads().at(-1)).toContain("days=1");
+  // The tab stays open behind the others: a link opens its own period.
+  await at("hidden");
+  window.history.replaceState(null, "", "/growth?period=7");
+  await at("visible");
+  expect(host.querySelector("strong")?.textContent).toBe("Last 7 days");
+  // A day picked there is that day, over today.
+  const yesterday = shiftDay(indiaToday(), -1);
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>(`[data-day="${yesterday}"]`)!.click(),
+  );
+  await settle();
+  expect(window.location.search).toBe(`?day=${yesterday}`);
+  expect(reads().at(-1)).toContain(yesterday);
+});
+
+it("lists on a seller's sheet the day the page is on", async () => {
+  width(390);
+  const open = async (day: string) => {
+    window.history.replaceState(null, "", `/growth?day=${day}`);
+    await act(async () => root.render(<PerformanceView key={day} visual />));
+    await settle();
+    const card = () =>
+      host.querySelector<HTMLElement>(
+        '[aria-label="Each seller\'s calls"] a[aria-haspopup="dialog"]',
+      );
+    await vi.waitFor(() => expect(card()).not.toBeNull());
+    asked = [];
+    await act(async () => card()!.click());
+    await settle();
+    return {
+      titles: [
+        ...document.querySelectorAll("dialog[open] h2, dialog[open] h3"),
+      ].map((title) => title.textContent),
+      lists: asked.filter((url) => url.includes("/activity?")),
+    };
+  };
+  const yesterday = shiftDay(indiaToday(), -1);
+  const first = await open(yesterday);
+  expect(first.lists).toEqual([
+    expect.stringContaining("/activity?day=yesterday&person="),
+  ]);
+  expect(first.titles).toContain("Yesterday");
+  expect(first.titles).not.toContain("Today");
+  // An older day has its numbers alone: today's calls are not that day's.
+  const older = await open(shiftDay(indiaToday(), -9));
+  expect(older.lists).toEqual([]);
+  expect(older.titles).not.toContain("Today");
 });
 
 it("never shows one day's numbers under another day's name", async () => {

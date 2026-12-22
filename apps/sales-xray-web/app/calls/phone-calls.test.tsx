@@ -63,7 +63,16 @@ let container: HTMLDivElement;
 let root: Root;
 let answer: { status: number; body: unknown };
 
+/** A phone's list; a computer's has its own checks (day-calls.test.tsx). */
+const width = (px: number) =>
+  (
+    window as unknown as {
+      happyDOM: { setViewport: (size: { width: number }) => void };
+    }
+  ).happyDOM.setViewport({ width: px });
+
 beforeEach(() => {
+  width(390);
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -133,6 +142,10 @@ it("names the day in words", () => {
   );
   expect(dayLabel(new Date(2026, 9, 26, 9, 0).toISOString(), now)).toBe(
     "Yesterday",
+  );
+  // The app's own words on a phone set to another language or date order.
+  expect(dayLabel(new Date(2026, 9, 23, 9, 0).toISOString(), now)).toBe(
+    "Friday, 23 Oct",
   );
 });
 
@@ -401,9 +414,6 @@ it("opened from a number, lists that day's calls with that outcome, all of them"
   expect(container.querySelector("h2")?.textContent).toBe(
     "Today's calls · outcome unknown",
   );
-  expect(
-    container.querySelector('a[href="/analysis/calls"]')?.textContent,
-  ).toContain("All calls");
   expect(container.textContent).not.toContain("See all in My work");
   expect(
     asked.some((url) => url.includes("day=today") && url.includes("kind=call")),

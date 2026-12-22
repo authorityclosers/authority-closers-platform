@@ -113,6 +113,11 @@ import { LaterSheet, SwipeRow, type Later } from "./home-swipe";
 import { breakLength } from "./home-today";
 import { Count } from "./metric-pager";
 import type { HomeDesk, HomeSide } from "./my-day-client";
+import {
+  QUEUE_OVERDUE_HREF,
+  openQueueOverdue,
+  useQueueOverdue,
+} from "./queue-overdue";
 import { StageGlyph } from "../leads/journey/stage-glyph";
 import { stageTone } from "../leads/journey/stage-look";
 import styles from "./seller-home.module.css";
@@ -1359,10 +1364,21 @@ function AllClear({
   );
 }
 
-/** Today's list has no row of its own, but follow-ups are still due today: the
- *  desk sends only the next two, never the ones whose time has passed. Their
- *  number and their list then, as on the Follow-ups tile; never "All clear". */
-function StillDue({ side, due }: { side: Side; due: number }) {
+/** Today's list has no row of its own, but follow-ups wait: the desk sends only
+ *  the next two, never the ones whose time has passed. What waits and its list
+ *  then, those of earlier days first; never "All clear". */
+function StillDue({
+  side,
+  due,
+  overdue,
+}: {
+  side: Side;
+  /** Due today, as on the Follow-ups tile. */
+  due: number;
+  /** Some were planned before today. No number: the Work queue below counts
+   *  every call planned, this list each lead once. */
+  overdue: boolean;
+}) {
   return (
     <p className={styles.allClear} data-clear-tile="">
       <span className={styles.clearArt} aria-hidden="true">
@@ -1370,13 +1386,48 @@ function StillDue({ side, due }: { side: Side; due: number }) {
         <CalendarClock size={20} strokeWidth={2.4} />
       </span>
       <span className={styles.clearWords}>
-        <b>{due} due today</b>
+        <b data-late={overdue || undefined}>
+          {overdue ? "Overdue follow-ups" : `${due} due today`}
+        </b>
       </span>
       <Link
         data-sx-feature="home_seller_next"
         className={styles.nextAction}
-        href={leadsHref(side, { view: "follow_ups", when: "today" })}
-        aria-label={`Open ${due} ${due === 1 ? "follow-up" : "follow-ups"} due today`}
+        href={leadsHref(side, {
+          view: "follow_ups",
+          when: overdue ? "overdue" : "today",
+        })}
+        aria-label={
+          overdue
+            ? "Open overdue follow-ups"
+            : `Open ${due} ${due === 1 ? "follow-up" : "follow-ups"} due today`
+        }
+      >
+        Open
+        <ChevronRight size={16} aria-hidden="true" />
+      </Link>
+    </p>
+  );
+}
+
+/** Nothing of its own, but the Work queue on this page has overdue ones, of
+ *  leads the desk's queue doesn't hold: its number, and Open goes to them. */
+function QueueLate({ count }: { count: number }) {
+  return (
+    <p className={styles.allClear} data-clear-tile="">
+      <span className={styles.clearArt} aria-hidden="true">
+        <i />
+        <CalendarClock size={20} strokeWidth={2.4} />
+      </span>
+      <span className={styles.clearWords}>
+        <b data-late>{count} overdue</b>
+      </span>
+      <Link
+        data-sx-feature="home_seller_next"
+        className={styles.nextAction}
+        href={QUEUE_OVERDUE_HREF}
+        onClick={openQueueOverdue}
+        aria-label={`Open ${count} overdue in Work queue`}
       >
         Open
         <ChevronRight size={16} aria-hidden="true" />
@@ -1607,9 +1658,21 @@ type ListItem =
 const timeOf = (at: string | null) =>
   at ? Date.parse(at) : Number.POSITIVE_INFINITY;
 
+/** Whether a follow-up planned before today is still open on this side, as in
+ *  the Overdue list. The desk's queue starts with the longest due. */
+export function hasOverdue(queue: HomeDesk["queue"], side: Side): boolean {
+  const today = IST_DATE.format(new Date());
+  return onSide(queue, side).some(
+    (lead) =>
+      lead.next_action_at !== null &&
+      IST_DATE.format(new Date(lead.next_action_at)) < today,
+  );
+}
+
 export function TodaysList({
   side,
   own,
+  overdue = false,
   tasks,
   failed,
   onDone,
@@ -1618,6 +1681,8 @@ export function TodaysList({
 }: {
   side: Side;
   own: HomeSide | null;
+  /** Follow-ups of earlier days are still open on this side (hasOverdue). */
+  overdue?: boolean;
   tasks: ListedTask[] | null;
   failed: boolean;
   onDone: (task: ListedTask) => void;
@@ -1795,6 +1860,7 @@ export function TodaysList({
   // Tasks on the way: one quiet line, never the follow-ups alone with the
   // tasks arriving between them.
   const waiting = tasks === null && !failed;
+  const queueLate = useQueueOverdue();
   // The Follow-ups tile's own number, less the ones moved here that the desk
   // still has under today.
   const due =
@@ -1810,8 +1876,17 @@ export function TodaysList({
           <p className={styles.listQuiet} role="status">
             Loading tasks…
           </p>
+        ) : overdue ? (
+          <StillDue side={side} due={due} overdue />
+        ) : typeof queueLate === "number" && queueLate > 0 ? (
+          <QueueLate count={queueLate} />
         ) : due > 0 ? (
-          <StillDue side={side} due={due} />
+          <StillDue side={side} due={due} overdue={false} />
+        ) : queueLate === "wait" ? (
+          // The Work queue below is on its way: no "All clear" before it.
+          <p className={styles.listQuiet} role="status">
+            Loading tasks…
+          </p>
         ) : (
           // A next call is offered only when a lead is waiting for one.
           <AllClear side={side} call={Boolean(own?.next_lead)} />
@@ -2156,6 +2231,7 @@ export function SellerBlocks({
               <TodaysList
                 side={shown}
                 own={own}
+                overdue={hasOverdue(desk.queue, shown)}
                 tasks={
                   tasks === null
                     ? null

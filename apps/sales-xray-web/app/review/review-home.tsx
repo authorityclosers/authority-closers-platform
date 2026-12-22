@@ -157,12 +157,12 @@ export function ReviewRoute() {
           <div className={styles.panel}>
             <h2>
               {problem.status === 403
-                ? "Review is for gold reviewers"
+                ? "Only reviewers can open this page"
                 : "Review didn't load"}
             </h2>
             <p className={styles.muted}>
               {problem.status === 403
-                ? "Ask the AC owner to add you in Admin → Reviewers → Gold reviewers."
+                ? "Ask the person who sent you here to add you as a reviewer."
                 : problem.message}
             </p>
             {problem.status === 403 ? null : (

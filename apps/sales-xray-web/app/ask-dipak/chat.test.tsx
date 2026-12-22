@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ChatHome } from "./chat-home";
 import { reconciledState } from "./chat-recovery";
 import { ChatMessage } from "./chat-message";
+import { lessonOfDay } from "./library";
 import { MentorComposer } from "./mentor-composer";
 import { askInChat, takeAsk } from "./nav";
 import {
@@ -529,7 +530,8 @@ it.each(diagnosisCases)(
         ),
       );
       const citation = host.querySelector("article p")!;
-      expect(citation.textContent).toBe(`${lesson} · PB03`);
+      // The lesson's code is ours, not a seller's word.
+      expect(citation.textContent).toBe(lesson);
       expect(citation.querySelector("svg")).not.toBeNull();
       expect(host.textContent).not.toMatch(/₹|stored (answer|guidance)/);
     }
@@ -1370,7 +1372,7 @@ it("keeps Chat's answer controls, and the learning actions when Lessons continue
   await type("Customer says price is high");
   await click("Send");
   if (button("Show full reply")) await click("Show full reply");
-  expect(button("See full lesson · optional practice")).toBeDefined();
+  expect(button("See the lesson")).toBeDefined();
   expect(host.querySelector('[aria-label="More answer actions"]')).toBeNull();
   expect(button("Save")).toBeUndefined();
   expect(button("Listen")).toBeUndefined();
@@ -1383,7 +1385,7 @@ it("keeps Chat's answer controls, and the learning actions when Lessons continue
   );
   expect(writeText).toHaveBeenCalledExactlyOnceWith(firstReply.text);
   expect(host.querySelector('[aria-label="Copied reply"]')).not.toBeNull();
-  await click("See full lesson · optional practice");
+  await click("See the lesson");
   expect(window.location.search).toBe("?lesson=PB03");
   const id = readState(storageKey("chat-test", "workspace")).active;
   await click("Lessons");
@@ -1396,7 +1398,7 @@ it("keeps Chat's answer controls, and the learning actions when Lessons continue
     host.querySelector('[aria-label="More answer actions"]'),
   ).not.toBeNull();
   expect(button("Save")).toBeDefined();
-  expect(button("See full lesson · optional practice")).toBeUndefined();
+  expect(button("See the lesson")).toBeUndefined();
   expect(host.textContent).toContain("You could also ask");
   expect(readState(storageKey("chat-test", "workspace")).active).toBe(id);
   expect(posts).toHaveLength(1);
@@ -1484,13 +1486,38 @@ it("shows Dipak's ten topics on Lessons, each opening its lessons, search on top
   const tiles = [...topics.querySelectorAll("button")];
   expect(tiles).toHaveLength(10);
   expect(tiles[0].textContent).toContain("Sales Mindset & Psychology");
-  expect(button("Search 150+ lessons")).toBeDefined();
+  expect(button("Search 150 lessons")).toBeDefined();
   await act(async () =>
     tiles
       .find((tile) => tile.textContent?.includes("Problem & Desire Discovery"))!
       .click(),
   );
   expect(window.location.search).toContain("category=04");
+});
+
+it("opens the day's own lesson as the daily challenge, on Lessons and in the menu", async () => {
+  await mount();
+  const today = lessonOfDay(new Date().toISOString().slice(0, 10));
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[data-sx-feature="askdipak_learning_home_daily_2_minute_challenge"]',
+      )!
+      .click(),
+  );
+  expect(window.location.search).toBe(`?lesson=${today}`);
+  window.history.replaceState(null, "", "/ask-dipak");
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="History"]')!.click(),
+  );
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>(
+        '[data-sx-feature="askdipak_chat_home_start"]',
+      )!
+      .click(),
+  );
+  expect(window.location.search).toBe(`?lesson=${today}`);
 });
 
 it("renders streamed text while the turn is pending, then replaces it with the saved reply", async () => {

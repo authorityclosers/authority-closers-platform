@@ -22,6 +22,7 @@ import { resetBrandingForTests } from "../../shell/branding-store";
 import { WorkspaceAccessContext } from "../../workspace-access";
 import { DEFAULT_FILTERS, INSIGHTS_PATH } from "./insights-data";
 import { InsightsPage } from "./insights-page";
+import type { InsightsSeed } from "./insights-view";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -52,7 +53,7 @@ afterEach(async () => {
   resetBrandingForTests();
 });
 
-async function render(role: "member" | "viewer") {
+async function render(role: "member" | "viewer", initial: InsightsSeed = null) {
   await act(async () =>
     root.render(
       <WorkspaceAccessContext.Provider
@@ -75,8 +76,8 @@ async function render(role: "member" | "viewer") {
         <InsightsPage
           filters={DEFAULT_FILTERS}
           view="overview"
-          initial={null}
-          initialCalls={null}
+          initial={initial}
+          initialCalls={initial}
         />
       </WorkspaceAccessContext.Provider>,
     ),
@@ -95,9 +96,9 @@ it("shows a Seller a calm line with a way back, and reads no Insights", async ()
     "Only owners and managers can see Insights",
   );
   const back = [...host.querySelectorAll<HTMLAnchorElement>("a")].find(
-    (link) => link.textContent === "Back to Organisation",
+    (link) => link.textContent === "Back to Results",
   );
-  expect(back?.getAttribute("href")).toBe("/organisation");
+  expect(back?.getAttribute("href")).toBe("/reports");
   expect(
     [
       ...host.querySelectorAll<HTMLAnchorElement>(
@@ -114,4 +115,48 @@ it("reads Insights for a Viewer, who sees the team", async () => {
     "Only owners and managers can see Insights",
   );
   expect(insightsReads().length).toBeGreaterThan(0);
+});
+
+it.each([
+  "/organisation/insights",
+  // As the phone apps have it.
+  "/organisation/insights/",
+])(
+  "comes back from a call on the filters and the view chosen there: %s",
+  async (place) => {
+    // The page starts again on what it first opened with; the address has more.
+    const asked = "?range=30d&outcome=won&view=calls";
+    const chosen = `/organisation/insights${asked}`;
+    window.history.replaceState({ sxStep: 4 }, "", `${place}${asked}`);
+    try {
+      await render("viewer");
+      expect(insightsReads().map(([url]) => String(url))).toEqual([
+        `${INSIGHTS_PATH}?range=30d&outcome=won`,
+        `${INSIGHTS_PATH}/calls?range=30d&outcome=won`,
+      ]);
+      expect(`${window.location.pathname}${window.location.search}`).toBe(
+        chosen,
+      );
+      expect(window.history.state).toEqual({ sxStep: 4 });
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  },
+);
+
+it("keeps the address's filters on Back when the server's first read is there", async () => {
+  // What the page first opened with has its figures; the address has more.
+  const chosen = "/organisation/insights?range=30d&outcome=won&view=calls";
+  window.history.replaceState({ sxStep: 4 }, "", chosen);
+  try {
+    await render("viewer", { status: 200, body: {} });
+    expect(`${window.location.pathname}${window.location.search}`).toBe(chosen);
+    expect(window.history.state).toEqual({ sxStep: 4 });
+    expect(insightsReads().map(([url]) => String(url))).toEqual([
+      `${INSIGHTS_PATH}?range=30d&outcome=won`,
+      `${INSIGHTS_PATH}/calls?range=30d&outcome=won`,
+    ]);
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
 });

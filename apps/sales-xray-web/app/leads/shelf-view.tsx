@@ -8,7 +8,7 @@
  * for good.
  */
 
-import { Archive, RotateCcw, Trash2 } from "lucide-react";
+import { Archive, CloudOff, RotateCcw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { displayName } from "../display-name";
@@ -46,13 +46,18 @@ export function ShelfView({
   onOpen: (leadId: string) => void;
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  // The first read failed: its words, with Try again. Never "Nothing archived".
+  const [failed, setFailed] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
   const [reading, setReading] = useState<string | null>(null);
   const [round, setRound] = useState(0);
 
-  const reload = useCallback(() => setRound((value) => value + 1), []);
+  const reload = useCallback(() => {
+    setFailed(null);
+    setRound((value) => value + 1);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -66,14 +71,7 @@ export function ShelfView({
       (reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError")
           return;
-        setLoaded({ leads: [], total: 0, next: null });
-        notify({
-          id: "shelf-failed",
-          tone: "error",
-          title:
-            shelf === "bin" ? "The Bin didn't load" : "Archived didn't load",
-          message: failWords(reason, "Try again."),
-        });
+        setFailed(failWords(reason, "Try again in a moment."));
       },
     );
     return () => controller.abort();
@@ -92,6 +90,14 @@ export function ShelfView({
       await restoreShelved(shelf, ids);
       setPicked(new Set());
       setReading(null);
+      // Back on Leads: off this list at once, whatever the next read does.
+      setLoaded(
+        (value) =>
+          value && {
+            ...value,
+            leads: value.leads.filter((lead) => !ids.includes(lead.lead_id)),
+          },
+      );
       reload();
     } catch (reason) {
       notify({
@@ -166,7 +172,14 @@ export function ShelfView({
           ? "Leads in the Bin are deleted for good 30 days after they were moved here. Restore one to put it back on Leads."
           : "Archived leads are off every list and count. Restore one to put it back on Leads."}
       </p>
-      {!loaded ? (
+      {failed && !leads.length ? (
+        <Empty
+          icon={CloudOff}
+          title={bin ? "The Bin didn't load" : "Archived didn't load"}
+          text={failed}
+          action={{ label: "Try again", onClick: reload }}
+        />
+      ) : !loaded ? (
         <ol className={styles.list} aria-busy="true">
           {Array.from({ length: 6 }, (_, index) => (
             <li key={index} className={styles.skeleton}>

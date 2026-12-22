@@ -11,6 +11,7 @@ import {
   ArrowRightLeft,
   CalendarClock,
   Clock,
+  CloudOff,
   MessageCircle,
   NotebookPen,
   Phone,
@@ -116,32 +117,41 @@ export function MyWork({
   const [day, setDay] = useState<WorkDay>("today");
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [older, setOlder] = useState(false);
+  // Days that couldn't be read: why, with Try again, never ghosts for ever.
+  const [failed, setFailed] = useState<{ day: WorkDay; why: string } | null>(
+    null,
+  );
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     readActivity(day, null, controller.signal).then(
-      (page) =>
+      (page) => {
+        setFailed(null);
         setLoaded({
           day,
           items: uniqueEvents(page.items),
           next: page.next_before,
           counts: page.counts,
-        }),
+        });
+      },
       (reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError")
           return;
-        notify({
-          id: "work-failed",
-          tone: "error",
-          title: "Your work didn't load",
-          message: reason instanceof LeadsError ? reason.message : "Try again.",
+        setFailed({
+          day,
+          why:
+            reason instanceof LeadsError
+              ? reason.message
+              : "Try again in a moment.",
         });
       },
     );
     return () => controller.abort();
-  }, [day]);
+  }, [day, round]);
 
   const shown = loaded && loaded.day === day ? loaded : null;
+  const why = !shown && failed?.day === day ? failed.why : null;
 
   const showOlder = async () => {
     if (!shown?.next) return;
@@ -183,7 +193,20 @@ export function MyWork({
           {shown ? workWords(shown.counts) || "Nothing yet" : " "}
         </p>
       </div>
-      {!shown ? (
+      {why ? (
+        <Empty
+          icon={CloudOff}
+          title="Your work didn't load"
+          text={why}
+          action={{
+            label: "Try again",
+            onClick: () => {
+              setFailed(null);
+              setRound((value) => value + 1);
+            },
+          }}
+        />
+      ) : !shown ? (
         <ol className={styles.list} aria-busy="true">
           {Array.from({ length: 6 }, (_, index) => (
             <li key={index} className={styles.skeleton}>

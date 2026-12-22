@@ -83,18 +83,24 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   document.querySelectorAll("dialog").forEach((node) => node.remove());
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
 const sendReply = vi.fn(async () => null);
 
-async function show(can: string[], quote: ChatMessage | null = null) {
+async function show(
+  can: string[],
+  quote: ChatMessage | null = null,
+  draftKey = `chat:whatsapp:${LEAD}`,
+) {
   sendReply.mockClear();
   await act(async () =>
     root.render(
       <Composer
         detail={detail(can)}
         leadId={LEAD}
+        draftKey={draftKey}
         sendReply={sendReply}
         quote={quote}
         onQuoteDone={() => {}}
@@ -128,6 +134,44 @@ async function type(words: string) {
 it("keeps notices above the reply box, never over it", async () => {
   await show([]);
   expect(host.querySelector("[data-notice-bar] textarea")).not.toBeNull();
+});
+
+/** Leaves the chat, as Call, Back or another chat does. */
+async function leave() {
+  await act(async () => root.unmount());
+  root = createRoot(host);
+}
+const written = () => host.querySelector("textarea")!.value;
+
+it("keeps a half-written reply in its own chat until it is sent", async () => {
+  await show([]);
+  await type("The fee is 12,000 and");
+  await leave();
+  await show([], null, "chat:whatsapp:someone-else");
+  expect(written()).toBe("");
+  await leave();
+  await show([]);
+  expect(written()).toBe("The fee is 12,000 and");
+  await act(async () => button("Send")!.click());
+  expect(sendReply).toHaveBeenCalledWith("The fee is 12,000 and");
+  await leave();
+  await show([]);
+  expect(written()).toBe("");
+});
+
+it("keeps the words of a reply that failed after the person left the chat", async () => {
+  await show([]);
+  let fail: (reason: Error) => void = () => {};
+  sendReply.mockImplementationOnce(
+    () => new Promise<null>((_, reject) => (fail = reject)),
+  );
+  await type("We open at ten");
+  await act(async () => button("Send")!.click());
+  expect(written()).toBe("");
+  await leave();
+  await act(async () => fail(new Error("offline")));
+  await show([]);
+  expect(written()).toBe("We open at ten");
 });
 
 it("offers the microphone only where the server takes voice notes", async () => {

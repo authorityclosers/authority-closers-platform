@@ -58,7 +58,7 @@ type Switch =
   | "quiet";
 
 const LEADS: { minutes: DueLead; label: string }[] = [
-  { minutes: 0, label: "At the time" },
+  { minutes: 0, label: "On time" },
   { minutes: 15, label: "15 min before" },
   { minutes: 60, label: "1 h before" },
 ];

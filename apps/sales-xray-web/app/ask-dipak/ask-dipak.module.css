@@ -325,6 +325,24 @@
   font-size: var(--sx-text-sm);
 }
 
+/* On a phone the top bar has an inner screen's Back and its name (bits.tsx,
+   as on every other page), so the page starts with what it holds. */
+@media (max-width: 899.98px) {
+  .breadcrumb,
+  .deskOnly {
+    display: none;
+  }
+
+  /* Read aloud, not drawn. */
+  .inBar {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 .chip {
   display: inline-block;
   align-self: flex-start;
@@ -430,25 +448,6 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-}
-
-.questionHero {
-  flex: 1;
-  min-width: 0;
-  margin-bottom: 8px;
-  padding: 16px 16px 16px;
-  border-radius: 14px;
-  background: var(--sx-surface);
-}
-
-.questionHero .pageTitle {
-  margin: 0 0 12px;
-  font-size: var(--sx-text-xl);
-  line-height: var(--sx-leading-28);
-}
-
-.questionHero .pageSub {
-  margin: 0;
 }
 
 .mark {
@@ -897,23 +896,12 @@
 }
 
 .empty,
-.questionHero,
 .panel,
 .fold {
   border: var(--sx-tile-edge);
   border-radius: 20px;
   background: var(--sx-tile-fill);
   box-shadow: var(--sx-tile-depth);
-}
-
-.questionHero {
-  background:
-    radial-gradient(
-      140% 100% at 100% 0%,
-      color-mix(in oklab, var(--xr-green) 8%, transparent),
-      transparent 55%
-    ),
-    var(--sx-tile-fill);
 }
 
 .panel {
@@ -1673,6 +1661,11 @@
 
 .lessonBar .chip {
   overflow-wrap: anywhere;
+}
+
+/* The bookmark keeps the row's end while the lesson's steps come in. */
+.lessonBar > .mark {
+  margin-left: auto;
 }
 
 .track {

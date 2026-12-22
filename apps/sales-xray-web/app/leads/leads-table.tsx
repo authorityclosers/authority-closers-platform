@@ -314,7 +314,8 @@ export function fitColumns<C extends string>(
    every name and stage word reads whole. Where the pane is short the
    lowest-value columns go first; nothing scrolls sideways. */
 // Widths are the text measured on dev plus the cells' 10 px padding each side:
-// 164 px of name at 22 letters beside its 44 px avatar.
+// 164 px of name at 22 letters beside its 44 px avatar (the rename pencil
+// stands on the line under the name and takes none of it).
 const NAME_FULL = 228;
 const WIDE_WIDTH: Record<Exclude<Column, "name">, number> = {
   // "•• 0332" whole (it read "•• 10…" at 72; v1.93).

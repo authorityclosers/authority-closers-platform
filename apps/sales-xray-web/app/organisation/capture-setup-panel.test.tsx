@@ -3,7 +3,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { CaptureTeamRow } from "../capture-setup/capture-setup-client";
+import {
+  readCaptureTeam,
+  type CaptureTeamRow,
+} from "../capture-setup/capture-setup-client";
 import { WorkspaceAccessContext } from "../workspace-access";
 import {
   CaptureSetupPanel,
@@ -118,6 +121,96 @@ it("says when everyone is set up, and shows nothing it can't read", async () => 
   root = createRoot(host);
   await mount(null, 403);
   expect(host.textContent).toBe("");
+});
+
+const answers = (people: CaptureTeamRow[] | null, status = 200) =>
+  vi.fn(
+    async () =>
+      new Response(
+        JSON.stringify({
+          schema: "sales-xray-capture-setup-team/1",
+          people,
+          missing_today: 0,
+        }),
+        { status, headers: { "content-type": "application/json" } },
+      ),
+  );
+const settled = async () => {
+  for (let i = 0; i < 6; i++) await act(async () => await Promise.resolve());
+};
+
+it("says when the phones didn't load, and Try again reads them", async () => {
+  await mount(null, 502);
+  expect(host.textContent).toContain("The phones didn't load");
+  vi.stubGlobal("fetch", answers([row("Asha Fictional", "not_started")]));
+  const again = [...host.querySelectorAll("button")].find(
+    (button) => button.textContent === "Try again",
+  );
+  await act(async () => again?.click());
+  await settled();
+  expect(host.textContent).not.toContain("didn't load");
+  expect(host.textContent).toContain("Asha Fictional");
+});
+
+it("keeps the phones on screen when a later read doesn't come back", async () => {
+  vi.useFakeTimers();
+  try {
+    await mount([row("Asha Fictional", "not_started")]);
+    expect(host.textContent).toContain("Asha Fictional");
+    const later = answers(null, 502);
+    vi.stubGlobal("fetch", later);
+    await act(async () => vi.advanceTimersByTime(60_000));
+    await settled();
+    expect(later).toHaveBeenCalled();
+    expect(host.textContent).toContain("Asha Fictional");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("shows no phones to someone who may no longer see them", async () => {
+  vi.useFakeTimers();
+  try {
+    await mount([row("Asha Fictional", "not_started")]);
+    expect(host.textContent).toContain("Asha Fictional");
+    vi.stubGlobal("fetch", answers(null, 403));
+    await act(async () => vi.advanceTimersByTime(60_000));
+    await settled();
+    expect(host.textContent).toBe("");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("opens with the phones the Settings list just read, for the same person only", async () => {
+  vi.stubGlobal("fetch", answers([row("Asha Fictional", "not_started")]));
+  await readCaptureTeam(undefined, "t:just-read");
+  // The new read is still on its way.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise<Response>(() => undefined)),
+  );
+  const open = async (personId: string) => {
+    await act(async () =>
+      root.render(
+        <WorkspaceAccessContext.Provider
+          value={{
+            status: "ready",
+            authenticated: true,
+            context: { personId, sessionId: "s", tenantId: "t" },
+            retry: () => {},
+          }}
+        >
+          <CaptureSetupPanel />
+        </WorkspaceAccessContext.Provider>,
+      ),
+    );
+  };
+  await open("just-read");
+  expect(host.textContent).toContain("Asha Fictional");
+  await open("someone-else");
+  expect(host.textContent).not.toContain("Asha Fictional");
+  expect(host.textContent).toContain("Checking phones…");
 });
 
 // The badge says the state; the line adds only the day (owner, bug 183).

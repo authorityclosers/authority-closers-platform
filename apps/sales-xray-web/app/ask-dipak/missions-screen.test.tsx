@@ -8,7 +8,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { COPY } from "./copy";
+import { skillLine } from "../performance/seller-pinned";
+import { COPY, yesLine } from "./copy";
 import { MISSION_WORDS, MissionsScreen } from "./missions-screen";
 
 (
@@ -219,7 +220,7 @@ it("asks after a call for each active mission, and counts the yes", async () => 
     body: { answers: [{ question_id: "PB03", answer: "yes" }] },
   });
   expect(page().querySelector('[data-mission="PB03"]')?.textContent).toContain(
-    COPY.triedOn(1),
+    "Yes on 1 of 1 call",
   );
   await click(
     button(
@@ -234,7 +235,19 @@ it("asks after a call for each active mission, and counts the yes", async () => 
   // "No chance" carries no penalty: only the tries are counted.
   expect(
     page().querySelector('[data-mission="OB03"]')?.textContent,
-  ).not.toContain("Tried on");
+  ).not.toContain("Yes on");
+});
+
+it("says how a skill goes in the words its manager reads: yes out of the calls asked", () => {
+  const skill = { done_calls: 4, partly_calls: 0, not_done_calls: 2 };
+  expect(yesLine(skill)).toBe("Yes on 4 of 6 calls");
+  expect(skillLine(skill as never)).toBe(yesLine(skill));
+  expect(yesLine({ ...skill, partly_calls: 1 })).toBe("Yes on 4 of 7 calls");
+  // Asked, and not done yet: the count says so; never asked, it is silent.
+  expect(yesLine({ done_calls: 0, not_done_calls: 1 })).toBe(
+    "Yes on 0 of 1 call",
+  );
+  expect(yesLine({ done_calls: 0, not_done_calls: 0 })).toBeNull();
 });
 
 it("shows a mission's lesson once when the server has no mission words", async () => {

@@ -207,6 +207,7 @@ function Sidebar({
             live={reviewLive}
             className={styles.row}
             activeClassName=""
+            iconClassName={styles.rowIcon}
             nameStyle={{}}
           />
         }

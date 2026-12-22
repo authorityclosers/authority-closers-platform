@@ -38,6 +38,52 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 describe("Coaching story", () => {
+  it("says the report's advice once on the focus card, and whole as the mission", () => {
+    const { focus, lesson, mission } = fictionalCoaching;
+    host.innerHTML = renderToStaticMarkup(
+      <CoachingStory
+        coaching={{
+          ...fictionalCoaching,
+          mission: {
+            ...mission!,
+            behavior: `Try the report's suggested change: ${focus!.explanation}`,
+          },
+        }}
+      />,
+    );
+    const card = host.querySelector("#coaching-focus")!.textContent!;
+    expect(card.split(focus!.explanation)).toHaveLength(2);
+    expect(card).toContain("Try the report's suggested change.");
+    expect(host.querySelector("#mission")!.textContent).toContain(
+      `Try the report's suggested change: ${focus!.explanation}`,
+    );
+    // The lesson doesn't give the advice as what the call did, beside itself.
+    const advice = lesson!.own_call!.observation;
+    host.innerHTML = renderToStaticMarkup(
+      <CoachingStory
+        coaching={{
+          ...fictionalCoaching,
+          lesson: {
+            ...lesson!,
+            better_direction: `Try the report's suggested change: ${advice}`,
+          },
+        }}
+      />,
+    );
+    const pair = [
+      ...host.querySelectorAll("#coaching-better [data-kind=better]"),
+    ][0]!.parentElement!.textContent!;
+    expect(pair.split(advice)).toHaveLength(2);
+    expect(pair).toContain("Read the moment above.");
+    // A mission in its own words stays whole.
+    host.innerHTML = renderToStaticMarkup(
+      <CoachingStory coaching={fictionalCoaching} />,
+    );
+    expect(host.querySelector("#coaching-focus")!.textContent).toContain(
+      mission!.behavior,
+    );
+  });
+
   it("links a call's focus to its original moments only when they exist", () => {
     for (const theirs of [false, true]) {
       const coaching = {

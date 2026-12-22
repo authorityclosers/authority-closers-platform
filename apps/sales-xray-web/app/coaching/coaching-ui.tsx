@@ -208,6 +208,18 @@ export function FocusHero({
 
 type Lesson = Omit<TextLesson, "own_call"> & { own_call: Evidence | null };
 
+/** A mission made from the report's own advice ends in the focus's very words:
+ *  under them it says only what it adds. */
+export function missionUnder(mission: string, explanation: string) {
+  const told = explanation.trim();
+  if (!told || !mission.trim().endsWith(told)) return mission;
+  const adds = mission
+    .trim()
+    .slice(0, -told.length)
+    .replace(/[\s:]+$/u, "");
+  return adds ? `${adds}.` : mission;
+}
+
 /** The same words, whatever the case, spacing or closing full stop. */
 export function sameLine(line: string, other: string) {
   const words = (text: string) =>
@@ -261,8 +273,14 @@ export function LessonPanel({
   const observation = lesson.own_call?.observation ?? fallbackObservation;
   // Some retained synthetic lessons use the quote as their observation too.
   // Its full, source-bound words remain in the moment above; say it once.
+  // A report's advice can stand here as what the call did, and again as the
+  // better direction beside it: the moment above is what the call did.
   const repeatsQuote =
-    lesson.own_call && sameLine(observation, lesson.own_call.quote);
+    lesson.own_call &&
+    (sameLine(observation, lesson.own_call.quote) ||
+      (acrossCalls &&
+        missionUnder(lesson.better_direction, observation) !==
+          lesson.better_direction));
   const wording = lesson.example_wording.length ? (
     <div>
       <CardLabel>{BETTER.wording}</CardLabel>

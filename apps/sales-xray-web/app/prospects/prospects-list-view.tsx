@@ -71,8 +71,11 @@ export function ProspectsListView() {
   const [searchQuery, setSearchQuery] = useState("");
   const [stageFilter, setStageFilter] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const contextKey = `${access?.context?.personId}:${access?.context?.tenantId}:${access?.context?.sessionId}:${searchQuery}:${stageFilter}`;
+  const who = `${access?.context?.personId}:${access?.context?.tenantId}:${access?.context?.sessionId}`;
+  const contextKey = `${who}:${searchQuery}:${stageFilter}`;
   const [loadedContext, setLoadedContext] = useState<string | null>(null);
+  // Whose list is on screen: it stays while a new search is on its way.
+  const [loadedWho, setLoadedWho] = useState<string | null>(null);
   const [errorContext, setErrorContext] = useState<string | null>(null);
   const pagination = useRef<AbortController | null>(null);
 
@@ -93,6 +96,7 @@ export function ProspectsListView() {
         setNextOffset(page.next_offset);
         setStagesOffered(page.stage_filters.length > 0);
         setLoadedContext(contextKey);
+        setLoadedWho(who);
         setError(null);
         setLoading(false);
         setLoadingMore(false);
@@ -113,7 +117,7 @@ export function ProspectsListView() {
       controller.abort();
       pagination.current?.abort();
     };
-  }, [authenticated, searchQuery, stageFilter, attempt, contextKey]);
+  }, [authenticated, searchQuery, stageFilter, attempt, contextKey, who]);
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setSearchQuery(e.target.value);
@@ -134,6 +138,7 @@ export function ProspectsListView() {
     )
       return;
     setLoadingMore(true);
+    setError(null);
     const controller = new AbortController();
     pagination.current = controller;
     void fetchProspectsList({
@@ -165,8 +170,13 @@ export function ProspectsListView() {
   const current = authenticated && loadedContext === contextKey;
   const visibleError =
     authenticated && errorContext === contextKey ? error : null;
-  const visibleProspects = current && !visibleError ? prospects : [];
-  const showLoading = authenticated && (loading || (!current && !visibleError));
+  // The list stays while a search is on its way (no ghosts at every letter)
+  // and when more of it couldn't be read; only a new list that failed goes.
+  const kept =
+    authenticated && loadedWho === who && !loading && prospects.length > 0;
+  const visibleProspects = current || (kept && !visibleError) ? prospects : [];
+  const showLoading =
+    authenticated && (loading || (!current && !kept && !visibleError));
 
   const narrowed = !!searchQuery || stageFilter !== null;
   const nothing = !showLoading && !visibleError && !visibleProspects.length;
@@ -207,7 +217,7 @@ export function ProspectsListView() {
               data-sx-feature="prospects_list_try_again"
               type="button"
               className={styles.button}
-              onClick={handleRetry}
+              onClick={current ? handleLoadMore : handleRetry}
             >
               <RefreshCw size={14} aria-hidden="true" />
               Try again
@@ -277,7 +287,7 @@ export function ProspectsListView() {
 
         {showLoading ? (
           <ProspectsGhost label="Loading prospects" />
-        ) : visibleError ? null : nothing ? (
+        ) : visibleError && !visibleProspects.length ? null : nothing ? (
           <div
             className={`${styles.list} ${styles.empty}`}
             data-testid="empty-prospects"
@@ -395,7 +405,7 @@ export function ProspectsListView() {
           </div>
         )}
 
-        {current && !visibleError && !showLoading && nextOffset !== null ? (
+        {current && !showLoading && nextOffset !== null ? (
           <button
             data-sx-feature="prospects_list_handle_load_more"
             data-sx-kind="more"

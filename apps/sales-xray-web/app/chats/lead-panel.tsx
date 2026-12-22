@@ -9,9 +9,12 @@
 
 import { ExternalLink, Phone, X } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { sourceText } from "../leads/desk-view";
+import { useDraft } from "../leads/drafts";
+import { handOverLead } from "../leads/lead-handoff";
 import {
   addNote,
   ago,
@@ -25,6 +28,7 @@ import {
 } from "../leads/leads-client";
 import { notify } from "../notice-center";
 import { SlideText } from "../report-library/call-parts";
+import { plainTap } from "../shell/step-back";
 import { useOnPhone } from "../ui/desk";
 import { Avatar, Badge, Skeleton } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
@@ -61,6 +65,17 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 const PICK_SHOWN = 40;
 
+/** A seller's face, before their name. */
+function Face({ id, name }: { id: string; name: string }) {
+  return (
+    <Avatar
+      name={name}
+      photoUrl={`/v1/people/${encodeURIComponent(id)}/photo`}
+      size={20}
+    />
+  );
+}
+
 /**
  * Who has the lead, and for managers a seller picker that finds by name
  * (orchestrator's dev pass, 20 Oct: 60+ names in a plain list).
@@ -81,7 +96,21 @@ function Owner({
     if (open) search.current?.focus();
   }, [open]);
   const lead = detail.lead;
-  if (!detail.can_assign) return <>{lead.owner_name ?? "Not assigned yet"}</>;
+  const face =
+    lead.owner_person_id && lead.owner_name ? (
+      <Face
+        key={lead.owner_person_id}
+        id={lead.owner_person_id}
+        name={lead.owner_name}
+      />
+    ) : null;
+  if (!detail.can_assign)
+    return (
+      <span className={styles.ownerLine}>
+        {face}
+        <span>{lead.owner_name ?? "Not assigned yet"}</span>
+      </span>
+    );
   const needle = find.trim().toLocaleLowerCase();
   const others = detail.reps.filter(
     (rep) =>
@@ -117,6 +146,7 @@ function Owner({
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
+        {face}
         {phone ? (
           <SlideText>{lead.owner_name ?? "Not assigned yet"}</SlideText>
         ) : (
@@ -152,6 +182,7 @@ function Owner({
                     disabled={busy}
                     onClick={() => void move(rep.person_id)}
                   >
+                    <Face id={rep.person_id} name={rep.name} />
                     <span>{rep.name}</span>
                     <small>
                       {rep.open_leads} open
@@ -182,7 +213,9 @@ function Notes({
   detail: LeadDetail;
   onChanged: (next: LeadDetail) => void;
 }) {
-  const [text, setText] = useState("");
+  // The lead's own note draft: closing the lead, or opening it in full, keeps
+  // what was written.
+  const [text, setText] = useDraft(`note:${detail.lead.lead_id}`);
   const [busy, setBusy] = useState(false);
   const notes = detail.events
     .filter((event) => event.kind === "note" && event.note)
@@ -262,6 +295,7 @@ export function LeadPanel({
   leadId: string;
   onClose: () => void;
 }) {
+  const router = useRouter();
   const [detail, setDetail] = useState<LeadDetail | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [round, setRound] = useState(0);
@@ -411,6 +445,13 @@ export function LeadPanel({
           className={styles.panelLink}
           href={leadHref}
           prefetch={false}
+          onClick={(event) => {
+            // The lead's Back comes back to this chat; a new tab still works.
+            if (!plainTap(event)) return;
+            event.preventDefault();
+            handOverLead(lead.lead_id, false, null, true);
+            router.push("/leads");
+          }}
         >
           <ExternalLink size={14} aria-hidden="true" />
           Open the full lead

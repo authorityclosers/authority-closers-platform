@@ -8,6 +8,7 @@ import { deskRequest, type LeadPage } from "../leads/leads-client";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { useHomeRead } from "./home-load";
 import { sideParam, type FloorSide } from "./home-side";
+import type { Side } from "../ui/side-selector";
 
 export const OVERDUE_HREF = "/leads?tab=all&due=late&side=all";
 
@@ -39,5 +40,16 @@ export function useOverdue(
       asked ? (await deskRequest<LeadPage>(path, { signal })).total : null,
   );
   if (!asked) return null;
+  return read.value ?? (read.failed ? null : "wait");
+}
+
+/** Your own open leads with a next step planned, on one lead type: the length
+ *  of the New layout's Follow-ups list. "wait" until read, null if it failed. */
+export function useFollowUpCount(side: Side): number | "wait" | null {
+  const path = `/leads?scope=mine${sideParam(side)}&view=follow_ups&fresh=1&offset=${COUNT_ONLY}`;
+  const read = useHomeRead<number>(
+    `follow-ups:${path}`,
+    async (signal) => (await deskRequest<LeadPage>(path, { signal })).total,
+  );
   return read.value ?? (read.failed ? null : "wait");
 }

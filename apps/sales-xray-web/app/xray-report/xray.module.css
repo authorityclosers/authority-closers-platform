@@ -2930,6 +2930,16 @@
   }
 }
 
+/* A computer says each thing once: the longest turn's clock stands over its
+   bar, and the line over the numbers already says the skills have no rating
+   yet. */
+@media (min-width: 900px) {
+  .statMeter[data-kind="time"] + .statSub,
+  [data-xray-coach-score="pending"] > .scoreBadge {
+    display: none;
+  }
+}
+
 /* What the call did not have, in one quiet line under the outcome cards. */
 .quietLine {
   align-items: center;

@@ -1179,6 +1179,13 @@
   gap: 10px;
 }
 
+/* Where the seller can be changed, the field has the card's whole width: the
+   face, the name and Change stay on one line, and so do the names to pick. */
+.facts > div:has(.ownerField) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
 .facts dt {
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
@@ -1618,7 +1625,6 @@
   display: flex;
   box-sizing: border-box;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   width: 100%;
   min-height: var(--sx-control-h);
@@ -1642,10 +1648,19 @@
    app, 18 Dec 2026). */
 .ownerButton small {
   flex: none;
+  margin-left: auto;
   white-space: nowrap;
   color: var(--sx-accent);
   font-size: var(--sx-text-xs);
   font-weight: 650;
+}
+
+/* A seller's face and name where nobody can change them. */
+.ownerLine {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
 }
 
 .ownerPicker {
@@ -1691,7 +1706,6 @@
   display: flex;
   box-sizing: border-box;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   width: 100%;
   min-height: 40px;
@@ -1711,6 +1725,7 @@
 }
 
 .ownerPicker li small {
+  margin-left: auto;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   white-space: nowrap;
@@ -2080,11 +2095,25 @@
 
 /* Who and how long: quiet grey words, not more chips. */
 .owner {
+  gap: 6px;
   height: auto;
   padding: 0;
   background: transparent;
   color: var(--sx-muted);
   font-weight: 600;
+}
+
+.owner[data-none] {
+  background: transparent;
+}
+
+/* The last message didn't go: said in words where there is room for them. */
+.rowFailed {
+  flex: none;
+  margin-right: 4px;
+  color: var(--sx-bad);
+  font-style: normal;
+  font-weight: 650;
 }
 
 /* Phones and tablets: the canvas behind, the chats in one white card. */
@@ -2431,11 +2460,16 @@
    Two calm lines a chat, one height: the name and its time, or how long they
    have waited for an answer; the message, what is unread and whose lead it
    is. */
-.ownerFace,
 .phoneMark,
 .waitShort,
 .headCall {
   display: none;
+}
+
+.ownerFace {
+  display: grid;
+  flex: none;
+  place-items: center;
 }
 
 /* Beside an open chat the list is narrow: the biggest part of the wait, so
@@ -2525,7 +2559,6 @@
   }
 
   .row .rowMeta > .channelTag,
-  .row .owner > svg,
   .row .ownerName {
     display: none;
   }

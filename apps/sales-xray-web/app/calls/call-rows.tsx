@@ -178,7 +178,8 @@ export function dayLabel(at: string, now: Date = new Date()): string {
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (sameDay(day, yesterday)) return "Yesterday";
-  return day.toLocaleDateString(undefined, {
+  // "Friday, 18 Dec", in the app's words whatever the phone's language is.
+  return day.toLocaleDateString("en-IN", {
     weekday: "long",
     day: "numeric",
     month: "short",
@@ -198,7 +199,7 @@ export function shortWhen(at: string, now: Date = new Date()): string {
   const day = dayLabel(at, now);
   if (day === "Today") return clock(at);
   if (day === "Yesterday") return day;
-  return new Date(at).toLocaleDateString(undefined, { weekday: "short" });
+  return new Date(at).toLocaleDateString("en-IN", { weekday: "short" });
 }
 
 /** Moves to a screen in the app, or loads it where no app router is mounted

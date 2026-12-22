@@ -5,6 +5,7 @@
  * (a small history stands in for the phone's), and the account's progress
  * is a fake server holding fictional state.
  */
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,6 +43,7 @@ vi.mock("next/navigation", async () => {
 });
 
 import coach from "./coach-notes.json";
+import { headSaid } from "../shell/phone-head";
 import { AskDipakView } from "./ask-dipak-view";
 import { COPY } from "./copy";
 import {
@@ -129,13 +131,20 @@ function installServer() {
   );
 }
 
+/** The app's own moves, for a Back with nothing behind it. */
+const router = { replace: vi.fn() };
+
 async function show(start = "/ask-dipak") {
   installHistory(start);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
-    root.render(<AskDipakView />);
+    root.render(
+      <AppRouterContext.Provider value={router as never}>
+        <AskDipakView />
+      </AppRouterContext.Provider>,
+    );
     await loadProgress();
   });
 }
@@ -655,13 +664,62 @@ describe("Navigation (spec Flow F)", () => {
     expect(view()).toBe("home");
   });
 
-  it("goes back from Search to the home even when opened from a lesson", async () => {
+  it("goes back from Search to the lesson it was opened from, and says so", async () => {
     await show("/ask-dipak?lesson=DM01");
     await openAnswer();
     await click(button(COPY.searchTool));
     expect(view()).toBe("search");
+    expect(crumb()?.textContent).toBe(questionLabel(questionById("DM01")!));
+    await click(crumb());
+    expect(view()).toBe("lesson");
+  });
+
+  it("goes back from a topic to Ask Dipak when it was opened there", async () => {
+    await show();
+    await click(link("/ask-dipak?category=09"));
+    expect(crumb()?.textContent).toBe(COPY.title);
     await click(crumb());
     expect(view()).toBe("home");
+  });
+
+  it("goes back to the page of the app a screen was opened from", async () => {
+    // A notification opens Founders Brain: the page behind it is not Ask Dipak.
+    vi.stubGlobal("navigation", {
+      currentEntry: { index: 1 },
+      entries: () => [
+        { url: `${window.location.origin}/notifications` },
+        { url: `${window.location.origin}/ask-dipak?view=saved` },
+      ],
+    });
+    await show("/ask-dipak?view=saved");
+    expect(crumb()?.textContent).toBe("Back");
+    await click(crumb());
+    expect(window.history.back).toHaveBeenCalledTimes(1);
+    expect(stack).toEqual(["/ask-dipak?view=saved"]);
+  });
+
+  it("leads from Founders Brain to Home, also when no page of the app is behind it", async () => {
+    // Opened from a link in a tab that showed another site before.
+    vi.spyOn(window.history, "length", "get").mockReturnValue(2);
+    await show("/ask-dipak?view=brain&from=home");
+    expect(crumb()?.textContent).toBe("Home");
+    await click(crumb());
+    expect(window.history.back).not.toHaveBeenCalled();
+    expect(router.replace).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it("tells the phone's bar each inner screen's name and Back, and nothing on the home", async () => {
+    await show("/ask-dipak?view=missions");
+    expect(headSaid()).toMatchObject({
+      title: COPY.myMissions,
+      from: COPY.title,
+      feature: "askdipak_bits_back",
+    });
+    await act(async () => headSaid()?.onBack?.());
+    expect(view()).toBe("home");
+    expect(headSaid()).toBeNull();
+    await click(link("/ask-dipak?category=09"));
+    expect(headSaid()?.title).toBe(COPY.lessonsLabel);
   });
 
   it("follows the phone's own Back through the history", async () => {
@@ -763,7 +821,37 @@ describe("Lessons from the API (16 Nov 2026: served from the database)", () => {
     );
   });
 
-  it("says it is loading, then offers a retry when the lesson can't be reached", async () => {
+  it("keeps the lesson's place while it loads: its title, then a situation and three choices", async () => {
+    let send!: (answer: Response) => void;
+    serveLessons(
+      () =>
+        new Promise<Response>((resolve) => {
+          send = resolve;
+        }),
+    );
+    await show("/ask-dipak?lesson=DM02");
+    const place = () => host.querySelector('[data-lesson-state="loading"]');
+    expect(place()?.children).toHaveLength(4);
+    expect(host.querySelector('[role="status"]')?.textContent).toBe(
+      COPY.loading,
+    );
+    // The same title tile before and after, so the words arrive in place.
+    const tile = heading();
+    expect(tile).toBe(questionLabel(questionById("DM02")!));
+    expect(host.querySelector('[class*="lessonTitle"]')).not.toBeNull();
+    await act(async () => {
+      send(json(servedLesson("DM02")));
+      await loadLesson("DM02");
+    });
+    expect(place()).toBeNull();
+    expect(heading()).toBe(tile);
+    // The line that said it is loading names the part on screen, once.
+    expect(host.querySelector('[class*="nowLine"]')?.textContent).toMatch(
+      new RegExp(`^${COPY.turn} · 1 of \\d$`),
+    );
+  });
+
+  it("offers a retry when the lesson can't be reached", async () => {
     let down = true;
     serveLessons((id) =>
       down ? new Response("{}", { status: 503 }) : json(servedLesson(id)),

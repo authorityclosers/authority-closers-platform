@@ -31,6 +31,7 @@ import {
 import { olderThan, VOICE_APP_VERSION } from "../bug-report/voice-note";
 import { askFeedback } from "../feedback/ask";
 import { isIPhoneApp } from "../in-app";
+import { keepDraft, readDraft } from "../leads/drafts";
 import { LeadsError } from "../leads/leads-client";
 import { inPhoneApp, phoneStatus } from "../leads/native-phone";
 import { dismissNotice, notify } from "../notice-center";
@@ -190,6 +191,7 @@ export function Composer({
   detail,
   leadId,
   leadName,
+  draftKey,
   sendReply,
   quote,
   onQuoteDone,
@@ -201,12 +203,32 @@ export function Composer({
   detail: ChatDetail;
   leadId: string | null;
   leadName?: string | null;
+  /** This chat's own draft on this device (leads/drafts.ts). */
+  draftKey: string;
   sendReply: (text: string, replyToId?: string) => Promise<ChatDetail | null>;
   /** The message being answered. */
   quote: ChatMessage | null;
   onQuoteDone: () => void;
 } & Delivery) {
-  const [text, setText] = useState("");
+  // What is typed waits in its chat: a call, another chat or Back never loses
+  // it. Sending empties the box, and the draft with it.
+  const [text, setText] = useState(() => readDraft(draftKey));
+  useEffect(() => {
+    keepDraft(draftKey, text);
+  }, [draftKey, text]);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  /** A send that failed after the person left this chat: its words wait here. */
+  const keepIfGone = (words: string) => {
+    if (here.current || !words) return;
+    const since = readDraft(draftKey);
+    keepDraft(draftKey, since ? `${words}\n${since}` : words);
+  };
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -290,6 +312,7 @@ export function Composer({
       return true;
     } catch (reason) {
       restore();
+      keepIfGone(words);
       notSent(reason);
       return false;
     } finally {
@@ -321,6 +344,7 @@ export function Composer({
             : now;
         return [back, since].filter((part) => part.trim()).join("\n");
       });
+      keepIfGone(words);
       notSent(reason);
     }
   };

@@ -31,6 +31,7 @@ import {
   type RefObject,
 } from "react";
 
+import { giveStepPlace, keepStepPlaces, stepPlace } from "./step-place";
 import { placeReady, restoreScroll } from "./tab-places";
 
 export type ScreenMove = "forward" | "back";
@@ -318,10 +319,13 @@ export function useScreenMotion(
   // place the browser and the page put back; any other move opens a new screen.
   // The address it went to: a sheet closed with Back stays on its page, so the
   // screen opened next is still a new one.
-  const popped = useRef<string | null>(null);
+  const popped = useRef<{ path: string; top: number } | null>(null);
   useEffect(() => {
     const onPop = () => {
-      popped.current = samePath(window.location.pathname);
+      popped.current = {
+        path: samePath(window.location.pathname),
+        top: stepPlace(),
+      };
     };
     // Before the router's own: it draws the page it goes back to at once.
     window.addEventListener("popstate", onPop, { capture: true });
@@ -329,13 +333,22 @@ export function useScreenMotion(
       window.removeEventListener("popstate", onPop, { capture: true });
   }, []);
 
+  // Each page's place, for the Back that comes after a refresh. Under an
+  // outline the page is hidden, so the scroll is not its own.
+  useEffect(() => keepStepPlaces(() => leftAt.current !== null), []);
+
   const shown = useRef(pathname);
+  const stopGiving = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopGiving.current?.(), []);
   useLayoutEffect(() => {
     const from = shown.current;
     shown.current = pathname;
     if (from === pathname) return;
-    const back = pathname !== null && popped.current === samePath(pathname);
+    const step = popped.current;
+    const back = pathname !== null && step?.path === samePath(pathname);
     popped.current = null;
+    stopGiving.current?.();
+    stopGiving.current = null;
     // A new screen opens at its top (tester report 216, production 1.58, 14
     // Nov 2026: Selling, opened from the account sheet with Growth scrolled
     // down, showed its title, back arrow and intro scrolled off). The outline
@@ -343,7 +356,10 @@ export function useScreenMotion(
     // the old scroll down to the new page's end, and the router doesn't move
     // a page whose top is still on screen, under the bar. A tab that was
     // kept (kept-tabs.tsx) opens where it was left instead.
-    if (!restoreScroll(back) && !back) toTop();
+    if (!restoreScroll(back)) {
+      if (back) stopGiving.current = giveStepPlace(step?.top ?? 0);
+      else toTop();
+    }
     // The outline already moved the screen; the page simply takes its place.
     if (tappedFrom.current === from) {
       tappedFrom.current = null;

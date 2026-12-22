@@ -56,11 +56,11 @@ afterEach(() => {
   host.remove();
 });
 
-const show = (part: PeekPart, onOpen = vi.fn()) =>
+const show = (part: PeekPart, onOpen = vi.fn(), more: Partial<LeadRow> = {}) =>
   act(() =>
     root.render(
       <LeadPeek
-        row={row}
+        row={{ ...row, ...more }}
         part={part}
         open
         onClose={() => {}}
@@ -77,6 +77,28 @@ it("says where the lead came from and how often", () => {
   expect(document.body.textContent).toContain("Meta Ads: Webinar form");
   expect(document.body.textContent).toContain("Where Anjali came from");
   expect(document.body.textContent).toContain("2 times");
+});
+
+it("says once when the lead came in, and to whom it was given, by name", () => {
+  vi.useFakeTimers({ now: new Date("2026-12-11T14:00:00Z") });
+  try {
+    show("time", undefined, { assigned_at: "2026-12-11T11:40:00Z" });
+    const facts = () =>
+      [...document.querySelectorAll("dl dt")].map((fact) => fact.textContent);
+    expect(document.body.textContent).toContain("Anjali came in 2 h ago");
+    expect(facts()).toEqual(["Given to Priya", "Last call"]);
+    // Nobody has it yet, or nobody wrote down when: never a wrong "Not yet".
+    show("time", undefined, { owner_person_id: null, owner_name: null });
+    expect(facts()).toEqual(["Given to a seller", "Last call"]);
+    expect(document.querySelector("dl dd")?.textContent).toBe("Not yet");
+    show("time");
+    expect(facts()).toEqual(["Last call"]);
+    // Another year needs its whole date.
+    show("time", undefined, { created_at: "2025-12-11T11:38:00Z" });
+    expect(facts()).toEqual(["Came in", "Last call"]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("shows the owner with their calls", () => {

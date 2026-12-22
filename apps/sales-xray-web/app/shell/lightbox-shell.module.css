@@ -522,50 +522,6 @@
   gap: 2px;
 }
 
-.recentItem {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--lx-control-compact-h, 32px);
-  padding: 6px 8px;
-  border-radius: 8px;
-  text-decoration: none;
-  color: var(--lx-ink);
-  transition: background-color 140ms ease;
-}
-
-.recentItem:hover {
-  background: color-mix(in oklab, var(--lx-surface) 70%, transparent);
-}
-
-.recentIcon {
-  flex-shrink: 0;
-  color: var(--lx-muted);
-  transition: color 140ms ease;
-}
-
-.recentItem:hover .recentIcon {
-  color: var(--lx-ink);
-}
-
-.recentName {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--sx-text-xs);
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--lx-ink);
-}
-
-.recentDate {
-  flex-shrink: 0;
-  font-size: var(--sx-text-xs);
-  color: var(--lx-muted);
-  white-space: nowrap;
-}
-
 .panelSpacer {
   flex-grow: 1;
 }
@@ -1563,7 +1519,6 @@
   .subRow,
   .recentsToggleBtn,
   .recentsViewAll,
-  .recentItem,
   .panelSearch,
   .newAnalysisButton,
   .bottomLink {

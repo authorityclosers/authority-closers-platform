@@ -9,19 +9,14 @@
  */
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 
 import { tick } from "../ui/haptics";
 import { useAppRouter } from "./app-router";
 import { pagePlaceOf } from "./page-place";
 import { useSaidHead, type PhoneHead } from "./phone-head";
 import { markStep, plainTap, stepBack } from "./step-back";
+import { useSlide } from "./use-slide";
 import styles from "./phone-lead.module.css";
 
 /** What a screen reader hears for the arrow: where it leads. */
@@ -112,26 +107,7 @@ export function DeskName({ path, settled, title }: At & { title: string }) {
 function BarName({ name }: { name: string }) {
   const bar = useRef<HTMLParagraphElement>(null);
   const words = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const box = bar.current;
-    const text = words.current;
-    if (!box || !text || typeof ResizeObserver === "undefined") return;
-    const measure = () => {
-      const over = Math.ceil(text.scrollWidth - box.clientWidth);
-      if (over > 2) {
-        box.dataset.sliding = "";
-        box.style.setProperty("--slide-by", `${-over - 4}px`);
-        box.style.setProperty(
-          "--slide-time",
-          `${Math.min(18, 6 + over / 9).toFixed(1)}s`,
-        );
-      } else delete box.dataset.sliding;
-    };
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(box);
-    return () => watch.disconnect();
-  }, [name]);
+  useSlide(bar, words, name);
   return (
     <p
       ref={bar}

@@ -358,9 +358,16 @@
     cursor: pointer;
   }
 
-  :global([data-ui="calm"]) .row > svg {
+  :global([data-ui="calm"]) .row > svg,
+  :global([data-ui="calm"]) .rowIcon > svg {
     flex: none;
     color: var(--lx-muted);
+  }
+
+  /* Review draws its own icon with a count on it: as big as the others. */
+  :global([data-ui="calm"]) .rowIcon > svg {
+    width: 16px;
+    height: 16px;
   }
 
   :global([data-ui="calm"]) .row:hover {
@@ -376,7 +383,8 @@
     font-weight: 650;
   }
 
-  :global([data-ui="calm"]) .row[aria-current] > svg {
+  :global([data-ui="calm"]) .row[aria-current] > svg,
+  :global([data-ui="calm"]) .row[aria-current] .rowIcon > svg {
     color: var(--sx-accent);
   }
 

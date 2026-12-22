@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import type { SalesXrayWorkspace } from "../sales-xray-workspaces";
 import { resetInvitesForTests } from "../shell/invites-store";
 import { CREATE_ORGANISATION_EVENT } from "../shell/shell-store";
@@ -704,7 +704,7 @@ it("says on Team how many phones are ready, each person's phone in their row, an
   ).toContain("Settings, Selling, Phone setup, then Set up.");
 });
 
-it("counts the same phones in Team's title and on its button", async () => {
+it("counts Team's phones once, and its button helps whoever isn't ready", async () => {
   const phone = (name: string, state: string, more: object = {}) => ({
     person_id: name,
     name,
@@ -734,11 +734,58 @@ it("counts the same phones in Team's title and on its button", async () => {
     expect(host.textContent).toContain("3 phones need you"),
   );
   expect(host.textContent).toContain("1 of 4");
-  expect(button("Help 3 people set up")).toBeTruthy();
+  // The ring and the title say how many; the button only says what it does.
+  expect(button("Help them set up")).toBeTruthy();
   // Each row agrees: Meera's phone is not "Phone ready" while calls aren't logged.
   expect(host.textContent?.split("Phone ready")).toHaveLength(2);
   expect(host.textContent).toContain("Call logging off");
   expect(host.textContent).not.toContain("Set up 2 more phones");
+});
+
+it("keeps the phone card's place on Team while the phones are read", async () => {
+  // An hour after the last reading: Team has none to open with.
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3_600_000);
+  onTestFinished(() => clock.mockRestore());
+  const path = "/v1/sales-xray/call-ai/capture-setup/team";
+  const answer = fetchMock.getMockImplementation() as (
+    asked: string,
+    init?: RequestInit,
+  ) => Promise<Response>;
+  let phones!: (response: Response) => void;
+  fetchMock.mockImplementation((asked: string, init?: RequestInit) =>
+    asked === path
+      ? new Promise<Response>((done) => (phones = done))
+      : answer(asked, init),
+  );
+  await render();
+  await click("Members");
+  await vi.waitFor(() => expect(host.textContent).toContain("Dipak"));
+  expect(host.textContent).toContain("Checking phones…");
+  // Its button is only room until there is someone to help.
+  expect(button("Help them set up")).toBeUndefined();
+  await act(async () =>
+    phones(
+      json({
+        schema: "sales-xray-capture-setup-team/1",
+        people: [
+          {
+            person_id: ownerId,
+            name: "Admin",
+            role: "owner",
+            state: "not_started",
+            at: null,
+            phone: null,
+          },
+        ],
+        missing_today: 0,
+      }),
+    ),
+  );
+  await vi.waitFor(() =>
+    expect(host.textContent).not.toContain("Checking phones…"),
+  );
+  // Only my own phone is left: the button sets that one up.
+  expect(button("Set up my phone")).toBeTruthy();
 });
 
 it("shows no promised Create/Join buttons on Personal and reads only your invitations", async () => {

@@ -21,6 +21,7 @@ import {
   draftFor,
   featuredQuestions,
   isDraft,
+  lessonOfDay,
   questionById,
   questionLabel,
   searchQuestions,
@@ -73,6 +74,21 @@ describe("the topic library (spec sections 8, 24, 26, 27, 33)", () => {
         category.questions.length,
       ]),
     ).toEqual(SPEC_CATEGORIES);
+  });
+
+  it("gives each day its own lesson, another topic than the day before, and every lesson its turn", () => {
+    const start = Date.parse("2026-12-22");
+    const days = Array.from({ length: QUESTIONS.length }, (_, day) =>
+      lessonOfDay(
+        new Date(start + day * 86_400_000).toISOString().slice(0, 10),
+      ),
+    );
+    expect(lessonOfDay("2026-12-22")).toBe(days[0]);
+    expect(new Set(days).size).toBe(QUESTIONS.length);
+    for (let day = 1; day < days.length; day += 1)
+      expect(questionById(days[day])?.categoryId).not.toBe(
+        questionById(days[day - 1])?.categoryId,
+      );
   });
 
   it("keeps all 150 question records, each with its own unique ID", () => {

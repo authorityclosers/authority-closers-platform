@@ -34,7 +34,7 @@ import {
   type Mission,
   type PracticeAnswer,
 } from "./coaching-client";
-import { COPY } from "./copy";
+import { COPY, yesLine } from "./copy";
 import { AskIcon } from "./icons";
 import { lessonChip, questionById } from "./library";
 import { viewHref, type AskView } from "./nav";
@@ -108,10 +108,8 @@ function MissionCard({
         {/* The lesson's title under its mission; never twice when the
             server has no mission words and the title is the line above. */}
         {mission.mission ? <span>{mission.title}</span> : null}
-        {mission.done_calls ? (
-          <span className={styles.figure}>
-            {COPY.triedOn(mission.done_calls)}
-          </span>
+        {yesLine(mission) ? (
+          <span className={styles.figure}>{yesLine(mission)}</span>
         ) : null}
       </p>
       <button
@@ -217,7 +215,9 @@ export function MissionsScreen({ open }: { open?: (view: AskView) => void }) {
   const reply = (call: string, skill: string, answer: PracticeAnswer) =>
     void run(() => answerPractice(call, { [skill]: answer }));
 
-  const title = <h2 className={styles.pageTitle}>{WORDS.title}</h2>;
+  const title = (
+    <h2 className={`${styles.pageTitle} ${styles.inBar}`}>{WORDS.title}</h2>
+  );
   if (problem && !growth)
     return (
       <>

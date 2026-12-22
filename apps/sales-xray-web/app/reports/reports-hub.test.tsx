@@ -67,20 +67,27 @@ it("says what stands out, most urgent first, at most three", () => {
   expect(said({ calls: REPORTS_FIXTURE.calls, pipeline: null })).toEqual([
     "3 calls need a look",
   ]);
-  // The figure opens the list it counts: a seller's own overdue tasks, or
-  // the team's list with the number Home shows.
-  expect(standouts(REPORTS_FIXTURE)[0]?.href).toBe(
-    "/leads?tab=tasks&tasks=overdue",
+  // The figure opens the list it counts: a seller's own late leads, or the
+  // team's list with the number Home shows.
+  expect(standouts(REPORTS_FIXTURE, false)[0]?.href).toBe(
+    "/leads?tab=all&due=late",
   );
-  expect(standouts({ ...REPORTS_FIXTURE, overdue: 31 })[0]).toMatchObject({
-    figure: "31",
-    href: "/leads?tab=all&due=late&side=all",
-  });
+  expect(standouts(REPORTS_FIXTURE)[0]?.href).toBe(
+    "/leads?tab=all&due=late&side=all",
+  );
+  // No count of that list: no number, never another report's in its place.
+  expect(
+    standouts({ ...REPORTS_FIXTURE, overdue: null }).map((fact) => fact.key),
+  ).toEqual(["late", "connect", "lost"]);
   expect(
     standouts({ ...REPORTS_FIXTURE, calls: null, sla: null }).map(
       (fact) => fact.key,
     ),
   ).toEqual(["overdue", "connect", "lost"]);
+  // Lost leads are counted over the 30 days Analytics opens on.
+  expect(
+    standouts({ calls: null, pipeline: REPORTS_FIXTURE.pipeline })[0]?.words,
+  ).toMatch(/^leads? lost in 30 days: /);
   expect(standouts({ calls: null, pipeline: null })).toEqual([]);
 });
 
@@ -117,6 +124,24 @@ it("says where the first-call target is set when there is none (persona row 5a28
     "Set a first-call target in Team controls on Home",
   );
   expect(host.textContent).not.toContain("Leads settings");
+});
+
+it("opens how sales are going on Growth, on the same 7 days, and the sellers on Team", async () => {
+  await render(true, REPORTS_FIXTURE);
+  const link = (words: string) =>
+    [...host.querySelectorAll("a")]
+      .find((item) => item.textContent?.includes(words))
+      ?.getAttribute("href");
+  expect(link("How sales are going")).toBe("/growth?period=7");
+  expect(link("of calls connected")).toBe("/growth?period=7");
+  // And the sellers, on Team: /organisation goes on to Settings' first page.
+  expect(link("Sellers")).toBe("/settings/team");
+});
+
+it("never says nothing needs you while the overdue count is missing", async () => {
+  await render(false, { calls: null, pipeline: null, overdue: null });
+  expect(host.textContent).not.toContain("Nothing needs you");
+  expect(host.textContent).toContain("Some reports are unavailable");
 });
 
 it("keeps the team's reports for owners and admins", async () => {

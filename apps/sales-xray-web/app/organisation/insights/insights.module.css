@@ -1125,9 +1125,11 @@ a.callTitle:hover {
 /* ---------- Skills across the calls (owner bug #79, 29 Oct 2026) ----------
    The answer first (strongest skill, the one to coach next), then all eight
    ranked: name and share on one line, one rounded split bar under it. */
+/* Side by side while a skill's longest word fits; with large text, one below
+   the other. */
 .skillAnswer {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
   gap: 8px;
   min-width: 0;
 }
