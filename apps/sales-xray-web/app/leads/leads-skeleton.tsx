@@ -64,6 +64,8 @@ export function LeadsSkeleton() {
       <div
         className={styles.root}
         data-tab="desk"
+        // The top bar as the page has it, from the first frame (lightbox-shell).
+        data-leads-chats-here=""
         aria-busy="true"
         aria-label="Loading leads"
       >
