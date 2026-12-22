@@ -694,7 +694,7 @@ function Meet({ onStart }: { onStart: () => void }) {
         </li>
         <li>
           <Lock size={20} aria-hidden="true" />
-          Only your company can read it
+          Shown only to people in your company
         </li>
       </ul>
       <button type="button" className={styles.primary} onClick={onStart}>

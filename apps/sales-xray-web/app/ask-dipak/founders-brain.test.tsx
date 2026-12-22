@@ -192,7 +192,7 @@ it("says what it is once, before the first answer", async () => {
   state.answers = {};
   await open();
   expect(heading()).toBe("Teach your team once");
-  expect(host.textContent).toContain("Only your company can read it");
+  expect(host.textContent).toContain("Shown only to people in your company");
   expect(host.querySelector("textarea")).toBeNull();
   await click("Start");
   expect(heading()).toBe("When did you start the company?");
