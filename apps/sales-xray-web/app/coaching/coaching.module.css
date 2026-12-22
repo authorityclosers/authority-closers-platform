@@ -1564,12 +1564,19 @@
     border-left: 0;
   }
 
-  /* One left and one right edge: the bar's title, the tabs and every card. */
-  .root {
+  /* One left and one right edge: the bar's title, the tabs and every card,
+     and their outline while they load. */
+  .root,
+  .skeleton {
     padding: 4px 0 40px;
   }
 
-  .root .conversation {
+  :is(.root, .skeleton) .conversation {
     max-width: none;
   }
+}
+
+/* Inside the page the outline stands where the cards will. */
+.root .skeleton {
+  padding: 0;
 }
