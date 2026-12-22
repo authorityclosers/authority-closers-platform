@@ -10,7 +10,7 @@
  */
 
 import { controlChoiceValue } from "../ui/kit";
-import { ArrowRight, ListChecks } from "lucide-react";
+import { ArrowRight, Check, ListChecks, Phone } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { displayName } from "../display-name";
@@ -424,7 +424,13 @@ function TodaysPlan({ rows, waiting }: { rows: InboxRow[]; waiting: boolean }) {
                     <small>{dayPart(new Date(row.at))}</small>
                   ) : null}
                 </time>
-                <span className={styles.stepDot} aria-hidden="true" />
+                <span className={styles.stepIcon} aria-hidden="true">
+                  {row.kind === "task" ? (
+                    <Check size={14} strokeWidth={2.6} />
+                  ) : (
+                    <Phone size={14} strokeWidth={2.4} />
+                  )}
+                </span>
                 <Link
                   data-sx-feature="home_plan_card_open"
                   className={styles.rowMain}

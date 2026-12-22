@@ -344,7 +344,7 @@
   :global(html[data-ui="calm"]) .step {
     position: relative;
     display: grid;
-    grid-template-columns: 84px 14px minmax(0, 1fr) auto;
+    grid-template-columns: 84px 28px minmax(0, 1fr) auto;
     align-items: center;
     gap: 12px;
     padding: 9px 0;
@@ -355,7 +355,7 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    left: calc(84px + 12px + 6px);
+    left: calc(84px + 12px + 13px);
     width: 2px;
     background: var(--sx-hairline);
   }
@@ -386,19 +386,26 @@
     color: var(--lx-danger);
   }
 
-  :global(html[data-ui="calm"]) .stepDot {
+  /* What the row is, on the line itself: a call or a task; late in red. */
+  :global(html[data-ui="calm"]) .stepIcon {
     position: relative;
     z-index: 1;
-    width: 10px;
-    height: 10px;
-    margin: 0 2px;
-    border: 2px solid var(--lx-home-emerald, var(--sx-accent));
+    display: grid;
+    width: 28px;
+    height: 28px;
+    place-items: center;
     border-radius: 50%;
-    background: var(--sx-elevated);
+    background: color-mix(
+      in oklab,
+      var(--lx-home-emerald, var(--sx-accent)) 13%,
+      var(--sx-elevated)
+    );
+    color: var(--lx-home-emerald, var(--sx-accent));
   }
 
-  :global(html[data-ui="calm"]) .step[data-late] .stepDot {
-    border-color: var(--lx-danger);
+  :global(html[data-ui="calm"]) .step[data-late] .stepIcon {
+    background: color-mix(in oklab, var(--lx-danger) 12%, var(--sx-elevated));
+    color: var(--lx-danger);
   }
 }
 
