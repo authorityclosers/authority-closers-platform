@@ -4,6 +4,7 @@ import {
   rememberPendingUpload,
   rememberSubmission,
 } from "../acquisition-client";
+import { StandInXhr } from "../../tests/stand-in-xhr";
 import { sendSource } from "./source-upload";
 
 const id = "11111111-1111-4111-8111-111111111111";
@@ -88,6 +89,49 @@ describe("source upload reconciliation", () => {
     });
     expect(localStorage.getItem("ac.xray.pending-upload.v1")).toBeNull();
     expect(localStorage.getItem("ac.xray.submission.v1")).toBe(id);
+  });
+
+  it("tells how much of the recording has gone, and sends it with the same consent", async () => {
+    const put = deferred<Response>();
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("", { status: 404 }))
+      .mockReturnValueOnce(put.promise);
+    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("XMLHttpRequest", StandInXhr);
+    const onSent = vi.fn();
+
+    const sending = sendSource({
+      id,
+      file: source,
+      sha,
+      policySha,
+      uploadConsent: consent,
+      signal: new AbortController().signal,
+      onSent,
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(fetch.mock.calls[1]?.[0]).toBe(
+      `/v1/conversation/acquisition/submissions/${id}/source`,
+    );
+    expect(fetch.mock.calls[1]?.[1]).toMatchObject({
+      method: "PUT",
+      headers: {
+        accept: "application/json",
+        "Content-Type": "application/octet-stream",
+        "X-Source-SHA256": sha,
+        "X-Upload-Policy": policySha,
+        "X-Upload-Consent": "accepted",
+      },
+      body: source,
+    });
+    StandInXhr.last!.tell(source.size / 2, source.size);
+    expect(onSent).toHaveBeenLastCalledWith(0.5);
+    put.resolve(new Response(JSON.stringify(boundSubmission), { status: 200 }));
+    await expect(sending).resolves.toMatchObject({
+      submissionId: id,
+      recovered: false,
+    });
   });
 
   it("recovers an already accepted upload without sending the File again", async () => {

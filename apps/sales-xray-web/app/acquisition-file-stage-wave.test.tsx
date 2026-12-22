@@ -10,6 +10,17 @@ vi.mock("./analysis-wave-file", () => ({
   useFileWave: (file: File | null) => (file ? measured.envelope : null),
 }));
 
+// What the voice is given to draw.
+const drawn = vi.hoisted(() => ({
+  props: null as null | { phase: string; envelope: unknown },
+}));
+vi.mock("./voice-stage/voice-stage", () => ({
+  VoiceStage: (props: { phase: string; envelope: unknown }) => {
+    drawn.props = props;
+    return null;
+  },
+}));
+
 const { AcquisitionFileStage } = await import("./acquisition-file-stage");
 
 (
@@ -58,26 +69,23 @@ const render = () =>
     ),
   );
 
-it("draws the chosen call's own wave and says how long it is", async () => {
+it("draws the chosen call's own voice and says how long it is", async () => {
+  measured.envelope = null;
+  await render();
+  // Not measured yet: no length, and nothing made up in its place.
+  expect(host.querySelector("small")?.textContent).toBe("3 KB");
+  expect(drawn.props).toMatchObject({ phase: "picked", envelope: null });
   measured.envelope = wave(1_508_000);
   await render();
-  const card = host.querySelector('li[data-selected="true"]')!;
   // Its facts and nothing else: no word that says what every file here is.
-  expect(card.querySelector("small")?.textContent).toBe("3 KB · 25:08");
-  const strip = card.querySelector('[role="img"]')!;
-  expect(strip.hasAttribute("data-measured")).toBe(true);
-  expect(strip.getAttribute("aria-label")).toBe(
-    "Your call's sound level over its length",
-  );
-  // A quiet recording still fills the strip: its loud end reaches the top.
-  const heights = [...strip.querySelectorAll("i")].map((bar) =>
-    parseInt((bar as HTMLElement).style.getPropertyValue("--h"), 10),
-  );
-  expect(Math.max(...heights)).toBe(100);
+  expect(host.querySelector("small")?.textContent).toBe("25:08 · 3 KB");
+  expect(drawn.props?.envelope).toBe(measured.envelope);
 });
 
 it("says before sending when a call is longer than the plan allows", async () => {
   measured.envelope = wave(72 * 60_000);
   await render();
-  expect(host.textContent).toContain("1:12:00 · Longer than 60 min");
+  expect(host.querySelector("small")?.textContent).toBe(
+    "1:12:00 · 3 KB · Longer than 60 min",
+  );
 });

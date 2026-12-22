@@ -20,7 +20,7 @@ import {
   LeadSheet,
   talkedNext,
 } from "./lead-sheet";
-import { reportRows, WrapUpDone } from "./wrap-up";
+import { reportSaid, WrapUpDone } from "./wrap-up";
 import type { LeadDetail, LeadEvent } from "./leads-client";
 
 (
@@ -438,20 +438,67 @@ it("starts step 2 ready: Interested chosen, tomorrow's time, one way back", asyn
 });
 
 it("says only what it knows of the report on its way", () => {
-  expect(reportRows(null, "Ravi").rows).toEqual([]);
-  expect(reportRows(null, "Ravi").title).toBe("Tap Analyse to get the report");
+  expect(reportSaid(null, "Ravi")).toEqual({
+    title: "Tap Analyse to get the report",
+    line: "Open the recording on Ravi's page to start analysis.",
+    voice: "rest",
+  });
   expect(
-    reportRows(
-      { done: 4, label: "Analysing", stuck: false, recording: "arrived" },
+    reportSaid(
+      { done: 3, label: "Uploading", stuck: false, recording: "arrived" },
       "Ravi",
-    ).rows,
-  ).toEqual([
-    { label: "Recording found", state: "done" },
-    { label: "Uploaded", state: "done" },
-    { label: "Reading the call · about 2 min", state: "now" },
-  ]);
+    ),
+  ).toEqual({
+    title: "Recording found",
+    line: "Sending it now",
+    voice: "working",
+  });
+  const making = {
+    done: 4,
+    label: "Analysing",
+    stuck: false,
+    recording: "arrived",
+  } as const;
+  // Neither the step nor the time left is made up before the server says it.
+  expect(reportSaid(making, "Ravi")).toEqual({
+    title: "Your call report is on its way",
+    line: null,
+    voice: "working",
+  });
+  const said = (step: number | null, etaSeconds: number | null) =>
+    reportSaid(making, "Ravi", { step, etaSeconds, state: "making" });
+  expect(said(0, 110)).toMatchObject({
+    title: "Listening to your call",
+    line: "Ready in about 2 min",
+  });
+  expect(said(1, 60)).toMatchObject({
+    title: "Finding what matters",
+    line: "Ready in about 1 min",
+  });
+  expect(said(2, 20)).toMatchObject({
+    title: "Writing your report",
+    line: "Almost ready",
+  });
+  expect(said(2, null).line).toBeNull();
+  // The call's own read may know it is ready, or stopped, before the phone's.
   expect(
-    reportRows(
+    reportSaid(making, "Ravi", {
+      step: null,
+      etaSeconds: null,
+      state: "ready",
+    }),
+  ).toMatchObject({ title: "Your call report is ready", voice: "done" });
+  for (const stopped of [
+    reportSaid({ ...making, stuck: true }, "Ravi"),
+    reportSaid(making, "Ravi", { step: 1, etaSeconds: 60, state: "stopped" }),
+  ])
+    expect(stopped).toEqual({
+      title: "The report isn't finished",
+      line: "The call is saved. You can open it from Ravi's page.",
+      voice: "rest",
+    });
+  expect(
+    reportSaid(
       {
         done: 0,
         label: "No recording after 30 minutes",

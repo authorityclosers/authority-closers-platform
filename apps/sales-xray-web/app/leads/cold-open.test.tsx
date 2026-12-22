@@ -41,12 +41,14 @@ vi.mock("next/link", async () => {
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-type Read = { path: string; beforeRow: boolean };
+type Read = { path: string; beforeRow: boolean; beforeList: boolean };
 let host: HTMLDivElement;
 let unmount: (() => Promise<void>) | null = null;
 let reads: Read[] = [];
 /** When the sides' numbers were answered, if they were. */
 let sidesAt: number | null = null;
+/** The list's first page has been answered. */
+let listAnswered = false;
 /** Both sides' numbers, as the server answers /v1/lead-desk/sides. */
 const SIDES = {
   inbound: { leads: 12, new: 6, to_call: 12, follow_ups: 6 },
@@ -61,6 +63,7 @@ beforeEach(() => {
   vi.resetModules();
   reads = [];
   sidesAt = null;
+  listAnswered = false;
   window.localStorage.clear();
   window.sessionStorage.clear();
   window.history.replaceState(null, "", "/leads");
@@ -121,7 +124,11 @@ async function open({
       window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input instanceof Request ? input.url : input);
         const path = url.replace(/^https?:\/\/[^/]+/, "");
-        reads.push({ path, beforeRow: !rowShown() });
+        reads.push({
+          path,
+          beforeRow: !rowShown(),
+          beforeList: !listAnswered,
+        });
         if (hold.some((held) => path.startsWith(held)))
           return new Promise<Response>(() => undefined);
         // The sides' numbers, a little late (the fixture keeps them for the
@@ -134,10 +141,10 @@ async function open({
             }, delay),
           );
         return new Promise((resolve, reject) =>
-          window.setTimeout(
-            () => inner(input, init).then(resolve, reject),
-            delay,
-          ),
+          window.setTimeout(() => {
+            if (path.startsWith("/v1/lead-desk/leads?")) listAnswered = true;
+            inner(input, init).then(resolve, reject);
+          }, delay),
         );
       };
       return true;
@@ -169,6 +176,10 @@ async function open({
 }
 
 const before = () => reads.filter((read) => read.beforeRow).map((r) => r.path);
+/** What was asked while the list's first page was awaited: how long a slow
+ *  machine then takes to draw the rows makes no difference to it. */
+const beforeList = () =>
+  reads.filter((read) => read.beforeList).map((r) => r.path);
 /** Each address asked more than once, with how often. */
 const twice = (paths: string[]) =>
   Object.entries(
@@ -211,11 +222,8 @@ it.each([20, 400])(
     await act(() => new Promise((done) => setTimeout(done, 3000)));
     report(`first visit, ${delay} ms`);
     // Only the desk, the first page and the sides go before the rows;
-    // everything else follows them. The team is asked for in the moment the
-    // rows are drawn: a slow machine may count it just before them.
-    const first = before();
-    if (first.at(-1) === "/v1/lead-desk/team") first.pop();
-    expect(first).toEqual([
+    // everything else follows them.
+    expect(beforeList()).toEqual([
       "/v1/lead-desk",
       "/v1/lead-desk/sides?scope=team",
       "/v1/lead-desk/leads?scope=team&side=inbound&view=to_call",

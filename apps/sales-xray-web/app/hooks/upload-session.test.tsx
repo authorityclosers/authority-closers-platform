@@ -421,6 +421,67 @@ describe("root upload session", () => {
     });
   });
 
+  it("says how much of the file has gone, only while it is being sent", async () => {
+    const store = new UploadSessionStore();
+    const file = new File(["audio"], "call.wav");
+    const pending = deferred<{ submissionId: string }>();
+    const drawn = vi.fn();
+    const told = vi.fn();
+    const stop = store.subscribeArrived(told);
+    const running = store.run(firstMeta, file, () => pending.promise);
+    // Preparing the file: nothing has gone and nothing is claimed.
+    store.markArrived(firstMeta.intentId, 0.4);
+    expect(store.getArrived()).toBeNull();
+
+    store.markSending(firstMeta.intentId);
+    store.subscribe(drawn);
+    store.markArrived(firstMeta.intentId, 0);
+    expect(store.getArrived()).toBe(0);
+    store.markArrived(firstMeta.intentId, 0.2912);
+    store.markArrived(firstMeta.intentId, 0.2986);
+    expect(store.getArrived()).toBe(0.29);
+    // Not all of it yet: never rounded up to the end.
+    store.markArrived(firstMeta.intentId, 0.9996);
+    expect(store.getArrived()).toBe(0.99);
+    store.markArrived(secondMeta.intentId, 0.5);
+    expect(store.getArrived()).toBe(0.99);
+    store.markArrived(firstMeta.intentId, 1);
+    expect(store.getArrived()).toBe(1);
+    // Four different percents, and the page around them never drew again.
+    expect(told).toHaveBeenCalledTimes(4);
+    expect(drawn).not.toHaveBeenCalled();
+
+    pending.resolve({ submissionId: firstMeta.intentId });
+    await running;
+    expect(store.getArrived()).toBeNull();
+    store.markArrived(firstMeta.intentId, 0.5);
+    expect(store.getArrived()).toBeNull();
+    stop();
+  });
+
+  it("forgets how much has gone when it can't be told, or the account changes", async () => {
+    const store = new UploadSessionStore();
+    const account = (personId: string) => ({
+      status: "ready",
+      authenticated: true,
+      context: { personId, sessionId: "session", tenantId: "tenant" },
+    });
+    store.observeAccount(account("one"));
+    const running = store.run(
+      firstMeta,
+      new File(["audio"], "call.wav"),
+      () => new Promise<{ submissionId: string }>(() => {}),
+    );
+    running.catch(() => {});
+    store.markSending(firstMeta.intentId);
+    store.markArrived(firstMeta.intentId, 0.5);
+    store.markArrived(firstMeta.intentId, null);
+    expect(store.getArrived()).toBeNull();
+    store.markArrived(firstMeta.intentId, 0.6);
+    store.observeAccount(account("two"));
+    expect(store.getArrived()).toBeNull();
+  });
+
   it("requires explicit confirmation to sign out with an unresolved upload", async () => {
     const store = new UploadSessionStore();
     const file = new File(["audio"], "call.wav");

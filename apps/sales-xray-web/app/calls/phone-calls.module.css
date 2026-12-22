@@ -192,6 +192,13 @@ button.all:disabled {
   font-weight: 700;
 }
 
+/* The call's voice in its chip while the report is made. */
+.report .voice {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
 .skeleton {
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr);

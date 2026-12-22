@@ -53,7 +53,7 @@ vi.mock("./native-phone", async (load) => ({
 }));
 
 import { AfterCallRecording, recordingForCall } from "./after-call-recording";
-import { reportRows, WrapUpFrame } from "./wrap-up";
+import { reportSaid, WrapUpFrame } from "./wrap-up";
 import { trackFor } from "./auto-capture-state";
 import { CallOutcome, LeadCard, LeadSheet } from "./lead-sheet";
 import type { LeadDetail, LeadEvent } from "./leads-client";
@@ -692,32 +692,32 @@ describe("the saved report message after a local choice", () => {
       typeof trackFor
     >[1];
     for (const track of [null, trackFor(null, server)]) {
-      expect(reportRows(track, "Ravi").title).toBe(
+      expect(reportSaid(track, "Ravi").title).toBe(
         "Tap Analyse to get the report",
       );
-      expect(reportRows(track, "Ravi").rows).toEqual([]);
+      expect(reportSaid(track, "Ravi").voice).toBe("rest");
     }
     const queued = trackFor(job, server);
-    expect(reportRows(queued, "Ravi").title).toBe(
+    expect(reportSaid(queued, "Ravi").title).toBe(
       "Recording queued for upload",
     );
     const held = trackFor({ ...job, state: "held", hold: "consent" }, server);
-    expect(reportRows(held, "Ravi").title).toBe("Recording upload is paused");
+    expect(reportSaid(held, "Ravi").title).toBe("Recording upload is paused");
   });
   it("does not promise a report for a declined recording", () => {
     const track = trackFor({ ...job, state: "cancelled" }, null, false);
-    expect(reportRows(track, "Ravi")).toEqual({
+    expect(reportSaid(track, "Ravi")).toEqual({
       title: "Recording kept on your phone",
-      rows: [],
       line: "This recording won't be uploaded, so there is no report for this call.",
+      voice: "rest",
     });
   });
   it("requests an explicit file choice for native ambiguity", () => {
     const track = trackFor({ ...job, state: "ambiguous" }, null, false);
-    expect(reportRows(track, "Ravi").title).toBe(
+    expect(reportSaid(track, "Ravi").title).toBe(
       "Choose the recording for this call",
     );
-    expect(reportRows(track, "Ravi").line).toContain(
+    expect(reportSaid(track, "Ravi").line).toContain(
       "More than one file matched",
     );
   });
@@ -727,12 +727,9 @@ describe("the saved report message after a local choice", () => {
       { state: "uploaded" } as Parameters<typeof trackFor>[1],
       false,
     );
-    expect(reportRows(track, "Ravi").title).toBe(
+    expect(reportSaid(track, "Ravi").title).toBe(
       "Your call report is on its way",
     );
-    expect(reportRows(track, "Ravi").rows).toContainEqual({
-      label: "Uploaded",
-      state: "done",
-    });
+    expect(reportSaid(track, "Ravi").voice).toBe("working");
   });
 });

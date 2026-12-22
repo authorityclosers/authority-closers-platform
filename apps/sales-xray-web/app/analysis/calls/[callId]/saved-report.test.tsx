@@ -43,7 +43,7 @@ import { SavedReportPage } from "./saved-report";
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-it("shows the verified summary before the details bundle, and drops it immediately on a workspace change", async () => {
+it("keeps the report's outline until the report stands, and never shows one workspace's call in another", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -75,11 +75,13 @@ it("shows the verified summary before the details bundle, and drops it immediate
   try {
     await show("fictional-workspace-a");
     await act(async () => bridge.requests[0](ready("First fictional summary")));
-    expect(
-      host.querySelector("[data-report-summary-preview]")?.textContent,
-    ).toBe("First fictional summary");
+    // The report is read, its page is still on the way: the whole outline,
+    // no part of the report that would move when the rest arrives.
+    expect(host.querySelectorAll("[data-report-ghost]").length).toBe(1);
+    expect(host.textContent).not.toContain("First fictional summary");
     expect(host.querySelector("[data-full-report]")).toBeNull();
     await show("fictional-workspace-b");
+    expect(host.querySelectorAll("[data-report-ghost]").length).toBe(1);
     expect(host.textContent).not.toContain("First fictional summary");
     await act(async () =>
       bridge.requests[1](ready("Second fictional summary")),
@@ -92,6 +94,7 @@ it("shows the verified summary before the details bundle, and drops it immediate
     expect(host.querySelector("[data-full-report]")?.textContent).toBe(
       "Second fictional summary",
     );
+    expect(host.textContent).not.toContain("First fictional summary");
     expect(
       host.querySelector("[data-full-report]")?.getAttribute("data-identity"),
     ).toBe(
@@ -101,6 +104,11 @@ it("shows the verified summary before the details bundle, and drops it immediate
         "fictional-workspace-b",
       ]),
     );
+    // The outline that lay over it is gone: nothing stays over a report.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    });
+    expect(host.querySelector("[data-report-ghost]")).toBeNull();
   } finally {
     await act(async () => root.unmount());
     host.remove();

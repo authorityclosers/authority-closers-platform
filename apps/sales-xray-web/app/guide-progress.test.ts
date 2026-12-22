@@ -62,6 +62,34 @@ it.each([
   ).toEqual({ stepId: "welcome", status: "active" });
 });
 
+it("knows whether anything is remembered yet, and remembers a first choice that changes nothing", () => {
+  const menu = new GuideProgressStore("fictional-a", FIRST_CALL_GUIDE);
+  const page = new GuideProgressStore("fictional-a", FIRST_CALL_GUIDE);
+  const listener = vi.fn();
+  const unsubscribe = page.subscribe(listener);
+  expect(page.isUntouched()).toBe(true);
+  // Turned on from the menu while nothing was remembered: the page hears it.
+  menu.update({ stepId: "welcome", status: "active" });
+  expect(menu.isUntouched()).toBe(false);
+  expect(page.isUntouched()).toBe(false);
+  expect(listener).toHaveBeenCalledOnce();
+  unsubscribe();
+  expect(
+    new GuideProgressStore("fictional-a", FIRST_CALL_GUIDE).isUntouched(),
+  ).toBe(false);
+  // Closed in any version counts as remembered; another person's is not.
+  menu.update({ stepId: "welcome", status: "skipped" });
+  expect(
+    new GuideProgressStore("fictional-a", {
+      ...FIRST_CALL_GUIDE,
+      version: "2",
+    }).isUntouched(),
+  ).toBe(false);
+  expect(
+    new GuideProgressStore("fictional-b", FIRST_CALL_GUIDE).isUntouched(),
+  ).toBe(true);
+});
+
 it("works without localStorage and publishes changes to subscribers", () => {
   vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
     throw new Error("disabled");

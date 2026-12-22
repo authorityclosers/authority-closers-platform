@@ -9,6 +9,7 @@ import {
   submissionPath,
   type Submission,
 } from "../acquisition-client";
+import type { OnSent } from "../upload-transport";
 
 export type SourceUploadOutcome = Readonly<{
   submissionId: string;
@@ -83,6 +84,7 @@ export async function sendSource({
   uploadConsent,
   signal,
   onPut,
+  onSent,
 }: {
   id: string;
   file: Blob;
@@ -91,6 +93,8 @@ export async function sendSource({
   uploadConsent: CurrentUploadConsent;
   signal: AbortSignal;
   onPut?: () => void;
+  /** Told how much of the recording has gone (0-1), as it goes. */
+  onSent?: OnSent;
 }): Promise<SourceUploadOutcome> {
   const reconciled = await reconcileSource({ id, sha, signal });
   signal.throwIfAborted();
@@ -115,18 +119,22 @@ export async function sendSource({
   rememberPendingUpload(id);
   onPut?.();
   const raw = record(
-    await acquisition(`${submissionPath(id)}/source`, {
-      method: "PUT",
-      signal,
-      headers: {
-        "Content-Type": "application/octet-stream",
-        "X-Source-SHA256": sha,
-        "X-Upload-Policy": policySha,
-        "X-Upload-Consent": "accepted",
-        ...captureHeader(file),
+    await acquisition(
+      `${submissionPath(id)}/source`,
+      {
+        method: "PUT",
+        signal,
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "X-Source-SHA256": sha,
+          "X-Upload-Policy": policySha,
+          "X-Upload-Consent": "accepted",
+          ...captureHeader(file),
+        },
+        body: file,
       },
-      body: file,
-    }),
+      onSent,
+    ),
   );
   signal.throwIfAborted();
   const bound = parseSubmission(raw);

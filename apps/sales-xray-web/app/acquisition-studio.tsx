@@ -18,7 +18,6 @@ import {
   AlertCircle,
   ArrowRight,
   AudioLines,
-  Check,
   ChevronDown,
   Clock3,
   Copy,
@@ -89,14 +88,15 @@ import {
   type Submission,
   type UploadPolicy,
 } from "./acquisition-client";
-import { PageSkeleton } from "./shell/page-skeleton";
+import { ReportGhost } from "./shell/report-ghost";
 import { ReportScrollRail } from "./report-scroll-rail";
 import { CallMap, CallMapMini } from "./call-map";
 import { KeyFacts } from "./key-facts";
 import { ReportRawData } from "./report-raw-data";
 import { RECENTS_CHANGED_EVENT } from "./shell/shell-store";
 import type { CallRecord } from "./call-record-contract";
-import { AcquisitionProcessingPanel } from "./acquisition-processing-panel";
+import type { CallTrouble } from "./acquisition-processing-panel";
+import { CallProgressPanel } from "./call-progress-panel";
 import { withWaveMorph } from "./analysis-wave";
 import { useFileWave, waveForCall } from "./analysis-wave-file";
 import { planView } from "./plan-view";
@@ -113,7 +113,6 @@ import {
 import {
   parseReportLanguage,
   reportLanguageLabels,
-  secondLanguageLabels,
   type ReportLanguage,
 } from "./report-language";
 import {
@@ -143,6 +142,7 @@ import {
 } from "./analyse-resume";
 import { openInCallWorkspace } from "./call-workspace";
 import { useTheme } from "./lightbox/theme-provider";
+import { CallChoices, LanguageChoice } from "./new-analysis/call-choices";
 import { NewAnalysisFooter, NewAnalysisHero } from "./new-analysis-hero";
 import { CallAudioDock } from "./call-audio-dock";
 import { SourceWaveformProvider, clipPressAction } from "./source-waveform";
@@ -167,7 +167,6 @@ import {
 } from "./notice-center";
 import { usePurchasesAllowed } from "./purchase-policy";
 import { analysisTimeLeft } from "./analysis-time";
-import { Picker } from "./ui/picker";
 import styles from "./acquisition-studio.module.css";
 import type { ScopedSavedReport } from "./report-preload";
 
@@ -198,8 +197,8 @@ const RERUN_PATIENCE_MS = 10 * 60_000;
 const isNotReadyYet = (error: unknown) =>
   error instanceof AcquisitionError &&
   (error.status === 404 || error.status === 409);
-/** How long "Your report is ready" holds before the report rises in. */
-const REVEAL_BEAT_MS = 1_100;
+/** How long the voice takes to open outward before the report rises in. */
+const REVEAL_BEAT_MS = 900;
 const prefersStill = () =>
   typeof window !== "undefined" &&
   typeof window.matchMedia === "function" &&
@@ -227,6 +226,15 @@ function pausedFailureMessage(failureCode: string | null): string {
   }
   return "";
 }
+
+/** A run that stopped, for a page that doesn't show the call's own screen: that
+ *  screen gives the reason itself. */
+const NEEDS_ATTENTION =
+  "Your call is saved, and so is everything that was finished.";
+
+/** The server still counts this run as one to do. */
+const stillToRun = (progress: Progress | null) =>
+  ["queued", "working", "retrying"].includes(progress?.run_state ?? "");
 
 const message = (error: unknown) =>
   error instanceof AcquisitionError
@@ -593,8 +601,8 @@ export function AcquisitionStudio({
       : null;
   // Remembered as it renders (React's "adjust state on change" pattern).
   if (watchingId && watchingId !== watchedId) setWatchedId(watchingId);
-  // The beat between "Your report is ready" and the report: the panel's wave
-  // finishes its last pass, then the report rises in where the panel was.
+  // The beat between "Your report is ready" and the report: the call's voice
+  // opens outward and is gone, then the report rises in where the panel was.
   // Only for a report this page watched being made; reduced motion skips it.
   const [revealHeld, setRevealHeld] = useState<string | null>(null);
   const [revealShown, setRevealShown] = useState<string | null>(null);
@@ -789,7 +797,9 @@ export function AcquisitionStudio({
       : null;
   const rootAnalysisState = rootAnalysis?.state ?? null;
   const rootAnalysisMessage =
-    rootAnalysis?.state === "needs_action" ? rootAnalysis.message : "";
+    rootAnalysis?.state === "needs_action"
+      ? (rootAnalysis.refusal ?? rootAnalysis.message)
+      : "";
   const rootStartPending =
     rootAnalysisState === "checking" || rootAnalysisState === "starting";
   const onToken = useCallback((value: string) => setToken(value), []);
@@ -1518,12 +1528,13 @@ export function AcquisitionStudio({
           const paused =
             next.state === "held" ||
             next.stages.some((stage) => stage.state === "uncertain");
-          if (paused) setError(pausedFailureMessage(next.failure_code));
-          // A failed run the server lets you retry is said once, in the panel
-          // ("Analysis failed" with its Try again), not again in a corner card.
-          else if (!(next.run_state === "failed" && next.retry_available))
+          // A run that failed is said once, by the call's own screen: why, what
+          // is kept, and the way on the server allows (its Try again).
+          if (next.run_state !== "failed")
             setError(
-              "This analysis needs attention. Your call is saved; completed work remains available.",
+              paused
+                ? pausedFailureMessage(next.failure_code)
+                : NEEDS_ATTENTION,
             );
           setExistingCallEntry({
             submissionId: bound.id,
@@ -1979,6 +1990,7 @@ export function AcquisitionStudio({
         },
         signal,
         onPut: () => uploadStore?.markSending(id),
+        onSent: (fraction) => uploadStore?.markArrived(id, fraction),
       });
       const bound = outcome.bound;
       const recoveredProgress = outcome.recovered
@@ -2050,7 +2062,11 @@ export function AcquisitionStudio({
         onPhase,
       );
       if (started.kind === "needs_action")
-        return { state: "needs_action", message: started.message };
+        return {
+          state: "needs_action",
+          message: started.message,
+          refusal: started.refusal,
+        };
       if (started.plan && active.current && !signal.aborted)
         setPlan(started.plan);
       if (active.current && !signal.aborted)
@@ -2582,6 +2598,8 @@ export function AcquisitionStudio({
         : rootAnalysisState === "needs_action" &&
             !plan?.accepted &&
             !progress?.automatic_progression &&
+            // The call's own screen says why it failed, and has the way on.
+            progress?.run_state !== "failed" &&
             !result
           ? rootAnalysisMessage
           : error,
@@ -2632,9 +2650,12 @@ export function AcquisitionStudio({
       progress,
       false,
     ).attention;
+    // Not for a run that failed: a quote never starts it again, and while one
+    // is open the call's own Try again is refused.
     const canReviewHeldPlan =
       !error &&
       progress?.state === "held" &&
+      progress.run_state !== "failed" &&
       progress.local_state === "completed" &&
       latestStage(progress, "C2")?.state === "completed";
     const waitingForApproval = Boolean(
@@ -2655,7 +2676,7 @@ export function AcquisitionStudio({
     const visibleError =
       error ||
       (statusCard ? statusIssue : "") ||
-      (pending?.accountChanged
+      (pending?.accountChanged && !submission
         ? "Your account or workspace changed. Choose your audio files again."
         : "");
     const source = submission
@@ -2714,13 +2735,8 @@ export function AcquisitionStudio({
         >
           <div className="studio-main">
             {opening ? (
-              <>
-                <p className="visually-hidden" role="status" aria-live="polite">
-                  Opening your saved call
-                </p>
-                {/* Takes over from the route's identical outline: no fade. */}
-                <PageSkeleton variant="report" instant />
-              </>
+              // The same outline as the screens before it: nothing changes.
+              <ReportGhost />
             ) : (
               <section
                 className={`panel ${styles.processingPanel}`}
@@ -2905,6 +2921,251 @@ export function AcquisitionStudio({
             : busy
               ? "uploading"
               : "upload";
+    // What a chosen call still needs before it is sent: its report's language
+    // and yes to these terms (call-choices.tsx draws them under its voice).
+    const callChoices =
+      displayFileSelected &&
+      !busy &&
+      !deletionOnlyId &&
+      policy &&
+      !submission ? (
+        <CallChoices
+          language={
+            entry?.report_languages ? (
+              <LanguageChoice
+                offered={entry.report_languages}
+                value={displayReportLanguage ?? null}
+                disabled={!!busy || reviewSelectionActive}
+                onChange={(key) => {
+                  const selected = parseReportLanguage(key);
+                  chosenReportLanguage.current = selected;
+                  setReportLanguage(selected);
+                }}
+              />
+            ) : null
+          }
+          privacyOpen={displayPrivacyOpen}
+          onPrivacyOpen={reviewSelectionActive ? undefined : setPrivacyOpen}
+          privacy={
+            <>
+              <p>{policy.description}</p>
+              {/* The server's own words come with the terms' fingerprint;
+                  the fixed sentences below are only for older servers. */}
+              {policy.privacy_details ? (
+                <p>{policy.privacy_details}</p>
+              ) : (
+                <>
+                  <p>
+                    {policy.retention_days > STANDARD_RETENTION_DAYS ? (
+                      <>
+                        Your recording is kept privately to improve AC&apos;s
+                        coaching AI until you delete it.
+                      </>
+                    ) : (
+                      <>
+                        Your recording is retained for {policy.retention_days}{" "}
+                        days so this review can finish and remain available.
+                      </>
+                    )}{" "}
+                    You can request deletion from Privacy &amp; support.
+                  </p>
+                  <p>
+                    Approved service providers may process this recording to
+                    prepare the transcript and coaching report. The recording
+                    and report remain private for the retention period above.
+                  </p>
+                </>
+              )}
+            </>
+          }
+          agreed={displayConsent}
+          agreeDisabled={!!busy || reviewSelectionActive}
+          onAgree={(accepted) => {
+            setConsent(accepted);
+            setConsentedPolicySha(
+              accepted ? (policy?.policy_sha256 ?? null) : null,
+            );
+          }}
+          noteId={localObservation ? "observed-consent-note" : undefined}
+          note={
+            localObservation ? (
+              <>
+                <p className="small-text" id="observed-consent-note">
+                  Observed checkbox value only. This does not count as consent
+                  or approval.
+                </p>
+                <p className="small-text" role="status">
+                  {localObservation.verification === "checking"
+                    ? "Upload verification was still checking when this state was observed."
+                    : localObservation.verification === "session-present"
+                      ? "An account or guest session was present at capture; no credentials were restored."
+                      : localObservation.verification ===
+                          "guest-challenge-complete"
+                        ? "Guest verification was completed locally at capture. Its token is not restored or reused."
+                        : "Guest verification was required at capture. The challenge is not run in read-only review."}
+                </p>
+              </>
+            ) : !analysisWriteBlocked &&
+              !embedded &&
+              !(
+                access?.authenticated === false && access.requestAnalysisAccess
+              ) &&
+              !session &&
+              entry?.site_key &&
+              entry.challenge_action ? (
+              <UploadCheck
+                key={checkKey}
+                siteKey={entry.site_key}
+                action={entry.challenge_action}
+                onToken={onToken}
+              />
+            ) : null
+          }
+          analyse={{
+            disabled:
+              analysisWriteBlocked ||
+              !consentCurrent ||
+              (!(
+                access?.authenticated === false && access.requestAnalysisAccess
+              ) &&
+                !session &&
+                !token) ||
+              !!busy ||
+              (allowance?.available_seconds === 0 && !allowance?.unlimited),
+            busy,
+            onClick: () => void upload(),
+          }}
+          blocked={minutesBlockedReason(
+            minutesOut,
+            purchasesAllowed,
+            allowanceLine,
+          )}
+        />
+      ) : null;
+    // One screen from the first byte to the report; it stays in this place.
+    const waitingScreen = Boolean(submission && !report && showProgress);
+    const problem = ((): CallTrouble | null => {
+      if (!visibleError || savedCallNeedsSession) return null;
+      const statusOnly = Boolean(statusIssue && !error);
+      const started = Boolean(error) && error === rootAnalysisMessage;
+      const stopped = error === NEEDS_ATTENTION;
+      // Saved without a report on purpose: a result, with nothing to retry.
+      if (waitingScreen && stopped && progress?.ai_skip) return null;
+      // The report is there but this page could not take it in.
+      const unread = statusOnly && Boolean(progress?.has_report);
+      const said =
+        visibleError instanceof AcquisitionError
+          ? visibleError.message
+          : String(visibleError);
+      const signedOut =
+        visibleError instanceof AcquisitionError && visibleError.status === 401;
+      // The way on that fits comes first and alone gets the weight.
+      const ways = [
+        signedOut &&
+          ((look: string) => (
+            <Link
+              key="sign-in"
+              data-sx-feature="analysis_studio_sign_in"
+              className={look}
+              href="/login"
+            >
+              Sign in
+            </Link>
+          )),
+        // The limit's way out (issue 243): whoever pays adds minutes; a
+        // member is told who can.
+        minutesLimitError(visibleError) &&
+          purchasesAllowed &&
+          ((look: string) => (
+            <Link
+              key="minutes"
+              className={look}
+              href={ADD_MINUTES_HREF}
+              data-sx-feature="report_get_more_minutes"
+            >
+              Get more minutes
+            </Link>
+          )),
+        error &&
+          submission &&
+          progress?.local_state === "completed" &&
+          !(processingTerminal && progress.run_state === "failed") &&
+          !(waitingScreen && signedOut) &&
+          ((look: string) => (
+            <button
+              key="retry"
+              data-sx-feature="analysis_studio_void"
+              type="button"
+              className={look}
+              disabled={!!busy || analysisPaused || analysisWriteBlocked}
+              onClick={() =>
+                void (processingTerminal ? freshPlan() : retryAnalysis())
+              }
+            >
+              {processingTerminal
+                ? "Analyse again"
+                : waitingScreen
+                  ? "Try again"
+                  : "Retry analysis"}
+            </button>
+          )),
+        (look: string) => (
+          <button
+            key="again"
+            data-sx-feature="analysis_studio_error"
+            className={look}
+            type="button"
+            disabled={!!busy}
+            onClick={() => {
+              setError("");
+              if (submission) {
+                settleStartNotice();
+                setConsentedSubmissionId(null);
+                setPollAttempt((n) => n + 1);
+              } else setAttempt((n) => n + 1);
+            }}
+          >
+            {statusOnly ? "Try again" : "Check again"}
+          </button>
+        ),
+        (!submission || !progress || (plan && !plan.accepted)) &&
+          ((look: string) => (
+            <button
+              key="another"
+              data-sx-feature="analysis_studio_analyse_another_call"
+              type="button"
+              className={look}
+              disabled={!!busy}
+              onClick={startAnotherCall}
+            >
+              Analyse another call
+            </button>
+          )),
+      ].filter((way) => typeof way === "function");
+      // Its own screen has room for one more way on, not for two that read alike.
+      const [first, ...others] = waitingScreen ? ways.slice(0, 2) : ways;
+      return {
+        soft:
+          (stopped && !stillToRun(progress)) ||
+          (statusOnly && !unread && !isFinalStatusAnswer(statusIssue)),
+        title: stopped
+          ? "This analysis needs attention"
+          : started && typeof error === "string"
+            ? "The analysis didn’t start"
+            : unread && !isFinalStatusAnswer(statusIssue)
+              ? "Your report didn’t open"
+              : errorTitle(visibleError, statusOnly),
+        message: (
+          <ErrorMessage
+            message={waitingScreen && started ? hereAlready(said) : said}
+          />
+        ),
+        main: first("primary-button"),
+        more: others.length
+          ? others.map((way) => way("secondary-button"))
+          : null,
+      };
+    })();
     const content = (
       <div
         className={`xray-app simple-app ${styles.app}`}
@@ -3109,8 +3370,9 @@ export function AcquisitionStudio({
           )}
           {savedCallRecovery}
           {/* A corner card, in the corner stack with the others: the guide,
-              the page's room and Report a problem keep clear of it there. */}
-          {visibleError && !savedCallNeedsSession && (
+              the page's room and Report a problem keep clear of it there. A
+              call's own screen says it itself (trouble, below). */}
+          {problem && !waitingScreen && (
             <InCorner>
               <div className={`notice error ${styles.error}`} role="alert">
                 <div className={styles.errorHead}>
@@ -3119,9 +3381,7 @@ export function AcquisitionStudio({
                     aria-hidden="true"
                     className={styles.errorIcon}
                   />
-                  <p className={styles.errorTitle}>
-                    {errorTitle(visibleError, Boolean(statusIssue && !error))}
-                  </p>
+                  <p className={styles.errorTitle}>{problem.title}</p>
                   {error ? (
                     <button
                       data-sx-feature="analysis_studio_dismiss"
@@ -3130,92 +3390,19 @@ export function AcquisitionStudio({
                       aria-label="Dismiss"
                       onClick={() => setError("")}
                     >
-                      <X size={15} aria-hidden="true" />
+                      <X size={18} aria-hidden="true" />
                     </button>
                   ) : null}
                 </div>
-                {statusIssue && !error && !isFinalStatusAnswer(statusIssue) && (
+                {problem.soft && !error && (
                   <p>
                     Your call is saved. Sales XRay keeps checking by itself.
                   </p>
                 )}
-                <ErrorMessage
-                  message={
-                    visibleError instanceof AcquisitionError
-                      ? visibleError.message
-                      : String(visibleError)
-                  }
-                />
+                {problem.message}
                 <div className={styles.errorActions}>
-                  <button
-                    data-sx-feature="analysis_studio_error"
-                    className="secondary-button"
-                    type="button"
-                    disabled={!!busy}
-                    onClick={() => {
-                      setError("");
-                      if (submission) {
-                        setConsentedSubmissionId(null);
-                        setPollAttempt((n) => n + 1);
-                      } else setAttempt((n) => n + 1);
-                    }}
-                  >
-                    {statusIssue && !error ? "Try again" : "Check again"}
-                  </button>
-                  {error &&
-                    submission &&
-                    progress?.local_state === "completed" && (
-                      <button
-                        data-sx-feature="analysis_studio_void"
-                        type="button"
-                        className="secondary-button"
-                        disabled={
-                          !!busy || analysisPaused || analysisWriteBlocked
-                        }
-                        onClick={() =>
-                          void (processingTerminal
-                            ? freshPlan()
-                            : retryAnalysis())
-                        }
-                      >
-                        {processingTerminal
-                          ? "Request a fresh plan"
-                          : "Retry analysis"}
-                      </button>
-                    )}
-                  {(!submission || !progress || (plan && !plan.accepted)) && (
-                    <button
-                      data-sx-feature="analysis_studio_analyse_another_call"
-                      type="button"
-                      className="secondary-button"
-                      disabled={!!busy}
-                      onClick={startAnotherCall}
-                    >
-                      <ArrowRight size={16} aria-hidden="true" />
-                      Analyse another call
-                    </button>
-                  )}
-                  {/* The limit's way out (issue 243): whoever pays adds
-                      minutes; a member is told who can. */}
-                  {minutesLimitError(visibleError) && purchasesAllowed ? (
-                    <Link
-                      className="primary-button"
-                      href={ADD_MINUTES_HREF}
-                      data-sx-feature="report_get_more_minutes"
-                    >
-                      Get more minutes
-                    </Link>
-                  ) : null}
-                  {visibleError instanceof AcquisitionError &&
-                    visibleError.status === 401 && (
-                      <Link
-                        data-sx-feature="analysis_studio_sign_in"
-                        className="text-button"
-                        href="/login"
-                      >
-                        Sign in
-                      </Link>
-                    )}
+                  {problem.main}
+                  {problem.more}
                 </div>
               </div>
             </InCorner>
@@ -3392,7 +3579,9 @@ export function AcquisitionStudio({
                       purchasesAllowed,
                       allowanceLine,
                     )}
-                  />
+                  >
+                    {callChoices}
+                  </AcquisitionFileStage>
                 ) : !displayFileSelected && !submission ? (
                   <div className={styles.dropZone} data-upload-dropzone>
                     <span className="studio-upload-icon">
@@ -3618,255 +3807,9 @@ export function AcquisitionStudio({
                     ) : null}
                   </div>
                 )}
-                {displayFileSelected &&
-                  !busy &&
-                  !deletionOnlyId &&
-                  policy &&
-                  !submission && (
-                    <div className="studio-consent">
-                      <p className={styles.verifyHeading}>
-                        <span>2</span> Verify and continue
-                      </p>
-                      <h3>Upload privately</h3>
-                      {entry?.report_languages && (
-                        <div className={styles.reportLanguage}>
-                          <label htmlFor="report-language">
-                            Report language
-                          </label>
-                          <div className={styles.languagePair}>
-                            <span className={styles.languageFixed}>
-                              <Check size={13} aria-hidden="true" />
-                              English
-                            </span>
-                            <span
-                              className={styles.languagePlus}
-                              aria-hidden="true"
-                            >
-                              +
-                            </span>
-                            <Picker
-                              data-sx-feature="analysis_studio_report_language"
-                              sxKeys={["en", "hi-Deva+en", "mr-Deva+en"]}
-                              id="report-language"
-                              describedBy="report-language-help"
-                              title="Report language"
-                              className={styles.languagePicker}
-                              value={displayReportLanguage ?? null}
-                              placeholder={
-                                localObservation
-                                  ? "No language selection observed"
-                                  : undefined
-                              }
-                              disabled={
-                                !!busy ||
-                                reviewSelectionActive ||
-                                entry.report_languages.length < 2
-                              }
-                              options={[
-                                ...(displayReportLanguage &&
-                                !entry.report_languages.includes(
-                                  displayReportLanguage,
-                                )
-                                  ? [
-                                      {
-                                        key: displayReportLanguage,
-                                        label: `${reportLanguageLabels[displayReportLanguage]} (observed)`,
-                                      },
-                                    ]
-                                  : []),
-                                ...entry.report_languages.map((language) => ({
-                                  key: language,
-                                  label: secondLanguageLabels[language],
-                                })),
-                              ]}
-                              onChange={(key) => {
-                                const selected = parseReportLanguage(key);
-                                chosenReportLanguage.current = selected;
-                                setReportLanguage(selected);
-                              }}
-                            />
-                          </div>
-                          <p id="report-language-help">
-                            {entry.report_languages.length > 1
-                              ? "A second language is written in Devanagari with familiar English sales terms. Quotes stay as spoken; the call’s own language is detected automatically."
-                              : "The call’s spoken language is detected automatically. Second report languages appear here once enabled."}
-                          </p>
-                        </div>
-                      )}
-                      <p className={styles.freeBadge}>
-                        <span aria-hidden="true">
-                          <Check size={13} />
-                        </span>
-                        Free analysis · part of your free trial
-                      </p>
-                      <details
-                        data-sx-feature="analysis_studio_privacy_details"
-                        className={styles.privacyDetails}
-                        open={displayPrivacyOpen}
-                        onClick={(event) => {
-                          if (reviewSelectionActive) event.preventDefault();
-                        }}
-                        onToggle={(event) => {
-                          if (!reviewSelectionActive)
-                            setPrivacyOpen(event.currentTarget.open);
-                        }}
-                      >
-                        <summary data-sx-feature="analysis_studio_privacy_details">
-                          Privacy details
-                        </summary>
-                        <p>{policy.description}</p>
-                        {/* The server's own words come with the terms' fingerprint;
-                            the fixed sentences below are only for older servers. */}
-                        {policy.privacy_details ? (
-                          <p>{policy.privacy_details}</p>
-                        ) : (
-                          <>
-                            <p>
-                              {policy.retention_days >
-                              STANDARD_RETENTION_DAYS ? (
-                                <>
-                                  Your recording is kept privately to improve
-                                  AC&apos;s coaching AI until you delete it.
-                                </>
-                              ) : (
-                                <>
-                                  Your recording is retained for{" "}
-                                  {policy.retention_days} days so this review
-                                  can finish and remain available.
-                                </>
-                              )}{" "}
-                              You can request deletion from Privacy &amp;
-                              support.
-                            </p>
-                            <p>
-                              Approved service providers may process this
-                              recording to prepare the transcript and coaching
-                              report. The recording and report remain private
-                              for the retention period above.
-                            </p>
-                          </>
-                        )}
-                      </details>
-                      <label className={styles.consentLabel}>
-                        <input
-                          data-sx-feature="analysis_studio_enter"
-                          type="checkbox"
-                          checked={displayConsent}
-                          disabled={!!busy || reviewSelectionActive}
-                          aria-describedby={
-                            localObservation
-                              ? "observed-consent-note"
-                              : undefined
-                          }
-                          onChange={(event) => {
-                            const accepted = event.target.checked;
-                            setConsent(accepted);
-                            setConsentedPolicySha(
-                              accepted ? (policy?.policy_sha256 ?? null) : null,
-                            );
-                          }}
-                        />
-                        <span>
-                          I agree to the{" "}
-                          <a
-                            data-sx-feature="analysis_studio_terms"
-                            href="https://app.authorityclosers.com/terms"
-                          >
-                            Terms
-                          </a>{" "}
-                          and{" "}
-                          <a
-                            data-sx-feature="analysis_studio_privacy_policy"
-                            href="https://app.authorityclosers.com/privacy"
-                          >
-                            Privacy Policy
-                          </a>
-                          .
-                        </span>
-                      </label>
-                      {localObservation && (
-                        <p className="small-text" id="observed-consent-note">
-                          Observed checkbox value only. This does not count as
-                          consent or approval.
-                        </p>
-                      )}
-                      <div className={styles.uploadActions}>
-                        {localObservation ? (
-                          <p className="small-text" role="status">
-                            {localObservation.verification === "checking"
-                              ? "Upload verification was still checking when this state was observed."
-                              : localObservation.verification ===
-                                  "session-present"
-                                ? "An account or guest session was present at capture; no credentials were restored."
-                                : localObservation.verification ===
-                                    "guest-challenge-complete"
-                                  ? "Guest verification was completed locally at capture. Its token is not restored or reused."
-                                  : "Guest verification was required at capture. The challenge is not run in read-only review."}
-                          </p>
-                        ) : (
-                          !analysisWriteBlocked &&
-                          !embedded &&
-                          !(
-                            access?.authenticated === false &&
-                            access.requestAnalysisAccess
-                          ) &&
-                          !session &&
-                          entry?.site_key &&
-                          entry.challenge_action && (
-                            <UploadCheck
-                              key={checkKey}
-                              siteKey={entry.site_key}
-                              action={entry.challenge_action}
-                              onToken={onToken}
-                            />
-                          )
-                        )}
-                        <button
-                          data-sx-feature="analysis_studio_upload"
-                          type="button"
-                          className="primary-button studio-wide"
-                          disabled={
-                            analysisWriteBlocked ||
-                            !consentCurrent ||
-                            (!(
-                              access?.authenticated === false &&
-                              access.requestAnalysisAccess
-                            ) &&
-                              !session &&
-                              !token) ||
-                            !!busy ||
-                            (allowance?.available_seconds === 0 &&
-                              !allowance?.unlimited)
-                          }
-                          onClick={() => void upload()}
-                        >
-                          {busy ? (
-                            <LoaderCircle className="spin" size={17} />
-                          ) : (
-                            <ArrowRight size={17} aria-hidden="true" />
-                          )}
-                          {busy || "Analyse my call"}
-                        </button>
-                        {/* Off for want of minutes: why, under the button
-                            itself (Dipak, bugs 200 and 201, 13 Nov 2026: "it
-                            doesn't click here"; his WAV was fine, the reason
-                            sat at the top, out of sight). */}
-                        {minutesBlockedReason(
-                          minutesOut,
-                          purchasesAllowed,
-                          allowanceLine,
-                        ) ? (
-                          <p className="small-text" role="status">
-                            {minutesBlockedReason(
-                              minutesOut,
-                              purchasesAllowed,
-                              allowanceLine,
-                            )}
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-                  )}
+                {/* A review of an earlier screen shows its choices here; the
+                    live ones stand under the chosen call's voice. */}
+                {localObservation ? callChoices : null}
                 {submission && !report && plan && consent && (
                   <div className="studio-consent">
                     <h3>Ready to continue</h3>
@@ -3940,8 +3883,8 @@ export function AcquisitionStudio({
                   // Both states share this one place, so the panel and its
                   // wave stay on screen as sending turns into analysing
                   // instead of being drawn again (owner, 19 Oct).
-                  <AcquisitionProcessingPanel
-                    upload={{ fraction: null }}
+                  <CallProgressPanel
+                    sending
                     localEnvelope={fileWave}
                     stageRows={[]}
                     statusText="Sending your call"
@@ -3952,8 +3895,8 @@ export function AcquisitionStudio({
                         : undefined
                     }
                   />
-                ) : submission && !report && showProgress ? (
-                  <AcquisitionProcessingPanel
+                ) : waitingScreen && submission ? (
+                  <CallProgressPanel
                     submissionId={submission.id}
                     localEnvelope={waveForCall(
                       fileSentAs,
@@ -3964,6 +3907,8 @@ export function AcquisitionStudio({
                     progress={progress}
                     waitingForApproval={waitingForApproval}
                     accepted={plan?.accepted ?? false}
+                    opening={revealing}
+                    trouble={problem}
                     refreshProblem={!!statusIssue}
                     stageRows={processingProjection.rows}
                     statusText={processingProjection.title}
@@ -4056,7 +4001,7 @@ export function AcquisitionStudio({
                         Delete this call…
                       </button>
                     )}
-                  </AcquisitionProcessingPanel>
+                  </CallProgressPanel>
                 ) : null}
                 {/* The progress screen keeps deletion in its ⋯ menu. */}
                 {(deletionOnlyId ||
@@ -4530,6 +4475,13 @@ export function AcquisitionStudio({
     );
   }
 }
+
+/** A start's own words for who has the call open already: they stop before
+ *  "Open the call to …", because the way on stands right under them. */
+const hereAlready = (text: string) =>
+  text
+    .replace(/\s+Open the call to [^.]*\.$/, "")
+    .replace(/;\s*open the call to [^.]*\.$/, ".");
 
 function errorTitle(error: unknown, statusOnly: boolean) {
   if (statusOnly && !isFinalStatusAnswer(error))

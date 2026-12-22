@@ -176,6 +176,8 @@ export function GuideOverlay({
           className={styles.coach}
           aria-hidden="true"
           data-guide-coach
+          // One button, not a part of the page: the frame takes its shape.
+          data-button={target.height <= 80 ? "" : undefined}
           style={{
             left: target.left,
             top: target.top,

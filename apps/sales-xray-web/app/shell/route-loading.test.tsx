@@ -95,6 +95,12 @@ it("draws the opened page's outline at the root while it loads", async () => {
   );
   expect(studio).toContain("Drop your call recording here");
 
+  // A report's own outline is there from the first frame, not after a fetch.
+  place.pathname = "/analysis/calls/0b6e7c52-3f0e-4a8e-9a55-2d4f1c9e8b10";
+  const report = await html(<Loading />);
+  expect(report).toContain("data-report-ghost");
+  expect(report).toContain("Opening your saved call");
+
   place.pathname = "/login";
   const plain = await html(<Loading />);
   expect(plain).toContain('aria-busy="true"');

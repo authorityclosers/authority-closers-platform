@@ -12,8 +12,8 @@ import {
   type ScopedSavedReport,
 } from "../../../report-preload";
 import { useWorkspaceAccess } from "../../../workspace-access";
-import { ReportGhost } from "../../../shell/report-ghost";
-import styles from "./saved-report.module.css";
+import { CallOpeningSkeletonContent } from "../../../shell/call-opening-skeleton";
+import { OpeningCurtain } from "./opening-curtain";
 
 type Details = typeof AcquisitionStudio;
 let detailsModule: Promise<
@@ -31,7 +31,10 @@ function loadDetails() {
   ));
 }
 
-/** The verified summary loads beside the larger interactive report bundle. */
+/**
+ * A saved call's report: its data first, then the page that shows it. The
+ * report's outline stands from the first moment until the report itself does.
+ */
 export function SavedReportPage({ callId }: { callId: string }) {
   const access = useWorkspaceAccess();
   const context =
@@ -65,7 +68,7 @@ export function SavedReportPage({ callId }: { callId: string }) {
             id: "report-details-load",
             tone: "error",
             title: "Report details didn't load",
-            message: "Your summary is safe. Try again.",
+            message: "Your report is safe. Try again.",
             action: {
               label: "Try again",
               run: () => setRound((value) => value + 1),
@@ -110,29 +113,21 @@ export function SavedReportPage({ callId }: { callId: string }) {
   );
   // Processing, permission errors and retries keep the studio's existing flow.
   if (Details && value)
-    return <Details requestedCallId={callId} initialSavedReport={seed} />;
+    return (
+      <>
+        <Details requestedCallId={callId} initialSavedReport={seed} />
+        {seed ? <OpeningCurtain key={callId} /> : null}
+      </>
+    );
   return (
     <AcquisitionShell
       authenticated={access?.authenticated === true}
-      active="analyse"
+      active="calls"
       mobileFit
       pageName="Report"
       loading={!context}
     >
-      <div className={styles.opening} data-report-opening="">
-        {/* Opens in the report's own shape (UX review, 16 Dec 2026); the
-            verified summary, once read, sits in it where it is useful. */}
-        <ReportGhost>
-          {seed ? (
-            <section className={styles.summary} aria-label="Call summary">
-              <h2>Call summary</h2>
-              <p data-report-summary-preview="">
-                {seed.value.result.report.summary}
-              </p>
-            </section>
-          ) : null}
-        </ReportGhost>
-      </div>
+      <CallOpeningSkeletonContent />
     </AcquisitionShell>
   );
 }

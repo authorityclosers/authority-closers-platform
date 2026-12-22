@@ -11,9 +11,9 @@ const ignore = () => {};
 
 /**
  * New analysis while its route or session loads: the studio's own upload
- * screen (heading, drop area, footer) in its wrappers, with the file picker
- * held until the page is ready. The loaded page draws the same boxes, so
- * the only change on arrival is that "Choose a file" wakes up.
+ * screen (the voice, the words and the button) in its wrappers, with the file
+ * picker held until the page is ready. The loaded page draws the same stage,
+ * so the only change on arrival is that "Choose a file" wakes up.
  */
 export function NewAnalysisSkeletonContent() {
   const theme = useTheme()?.resolved ?? "light";

@@ -6,8 +6,13 @@ import Link from "next/link";
 import type { MouseEvent } from "react";
 
 import { callHref } from "../acquisition-client";
-import { useUploadSession, useUploadSnapshot } from "../hooks/upload-session";
-import { Glyph } from "../lightbox/glyph";
+import {
+  useUploadArrived,
+  useUploadSession,
+  useUploadSnapshot,
+} from "../hooks/upload-session";
+import { useInApp } from "../in-app-client";
+import { VoiceMark, type VoiceMarkState } from "../voice-stage/voice-mark";
 import styles from "./upload-indicator.module.css";
 
 function fileSizeLabel(bytes: number) {
@@ -17,8 +22,9 @@ function fileSizeLabel(bytes: number) {
 
 /**
  * The minimized state of an upload owned by the root layout, shown on views
- * that do not display it themselves. It reports transport facts only: bytes in
- * flight, the server-bound call, or an unconfirmed outcome.
+ * that do not display it themselves: the call's own voice, small, and the same
+ * words as the big screen. It reports transport facts only: bytes in flight,
+ * the server-bound call, or an unconfirmed outcome.
  */
 export function UploadIndicator({
   onOpenIntake,
@@ -28,6 +34,9 @@ export function UploadIndicator({
 }) {
   const store = useUploadSession();
   const snapshot = useUploadSnapshot();
+  const arrived = useUploadArrived();
+  // It goes on from page to page, but not once the app or the tab is closed.
+  const open = useInApp() ? "keep the app open" : "keep this tab open";
   if (
     !store ||
     snapshot.phase === "idle" ||
@@ -41,9 +50,7 @@ export function UploadIndicator({
         aria-label="Upload status"
         data-upload-indicator="account_changed"
       >
-        <span className={styles.mark} aria-hidden="true">
-          <Glyph name="retry" size={18} />
-        </span>
+        <VoiceMark state="rest" className={styles.mark} />
         <div className={styles.copy} role="status" aria-live="polite">
           <strong>Upload state cleared after an account change</strong>
           <span className={styles.note}>
@@ -64,6 +71,7 @@ export function UploadIndicator({
     );
   const upload = snapshot;
   const analysis = upload.phase === "saved" ? upload.analysis : undefined;
+  const sending = upload.phase === "preparing" || upload.phase === "uploading";
   const starting =
     analysis?.state === "checking" || analysis?.state === "starting";
   const settle = () => store.settle(upload.intentId);
@@ -73,6 +81,33 @@ export function UploadIndicator({
     event.preventDefault();
     onOpenIntake();
   };
+  const mark: VoiceMarkState =
+    sending || starting
+      ? "working"
+      : upload.phase === "saved" && analysis?.state !== "needs_action"
+        ? "done"
+        : "rest";
+  const [title, note] = sending
+    ? ["Sending your call", `${open} until it’s sent.`]
+    : analysis?.state === "checking"
+      ? ["Checking your recording", "It’s saved. The analysis starts next."]
+      : analysis?.state === "starting"
+        ? ["Starting your analysis", "Your recording is saved."]
+        : analysis?.state === "accepted"
+          ? [
+              "Your call report is on its way",
+              `It will be in ${CALLS_PAGE_NAME} when it’s ready.`,
+            ]
+          : analysis?.state === "needs_action"
+            ? ["Your recording is saved", analysis.message]
+            : upload.phase === "saved"
+              ? ["Your recording is saved", ""]
+              : [
+                  "Not sure it arrived",
+                  upload.reconciliation === "missing"
+                    ? "The server did not find it. Review the terms before trying again."
+                    : "Check before you send it again.",
+                ];
   return (
     <aside
       className={styles.indicator}
@@ -80,58 +115,24 @@ export function UploadIndicator({
       data-upload-indicator={upload.phase}
       data-analysis-start={analysis?.state}
     >
-      <span className={styles.mark} aria-hidden="true">
-        {upload.phase === "preparing" ||
-        upload.phase === "uploading" ||
-        starting ? (
-          <span className={styles.live} />
-        ) : (
-          <Glyph
-            name={upload.phase === "saved" ? "saved" : "retry"}
-            size={18}
-          />
-        )}
-      </span>
-      <div className={styles.copy} role="status" aria-live="polite">
-        <strong>
-          {upload.phase === "preparing"
-            ? "Preparing private upload"
-            : upload.phase === "uploading"
-              ? "Uploading privately"
-              : analysis?.state === "checking"
-                ? "Checking recording"
-                : analysis?.state === "starting"
-                  ? "Starting analysis"
-                  : analysis?.state === "accepted"
-                    ? "Analysis started"
-                    : analysis?.state === "needs_action"
-                      ? "Recording saved · needs action"
-                      : upload.phase === "saved"
-                        ? "Upload saved"
-                        : "Upload not confirmed"}
-        </strong>
-        <span className={styles.name} title={upload.fileName}>
-          {upload.fileName}
-        </span>
-        <span className={styles.note}>
-          {upload.phase === "preparing"
-            ? `${fileSizeLabel(upload.totalBytes)} · preparing your recording`
-            : upload.phase === "uploading"
-              ? `${fileSizeLabel(upload.totalBytes)} · keep this tab open until it’s saved`
-              : analysis?.state === "checking"
-                ? "Saved. The server is checking the file before analysis starts."
-                : analysis?.state === "starting"
-                  ? "Saved. Starting the analysis you approved."
-                  : analysis?.state === "accepted"
-                    ? `Your report will appear in ${CALLS_PAGE_NAME} when it’s ready.`
-                    : analysis?.state === "needs_action"
-                      ? analysis.message
-                      : upload.phase === "saved"
-                        ? "The server has your recording."
-                        : upload.reconciliation === "missing"
-                          ? "The server did not find it. Review current consent before trying again."
-                          : "Check whether it arrived before uploading again."}
-        </span>
+      <VoiceMark state={mark} className={styles.mark} />
+      <div className={styles.copy}>
+        <div role="status" aria-live="polite" className={styles.said}>
+          <strong>{title}</strong>
+          <span className={styles.aloud}> {upload.fileName}. </span>
+          {note ? (
+            <span className={sending ? styles.aloud : styles.note}>{note}</span>
+          ) : null}
+        </div>
+        {/* It counts up all the time, so it stands outside what is read out. */}
+        {sending ? (
+          <span className={styles.note} aria-hidden="true">
+            {upload.phase === "uploading" && arrived !== null
+              ? `${Math.round(arrived * 100)}% sent`
+              : fileSizeLabel(upload.totalBytes)}
+            {` · ${open}`}
+          </span>
+        ) : null}
       </div>
       <div className={styles.actions}>
         {upload.phase === "saved" ? (
@@ -141,7 +142,7 @@ export function UploadIndicator({
             href={callHref(upload.submissionId, upload.homeHref)}
             onClick={settle}
           >
-            Open call
+            Open<span className={styles.aloud}> call</span>
           </Link>
         ) : (
           <Link
@@ -150,9 +151,8 @@ export function UploadIndicator({
             href={upload.homeHref}
             onClick={openIntake}
           >
-            {upload.phase === "preparing" || upload.phase === "uploading"
-              ? "View upload"
-              : "Check upload"}
+            {sending ? "View" : "Check"}
+            <span className={styles.aloud}> upload</span>
           </Link>
         )}
         {upload.phase === "saved" && !starting ? (
@@ -163,7 +163,7 @@ export function UploadIndicator({
             aria-label="Dismiss upload status"
             onClick={settle}
           >
-            <X size={16} aria-hidden="true" />
+            <X size={18} aria-hidden="true" />
           </button>
         ) : null}
       </div>

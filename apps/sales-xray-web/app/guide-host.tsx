@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import { readCallSummary } from "./dashboard/dashboard-data";
 import { GuideOverlay, type CoachTarget } from "./guide-overlay";
 import { GuideProgressStore } from "./guide-progress";
 import {
@@ -204,12 +205,57 @@ export function FirstCallGuide() {
   )
     return null;
   return (
-    <GuideEngine
-      key={`${access.context.personId}:${FIRST_CALL_GUIDE.version}`}
+    <OpensForAFirstCall
+      key={`${access.context.tenantId}:${access.context.personId}:${FIRST_CALL_GUIDE.version}`}
       userId={access.context.personId}
       isOrgOwner={
         workspace?.kind === "organisation" && workspace.role === "owner"
       }
     />
+  );
+}
+
+/**
+ * The guide opens by itself only where there is no report yet (22 Dec 2026):
+ * someone who works with reports knows the way. What this device remembers
+ * decides first, so a guide turned on from the account menu always opens.
+ * With nothing remembered the saved calls are counted: a report puts the guide
+ * away, as closing it does, and an answer that doesn't come leaves it closed.
+ */
+function OpensForAFirstCall({
+  userId,
+  isOrgOwner,
+}: {
+  userId: string;
+  isOrgOwner: boolean;
+}) {
+  const [store] = useState(
+    () => new GuideProgressStore(userId, FIRST_CALL_GUIDE),
+  );
+  const untouched = useSyncExternalStore(
+    store.subscribe,
+    store.isUntouched,
+    () => true,
+  );
+  const [firstCall, setFirstCall] = useState(false);
+  useEffect(() => {
+    if (!untouched) return;
+    const controller = new AbortController();
+    readCallSummary(controller.signal).then(
+      (summary) => {
+        if (controller.signal.aborted || !summary) return;
+        if (summary.completed === 0) setFirstCall(true);
+        else
+          store.update({
+            stepId: FIRST_CALL_GUIDE.steps[0].id,
+            status: "skipped",
+          });
+      },
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [untouched, store]);
+  return untouched && !firstCall ? null : (
+    <GuideEngine userId={userId} isOrgOwner={isOrgOwner} />
   );
 }

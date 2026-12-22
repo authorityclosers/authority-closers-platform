@@ -22,6 +22,8 @@ export class GuideProgressStore {
   readonly key: string;
   private readonly offKey: string | null;
   private value: GuideProgress;
+  /** Nothing is remembered yet: never opened, closed or turned on here. */
+  private untouched = true;
   private listeners = new Set<() => void>();
 
   constructor(
@@ -56,11 +58,10 @@ export class GuideProgressStore {
         stored = { stepId: parsed.stepId as string, status: parsed.status };
       // Owner, 5 Oct 2026: once closed, the guide returns only when the
       // person turns it back on from the account menu, in any later version.
-      if (
-        this.offKey &&
-        localStorage.getItem(this.offKey) === "1" &&
-        (!stored || stored.status === "active")
-      )
+      const off =
+        this.offKey !== null && localStorage.getItem(this.offKey) === "1";
+      this.untouched = !stored && !off;
+      if (off && (!stored || stored.status === "active"))
         return { stepId: stored?.stepId ?? initial.stepId, status: "skipped" };
     } catch {
       // Storage may be disabled or corrupt; the guide still works in memory.
@@ -70,10 +71,17 @@ export class GuideProgressStore {
 
   getSnapshot = () => this.value;
   getServerSnapshot = () => null;
+  /** Nothing is remembered for this guide yet: whether it opens is still open. */
+  isUntouched = () => this.untouched;
 
   private refresh = () => {
+    const untouched = this.untouched;
     const next = this.read();
-    if (next.stepId === this.value.stepId && next.status === this.value.status)
+    if (
+      next.stepId === this.value.stepId &&
+      next.status === this.value.status &&
+      untouched === this.untouched
+    )
       return;
     this.value = next;
     this.listeners.forEach((listener) => listener());
@@ -108,11 +116,14 @@ export class GuideProgressStore {
   };
 
   update(value: GuideProgress) {
+    // A first choice is remembered even when it is what already showed.
     if (
+      !this.untouched &&
       value.stepId === this.value.stepId &&
       value.status === this.value.status
     )
       return;
+    this.untouched = false;
     this.value = value;
     try {
       localStorage.setItem(this.key, JSON.stringify(value));
