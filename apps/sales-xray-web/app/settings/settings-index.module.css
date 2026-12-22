@@ -278,6 +278,27 @@ button.row:active {
   background: var(--sx-fill);
 }
 
+/* A computer: the cards side by side, each setting one click away. */
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: start;
+  gap: 20px;
+}
+
+.column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+@media (min-width: 900px) {
+  a.row:hover,
+  button.row:hover {
+    background-color: var(--sx-fill-soft);
+  }
+}
+
 @media (max-width: 899.98px) {
   .outline {
     display: grid;

@@ -1,12 +1,11 @@
-import { act } from "react";
+import { act, Activity } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { SideGlass } from "./growth-phone";
 import {
   PerformanceView,
   flags,
-  measures,
-  missed,
   percent,
   sellerLine,
 } from "./performance-view";
@@ -114,10 +113,17 @@ function answer(value: Effort) {
       if (String(input).includes("/revenue/")) {
         return new Response("{}", { status: 404 });
       }
+      if (String(input).includes("/activity?")) return noCalls();
       return new Response(JSON.stringify(value));
     }),
   );
 }
+
+/** The day's calls by hour: none yet. */
+const noCalls = () =>
+  new Response(
+    JSON.stringify({ items: [], next_before: null, timezone: "Asia/Kolkata" }),
+  );
 
 async function mount(visual = false) {
   host = document.createElement("div");
@@ -133,29 +139,80 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const table = (rows: { label: string; inbound: string; cold: string }[]) =>
-  Object.fromEntries(
-    rows.map((item) => [item.label, [item.inbound, item.cold]]),
+/** Each number's row, Inbound then Cold: "Connected" -> ["16 40%", "12 20%"]. */
+function numbers(within: ParentNode = host) {
+  const words = (cell: Element | null) =>
+    cell?.textContent
+      ?.replace(/^(Inbound|Cold) /, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  return Object.fromEntries(
+    [...within.querySelectorAll("dl > div")].map((row) => [
+      row.querySelector("dt")?.textContent,
+      [
+        words(row.querySelector('dd[data-side="inbound"]')),
+        words(row.querySelector('dd[data-side="cold"]')),
+      ],
+    ]),
   );
+}
 
-it("measures Inbound and Cold apart, as Dipak's table does", () => {
-  const work = table(measures(inbound, cold));
-  expect(work["Calls attempted"]).toEqual(["40", "60"]);
-  expect(work["Connection rate"]).toEqual(["40%", "20%"]);
-  expect(work["Talk time"]).toEqual(["1 h 20 min", "30 min"]);
-  expect(work["Contact coverage"]).toEqual(["75%", "6%"]);
-  expect(work["Worked → Interested"]).toEqual(["20%", "4%"]);
-  // First-call speed is Inbound's: a Cold list's import time says nothing.
-  expect(work["First call in"]).toEqual(["7 min", "Not measured"]);
-  const gone = table(missed(inbound, cold));
-  expect(gone["Late now (follow-up time passed)"]).toEqual(["2", "–"]);
-  expect(gone["Missed calls"]).toEqual(["3", "0"]);
-  expect(gone["Not called back"]).toEqual(["1", "0"]);
-  expect(gone["Not called yet"]).toEqual(["3", "900"]);
+async function show(value: Effort, past = false) {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () =>
+    root.render(<SideGlass effort={value} open past={past} />),
+  );
+}
+
+it("keeps every number of the old tables, Inbound and Cold apart", async () => {
+  await show(effort(true));
+  expect(numbers()).toEqual({
+    Connected: ["16 40%", "12 20%"],
+    "Talk time": ["1 h 20 min", "30 min"],
+    "Leads reached": ["14", "11"],
+    "Leads called": ["30 75%", "55 6%"],
+    Interested: ["5 20%", "2 4%"],
+    Meetings: ["2", "0"],
+    Won: ["1", "0"],
+    "Missed calls": ["3", "0"],
+    "Not called back": ["1", "0"],
+    // A Cold list has no promised time, so its one late lead still counts.
+    "Late follow-ups": ["2", "1"],
+    "Not called yet": ["3", "900"],
+  });
+  // Each number that has a list opens it, on its own side.
+  const open = [...host.querySelectorAll("dd a")].map((link) =>
+    link.getAttribute("href"),
+  );
+  expect(open).toEqual(
+    expect.arrayContaining([
+      "/leads?tab=all&stage=interested",
+      "/leads?tab=all&stage=won",
+      "/leads?view=to_call&side=cold",
+      "/leads?view=follow_ups&when=late",
+    ]),
+  );
   expect(percent(1, 0)).toBe("–");
   expect(sellerLine(seller())).toBe(
     "100 calls · 28% connected · 1 h 50 min talk",
   );
+});
+
+it("names what is still zero once, and leaves out how leads stand now on a past day", async () => {
+  await show(
+    {
+      ...effort(true),
+      inbound: { ...inbound, won: 0, missed_calls: 0 },
+      cold,
+    },
+    true,
+  );
+  expect(Object.keys(numbers())).not.toContain("Won");
+  expect(Object.keys(numbers())).not.toContain("Not called yet");
+  expect(host.textContent).toContain("0 Won · Missed calls");
+  expect(host.textContent).not.toContain("Late follow-ups");
 });
 
 it("flags only what needs the owner's eye", () => {
@@ -178,20 +235,35 @@ it("flags only what needs the owner's eye", () => {
   ).toEqual([]);
 });
 
-it("shows an owner the team and each seller, flags first", async () => {
+it("shows an owner Growth's pictures, every number, then each seller", async () => {
   answer(effort(true));
   await mount();
-  expect(asked).toEqual(["/v1/lead-desk/performance/sellers?days=1"]);
-  const team = host.querySelector('[aria-labelledby="team-title"]');
+  expect(asked).toContain("/v1/lead-desk/performance/sellers?days=1");
+  const titles = Array.from(host.querySelectorAll("h2"), (h) => h.textContent);
+  expect(titles).toEqual(
+    expect.arrayContaining([
+      "Reach",
+      "Team",
+      "Inbound and Cold",
+      "How sales are going",
+      "Each seller",
+    ]),
+  );
+  // Every number, two sides; the one table left is the sellers', to sort.
+  expect(numbers()["Not called yet"]).toEqual(["3", "900"]);
+  expect(host.querySelectorAll("table")).toHaveLength(1);
+  // What needs someone opens the list it counts.
   expect(
-    Array.from(team?.querySelectorAll("table") ?? [], (item) =>
-      item.getAttribute("aria-label"),
-    ),
+    Array.from(host.querySelectorAll("[data-need]"), (link) => [
+      link.getAttribute("data-need"),
+      link.getAttribute("href"),
+    ]),
   ).toEqual([
-    "The team's work, Inbound and Cold",
-    "The team's missed work, Inbound and Cold",
+    ["late", "/leads?view=follow_ups&when=late&side=all"],
+    ["backlog", "/leads?view=to_call&side=all"],
+    ["missed", "/analysis/calls?day=today&team=1&outcome=missed"],
+    ["recordings", "/analysis/calls?day=today&team=1&outcome=no_recording"],
   ]);
-  expect(team?.textContent).toContain("2 calls without a recording today");
   // One row a seller (competitor teardown #18); a tap opens their card and day.
   const row = host.querySelector('table[aria-label="Each seller"] tbody tr');
   expect(row?.querySelector("th")?.textContent).toBe("Asha Fictional");
@@ -205,7 +277,7 @@ it("shows an owner the team and each seller, flags first", async () => {
   expect(card?.open).toBe(true);
   const summary = card?.querySelector("summary");
   expect(summary?.querySelector("strong")?.textContent).toBe("Asha Fictional");
-  // The red flags show before the card opens.
+  // The red flags come first.
   expect(
     Array.from(
       summary?.querySelectorAll("li") ?? [],
@@ -217,6 +289,16 @@ it("shows an owner the team and each seller, flags first", async () => {
     "1 task overdue",
     "2 calls without a recording",
   ]);
+  // Their own numbers, every one, and the calls and leads they count.
+  expect(numbers(card!)["Leads called"]).toEqual(["30 75%", "55 6%"]);
+  expect(
+    card?.querySelector('[data-need="missed"]')?.getAttribute("href"),
+  ).toBe(
+    "/analysis/calls?day=today&person=00000000-0000-4000-8000-000000000001&outcome=missed",
+  );
+  expect(card?.querySelector('[data-need="late"]')?.getAttribute("href")).toBe(
+    "/leads?view=follow_ups&when=late&seller=00000000-0000-4000-8000-000000000001&side=all",
+  );
   // Breaks: red unless set; ≈ next to a call from the app's Call button.
   const gap = card?.querySelector('[aria-label="3 longest breaks"] li');
   expect(gap?.hasAttribute("data-red")).toBe(true);
@@ -281,25 +363,16 @@ it("shows on Growth what left Home: reach, Inbound and Cold, how sales go", asyn
 it("shows a seller only their own, and reads 7 days on request", async () => {
   answer(effort(false));
   await mount();
-  expect(host.querySelector('[aria-labelledby="team-title"]')).toBeNull();
-  const own = host.querySelector("details");
-  expect(own?.open).toBe(true);
-  expect(own?.querySelector("summary strong")?.textContent).toBe("You");
-  // Five headline numbers, the rest one tap away, and no line repeating a
-  // chip (simplify pass, owner approved 2 Nov 2026).
-  expect(
-    own?.querySelectorAll(
-      'table[aria-label="Your work, Inbound and Cold"] tbody tr',
-    ),
-  ).toHaveLength(5);
-  expect(
-    Array.from(
-      own?.querySelectorAll("summary") ?? [],
-      (item) => item.textContent,
-    ),
-  ).toContain("More numbers");
-  expect(own?.textContent).not.toContain("No tasks overdue");
-  expect(own?.textContent).not.toContain("today has its recording");
+  expect(host.querySelector("table")).toBeNull();
+  const titles = () =>
+    Array.from(host.querySelectorAll("h2"), (h) => h.textContent);
+  expect(titles()).toEqual(
+    expect.arrayContaining(["Your work", "Inbound and Cold", "Breaks"]),
+  );
+  expect(titles()).not.toContain("Each seller");
+  expect(host.querySelector('[aria-label="3 longest breaks"]')).not.toBeNull();
+  expect(host.textContent).not.toContain("No tasks overdue");
+  answer({ ...effort(false), days: 7 });
   const week = Array.from(host.querySelectorAll("button")).find(
     (button) => button.textContent === "7 days",
   );
@@ -308,6 +381,68 @@ it("shows a seller only their own, and reads 7 days on request", async () => {
   expect(asked).toContain("/v1/lead-desk/performance/sellers?days=7");
   // The revenue split reads its own numbers for the same 7 days.
   expect(asked).toContain("/v1/lead-desk/revenue/breakdown?days=7");
+  // Seven days of calls open as seven days of calls.
+  expect(
+    host.querySelector('a[href="/analysis/calls?day=week"]'),
+  ).not.toBeNull();
+});
+
+it("opens a seller's sheet over the period on screen, with follow-ups and wins", async () => {
+  answer({
+    ...effort(true),
+    days: 7,
+    sellers: [seller({ follow_ups_done: 4, won_amount: 250000 })],
+  });
+  await mount();
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        'table[aria-label="Each seller"] tbody th button',
+      )
+      ?.click(),
+  );
+  await act(async () => Promise.resolve());
+  const card = document.querySelector("dialog[open] details");
+  expect(card?.textContent).toContain("Follow-ups done4");
+  expect(card?.textContent).toContain("Won₹2.5 L");
+  // The seller's week, not today.
+  expect(
+    card
+      ?.querySelector('[data-growth-view="tiles"] a[href*="connected"]')
+      ?.getAttribute("href"),
+  ).toBe(
+    "/analysis/calls?day=week&person=00000000-0000-4000-8000-000000000001&outcome=connected",
+  );
+});
+
+it("keeps the numbers on screen when reading them again fails", async () => {
+  // The Growth tab stays open behind the others and reads again on return.
+  answer(effort(true));
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  const at = (mode: "visible" | "hidden") =>
+    act(async () =>
+      root.render(
+        <Activity mode={mode}>
+          <PerformanceView visual />
+        </Activity>,
+      ),
+    );
+  await at("visible");
+  await act(async () => Promise.resolve());
+  expect(host.querySelector('[data-growth-view="tiles"]')).not.toBeNull();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async () => new Response("{}", { status: 500 })),
+  );
+  await at("hidden");
+  await at("visible");
+  await act(async () => Promise.resolve());
+  await act(async () => Promise.resolve());
+  expect(fetch).toHaveBeenCalled();
+  expect(host.querySelector('[data-growth-view="tiles"]')).not.toBeNull();
+  expect(host.textContent).not.toContain("didn't load");
 });
 
 it("keeps the period shown when it is tapped again, never a skeleton", async () => {
@@ -322,7 +457,7 @@ it("keeps the period shown when it is tapped again, never a skeleton", async () 
   await act(async () => today?.click());
   await act(async () => Promise.resolve());
   expect(host.querySelector("[data-loading]")).toBeNull();
-  expect(host.querySelector("details")?.open).toBe(true);
+  expect(host.querySelector('[data-growth-view="tiles"]')).not.toBeNull();
   expect(asked).toHaveLength(reads);
 });
 
@@ -410,12 +545,14 @@ it("exports a seller name that looks like a formula as text (B30)", () => {
   expect(names[5].startsWith("Ravi Fictional,")).toBe(true);
 });
 
-it("rates connections over the calls whose outcome the phone told us", () => {
+it("rates connections over the calls whose outcome the phone told us", async () => {
   // Owner and Dipak, 2 Nov 2026: 35 of 36 dials the phone never matched.
-  const work = table(
-    measures({ ...inbound, attempted: 36, connected: 1, unknown: 35 }, cold),
-  );
-  expect(work["Connection rate"]).toEqual(["100%", "20%"]);
+  await show({
+    ...effort(true),
+    inbound: { ...inbound, attempted: 36, connected: 1, unknown: 35 },
+  });
+  expect(numbers()["Connected"]).toEqual(["1 100%", "12 20%"]);
+  expect(numbers()["Unknown outcomes"]).toEqual(["35", "0"]);
 });
 
 it("says so with Try again when its read fails, never that there is nothing", async () => {
@@ -429,6 +566,7 @@ it("says so with Try again when its read fails, never that there is nothing", as
       asked.push(String(input));
       if (String(input).includes("/revenue/"))
         return new Response("{}", { status: 404 });
+      if (String(input).includes("/activity?")) return noCalls();
       if (fail) return new Response("{}", { status: 500 });
       return new Response(JSON.stringify(effort(false)));
     }),
@@ -446,7 +584,7 @@ it("says so with Try again when its read fails, never that there is nothing", as
   await act(async () => Promise.resolve());
   await act(async () => Promise.resolve());
   expect(host.querySelector('[role="alert"]')).toBeNull();
-  expect(host.textContent).toContain("100 calls");
+  expect(host.querySelector('[data-growth-view="tiles"]')).not.toBeNull();
   expect(
     asked.filter((url) => url.includes("/performance/sellers")),
   ).toHaveLength(2);

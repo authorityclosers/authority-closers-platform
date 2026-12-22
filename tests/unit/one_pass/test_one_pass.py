@@ -7,6 +7,7 @@ No database, no network, no key. Every transcript line is fictional.
 from __future__ import annotations
 
 import json
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -474,8 +475,10 @@ def test_usage_and_list_price_rupees() -> None:
     assert pricing.cost_inr("gemini-3.1-flash-lite", usage, tier="flex") == Decimal("1.2750")
     cached = pricing.Usage(prompt=10_000, cached=8_000, output=1_000)
     # 2,000 at $0.75 + 8,000 at a tenth + 1,000 at $3.75.
-    assert pricing.cost_inr("gemini-3.8-flash", cached, tier="standard") == Decimal("0.5850")
-    assert pricing.cost_inr("unknown-model", cached, tier="standard") == Decimal("0.5850")
+    this_year = date(2026, 12, 22)
+    for model in ("gemini-3.8-flash", "unknown-model"):
+        inr = pricing.cost_inr(model, cached, tier="standard", at=this_year)
+        assert inr == Decimal("0.5850")
     assert pricing.per_minute(Decimal("3"), 120_000) == 1.5
     assert pricing.usage_from_gemini(None) == pricing.Usage()
 

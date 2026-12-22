@@ -30,7 +30,7 @@ const WHEN_PICKS: { key: WhenPick; label: string }[] = [
   { key: "evening", label: "This evening" },
   { key: "morning", label: "Tomorrow morning" },
   { key: "week", label: "Next week" },
-  { key: "custom", label: "Pick a time" },
+  { key: "custom", label: "Pick date & time" },
 ];
 
 export function whenOf(
@@ -121,7 +121,7 @@ const MEETING_PICKS: {
   { key: "tomorrow_11", label: "Tomorrow 11 am" },
   { key: "tomorrow_17", label: "Tomorrow 5 pm" },
   { key: "in_2_days", label: "In 2 days" },
-  { key: "custom", label: "Pick a time" },
+  { key: "custom", label: "Pick date & time" },
 ];
 
 export function meetingStart(

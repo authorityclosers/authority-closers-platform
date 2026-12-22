@@ -1645,10 +1645,10 @@
   animation-delay: calc(var(--i, 0) * 60ms);
 }
 .recentSkeleton i {
-  width: 7px;
-  height: 7px;
+  width: 16px;
+  height: 16px;
   flex: none;
-  border-radius: 50%;
+  border-radius: 5px;
   background: var(--lx-line);
 }
 .recentSkeleton span,
@@ -3133,8 +3133,10 @@ span.homeName {
 }
 
 /* Scrolled past Home's rows (motion-research-2.md section 2): the workspace name
-   crossfades into Home's scope ("TEAM / Today") in the same place, 150 ms with a
-   4 px rise; the bar never changes height. The hidden one is out of reach. */
+   gives way to Home's scope ("TEAM / Today") in the same place, with a 4 px
+   rise; the bar never changes height. The one that leaves goes first (80 ms),
+   so the two are never read on top of each other. The hidden one is out of
+   reach. */
 .homeTitles {
   display: grid;
   flex: 0 1 auto;
@@ -3145,9 +3147,9 @@ span.homeName {
   grid-area: 1 / 1;
   min-width: 0;
   transition:
-    opacity 150ms var(--sx-ease-out),
-    transform 150ms var(--sx-ease-out),
-    visibility 0s linear 0s;
+    opacity 120ms var(--sx-ease-out) 80ms,
+    transform 120ms var(--sx-ease-out) 80ms,
+    visibility 0s linear 80ms;
 }
 
 .homeScope {
@@ -3156,21 +3158,24 @@ span.homeName {
   visibility: hidden;
   opacity: 0;
   transform: translateY(4px);
-  transition-delay: 0s, 0s, 150ms;
+  transition-delay: 0s, 0s, 80ms;
+  transition-duration: 80ms, 80ms, 0s;
 }
 
 .mobileBar[data-compact] .homeName {
   visibility: hidden;
   opacity: 0;
   transform: translateY(-4px);
-  transition-delay: 0s, 0s, 150ms;
+  transition-delay: 0s, 0s, 80ms;
+  transition-duration: 80ms, 80ms, 0s;
 }
 
 .mobileBar[data-compact] .homeScope {
   visibility: visible;
   opacity: 1;
   transform: none;
-  transition-delay: 0s;
+  transition-delay: 80ms, 80ms, 80ms;
+  transition-duration: 120ms, 120ms, 0s;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3455,10 +3460,11 @@ span.homeName {
     transform: scale(0.94);
   }
 
-  /* The page's end keeps room for it, so the last row is never under it. */
+  /* The page's end keeps room for it, so the last row is never under it: its
+     top is 64 px above the page's end, and the row keeps clear by 12 px. */
   .shell:has(.barAdd[data-float]) .main {
     padding-bottom: max(
-      92px,
+      76px,
       calc(
         var(--sx-corner-h, 0px) - var(--lx-bottom-nav-h) -
           env(safe-area-inset-bottom, 0px) + 16px
@@ -3469,6 +3475,13 @@ span.homeName {
       ),
       var(--sx-end-hold, 0px)
     );
+  }
+}
+
+/* The keyboard is open: what is being typed has the whole screen. */
+@media (max-width: 480px) and (max-height: 430px) {
+  .barAdd[data-float] {
+    display: none;
   }
 }
 
@@ -3604,14 +3617,17 @@ span.homeName {
 }
 
 /* While leads are selected the floating + steps aside, so the selection's
-   own bar (Assign, Stage, Tag, More) is whole (live bench, 12 Dec 2026). */
-body:has([data-select-bar]) .barAdd[data-float] {
+   own bar (Assign, Stage, Tag, More) is whole (live bench, 12 Dec 2026). Not
+   for a selection left on another tab (kept-tabs.tsx keeps it, unseen). */
+body:has([data-select-bar]):not(:has([data-select-bar][style*="display: none"]))
+  .barAdd[data-float] {
   display: none;
 }
 
 /* On a lead's page Call is the action: the floating + steps aside so it
    never sits on the Call band (owner, live bench, 12 Dec 2026). */
-body:has([data-lead-head]) .barAdd[data-float] {
+body:has([data-lead-head]):not(:has([data-lead-page][style*="display: none"]))
+  .barAdd[data-float] {
   display: none;
 }
 
@@ -4528,8 +4544,18 @@ body:has([data-lead-head]) .barAdd[data-float] {
     padding-top: calc(env(safe-area-inset-top, 0px) + 10px);
   }
 
+  /* No room for the mark beside Back (a small phone at large text): it
+     steps aside whole, onto a second line that never shows, instead of
+     sliding under the +. Home's mark opens the same menu. */
   .mobileBar[data-report-bar] .homeLead {
-    gap: 6px;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 12px 6px;
+    height: 52px;
+    margin: -4px;
+    padding: 4px;
+    box-sizing: border-box;
+    overflow: hidden;
   }
 
   .mobileBar[data-report-bar] .homeTitles {

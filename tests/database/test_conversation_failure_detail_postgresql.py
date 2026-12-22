@@ -381,6 +381,8 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
     expected_sends = 1 if quote_limited else 2 if mode in {"transient", "lane_cap"} else 3
     duration_ms = 12 * 60_000
     charged_audio_ms = duration_ms + gemini_audio.OVERLAP_MS
+    # What Gemini counts for 12.5 minutes of audio, and a transcript of that length.
+    tokens_in, tokens_out = 24_000, 6_000
     sent: list[tuple[Reservation, bool]] = []
     budget_revisions: list[int] = []
     answer = {"segments": [{"speaker": "A", "start": "00:00", "end": "00:01", "text": "Hello"}]}
@@ -429,8 +431,8 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
                     raw,
                     data,
                     {
-                        "promptTokenCount": 30,
-                        "candidatesTokenCount": 60,
+                        "promptTokenCount": tokens_in,
+                        "candidatesTokenCount": tokens_out,
                         gemini_audio.REQUEST_AUDIO_MS: charged_audio_ms,
                         gemini_audio.STANDARD_AUDIO_MS: charged_audio_ms,
                     },
@@ -487,7 +489,7 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
             assert first.delivery_ambiguous_at is None
             first_receipt = first.provider_receipt
             assert first_receipt is not None
-            assert first_receipt["usage"]["promptTokenCount"] == 30
+            assert first_receipt["usage"]["promptTokenCount"] == tokens_in
             rejected_blob = provider_retry_blob_id(run_id, 1)
             assert first_receipt["raw_blob_id"] == str(rejected_blob)
             assert first.failure_detail is not None
@@ -581,8 +583,12 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
             assert final.provider_receipt["raw_blob_id"] == str(
                 rejected_blob if quote_limited else run_id
             )
-            assert final.provider_receipt["usage"]["promptTokenCount"] == 30 * expected_sends
-            assert final.provider_receipt["usage"]["candidatesTokenCount"] == 60 * expected_sends
+            assert final.provider_receipt["usage"]["promptTokenCount"] == (
+                tokens_in * expected_sends
+            )
+            assert final.provider_receipt["usage"]["candidatesTokenCount"] == (
+                tokens_out * expected_sends
+            )
             assert final.provider_receipt["usage"][gemini_audio.REQUEST_AUDIO_MS] == (
                 charged_audio_ms * expected_sends
             )
@@ -644,10 +650,11 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
                 assert saved == minute_reservations and len(saved) == 1
                 assert saved[0].state == "settled"
                 assert saved[0].committed_seconds == (quote.entitlement_seconds if succeeds else 0)
-                # The existing Gemini list price is 30 paise/minute, rounded once.
+                # Each send costs its own tokens: 24,000 at $0.50 and 6,000 at $1.50 a million,
+                # at Rs 100 a dollar, is 210 paise.
                 settlement = saved[0].settlement
                 assert settlement is not None
-                assert settlement.actual_paise == 375 * expected_sends
+                assert settlement.actual_paise == 210 * expected_sends
                 assert saved[0].committed_paise == settlement.actual_paise
 
                 events = (
@@ -663,7 +670,7 @@ def test_gemini_c2_retry_keeps_one_reservation_and_accounts_for_each_send(
                     event.payload["prior_receipt"].get(
                         "attempt_usage", event.payload["prior_receipt"]["usage"]
                     )["promptTokenCount"]
-                    == 30
+                    == tokens_in
                     for event in events
                 )
                 if events:

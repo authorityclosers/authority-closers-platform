@@ -260,35 +260,23 @@
 }
 
 .figureCell span {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
+  overflow-wrap: anywhere;
   color: var(--sx-ink-2);
   font-size: var(--sx-text-sm);
   font-weight: 600;
   line-height: var(--sx-leading-20);
 }
 
-.figureCell span::before {
-  width: 8px;
-  height: 8px;
-  transform: translateY(-1px);
-  border-radius: 50%;
-  background: var(--sx-tone-calls);
-  content: "";
-  flex: none;
+.figureCell:has([data-tone="good"]) b {
+  color: var(--sx-tone-good);
 }
 
-.figureCell span[data-tone="good"]::before {
-  background: var(--sx-tone-good);
+.figureCell:has([data-tone="action"]) b {
+  color: var(--sx-tone-action);
 }
 
-.figureCell span[data-tone="action"]::before {
-  background: var(--sx-tone-action);
-}
-
-.figureCell span[data-tone="info"]::before {
-  background: var(--sx-tone-info);
+.figureCell:has([data-tone="info"]) b {
+  color: var(--sx-tone-info);
 }
 
 .leadChips {

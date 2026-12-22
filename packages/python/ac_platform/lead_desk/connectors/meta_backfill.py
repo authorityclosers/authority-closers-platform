@@ -151,9 +151,9 @@ def begin(
 def remember_forms(
     config: Mapping[str, Any], forms: list[dict[str, Any]], *, now: int | None = None
 ) -> dict[str, Any]:
-    """Keep the Page's forms (id, name, status, leads Meta holds), so the page can list
-    them all and say which are covered. With ``now``, each form keeps when it was first
-    seen here (``first_seen_at``): a form new since the last read gets ``now``."""
+    """Keep the Page's forms (id, name, status, leads Meta holds, the day each was made), so
+    the page can list them all and say which are covered. With ``now``, each form keeps when
+    it was first seen here (``first_seen_at``): one new since the last read gets ``now``."""
     seen = {
         str(form.get("id")): form.get("first_seen_at")
         for form in config.get("form_list") or []
@@ -167,6 +167,8 @@ def remember_forms(
             "status": form.get("status", ""),
             "leads": form.get("leads"),
         }
+        if form.get("created_at"):
+            row["created_at"] = form["created_at"]
         first = seen.get(str(form["id"]))
         if isinstance(first, int) and not isinstance(first, bool):
             row["first_seen_at"] = first
@@ -333,6 +335,7 @@ async def file_lead(
         received_at=sent,
         assign="none" if held or mode != "share" else "rules",
         as_is=held,
+        once=ref,
     )
     if held and outcome == "created" and filed is not None:
         filed.pipeline = COLD

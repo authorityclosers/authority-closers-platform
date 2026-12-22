@@ -107,4 +107,8 @@
   .action {
     align-self: center;
   }
+  .main small[data-late] {
+    color: var(--lx-danger);
+    font-weight: 650;
+  }
 }

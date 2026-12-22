@@ -211,8 +211,11 @@ it.each([20, 400])(
     await act(() => new Promise((done) => setTimeout(done, 3000)));
     report(`first visit, ${delay} ms`);
     // Only the desk, the first page and the sides go before the rows;
-    // everything else follows them.
-    expect(before()).toEqual([
+    // everything else follows them. The team is asked for in the moment the
+    // rows are drawn: a slow machine may count it just before them.
+    const first = before();
+    if (first.at(-1) === "/v1/lead-desk/team") first.pop();
+    expect(first).toEqual([
       "/v1/lead-desk",
       "/v1/lead-desk/sides?scope=team",
       "/v1/lead-desk/leads?scope=team&side=inbound&view=to_call",

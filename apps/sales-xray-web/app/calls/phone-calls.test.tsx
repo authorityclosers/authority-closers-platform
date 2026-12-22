@@ -431,6 +431,18 @@ it("a seller's day names who made each call", async () => {
   );
 });
 
+it("opened from Missed calls, lists what that number counts: not picked up, or cut", () => {
+  const filter = callsFilter(new URLSearchParams("day=today&outcome=missed"));
+  if (!filter) throw new Error("no filter");
+  const listed = (
+    ["missed", "rejected", "incoming", "blocked"] as const
+  ).filter((direction) =>
+    inFilter(item("m1", "asha fictional", call({ direction })), filter),
+  );
+  expect(listed).toEqual(["missed", "rejected"]);
+  expect(inFilter(item("o1", "asha fictional", call()), filter)).toBe(false);
+});
+
 it("opened from a number, counts calls out only, as the number does", () => {
   // The orchestrator, 3 Nov 2026: Attempted counts calls out, so the list it opens does.
   const filter = callsFilter(new URLSearchParams("day=today"));

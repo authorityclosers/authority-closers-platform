@@ -10,6 +10,7 @@ puts the lead back where it was unless it moved again since. Fictional rows only
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 from uuid import UUID
@@ -72,6 +73,19 @@ async def _role(setup: Any, role: str) -> None:
                 Membership.person_id == setup.state.person_id,
             )
             .values(role=role)
+        )
+
+
+async def _owner(setup: Any, lead_id: str, person_id: UUID | None) -> None:
+    """Whose lead this is (None: nobody's yet)."""
+    async with setup.sessions() as db, db.begin():
+        await db.execute(
+            update(Lead)
+            .where(Lead.id == UUID(lead_id))
+            .values(
+                owner_person_id=person_id,
+                assigned_at=None if person_id is None else datetime.now(UTC),
+            )
         )
 
 
@@ -147,7 +161,9 @@ def test_an_app_moves_a_stage_only_when_allowed_and_undo_moves_it_back(
                 # A key whose person sells (not an owner or admin) can't close a lead: that
                 # waits for a person (an owner's or admin's key closes with a reason,
                 # ai-writes.md "Amended 15 Nov", tests/database/test_ai_writes_bulk_postgresql).
+                # Such a key sees that person's own leads only, so the lead is theirs here.
                 await _role(setup, "member")
+                await _owner(setup, lead, setup.state.person_id)
                 for wrong, code in (
                     ({"reason": "   "}, "reason"),
                     ({"step": closed.key}, "needs_review"),
@@ -160,6 +176,11 @@ def test_an_app_moves_a_stage_only_when_allowed_and_undo_moves_it_back(
                     )
                     assert refused.status_code == 422, (wrong, refused.text)
                     assert refused.json()["error"]["code"] == code
+                await _owner(setup, lead, None)
+                hidden = await app.post(
+                    path, headers=bearer, json={**body, "request_id": "req-stage-hidden"}
+                )
+                assert hidden.status_code == 404, hidden.text
                 await _role(setup, "admin")
                 preview = await app.post(
                     path,

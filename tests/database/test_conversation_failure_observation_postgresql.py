@@ -357,7 +357,6 @@ def test_original_observation_is_durable_but_never_a_success_or_no_charge_receip
                     assert assessed["claim_limit"] == (1 if mode == "claim_limit" else 3)
                     expected = {
                         "incomplete": "reconciliation_required",
-                        "nonempty": "reconciliation_required",
                         "non_retryable": "non_retryable",
                         "claim_limit": "claim_limit_exhausted",
                         "authorization_window": "authorization_window_exhausted",
@@ -387,10 +386,11 @@ def test_original_observation_is_durable_but_never_a_success_or_no_charge_receip
                     assert recording is not None
                     run_id = UUID(view["id"])
                     if mode == "gemini_no_observation":
-                        with pytest.raises(ConversationConflict, match="outcome needs checking"):
-                            await require_retry_predecessor(
-                                db, recording, run_id, now=worker.clock()
-                            )
+                        # The connection was lost: a person may ask again at once.
+                        task = await require_retry_predecessor(
+                            db, recording, run_id, now=worker.clock()
+                        )
+                        assert task.run_id == run_id
                     else:
                         with pytest.raises(ConversationConflict, match="waiting before"):
                             await require_retry_predecessor(

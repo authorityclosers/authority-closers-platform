@@ -76,3 +76,17 @@ it("says nothing about a small part of the screen that is still loading", async 
   await act(async () => vi.advanceTimersByTime(60_000));
   expect(mocks.notices).toEqual([]);
 });
+
+it("asks for no reload while the card that says the server can't be reached is up", async () => {
+  const card = document.createElement("aside");
+  card.setAttribute("data-connection-card", "");
+  await act(async () => root.render(<StuckWatch />));
+  await act(async () => vi.advanceTimersByTime(18_000));
+  expect(mocks.notices).toHaveLength(1);
+  // The card comes later: the reload offer goes, and none follows.
+  document.body.append(card);
+  await act(async () => vi.advanceTimersByTime(30_000));
+  expect(mocks.dismissed).toEqual([STUCK_NOTICE]);
+  expect(mocks.notices).toHaveLength(1);
+  card.remove();
+});

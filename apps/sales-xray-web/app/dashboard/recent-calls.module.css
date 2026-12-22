@@ -142,31 +142,26 @@
   white-space: nowrap;
 }
 
-.status i {
-  width: 7px;
-  height: 7px;
+.status > svg {
   flex: none;
-  border-radius: 50%;
-  background: var(--lx-muted-2);
+  color: var(--lx-muted-2);
 }
 
 .status[data-tone="ready"] {
   color: var(--lx-ink);
 }
 
-.status[data-tone="ready"] i {
-  background: var(--lx-teal);
+.status[data-tone="ready"] > svg {
+  color: var(--lx-teal);
 }
 
-/* One teal accent: a call still running is a teal ring (ready is filled). */
-.status[data-tone="active"] i {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--lx-teal);
-  animation: pulse 1.4s ease-in-out infinite;
+.status[data-tone="active"] > svg {
+  color: var(--lx-teal);
+  animation: working 1.1s linear infinite;
 }
 
-.status[data-tone="attention"] i {
-  background: var(--lx-warning);
+.status[data-tone="attention"] > svg {
+  color: var(--lx-warning);
 }
 
 .chevron {
@@ -210,6 +205,12 @@
   width: 100px;
 }
 
+@keyframes working {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @keyframes pulse {
   50% {
     opacity: 0.45;
@@ -231,6 +232,23 @@
     overflow: hidden;
     clip: rect(0 0 0 0);
     white-space: nowrap;
+  }
+}
+
+/* A narrow card on a computer (New analysis beside its guide): the call's name
+   keeps its room; its length waits on the call's own page. */
+@container recent (max-width: 560px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto auto 16px;
+    column-gap: 12px;
+  }
+
+  .list[data-owners] .row {
+    grid-template-columns: minmax(0, 1fr) 24px auto auto 16px;
+  }
+
+  .length {
+    display: none;
   }
 }
 
@@ -274,7 +292,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .status[data-tone="active"] i,
+  .status[data-tone="active"] > svg,
   .skeletonRow span,
   .skeletonRow em {
     animation: none;

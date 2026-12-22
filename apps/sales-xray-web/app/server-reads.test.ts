@@ -34,6 +34,7 @@ beforeEach(() => {
   incoming.value = new Headers({
     cookie: "ac_session=opaque",
     host: "salesxray-dev.example.test",
+    "sec-fetch-dest": "document",
   });
   network = vi.fn(async (url: string) =>
     json({ url }, url.includes("/me/") ? 200 : 404),
@@ -111,8 +112,16 @@ it("leaves reading to the browser without a session cookie, a sane host, an orig
     "sec-fetch-dest": "empty",
   });
   expect(await serverReads(["/v1/me/workspaces"])).toBeNull();
-  vi.stubEnv("AC_CONVERSATION_API_ORIGIN", "");
+  // An older browser says neither: what Next keeps of an in-app navigation
+  // carries nobody's data, so the browser reads there too.
   incoming.value = new Headers({ cookie: "a=b", host: "ok.test" });
+  expect(await serverReads(["/v1/me/workspaces"])).toBeNull();
+  vi.stubEnv("AC_CONVERSATION_API_ORIGIN", "");
+  incoming.value = new Headers({
+    cookie: "a=b",
+    host: "ok.test",
+    "sec-fetch-dest": "document",
+  });
   expect(await serverReads(["/v1/me/workspaces"])).toBeNull();
   expect(network).not.toHaveBeenCalled();
   // A full page load reads.
@@ -186,7 +195,11 @@ it("reads each request as its own person and keeps no answer between requests", 
     json(people[sent.cookie]),
   );
   const as = (cookie: string) => {
-    incoming.value = new Headers({ cookie, host: "ok.test" });
+    incoming.value = new Headers({
+      cookie,
+      host: "ok.test",
+      "sec-fetch-dest": "document",
+    });
     return serverReads(["/v1/lead-desk"]);
   };
   // Together and one after another: each answer is its own person's.
@@ -208,7 +221,11 @@ it("gives up on a slow API within the budget, and the browser reads", async () =
         signal.addEventListener("abort", () => reject(new Error("aborted"))),
       ),
   );
-  incoming.value = new Headers({ cookie: "a=b", host: "ok.test" });
+  incoming.value = new Headers({
+    cookie: "a=b",
+    host: "ok.test",
+    "sec-fetch-dest": "document",
+  });
   const started = Date.now();
   const reads = await serverReads(["/v1/lead-desk", "/v1/me/workspaces"]);
   const waited = Date.now() - started;

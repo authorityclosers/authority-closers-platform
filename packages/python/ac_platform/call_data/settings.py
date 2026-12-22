@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass
+from datetime import date, datetime
 from decimal import Decimal
 from types import MappingProxyType
 from typing import Any
@@ -17,6 +18,8 @@ from typing import Any
 from ac_platform.conversation_intelligence.admin_pricing import (
     FX_USD_TO_INR,
     PRICING_SNAPSHOTS,
+    snapshot_on,
+    tokens_inr,
 )
 
 PIPELINES = ("fast", "deep")
@@ -145,16 +148,27 @@ def raise_to(cap: int) -> int:
     return min(5000, cap + 100)
 
 
-def cost_inr(model: str, input_tokens: int | None, output_tokens: int | None) -> Decimal:
-    """List-price estimate in rupees (never a charge)."""
+def cost_inr(
+    model: str,
+    input_tokens: int | None,
+    output_tokens: int | None,
+    *,
+    at: datetime | date | None = None,
+) -> Decimal:
+    """List-price estimate in rupees on the day of the request (never a charge)."""
     choice = MODELS.get(model)
     if choice is None:
         return Decimal("0")
-    usd = (
-        Decimal(input_tokens or 0) * choice.input_usd_per_million
-        + Decimal(output_tokens or 0) * choice.output_usd_per_million
-    ) / Decimal(1_000_000)
-    return (usd * USD_TO_INR).quantize(Decimal("0.0001"))
+    return tokens_inr(choice.provider, choice.model, input_tokens, output_tokens, at=at)
+
+
+def _rates_today(item: ModelChoice) -> tuple[Decimal, Decimal]:
+    snapshot = snapshot_on(item.provider, item.model)
+    assert snapshot is not None
+    return (
+        snapshot.input_usd_per_million_tokens or item.input_usd_per_million,
+        snapshot.output_usd_per_million_tokens or item.output_usd_per_million,
+    )
 
 
 def public(config: dict[str, Any], *, revision: int | None) -> dict[str, Any]:
@@ -167,8 +181,8 @@ def public(config: dict[str, Any], *, revision: int | None) -> dict[str, Any]:
                 "provider": item.provider,
                 "model": item.model,
                 "label": item.label,
-                "input_usd_per_million": str(item.input_usd_per_million),
-                "output_usd_per_million": str(item.output_usd_per_million),
+                "input_usd_per_million": str(_rates_today(item)[0]),
+                "output_usd_per_million": str(_rates_today(item)[1]),
             }
             for item in MODELS.values()
         ],

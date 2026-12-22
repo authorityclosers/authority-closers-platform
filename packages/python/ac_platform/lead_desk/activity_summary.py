@@ -130,6 +130,60 @@ def activity_window(
     ]
 
 
+def connected_call(desk: LeadDesk, after: datetime) -> Any:
+    """Connected, by the one rule every screen counts with (``store.call_answered``), in SQL:
+    talk seconds the phone measured, the phone's log said so, or a recording. A dial's time
+    away is no talk time, and a call its recording showed as nobody there is not connected.
+
+    What came in later stands beside the call as a marker (``call_evidence``), always after
+    it, so the markers since ``after`` cover the calls since then."""
+    from ac_platform.lead_desk.call_evidence import EVIDENCE, MANUAL, OUTCOME
+    from ac_platform.lead_desk.store import TIMED_CALL
+
+    data = LeadEvent.data
+    beside = LeadEvent.__table__.alias("activity_evidence")
+
+    def marked(key: str, *that: Any) -> Any:
+        """A marker of this kind names the call, and says ``that``."""
+        call_id = beside.c.data[key].as_string()
+        return cast(LeadEvent.id, String).in_(
+            select(call_id).where(
+                beside.c.tenant_id == desk.tenant_id,
+                beside.c.kind == "edited",
+                beside.c.created_at >= after,
+                call_id.is_not(None),
+                *that,
+            )
+        )
+
+    talk = beside.c.data["duration_seconds"].as_integer() > 0
+    said = beside.c.data["connected"].as_boolean().is_(True)
+    nothing = ("", "false")
+    recorded = func.coalesce(data["submission_id"].as_string(), "").not_in(nothing)
+    # store.is_dial: the Call button's own row, by its flag or by its older shape.
+    dial = or_(
+        data["estimated"].as_boolean().is_(True),
+        and_(
+            data["via"].as_string().is_(None),
+            data["direction"].as_string().is_(None),
+            data["simulated"].as_boolean().is_(False),
+            ~recorded,
+            func.coalesce(data["recording"].as_string(), "").in_(nothing),
+        ),
+    )
+    return and_(
+        ~marked(OUTCOME),
+        or_(
+            data["connected"].as_boolean().is_(True),
+            recorded,
+            and_(~dial, data["duration_seconds"].as_integer() > 0),
+            marked(TIMED_CALL, talk),
+            marked(EVIDENCE, or_(talk, said)),
+            and_(data["confirmation"].as_string() == "not_confirmed", marked(MANUAL, said)),
+        ),
+    )
+
+
 async def summarize(
     desk: LeadDesk, *, days: int = 30, team: bool = False, person: UUID | None = None
 ) -> ActivitySummary:
@@ -153,10 +207,7 @@ async def summarize(
         LeadEvent.kind == "call",
         func.coalesce(LeadEvent.data["direction"].as_string(), "").not_in(sorted(NOT_OUT)),
     )
-    connected = or_(
-        LeadEvent.data["connected"].as_boolean().is_(True),
-        LeadEvent.data["duration_seconds"].as_integer() > 0,
-    )
+    connected = connected_call(desk, after)
     rows = (
         await desk.db.execute(
             select(

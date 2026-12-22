@@ -2653,6 +2653,7 @@
 /* Report language: English is always written; one optional second language. */
 .app.app[data-stage="upload"][data-selected="true"] .languagePair {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -2676,8 +2677,9 @@
 .app.app[data-stage="upload"][data-selected="true"] .reportLanguage {
   grid-template-columns: minmax(0, 1fr);
 }
+/* Without room for its whole word the second language takes its own line. */
 .app.app[data-stage="upload"][data-selected="true"] .languagePicker {
-  flex: 1 1 auto;
+  flex: 1 1 12.5rem;
   min-width: 0;
 }
 /* Language and privacy read as one grouped list. */
@@ -3706,6 +3708,40 @@
           ),
           calc(var(--sx-corner-h, 0px) - var(--lx-bottom-nav-h, 0px) + 12px)
         )
+    );
+  }
+}
+
+/* Phones: this page scrolls inside itself, so the room for the + is at the end
+   of what scrolls, never a blank strip that cuts the last card. */
+@media (max-width: 899.98px) {
+  :global(main):has(
+    .app.app.app[data-variant="standalone"]:is(
+        [data-stage="upload"],
+        [data-stage="uploading"],
+        [data-stage="processing"]
+      )
+  ) {
+    padding-bottom: 0;
+  }
+
+  .app.app.app[data-variant="standalone"]:is(
+      [data-stage="upload"],
+      [data-stage="uploading"],
+      [data-stage="processing"]
+    )
+    > :global(.studio-main) {
+    /* The frame's own room for the + and for a card floating over the bar. */
+    padding-bottom: max(
+      76px,
+      calc(
+        var(--sx-corner-h, 0px) - var(--lx-bottom-nav-h, 0px) -
+          env(safe-area-inset-bottom, 0px) + 16px
+      ),
+      calc(
+        var(--sx-guide-h, 0px) - var(--lx-bottom-nav-h, 0px) -
+          env(safe-area-inset-bottom, 0px) + 84px
+      )
     );
   }
 }

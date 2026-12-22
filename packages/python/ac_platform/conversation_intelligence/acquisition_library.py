@@ -428,6 +428,26 @@ def report_state(
     }
 
 
+# AI on calls: a call its seller's level stopped reads as that level, not as a held call
+# that needs attention. Short calls (owner, 21 Oct 2026): transcript and lead details only.
+_HELD_BY_LEVEL: Final = {
+    "ai_data_only": "data_only",
+    "ai_off": "ai_off",
+    "ai_short_call": "short_call",
+    "ai_no_conversation": "short_call",
+}
+
+
+def latest_plan_state(plan: ConversationProcessingPlan | None) -> str | None:
+    """One loaded plan's state as ``_report_columns`` reads it for a list row."""
+    if plan is None:
+        return None
+    code = plan.progress.get("failure_code") if isinstance(plan.progress, dict) else None
+    if plan.state == "held" and isinstance(code, str) and code in _HELD_BY_LEVEL:
+        return _HELD_BY_LEVEL[code]
+    return plan.state
+
+
 async def report_states(
     database: AsyncSession, tenant_id: UUID, submission_ids: list[UUID], now: datetime
 ) -> dict[UUID, dict[str, Any]]:
@@ -825,18 +845,12 @@ def _report_columns() -> tuple[Any, Any]:
         )
         .exists(),
     )
-    # AI on calls: a call its seller's level stopped reads as that level (data_only,
-    # ai_off), not as a held call that needs attention.
     failure = plan.progress["failure_code"].as_string()
     held = plan.state == "held"
     latest_plan = (
         select(
             case(
-                (held & (failure == "ai_data_only"), "data_only"),
-                (held & (failure == "ai_off"), "ai_off"),
-                # Short calls (owner, 21 Oct 2026): transcript and lead details only.
-                (held & (failure == "ai_short_call"), "short_call"),
-                (held & (failure == "ai_no_conversation"), "short_call"),
+                *((held & (failure == code), state) for code, state in _HELD_BY_LEVEL.items()),
                 else_=plan.state,
             )
         )

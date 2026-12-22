@@ -12,7 +12,16 @@
  * 7, 30 or 90 days, counted first, and they wait on Cold as older enquiries.
  */
 
-import { History, Plus } from "lucide-react";
+import {
+  Ban,
+  CopyPlus,
+  History,
+  ListChecks,
+  Plus,
+  Trash2,
+  Unplug,
+  UserRoundPlus,
+} from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type MouseEvent } from "react";
 
 import { sellersOf } from "../../leads/bulk-upload";
@@ -21,6 +30,14 @@ import { ago, readTeam, type RepView } from "../../leads/leads-client";
 import { displayName } from "../../display-name";
 import type { MetaBackfill, MetaPage } from "../../leads/sources-view";
 import { notify } from "../../notice-center";
+import {
+  PhoneAction,
+  PhoneFold,
+  PhoneLink,
+  PhoneRows,
+} from "../../settings/phone-rows";
+import { BrandTile } from "../../ui/brand-tile";
+import { useDesk } from "../../ui/desk";
 import { Sheet } from "../../ui/sheet";
 import { metaRequest } from "./meta-client";
 import styles from "./setup.module.css";
@@ -110,14 +127,19 @@ const formsOn = (page: MetaPage) =>
 export function pageLine(page: MetaPage, now: Date = new Date()): string {
   if (!page.active)
     return ["Off", plural((page.formsOnPage ?? []).length, "form")].join(" · ");
-  return [
-    "On",
-    formsOn(page),
-    page.lastReceivedAt
-      ? `last lead ${ago(page.lastReceivedAt, now)}`
-      : "no lead yet",
-    plural(page.received, "lead"),
-  ].join(" · ");
+  return ["On", formsOn(page), leadsLine(page, now)].join(" · ");
+}
+
+/** What a Page has brought: "131 leads · last lead 2 h ago", or that it waits. */
+export function leadsLine(page: MetaPage, now: Date = new Date()): string {
+  return (
+    [
+      page.lastReceivedAt ? `last lead ${ago(page.lastReceivedAt, now)}` : null,
+      page.received ? plural(page.received, "lead") : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || "no lead yet"
+  );
 }
 
 /** Where a run of older leads got to. With none new, it says how many were
@@ -176,6 +198,17 @@ export function MetaAccounts({
     );
     return () => controller.abort();
   }, [any]);
+  const desk = useDesk();
+  if (!desk)
+    return groups.length ? (
+      <PhoneAccounts
+        groups={groups}
+        sellers={sellers}
+        onChanged={onChanged}
+        onAdd={onAdd}
+        onAnother={onAnother}
+      />
+    ) : null;
   return (
     <>
       {groups.map((group) => (
@@ -202,6 +235,340 @@ export function MetaAccounts({
     </>
   );
 }
+
+/**
+ * The same on a phone, as the rows every Settings screen is made of: a Page is
+ * one card (its forms, who gets its leads, older leads, remove), each row
+ * opening under itself; the accounts' own rows come last, once.
+ */
+function PhoneAccounts({
+  groups,
+  sellers,
+  onChanged,
+  onAdd,
+  onAnother,
+}: {
+  groups: AccountGroup[];
+  sellers: RepView[];
+  onChanged: () => void;
+  onAdd: Connect;
+  onAnother: Connect;
+}) {
+  const several = groups.length > 1;
+  const other = groups.flatMap((group) => group.other);
+  const removed = groups.flatMap((group) => group.removed);
+  return (
+    <>
+      {groups.map((group) =>
+        group.on.length || several ? (
+          <section
+            key={group.id}
+            className={styles.phoneGroup}
+            aria-label={`Facebook account ${group.name}`}
+          >
+            {/* Whose Pages these are, only where there is a choice to make. */}
+            {several ? <h3>{group.name}</h3> : null}
+            {group.on.map((page) => (
+              <PhonePage
+                key={page.pageId}
+                page={page}
+                sellers={sellers}
+                onChanged={onChanged}
+                onSignIn={onAdd}
+              />
+            ))}
+            {several ? (
+              <PhoneRows name={group.name}>
+                <DisconnectAccount group={group} onChanged={onChanged} />
+              </PhoneRows>
+            ) : null}
+          </section>
+        ) : null,
+      )}
+      {other.length || removed.length ? (
+        <PhoneRows name="Pages that are off">
+          {other.length ? (
+            <PhoneFold
+              icon={Ban}
+              title="Pages that are off"
+              value={String(other.length)}
+              feature="org_setup_meta_accounts_other_pages_from_this"
+            >
+              <ul className={styles.plainRows}>
+                {other.map((page) => (
+                  <OtherPage
+                    key={page.pageId}
+                    page={page}
+                    onChanged={onChanged}
+                  />
+                ))}
+              </ul>
+            </PhoneFold>
+          ) : null}
+          {removed.length ? (
+            <PhoneFold
+              icon={Trash2}
+              title="Removed Pages"
+              value={String(removed.length)}
+              feature="org_setup_meta_accounts_removed_pages"
+            >
+              <ul className={styles.plainRows}>
+                {removed.map((page) => (
+                  <li key={page.pageId} className={styles.pageRow}>
+                    <span className={styles.pickCopy}>
+                      <strong>{page.name}</strong>
+                    </span>
+                    <PageAction
+                      page={page}
+                      path="restore"
+                      label="Put back"
+                      done={`${page.name} is back, off`}
+                      onChanged={onChanged}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </PhoneFold>
+          ) : null}
+        </PhoneRows>
+      ) : null}
+      <PhoneRows name="Facebook account">
+        <PhoneLink
+          icon={Plus}
+          tone="leads"
+          title="Add Pages"
+          href="/v1/lead-desk/meta/connect-sources"
+          away
+          onOpen={onAdd}
+          feature="org_setup_meta_accounts_add_pages"
+        />
+        <PhoneLink
+          icon={CopyPlus}
+          tone="leads"
+          title="Connect another account"
+          href="/v1/lead-desk/meta/connect-another"
+          away
+          onOpen={onAnother}
+          feature="org_setup_meta_accounts_connect_another_facebook"
+        />
+        <DisconnectFacebook onChanged={onChanged} />
+      </PhoneRows>
+    </>
+  );
+}
+
+/** One account's own Disconnect, asked in place under its row. */
+function DisconnectAccount({
+  group,
+  onChanged,
+}: {
+  group: AccountGroup;
+  onChanged: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  return (
+    <PhoneFold
+      icon={Unplug}
+      title={`Disconnect ${group.name}`}
+      open={asking}
+      onToggle={setAsking}
+      feature="org_meta_disconnect_open"
+    >
+      <div className={styles.phoneAsk}>
+        <p>{stopWords(group)}</p>
+        <button
+          data-sx-feature="org_meta_disconnect_confirm"
+          type="button"
+          className={styles.danger}
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            void disconnectAccount(group, onChanged).finally(() =>
+              setBusy(false),
+            );
+          }}
+        >
+          {busy ? "Disconnecting…" : "Disconnect"}
+        </button>
+      </div>
+    </PhoneFold>
+  );
+}
+
+async function disconnectAccount(group: AccountGroup, onChanged: () => void) {
+  try {
+    await metaRequest(
+      `/accounts/${encodeURIComponent(group.id)}/disconnect`,
+      {},
+    );
+    notify({
+      id: "meta-account",
+      tone: "success",
+      title: `${group.name} disconnected`,
+      message: "Leads already here stay.",
+    });
+    onChanged();
+  } catch (error) {
+    notify({
+      id: "meta-account",
+      tone: "error",
+      title: "Not disconnected",
+      message: failed(error),
+    });
+  }
+}
+
+/** The one step that brings a stopped Page back, when there is one to take. */
+export function problemFix(
+  page: MetaPage,
+): { words: string; text: string; href: string; signIn: boolean } | null {
+  switch (page.problem?.kind) {
+    case "token":
+    case "permission":
+      return {
+        words: "Sign in",
+        text: "Sign in to Facebook again to bring its leads",
+        href: "/v1/lead-desk/meta/connect-sources",
+        signIn: true,
+      };
+    case "lead_access":
+      return {
+        words: "Allow",
+        text: "Allow Sales XRay in Meta's Leads Access Manager",
+        href: "https://business.facebook.com/settings/leads-accesses",
+        signIn: false,
+      };
+    default:
+      return null;
+  }
+}
+
+/** Who gets a Page's new leads, in the words that fit a row's end. */
+function whoShort(page: MetaPage, sellers: RepView[]): string {
+  const mode = page.assign?.mode ?? "share";
+  if (mode === "none") return "You choose";
+  if (mode === "share") return "Shared";
+  const seller = sellers.find((rep) => rep.person_id === page.assign?.personId);
+  return seller ? displayName(seller.name).split(/\s+/)[0] : "One seller";
+}
+
+/** One Page that brings leads, on a phone. */
+function PhonePage({
+  page,
+  sellers,
+  onChanged,
+  onSignIn,
+}: {
+  page: MetaPage;
+  sellers: RepView[];
+  onChanged: () => void;
+  onSignIn: Connect;
+}) {
+  const fix = problemFix(page);
+  const pick = useFormPick(page, onChanged);
+  const [who, setWho] = useState(false);
+  const [older, setOlder] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const run = page.backfill;
+  const count = pick.saved.size;
+  return (
+    <PhoneRows name={`Page ${page.name}`}>
+      <PhoneLink
+        face={<BrandTile brands={["facebook"]} size={36} />}
+        title={page.name}
+        sub={fix?.text ?? page.problem?.text ?? capital(leadsLine(page))}
+        value={fix?.words}
+        wants={!!fix}
+        href={fix?.href}
+        away
+        onOpen={fix?.signIn ? onSignIn : undefined}
+        feature="org_setup_meta_accounts_fix_page"
+      />
+      <PhoneFold
+        icon={ListChecks}
+        tone="leads"
+        title="Forms"
+        value={
+          pick.all
+            ? "All"
+            : pick.forms.length
+              ? `${count} of ${pick.forms.length}`
+              : String(count)
+        }
+        feature="org_meta_forms_open"
+      >
+        <FormPick page={page} pick={pick} />
+      </PhoneFold>
+      <PhoneFold
+        icon={UserRoundPlus}
+        tone="leads"
+        title="Who gets its leads"
+        value={whoShort(page, sellers)}
+        open={who}
+        onToggle={setWho}
+        feature="org_setup_meta_accounts_change"
+      >
+        <WhoGets
+          page={page}
+          sellers={sellers}
+          onClose={() => setWho(false)}
+          onChanged={onChanged}
+        />
+      </PhoneFold>
+      <PhoneFold
+        icon={History}
+        title="Older leads"
+        value={
+          run?.state === "running"
+            ? `${run.created} so far`
+            : run?.created
+              ? `${run.created} brought in`
+              : "Bring in"
+        }
+        adds={!run}
+        open={older}
+        onToggle={setOlder}
+        feature="org_setup_meta_accounts_bring_in_older_leads"
+      >
+        {run ? (
+          <p className={styles.rowNote} role="status">
+            {runLine(run)}
+          </p>
+        ) : null}
+        {run?.state === "running" ? null : (
+          <OlderLeads
+            page={page}
+            onClose={() => setOlder(false)}
+            onChanged={onChanged}
+          />
+        )}
+      </PhoneFold>
+      <PhoneFold
+        icon={Trash2}
+        title="Remove this Page"
+        open={removing}
+        onToggle={setRemoving}
+        feature="org_setup_meta_accounts_remove_page"
+      >
+        <div className={styles.phoneAsk}>
+          <p>Its new leads stop. Leads already here stay.</p>
+          <PageAction
+            page={page}
+            path="remove"
+            label="Remove"
+            done={`${page.name} removed: no more leads from it`}
+            danger
+            onChanged={onChanged}
+          />
+        </div>
+      </PhoneFold>
+    </PhoneRows>
+  );
+}
+
+const capital = (words: string) =>
+  words.charAt(0).toUpperCase() + words.slice(1);
 
 /** What disconnecting Facebook stops (asked first) or stopped (POST /meta/disconnect). */
 export type MetaDisconnected = {
@@ -239,6 +606,7 @@ export function disconnectWords(count: MetaDisconnected): string {
  * account's Pages stop, Meta takes back the sign-in, leads already here stay.
  */
 export function DisconnectFacebook({ onChanged }: { onChanged: () => void }) {
+  const desk = useDesk();
   const [open, setOpen] = useState(false);
   const [count, setCount] = useState<MetaDisconnected | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -282,14 +650,25 @@ export function DisconnectFacebook({ onChanged }: { onChanged: () => void }) {
   };
   return (
     <>
-      <button
-        type="button"
-        className={`${styles.quietRow} ${styles.disconnectAll}`}
-        data-sx-feature="meta_disconnect_all"
-        onClick={() => void ask()}
-      >
-        Disconnect Facebook account
-      </button>
+      {desk ? (
+        <button
+          type="button"
+          className={`${styles.quietRow} ${styles.disconnectAll}`}
+          data-sx-feature="meta_disconnect_all"
+          onClick={() => void ask()}
+        >
+          Disconnect Facebook account
+        </button>
+      ) : (
+        <PhoneAction
+          icon={Unplug}
+          title="Disconnect Facebook"
+          danger
+          opens
+          feature="meta_disconnect_all"
+          onTap={() => void ask()}
+        />
+      )}
       <Sheet
         data-sx-feature="org_setup_meta_accounts_disconnect_facebook"
         open={open}
@@ -357,29 +736,9 @@ function AccountCard({
   const pages = group.on.length + group.other.length;
   const disconnect = async () => {
     setBusy(true);
-    try {
-      await metaRequest(
-        `/accounts/${encodeURIComponent(group.id)}/disconnect`,
-        {},
-      );
-      notify({
-        id: "meta-account",
-        tone: "success",
-        title: `${group.name} disconnected`,
-        message: "Leads already here stay.",
-      });
-      onChanged();
-    } catch (error) {
-      notify({
-        id: "meta-account",
-        tone: "error",
-        title: "Not disconnected",
-        message: failed(error),
-      });
-    } finally {
-      setBusy(false);
-      setAsking(false);
-    }
+    await disconnectAccount(group, onChanged);
+    setBusy(false);
+    setAsking(false);
   };
   return (
     <section
@@ -446,6 +805,7 @@ function AccountCard({
           page={page}
           sellers={sellers}
           onChanged={onChanged}
+          onSignIn={onAdd}
         />
       ))}
       {group.other.length ? (
@@ -504,6 +864,7 @@ function PageAction({
   done,
   body = {},
   quiet = false,
+  danger = false,
   onChanged,
 }: {
   page: MetaPage;
@@ -513,6 +874,8 @@ function PageAction({
   body?: unknown;
   /** Plain ink for a destructive action, never the accent (ux-audit). */
   quiet?: boolean;
+  /** The one that ends it, asked for already: the red button. */
+  danger?: boolean;
   onChanged: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -539,7 +902,9 @@ function PageAction({
   return (
     <button
       data-sx-feature="org_setup_meta_accounts_run"
-      className={quiet ? styles.quietButton : styles.textButton}
+      className={
+        danger ? styles.danger : quiet ? styles.quietButton : styles.textButton
+      }
       disabled={busy}
       onClick={() => void run()}
     >
@@ -581,18 +946,9 @@ function OtherPage({
   );
 }
 
-function PageCard({
-  page,
-  sellers,
-  onChanged,
-}: {
-  page: MetaPage;
-  sellers: RepView[];
-  onChanged: () => void;
-}) {
+/** A Page's forms: what is saved, what is being picked, and saving it. */
+function useFormPick(page: MetaPage, onChanged: () => void) {
   const [busy, setBusy] = useState(false);
-  const [older, setOlder] = useState(false);
-  const [choosing, setChoosing] = useState(false);
   // The forms being picked, not saved until Save forms; null: what is saved.
   const [draft, setDraft] = useState<Set<string> | null>(null);
   const all = page.forms === "all" || !page.forms;
@@ -621,20 +977,20 @@ function PageCard({
       setBusy(false);
     }
   };
-  const run = page.backfill;
+  return { all, busy, changed, forms, picked, save, saved, setDraft };
+}
+
+/** All of a Page's forms, or the ones picked from its searchable list. */
+function FormPick({
+  page,
+  pick,
+}: {
+  page: MetaPage;
+  pick: ReturnType<typeof useFormPick>;
+}) {
+  const { all, busy, changed, forms, picked, save, setDraft } = pick;
   return (
-    <div className={styles.pageCard} aria-label={`Page ${page.name}`}>
-      <div className={styles.groupTitle}>
-        <h4>{page.name}</h4>
-        <small>{pageLine(page)}</small>
-      </div>
-      {page.problem ? (
-        <p className={styles.rowNote} role="status">
-          {page.problem.kind === "token"
-            ? "Sign in again to restore access."
-            : page.problem.text}
-        </p>
-      ) : null}
+    <>
       <label className={styles.allForms}>
         <input
           data-sx-feature="org_meta_form_pick"
@@ -695,6 +1051,50 @@ function PageCard({
           ) : null}
         </>
       )}
+    </>
+  );
+}
+
+function PageCard({
+  page,
+  sellers,
+  onChanged,
+  onSignIn,
+}: {
+  page: MetaPage;
+  sellers: RepView[];
+  onChanged: () => void;
+  onSignIn: Connect;
+}) {
+  const fix = problemFix(page);
+  const pick = useFormPick(page, onChanged);
+  const { busy } = pick;
+  const [older, setOlder] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const run = page.backfill;
+  return (
+    <div className={styles.pageCard} aria-label={`Page ${page.name}`}>
+      <div className={styles.groupTitle}>
+        <h4>{page.name}</h4>
+        <small>{pageLine(page)}</small>
+      </div>
+      {page.problem ? (
+        <div className={styles.pageFix} role="status">
+          <span>{fix?.text ?? page.problem.text}</span>
+          {fix ? (
+            <a
+              data-sx-feature="org_setup_meta_accounts_fix_page"
+              className={styles.pageFixGo}
+              href={fix.href}
+              rel="noopener"
+              onClick={fix.signIn ? onSignIn : undefined}
+            >
+              {fix.words}
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+      <FormPick page={page} pick={pick} />
       {choosing ? (
         <WhoGets
           page={page}

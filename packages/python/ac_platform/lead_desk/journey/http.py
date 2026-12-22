@@ -51,7 +51,7 @@ from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
 from ac_platform.lead_desk import meetings as meeting_rows
-from ac_platform.lead_desk import routing_rules, visit_tools
+from ac_platform.lead_desk import outbound, routing_rules, visit_tools
 from ac_platform.lead_desk.contracts import (
     DEAL_AMOUNT_MAX,
     Board,
@@ -1263,7 +1263,9 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
                 # Before any lock: this asks the platform (Google makes its conversion
                 # actions in the business's account).
                 try:
-                    async with httpx.AsyncClient(timeout=20) as client:
+                    async with httpx.AsyncClient(
+                        timeout=20, verify=await outbound.trusted()
+                    ) as client:
                         extra = await prepare(
                             desk.db, desk.tenant_id, command.destination_id, client
                         )
@@ -1316,7 +1318,7 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
         if read is None or not destination:
             return None
         # The platform is asked with no transaction of ours open.
-        async with httpx.AsyncClient(timeout=10) as client:
+        async with httpx.AsyncClient(timeout=10, verify=await outbound.trusted()) as client:
             found = await read(client, config=config, tenant_id=tenant_id, destination=destination)
         if not found:
             return None
@@ -1453,7 +1455,7 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
                 tenant_id, person_id = desk.tenant_id, desk.viewer.person_id
             # The platform is asked with no transaction of ours open.
             try:
-                async with httpx.AsyncClient(timeout=20) as client:
+                async with httpx.AsyncClient(timeout=20, verify=await outbound.trusted()) as client:
                     tokens, accounts = await adapter.finish(
                         client,
                         cfg,

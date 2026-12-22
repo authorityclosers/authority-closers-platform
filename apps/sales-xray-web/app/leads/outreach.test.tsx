@@ -313,6 +313,22 @@ it("names an outside sender in words, never by its slug", () => {
   ).toBe("SX Engage");
 });
 
+it("leaves a count of nothing out of the counter", async () => {
+  await act(async () =>
+    root.render(
+      <OutreachLine
+        tight
+        guard={guard({
+          words: "Touched today at 15:12 · 0 touches this week · 1 call",
+        })}
+      />,
+    ),
+  );
+  expect(host.textContent).toContain("Touched today at 15:12");
+  expect(host.textContent).toContain("1 call");
+  expect(host.textContent).not.toContain("0 touches");
+});
+
 it("moves the chip with the counter's last part", async () => {
   await act(async () => root.render(<OutreachLine guard={held} />));
   const chip = host.querySelector("span[data-verdict]")!;

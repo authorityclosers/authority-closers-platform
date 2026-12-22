@@ -51,8 +51,8 @@ export function InterestPick({
   other,
   onChange,
 }: {
-  /** The company's most used values, most used first. */
-  values: readonly string[];
+  /** The company's most used values, most used first; null while read. */
+  values: readonly string[] | null;
   /** The lead's "Interested in" now. */
   current: string | null;
   /** The value picked here (null: none). */
@@ -62,15 +62,23 @@ export function InterestPick({
   onChange: (value: string | null, other: boolean) => void;
 }) {
   const id = useId();
-  const pills = interestPills(values, current);
+  const pills = interestPills(values ?? [], current);
   const picked = (pill: string) =>
     !other && !!value && interestKey(value) === interestKey(pill);
-  const typing = other || pills.length === 0;
+  const waiting = values === null && pills.length === 0;
+  const typing = !waiting && (other || pills.length === 0);
   return (
     <div className={styles.pick} data-sx-feature="after_call_interest">
       <span className={styles.label} id={`${id}-label`}>
         Interested in (optional)
       </span>
+      {waiting ? (
+        <div className={styles.pills} aria-hidden="true">
+          {[88, 104, 72].map((width) => (
+            <span key={width} className={styles.wait} style={{ width }} />
+          ))}
+        </div>
+      ) : null}
       {pills.length ? (
         <div
           className={styles.pills}

@@ -28,6 +28,7 @@ import {
   Sparkles,
   UserPlus,
   Smartphone,
+  SmilePlus,
   UserRound,
   UsersRound,
   type LucideIcon,
@@ -49,6 +50,7 @@ import {
 import { CallRowsSkeleton } from "../calls/phone-calls";
 import { displayName } from "../display-name";
 import { useIPhoneApp } from "../in-app-client";
+import { useFaceAsk } from "../people/choose-face-once";
 import { eventText } from "../leads/lead-sheet";
 import { handOverLead } from "../leads/lead-handoff";
 import { ago, type ActivityItem } from "../leads/leads-client";
@@ -425,18 +427,17 @@ export function SetupStart({
 }) {
   const phone = usePhoneLogging();
   const steps = startSteps(desk, phone, manager, useIPhoneApp());
-  const done = steps.filter((step) => step.done).length;
+  // Your face is a step too, the last one (22 Dec 2026: its sheet covered this
+  // list before anyone had read it).
+  const face = useFaceAsk();
+  const total = steps.length + (face.has === null ? 0 : 1);
+  const done = steps.filter((step) => step.done).length + (face.has ? 1 : 0);
   return (
     <div className={styles.start}>
       <section className={styles.steps} aria-labelledby="start-title">
         <header className={styles.startHead}>
-          <span>
-            <h2 id="start-title">Let&apos;s get you calling</h2>
-            <small>
-              {steps.length} steps, about five minutes. Each one is a tap away.
-            </small>
-          </span>
-          <StartRing done={done} total={steps.length} />
+          <h2 id="start-title">Let&apos;s get you calling</h2>
+          <StartRing done={done} total={total} />
         </header>
         <ol>
           {steps.map((step) => {
@@ -464,7 +465,30 @@ export function SetupStart({
               </li>
             );
           })}
+          {face.has === null ? null : (
+            <li>
+              <button
+                data-sx-feature="home_v2_choose_face"
+                type="button"
+                className={styles.step}
+                data-done={face.has ? "" : undefined}
+                aria-haspopup="dialog"
+                disabled={face.has}
+                onClick={face.choose}
+              >
+                <span className={styles.stepIcon} aria-hidden="true">
+                  {face.has ? <Check size={18} /> : <SmilePlus size={18} />}
+                </span>
+                <span className={styles.words}>
+                  <strong>Choose your face</strong>
+                  {face.has ? <span>Done</span> : null}
+                </span>
+                <ChevronRight size={18} aria-hidden="true" />
+              </button>
+            </li>
+          )}
         </ol>
+        {face.sheet}
       </section>
       {sample ? (
         <Link
@@ -479,7 +503,7 @@ export function SetupStart({
           </span>
           <span className={styles.words}>
             <small>Sample</small>
-            <strong>See what a call report shows</strong>
+            <strong>See a call report</strong>
           </span>
           <ChevronRight size={18} aria-hidden="true" />
         </Link>

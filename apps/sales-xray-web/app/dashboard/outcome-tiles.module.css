@@ -817,10 +817,46 @@
   box-shadow: inset 0 0 0 2px var(--tone);
 }
 
-/* As tall as a loaded tile, so nothing moves. */
+/* As tall as a loaded tile, so nothing moves; its name and count on their
+   way, never an empty cell. */
 .waveGhost {
+  position: relative;
   height: 121px;
   background: var(--sx-surface);
+}
+
+.waveGhost::before,
+.waveGhost::after {
+  position: absolute;
+  left: 14px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--sx-ink) 10%, transparent);
+  content: "";
+}
+
+.waveGhost::before {
+  top: 18px;
+  width: 88px;
+  height: 12px;
+}
+
+.waveGhost::after {
+  top: 44px;
+  width: 52px;
+  height: 24px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .waveGhost::before,
+  .waveGhost::after {
+    animation: wave-ghost 900ms ease-in-out infinite alternate;
+  }
+}
+
+@keyframes wave-ghost {
+  to {
+    opacity: 0.45;
+  }
 }
 
 @media (max-width: 359.98px) {

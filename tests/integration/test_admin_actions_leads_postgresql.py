@@ -325,11 +325,11 @@ def test_lead_admin_actions(postgres_harness, monkeypatch):  # noqa: F811
                 def layout(shown):
                     return shown["result"]["settings"]["desktop_ui"]
 
-                assert layout(await call("rules.show", {})) == "classic"
+                assert layout(await call("rules.show", {})) == "choose"
                 dry = await call("org.set_desktop_ui", {"ui": "calm"})
-                assert dry["before"] == {"desktop_ui": "classic"}
+                assert dry["before"] == {"desktop_ui": "choose"}
                 assert dry["after"] == {"desktop_ui": "calm"}
-                assert layout(await call("rules.show", {})) == "classic"
+                assert layout(await call("rules.show", {})) == "choose"
                 calm = await call("org.set_desktop_ui", {"ui": "calm"}, apply=True)
                 assert calm["after"] == {"desktop_ui": "calm"}
                 shown = await call("rules.show", {})
@@ -338,7 +338,7 @@ def test_lead_admin_actions(postgres_harness, monkeypatch):  # noqa: F811
                 same = await call("org.set_desktop_ui", {"ui": "calm"}, apply=True)
                 assert same["applied"] is False
                 await call("admin.undo", {"run_id": calm["run_id"]}, apply=True)
-                assert layout(await call("rules.show", {})) == "classic"
+                assert layout(await call("rules.show", {})) == "choose"
                 hours = await call(
                     "rules.set_work_hours",
                     {"days": [0, 1, 2, 3, 4, 5], "start": "10:00", "end": "19:00"},

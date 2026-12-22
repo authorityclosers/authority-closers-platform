@@ -8,6 +8,7 @@ import {
   Camera,
   Car,
   Check,
+  ChevronRight,
   GraduationCap,
   HeartPulse,
   House,
@@ -18,6 +19,7 @@ import {
   PenLine,
   Phone,
   Plane,
+  Plug,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
@@ -68,6 +70,7 @@ import {
   saveOrganisationSettings,
   type PendingInvite,
 } from "../organisation/organisation-api";
+import { can, roleLabel } from "../organisation/roles";
 import {
   readSalesXrayWorkspaces,
   type SalesXrayWorkspace,
@@ -98,8 +101,9 @@ import { TRIAL_TERMS } from "../billing/trial-copy";
 
 /**
  * /welcome: first-run setup, one question per step (setup-state.ts says when it
- * shows). It only uses what the app already does: create an organisation, set
- * its lead stages from a kind of business, invite people, accept an invite.
+ * shows). An answer is one tap: picking it saves it and goes on (22 Dec 2026).
+ * It only uses what the app already does: create an organisation, set its lead
+ * stages from a kind of business, invite people, accept an invite.
  */
 
 // The same icons Leads → Lead stages gives each kind of business (journey-view.tsx).
@@ -148,14 +152,44 @@ type Person = {
   }>;
 };
 
-const ROLE_WORDS: Record<string, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  manager: "Sales manager",
-  member: "Member",
-  viewer: "Viewer",
-  finance: "Finance",
+/** What an invite makes you, inside a sentence: "a seller", "an admin". */
+const AS_ROLE: Record<string, string> = {
+  admin: "an admin",
+  manager: "a sales manager",
+  viewer: "a viewer",
+  finance: "their finance person",
 };
+const asRole = (role: string) => AS_ROLE[role] ?? "a seller";
+
+/** What waits for someone who joined, in what their role may open. */
+export function joinedWith(role: string): {
+  line: string;
+  label: string;
+  href: string;
+  /** They may add leads and calls of their own. */
+  works: boolean;
+} {
+  if (can(role, "leads.work"))
+    return {
+      line: "The leads you get wait for you in Leads.",
+      label: "Open my leads",
+      href: "/leads",
+      works: true,
+    };
+  if (can(role, "team.view"))
+    return {
+      line: "You see the team’s leads, calls and results.",
+      label: "See the team’s day",
+      href: "/",
+      works: false,
+    };
+  return {
+    line: "The plan, seats and invoices are yours to look after.",
+    label: "Open Plan & billing",
+    href: "/settings/plan",
+    works: false,
+  };
+}
 
 /** Leads per workspace, or null: the choice works without the counts. */
 async function readWorkspaceLeads(signal: AbortSignal) {
@@ -187,14 +221,14 @@ export function orderWorkspaces(
   );
 }
 
-/** "Owner · 383 leads", "Member · no leads yet", "Your own calls and coaching". */
+/** "Owner · 383 leads", "Seller · no leads yet", "Your own calls and coaching". */
 export function workspaceWords(
   workspace: SalesXrayWorkspace,
   leads: Readonly<Record<string, number>> | null,
 ) {
   if (workspace.kind === "personal")
     return "Your own calls and coaching, just for you.";
-  const role = workspace.role ? ROLE_WORDS[workspace.role] : null;
+  const role = workspace.role ? roleLabel(workspace.role) : null;
   const count = leads?.[workspace.tenant_id];
   const many =
     count === undefined
@@ -345,8 +379,6 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
   const [path, setPath] = useState<SetupPath>(
     preview?.path ?? (preview?.person.invite ? "join" : "business"),
   );
-  // Where to work: null keeps the one sign-in opened.
-  const [chosen, setChosen] = useState<string | null>(null);
   const [index, setIndex] = useState(() =>
     preview ? Math.max(0, stepsFor(preview.path).indexOf(preview.step)) : 0,
   );
@@ -391,6 +423,8 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
   const [inviteText, setInviteText] = useState("");
   const [invited, setInvited] = useState<string[]>(preview?.invited ?? []);
   const [busy, setBusy] = useState(false);
+  // The answer that was tapped, while it is being saved.
+  const [taken, setTaken] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState("");
   const createRequest = useRef<{ name: string; key: string } | null>(null);
   const acceptRequest = useRef<string | null>(null);
@@ -496,22 +530,19 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
     if (latest) setProfile(latest);
   }
 
-  async function saveRole(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function saveRole(choice: string) {
     if (busy) return;
-    const title = roleTitle(role, roleWords);
+    setRole(choice);
+    const title = roleTitle(choice, roleWords);
     if (!title) {
-      setFieldError(
-        role === OTHER_ROLE
-          ? "Write your role, or skip for now."
-          : "Pick one, or skip for now.",
-      );
+      setFieldError("Write your role, or skip for now.");
       flow.blocked("role");
       return;
     }
     const details = profile ? profileDetails(profile) : null;
     if (!details || details.title === title || preview) return advance("role");
     setBusy(true);
+    setTaken(choice);
     try {
       await saveProfileDetails({
         handle: details.handle,
@@ -601,12 +632,14 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
     }
   }
 
-  async function start() {
+  async function start(answer: SetupPath) {
     if (!person || busy) return;
-    if (path === "business") return go("name");
+    setPath(answer);
+    if (answer === "business") return go("name", answer);
     setBusy(true);
+    setTaken(answer);
     try {
-      if (path === "join" && person.invite) {
+      if (answer === "join" && person.invite) {
         acceptRequest.current ??= requestKey();
         const joined = await acceptInvite(
           person.invite.inviteId,
@@ -616,10 +649,10 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
       } else if (person.personalId) {
         await selectWorkspace(person.personalId);
       }
-      advance("start");
+      advance("start", answer);
     } catch (error) {
       failure(
-        path === "join"
+        answer === "join"
           ? `You didn’t join ${person.invite?.organisationName ?? "the team"}`
           : "That didn’t open",
         error,
@@ -631,6 +664,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
   async function openWorkspace(tenantId: string | null) {
     if (!person || busy || !tenantId) return;
     setBusy(true);
+    setTaken(tenantId);
     try {
       let open = tenantId;
       if (tenantId === "invite" && person.invite) {
@@ -697,15 +731,17 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
     setBusy(false);
   }
 
-  async function applyStages() {
-    if (!picked || busy) return;
-    if (picked === applied) return advance("business");
+  async function applyStages(answer: string) {
+    if (busy) return;
+    setPicked(answer);
+    if (answer === applied) return advance("business");
     setBusy(true);
+    setTaken(answer);
     try {
-      const journey = await applyTemplate(version, picked);
+      const journey = await applyTemplate(version, answer);
       setVersion(journey.version);
-      setApplied(picked);
-      const kind = templates?.find((item) => item.id === picked)?.name;
+      setApplied(answer);
+      const kind = templates?.find((item) => item.id === answer)?.name;
       if (createdTenant && kind) void noteIndustry(createdTenant, kind);
       advance("business");
     } catch (error) {
@@ -816,10 +852,15 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
     characters.find((item) => item.key === me?.defaultCharacter)?.url ??
     null;
   const appliedName = templates?.find((item) => item.id === applied)?.name;
+  // Someone who joined has the team's leads waiting; an owner starts theirs.
+  const joinedRole = person.invite?.role ?? "member";
+  const joined = joinedWith(joinedRole);
   const firstAction =
     path === "solo"
       ? { label: "Analyse your first call", href: newCallHref("/") }
-      : { label: "Add your first lead", href: ADD_LEAD_HREF };
+      : path === "join"
+        ? { label: joined.label, href: joined.href }
+        : { label: "Add your first lead", href: ADD_LEAD_HREF };
 
   return (
     <main className={styles.page} aria-labelledby={titleId}>
@@ -880,8 +921,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
       {step === "workspace" && person.pick ? (
         <WorkspaceStep
           person={person}
-          chosen={chosen}
-          onChoose={setChosen}
+          taken={busy ? taken : null}
           busy={busy}
           titleId={titleId}
           headingRef={headingRef}
@@ -895,58 +935,39 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
           <h1 id={titleId} ref={headingRef} tabIndex={-1}>
             How will you use Sales XRay?
           </h1>
-          <p className={styles.lead}>Pick one. You can change this later.</p>
+          <p className={styles.lead}>You can change this later.</p>
           <div
             className={styles.choices}
-            role="radiogroup"
+            role="group"
             aria-labelledby={titleId}
           >
             {person.invite ? (
               <Choice
                 icon={UserPlus}
                 title={`Join ${inviteName}`}
-                text={`${inviteName} invited you as ${person.invite.role === "admin" ? "an admin" : "a member"}.`}
-                on={path === "join"}
-                onPick={() => setPath("join")}
+                text={`${inviteName} invited you as ${asRole(person.invite.role)}.`}
+                busy={busy && taken === "join"}
+                disabled={busy}
+                onPick={() => void start("join")}
               />
             ) : null}
             <Choice
               icon={Building2}
               title="For my business"
               text="Leads, calls and your sales team in one place."
-              on={path === "business"}
-              onPick={() => setPath("business")}
+              disabled={busy}
+              onPick={() => void start("business")}
             />
             <Choice
               icon={AudioLines}
               title="Just my own calls"
               text="Analyse your sales calls and get coaching. Add a business any time."
-              on={path === "solo"}
-              onPick={() => setPath("solo")}
+              busy={busy && taken === "solo"}
+              disabled={busy}
+              onPick={() => void start("solo")}
             />
           </div>
-          <footer className={styles.actions}>
-            <button
-              data-sx-feature="welcome_setup_flow_start"
-              type="button"
-              className={styles.primary}
-              disabled={busy}
-              onClick={() => void start()}
-            >
-              {busy ? (
-                <LoaderCircle
-                  className={styles.spin}
-                  size={18}
-                  aria-hidden="true"
-                />
-              ) : null}
-              {path === "join"
-                ? `Join ${inviteName}`
-                : path === "business"
-                  ? "Set up my business"
-                  : "Start with my calls"}
-            </button>
-          </footer>
+          <span className={styles.end} />
         </section>
       ) : step === "name" ? (
         <form
@@ -1036,7 +1057,10 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                         type="button"
                         className={styles.kind}
                         aria-pressed={on}
-                        onClick={() => setPicked(item.id)}
+                        disabled={busy}
+                        onClick={(event) => {
+                          if (event.detail < 2) void applyStages(item.id);
+                        }}
                       >
                         <span className={styles.kindIcon} aria-hidden="true">
                           <Icon size={18} strokeWidth={1.9} />
@@ -1045,9 +1069,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                           <strong>{item.name}</strong>
                           <small>{item.blurb}</small>
                         </span>
-                        <span className={styles.kindCheck} aria-hidden="true">
-                          {on ? <Check size={14} strokeWidth={2.6} /> : null}
-                        </span>
+                        <Next busy={busy && taken === item.id} />
                       </button>
                     </li>
                   );
@@ -1060,22 +1082,6 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
             </p>
           ) : null}
           <footer className={styles.actions}>
-            <button
-              data-sx-feature="welcome_setup_flow_apply_stages"
-              type="button"
-              className={styles.primary}
-              disabled={busy || !picked}
-              onClick={() => void applyStages()}
-            >
-              {busy ? (
-                <LoaderCircle
-                  className={styles.spin}
-                  size={18}
-                  aria-hidden="true"
-                />
-              ) : null}
-              {picked ? "Use these stages" : "Pick one to continue"}
-            </button>
             <button
               data-sx-feature="welcome_business_name_skip"
               type="button"
@@ -1091,7 +1097,10 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
         <form
           className={styles.body}
           key="role"
-          onSubmit={(event) => void saveRole(event)}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveRole(OTHER_ROLE);
+          }}
           noValidate
         >
           <p className={styles.eyebrow}>
@@ -1106,7 +1115,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
           </p>
           <div
             className={styles.choices}
-            role="radiogroup"
+            role="group"
             aria-labelledby={titleId}
           >
             {ROLE_CHOICES.map((item) => (
@@ -1116,9 +1125,11 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                 title={item.title}
                 text={item.text}
                 on={role === item.title}
+                busy={busy && taken === item.title}
+                disabled={busy}
                 onPick={() => {
-                  setRole(item.title);
                   setFieldError("");
+                  void saveRole(item.title);
                 }}
               />
             ))}
@@ -1127,6 +1138,8 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               title="Something else"
               text="Write your own role."
               on={role === OTHER_ROLE}
+              opens
+              disabled={busy}
               onPick={() => {
                 setRole(OTHER_ROLE);
                 setFieldError("");
@@ -1148,6 +1161,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                   setFieldError("");
                 }}
                 maxLength={ROLE_MAX}
+                autoFocus
                 autoComplete="organization-title"
                 placeholder="For example, Site visit lead"
                 aria-invalid={fieldError ? true : undefined}
@@ -1155,29 +1169,30 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               />
             </>
           ) : null}
-          <p
-            id={roleHint}
-            className={fieldError ? styles.fieldError : styles.hint}
-          >
-            {fieldError || "Pick the closest one."}
-          </p>
+          {fieldError ? (
+            <p id={roleHint} className={styles.fieldError} role="alert">
+              {fieldError}
+            </p>
+          ) : null}
           <footer className={styles.actions}>
-            <button
-              data-sx-feature="welcome_setup_flow_pick_one_to_continue"
-              data-sx-kind="submit"
-              type="submit"
-              className={styles.primary}
-              disabled={busy || !role}
-            >
-              {busy ? (
-                <LoaderCircle
-                  className={styles.spin}
-                  size={18}
-                  aria-hidden="true"
-                />
-              ) : null}
-              {role ? "Save my role" : "Pick one to continue"}
-            </button>
+            {role === OTHER_ROLE ? (
+              <button
+                data-sx-feature="welcome_setup_flow_pick_one_to_continue"
+                data-sx-kind="submit"
+                type="submit"
+                className={styles.primary}
+                disabled={busy}
+              >
+                {busy && taken === OTHER_ROLE ? (
+                  <LoaderCircle
+                    className={styles.spin}
+                    size={18}
+                    aria-hidden="true"
+                  />
+                ) : null}
+                Save my role
+              </button>
+            ) : null}
             <button
               data-sx-feature="welcome_business_type_skip"
               type="button"
@@ -1331,7 +1346,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
             className={fieldError ? styles.fieldError : styles.hint}
           >
             {fieldError ||
-              "Separate addresses with commas or new lines. They join as members."}
+              "Separate addresses with commas or new lines. They join as sellers."}
           </p>
           {invited.length ? (
             <ul className={styles.sent} aria-label="Invited">
@@ -1388,7 +1403,9 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
             {path === "solo"
               ? // Owner, 25 Nov 2026: "fifteen days or three hours, no card, whichever ends".
                 `Free for ${TRIAL_TERMS}, whichever ends first. No card needed. Upload a recording to get your report and coaching.`
-              : "Add a lead now, or analyse a call you’ve already recorded."}
+              : path === "join"
+                ? `You joined as ${asRole(joinedRole)}. ${joined.line}`
+                : "Add one now, or connect the apps your leads come from."}
           </p>
           {path === "business" ? (
             <ul className={styles.summary} aria-label="Set up">
@@ -1425,15 +1442,37 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
             >
               {firstAction.label}
             </button>
-            {path === "solo" ? null : (
+            {path === "join" ? (
+              joined.works ? (
+                <button
+                  data-sx-feature="welcome_setup_flow_add_a_lead"
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => exit("done", ADD_LEAD_HREF)}
+                >
+                  <UserPlus size={16} aria-hidden="true" />
+                  Add a lead
+                </button>
+              ) : null
+            ) : path === "business" ? (
+              <button
+                data-sx-feature="welcome_setup_flow_connect_apps"
+                type="button"
+                className={styles.secondary}
+                onClick={() => exit("done", "/settings/apps")}
+              >
+                <Plug size={16} aria-hidden="true" />
+                Connect Facebook or WhatsApp
+              </button>
+            ) : null}
+            {path === "solo" || (path === "join" && !joined.works) ? null : (
               <button
                 data-sx-feature="welcome_setup_flow_analyse_a_call_instead"
                 type="button"
-                className={styles.secondary}
+                className={styles.quiet}
                 onClick={() => exit("done", newCallHref("/"))}
               >
-                <AudioLines size={16} aria-hidden="true" />
-                Analyse a call instead
+                Analyse a recorded call instead
               </button>
             )}
           </footer>
@@ -1446,21 +1485,20 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
 /**
  * Where to work, right after a sign-in (owner, 25 Oct 2026: a tester got lost
  * between her organisation and her own account): each workspace as one card
- * with its role and leads, the one sign-in opened already chosen, and an
- * invite to join on top. One tap opens it; the top bar switches later.
+ * with its role and leads, the one sign-in opened marked, and an invite to
+ * join on top. One tap opens it; the top bar switches later.
  */
 function WorkspaceStep({
   person,
-  chosen,
-  onChoose,
+  taken,
   busy,
   titleId,
   headingRef,
   onOpen,
 }: {
   person: Person;
-  chosen: string | null;
-  onChoose: (tenantId: string) => void;
+  /** The one that was tapped, while it opens. */
+  taken: string | null;
   busy: boolean;
   titleId: string;
   headingRef: RefObject<HTMLHeadingElement | null>;
@@ -1468,19 +1506,8 @@ function WorkspaceStep({
 }) {
   const pick = person.pick!;
   const ordered = orderWorkspaces(pick.workspaces, pick.leads);
-  const current =
-    chosen ??
-    (ordered.some((item) => item.tenant_id === pick.selected)
-      ? pick.selected
-      : (ordered[0]?.tenant_id ?? null));
   const inviteName = person.invite?.organisationName ?? "";
   const greeting = firstName(person.name);
-  const name =
-    current === "invite"
-      ? inviteName
-      : ordered.find((item) => item.tenant_id === current)?.kind === "personal"
-        ? "my own calls"
-        : (ordered.find((item) => item.tenant_id === current)?.name ?? "");
   return (
     <section className={styles.body} key="workspace">
       <p className={styles.eyebrow}>
@@ -1493,18 +1520,15 @@ function WorkspaceStep({
         Each one keeps its own leads and calls. Switch any time from the top
         bar.
       </p>
-      <div
-        className={styles.choices}
-        role="radiogroup"
-        aria-labelledby={titleId}
-      >
+      <div className={styles.choices} role="group" aria-labelledby={titleId}>
         {person.invite ? (
           <Choice
             icon={UserPlus}
             title={`Join ${inviteName}`}
-            text={`${inviteName} invited you as ${person.invite.role === "admin" ? "an admin" : "a member"}.`}
-            on={current === "invite"}
-            onPick={() => onChoose("invite")}
+            text={`${inviteName} invited you as ${asRole(person.invite.role)}.`}
+            busy={taken === "invite"}
+            disabled={busy}
+            onPick={() => onOpen("invite")}
           />
         ) : null}
         {ordered.map((workspace) => (
@@ -1517,44 +1541,51 @@ function WorkspaceStep({
                 : workspace.name
             }
             text={workspaceWords(workspace, pick.leads)}
-            on={current === workspace.tenant_id}
-            onPick={() => onChoose(workspace.tenant_id)}
+            on={pick.selected === workspace.tenant_id}
+            busy={taken === workspace.tenant_id}
+            disabled={busy}
+            onPick={() => onOpen(workspace.tenant_id)}
           />
         ))}
       </div>
-      <footer className={styles.actions}>
-        <button
-          data-sx-feature="welcome_setup_flow_invite"
-          type="button"
-          className={styles.primary}
-          disabled={busy || !current}
-          onClick={() => onOpen(current)}
-        >
-          {busy ? (
-            <LoaderCircle
-              className={styles.spin}
-              size={18}
-              aria-hidden="true"
-            />
-          ) : null}
-          {current === "invite" ? `Join ${inviteName}` : `Open ${name}`}
-        </button>
-      </footer>
+      <span className={styles.end} />
     </section>
   );
 }
 
+/** The end of an answer's row: a tap goes on; while it is saved, it turns. */
+function Next({ busy = false }: { busy?: boolean }) {
+  return busy ? (
+    <LoaderCircle
+      className={`${styles.next} ${styles.spin}`}
+      size={18}
+      aria-hidden="true"
+    />
+  ) : (
+    <ChevronRight className={styles.next} size={18} aria-hidden="true" />
+  );
+}
+
+/** One answer: a tap takes it and goes on. */
 function Choice({
   icon: Icon,
   title,
   text,
-  on,
+  on = false,
+  opens = false,
+  busy = false,
+  disabled = false,
   onPick,
 }: {
   icon: LucideIcon;
   title: string;
   text: string;
-  on: boolean;
+  /** What is set now. */
+  on?: boolean;
+  /** It asks for a few words first, under the answers. */
+  opens?: boolean;
+  busy?: boolean;
+  disabled?: boolean;
   onPick: () => void;
 }) {
   return (
@@ -1562,10 +1593,15 @@ function Choice({
       data-sx-feature="welcome_setup_flow_pick"
       data-sx-kind="change"
       type="button"
-      role="radio"
-      aria-checked={on}
+      aria-current={on || undefined}
+      aria-expanded={opens ? on : undefined}
+      aria-busy={busy || undefined}
+      disabled={disabled}
       className={styles.choice}
-      onClick={onPick}
+      // The second tap of a double tap would answer the next question.
+      onClick={(event) => {
+        if (event.detail < 2) onPick();
+      }}
     >
       <span className={styles.choiceIcon} aria-hidden="true">
         <Icon size={20} strokeWidth={1.9} />
@@ -1574,7 +1610,11 @@ function Choice({
         <strong>{title}</strong>
         <small>{text}</small>
       </span>
-      <span className={styles.radio} aria-hidden="true" />
+      {opens ? (
+        <PenLine className={styles.next} size={18} aria-hidden="true" />
+      ) : (
+        <Next busy={busy} />
+      )}
     </button>
   );
 }

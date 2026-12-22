@@ -356,7 +356,7 @@ export function ChatsRoute() {
             </>
           ) : (
             <>
-              <InboxBarSkeleton />
+              <InboxBarSkeleton manages={canManage} />
               <FiltersSkeleton scopes={canManage} />
               <ThreadListSkeleton />
             </>

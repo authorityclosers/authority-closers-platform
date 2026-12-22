@@ -31,6 +31,7 @@ from ac_platform.http.identity_provider import (
     IdentityProviderUnavailable,
 )
 from ac_platform.identity.services import VerifiedProviderAssertion
+from ac_platform.lead_desk import outbound
 
 FACEBOOK_ISSUER = "https://www.facebook.com"
 DEFAULT_GRAPH_VERSION = "v23.0"
@@ -111,7 +112,9 @@ class FacebookLoginProvider:
                 timeout=self._timeout,
                 follow_redirects=False,
             )
-        async with httpx.AsyncClient(timeout=self._timeout, follow_redirects=False) as client:
+        async with httpx.AsyncClient(
+            timeout=self._timeout, follow_redirects=False, verify=await outbound.trusted()
+        ) as client:
             return await client.get(url, params=parameters)
 
     @staticmethod

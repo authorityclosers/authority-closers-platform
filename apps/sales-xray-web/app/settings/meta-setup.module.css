@@ -16,7 +16,7 @@
   align-items: center;
   justify-self: start;
   min-height: 44px;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
   font-weight: 650;
   text-decoration: none;
 }
@@ -147,7 +147,7 @@
 .tinted {
   border-color: transparent;
   background: var(--sx-accent-soft);
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 /* ---------- Pages and their forms ---------- */
@@ -342,7 +342,7 @@
 }
 
 .help a {
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 .spin {

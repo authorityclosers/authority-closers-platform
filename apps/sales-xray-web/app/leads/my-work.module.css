@@ -21,6 +21,12 @@
   gap: 8px;
 }
 
+/* Today, Yesterday and This week stay on one line at large text. */
+.head [role="group"] button {
+  padding-inline: min(10px, 2.4vw);
+  white-space: nowrap;
+}
+
 .summary {
   min-height: 20px;
   color: var(--sx-ink-2);

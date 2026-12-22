@@ -10,7 +10,7 @@
  */
 
 import { controlChoiceValue } from "../ui/kit";
-import { ArrowRight, ListChecks } from "lucide-react";
+import { ArrowRight, Check, ListChecks, Phone } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { displayName } from "../display-name";
@@ -19,6 +19,7 @@ import { initials } from "../ui/kit";
 import type { Side } from "../ui/side-selector";
 import { HomeLeadHost } from "./home-lead";
 import { retryHome } from "./home-load";
+import { SIDE_WORD } from "./home-side";
 import type { HomeDesk } from "./my-day-client";
 import {
   MyTasks,
@@ -165,30 +166,26 @@ function Row({ row }: { row: InboxRow }) {
   );
 }
 
-const TABS: { key: Tab; label: string; title: string; note: string }[] = [
+const TABS: { key: Tab; label: string; title: string }[] = [
   {
     key: "priority",
     label: "Priority",
     title: "Needs attention",
-    note: "Overdue work and first calls",
   },
   {
     key: "first",
     label: "First calls",
     title: "First calls",
-    note: "New leads waiting for their first call",
   },
   {
     key: "follow",
     label: "Follow-ups",
     title: "Follow-ups",
-    note: "Calls you promised, next first",
   },
   {
     key: "tasks",
     label: "Tasks",
     title: "Tasks",
-    note: "Today's tasks, late ones first",
   },
 ];
 
@@ -245,12 +242,15 @@ function WorkInbox({
   upcoming,
   tasks,
   loading,
+  onOther = null,
 }: {
   side: Side;
   queue: LeadRow[];
   upcoming: LeadRow[];
   tasks: ListedTask[] | null;
   loading: boolean;
+  /** Opens the other lead type, while someone waits for a call there. */
+  onOther?: (() => void) | null;
 }) {
   const [tab, setTab] = useState<Tab>("priority");
   const { firsts, follows, taskRows } = buildRows(side, queue, upcoming, tasks);
@@ -317,10 +317,7 @@ function WorkInbox({
         aria-labelledby={`me-tab-${tab}`}
       >
         <header className={styles.panelHead}>
-          <div>
-            <h3>{current.title}</h3>
-            <p>{current.note}</p>
-          </div>
+          <h3>{current.title}</h3>
           <Link
             data-sx-feature="home_me_desk_open_full_list"
             className={styles.fullList}
@@ -333,6 +330,19 @@ function WorkInbox({
         {waiting ? (
           <p className={styles.quiet} role="status">
             {loading ? "Loading your work…" : "Loading tasks…"}
+          </p>
+        ) : rows.length === 0 && onOther && tab !== "tasks" ? (
+          <p className={styles.quiet}>
+            Nothing left on {SIDE_WORD[side]}.{" "}
+            <button
+              data-sx-feature="home_me_desk_other_side"
+              type="button"
+              className={styles.fullList}
+              onClick={onOther}
+            >
+              Go to {SIDE_WORD[side === "cold" ? "inbound" : "cold"]}
+              <ArrowRight size={14} aria-hidden="true" />
+            </button>
           </p>
         ) : rows.length === 0 ? (
           <p className={styles.quiet}>Nothing here right now.</p>
@@ -364,10 +374,7 @@ function TodaysPlan({ rows, waiting }: { rows: InboxRow[]; waiting: boolean }) {
   return (
     <section className={styles.planCard} aria-labelledby="me-plan-title">
       <header className={styles.panelHead}>
-        <div>
-          <h3 id="me-plan-title">Today&apos;s plan</h3>
-          <p>Follow-ups and tasks, by time</p>
-        </div>
+        <h3 id="me-plan-title">Today&apos;s plan</h3>
         <Link
           data-sx-feature="home_me_desk_full_plan"
           className={styles.fullList}
@@ -417,7 +424,13 @@ function TodaysPlan({ rows, waiting }: { rows: InboxRow[]; waiting: boolean }) {
                     <small>{dayPart(new Date(row.at))}</small>
                   ) : null}
                 </time>
-                <span className={styles.stepDot} aria-hidden="true" />
+                <span className={styles.stepIcon} aria-hidden="true">
+                  {row.kind === "task" ? (
+                    <Check size={14} strokeWidth={2.6} />
+                  ) : (
+                    <Phone size={14} strokeWidth={2.4} />
+                  )}
+                </span>
                 <Link
                   data-sx-feature="home_plan_card_open"
                   className={styles.rowMain}
@@ -472,6 +485,9 @@ export function MeDesk({
           ...tasks,
         ];
   const rows = buildRows(shown, desk?.queue ?? [], own?.upcoming ?? [], all);
+  const beside: Side = shown === "cold" ? "inbound" : "cold";
+  const more =
+    access?.inbound && access.cold && desk?.sides?.[beside]?.next_lead;
   return (
     <HomeLeadHost me={desk?.me ?? null} onChanged={retryHome}>
       <div className={styles.me} data-me-desk="">
@@ -500,6 +516,7 @@ export function MeDesk({
           upcoming={own?.upcoming ?? []}
           tasks={all}
           loading={desk === null}
+          onOther={more ? () => chooseSide(beside) : null}
         />
         {desk ? (
           <div className={styles.pair}>

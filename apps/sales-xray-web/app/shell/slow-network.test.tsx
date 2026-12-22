@@ -1,6 +1,10 @@
-import { expect, it } from "vitest";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vitest";
 
-import { slowNow } from "./slow-network";
+import { ConnectionNotice } from "../connection-notice";
+
+import { slowNow, SlowNetwork } from "./slow-network";
 import {
   LIVE_ATTRIBUTE,
   SLOW_AFTER_MS,
@@ -25,4 +29,44 @@ it("puts the pill up before the app arrives, unless the app is already running",
   expect(script).toContain(LIVE_ATTRIBUTE);
   expect(script).toContain(SLOW_ATTRIBUTE);
   expect(() => new Function(script)).not.toThrow();
+});
+
+it("steps aside for the card that says the server can't be reached", async () => {
+  (
+    globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.useFakeTimers();
+  const outline = document.createElement("div");
+  outline.setAttribute("aria-busy", "true");
+  outline.getBoundingClientRect = () =>
+    ({
+      left: 0,
+      top: 0,
+      right: window.innerWidth,
+      bottom: window.innerHeight,
+    }) as DOMRect;
+  const host = document.createElement("div");
+  document.body.append(outline, host);
+  const root = createRoot(host);
+  const slow = () => document.documentElement.hasAttribute(SLOW_ATTRIBUTE);
+  await act(async () => root.render(<SlowNetwork />));
+  await act(async () => vi.advanceTimersByTime(6_000));
+  expect(slow()).toBe(true);
+  await act(async () =>
+    root.render(
+      <>
+        <SlowNetwork />
+        <ConnectionNotice message="Try again." failures={3} onRetry={vi.fn()} />
+      </>,
+    ),
+  );
+  await act(async () => vi.advanceTimersByTime(1_000));
+  expect(slow()).toBe(false);
+  await act(async () => root.render(<SlowNetwork />));
+  await act(async () => vi.advanceTimersByTime(1_000));
+  expect(slow()).toBe(true);
+  await act(async () => root.unmount());
+  outline.remove();
+  host.remove();
+  vi.useRealTimers();
 });

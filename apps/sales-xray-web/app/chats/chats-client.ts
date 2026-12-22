@@ -637,7 +637,7 @@ export function composerState(
   ) {
     return {
       canWrite: false,
-      line: "Their last message was more than 24 hours ago. WhatsApp needs an approved template until they write again.",
+      line: "Their last message is more than 24 hours old: you can answer when they write again.",
       tone: "warn",
     };
   }
@@ -664,15 +664,15 @@ export function composerState(
       canWrite: false,
       line: detail.optedIn
         ? "They haven't written yet: send an approved template."
-        : "They haven't written yet. WhatsApp lets you send a template only to someone who agreed to hear from you: when they say yes, note how below.",
+        : "They haven't written yet. A template can go once they have agreed to hear from you: note how below.",
       tone: "warn",
     };
   if (detail.channel === "whatsapp")
     return {
       canWrite: false,
       line: detail.optedIn
-        ? "Their last message is more than 24 hours old, so WhatsApp only lets you send an approved template until they write again."
-        : "Their last message is more than 24 hours old. WhatsApp lets you send a template only to someone who agreed to hear from you: when they say yes, note how below.",
+        ? "Their last message is more than 24 hours old: only an approved template can go."
+        : "Their last message is more than 24 hours old. A template can go once they have agreed to hear from you: note how below.",
       tone: "warn",
     };
   if (detail.humanAgent)
@@ -683,7 +683,7 @@ export function composerState(
     };
   return {
     canWrite: false,
-    line: `Their last message is more than 24 hours old, so ${CHANNEL_LABEL[detail.channel]} won't deliver a reply. When they write again, you can answer here.`,
+    line: `Their last message is more than 24 hours old: you can answer on ${CHANNEL_LABEL[detail.channel]} when they write again.`,
     tone: "warn",
   };
 }

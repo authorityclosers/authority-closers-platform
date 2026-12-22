@@ -7,6 +7,7 @@ forms use the same path once the Meta app is set up (``meta.py``).
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import re
 import secrets
@@ -27,7 +28,7 @@ from ac_platform.conversation_intelligence.synthetic_import_models import (
     ConversationSyntheticRecord,
 )
 from ac_platform.identity.models import Person
-from ac_platform.lead_desk import enquiry_dates, imports, intake_memory
+from ac_platform.lead_desk import enquiry_dates, imports, intake_memory, outbound, sheet_rows
 from ac_platform.lead_desk.capture import (
     CRM_EXPORTS,
     FIELDS,
@@ -385,6 +386,62 @@ def people_index(
     for first, ids in firsts.items():
         index.setdefault(first, next(iter(ids)) if len(ids) == 1 else None)
     return index
+
+
+def same_person(lead: Lead, found: Extracted, default_country: str) -> bool:
+    """Whether a record is about the person this lead is: their phone decides, else their
+    email, else their name; as the lead is now, or as it first came (someone may have
+    corrected it since)."""
+    first = extract(lead.payload, None, default_country=default_country)
+    for theirs, ours in (
+        (found.phone, {lead.phone, first.phone}),
+        (found.email, {lead.email, first.email}),
+    ):
+        if theirs is not None and ours - {None}:
+            return theirs in ours
+    names = {(name or "").casefold() for name in (lead.name, first.name)}
+    return (found.name or "").casefold() in names
+
+
+async def form_ref(
+    desk: LeadDesk, source: LeadSource, number: str, record: Mapping[str, Any]
+) -> str:
+    """The reference a website form's lead is kept under: the form's own number, told apart
+    by its source (22 Dec 2026).
+
+    Two forms may both count from 1, and some send the form's number with every lead, so a
+    number seen before is the same lead only for the same person. A number that came with
+    two people names the form, not the lead: from then on each different answer is its own."""
+    own = f"{source.id.hex[:12]}:{number}"[:170]
+    whole = f"{own}:{content_ref(record)[2:26]}"
+    country = (await desk.settings())[1]["default_country"]
+    found = extract(record, None, default_country=country)
+    kept = {
+        lead.source_ref: lead
+        for lead in await desk.db.scalars(
+            select(Lead).where(
+                Lead.tenant_id == desk.tenant_id,
+                Lead.source == "webhook",
+                # ``number`` alone: a lead kept before numbers carried their source.
+                Lead.source_ref.in_([own, number, whole]),
+            )
+        )
+    }
+    shared = await desk.db.scalar(
+        select(Lead.id)
+        .where(
+            Lead.tenant_id == desk.tenant_id,
+            Lead.source == "webhook",
+            Lead.source_ref.startswith(f"{own}:", autoescape=True),
+        )
+        .limit(1)
+    )
+    if whole in kept or shared is not None:
+        return whole
+    for ref in (own, number):
+        if ref in kept and same_person(kept[ref], found, country):
+            return ref
+    return whole if own in kept else own
 
 
 def _result(outcomes: list[str], desk_leads: list[Lead | None]) -> ImportResult:
@@ -1312,38 +1369,97 @@ class Intake:
         return await self.file_sheet(source, await self._fetch_sheet(sheet_csv_url(source.config)))
 
     async def file_sheet(self, source: LeadSource, data: bytes) -> ImportResult:
-        """A sheet's rows as leads, for "Sync" and the 10-minute pass (lead_desk/sheet_sync.py):
-        rows seen before read as "known", so a sheet read again files only its new rows."""
+        """A sheet's rows as leads, for "Sync" and the 10-minute pass (lead_desk/sheet_sync.py).
+        A row handled before is "known" and changes nothing, however its cells changed
+        (sheet_rows.py). A long list comes in over several passes, oldest rows first: the
+        source says there is more and the next pass starts within a minute."""
+        config = dict(source.config or {})
+        now = int(self.desk.now.timestamp())
+        digest = sheet_rows.digest(data)
+        handled = sheet_rows.Handled.of(config, now)
+        read = config.get(sheet_rows.READ)
+        if (
+            handled.known
+            and isinstance(read, int)
+            and config.get(sheet_rows.DIGEST) == digest
+            and not config.get(sheet_rows.MORE)
+            and config.get("problem") is None
+        ):
+            # The very same sheet as last time: every row is known.
+            source.config = {**config, "synced_at": self.desk.now.timestamp()}
+            source.last_received_at = source.updated_at = self.desk.now
+            await self.db.flush()
+            return _result(["known"] * read, [None] * read)
         try:
-            sheet = read_csv(data)
+            sheet = await asyncio.to_thread(read_csv, data, sheet_rows.SHEET_ROWS)
         except CaptureError as error:
             raise DeskError(422, str(error)) from None
+        # A sheet synced before its rows were remembered: a person who is a lead here was
+        # handled then, so this reading, in as many passes as it takes, only learns their row.
+        learning = config.get(sheet_rows.LEARNING) is True or (
+            not handled.known and source.last_received_at is not None
+        )
+        country = (await self.desk.settings())[1]["default_country"]
         reps = await self.desk._reps()
+        # The rest of a long list was there before today: its leads come in without a bell line
+        # for each. A row added once the list is read rings as ever.
+        self.desk.quiet = config.get(sheet_rows.REST) is True
         outcomes: list[str] = []
         leads: list[Lead | None] = []
-        for row in sheet.rows:
-            try:
-                lead, outcome = await self.desk.ingest(
-                    row,
-                    source="sheet",
-                    source_label=f"Sheet: {source.label}"[:120],
-                    source_ref=content_ref(row),
-                    actor=None,
-                    test_data=self.desk.sandbox,
-                    reps=reps,
-                )
-            except CaptureError:
-                lead, outcome = None, "skipped"
+        filed = waiting = 0
+        for number, row in enumerate(sheet.rows, 1):
+            if number % 200 == 0:
+                await asyncio.sleep(0)  # a long sheet never holds up other requests
+            who = sheet_rows.person(row, country)
+            lead: Lead | None = None
+            outcome = "skipped"
+            if who is not None and handled.seen(who):
+                outcome = "known"
+            elif who is not None and filed >= sheet_rows.PASS_ROWS:
+                waiting += 1
+                continue
+            elif who is not None:
+                filed += 1
+                handled.done(who)
+                ref = content_ref(row)
+                try:
+                    lead, outcome = await self.desk.ingest(
+                        row,
+                        source="sheet",
+                        source_label=f"Sheet: {source.label}"[:120],
+                        source_ref=ref,
+                        actor=None,
+                        test_data=self.desk.sandbox,
+                        reps=reps,
+                        as_is=learning,
+                        once=ref,
+                    )
+                except CaptureError:
+                    lead, outcome = None, "skipped"
+                if learning and outcome == "repeat":
+                    outcome = "known"
             outcomes.append(outcome)
             leads.append(lead)
+        self.desk.quiet = False
         result = _result(outcomes, leads)
         source.received += result.created + outcomes.count("repeat")
         source.last_received_at = self.desk.now
         source.updated_at = self.desk.now
         source.config = {
-            **(source.config or {}),
+            **config,
+            **handled.config(now),
             "synced_at": self.desk.now.timestamp(),
-            "problem": None,
+            "problem": (
+                f"This sheet has more than {sheet_rows.SHEET_ROWS:,} rows, and the rows after "
+                "those don't come in. Put new leads in a new sheet and connect it too."
+                if sheet.truncated
+                else None
+            ),
+            sheet_rows.MORE: waiting > 0,
+            sheet_rows.LEARNING: learning and waiting > 0,
+            sheet_rows.REST: waiting > 0,
+            sheet_rows.DIGEST: digest,
+            sheet_rows.READ: len(sheet.rows),
         }
         await self.db.flush()
         return result
@@ -1352,7 +1468,9 @@ class Intake:
     async def _fetch_sheet(url: str) -> bytes:
         try:
             async with (
-                httpx.AsyncClient(timeout=15, follow_redirects=True) as client,
+                httpx.AsyncClient(
+                    timeout=15, follow_redirects=True, verify=await outbound.trusted()
+                ) as client,
                 client.stream("GET", url) as response,
             ):
                 host = response.url.host or ""
@@ -1371,8 +1489,8 @@ class Intake:
                 body = bytearray()
                 async for chunk in response.aiter_bytes():
                     body.extend(chunk)
-                    if len(body) > MAX_FILE_BYTES:
-                        raise DeskError(413, "The sheet is too big to sync (900 KB at most).")
+                    if len(body) > sheet_rows.SHEET_BYTES:
+                        raise DeskError(413, "The sheet is too big to sync (8 MB at most).")
                 if body.lstrip()[:15].lower().startswith(b"<!doctype html"):
                     raise DeskError(
                         422,
@@ -1435,16 +1553,27 @@ class Intake:
             ),
             None,
         )
+        content = content_ref(record)
+        # Google's own lead id is the same by webhook and by pull. A form's number is only
+        # its own: it says little without the source, and nothing about who sent it.
+        if reference is not None and kind is None:
+            source_ref, record_id = (
+                await form_ref(desk, source, reference, record),
+                f"{source.id.hex}:{reference}:{content}",
+            )
+        else:
+            source_ref = record_id = reference or content
         try:
             lead, outcome = await desk.ingest(
                 record,
                 source="webhook",
                 source_label=source.label,
-                source_ref=reference or content_ref(record),
+                source_ref=source_ref,
                 actor=None,
                 test_data=test_data,
                 kind=kind,
                 received_at=received_at,
+                once=record_id,
             )
         except CaptureError as error:
             raise DeskError(422, str(error)) from None

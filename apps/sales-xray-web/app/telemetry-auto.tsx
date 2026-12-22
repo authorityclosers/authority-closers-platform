@@ -37,6 +37,7 @@ import { useEffect, useRef } from "react";
 import { drainPhoneTelemetry, tellPhoneTelemetry } from "./leads/native-phone";
 import { trackControlClick, watchNamedControls } from "./telemetry-controls";
 import { afterFirstPaint } from "./shell/after-first-paint";
+import { isResizeNote } from "./ui/on-resize";
 import { isPassedCardClick } from "./ui/whole-card";
 import {
   deviceModel,
@@ -886,7 +887,11 @@ function listenAll(page: Page, cleanups: Array<() => void>) {
       screen: here(),
     });
   };
-  listen("error", (event) => reportError("error", event.error));
+  listen("error", (event) => {
+    // The browser's note about sizes is not a fault of the page.
+    if (!event.error && isResizeNote(event.message)) return;
+    reportError("error", event.error);
+  });
   listen("unhandledrejection", (event) =>
     reportError("rejection", event.reason),
   );

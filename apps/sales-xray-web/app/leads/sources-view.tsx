@@ -57,6 +57,8 @@ export type MetaForm = {
   status: string;
   /** How many leads Meta holds for the form, when it says. */
   leads?: number | null;
+  /** When the form was made at Meta, when it says. */
+  createdAt?: string | null;
 };
 export type MetaBackfill = {
   state: "running" | "done" | "blocked";

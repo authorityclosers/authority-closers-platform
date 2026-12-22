@@ -200,3 +200,44 @@
     grid-template-columns: repeat(2, auto);
   }
 }
+
+/* In a phone's Settings the list is part of the open row: flat, its two
+   buttons as words, the forms on the card itself. */
+@media (max-width: 899.98px) {
+  :global([data-inside]) .search {
+    border: 0;
+    border-radius: 12px;
+    background: var(--sx-fill);
+  }
+
+  :global([data-inside]) .action {
+    min-height: 40px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--sx-fill);
+  }
+
+  :global([data-inside]) .list {
+    border: 0;
+    border-radius: 0;
+  }
+
+  :global([data-inside]) .row {
+    padding-inline: 0;
+    border-bottom: 0;
+  }
+
+  :global([data-inside]) .row[data-on] {
+    background: none;
+  }
+
+  :global([data-inside]) .rows > li + li,
+  :global([data-inside]) .list > li:not(.group) + li {
+    border-top: 1px solid var(--sx-hairline);
+  }
+
+  :global([data-inside]) .groupName {
+    padding-inline: 0;
+    border-bottom: 0;
+  }
+}

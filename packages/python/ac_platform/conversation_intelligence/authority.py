@@ -115,6 +115,7 @@ from ac_platform.conversation_intelligence.reporting_pipeline import (
 from ac_platform.conversation_intelligence.safe_stage_retry import (
     counted_attempts,
     excused_c2_attempts,
+    retried_attempts,
     stage_reservations,
 )
 from ac_platform.conversation_intelligence.stage_supplements import (
@@ -1506,10 +1507,13 @@ class ConversationAuthority:
             app, actor, recording, now, bundle
         )
         already_reserved = any(entry.quote.quote_id == quote.quote_id for entry in used)
+        # A person's "Try again" replaces the attempts before it (at most two, each proven
+        # over by successor_plan), so they do not use the step's request allowance.
+        retried = await retried_attempts(app.database, recording, plan.checkpoint.as_dict())
         # A C2 attempt that sent nothing, or whose answer we refused as too long, does
-        # not use the recording's request allowance, within the per-source attempt
-        # ceiling (owner, 17 Dec 2026). An uncertain provider outcome still counts.
-        counted = len(used)
+        # not use it either, within the per-source attempt ceiling (owner, 17 Dec 2026).
+        # Any other uncertain provider outcome counts.
+        counted = len(used) - sum(entry.reservation_id in retried for entry in used)
         if (
             approval.stage == "C2"
             and not provider_count_tester
@@ -1517,7 +1521,7 @@ class ConversationAuthority:
         ):
             counted = counted_attempts(
                 len(used),
-                await excused_c2_attempts(app.database, recording, used),
+                await excused_c2_attempts(app.database, recording, used, retried=retried),
                 adding=not already_reserved,
             )
         cached = await app.database.scalar(

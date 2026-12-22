@@ -739,32 +739,14 @@ export function FilterSheet({
               any="Every source"
               onChange={(source) => setMore({ source })}
             />
-            {Object.entries(SOURCE_FILTERS).map(([key, label]) => (
-              <label key={key} className={styles.sourceField}>
-                <span>{label}</span>
-                <select
-                  aria-label={label}
-                  value={more[key as keyof ListMore] ?? ""}
-                  onChange={(event) =>
-                    setMore({ [key]: event.target.value || null })
-                  }
-                >
-                  <option value="">All</option>
-                  {more[key as keyof ListMore] &&
-                  !(sourceOptions[key] ?? []).some(
-                    (item) => item.value === more[key as keyof ListMore],
-                  ) ? (
-                    <option value={more[key as keyof ListMore] ?? ""}>
-                      Selected {label.toLowerCase()}
-                    </option>
-                  ) : null}
-                  {(sourceOptions[key] ?? []).map((item) => (
-                    <option key={item.value} value={item.value}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            {(Object.keys(SOURCE_FILTERS) as SourceKey[]).map((key) => (
+              <SourcePick
+                key={key}
+                field={key}
+                more={more}
+                options={sourceOptions[key]}
+                setMore={setMore}
+              />
             ))}
             <Choices
               label="Date"
@@ -826,6 +808,44 @@ const META_FIELDS = [
 ] as const;
 type SourceKey = keyof typeof SOURCE_FILTERS;
 
+/** A source's own detail (its campaign, its form, what they want) as one row,
+ *  in the phone's index and in a computer's sheet. One that is on but no longer
+ *  listed still says so. */
+function SourcePick({
+  field,
+  more,
+  options = [],
+  setMore,
+}: {
+  field: SourceKey;
+  more: ListMore;
+  options?: { value: string; label: string }[];
+  setMore: (next: ListMore) => void;
+}) {
+  const chosen = more[field] ?? null;
+  return (
+    <Picker
+      mode="inline"
+      title={SOURCE_FILTERS[field]}
+      label={SOURCE_FILTERS[field]}
+      value={chosen}
+      all={{ label: "All" }}
+      options={[
+        ...(chosen && !options.some((item) => item.value === chosen)
+          ? [
+              {
+                key: chosen,
+                label: `Selected ${SOURCE_FILTERS[field].toLowerCase()}`,
+              },
+            ]
+          : []),
+        ...options.map((item) => ({ key: item.value, label: item.label })),
+      ]}
+      onChange={(next) => setMore({ [field]: next })}
+    />
+  );
+}
+
 /** One row of the index: its mark, then the picker (label, value, chevron). */
 function IndexRow({
   icon,
@@ -883,31 +903,14 @@ function FilterIndex({
   const metaOn =
     more.source === "meta" || META_FIELDS.some(([key]) => !!more[key]);
   const fileOn = more.source === "csv" || !!more.import_batch;
-  const sourcePick = (key: SourceKey) => {
-    const chosen = more[key] ?? null;
-    const options = sourceOptions[key] ?? [];
-    return (
-      <Picker
-        mode="inline"
-        title={SOURCE_FILTERS[key]}
-        label={SOURCE_FILTERS[key]}
-        value={chosen}
-        all={{ label: "All" }}
-        options={[
-          ...(chosen && !options.some((item) => item.value === chosen)
-            ? [
-                {
-                  key: chosen,
-                  label: `Selected ${SOURCE_FILTERS[key].toLowerCase()}`,
-                },
-              ]
-            : []),
-          ...options.map((item) => ({ key: item.value, label: item.label })),
-        ]}
-        onChange={(next) => setMore({ [key]: next })}
-      />
-    );
-  };
+  const sourcePick = (key: SourceKey) => (
+    <SourcePick
+      field={key}
+      more={more}
+      options={sourceOptions[key]}
+      setMore={setMore}
+    />
+  );
   return (
     <div className={styles.filterIndex} data-sx-feature="leads_filter_index">
       <h3 className={styles.indexHead}>Essentials</h3>

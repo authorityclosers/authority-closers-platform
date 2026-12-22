@@ -35,6 +35,7 @@ import {
   type Verdict,
   type Workspace,
 } from "./review-client";
+import { SlideText } from "../report-library/call-parts";
 import styles from "./review.module.css";
 
 type Draft = {
@@ -380,7 +381,9 @@ export function ReviewFlow({
           >
             <ArrowLeft size={16} aria-hidden="true" />
           </button>
-          <span className={styles.callName}>{name}</span>
+          <span className={styles.callName}>
+            <SlideText>{name}</SlideText>
+          </span>
           {playing !== null ? (
             <button
               data-sx-feature="review_flow_pause_the_recording"

@@ -24,7 +24,8 @@ vi.mock("../organisation/organisation-api", () => ({
 }));
 vi.mock("./connected-apps-client", () => ({ readHealth: reads.health }));
 vi.mock("./notifications-client", () => ({ readNotify: reads.notify }));
-vi.mock("../capture-setup/capture-setup-client", () => ({
+vi.mock("../capture-setup/capture-setup-client", async (original) => ({
+  ...(await original<object>()),
   readCaptureTeam: reads.team,
 }));
 
@@ -64,7 +65,7 @@ afterEach(async () => {
   host.remove();
 });
 
-const inOrg = (role: "owner" | "member") => (
+const inOrg = (role: "owner" | "manager" | "member") => (
   <WorkspaceAccessContext.Provider
     value={{
       status: "ready",
@@ -86,25 +87,57 @@ const inOrg = (role: "owner" | "member") => (
   </WorkspaceAccessContext.Provider>
 );
 
-it("says how much is set up and links the next step with one button", async () => {
+it("says how much is set up, with a button for every step left", async () => {
   await act(async () => root.render(inOrg("owner")));
   await act(async () => {
     for (let n = 0; n < 4; n++) await Promise.resolve();
   });
-  // sx-redesign pick C (owner, 21 Nov 2026): the ring, the next step, one button.
+  // The ring, then each step left, one tap from here (22 Dec 2026).
   expect(host.textContent).toContain("Your company is 3 of 5 set up");
-  expect(host.textContent).toContain("Next step");
   expect(host.textContent).toContain("Connect where your leads come from");
+  expect(host.textContent).toContain("Turn on phone setup for Rohan Fictional");
+  // The next one first, as the solid button.
+  expect(host.querySelector("li[data-next] a")?.textContent).toBe("Connect");
+  expect(host.querySelectorAll("li[data-next]")).toHaveLength(1);
   const links = [...host.querySelectorAll("a")].map((link) => [
     link.textContent,
     link.getAttribute("href"),
   ]);
-  expect(links).toEqual([["Connect", "/settings/apps"]]);
+  expect(links).toEqual([
+    ["Connect", "/settings/apps"],
+    ["Set up phones", "/settings/phones"],
+  ]);
   expect(
     host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow"),
   ).toBe("3");
   // The progress shows once: the ring, no second bar.
   expect(host.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
+});
+
+it("offers a sales manager only the steps a manager may take", async () => {
+  // The company's details and invites are for an owner or an admin.
+  reads.company.mockResolvedValue({ logo_url: "", legal_name: "", gstin: "" });
+  reads.seats.mockResolvedValue({ activeMembers: 1, pendingInvites: 0 });
+  reads.seats.mockClear();
+  await act(async () => root.render(inOrg("manager")));
+  await act(async () => {
+    for (let n = 0; n < 4; n++) await Promise.resolve();
+  });
+  expect(host.textContent).toContain("Your company is 1 of 3 set up");
+  expect(host.textContent).not.toContain("logo");
+  expect(host.textContent).not.toContain("Invite");
+  expect(
+    [...host.querySelectorAll("a")].map((link) => link.getAttribute("href")),
+  ).toEqual(["/settings/apps", "/settings/phones"]);
+  // Nor is the server asked for the seats it keeps from a manager.
+  expect(reads.seats).not.toHaveBeenCalled();
+  // The same company, seen by its owner: every step.
+  await act(async () => root.render(inOrg("owner")));
+  await act(async () => {
+    for (let n = 0; n < 4; n++) await Promise.resolve();
+  });
+  expect(host.textContent).toContain("Your company is 1 of 5 set up");
+  expect(host.querySelectorAll("a")).toHaveLength(4);
 });
 
 it("says so, with no button, once everything is set up", async () => {
@@ -131,8 +164,45 @@ it("reads the cards' facts with the checklist", async () => {
     people: 4,
     invited: 1,
     appsConnected: 0,
+    hoursSet: true,
     phonesReady: 1,
     phonesTotal: 2,
+  });
+});
+
+it("counts a phone whose recordings stopped as one that needs help", async () => {
+  reads.team.mockResolvedValue({
+    people: [
+      { name: "Asha Fictional", state: "set_up" },
+      { name: "Meera Fictional", state: "set_up", call_log_off: "Redmi 13" },
+      {
+        name: "Rohan Fictional",
+        state: "set_up",
+        devices: [
+          {
+            device: "d1",
+            name: "Redmi 14C",
+            recording: null,
+            call_log_off: false,
+            capture_health: {
+              state: "ready",
+              cause: "",
+              consecutive_misses: 0,
+              reported_at: "2026-12-01T09:00:00Z",
+              stale: true,
+            },
+          },
+        ],
+      },
+    ],
+    missingToday: 0,
+  });
+  const { readSetupFacts } = await import("./setup-checklist");
+  const { facts, items } = await readSetupFacts("t1");
+  expect(facts).toMatchObject({ phonesReady: 1, phonesTotal: 3 });
+  expect(items.find((item) => item.key === "phones")).toMatchObject({
+    done: false,
+    todo: "Turn on phone setup for 2 sellers",
   });
 });
 

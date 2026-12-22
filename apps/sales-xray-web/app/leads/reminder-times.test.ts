@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -14,6 +16,24 @@ import {
 // 1 min, 2 min, 5 min, 15 min, 30 min, 1 h, tomorrow morning".
 describe("reminder times", () => {
   const now = new Date(2026, 10, 22, 20, 40, 37, 250);
+
+  // With large text a chip moves to the next row; its words never break.
+  it("keeps the words of each time on one line at any text size", () => {
+    const css = readFileSync(
+      join(process.cwd(), "app/leads/reminder-time.module.css"),
+      "utf8",
+    );
+    const chip = css.match(/\n\.chip\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(chip).toMatch(/white-space:\s*nowrap/);
+    expect(chip).toMatch(/min-width:\s*max-content/);
+    expect(css.match(/\n\.grid\s*\{([^}]*)\}/)?.[1]).toMatch(
+      /flex-wrap:\s*wrap/,
+    );
+    // The date and the time are never cut either.
+    expect(css.match(/\n\.field\s*\{([^}]*)\}/)?.[1]).toMatch(
+      /min-width:\s*max-content/,
+    );
+  });
 
   it("offers the owner's presets in order", () => {
     expect(REMINDER_PRESETS.map((item) => item.label)).toEqual([

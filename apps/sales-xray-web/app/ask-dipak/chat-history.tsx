@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBackClose } from "../ui/back-close";
+import { Skeleton } from "../ui/kit";
 import { go } from "./nav";
 import type { Summary } from "./chat-state";
 import css from "./chat.module.css";
@@ -51,10 +52,13 @@ export function ChatHistory({
   missions,
   children,
   error,
+  loading = false,
   savedOnly = false,
   onSavedOnly,
 }: {
   error?: string;
+  /** The list of past chats is still on its way. */
+  loading?: boolean;
   savedOnly?: boolean;
   onSavedOnly?: (saved: boolean) => void;
   open: boolean;
@@ -177,7 +181,15 @@ export function ChatHistory({
         </div>
         <section className={css.history} aria-label="Past conversations">
           <h2 className={css.srOnly}>History</h2>
-          {!items.length && (
+          {!items.length && loading && !error ? (
+            <div className={css.historyLoading} role="status">
+              <span className={css.srOnly}>Opening your chats</span>
+              <Skeleton width="78%" height={14} />
+              <Skeleton width="62%" height={14} />
+              <Skeleton width="70%" height={14} />
+            </div>
+          ) : null}
+          {!items.length && !loading && (
             <p className={css.hint}>
               {query
                 ? "No matching conversations."

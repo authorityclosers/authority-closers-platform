@@ -77,11 +77,14 @@ _MAX_SOURCES = 20
 
 
 class MetaForm(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
     id: str
     name: str
     status: str
     # How many leads Meta holds for the form (its last 90 days and older), when Meta says.
     leads: int | None = None
+    # When the form was made at Meta, when Meta says.
+    created_at: str | None = Field(default=None, alias="createdAt")
 
 
 class MetaBackfill(BaseModel):
@@ -2223,6 +2226,7 @@ def _covered(form_list: object, forms: object) -> list[MetaForm]:
             name=str(item.get("name") or item["id"]),
             status=str(item.get("status") or ""),
             leads=item.get("leads") if isinstance(item.get("leads"), int) else None,
+            created_at=item.get("created_at") if isinstance(item.get("created_at"), str) else None,
         )
         for item in (form_list if isinstance(form_list, list) else [])
         if isinstance(item, dict) and item.get("id")

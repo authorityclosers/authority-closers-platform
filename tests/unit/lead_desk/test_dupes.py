@@ -183,6 +183,11 @@ def test_properties_over_random_leads(seed: int) -> None:
         if "different phones" in pair.against and "different emails" in pair.against:
             assert pair.band == "possible"
         assert pair.band is not None and RANK[pair.band] >= 1 and pair.reasons
+    # Leads that just came in: their pairs, as the full look finds them.
+    new = {c.lead_id for c in rng.sample(cards, 3)}
+    mine = [pair for pair in found if pair.first in new or pair.second in new]
+    assert mine and find(cards, only=new) == mine
+    assert find(cards, only=set()) == []
 
 
 def test_two_organisations_are_never_compared() -> None:

@@ -126,6 +126,54 @@ it("says one true thing and moves the steps with the plan's live stage", async (
   expect(host.textContent).not.toMatch(/\b\d+%/);
 });
 
+it("says the server's own time left once it knows the call's length", async () => {
+  await mount({
+    progress: {
+      ...running,
+      report: { id: callId, state: "reading", etaSeconds: 250 },
+    },
+  });
+  expect(host.textContent).toContain("Ready in about 5 min");
+  expect(host.textContent).not.toContain("Usually 2–3 minutes");
+});
+
+it("says a report is almost ready, and later that it takes longer than usual", async () => {
+  vi.setSystemTime(new Date("2026-10-10T12:03:00Z"));
+  // The server's time left stops at its last 15 seconds.
+  await mount({
+    startedAt: "2026-10-10T12:00:00Z",
+    progress: {
+      ...running,
+      report: { id: callId, state: "reading", etaSeconds: 15 },
+    },
+  });
+  const pass = (seconds: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(seconds * 1_000);
+    });
+  await pass(1);
+  expect(host.textContent).toContain("Almost ready · 3:01 so far");
+  await pass(90);
+  expect(host.textContent).toContain("Taking longer than usual · 4:31 so far");
+  expect(host.textContent).not.toContain("Almost ready");
+});
+
+it("starts from the usual time when a report is asked for long after the call", async () => {
+  vi.setSystemTime(new Date("2026-10-10T12:00:10Z"));
+  await mount({
+    startedAt: "2026-10-10T12:00:00Z",
+    progress: {
+      ...running,
+      report: { id: callId, state: "reading", etaSeconds: 15 },
+    },
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
+  expect(host.textContent).toContain("Usually 2–3 minutes · 0:11 so far");
+  expect(host.textContent).not.toContain("Almost ready");
+});
+
 it("uses the server's own stage and clock when the progress read has them", async () => {
   vi.setSystemTime(new Date("2026-10-10T12:03:00Z"));
   await mount({
@@ -261,6 +309,19 @@ it("keeps the call's link and other actions in a ⋯ menu while it works", async
   );
 });
 
+it("offers the next chosen recording while this report is made", async () => {
+  const onNext = vi.fn();
+  await mount({ next: { waiting: 2, onNext } });
+  const next = [...host.querySelectorAll("button")].find((button) =>
+    button.textContent?.startsWith("Analyse next"),
+  );
+  expect(next?.textContent).toBe("Analyse next · 2 left");
+  await act(async () => next?.click());
+  expect(onNext).toHaveBeenCalledOnce();
+  await mount({ next: { waiting: 0, onNext } });
+  expect(host.textContent).not.toContain("Analyse next");
+});
+
 it("closes the ⋯ menu when an item is chosen", async () => {
   await mount();
   const menu = host.querySelector("details")!;
@@ -318,7 +379,7 @@ it("pauses calmly: saved work, the reason and the recovery actions in view", asy
     "Analysis paused",
   );
   expect(host.textContent).toContain(
-    "This stage needs checking before analysis can continue",
+    "It stopped part-way. Your recording is saved.",
   );
   expect(stepState("C4")).toBe("attention");
   expect(stepStatus("C4")).toBe("Paused · needs attention");
@@ -343,7 +404,7 @@ it("names a failed run as failed: the step didn't finish, only saved work is lis
       stages: [{ stage: "C2", state: "not_started" }],
     },
   });
-  expect(host.textContent).toContain("Analysis failed");
+  expect(host.textContent).toContain("This call wasn't analysed");
   expect(stepStatus("C2")).toBe("Didn’t finish");
   expect(host.textContent).not.toContain("Paused");
   expect(

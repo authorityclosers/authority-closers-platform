@@ -124,7 +124,7 @@ export function LeadMeta({
             key={`${chip.text}-${n}`}
             data-tone={chip.tone}
             title={chip.title}
-            style={{ animationDelay: `${n * 50}ms` }}
+            style={{ animationDelay: `${n * 15}ms` }}
           >
             <Icon size={14} strokeWidth={2.2} aria-hidden="true" />
             <span>{chip.text}</span>

@@ -5,6 +5,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("../notice-center", () => ({ notify: vi.fn() }));
 
+import { notify } from "../notice-center";
+import {
+  resetWrites,
+  setWriteIdentity,
+  unsentWrites,
+} from "../sync/write-queue";
 import { QuickAddBar } from "./quick-add";
 
 (
@@ -182,4 +188,36 @@ it("hands rows pasted from a sheet to the import, and keeps one name or number",
     (await paste(box("New lead's phone"), "98765 43210")).defaultPrevented,
   ).toBe(false);
   expect(onPasteRows).toHaveBeenCalledTimes(1);
+});
+
+// Without internet the new lead waits on this phone and is added by itself: the
+// line empties and says so, and nobody types the same person in twice.
+it("empties the line and says the lead is kept when there is no internet", async () => {
+  const online = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    if (init?.method === "POST") throw new TypeError("Failed to fetch");
+    return online(url, init);
+  });
+  resetWrites();
+  setWriteIdentity("person-1:tenant-1");
+  const onAdded = vi.fn();
+  await act(async () =>
+    root.render(<QuickAddBar pipeline={null} onAdded={onAdded} />),
+  );
+  await type(box("New lead's name"), "asha example");
+  await type(box("New lead's phone"), "98765 43210");
+  await press(box("New lead's phone"), "Enter");
+  await settle();
+  await settle();
+  expect(unsentWrites()).toHaveLength(1);
+  expect(vi.mocked(notify)).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      tone: "info",
+      title: "Asha Example is kept on this phone",
+    }),
+  );
+  expect(box("New lead's name").value).toBe("");
+  expect(box("New lead's phone").value).toBe("");
+  expect(onAdded).not.toHaveBeenCalled();
+  resetWrites();
 });

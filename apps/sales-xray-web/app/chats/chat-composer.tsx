@@ -51,23 +51,33 @@ import { OptInBox, TemplateComposer } from "./template-composer";
 import { canRecord, useRecorder, VOICE_MAX_SECONDS } from "./use-recorder";
 
 export type Delivery = {
-  onSent: (next: ChatDetail | null) => void;
-  onPending: (message: ChatMessage | null) => void;
+  /** Runs a send once every message written before it has had its answer. */
+  inTurn: <T>(send: () => Promise<T>) => Promise<T>;
+  /** Its "Sending…" bubble. */
+  onPending: (message: ChatMessage) => void;
+  /** The chat as the server has it now; `id` is the bubble it answers. */
+  onSent: (next: ChatDetail | null, id?: string) => void;
+  /** The request failed: that bubble goes. */
+  onGone: (id: string) => void;
 };
+
+let sends = 0;
 
 /**
  * Send: a "Sending…" bubble at once, then the server's answer (queued, sent
- * or refused, with Meta's reason). Throws when the request itself failed,
- * after taking the bubble back.
+ * or refused, with Meta's reason). Several can be on their way: they go in
+ * the order they were written. Throws when the request itself failed, after
+ * taking the bubble back.
  */
 export async function deliver(
   send: (text: string) => Promise<ChatDetail | null>,
   words: string,
-  { onSent, onPending }: Delivery,
+  { inTurn, onSent, onPending, onGone }: Delivery,
   shown: Partial<ChatMessage> = {},
 ): Promise<ChatDetail | null> {
+  const id = `pending-${++sends}`;
   onPending({
-    id: `pending-${Date.now()}`,
+    id,
     direction: "out",
     kind: "text",
     text: words || null,
@@ -76,13 +86,13 @@ export async function deliver(
     ...shown,
   });
   try {
-    const next = await send(words);
+    const next = await inTurn(() => send(words));
     dismissNotice("chats-send");
-    onSent(next);
+    onSent(next, id);
     askFeedback("chats_used");
     return next;
   } catch (reason) {
-    onPending(null);
+    onGone(id);
     throw reason;
   }
 }
@@ -179,14 +189,18 @@ function Waiting({
 export function Composer({
   detail,
   leadId,
+  leadName,
   sendReply,
   quote,
   onQuoteDone,
+  inTurn,
   onSent,
   onPending,
+  onGone,
 }: {
   detail: ChatDetail;
   leadId: string | null;
+  leadName?: string | null;
   sendReply: (text: string, replyToId?: string) => Promise<ChatDetail | null>;
   /** The message being answered. */
   quote: ChatMessage | null;
@@ -198,11 +212,15 @@ export function Composer({
   const [picked, setPicked] = useState<Picked | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  /** Words that came back to the box because they never left, oldest first. */
+  const unsent = useRef("");
   const voice = useRecorder();
   const state = composerState(detail);
   const phone = useOnPhone();
   const rich = phone && Boolean(leadId) && detail.channel === "whatsapp";
   const takesFiles = Boolean(detail.can?.includes("files"));
+  // + opens only on something to send: a file, or an approved template.
+  const adds = rich && (takesFiles || detail.templates.length > 0);
   // WhatsApp gives a sound no caption: words typed beside one stay in the box.
   const silent = picked !== null && kindOf(picked) === "audio";
 
@@ -259,7 +277,7 @@ export function Composer({
       const next = await deliver(
         send,
         words,
-        { onSent, onPending },
+        { inTurn, onSent, onPending, onGone },
         { ...shown, ...shownQuote },
       );
       const last = next?.messages[next.messages.length - 1];
@@ -279,11 +297,43 @@ export function Composer({
     }
   };
 
+  // Words alone never hold the box: the next message can be written and sent
+  // while this one is still on its way. One WhatsApp refuses stays in the
+  // chat with its reason and Send again; one that never left comes back to
+  // the box, before anything written since.
+  const say = async (words: string) => {
+    setText("");
+    unsent.current = "";
+    try {
+      await deliver(sendReply, words, { inTurn, onSent, onPending, onGone });
+    } catch (reason) {
+      // Two that never left stand in the order they were written.
+      const before =
+        unsent.current && box.current?.value.startsWith(unsent.current)
+          ? unsent.current
+          : "";
+      const back = before ? `${before}\n${words}` : words;
+      unsent.current = back;
+      setText((now) => {
+        const since =
+          before && now.startsWith(before)
+            ? now.slice(before.length).replace(/^\n/, "")
+            : now;
+        return [back, since].filter((part) => part.trim()).join("\n");
+      });
+      notSent(reason);
+    }
+  };
+
   const send = async () => {
     const words = text.trim();
     if (busy || (!words && !picked)) return;
     const file = picked;
     const replyToId = quote?.id;
+    if (!file && !quote) {
+      await say(words);
+      return;
+    }
     if (!file || !leadId) {
       await go(
         words,
@@ -386,7 +436,12 @@ export function Composer({
       ) : null}
       {leadId && detail.channel === "whatsapp" && !detail.windowOpen ? (
         detail.optedIn ? (
-          <TemplateComposer detail={detail} leadId={leadId} onSent={onSent} />
+          <TemplateComposer
+            detail={detail}
+            leadId={leadId}
+            leadName={leadName}
+            onSent={onSent}
+          />
         ) : (
           <OptInBox leadId={leadId} onSaved={onSent} />
         )
@@ -454,7 +509,7 @@ export function Composer({
         </div>
       ) : state.canWrite ? (
         <div className={styles.composeBox}>
-          {rich ? (
+          {adds ? (
             <button
               data-sx-feature="chats_composer_add"
               type="button"
@@ -496,6 +551,8 @@ export function Composer({
               aria-label="Send"
               title="Send"
               disabled={busy || !ready}
+              // The keyboard stays up for the next message, as on WhatsApp.
+              onMouseDown={(event) => event.preventDefault()}
               onClick={() => void send()}
             >
               <SendHorizontal size={18} aria-hidden="true" />
@@ -515,12 +572,13 @@ export function Composer({
           )}
         </div>
       ) : null}
-      {rich && leadId ? (
+      {adds && leadId ? (
         <AttachSheet
           open={adding}
           onClose={() => setAdding(false)}
           detail={detail}
           leadId={leadId}
+          leadName={leadName}
           onPick={take}
           onSent={onSent}
         />

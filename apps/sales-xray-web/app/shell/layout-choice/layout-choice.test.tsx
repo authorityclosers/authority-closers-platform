@@ -350,8 +350,11 @@ describe("the one-time invite", () => {
     await render(createElement(Shell));
     const notice = invite() as Notice;
     expect(notice.title).toBe(LAYOUT_INVITE_TITLE);
-    expect(notice.title).toBe("Try the new layout: everything one click away.");
+    expect(notice.title).toBe("Try the new layout");
+    expect(notice.message).toMatch(/^Everything one click away\./);
     expect(notice.action?.label).toBe("Try it");
+    // The card folds to one line after some seconds: the way in stays on it.
+    expect(notice.pillAction).toBe(true);
     expect(notice.dismissLabel).toBe("Not now");
     expect(notice.message).toMatch(/go back to the classic layout/);
     expect(trackOnce).toHaveBeenCalledWith(

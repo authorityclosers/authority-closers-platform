@@ -11,7 +11,9 @@ It reads leads and writes only its own table: nothing reaches a lead, a seller o
 platform.
 
 The API runs it every six hours for every organisation with leads, one at a time under an
-advisory lock, and an owner or manager can ask for it ("Look for duplicates").
+advisory lock, and an owner or manager can ask for it ("Look for duplicates"). When leads
+have just come in (``duplicate_intake``), only their own pairs are looked for and written.
+The comparing itself runs in a thread: other requests go on meanwhile.
 """
 
 from __future__ import annotations
@@ -20,13 +22,13 @@ import asyncio
 import logging
 import re
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping, Sequence
 from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Any, Final
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, select, text, tuple_
+from sqlalchemy import delete, or_, select, text, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -54,9 +56,9 @@ def _more(payload: Mapping[str, Any] | None, pattern: re.Pattern[str], read: Any
     return found
 
 
-async def cards(db: AsyncSession, tenant_id: UUID) -> list[dupes.Card]:
-    """One organisation's leads as the engine reads them."""
-    rows = (
+async def _rows(db: AsyncSession, tenant_id: UUID) -> Sequence[Any]:
+    """One organisation's leads: what the engine reads of each."""
+    return (
         await db.execute(
             select(
                 Lead.id,
@@ -78,6 +80,9 @@ async def cards(db: AsyncSession, tenant_id: UUID) -> list[dupes.Card]:
             )
         )
     ).all()
+
+
+def _cards(rows: Sequence[Any], tenant_id: UUID) -> list[dupes.Card]:
     found: list[dupes.Card] = []
     for row in rows:
         phones = dict.fromkeys(
@@ -103,6 +108,11 @@ async def cards(db: AsyncSession, tenant_id: UUID) -> list[dupes.Card]:
     return found
 
 
+async def cards(db: AsyncSession, tenant_id: UUID) -> list[dupes.Card]:
+    """One organisation's leads as the engine reads them."""
+    return _cards(await _rows(db, tenant_id), tenant_id)
+
+
 async def lock(db: AsyncSession, tenant_id: UUID) -> bool:
     """One scan per organisation at a time, across API processes, until the transaction
     ends; False while another is running."""
@@ -114,9 +124,13 @@ async def lock(db: AsyncSession, tenant_id: UUID) -> bool:
     )
 
 
-async def scan(db: AsyncSession, tenant_id: UUID, now: datetime) -> dict[str, Any]:
-    """Find one organisation's pairs and keep them; the caller commits."""
-    found = dupes.find(await cards(db, tenant_id))
+async def scan(
+    db: AsyncSession, tenant_id: UUID, now: datetime, *, only: Collection[UUID] | None = None
+) -> dict[str, Any]:
+    """Find one organisation's pairs and keep them; the caller commits. With ``only``, the
+    pairs of those leads: every other pair stays as the last full scan left it."""
+    rows = await _rows(db, tenant_id)
+    found = await asyncio.to_thread(lambda: dupes.find(_cards(rows, tenant_id), only=only))
     refused = set(
         (
             await db.execute(
@@ -136,7 +150,17 @@ async def scan(db: AsyncSession, tenant_id: UUID, now: datetime) -> dict[str, An
         for key in (
             await db.execute(
                 select(LeadDuplicatePair.first_lead_id, LeadDuplicatePair.second_lead_id).where(
-                    LeadDuplicatePair.tenant_id == tenant_id
+                    LeadDuplicatePair.tenant_id == tenant_id,
+                    *(
+                        ()
+                        if only is None
+                        else (
+                            or_(
+                                LeadDuplicatePair.first_lead_id.in_(only),
+                                LeadDuplicatePair.second_lead_id.in_(only),
+                            ),
+                        )
+                    ),
                 )
             )
         ).tuples()

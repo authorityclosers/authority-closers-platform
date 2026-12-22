@@ -66,10 +66,7 @@ export function GrowthDays({
   const today = indiaToday();
   const chosen = day ?? today;
   const days = useMemo(
-    () =>
-      Array.from({ length: RAIL }, (_, index) =>
-        shiftDay(today, index - RAIL + 1),
-      ),
+    () => Array.from({ length: RAIL }, (_, index) => shiftDay(today, -index)),
     [today],
   );
   const most = Math.max(1, ...days.map((key) => calls.get(key) ?? 0));
@@ -88,7 +85,8 @@ export function GrowthDays({
           ? dayName(day)
           : "Today";
 
-  // Today stands at the right end; a chosen day comes to the middle.
+  // The strip runs from its right end, so today is where it rests, also when
+  // the page comes back; a chosen day comes to the middle.
   const rail = useRef<HTMLDivElement>(null);
   const seen = useRef(false);
   useEffect(() => {

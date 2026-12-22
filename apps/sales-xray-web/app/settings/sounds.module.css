@@ -258,7 +258,7 @@ button.row:focus-visible,
 }
 
 .link {
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
   font-weight: 650;
 }
 
@@ -279,7 +279,7 @@ button.row:focus-visible,
 
 .play[data-playing] {
   background: var(--sx-accent-soft);
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 .play:disabled {
@@ -350,14 +350,14 @@ button.row:focus-visible,
 
 .check {
   flex: none;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 .playingNote {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
   font-size: var(--sx-text-xs);
   font-weight: 650;
 }

@@ -1093,7 +1093,7 @@ class ConversationInferenceWorker:
                         },
                     )
                     estimate = estimate_provider_usage(
-                        quote.provider_id, quote.provider_model, projected_usage
+                        quote.provider_id, quote.provider_model, projected_usage, planning=True
                     )
                     paise = estimate["paise"]
                     if type(paise) is not int or paise > quote.max_cost_paise:

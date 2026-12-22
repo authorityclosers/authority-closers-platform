@@ -29,6 +29,7 @@ from ac_platform.conversation_intelligence import (
     brain4_queue,
     brain4_shadow,
 )
+from ac_platform.conversation_intelligence.admin_pricing import tokens_inr
 from ac_platform.conversation_intelligence.brain4_models import (
     ConversationBrain4Job,
     ConversationBrain4Review,
@@ -343,6 +344,69 @@ def test_failures_retry_with_backoff_then_park_and_log(
                 assert progress["brain4_started_at"] == job.queued_at.isoformat()
                 assert await brain4_shadow.latest(session, report) is None
             assert (await dispatch(now + timedelta(days=2)))["skipped"] == "not_due"
+        finally:
+            await engine.dispose()
+
+    run(exercise())
+
+
+def test_a_busy_provider_is_asked_again_and_a_flex_answer_costs_half(
+    postgres_harness: Any, report_fixture: ReportFixture
+) -> None:
+    async def exercise() -> None:
+        engine = create_async_engine(postgres_harness.url)
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            report = await _report(sessions, report_fixture)
+            key = (report["recording_id"], report["transcript_revision"])
+            await _budget(sessions)
+            async with sessions() as session:
+                job = await session.get(ConversationBrain4Job, key)
+                segments = await session.run_sync(
+                    lambda sync: _segments(sync.connection(), report["draft_id"])
+                )
+                assert job is not None and job.next_attempt_at == job.queued_at  # no idle wait
+                now = max(job.queued_at, datetime.now(UTC))
+
+            def busy(_body: dict[str, Any]) -> dict[str, Any]:
+                raise _ProviderFailure("provider_http_503")
+
+            async def read(provider: Any) -> dict[str, Any]:
+                lines = await brain4_shadow.run(
+                    sessions, environment="development", call_provider=provider, now=now
+                )
+                assert len(lines) == 1
+                return lines[0]
+
+            for attempt in range(1, brain4_queue.MAX_ATTEMPTS + 3):
+                line = await read(busy)
+                assert line["outcome"] == "provider_http_503" and "ops" not in line
+                now += timedelta(minutes=min(2**attempt, brain4_queue.REFUSED_WAIT_MINUTES))
+
+            def flex(_body: dict[str, Any]) -> dict[str, Any]:
+                raw = json.dumps(answer([str(segments[0]["id"])]))
+                usage = {"promptTokenCount": 9_000, "candidatesTokenCount": 2_100}
+                return {
+                    "candidates": [{"content": {"parts": [{"text": raw}]}}],
+                    "usageMetadata": {**usage, "serviceTierFlex": 1},
+                }
+
+            assert (await read(flex))["outcome"] == "saved"
+            async with sessions() as session:
+                rows = (
+                    await session.scalars(
+                        select(ConversationBrain4Review).order_by(
+                            ConversationBrain4Review.created_at
+                        )
+                    )
+                ).all()
+                # A refused request read nothing and costs nothing.
+                assert all(row.cost_inr is None for row in rows[:-1])
+                assert rows[-1].model_id == "gemini-3.8-flash:flex"
+                half = tokens_inr("gemini", rows[-1].model_id, 9_000, 2_100, at=now)
+                full = tokens_inr("gemini", brain4_shadow.MODEL_ID, 9_000, 2_100, at=now)
+                assert rows[-1].cost_inr == half < full
+                assert await brain4_shadow.latest(session, report) is not None
         finally:
             await engine.dispose()
 

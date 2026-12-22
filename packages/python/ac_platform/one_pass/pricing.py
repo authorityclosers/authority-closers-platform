@@ -16,10 +16,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Final
 
-from ac_platform.conversation_intelligence.admin_pricing import FX_USD_TO_INR
+from ac_platform.conversation_intelligence.admin_pricing import FX_USD_TO_INR, snapshot_on
 
 SOURCE: Final = "https://ai.google.dev/gemini-api/docs/pricing (read 2026-10-20)"
 MILLION: Final = Decimal(1_000_000)
@@ -110,10 +111,21 @@ def usage_from_openrouter(usage: Mapping[str, Any] | None) -> Usage:
     )
 
 
-def cost_usd(model: str, usage: Usage, *, tier: str) -> Decimal:
-    """List-price dollars; a model without rates is priced as Gemini 3.8 Flash, so it never
-    reads as free."""
-    rates = RATES.get(model, RATES["gemini-3.8-flash"])
+def rates_on(model: str, at: datetime | date | None = None) -> Rates:
+    """The model's rates on the day of a request (today when none is given). A model without
+    rates is priced as Gemini 3.8 Flash, so it never reads as free."""
+    if model in RATES and model != "gemini-3.8-flash":
+        return RATES[model]
+    sheet = snapshot_on("gemini", "gemini-3.8-flash", at)
+    assert sheet is not None
+    text_in, output = sheet.input_usd_per_million_tokens, sheet.output_usd_per_million_tokens
+    assert text_in is not None and output is not None
+    return Rates(text_in, text_in, output)  # audio costs the same as text on this model
+
+
+def cost_usd(model: str, usage: Usage, *, tier: str, at: datetime | date | None = None) -> Decimal:
+    """List-price dollars on the day of the request."""
+    rates = rates_on(model, at)
     uncached = max(0, usage.prompt - usage.cached)
     audio = min(usage.audio, uncached)
     text_in = uncached - audio
@@ -128,8 +140,8 @@ def cost_usd(model: str, usage: Usage, *, tier: str) -> Decimal:
     return dollars
 
 
-def cost_inr(model: str, usage: Usage, *, tier: str) -> Decimal:
-    return (cost_usd(model, usage, tier=tier) * FX_USD_TO_INR).quantize(Decimal("0.0001"))
+def cost_inr(model: str, usage: Usage, *, tier: str, at: datetime | date | None = None) -> Decimal:
+    return (cost_usd(model, usage, tier=tier, at=at) * FX_USD_TO_INR).quantize(Decimal("0.0001"))
 
 
 def per_minute(inr: Decimal | float | None, audio_ms: int | None) -> float | None:

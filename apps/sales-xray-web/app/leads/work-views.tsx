@@ -63,14 +63,17 @@ export const FOLLOW_UPS: readonly { key: FollowUpWhen; label: string }[] = [
 /** The list's own line: what it holds, on which side (items 56-62). */
 export function listTitle(
   view: WorkView,
-  side: Side,
+  /** null: both sides in one list. */
+  side: Side | null,
   when: FollowUpWhen | null,
 ): string {
-  const type = side === "cold" ? "Cold" : "Inbound";
-  if (view === "to_call") return `${type} leads to call`;
+  const type = side === null ? null : side === "cold" ? "Cold" : "Inbound";
+  if (view === "to_call")
+    return type ? `${type} leads to call` : "Leads to call";
   if (view === "follow_ups") {
     const part = FOLLOW_UPS.find((item) => item.key === when);
-    return part ? `${part.label} · ${type}` : `${type} follow-ups`;
+    if (part) return type ? `${part.label} · ${type}` : part.label;
+    return type ? `${type} follow-ups` : "Follow-ups";
   }
   // Every lead on both sides (owner, 2 Nov 2026: "All leads" lists every lead).
   return "All leads";
@@ -164,6 +167,7 @@ export function WorkHead({
   stage,
   views,
   syncSlot,
+  barSlot,
 }: {
   chip?: ReactNode;
   side?: ReactNode;
@@ -174,6 +178,8 @@ export function WorkHead({
    *  it takes no room in the list (a 48 px head that came and went moved the
    *  rows on every load: QA robot 22a02493, 8 Nov 2026). */
   syncSlot?: (node: HTMLElement | null) => void;
+  /** A computer: the bar for the leads picked stands here, over the filters. */
+  barSlot?: (node: HTMLElement | null) => void;
 }) {
   useLeadDepth();
   const head = useRef<HTMLDivElement>(null);
@@ -196,7 +202,10 @@ export function WorkHead({
         {chip}
         {search}
         {views}
-        <div className={styles.headStage}>{stage}</div>
+        <div className={styles.headStage}>
+          {stage}
+          {barSlot ? <div ref={barSlot} className={styles.headBar} /> : null}
+        </div>
         {syncSlot ? <span ref={syncSlot} className={styles.headSync} /> : null}
       </div>
     </>
@@ -691,6 +700,18 @@ export function StagePicker({
 
 const ALL_STAGES = "all-stages";
 
+/** On a computer the stage pick stands alone, tinted while a stage is picked
+ *  as the day and the tag are; elsewhere the stage's own chip says it. */
+function StagePick({ only, children }: { only: boolean; children: ReactNode }) {
+  return only ? (
+    <span data-pick-only="" style={{ display: "contents" }}>
+      {children}
+    </span>
+  ) : (
+    children
+  );
+}
+
 /**
  * The stage pick as one row of chips (Leads L1): "All stages 128", then each
  * stage holding leads in this view, every count the view's own, so they add
@@ -710,6 +731,7 @@ export function StageChips({
   onChange,
   end = null,
   after = null,
+  pickOnly = false,
 }: {
   stages: readonly StageView[];
   side: Side;
@@ -721,6 +743,9 @@ export function StageChips({
   end?: ReactNode;
   /** Beside All stages: when the leads came in (owner, 16 Nov 2026). */
   after?: ReactNode;
+  /** A computer: one stage pick, holding every stage and its count, in place
+   *  of a chip for each, so the filters are one short row that is never cut. */
+  pickOnly?: boolean;
 }) {
   const total = counts
     ? Object.values(counts).reduce((sum, count) => sum + count, 0)
@@ -741,6 +766,8 @@ export function StageChips({
   // A link may name a stage this list does not offer: it still shows.
   if (value && !stages.some((stage) => stage.key === value))
     items.push({ key: value, label: keyWords(value), count: null });
+  const picked =
+    pickOnly && value ? items.find((item) => item.key === value) : undefined;
   return (
     // Telemetry: the stage chips and All stages (owner, 15 Dec 2026: "saara data").
     <span data-sx-feature="leads_filter_stage" style={{ display: "contents" }}>
@@ -749,27 +776,35 @@ export function StageChips({
         // scrolled into view (Leads part 05: "Won" sat off-screen).
         key={items.map((item) => item.key).join(" ")}
         label="Pipeline stage"
-        items={items}
+        items={pickOnly ? [] : items}
         value={value ?? ALL_STAGES}
         onChange={(key) => onChange(key === ALL_STAGES ? null : key)}
         start={
           <>
-            <Picker
-              variant="chip"
-              title="Pipeline stage"
-              value={value}
-              options={stageOptions(stages, side, value, counts)}
-              all={{ label: "All stages", count: total, icon: ALL_STAGES_MARK }}
-              onChange={onChange}
-              display={
-                // The stages' own mark and no count: To Call already says how
-                // many (owner, live bench, 15 Dec 2026).
-                <span className={styles.allStages}>
-                  <Layers size={16} strokeWidth={2.2} aria-hidden="true" />
-                  All stages
-                </span>
-              }
-            />
+            <StagePick only={pickOnly}>
+              <Picker
+                variant="chip"
+                title="Pipeline stage"
+                value={value}
+                options={stageOptions(stages, side, value, counts)}
+                all={{
+                  label: "All stages",
+                  count: total,
+                  icon: ALL_STAGES_MARK,
+                }}
+                onChange={onChange}
+                display={
+                  // The stages' own mark and no count: To Call already says how
+                  // many (owner, live bench, 15 Dec 2026).
+                  <span className={styles.allStages}>
+                    <Layers size={16} strokeWidth={2.2} aria-hidden="true" />
+                    {picked
+                      ? `${picked.label}${picked.count === null ? "" : ` ${tabCount(picked.count)}`}`
+                      : "All stages"}
+                  </span>
+                }
+              />
+            </StagePick>
             {after}
           </>
         }
@@ -785,22 +820,26 @@ export function StageChips({
 export function FilterButton({
   count,
   onOpen,
+  words = false,
 }: {
   /** Filters on, other than the stage. */
   count: number;
   onOpen: () => void;
+  /** A computer: "More filters", a chip after the day and the tag. */
+  words?: boolean;
 }) {
   return (
     <button
       type="button"
-      className={styles.filterButton}
+      className={words ? styles.moreFilters : styles.filterButton}
       data-sx-feature="leads_filter_open"
       aria-label={count ? `Filter leads, ${count} on` : "Filter leads"}
       aria-haspopup="dialog"
       data-on={count ? "" : undefined}
       onClick={onOpen}
     >
-      <SlidersHorizontal size={20} aria-hidden="true" />
+      <SlidersHorizontal size={words ? 16 : 20} aria-hidden="true" />
+      {words ? "More filters" : null}
       {count ? (
         <span className={styles.filterBadge} aria-hidden="true">
           {count}

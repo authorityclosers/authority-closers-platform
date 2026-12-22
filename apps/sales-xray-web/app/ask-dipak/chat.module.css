@@ -1,5 +1,9 @@
-/* Owner-picked H1v2, on the existing Sales X-Ray colour and type scales. */
+/* Owner-picked H1v2, on the existing Sales X-Ray colour and type scales.
+   --chat-height and --chat-top come from chat-home.tsx: the chat always fits
+   what shows of the screen, above the phone's keyboard too. */
 .chat {
+  position: relative;
+  top: var(--chat-top, 0px);
   display: flex;
   flex-direction: column;
   height: var(--chat-height, 85dvh);
@@ -286,8 +290,9 @@
 }
 .better {
   margin: 14px 0 0;
-  padding: 1px 0 1px 14px;
-  border-inline-start: 3px solid var(--sx-accent-soft);
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--sx-accent) 8%, var(--sx-surface));
 }
 .cursor {
   display: inline-block;
@@ -313,11 +318,15 @@
 .suggestions {
   display: flex;
   flex-direction: column;
+  /* Every choice keeps its own height: a short screen never squeezes one
+     into the next or hides the last. */
+  flex: none;
   border-top: 1px solid var(--sx-line);
   margin-top: 14px;
 }
 .chat .suggestions button {
   display: flex;
+  flex: none;
   text-align: start;
   align-items: flex-start;
   gap: 12px;
@@ -793,17 +802,19 @@
   padding: 6px 20px;
   font-size: var(--sx-text-sm);
 }
-.chat .readMore {
-  font-size: var(--sx-text-xs);
-  color: var(--sx-muted);
-  padding: 4px 8px;
-}
 .practiceFormats {
-  padding-inline-start: 16px;
-  border-inline-start: 1px solid var(--sx-line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-.practiceFormats button {
-  width: 100%;
+.chat .practiceFormats button {
+  padding: 8px 14px;
+  border: 1px solid var(--sx-line);
+  border-radius: 22px;
+  background: var(--sx-chat-surface);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-align: start;
 }
 
 .sampleCall {
@@ -1092,8 +1103,7 @@
   display: grid;
   gap: 2px;
   padding: 10px 12px;
-  border-inline-start: 3px solid var(--sx-line-strong);
-  border-radius: 4px 12px 12px 4px;
+  border-radius: 12px;
   background: color-mix(in oklab, var(--sx-ink) 4%, var(--sx-surface));
 }
 .compareRow > small {
@@ -1101,13 +1111,12 @@
   font-weight: 700;
 }
 .compareRow[data-tone="weak"] {
-  border-color: var(--sx-bad);
+  background: color-mix(in oklab, var(--sx-bad) 7%, var(--sx-surface));
 }
 .compareRow[data-tone="weak"] > small {
   color: var(--sx-bad);
 }
 .compareRow[data-tone="better"] {
-  border-color: var(--sx-good);
   background: color-mix(in oklab, var(--sx-good) 8%, var(--sx-surface));
 }
 .compareRow[data-tone="better"] > small {
@@ -1445,7 +1454,7 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  padding: 8px 8px 8px 14px;
+  padding: 4px 4px 4px 14px;
   border: 0;
   border-radius: 14px;
   background: color-mix(in oklab, var(--sx-bad) 7%, var(--sx-chat-surface));
@@ -1459,7 +1468,7 @@
 }
 .chat .error button {
   flex-shrink: 0;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 12px;
   border-radius: var(--sx-radius-pill);
   color: var(--sx-accent);
@@ -1857,6 +1866,20 @@
     opacity: 1;
   }
 }
+/* A chat on its way back, and the menu's list: their own shape, quietly. */
+.opening {
+  display: grid;
+  gap: 12px;
+}
+.opening > :nth-child(2) {
+  justify-self: end;
+  margin-bottom: 12px;
+}
+.historyLoading {
+  display: grid;
+  gap: 22px;
+  padding: 14px 12px;
+}
 /* Waiting: one quiet line where the answer will start. */
 .thinking {
   display: flex;
@@ -1887,42 +1910,28 @@
   color: transparent;
   animation: block-shimmer 1.6s linear infinite;
 }
-/* Follow-up questions: small chips that wrap, rising in one after another,
-   in place of a full-width list. */
+/* Follow-up questions: small chips that wrap, rising in one after another.
+   Each question shows whole: a long one takes a second line, never the edge
+   of the screen. */
 .reply[data-mode="chat"] .suggestions:not([data-diagnosis]) {
   flex-direction: row;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   flex-shrink: 0;
   gap: 8px;
   border-top: 0;
-  margin: 14px -20px 0;
-  padding: 2px 20px 4px;
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-  scroll-padding-inline: 20px;
-  scrollbar-width: none;
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    var(--sx-ink) 16px,
-    var(--sx-ink) calc(100% - 24px),
-    transparent
-  );
-}
-.reply[data-mode="chat"] .suggestions:not([data-diagnosis])::-webkit-scrollbar {
-  display: none;
+  margin: 14px 0 0;
+  padding: 2px 0 4px;
 }
 .chat .reply[data-mode="chat"] .suggestions:not([data-diagnosis]) button {
-  flex: none;
+  flex: 0 1 auto;
   width: auto;
-  min-height: 36px;
+  max-width: 100%;
+  min-height: 44px;
   align-items: center;
-  white-space: nowrap;
-  scroll-snap-align: start;
   gap: 6px;
   padding: 7px 14px 7px 10px;
   border: 1px solid var(--sx-line);
-  border-radius: var(--sx-radius-pill);
+  border-radius: 22px;
   background: var(--sx-chat-surface);
   font-size: var(--sx-text-sm);
   line-height: var(--sx-leading-20);
@@ -1976,6 +1985,11 @@
   }
 }
 
+/* Words that stay on one line together ("2-minute"). */
+.whole {
+  white-space: nowrap;
+}
+
 /* Three starters, the box itself right under them (sx-uiux, v1.124 review,
    12 Dec 2026: the fourth card was cut at 1440 and repeated the box). On a
    phone they swipe, the edge fading to say there is more; from tablet width
@@ -2012,6 +2026,7 @@
 }
 
 .mentorTopics {
+  container: ask-topics / inline-size;
   display: grid;
   gap: 10px;
   margin-bottom: 20px;
@@ -2019,7 +2034,7 @@
 
 .mentorHead {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   margin: 0;
   font-size: var(--sx-text-sm);
@@ -2027,10 +2042,84 @@
   line-height: var(--sx-leading-20);
 }
 
-.mentorHead span {
+.chat .mentorHead button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin: -12px -4px -12px 0;
+  padding: 0 4px;
+  color: var(--sx-accent);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The one line that says who answers; it opens About Ask Dipak. */
+.chat .mentorAbout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: -6px 0 -12px;
+  padding: 4px 8px;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
-  font-weight: 500;
+  line-height: var(--sx-leading-16);
+}
+
+.mentorAbout svg {
+  flex: none;
+}
+
+/* The next step: where the seller left off, the strongest thing on the
+   page, then today's two minutes. */
+.mentorNext {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.chat .mentorContinue {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 68px;
+  padding: 12px;
+  border-radius: 18px;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+  text-align: start;
+  transition: transform 0.15s var(--sx-ease-out);
+}
+
+.mentorContinue > .mentorTopicWords {
+  flex: 1;
+  min-width: 0;
+}
+
+.mentorContinue .mentorTopicWords > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: inherit;
+  opacity: 0.86;
+}
+
+.mentorContinue > svg {
+  flex: none;
+}
+
+.mentorContinueMark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--sx-accent-ink) 16%, transparent);
 }
 
 .mentorTopicGrid {
@@ -2058,7 +2147,8 @@
 }
 
 .chat .mentorTopic:active,
-.mentorActions > :active,
+.chat .mentorContinue:active,
+.mentorTools > :active,
 .mentorChallenge > button:first-child:active {
   transform: scale(0.98);
 }
@@ -2091,7 +2181,7 @@
   text-wrap: balance;
 }
 
-.mentorTopicWords span {
+.mentorTopicWords > span {
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   line-height: var(--sx-leading-16);
@@ -2115,7 +2205,8 @@
   flex: 1;
   align-items: center;
   gap: 12px;
-  padding: 12px 44px 12px 12px;
+  min-width: 0;
+  padding: 12px 0 12px 12px;
   text-align: start;
 }
 
@@ -2134,64 +2225,54 @@
   color: var(--sx-tone-action);
 }
 
+/* Beside the challenge, never over it: each has its own place to tap. */
 .chat .mentorDismiss {
-  position: absolute;
-  top: 8px;
-  right: 8px;
   display: grid;
+  flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  align-self: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  margin-inline-end: 4px;
+  padding: 0;
   border-radius: 50%;
   color: var(--sx-muted);
 }
 
-.mentorActions {
+/* Six even tiles, three to a row: an icon and its name, so no name breaks a
+   row's shape at any text size. */
+.mentorTools {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
-/* An odd last tile (From your last call shows only after a call) takes the
-   full row, so no tile ever sits alone with a hole beside it (owner, live
-   bench 13 Dec 2026). */
-.mentorActions > :last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-
-.chat .mentorActions > button,
-.mentorActions > a {
+.chat .mentorTools > button,
+.mentorTools > a {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 10px 12px;
+  gap: 6px;
+  min-height: 76px;
+  padding: 12px 4px 10px;
   border: 1px solid var(--sx-line);
-  border-radius: 16px;
+  border-radius: 18px;
   background: var(--sx-chat-surface);
   color: var(--sx-ink);
-  font-size: var(--sx-text-sm);
-  font-weight: 500;
-  line-height: var(--sx-leading-20);
-  text-align: start;
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+  text-align: center;
   text-decoration: none;
+  text-wrap: balance;
+  overflow-wrap: normal;
   transition: transform 0.15s var(--sx-ease-out);
 }
 
-.mentorActions svg {
+.mentorTools svg {
   flex: none;
   color: var(--sx-accent);
-}
-
-.mentorActionWords {
-  display: grid;
-  min-width: 0;
-}
-
-.mentorActionWords small {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-  line-height: var(--sx-leading-16);
 }
 
 .chat .mentorMore {
@@ -2209,20 +2290,40 @@
   transform: rotate(90deg);
 }
 
+/* Large phone text: one topic a row, its mark beside its name, so no word of
+   a name breaks. */
+@container ask-topics (max-width: 19em) {
+  .mentorTopicGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chat .mentorTopic {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    min-height: 68px;
+  }
+
+  .mentorTopicMark {
+    flex: none;
+  }
+}
+
 @media (min-width: 900px) {
   .mentorTopicGrid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 
-  .mentorActions {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  .mentorTools {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .chat .mentorTopic,
-  .mentorActions > button,
-  .mentorActions > a {
+  .chat .mentorContinue,
+  .mentorTools > button,
+  .mentorTools > a {
     transition: none;
   }
 }
@@ -2232,10 +2333,12 @@
    hello is a quiet line in the display face, the question below it changes
    every few seconds, rising in softly while the last one lifts away, in a
    box two lines tall so nothing below moves. */
-.hero > .heroHello {
+.hero > p.heroHello:not(.hint) {
+  margin: 14px 0 2px;
   font-family: var(--lx-font-display);
   font-size: var(--sx-text-md);
   font-weight: 600;
+  line-height: var(--sx-leading-24);
   letter-spacing: -0.01em;
   color: var(--sx-accent);
 }

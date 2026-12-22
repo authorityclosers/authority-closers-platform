@@ -28,9 +28,10 @@ def test_catalog_entry() -> None:
             item.input.model_validate(bad)
 
 
-def test_settings_reader_defaults_to_classic() -> None:
-    assert DEFAULT_SETTINGS["desktop_ui"] == "classic"
-    assert desktop_ui({}) == "classic"
+def test_settings_reader_asks_each_person_until_a_company_sets_one() -> None:
+    assert DEFAULT_SETTINGS["desktop_ui"] == "choose"
+    assert desktop_ui({}) == "choose"
+    assert desktop_ui({"desktop_ui": "classic"}) == "classic"
     assert desktop_ui({"desktop_ui": "calm"}) == "calm"
     assert desktop_ui({"desktop_ui": "choose"}) == "choose"
     for odd in ("Calm", "", None, 1, "new", "Choose"):

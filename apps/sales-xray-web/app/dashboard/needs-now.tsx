@@ -25,6 +25,9 @@ import {
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import type { Side } from "../ui/side-selector";
+import { SIDE_WORD, type FloorSide } from "./home-side";
+import { shortCount } from "../performance/short-count";
 import styles from "./needs-now.module.css";
 
 export type NeedJob = {
@@ -98,7 +101,17 @@ const look = (job: NeedJob) =>
     verb: "Open",
   };
 
-const many = (count: number) => count.toLocaleString("en-IN");
+/** Nothing waiting, in words: "All clear" only when no lead is open either;
+ *  with one lead type shown and the other still open, which one is clear
+ *  (22 Dec 2026). */
+export function clearWords(
+  side: FloorSide,
+  other: Side | null,
+  open: ReactNode,
+): string {
+  if (other) return `Nothing waiting on ${SIDE_WORD[side]}`;
+  return open === "0" ? "All clear" : "Nothing waiting";
+}
 
 export function NeedsNow({
   jobs,
@@ -106,29 +119,55 @@ export function NeedsNow({
   side,
   settled,
   known,
+  other = null,
+  onSide,
   children,
 }: {
   /** Worst first, only what is above zero. */
   jobs: NeedJob[];
   open?: { value: ReactNode; href?: string };
-  side: "inbound" | "cold";
+  side: FloorSide;
   settled: boolean;
-  /** Both reads answered: an empty list means all clear, not unknown. */
+  /** Both reads answered: an empty list means nothing waits, not unknown. */
   known: boolean;
+  /** One lead type is shown and the other has leads to work: a tap away. */
+  other?: Side | null;
+  onSide?: (side: FloorSide) => void;
   children?: ReactNode;
 }) {
   const [first, ...rest] = jobs;
   const head = first ? look(first) : null;
+  // Nothing waiting: the card is its one line (22 Dec 2026).
+  const clear = settled && known && !first;
   return (
-    <div className={styles.card} data-needs-now="">
+    <div
+      className={styles.card}
+      data-needs-now=""
+      data-clear={clear || undefined}
+    >
       <div className={styles.head}>
-        <h2>
-          Needs you now
-          <span className={styles.heard}>
-            , team, {side === "cold" ? "Cold" : "Inbound"}
-          </span>
-        </h2>
-        {settled && open && open.value !== null ? (
+        {clear ? (
+          <h2 className={styles.clear}>
+            <Check size={18} strokeWidth={2.6} aria-hidden="true" />
+            {clearWords(side, other, open?.value)}
+          </h2>
+        ) : (
+          <h2>
+            Needs you now
+            <span className={styles.heard}>, team, {SIDE_WORD[side]}</span>
+          </h2>
+        )}
+        {clear && other ? (
+          <button
+            type="button"
+            className={styles.open}
+            data-sx-feature="home_needs_other_side"
+            onClick={() => onSide?.(other)}
+          >
+            See {SIDE_WORD[other]}
+            <ChevronRight size={16} strokeWidth={2.4} aria-hidden="true" />
+          </button>
+        ) : settled && open && open.value !== null ? (
           <Link
             className={styles.open}
             href={open.href ?? "/leads"}
@@ -161,7 +200,7 @@ export function NeedsNow({
               <head.Icon size={26} strokeWidth={2} />
             </span>
             <span className={styles.title}>{head.title}</span>
-            <strong>{many(first.count)}</strong>
+            <strong>{shortCount(first.count)}</strong>
             <span className={`${styles.go} ${styles.glass}`}>
               <head.Act size={18} strokeWidth={2.2} aria-hidden="true" />
               {head.verb}
@@ -181,7 +220,7 @@ export function NeedsNow({
                     >
                       <span className={styles.figure}>
                         <Icon size={22} strokeWidth={2} aria-hidden="true" />
-                        <strong>{many(job.count)}</strong>
+                        <strong>{shortCount(job.count)}</strong>
                       </span>
                       <span className={styles.name}>{short}</span>
                     </Link>
@@ -191,18 +230,7 @@ export function NeedsNow({
             </ul>
           ) : null}
         </>
-      ) : (
-        <p className={styles.clear}>
-          {known ? (
-            <>
-              <Check size={20} strokeWidth={2.6} aria-hidden="true" />
-              Nothing waiting. All clear.
-            </>
-          ) : (
-            " "
-          )}
-        </p>
-      )}
+      ) : null}
       {children}
     </div>
   );

@@ -28,6 +28,8 @@ RetryState = Literal[
     "authorization_window_exhausted",
 ]
 _EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
+# Answered by a gateway in front of the provider: the work behind it may be done.
+GATEWAY_STATUSES = frozenset({408, 502, 504, *range(520, 531)})
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,8 +87,10 @@ def assess_provider_retry(
         or observed_at.timestamp() < quote.created_at_epoch
     ):
         raise ValueError("provider retry observation binding mismatch")
-    # Gemini audio returns structured error bodies with its HTTP refusals.
-    # The complete response records the status without recording the body text.
+    # Providers send a structured error body with their own refusals. The complete
+    # response records the status without recording the body text. A gateway's page
+    # (502, 504) may stand in front of finished work, so only Gemini audio, whose API
+    # answers those itself, is read that way.
     gemini_audio_error = (
         observation.provider == "gemini"
         and observation.model in gemini_audio.MODELS
@@ -96,7 +100,11 @@ def assess_provider_retry(
     if (
         not observation.response_body_complete
         or (empty_body and observation.response_body_sha256 != _EMPTY_SHA256)
-        or (not empty_body and not gemini_audio_error)
+        or (
+            not empty_body
+            and not gemini_audio_error
+            and observation.http_status in GATEWAY_STATUSES
+        )
     ):
         return ProviderRetryAssessment("reconciliation_required")
     if (

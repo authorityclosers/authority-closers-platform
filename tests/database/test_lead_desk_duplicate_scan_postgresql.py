@@ -6,7 +6,7 @@ same" keeps a pair out for good; a pair no longer found is removed. Made-up peop
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -154,5 +154,61 @@ def test_one_organisation_at_a_time_and_what_is_left_out(
             assert again["pairs"] == 0 and again["removed"] == 2
             assert again["not_same_kept_out"] == 1
             assert await pairs() == {}
+
+    run(exercise())
+
+
+def test_new_leads_get_their_own_pairs_and_the_others_stay(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """A lead that just came in is compared with the organisation's leads; only its pairs are
+    written or removed, and the pairs of other leads stay as the last full scan left them."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            mine = here.tenant_id
+            old, old2, new = uuid4(), uuid4(), uuid4()
+            async with here.setup.sessions() as db, db.begin():
+                db.add_all(
+                    [
+                        lead(mine, "Asha Example", "+919876078001", "asha@gamil.com", id=old),
+                        lead(mine, "Asha Example", "+19876078001", "asha@gmail.com", id=old2),
+                    ]
+                )
+
+            async def pairs() -> dict[frozenset[UUID], datetime]:
+                async with here.setup.sessions() as db:
+                    rows = (
+                        await db.scalars(
+                            select(LeadDuplicatePair).where(LeadDuplicatePair.tenant_id == mine)
+                        )
+                    ).all()
+                return {
+                    frozenset((row.first_lead_id, row.second_lead_id)): row.computed_at
+                    for row in rows
+                }
+
+            async def scan(now: datetime, only: set[UUID] | None = None) -> dict[str, Any]:
+                async with here.setup.sessions() as db, db.begin():
+                    return await duplicate_scan.scan(db, mine, now, only=only)
+
+            await scan(NOW)
+            assert await pairs() == {frozenset((old, old2)): NOW}
+            async with here.setup.sessions() as db, db.begin():
+                db.add(lead(mine, "Asha E", "+449876078001", id=new))
+            later = NOW + timedelta(minutes=5)
+            assert (await scan(later, {new}))["pairs"] == 2
+            assert await pairs() == {
+                frozenset((old, old2)): NOW,
+                frozenset((old, new)): later,
+                frozenset((old2, new)): later,
+            }
+            # The new lead's number is corrected: its pairs go, the other one stays.
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead).where(Lead.id == new).values(phone="+919876078999", name="Ravi")
+                )
+            assert (await scan(later, {new}))["removed"] == 2
+            assert await pairs() == {frozenset((old, old2)): NOW}
 
     run(exercise())

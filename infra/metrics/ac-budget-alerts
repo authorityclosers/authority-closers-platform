@@ -9,12 +9,15 @@ Reads the usage metrics store (filled read-only by ac-metrics-collect) and:
   ac-pulse-gold-bridge;
 - sends the owner one Telegram line when an alert opens or gets worse, never repeats;
 - sends the owner one Telegram line for each change of the ceiling or the period in Admin
-  (owner decision via the orchestrator, 19 Oct 2026), through the AC channel.
+  (owner decision via the orchestrator, 19 Oct 2026), through the AC channel;
+- keeps one more task, with one line, while calls need a look: stopped before the report,
+  still running after 20 minutes, or reported without coaching scores. More such calls
+  later get at most one line an hour (22 Dec 2026).
 
 Monthly and daily budgets count what is spent this month or today (India time) against
 the cap per period; the export does that sum.
 
-Task text carries amounts and links only, never call content.
+Task text carries amounts, counts and links only, never call content.
 
   ac-budget-alerts            dry run: print the plan
   ac-budget-alerts --apply    apply it (ac-metrics-collect runs this after each export)
@@ -49,6 +52,8 @@ PER = {"monthly": "a month", "daily": "a day", "lifetime": "in total"}
 OF = {"monthly": "this month's ", "daily": "today's ", "lifetime": "the "}
 # Worse first: an alert moves to the worst level that applies.
 LEVELS = ("waiting", "out", "90", "80")
+TROUBLE = ("failed", "stuck", "no_scores")
+TROUBLE_AGAIN = dt.timedelta(hours=1)
 
 CONTEXT = """
 begin;
@@ -109,11 +114,13 @@ def read_env(env: str) -> dict | None:
     cap = sum(int(row.get("cap_paise") or 0) for row in budgets)
     used = sum(int(row.get("committed_paise") or 0) for row in budgets)
     periods = {row.get("period") or "lifetime" for row in budgets}
+    trouble = document.get("call_trouble") or {}
     return {
         "cap": cap,
         "used": used,
         "share": used / cap if cap else (1.0 if budgets else 0.0),
         "waiting": int(document.get("waiting_calls") or 0),
+        "trouble": {name: int(trouble.get(name) or 0) for name in TROUBLE},
         "period": periods.pop() if len(periods) == 1 else "lifetime",
         "changes": [row for row in document.get("budget_changes", []) if isinstance(row, dict)],
         "generated_at": document.get("generated_at"),
@@ -173,6 +180,53 @@ def plan_alerts(state: dict, figures_by_env: dict[str, dict]) -> tuple[dict, lis
         else:
             alerts.pop(env, None)
     return plan, lines, alerts
+
+
+def trouble_text(env: str, counts: dict[str, int]) -> tuple[str, str, str]:
+    """(Pulse title, Pulse notes, Telegram line) for the calls that need a look."""
+
+    failed, stuck, no_scores = (counts[name] for name in TROUBLE)
+    parts = [
+        f"{failed} stopped before the report" if failed else "",
+        f"{stuck} still running after 20 minutes" if stuck else "",
+        f"{no_scores} without coaching scores" if no_scores else "",
+    ]
+    headline = f"Sales X-Ray calls need a look ({NAME[env]}): {', '.join(filter(None, parts))}"
+    link = f"{ADMIN[env]}/health?days=1"
+    notes = (
+        f"Open the list: {link}\n"
+        "Try again on a call starts the step that stopped, not the whole call.\n"
+        "This task closes itself once no call of the last day needs a look.\n"
+        f"marker: ac-budget-alerts/{env}/calls"
+    )
+    return headline, notes, f"{headline}. Open: {link}"
+
+
+def plan_trouble(
+    told: dict, figures_by_env: dict[str, dict], now: dt.datetime
+) -> tuple[dict, list[str], dict]:
+    plan: dict[str, list] = {"create": [], "move": []}
+    lines: list[str] = []
+    told = dict(told)
+    for env, figures in figures_by_env.items():
+        total, before = sum(figures["trouble"].values()), told.get(env)
+        marker = f"ac-budget-alerts/{env}/calls"
+        if not total:
+            if before is not None:
+                plan["move"].append({"marker": marker, "note": "No call needs a look."})
+                del told[env]
+            continue
+        title, notes, line = trouble_text(env, figures["trouble"])
+        if before is None:
+            plan["create"].append({"marker": marker, "title": title, "notes": notes})
+        elif total <= before["calls"]:
+            told[env] = {**before, "calls": total}
+            continue
+        elif now - dt.datetime.fromisoformat(before["at"]) < TROUBLE_AGAIN:
+            continue
+        lines.append(line)
+        told[env] = {"calls": total, "at": now.isoformat()}
+    return plan, lines, told
 
 
 def pulse_psql(sql: str, variables: dict[str, str]) -> str:
@@ -251,6 +305,11 @@ def main() -> None:
     STATE.parent.mkdir(mode=0o750, parents=True, exist_ok=True)
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     plan, lines, alerts = plan_alerts(state, figures_by_env)
+    more, call_lines, told = plan_trouble(
+        state.get("calls", {}), figures_by_env, dt.datetime.now(dt.UTC)
+    )
+    plan = {kind: plan[kind] + more[kind] for kind in plan}
+    lines += call_lines
     known = set(state.get("changes", []))
     changes = [
         (str(change.get("id")), line)
@@ -261,7 +320,11 @@ def main() -> None:
     ]
     seen = [str(change.get("id")) for f in figures_by_env.values() for change in f["changes"]]
     summary = {
-        env: {"used": f"{round(f['share'] * 100)}%", "waiting": f["waiting"]}
+        env: {
+            "used": f"{round(f['share'] * 100)}%",
+            "waiting": f["waiting"],
+            "calls": f["trouble"],
+        }
         for env, f in figures_by_env.items()
     }
     print(
@@ -286,7 +349,9 @@ def main() -> None:
         log(f"telegram {line!r}")
     # Every change seen counts as handled, cap raises too, so none is sent twice.
     handled = list(dict.fromkeys([*known, *seen]))
-    STATE.write_text(json.dumps({"alerts": alerts, "changes": handled[-200:]}, indent=1))
+    STATE.write_text(
+        json.dumps({"alerts": alerts, "calls": told, "changes": handled[-200:]}, indent=1)
+    )
 
 
 if __name__ == "__main__":

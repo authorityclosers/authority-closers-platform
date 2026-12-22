@@ -25,6 +25,32 @@ export function templateName(name: string): string {
   return words ? words[0].toUpperCase() + words.slice(1) : name;
 }
 
+/** What stands for a lead who gave no name: nobody is greeted with it. */
+const NO_NAME =
+  /^((new )?\S+ contact|(unnamed|unknown|new) lead|someone|a lead|no name)$/i;
+/** "Dr" or "Shri" is no first name: such a lead is greeted by the whole name. */
+const HONORIFIC =
+  /^(mr|mrs|ms|miss|dr|prof|adv|er|shri|shree|sri|smt|श्री|श्रीमती|सौ|डॉ)\.?$/iu;
+
+/** "Hi {{1}}, …" greets the lead: their first name is already in its place. */
+function startValues(
+  template: WaTemplate | undefined | null,
+  name: string | null | undefined,
+): string[] {
+  const whole = (name ?? "").trim().replace(/\s+/g, " ");
+  if (NO_NAME.test(whole)) return [];
+  const words = whole.split(" ");
+  const greeted = HONORIFIC.test(words[0]) ? words : words.slice(0, 1);
+  return template &&
+    greeted.every((word) => /^\p{L}[\p{L}\p{M}'’.-]*$/u.test(word)) &&
+    !HONORIFIC.test(greeted.join(" ")) &&
+    /^\s*(hi|hello|hey|dear|namaste|namaskar|नमस्ते|नमस्कार)[\s,!]*\{\{1\}\}/iu.test(
+      template.text,
+    )
+    ? [greeted.join(" ")]
+    : [];
+}
+
 function failed(reason: unknown, title: string) {
   notify({
     id: "chats-whatsapp",
@@ -40,16 +66,20 @@ function failed(reason: unknown, title: string) {
 export function TemplateComposer({
   detail,
   leadId,
+  leadName,
   onSent,
 }: {
   detail: ChatDetail;
   leadId: string;
+  leadName?: string | null;
   onSent: (next: ChatDetail) => void;
 }) {
   const [pickedKey, setPickedKey] = useState(
     detail.templates[0] ? keyOf(detail.templates[0]) : "",
   );
-  const [values, setValues] = useState<string[]>([]);
+  const [values, setValues] = useState<string[]>(() =>
+    startValues(detail.templates[0], leadName),
+  );
   const [busy, setBusy] = useState(false);
   const picked =
     detail.templates.find((template) => keyOf(template) === pickedKey) ?? null;
@@ -72,7 +102,7 @@ export function TemplateComposer({
     setBusy(true);
     try {
       const next = await sendTemplate(leadId, picked, values);
-      setValues([]);
+      setValues(startValues(picked, leadName));
       onSent(next);
     } catch (reason) {
       failed(reason, "Template not sent");
@@ -94,7 +124,12 @@ export function TemplateComposer({
           }))}
           onChange={(key) => {
             setPickedKey(key ?? "");
-            setValues([]);
+            setValues(
+              startValues(
+                detail.templates.find((template) => keyOf(template) === key),
+                leadName,
+              ),
+            );
           }}
         />
       </label>

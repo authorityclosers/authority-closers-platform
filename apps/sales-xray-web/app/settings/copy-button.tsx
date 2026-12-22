@@ -10,10 +10,13 @@ import { Button } from "../ui/kit";
 export function CopyButton({
   text,
   label,
+  words = "Copy",
   variant = "secondary",
 }: {
   text: string;
   label: string;
+  /** On the button, when "Copy" alone would not say what. */
+  words?: string;
   /** "primary" when copying is the screen's one main action. */
   variant?: "primary" | "secondary";
 }) {
@@ -56,7 +59,7 @@ export function CopyButton({
       ) : (
         <Copy size={14} aria-hidden="true" />
       )}
-      {copied ? "Copied" : "Copy"}
+      {copied ? "Copied" : words}
     </Button>
   );
 }

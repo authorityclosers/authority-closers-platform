@@ -127,7 +127,7 @@ const settle = async () => {
   for (let index = 0; index < 6; index += 1)
     await act(async () => void (await Promise.resolve()));
 };
-async function open() {
+async function open(leadName = LONG) {
   await act(async () =>
     root.render(
       <ThreadView
@@ -136,7 +136,7 @@ async function open() {
           channel: "whatsapp",
           leadId: LEAD,
           accountId: null,
-          leadName: LONG,
+          leadName,
         }}
         onBack={() => {}}
         onChanged={() => {}}
@@ -209,6 +209,69 @@ it("still sends a template after 24 hours with today's server", async () => {
   expect(extras()).toEqual([]);
   await click("Send template");
   expect(sent()[0]!.body).toMatchObject({ template: "visit_reminder" });
+});
+
+it("greets the lead by first name in a template that opens with it", async () => {
+  chat = {
+    ...chat,
+    windowOpen: false,
+    windowClosesAt: null,
+    templates: [
+      {
+        name: "visit_reminder",
+        language: "en",
+        category: "UTILITY",
+        status: "APPROVED",
+        text: "Hi {{1}}, can we call you today?",
+        parts: 1,
+      },
+    ],
+  };
+  await open();
+  expect(
+    host.querySelector<HTMLInputElement>("input[aria-label='Fill in part 1']")!
+      .value,
+  ).toBe("Anandamurti");
+  await click("Send template");
+  expect(sent()[0]!.body).toMatchObject({ values: ["Anandamurti"] });
+});
+
+it.each([
+  ["Dr. Meera Fictional", "Dr. Meera Fictional"],
+  ["Shri Fictional", "Shri Fictional"],
+  ["मीरा फिक्शनल", "मीरा"],
+  ["Mr", ""],
+  ["Unnamed lead", ""],
+  ["New WhatsApp contact", ""],
+  ["+91 00000 00000", ""],
+])("greets %s in a template as %j", async (leadName, greeted) => {
+  chat = {
+    ...chat,
+    windowOpen: false,
+    windowClosesAt: null,
+    templates: [
+      {
+        name: "visit_reminder",
+        language: "en",
+        category: "UTILITY",
+        status: "APPROVED",
+        text: "Hi {{1}}, can we call you today?",
+        parts: 1,
+      },
+    ],
+  };
+  await open(leadName);
+  expect(
+    host.querySelector<HTMLInputElement>("input[aria-label='Fill in part 1']")!
+      .value,
+  ).toBe(greeted);
+});
+
+it("shows the whole number under the name; the picture names the app", async () => {
+  await open();
+  expect(host.querySelector("header small")!.textContent).toBe(
+    "+91 00000 00000",
+  );
 });
 
 it("shows each button only when the server names it", async () => {
@@ -315,4 +378,117 @@ it("says plainly when WhatsApp refuses a reaction, and takes it off", async () =
     "🙏",
   );
   expect(notify).not.toHaveBeenCalled();
+});
+
+it("sends the next message while the last is still on its way, in the order written", async () => {
+  await open();
+  const real = vi.mocked(fetch).getMockImplementation()!;
+  const waiting: (() => void)[] = [];
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (init?.method === "POST")
+      await new Promise<void>((resolve) => waiting.push(resolve));
+    return real(input, init);
+  });
+  await write("The fee is in the brochure");
+  await click("Send");
+  await write("Shall I book Saturday?");
+  expect(button("Send")!.hasAttribute("disabled")).toBe(false);
+  await click("Send");
+  // Both show at once; the second leaves only after the first.
+  expect(host.textContent!.match(/Sending…/g)).toHaveLength(2);
+  expect(waiting).toHaveLength(1);
+  await act(async () => waiting[0]!());
+  await settle();
+  await act(async () => waiting[1]!());
+  await settle();
+  expect(sent().map((call) => call.body!.text)).toEqual([
+    "The fee is in the brochure",
+    "Shall I book Saturday?",
+  ]);
+  expect(host.textContent).not.toContain("Sending…");
+});
+
+it("puts a message that never left back in the box, before what was written since", async () => {
+  await open();
+  const real = vi.mocked(fetch).getMockImplementation()!;
+  let fail!: () => void;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (init?.method === "POST")
+      await new Promise<void>((_, reject) => {
+        fail = () => reject(new TypeError("offline"));
+      });
+    return real(input, init);
+  });
+  await write("First");
+  await click("Send");
+  await write("Second");
+  await act(async () => fail());
+  await settle();
+  expect(host.querySelector("textarea")!.value).toBe("First\nSecond");
+  expect(notify).toHaveBeenLastCalledWith(
+    expect.objectContaining({ title: "Not sent" }),
+  );
+});
+
+it("brings two messages that never left back in the order they were written", async () => {
+  await open();
+  const real = vi.mocked(fetch).getMockImplementation()!;
+  const fails: (() => void)[] = [];
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (init?.method === "POST")
+      await new Promise<void>((_, reject) => {
+        fails.push(() => reject(new TypeError("offline")));
+      });
+    return real(input, init);
+  });
+  const fail = async () => {
+    await act(async () => fails.shift()!());
+    await settle();
+  };
+  await write("First");
+  await click("Send");
+  await write("Second");
+  await click("Send");
+  await fail();
+  await fail();
+  expect(host.querySelector("textarea")!.value).toBe("First\nSecond");
+  // Written over, they are gone: a later failure brings back only its own.
+  await write("Third");
+  await click("Send");
+  await fail();
+  expect(host.querySelector("textarea")!.value).toBe("Third");
+});
+
+it("has no + when there is nothing it could send", async () => {
+  chat = { ...chat, templates: [] };
+  await open();
+  expect(button("Send a template")).toBeUndefined();
+  expect(host.querySelector("textarea")).not.toBeNull();
+});
+
+it("gives a failed automatic reply its reason and one way on: a call", async () => {
+  chat = {
+    ...chat,
+    messages: [
+      {
+        id: "a1",
+        direction: "out",
+        kind: "text",
+        text: "Thank you for your interest",
+        status: "failed",
+        error: "This number is not on WhatsApp.",
+        auto: "first_reply",
+        at: ago(5),
+      },
+    ],
+  };
+  await open();
+  expect(host.textContent).toContain(
+    "Not sent: This number is not on WhatsApp.",
+  );
+  expect(button("Send again")).toBeUndefined();
+  const call = [...host.querySelectorAll("a")].find(
+    (link) => link.textContent === "Call instead",
+  )!;
+  expect(call.getAttribute("href")).toBe(`/leads#lead=${LEAD}&call=1`);
 });

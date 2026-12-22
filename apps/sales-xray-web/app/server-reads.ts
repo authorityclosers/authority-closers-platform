@@ -86,12 +86,13 @@ export async function serverReads(
   const incoming = await headers();
   const origin = serverApiOrigin();
   if (!origin) return null;
-  // Full page loads only. An in-app navigation reads in the browser, fresh:
-  // Next may reuse a navigation's server payload for 30 s (`staleTimes`), and
-  // it should not wait for reads here. (Next hides its own navigation header
-  // from pages; the browser's Fetch Metadata names the document request.)
-  const destination = incoming.get("sec-fetch-dest");
-  if (destination && destination !== "document") return null;
+  // Full page loads only, and only where the browser says it is one. An
+  // in-app navigation reads in the browser, fresh: Next keeps a navigation's
+  // server payload for up to an hour (`staleTimes`), so nobody's data may be
+  // in it. (Next hides its own navigation header from pages; the browser's
+  // Fetch Metadata names the document request. An older browser that sends
+  // none reads for itself.)
+  if (incoming.get("sec-fetch-dest") !== "document") return null;
   const cookie = incoming.get("cookie");
   const host = incoming.get("host") ?? "";
   if (!cookie || !HOST.test(host)) return null;

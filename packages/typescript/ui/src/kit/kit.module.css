@@ -35,12 +35,15 @@
 
 .back {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 2px;
   width: fit-content;
-  /* A 44 px tap target that takes no more room (robot row f2773fe5, 1 Nov 2026). */
+  /* A 44 px tap target that takes no more room (robot row f2773fe5, 1 Nov
+     2026): what it adds goes above the words, never over the title below. */
   min-height: 44px;
-  margin-block: -11.5px;
+  margin-block: -21px -2px;
+  padding-bottom: 2px;
+  box-sizing: border-box;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   text-decoration: none;
@@ -166,6 +169,29 @@
   flex: none;
   align-items: center;
   gap: 8px;
+}
+
+/* Phones: what does not fit beside the title goes under it, whole: its small
+   words on a line of their own, a switch on the row below. */
+@media (max-width: 899.98px) {
+  .panelHead {
+    padding-block: 4px;
+  }
+
+  .panelTitle {
+    flex-wrap: wrap;
+    column-gap: 8px;
+    row-gap: 0;
+  }
+
+  .panelTitle small {
+    white-space: normal;
+  }
+
+  .panelHead:has(> .panelTools .segmented) {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
 }
 
 .panelAction {

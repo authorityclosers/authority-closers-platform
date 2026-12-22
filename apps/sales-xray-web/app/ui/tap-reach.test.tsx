@@ -1,6 +1,13 @@
 // @vitest-environment happy-dom
-import { needsReach, tagTapReach } from "@ac/ui/kit/tap-reach";
-import { afterEach, expect, it } from "vitest";
+import {
+  needsReach,
+  REACH_WAIT_MS,
+  tagTapReach,
+  watchTapReach,
+} from "@ac/ui/kit/tap-reach";
+import { afterEach, expect, it, vi } from "vitest";
+
+import { ownedByApp } from "./tap-reach";
 
 const sized = (id: string, width: number, height: number) => {
   const el = document.getElementById(id);
@@ -54,4 +61,46 @@ it("measures a control once, when it first shows", () => {
   expect(tagTapReach(document.body, seen)).toBe(0);
   const later = document.getElementById("later");
   expect(later && needsReach(later)).toBe(true);
+});
+
+it("leaves a control the server drew alone until the app has taken it over", () => {
+  document.body.innerHTML = `<button id="small">Today</button>`;
+  sized("small", 68, 32);
+  const small = document.getElementById("small") as HTMLElement;
+  const seen = new WeakSet<Element>();
+  let asked = 0;
+  const later = () => {
+    asked += 1;
+  };
+  expect(tagTapReach(document.body, seen, ownedByApp, later)).toBe(0);
+  expect(small.hasAttribute("data-reach")).toBe(false);
+  expect(asked).toBe(1);
+  Object.assign(small, { __reactProps$demo: {} });
+  expect(tagTapReach(document.body, seen, ownedByApp, later)).toBe(1);
+  expect(asked).toBe(1);
+});
+
+it("stops looking at a control that never becomes the app's own, and gives it its reach", () => {
+  vi.useFakeTimers();
+  const realMatchMedia = window.matchMedia;
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: () => ({ matches: true }),
+  });
+  document.body.innerHTML = `<button id="plain">Open</button>`;
+  sized("plain", 68, 32);
+  const stop = watchTapReach(document.body, ownedByApp);
+  vi.advanceTimersByTime(REACH_WAIT_MS / 2);
+  const plain = document.getElementById("plain");
+  expect(plain?.hasAttribute("data-reach")).toBe(false);
+  vi.advanceTimersByTime(REACH_WAIT_MS);
+  expect(plain?.hasAttribute("data-reach")).toBe(true);
+  // Nothing measures the page again until it changes.
+  expect(vi.getTimerCount()).toBe(0);
+  stop();
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: realMatchMedia,
+  });
+  vi.useRealTimers();
 });

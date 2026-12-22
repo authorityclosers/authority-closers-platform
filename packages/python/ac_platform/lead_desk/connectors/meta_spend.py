@@ -34,6 +34,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ac_platform.lead_desk import outbound
 from ac_platform.lead_desk.connectors import meta, meta_capi
 from ac_platform.lead_desk.models import LeadAdSpendDay, LeadDeskSettings
 
@@ -319,7 +320,7 @@ async def run(
 ) -> None:
     with suppress(TimeoutError):
         await asyncio.wait_for(stop.wait(), timeout=first_delay)
-    async with httpx.AsyncClient(timeout=30) as client:
+    async with httpx.AsyncClient(timeout=30, verify=await outbound.trusted()) as client:
         while not stop.is_set():
             cfg = meta.config()
             if cfg is not None:

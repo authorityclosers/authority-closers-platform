@@ -1057,8 +1057,9 @@ def test_calls_the_phone_logged_by_itself_reach_their_leads(
                 mine = next(
                     rep for rep in team["reps"] if rep["person_id"] == str(seller.person_id)
                 )
+                # The team page says what the seller's own Home says.
                 dialled = int(_india_day(now - timedelta(minutes=3)) == _india_day())
-                assert (mine["calls_today"], mine["connected_today"]) == (dialled, dialled)
+                assert (mine["calls_today"], mine["connected_today"]) == (dialled + 2, dialled + 2)
                 assert len((await client.get(f"{BASE}/phone-book")).json()["numbers"]) == 2
         finally:
             await setup.engine.dispose()

@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import {
+  phoneNeedsHelp,
   readCaptureTeam,
   type CaptureRecording,
   type CaptureTeam,
@@ -26,6 +27,7 @@ import own from "../capture-setup/capture-setup.module.css";
 import { named } from "../capture-setup/product-name";
 import { useIPhoneApp } from "../in-app-client";
 import { inPhoneApp, setupStatus } from "../leads/native-phone";
+import { CopyButton } from "../settings/copy-button";
 import { PhoneRows, PhoneRowsGhost } from "../settings/phone-rows";
 import { useDesk } from "../ui/desk";
 import { Sheet } from "../ui/sheet";
@@ -266,19 +268,7 @@ export function coverageFacts(value: CaptureCoverage, shares = true): string {
 }
 
 /** A state that needs someone to act: anything but a recording phone with logging on. */
-export function needsAction(row: CaptureTeamRow): boolean {
-  return (
-    row.state !== "set_up" ||
-    Boolean(row.call_log_off) ||
-    Boolean(
-      row.devices?.some(
-        (d) =>
-          d.capture_health &&
-          (d.capture_health.stale || d.capture_health.state !== "ready"),
-      ),
-    )
-  );
-}
+export const needsAction = phoneNeedsHelp;
 
 /** The chip's colour: red for a phone that doesn't record, amber for set up to do. */
 const TONE: Record<CaptureTeamState, string | undefined> = {
@@ -304,6 +294,21 @@ export function captureBadge(row: CaptureTeamRow): {
       tone: "amber",
     };
   return { label: BADGE[row.state], tone: TONE[row.state] };
+}
+
+/** Team's word for a person's phone: ready only when nothing about it needs anyone. */
+export function phoneChip(row: CaptureTeamRow): {
+  label: string;
+  tone?: string;
+} {
+  if (!needsAction(row)) return { label: "Phone ready", tone: "good" };
+  const badge = captureBadge(row);
+  if (badge.tone === "good")
+    return { label: "Call logging off", tone: "amber" };
+  // One word for a phone not set up, begun or not.
+  return badge.label === BADGE.phone_pending
+    ? { ...badge, label: BADGE.not_started }
+    : badge;
 }
 
 /** Refresh phone state while the admin keeps Phones open; scope every result to its account. */
@@ -353,6 +358,14 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
  * (there is no link to send: the steps are said plainly). Your own row opens
  * the setup on this phone instead.
  */
+/** The same steps as a message to send, for a team that is not in the room. */
+const STEPS_MESSAGE = [
+  "Set up Sales XRay on your phone:",
+  "1. Open Sales XRay.",
+  "2. Settings, Selling, Phone setup, then Set up.",
+  "3. Allow call recording and place the 10-second test call.",
+].join("\n");
+
 export function SetupStepsSheet({
   rows,
   open,
@@ -389,6 +402,12 @@ export function SetupStepsSheet({
           <li>Settings, Selling, Phone setup, then Set up.</li>
           <li>Allow call recording and place the 10-second test call.</li>
         </ol>
+        <CopyButton
+          text={STEPS_MESSAGE}
+          label="Copy the steps to send"
+          words="Copy the steps to send"
+          variant="primary"
+        />
         <p className={family.hint}>
           Their line here reads Ready once a call&apos;s recording arrives.
         </p>
@@ -431,6 +450,8 @@ export function CaptureSetupPanel() {
   if (failed || (rows && !rows.length)) return null;
   const waiting = rows?.filter(needsAction) ?? [];
   const ready = rows?.filter((row) => !needsAction(row)) ?? [];
+  // Whoever is counted here is whoever the button helps, never fewer.
+  const readyLine = `${ready.length} of ${rows?.length ?? 0} phones ready`;
   const missing =
     rows?.filter(
       (row) =>
@@ -669,15 +690,11 @@ export function CaptureSetupPanel() {
         data-tone={rows && waiting.length ? "amber" : undefined}
       >
         <Ring
-          done={rows ? rows.length - missing : 0}
+          done={ready.length}
           total={rows?.length ?? 0}
-          label={
-            rows
-              ? `${rows.length - missing} of ${rows.length} phones ready`
-              : "Checking"
-          }
+          label={rows ? readyLine : "Checking"}
         >
-          <b>{rows ? `${rows.length - missing} of ${rows.length}` : "…"}</b>
+          <b>{rows ? `${ready.length} of ${rows.length}` : "…"}</b>
           <small>ready</small>
         </Ring>
         <div className={family.heroBody}>
@@ -686,7 +703,7 @@ export function CaptureSetupPanel() {
               ? "Checking phones…"
               : waiting.length
                 ? desk
-                  ? `${rows.length - missing} of ${rows.length} phones ready`
+                  ? readyLine
                   : `${waiting.length} ${waiting.length === 1 ? "phone needs" : "phones need"} you`
                 : "Every phone is ready"}
           </h2>

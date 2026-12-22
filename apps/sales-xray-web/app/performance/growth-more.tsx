@@ -114,7 +114,12 @@ export function GrowthOutcomes({
       (reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError")
           return;
-        setRead({ days, value: null, failed: true });
+        // Numbers already shown stay when reading them again fails.
+        setRead((now) =>
+          now?.days === days && now.value
+            ? now
+            : { days, value: null, failed: true },
+        );
       },
     );
     return () => controller.abort();

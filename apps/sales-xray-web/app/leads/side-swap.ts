@@ -15,6 +15,8 @@ const ROOT = '[class*="leads-module"][class*="__root"]';
 const LIST = 'ul[class*="leadList"]';
 const FACES = ':scope > li [class*="leadFace"]';
 
+const ORDER = ["all", "inbound", "cold"];
+
 function firstWords(root: Element | null): string {
   return root?.querySelector(LIST)?.textContent?.slice(0, 240) ?? "";
 }
@@ -28,9 +30,9 @@ export function useSideSwap(side: string) {
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const root = document.querySelector(ROOT);
     if (!root) return;
-    // Cold sits to the right of Inbound: going to Cold, cards come from the
-    // right; back to Inbound, from the left.
-    const dir = side === "cold" || from === "inbound" ? 1 : -1;
+    // All | Inbound | Cold: going right along them, cards come from the right;
+    // going back, from the left.
+    const dir = ORDER.indexOf(side) > ORDER.indexOf(from) ? 1 : -1;
     const before = firstWords(root);
     let done = false;
     const play = () => {
