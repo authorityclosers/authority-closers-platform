@@ -340,6 +340,32 @@ def test_parts_cut_on_a_pipe_are_the_frames_a_file_gave(long_call, tmp_path, mon
 
 
 @needs_ffmpeg
+def test_a_part_comes_from_the_speech_itself_and_is_as_long_as_it_was_asked(long_call, monkeypatch):
+    def refuse(*_args):
+        raise AssertionError("a second ffmpeg run")
+
+    monkeypatch.setattr(gemini_audio, "_ffmpeg", refuse)
+    speech = long_call.speech
+    for offset, length in gemini_audio.plan_parts(gemini_audio.speech_ms(speech)):
+        part = gemini_audio.cut(speech, offset, length)
+        assert abs(gemini_audio.speech_ms(part) - length) < 100
+        assert _frames(part)[:3] == gemini_audio.FRAME_START
+
+
+def test_a_part_starts_with_the_frame_that_holds_its_offset():
+    tag = b"ID3\x04\x00\x00\x00\x00\x00\x02ab"
+    frames = [
+        gemini_audio.FRAME_START + bytes([n % 256]) * (gemini_audio.FRAME_BYTES - 3)
+        for n in range(1_000)
+    ]
+    for head in (b"", tag):
+        speech = head + b"".join(frames)
+        assert gemini_audio.cut(speech, 3_600, 7_200) == head + b"".join(frames[100:300])
+        assert gemini_audio.cut(speech, 3_610, 7_200) == head + b"".join(frames[100:301])
+        assert gemini_audio.cut(speech, 35_000, 9_000) == head + b"".join(frames[972:])
+
+
+@needs_ffmpeg
 def test_an_m4a_indexed_at_its_end_still_transcodes_from_a_small_temporary_file(
     tmp_path, monkeypatch
 ):
@@ -1065,6 +1091,8 @@ def test_a_flex_route_asks_flex_and_falls_back_once_to_standard(monkeypatch) -> 
     from ac_platform.conversation_intelligence import gemini_tiers
 
     monkeypatch.setattr(gemini_audio, "speech_mp3", lambda audio: SPEECH)
+    monkeypatch.setattr(gemini_audio, "speech_ms", lambda _: 5 * 60_000)
+    monkeypatch.setattr(gemini_audio, "sound_ms", lambda *_: 0)  # silent after the last word
     tiers: list[str | None] = []
 
     def handler(request):
@@ -1101,6 +1129,48 @@ def test_a_flex_route_asks_flex_and_falls_back_once_to_standard(monkeypatch) -> 
     with pytest.raises(ProviderError, match="provider_http_400"):
         client(refused).transcribe(g, AUDIO)
     assert seen == ["flex"]
+
+    # No answer in time may still have been heard: the request is not sent again.
+    def late(request):
+        seen.append(json.loads(request.read()).get("service_tier"))
+        raise httpx.ReadTimeout("synthetic timeout")
+
+    with pytest.raises(ProviderError, match="^provider_transport_or_response_failed$"):
+        client(late).transcribe(g, AUDIO)
+    assert seen == ["flex", "flex"]
+
+
+@pytest.mark.parametrize(("minutes", "tier"), [(1, None), (2.9, None), (3, "flex"), (9, "flex")])
+def test_a_short_call_on_the_flex_route_does_not_wait_in_its_queue(
+    monkeypatch, minutes, tier
+) -> None:
+    from ac_platform.conversation_intelligence import gemini_tiers
+    from ac_platform.conversation_intelligence.admin_pricing import estimate_provider_usage
+
+    length = round(minutes * 60_000)
+    monkeypatch.setattr(gemini_audio, "speech_mp3", lambda audio: SPEECH)
+    monkeypatch.setattr(gemini_audio, "speech_ms", lambda _: length)
+    monkeypatch.setattr(gemini_audio, "sound_ms", lambda *_: 0)
+    asked: list[str | None] = []
+
+    def handler(request):
+        asked.append(json.loads(request.read()).get("service_tier"))
+        return httpx.Response(200, json=_response())
+
+    g = grant(AUDIO, provider="gemini", model=MODEL + ":flex", operation=gemini_audio.OPERATION)
+    result = client(handler).transcribe(g, AUDIO)
+    assert asked == [tier]
+    assert result.model == MODEL + ":flex"
+    assert bool(result.usage.get(gemini_tiers.FLEX_USAGE)) == (tier == "flex")
+    # The receipt prices each request at the rate it went at.
+    assert result.usage[gemini_audio.REQUEST_AUDIO_MS] == length
+    assert result.usage[gemini_audio.STANDARD_AUDIO_MS] == (0 if tier else length)
+    tokens = {"promptTokenCount": 640_000, "candidatesTokenCount": 90_000}
+    flex, standard = (
+        estimate_provider_usage("gemini", model, {**result.usage, **tokens}, duration_ms=length)
+        for model in (MODEL + ":flex", MODEL)
+    )
+    assert flex["paise"] * (2 if tier else 1) == pytest.approx(standard["paise"], abs=1)
 
 
 def test_the_flex_text_route_sends_the_same_prompt_to_the_base_model() -> None:

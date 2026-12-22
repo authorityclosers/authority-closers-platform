@@ -84,6 +84,10 @@ MAX_PARTS: Final = 14
 PARALLEL: Final = MAX_PARTS
 ANSWER_TOO_LONG: Final = "gemini_audio_answer_too_long"
 BYTES_PER_SECOND: Final = 4_000  # 32 kbps
+# That MP3 is one 144-byte frame (MPEG-2 layer III, 32 kbps, 16 kHz) every 36 ms.
+FRAME_START: Final = b"\xff\xf3\x48"
+FRAME_BYTES: Final = 144
+FRAME_MS: Final = 36
 LEGACY_PARTS_SCHEMA: Final = "ac.sales-xray.gemini-audio-parts/1"
 PARTS_SCHEMA: Final = "ac.sales-xray.gemini-audio-parts/2"
 # base64 grows a third; a request stays under Gemini's 20 MB inline limit.
@@ -326,6 +330,25 @@ def speech_ms(speech: bytes) -> int:
     return round(len(speech) * 1000 / BYTES_PER_SECOND)
 
 
+def _frames_of(speech: bytes, offset_ms: int, length_ms: int) -> bytes | None:
+    """The frames of one stretch of ``speech_mp3``'s MP3, behind its own ID3v2 tag; None for
+    any other MP3. The same frames ffmpeg copies: from the one that holds ``offset_ms``."""
+    start = 0
+    if speech[:3] == b"ID3" and len(speech) > 10:
+        start = 10 + ((speech[6] << 21) | (speech[7] << 14) | (speech[8] << 7) | speech[9])
+    count, rest = divmod(len(speech) - start, FRAME_BYTES)
+    first = offset_ms // FRAME_MS
+    last = min(count, -(-(offset_ms + length_ms) // FRAME_MS))
+    if rest or first >= last:
+        return None
+    if any(
+        speech[at : at + len(FRAME_START)] != FRAME_START
+        for at in range(start, len(speech), FRAME_BYTES)
+    ):
+        return None
+    return speech[:start] + speech[start + first * FRAME_BYTES : start + last * FRAME_BYTES]
+
+
 def cut(
     speech: bytes,
     offset_ms: int,
@@ -334,10 +357,13 @@ def cut(
     ffmpeg: str | None = None,
     timeout: float = TRANSCODE_SECONDS,
 ) -> bytes:
-    """One part of the speech MP3, copied frame by frame (no second encode), stdin to
-    stdout like ``speech_mp3``. ``speech`` is always ``speech_mp3``'s own MP3, which a pipe
-    carries: ``-ss`` reads up to the part instead of seeking, and the part has the same
-    frames a file gave, only without the file's leading Info frame (17 Dec 2026)."""
+    """One part of the speech MP3, frame by frame (no second encode). ``speech`` is always
+    ``speech_mp3``'s own MP3: its frames are taken from it as they are, so a part is always
+    as long as it was asked (22 Dec 2026). ffmpeg copies the part of any other MP3, stdin to
+    stdout like ``speech_mp3``."""
+    frames = _frames_of(speech, offset_ms, length_ms)
+    if frames is not None:
+        return frames
     tool = ffmpeg or shutil.which("ffmpeg")
     if not tool:
         raise GeminiAudioError("gemini_audio_transcoder_unavailable")
@@ -379,14 +405,13 @@ def sound_ms(
     tool = ffmpeg or shutil.which("ffmpeg")
     if not tool or timeout <= 0:
         return 0
+    stretch = _frames_of(speech, offset_ms, length_ms)
+    where = ("-ss", f"{offset_ms / 1000:.3f}", "-t", f"{length_ms / 1000:.3f}")
     argv = [
         tool,
         "-hide_banner",
         "-nostats",
-        "-ss",
-        f"{offset_ms / 1000:.3f}",
-        "-t",
-        f"{length_ms / 1000:.3f}",
+        *(where if stretch is None else ()),
         "-i",
         _STDIN,
         "-af",
@@ -398,7 +423,7 @@ def sound_ms(
     try:
         log = subprocess.run(  # noqa: S603 - fixed argv, no shell
             argv,
-            input=speech,
+            input=speech if stretch is None else stretch,
             check=True,
             capture_output=True,
             timeout=timeout,

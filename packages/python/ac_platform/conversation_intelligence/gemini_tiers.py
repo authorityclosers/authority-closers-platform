@@ -10,6 +10,10 @@ Same model, same prompt, same answer contract: only the request carries
 ``service_tier: flex``. Flex may queue; after ``FLEX_WINDOW_SECONDS`` without an answer,
 or a busy answer (429/503), the request goes once more on standard (billed at standard,
 and recorded on the receipt), so a person never waits much longer than five minutes.
+
+A listening request under ``FLEX_MIN_AUDIO_MS`` goes on standard at once: half of a few
+paise is not worth a queue. A longer one goes on standard only when Flex refused it; one
+that got no answer in time may have been heard, so it is never sent twice.
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ from typing import Final
 
 FLEX_SUFFIX: Final = ":flex"
 FLEX_WINDOW_SECONDS: Final = 300
+FLEX_MIN_AUDIO_MS: Final = 3 * 60_000
 # A busy Flex answer (or a lost answer) goes once more on standard.
 FLEX_RETRY_STATUSES: Final = frozenset({429, 500, 502, 503, 504})
 # Receipt usage counters (integers only): Flex asked, and Flex fell back to standard.

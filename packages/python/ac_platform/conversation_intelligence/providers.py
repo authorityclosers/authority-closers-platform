@@ -578,7 +578,9 @@ class BoundedProviders:
             return min(ceiling, self._monotonic() + seconds + flex_seconds)
 
         def with_duration(result: ProviderResult, duration: int) -> ProviderResult:
-            standard = not flex_seconds or result.usage.get(gemini_tiers.FALLBACK_USAGE)
+            standard = not result.usage.get(gemini_tiers.FLEX_USAGE) or result.usage.get(
+                gemini_tiers.FALLBACK_USAGE
+            )
             return replace(
                 result,
                 usage={
@@ -643,6 +645,7 @@ class BoundedProviders:
                     usage[key] = usage.get(key, 0) + value
             return replace(result, usage=usage)
 
+        results: list[ProviderResult] | None
         if len(plan) == 1:
             single = self._gemini_request(
                 reservation, model, speech, deadline=deadline(gemini_audio.DEADLINE_SECONDS)
@@ -651,7 +654,8 @@ class BoundedProviders:
             original = with_duration(single, plan[0][1])
             if not gemini_audio.hit_token_limit(single.data) or len(split) == 1:
                 if not gemini_audio.unheard_ends(plan, [single.data]):
-                    return single
+                    # On the Flex route the receipt says which rate the audio went at.
+                    return original if flex_seconds else single
                 results = [original]
             else:
                 results = send(split, recovery=True)
@@ -787,6 +791,7 @@ class BoundedProviders:
                 deadline_seconds=gemini_audio.DEADLINE_SECONDS,
                 deadline=deadline,
                 retry_part=True,
+                worth_flex=gemini_audio.speech_ms(speech) >= gemini_tiers.FLEX_MIN_AUDIO_MS,
             )
         finally:
             if uploaded is not None:
@@ -803,6 +808,7 @@ class BoundedProviders:
         deadline_seconds: int,
         deadline: float | None = None,
         retry_part: bool = False,
+        worth_flex: bool = True,
     ) -> ProviderResult:
         """Send Gemini once and allow one bounded retry of a refused audio part."""
 
@@ -820,7 +826,7 @@ class BoundedProviders:
                 deadline=None if deadline is None else min(deadline, self._monotonic() + timeout),
             )
 
-        flex = gemini_tiers.is_flex(model)
+        flex = gemini_tiers.is_flex(model) and worth_flex
         try:
             result = post(flex=flex)
         except ProviderError as error:
