@@ -2196,7 +2196,7 @@ function NothingMine({
 }) {
   const [adding, setAdding] = useState(false);
   return (
-    <section className={styles.nothingMine} aria-label="My tasks">
+    <section className={styles.nothingMine} aria-label="My tasks" data-quiet="">
       <Link data-sx-feature="home_seller_see_all_tasks" href="/leads?tab=tasks">
         <ListChecks size={18} strokeWidth={2.2} aria-hidden="true" />
         <span aria-busy={words === null || undefined}>

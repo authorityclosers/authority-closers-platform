@@ -1776,8 +1776,8 @@ function ExplainSheet({
     leads: {
       title: "Total leads",
       line: `${day?.eligible ?? 0} leads open now or called today; ${day?.leads_attempted ?? 0} of them called today.`,
-      href: leadsHref(side, { tab: "all" }),
-      see: "See all leads",
+      href: leadsHref(side, { tab: "all", stage: "open" }),
+      see: "See open leads",
     },
     calls: {
       title: "Total calls",

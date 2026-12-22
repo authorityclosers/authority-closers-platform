@@ -43,6 +43,12 @@
     order: 4;
   }
 
+  /* No task and no follow-up of yours: the line that says so waits below the
+     team. */
+  .mineBlock:has(> [data-quiet]:only-child) {
+    order: 4;
+  }
+
   .sales {
     order: 5;
   }
@@ -273,7 +279,7 @@ a.row:focus-visible {
   border-top: 1px solid var(--sx-hairline);
 }
 
-@media (max-width: 1023.98px) {
+@media (max-width: 899.98px) {
   .needs:not([data-open]) > li[data-extra] {
     display: none;
   }
@@ -398,7 +404,7 @@ a.row:focus-visible {
   box-shadow: var(--sx-focus-ring);
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .showMore {
     display: none;
   }

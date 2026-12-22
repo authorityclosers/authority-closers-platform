@@ -16,7 +16,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { dismissNotice, notify } from "../notice-center";
-import { onWorkspaceChange } from "../workspace-change";
+import { onWorkspaceChange, workspaceGeneration } from "../workspace-change";
 
 type Health = "pending" | "ok" | "failed";
 
@@ -38,10 +38,12 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-onWorkspaceChange(() => {
+onWorkspaceChange((reread) => {
   kept.clear();
   health.clear();
   flying.clear();
+  // The workspace shown is known: what Home shows is read for it.
+  if (reread) round += 1;
   emit();
 });
 
@@ -157,19 +159,22 @@ export function useHomeRead<T>(
   }));
   useEffect(() => {
     let gone = false;
+    // An answer that lands after a workspace switch is another workspace's.
+    const world = workspaceGeneration();
+    const stale = () => gone || world !== workspaceGeneration();
     health.set(key, "pending");
     emit();
     const flight = board(key, read);
     flight.answer.then(
       (value) => {
-        if (gone) return;
+        if (stale()) return;
         kept.set(key, value);
         health.set(key, "ok");
         setGot({ key, value, failed: false });
         emit();
       },
       () => {
-        if (gone) return;
+        if (stale()) return;
         health.set(key, "failed");
         setGot({
           key,

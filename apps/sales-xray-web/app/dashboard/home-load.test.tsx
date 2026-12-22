@@ -20,9 +20,9 @@ vi.mock("../notice-center", () => ({
   dismissNotice: (id: string) => mocks.dismissed.push(id),
 }));
 
-const { HomeLoadWatch, resetHomeReads, useHomeRead } = await import(
-  "./home-load"
-);
+const { HomeLoadWatch, homeKept, resetHomeReads, retryHome, useHomeRead } =
+  await import("./home-load");
+const { announceWorkspaceChange } = await import("../workspace-change");
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -89,4 +89,55 @@ it("keeps the last good answer, says so after 8 s, and reads again on Retry", as
   await act(async () => card.action!.run());
   expect(host.textContent).toBe("15");
   expect(mocks.dismissed).toContain("home-load");
+});
+
+// 22 Dec 2026: Home asked for the same thing twice when two of its parts
+// showed it.
+it("makes one request for two parts that show the same thing", async () => {
+  const signals: AbortSignal[] = [];
+  let land: (value: number) => void = () => undefined;
+  const read = vi.fn((signal: AbortSignal) => {
+    signals.push(signal);
+    return new Promise<number>((resolve) => {
+      land = resolve;
+    });
+  });
+  const Part = () => <p>{useHomeRead("shared", read).value ?? "…"}</p>;
+  await act(async () =>
+    root.render(
+      <>
+        <Part key="a" />
+        <Part key="b" />
+      </>,
+    ),
+  );
+  expect(read).toHaveBeenCalledTimes(1);
+  // One of them leaves: the other still gets its answer.
+  await act(async () => root.render(<Part key="b" />));
+  expect(signals[0].aborted).toBe(false);
+  await act(async () => land(7));
+  expect(host.textContent).toBe("7");
+  // The next round asks again, once.
+  await act(async () => retryHome());
+  expect(read).toHaveBeenCalledTimes(2);
+  // Nobody is left waiting for it: the request ends.
+  await act(async () => root.render(null));
+  expect(signals[1].aborted).toBe(true);
+});
+
+it("never shows one workspace's answer in another", async () => {
+  const lands: Array<(value: number) => void> = [];
+  const read = () =>
+    new Promise<number>((resolve) => {
+      lands.push(resolve);
+    });
+  const Part = () => <p>{useHomeRead("figure", read).value ?? "…"}</p>;
+  await act(async () => root.render(<Part />));
+  await act(async () => announceWorkspaceChange("arrived"));
+  expect(lands).toHaveLength(2);
+  await act(async () => lands[0](3));
+  expect(host.textContent).toBe("…");
+  expect(homeKept("figure")).toBeNull();
+  await act(async () => lands[1](8));
+  expect(host.textContent).toBe("8");
 });
