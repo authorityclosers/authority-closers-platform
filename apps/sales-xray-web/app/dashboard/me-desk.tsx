@@ -166,30 +166,26 @@ function Row({ row }: { row: InboxRow }) {
   );
 }
 
-const TABS: { key: Tab; label: string; title: string; note: string }[] = [
+const TABS: { key: Tab; label: string; title: string }[] = [
   {
     key: "priority",
     label: "Priority",
     title: "Needs attention",
-    note: "Overdue work and first calls",
   },
   {
     key: "first",
     label: "First calls",
     title: "First calls",
-    note: "New leads waiting for their first call",
   },
   {
     key: "follow",
     label: "Follow-ups",
     title: "Follow-ups",
-    note: "Calls you promised, next first",
   },
   {
     key: "tasks",
     label: "Tasks",
     title: "Tasks",
-    note: "Today's tasks, late ones first",
   },
 ];
 
@@ -321,10 +317,7 @@ function WorkInbox({
         aria-labelledby={`me-tab-${tab}`}
       >
         <header className={styles.panelHead}>
-          <div>
-            <h3>{current.title}</h3>
-            <p>{current.note}</p>
-          </div>
+          <h3>{current.title}</h3>
           <Link
             data-sx-feature="home_me_desk_open_full_list"
             className={styles.fullList}
@@ -381,10 +374,7 @@ function TodaysPlan({ rows, waiting }: { rows: InboxRow[]; waiting: boolean }) {
   return (
     <section className={styles.planCard} aria-labelledby="me-plan-title">
       <header className={styles.panelHead}>
-        <div>
-          <h3 id="me-plan-title">Today&apos;s plan</h3>
-          <p>Follow-ups and tasks, by time</p>
-        </div>
+        <h3 id="me-plan-title">Today&apos;s plan</h3>
         <Link
           data-sx-feature="home_me_desk_full_plan"
           className={styles.fullList}

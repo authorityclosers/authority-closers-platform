@@ -160,7 +160,7 @@
 
   :global(html[data-ui="calm"]) .panelHead {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 12px;
     margin-bottom: 4px;
   }
@@ -169,12 +169,6 @@
     font: var(--sx-text-heading);
     margin: 0;
     font-weight: 800;
-  }
-
-  :global(html[data-ui="calm"]) .panelHead p {
-    font: var(--sx-text-secondary);
-    margin: 2px 0 0;
-    color: var(--sx-muted);
   }
 
   :global(html[data-ui="calm"]) .rows {
