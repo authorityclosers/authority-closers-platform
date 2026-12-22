@@ -708,7 +708,7 @@ function Swap({ children: text }: { children: string }) {
     });
   return (
     <span key={words} className={styles.swap} data-before={shown.before}>
-      {text}
+      <span>{text}</span>
     </span>
   );
 }

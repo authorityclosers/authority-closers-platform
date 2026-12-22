@@ -199,13 +199,18 @@
   text-wrap: balance;
 }
 
-/* New words rise in where the old ones leave upward: one place, one height. */
+/* The old words leave upward first, then the new ones rise in: one place, one
+   height, never two lines over each other. */
 .swap {
   position: relative;
   display: inline-block;
   min-width: 1ch;
   min-height: 1lh;
-  animation: words-in 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.swap > span {
+  display: inline-block;
+  animation: words-in 420ms cubic-bezier(0.22, 1, 0.36, 1) 130ms both;
 }
 
 .swap::before {
@@ -215,7 +220,7 @@
   width: max-content;
   max-width: 92cqi;
   translate: -50% 0;
-  animation: words-out 320ms cubic-bezier(0.4, 0, 1, 1) both;
+  animation: words-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
   content: attr(data-before);
   pointer-events: none;
 }
@@ -231,7 +236,7 @@
   to {
     visibility: hidden;
     opacity: 0;
-    transform: translateY(-18px);
+    transform: translateY(-10px);
   }
 }
 
@@ -616,7 +621,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .menu,
-  .swap,
+  .swap > span,
   .tick,
   .step[data-state="active"] .bars path,
   .step[data-state="active"] .gem,
