@@ -7614,7 +7614,7 @@ fieldset.form {
 }
 @media (max-width: 899px) {
   .listHead:has(.syncChip) {
-    top: calc(62px + env(safe-area-inset-top, 0px));
+    top: var(--sx-phone-bar-h, calc(62px + env(safe-area-inset-top, 0px)));
   }
 }
 
@@ -9228,23 +9228,6 @@ fieldset.form {
   .leadFace[data-compact] .leadSub[data-owned] > .leadWhy {
     display: block;
   }
-}
-
-.sourceField {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-.sourceField select {
-  min-height: 48px;
-  width: 100%;
-  min-width: 0;
-  padding: 10px;
-  border-radius: 12px;
-  border: 1px solid var(--sx-line);
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-  font: inherit;
 }
 
 .noteTools {
