@@ -291,6 +291,15 @@ it("counts only the keys that still work", async () => {
   expect(await says([key("a", "active"), key("b", "revoked")])).toBe("1 key");
 });
 
+it("counts one person as one person", () => {
+  expect(setupValues({ people: 1, invited: 1 }).team).toEqual({
+    text: "1 person",
+  });
+  expect(setupValues({ people: 6, invited: 0 }).team).toEqual({
+    text: "6 people",
+  });
+});
+
 it("puts an app that stopped before how many are on", () => {
   expect(setupValues({ appsConnected: 7, appsToFix: 1 }).apps).toEqual({
     text: "1 to fix",

@@ -419,7 +419,9 @@ export function setupValues(facts: SetupFacts): SettingValues {
   if (facts.people !== undefined)
     values.team =
       facts.people + (facts.invited ?? 0) > 1
-        ? { text: `${facts.people} people` }
+        ? {
+            text: `${facts.people} ${facts.people === 1 ? "person" : "people"}`,
+          }
         : { text: "Invite", wants: true, href: INVITE_HREF };
   if (facts.companyDone === false)
     values.organisation = { text: "Add logo", wants: true };
