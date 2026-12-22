@@ -97,7 +97,19 @@
     display: flex;
     flex: none;
     align-items: center;
-    margin-right: 4px;
+    margin-right: -4px;
+  }
+
+  /* The page's own control is the same tile as Search and the bell. */
+  .lead .tools > :is(a, button) {
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    border: 0;
+    border-radius: 14px;
+    background: var(--sx-elevated);
+    box-shadow: inset 0 0 0 1px var(--sx-line);
+    color: var(--lx-ink);
   }
 }
 
