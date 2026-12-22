@@ -362,15 +362,17 @@ The screen headings describe where the control is defined. Shared controls repor
 | `askdipak_chat_home_start`                        | `tap`                               | —                                |
 | `askdipak_chat_message_copied`                    | `tap`                               | —                                |
 | `askdipak_chat_message_lesson_open`               | `tap`                               | —                                |
+| `askdipak_chat_message_more_from_dipak`           | `tap`                               | —                                |
 | `askdipak_chat_message_other`                     | `tap`                               | —                                |
 | `askdipak_chat_message_show_full_reply`           | `tap`                               | —                                |
 | `askdipak_chat_message_suggestion`                | `tap`                               | —                                |
+| `askdipak_chat_welcome_all_chats`                 | `tap`                               | —                                |
 | `askdipak_chat_welcome_ask`                       | `tap`                               | —                                |
 | `askdipak_chat_welcome_continue`                  | `tap`                               | —                                |
 | `askdipak_chat_welcome_what_should_i_improve`     | `tap`                               | —                                |
 | `askdipak_combined_checkin_answers`               | `change`                            | `no`, `not_yet`, `partly`, `yes` |
-| `askdipak_combined_checkin_save`                  | `tap`                               | —                                |
 | `askdipak_combined_checkin_skip`                  | `tap`                               | —                                |
+| `askdipak_combined_checkin_unpin`                 | `tap`                               | —                                |
 | `askdipak_composer_language`                      | `change`                            | `english`, `hindi`, `marathi`    |
 | `askdipak_composer_mode`                          | `change`                            | `chat`, `mentor`                 |
 | `askdipak_history_delete_cancel`                  | `tap`                               | —                                |
@@ -390,6 +392,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `askdipak_learning_home_lesson_open`              | `tap`                               | —                                |
 | `askdipak_learning_home_missions_open`            | `tap`                               | —                                |
 | `askdipak_learning_home_my_growth`                | `tap`                               | —                                |
+| `askdipak_learning_home_open_chat`                | `tap`                               | —                                |
 | `askdipak_learning_home_read_more`                | `tap`                               | —                                |
 | `askdipak_learning_home_real_call_challenge`      | `tap`                               | —                                |
 | `askdipak_learning_home_saved_answers`            | `tap`                               | —                                |
