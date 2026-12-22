@@ -257,7 +257,7 @@ def speech_mp3(
 
     The source goes to ffmpeg on stdin and the MP3 comes back on stdout; nothing touches
     the disk. With both written to the worker's 64 MB /tmp, every upload over about 45 MB
-    failed: Dipak's 58-minute call with Omkar (a 52.4 MB MP3, 17 Dec 2026) stopped with
+    failed: a call of more than an hour, sent as one large MP3, stopped with
     ``gemini_audio_transcode_failed`` after 19 seconds, and the largest call that ever
     transcribed was 8.9 MB. An hour's source and its MP3 in memory sit well inside the
     worker's 1.5 GB, as the source already did.

@@ -5,7 +5,7 @@ export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] || name;
 }
 
-/** "AS" for Ashwini Salunkhe, and for Ashwini Salunkhe 4732: a number after a
+/** "AS" for Asha Sharma, and for Asha Sharma 4821: a number after a
  *  name is no letter of it. Null when no lead names the call. */
 export function initials(name: string | null): string | null {
   const all = (name ?? "").trim().split(/\s+/).filter(Boolean);
