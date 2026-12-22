@@ -19,6 +19,7 @@ import { initials } from "../ui/kit";
 import type { Side } from "../ui/side-selector";
 import { HomeLeadHost } from "./home-lead";
 import { retryHome } from "./home-load";
+import { SIDE_WORD } from "./home-side";
 import type { HomeDesk } from "./my-day-client";
 import {
   MyTasks,
@@ -245,12 +246,15 @@ function WorkInbox({
   upcoming,
   tasks,
   loading,
+  onOther = null,
 }: {
   side: Side;
   queue: LeadRow[];
   upcoming: LeadRow[];
   tasks: ListedTask[] | null;
   loading: boolean;
+  /** Opens the other lead type, while someone waits for a call there. */
+  onOther?: (() => void) | null;
 }) {
   const [tab, setTab] = useState<Tab>("priority");
   const { firsts, follows, taskRows } = buildRows(side, queue, upcoming, tasks);
@@ -333,6 +337,19 @@ function WorkInbox({
         {waiting ? (
           <p className={styles.quiet} role="status">
             {loading ? "Loading your work…" : "Loading tasks…"}
+          </p>
+        ) : rows.length === 0 && onOther && tab !== "tasks" ? (
+          <p className={styles.quiet}>
+            Nothing left on {SIDE_WORD[side]}.{" "}
+            <button
+              data-sx-feature="home_me_desk_other_side"
+              type="button"
+              className={styles.fullList}
+              onClick={onOther}
+            >
+              Go to {SIDE_WORD[side === "cold" ? "inbound" : "cold"]}
+              <ArrowRight size={14} aria-hidden="true" />
+            </button>
           </p>
         ) : rows.length === 0 ? (
           <p className={styles.quiet}>Nothing here right now.</p>
@@ -472,6 +489,9 @@ export function MeDesk({
           ...tasks,
         ];
   const rows = buildRows(shown, desk?.queue ?? [], own?.upcoming ?? [], all);
+  const beside: Side = shown === "cold" ? "inbound" : "cold";
+  const more =
+    access?.inbound && access.cold && desk?.sides?.[beside]?.next_lead;
   return (
     <HomeLeadHost me={desk?.me ?? null} onChanged={retryHome}>
       <div className={styles.me} data-me-desk="">
@@ -500,6 +520,7 @@ export function MeDesk({
           upcoming={own?.upcoming ?? []}
           tasks={all}
           loading={desk === null}
+          onOther={more ? () => chooseSide(beside) : null}
         />
         {desk ? (
           <div className={styles.pair}>

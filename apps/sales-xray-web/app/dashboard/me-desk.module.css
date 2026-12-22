@@ -58,6 +58,14 @@
     white-space: nowrap;
   }
 
+  :global(html[data-ui="calm"]) .quiet > .fullList {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+
   /* The Work inbox: tabs left, the chosen list right, one card. */
   :global(html[data-ui="calm"]) .inbox {
     display: grid;
