@@ -40,6 +40,14 @@ const EMPTY: Record<Tab, string> = {
   hot: "No hot leads yet. Returning buyers waiting for a call appear here.",
 };
 
+/** A line as its bare words, so a name is found only whole ("Om" is not in
+ *  "Come back"), in any script. */
+const inWords = (line: string) =>
+  ` ${line
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
+    .trim()} `;
+
 function QueueLead({ lead, note }: { lead: LeadRow; note?: string }) {
   return (
     <li className={styles.row}>
@@ -308,22 +316,32 @@ export function WorkQueue() {
         ) : null}
         <ul className={styles.rows}>
           {/* Promised work stays visible before the uncontacted backlog. */}
-          {tasks.map((task) => (
-            <li key={task.task_id} className={styles.row}>
-              <Link
-                data-sx-feature="home_queue_task_open"
-                href="/leads"
-                onClick={() => task.lead_id && handOverLead(task.lead_id)}
-                className={styles.main}
-              >
-                <strong>{task.title}</strong>
-                <small>
-                  {when(task.starts_at)}
-                  {task.lead_name ? ` · ${displayName(task.lead_name)}` : ""}
-                </small>
-              </Link>
-            </li>
-          ))}
+          {tasks.map((task) => {
+            const who = task.lead_name ? displayName(task.lead_name) : "";
+            // On a phone a row says a name once ("Call back Asha Rao" has it
+            // already), and work past its time says so in red.
+            const named = !wide && inWords(task.title).includes(inWords(who));
+            const late =
+              !wide &&
+              queue.overdue.some((item) => item.task_id === task.task_id);
+            return (
+              <li key={task.task_id} className={styles.row}>
+                <Link
+                  data-sx-feature="home_queue_task_open"
+                  href="/leads"
+                  onClick={() => task.lead_id && handOverLead(task.lead_id)}
+                  className={styles.main}
+                >
+                  <strong>{task.title}</strong>
+                  <small data-late={late || undefined}>
+                    {late ? "Late · " : ""}
+                    {when(task.starts_at)}
+                    {who && !named ? ` · ${who}` : ""}
+                  </small>
+                </Link>
+              </li>
+            );
+          })}
           {leads.map((lead) => (
             <QueueLead key={lead.lead_id} lead={lead} />
           ))}

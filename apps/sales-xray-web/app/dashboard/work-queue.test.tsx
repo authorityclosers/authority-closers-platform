@@ -291,3 +291,58 @@ it("keeps the Site visits tab off a phone-width Home, and on desktop", async () 
   await act(async () => root.render(<WorkQueue />));
   expect(host.querySelector("#queue-tab-visits")).not.toBeNull();
 });
+
+it("says a lead's name once on a phone, and late work in its own colour", async () => {
+  const task = (id: string, title: string, lead_name: string | null) =>
+    ({
+      task_id: id,
+      title,
+      lead_name,
+      starts_at: "2026-12-04T06:00:00Z",
+    }) as TaskView;
+  vi.mocked(readWorkQueue).mockResolvedValue({
+    ...queue,
+    fresh: [],
+    stale: [],
+    visits: [],
+    overdue: [task("late", "Call back Asha Rao", "asha rao")],
+    due: [
+      task("today", "Send the details", "vikram shah"),
+      task("short", "Come back tomorrow", "om"),
+    ],
+    counts: { ...queue.counts, overdue: 1, due: 2, visits: 0 },
+  });
+  const lines = () =>
+    [...host.querySelectorAll('[role="tabpanel"] li small')].map((line) => [
+      line.hasAttribute("data-late"),
+      line.textContent?.includes("Asha Rao"),
+      line.textContent?.includes("Vikram Shah"),
+      line.textContent?.includes("Om"),
+    ]);
+  const original = window.matchMedia;
+  window.matchMedia = vi.fn().mockReturnValue({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }) as unknown as typeof window.matchMedia;
+  try {
+    await act(async () => root.render(<WorkQueue />));
+    expect(lines()).toEqual([
+      [true, false, false, false],
+      [false, false, true, false],
+      [false, false, false, true],
+    ]);
+    expect(host.textContent).toContain("Late · ");
+  } finally {
+    window.matchMedia = original;
+  }
+  // A computer's rows stay as they were.
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await act(async () => root.render(<WorkQueue />));
+  expect(lines()).toEqual([
+    [false, true, false, false],
+    [false, false, true, false],
+    [false, false, false, true],
+  ]);
+});
