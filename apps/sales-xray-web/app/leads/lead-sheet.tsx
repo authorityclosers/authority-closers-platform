@@ -1670,7 +1670,9 @@ export function CallOutcome({
 
   useEffect(() => {
     const box = ref.current;
-    if (!box || (!attention && !ask)) return;
+    // After a call the question is a screen of its own: it opens at its top,
+    // with the lead's name in view.
+    if (!box || wrapUp || (!attention && !ask)) return;
     // The lead's name and Call stay in view (Redmi at 360 px, 22 Oct 2026): the
     // sheet opens at its top and moves only when the question is out of sight,
     // below or above (Redmi QA C3, 10 Nov 2026: Log a call, tapped lower down,
@@ -1684,7 +1686,7 @@ export function CallOutcome({
       box
         .querySelector<HTMLButtonElement>("button")
         ?.focus({ preventScroll: true });
-  }, [attention, ask]);
+  }, [attention, ask, wrapUp]);
   // Whose call this is, in the question itself (the name may be above the fold).
   const first = detail.lead.name.split(" ")[0];
 

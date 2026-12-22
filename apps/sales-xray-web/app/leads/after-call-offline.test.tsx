@@ -178,6 +178,15 @@ it("lets the seller go once the answer is safe on the phone, and tells where the
   expect(said?.action?.label).toBe("Undo");
 });
 
+it("opens the question after a call at its top, with the lead's name in view", async () => {
+  const moved = vi.fn();
+  Element.prototype.scrollIntoView = moved;
+  rememberCallToAnswer(ACCOUNT, ended());
+  await open();
+  expect(document.body.textContent).toContain("How did the call with");
+  expect(moved).not.toHaveBeenCalled();
+});
+
 it("doesn't offer the note of a kept answer a second time", async () => {
   keepDraft(`after-call:${LEAD}`, "Asked for the fee sheet");
   rememberCallToAnswer(ACCOUNT, ended());
