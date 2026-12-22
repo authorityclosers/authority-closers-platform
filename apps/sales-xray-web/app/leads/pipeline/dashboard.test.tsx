@@ -127,6 +127,31 @@ it("All time says it counts old leads and folds ended campaigns", async () => {
   expect(fold?.textContent).toContain("first call –");
 });
 
+it("lists the campaign that wins most first, and folds a long list", async () => {
+  const report = fixtureReport();
+  const campaigns = Array.from({ length: 9 }, (_, index) => ({
+    ...(report.campaigns ?? [])[0],
+    key: `campaign-${index}`,
+    label: `Fictional list ${index}`,
+    status: "live",
+    created: 100,
+    won: index,
+  })) as CampaignRow[];
+  serve({ ...report, campaigns });
+  await act(async () => {
+    root.render(<PipelineDashboard pipeline="main" />);
+  });
+  const names = (list: string) =>
+    [...container.querySelectorAll(`[aria-label="${list}"] > li`)].map(
+      (row) => row.firstElementChild?.textContent,
+    );
+  expect(names("Live campaigns")).toEqual(
+    [8, 7, 6, 5, 4, 3].map((index) => `Fictional list ${index}`),
+  );
+  expect(names("More live campaigns")).toHaveLength(3);
+  expect(container.textContent).toContain("3 more");
+});
+
 it("says the numbers will come when there are few leads", async () => {
   serve({ ...fixtureReport(), enough: false, total: 4 });
   await act(async () => {

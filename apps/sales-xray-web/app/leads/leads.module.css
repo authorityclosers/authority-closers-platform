@@ -3825,6 +3825,16 @@ a.repName {
   margin-left: auto;
 }
 
+/* One height for all of them. */
+.viewActions :is(button, a) {
+  min-height: 40px;
+}
+
+.viewActions .toolButton {
+  width: 40px;
+  height: 40px;
+}
+
 /* Taking new leads (UX study item 8): a switch in the header on wide screens,
    a slim row under the next call on phones. */
 .taking {
@@ -8892,6 +8902,15 @@ fieldset.form {
 
   [data-pane] .leadFace[data-compact] .leadMeta > .leadSubAge {
     display: none;
+  }
+
+  /* The source's mark and the owner's face part the facts by themselves. */
+  [data-pane] .leadFace[data-compact] .leadMeta .leadSep {
+    display: none;
+  }
+
+  [data-pane] .leadFace[data-compact] .leadMeta > .leadPart.leadPart {
+    margin-left: 8px;
   }
 }
 

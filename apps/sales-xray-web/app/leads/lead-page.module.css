@@ -1260,8 +1260,34 @@ section.pane {
   scroll-padding-bottom: 24px;
 }
 
+/* As wide as the cards over it, clear of the close button's column. */
 .paneDock {
   margin-top: 8px;
+  margin-right: 44px;
+}
+
+/* Beside the list the cards take the pane's width, and the head's facts share
+   its lines, so the row of actions rests whole above the Call band. */
+.paneBody .stack {
+  max-width: none;
+}
+
+.paneBody .factRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.paneBody .factRow :is(.facts, .ownerLine) {
+  margin: 0;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-24);
+}
+
+.paneBody .head[data-lead-head] {
+  gap: 12px;
 }
 
 /* The band takes taps only on its own buttons and links (v1.94 Readability

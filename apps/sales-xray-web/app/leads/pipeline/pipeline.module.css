@@ -881,6 +881,18 @@
   justify-content: flex-start;
 }
 
+/* A phone's switch is as wide as the cards under it. */
+@media (max-width: 899.98px) {
+  .dashHead > [role="group"] {
+    display: flex;
+    width: 100%;
+  }
+
+  .dashHead > [role="group"] > button {
+    flex: 1 1 auto;
+  }
+}
+
 .kpis {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1112,6 +1124,18 @@
 .measures .barTrack {
   grid-column: 1 / -1;
   height: 8px;
+}
+
+/* A seller by their face. */
+.measureName:has(> :first-child) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Won, Calls and Talk time share the row evenly. */
+.panel > [role="group"] > button {
+  flex: 1 1 0;
 }
 
 .measureName {
