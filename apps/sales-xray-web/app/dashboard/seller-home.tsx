@@ -1365,16 +1365,15 @@ function StillDue({ side, due }: { side: Side; due: number }) {
         <CalendarClock size={20} strokeWidth={2.4} />
       </span>
       <span className={styles.clearWords}>
-        <b>
-          {due} {due === 1 ? "follow-up" : "follow-ups"} due
-        </b>
+        <b>{due} due today</b>
       </span>
       <Link
         data-sx-feature="home_seller_next"
         className={styles.nextAction}
         href={leadsHref(side, { view: "follow_ups", when: "today" })}
+        aria-label={`Open ${due} ${due === 1 ? "follow-up" : "follow-ups"} due today`}
       >
-        {due === 1 ? "Open it" : "Open them"}
+        Open
         <ChevronRight size={16} aria-hidden="true" />
       </Link>
     </p>
@@ -1626,12 +1625,12 @@ export function TodaysList({
   const [laterLead, setLaterLead] = useState<Upcoming | null>(null);
   // A follow-up moved here leaves at once, while Home reads again.
   const [moved, setMoved] = useState<string[]>([]);
-  const follow = (own?.upcoming ?? []).filter(
+  const dueRows = (own?.upcoming ?? []).filter(
     (lead) =>
-      !moved.includes(lead.lead_id) &&
       lead.next_action_at !== null &&
       followUpsDay(lead.next_action_at) === "today",
   );
+  const follow = dueRows.filter((lead) => !moved.includes(lead.lead_id));
   const items: ListItem[] = [
     ...(tasks ?? []).map(
       (task): ListItem => ({ kind: "task", at: task.starts_at, task }),
@@ -1789,8 +1788,10 @@ export function TodaysList({
   // Tasks on the way: one quiet line, never the follow-ups alone with the
   // tasks arriving between them.
   const waiting = tasks === null && !failed;
-  // The Follow-ups tile's own number, less the ones moved here just now.
-  const due = (own?.counts.follow_ups_today ?? 0) - moved.length;
+  // The Follow-ups tile's own number, less the ones moved here that the desk
+  // still has under today.
+  const due =
+    (own?.counts.follow_ups_today ?? 0) - (dueRows.length - follow.length);
   return (
     <TodayList
       id="list-title"

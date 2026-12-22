@@ -614,7 +614,7 @@ it("never says All clear while follow-ups are due today", async () => {
   await mount();
   const block = tasksBlock();
   expect(block?.textContent).not.toContain("All clear");
-  expect(block?.textContent).toContain("3 follow-ups due");
+  expect(block?.textContent).toContain("3 due today");
   // The same list as the Follow-ups tile, which says the same number.
   expect(
     block
