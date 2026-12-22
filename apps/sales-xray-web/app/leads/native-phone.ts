@@ -737,7 +737,10 @@ export type CallLogStatus = {
   sim: string;
   lastSyncMs: number | null;
   lastLogged: number;
-  /** How the last look went: ok, never, no_access, signed_out, offline or error. */
+  /**
+   * How the last look went: ok, never, no_access, signed_out, offline, refused (the server does not take this app or
+   * workspace) or error. Logging stays on through signed_out and refused, and goes on by itself (22 Dec 2026).
+   */
   state: string;
 };
 
@@ -1213,6 +1216,22 @@ export async function askRecordingAccess(): Promise<boolean> {
 }
 
 /**
+ * The app could not draw at all (global-error.tsx): the phone app counts it. A web update that fails this way twice
+ * within ten minutes goes back to the copy before it by itself (sales-xray-apps LiveWeb.broke). Nothing is sent while
+ * offline or in a browser; an older app does not know the word and ignores it.
+ */
+export function webFailed(): void {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  try {
+    channel()?.postMessage(
+      JSON.stringify({ id: "web-failed", method: "webFailed", args: {} }),
+    );
+  } catch {
+    // The page is failing already: nothing more to do here.
+  }
+}
+
+/**
  * Signals from the phone app: "resume" when it comes back to the front,
  * "alert" when a lead alert arrives while it is open, "calls" when it logged
  * new work calls. Older apps send none; the page also listens for the
@@ -1325,6 +1344,12 @@ export type AutoCaptureStatus = {
   folders?: string[];
   /** The call history is read, so recordings named after a contact reach their lead call. */
   callLogMatch?: boolean;
+  /**
+   * What the switch needs besides itself (apps of 22 Dec 2026 and later; older ones leave these out): upload notices
+   * are allowed, and the phone's recordings can be read. health is "ok" only when both are true.
+   */
+  notices?: boolean;
+  recordings?: boolean;
 };
 export async function autoCaptureStatus(): Promise<AutoCaptureStatus | null> {
   if (!inPhoneApp()) return null;
@@ -1400,6 +1425,10 @@ export async function autoCaptureRetry(): Promise<AutoCaptureStatus | null> {
 export type AutoCaptureItem = {
   eventId: string;
   state: string;
+  /**
+   * Why a held call waits. hours, before_lead, no_lead, pick and refused (apps of 22 Dec 2026 and later): the server
+   * did not take the recording; autoCaptureRetryOne puts it on its lead by the seller's own tap.
+   */
   hold?: string;
   /** apps #40 (25 Nov 2026) and later: the job, its lead and times (ms), how it was matched. */
   id?: string;

@@ -16,9 +16,9 @@ import {
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { openSetupStep } from "../../capture-setup/permissions-gate";
 import { isIPhoneApp } from "../../in-app";
 import {
-  askNotifications,
   autoCaptureRetry,
   autoCaptureRetryOne,
   autoCaptureSetup,
@@ -28,7 +28,6 @@ import {
   onPhoneSignal,
   pickRecordingsFolder,
   recorderOpen,
-  setupOpen,
   setupStatus,
   type AutoCaptureItem,
   type AutoCaptureStatus,
@@ -43,11 +42,21 @@ import {
   canRetry,
   counts,
   folderLine,
+  gapHere,
   headline,
   holdWords,
+  rowTap,
+  type Gap,
   type Where,
 } from "./call-uploads-rules";
 import styles from "./call-uploads.module.css";
+
+/** Phone setup's own screen for what is missing: it says what Android will ask, then asks. */
+const GAP_STEP = {
+  notices: "alerts",
+  calls: "call_log",
+  folder: "recordings",
+} as const satisfies Record<Gap, string>;
 
 function whereAmI(): Where {
   if (inPhoneApp()) return "android";
@@ -112,14 +121,18 @@ export function CallUploads() {
           message:
             "Calls upload only once your profile has your name and phone number.",
         });
-      else
-        notify({
-          id: "call-uploads",
-          tone: "error",
-          title: "Uploads didn't turn on",
-          message:
-            "Allow upload notices and check the recordings folder, then try again.",
-        });
+      else {
+        const gap = gapHere(status, setup);
+        if (gap) openSetupStep(GAP_STEP[gap]);
+        else
+          notify({
+            id: "call-uploads",
+            tone: "error",
+            title: "Uploads didn't turn on",
+            message:
+              "Allow upload notices and check the recordings folder, then try again.",
+          });
+      }
     } finally {
       setBusy(false);
       refresh();
@@ -144,11 +157,9 @@ export function CallUploads() {
       case "agree":
         return setAgreeing(true);
       case "notices":
-        return void (
-          setup?.blocked.notifications
-            ? setupOpen("notifications")
-            : askNotifications()
-        ).then(refresh);
+      case "calls":
+      case "folder":
+        return openSetupStep(GAP_STEP[top.action]);
       case "recorder":
         return void recorderOpen("settings");
       case "share_help":
@@ -161,6 +172,8 @@ export function CallUploads() {
     turn_on: "Turn uploads on",
     agree: "Read and agree",
     notices: "Allow notices",
+    calls: "Allow call history",
+    folder: "Fix this",
     recorder: "Open Phone settings",
     share_help: shareHelp ? "Hide the steps" : "Show me how",
   };
@@ -254,27 +267,20 @@ export function CallUploads() {
       </section>
 
       {failed.length ? (
-        <section className={styles.card} data-card="" aria-label="Needs you">
-          <h3 className={styles.cardTitle}>Needs you</h3>
+        <section className={styles.card} data-card="" aria-label="Not uploaded">
+          <h3 className={styles.cardTitle}>Not uploaded</h3>
           <ul className={styles.rows}>
             {failed.map((item) => (
               <li key={item.id ?? item.eventId} className={styles.row}>
-                <span
-                  className={styles.dot}
-                  data-tone="bad"
-                  aria-hidden="true"
-                />
                 <span className={styles.rowText}>
-                  <strong>
-                    Call with {item.leadName ?? "a lead"} didn&apos;t upload
-                  </strong>
+                  <strong>{item.leadName ?? "A lead's call"}</strong>
                   <small>
-                    {[holdWords(item.hold), callLine(item)]
+                    {[holdWords(item.hold), callLine(item, now)]
                       .filter(Boolean)
                       .join(" · ")}
                   </small>
                 </span>
-                {canRetry(item) ? (
+                {rowTap(item) ? (
                   <Button
                     data-sx-feature="settings_call_uploads_retry"
                     variant="ghost"
@@ -288,7 +294,7 @@ export function CallUploads() {
                       )
                     }
                   >
-                    Retry
+                    {rowTap(item)}
                   </Button>
                 ) : item.leadId ? (
                   <Link
@@ -302,19 +308,21 @@ export function CallUploads() {
               </li>
             ))}
           </ul>
-          <Button
-            data-sx-feature="settings_call_uploads_try_all_again"
-            variant="ghost"
-            disabled={busy}
-            onClick={() =>
-              void autoCaptureRetry().then((next) => {
-                if (next) setStatus(next);
-                refresh();
-              })
-            }
-          >
-            Try all again
-          </Button>
+          {failed.filter(canRetry).length > 1 ? (
+            <Button
+              data-sx-feature="settings_call_uploads_try_all_again"
+              variant="ghost"
+              disabled={busy}
+              onClick={() =>
+                void autoCaptureRetry().then((next) => {
+                  if (next) setStatus(next);
+                  refresh();
+                })
+              }
+            >
+              Try all again
+            </Button>
+          ) : null}
         </section>
       ) : null}
 
@@ -329,13 +337,8 @@ export function CallUploads() {
               );
               return (
                 <li key={item.id ?? item.eventId} className={styles.row}>
-                  <span
-                    className={styles.dot}
-                    data-tone="warn"
-                    aria-hidden="true"
-                  />
                   <span className={styles.rowText}>
-                    <strong>Call with {item.leadName ?? "a lead"}</strong>
+                    <strong>{item.leadName ?? "A lead's call"}</strong>
                     <small>
                       {item.state === "uploading"
                         ? "Uploading now"

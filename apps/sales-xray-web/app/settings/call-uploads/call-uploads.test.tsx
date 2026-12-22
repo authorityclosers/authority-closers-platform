@@ -16,6 +16,11 @@ const phone = vi.hoisted(() => ({
   items: [] as AutoCaptureItem[],
   retryOne: vi.fn(async () => null),
   setupCalls: [] as Array<[boolean, boolean]>,
+  setupFails: "" as string,
+  openStep: vi.fn(),
+}));
+vi.mock("../../capture-setup/permissions-gate", () => ({
+  openSetupStep: phone.openStep,
 }));
 vi.mock("../../leads/native-phone", () => ({
   inPhoneApp: () => phone.inApp,
@@ -26,13 +31,12 @@ vi.mock("../../leads/native-phone", () => ({
   autoCaptureRetryOne: phone.retryOne,
   autoCaptureSetup: async (on: boolean, wifi: boolean) => {
     phone.setupCalls.push([on, wifi]);
+    if (phone.setupFails) throw new Error(phone.setupFails);
     return { ...(phone.status as AutoCaptureStatus), on, wifiOnly: wifi };
   },
-  askNotifications: async () => null,
   onPhoneSignal: () => () => undefined,
   pickRecordingsFolder: async () => null,
   recorderOpen: async () => true,
-  setupOpen: async () => true,
 }));
 vi.mock("../auto-analysis-sheet", () => ({
   AutoAnalysisSheet: ({ open }: { open: boolean }) =>
@@ -42,10 +46,13 @@ vi.mock("../auto-analysis-sheet", () => ({
 import { CallUploads } from "./call-uploads";
 import {
   agoText,
+  callLine,
   canRetry,
   counts,
   folderLine,
   headline,
+  holdWords,
+  rowTap,
 } from "./call-uploads-rules";
 
 (
@@ -156,6 +163,66 @@ describe("call uploads rules", () => {
     expect(agoText(NOW - 26 * 3_600_000, NOW)).toBe("yesterday");
   });
 
+  it("says it uploads by itself only with the switch, notices, call history and recordings all there", () => {
+    const ready = { notices: true, callLogMatch: true, recordings: true };
+    const say = (
+      extra: Partial<AutoCaptureStatus>,
+      checks?: Record<string, boolean>,
+    ) =>
+      headline(
+        "android",
+        status({ ...ready, ...extra }),
+        { ...setup("folder"), checks: checks ?? {} },
+        NOW,
+      );
+    expect(say({}).title).toBe("Uploading by itself");
+    expect(say({ notices: false }).action).toBe("notices");
+    expect(say({ callLogMatch: false }).action).toBe("calls");
+    expect(say({ recordings: false }).action).toBe("folder");
+    // The app's own word for what it lacks.
+    expect(say({ health: "calls" }).action).toBe("calls");
+    expect(say({ health: "notices" }).action).toBe("notices");
+    // Older apps say nothing about these: the phone's checklist does.
+    const older = { notices: undefined, recordings: undefined };
+    expect(say(older, { notifications: false }).action).toBe("notices");
+    expect(say(older, { recordings: false }).action).toBe("folder");
+    expect(say(older, { notifications: true, recordings: true }).tone).toBe(
+      "ok",
+    );
+    for (const gap of [
+      { notices: false },
+      { callLogMatch: false },
+      { recordings: false },
+    ])
+      expect(say(gap).tone).toBe("attention");
+    // The switch is off: that is said first, whatever else is missing.
+    expect(say({ on: false, health: "off", recordings: false }).action).toBe(
+      "turn_on",
+    );
+    expect(say({ on: false, health: "signed_out" }).line).toContain(
+      "signed out",
+    );
+  });
+
+  it("a recording the server did not take says why and has its own Upload", () => {
+    for (const hold of ["hours", "before_lead", "no_lead", "pick", "refused"]) {
+      const item = { eventId: "r", id: "9", state: "held", hold };
+      expect(holdWords(hold)).not.toBe("Didn't upload");
+      expect(rowTap(item)).toBe("Upload");
+      expect(canRetry(item)).toBe(false);
+    }
+    const old = { eventId: "o", id: "8", state: "held", hold: "expired" };
+    expect(rowTap(old)).toBeNull();
+    expect(holdWords("expired")).not.toMatch(/\d/);
+  });
+
+  it("a call from another day says which day", () => {
+    const at = (stamp: number) =>
+      callLine({ eventId: "a", state: "held", seconds: 360, stamp }, NOW);
+    expect(at(NOW - 3_600_000)).toBe("6 min call · 2:00 pm");
+    expect(at(NOW - 25 * 3_600_000)).toBe("6 min call · 24 Nov, 2:00 pm");
+  });
+
   it("figures add up to the rows: today's uploads (India day), waiting, failed", () => {
     const items: AutoCaptureItem[] = [
       { eventId: "a", id: "1", state: "analysing", uploadedAt: NOW - 60_000 },
@@ -208,6 +275,8 @@ describe("<CallUploads>", () => {
     root = createRoot(host);
     phone.inApp = true;
     phone.setupCalls = [];
+    phone.setupFails = "";
+    phone.openStep.mockClear();
     phone.retryOne.mockClear();
   });
   afterEach(() => {
@@ -258,7 +327,9 @@ describe("<CallUploads>", () => {
     expect(host.textContent).toContain(
       "Last call uploaded 4 min ago · Rohan Deshmukh",
     );
-    expect(host.textContent).toContain("Call with Sanjay Patil didn't upload");
+    const failed = host.querySelector("[aria-label='Not uploaded']");
+    expect(failed?.textContent).toContain("Sanjay Patil");
+    expect(failed?.textContent).toContain("Didn't upload · 6 min call");
     expect(host.textContent).toContain("Uploads in 0:42");
     const retry = [...host.querySelectorAll("button")].find(
       (b) => b.textContent === "Retry",
@@ -266,6 +337,57 @@ describe("<CallUploads>", () => {
     expect(retry).toBeTruthy();
     await act(async () => retry?.click());
     expect(phone.retryOne).toHaveBeenCalledWith("2");
+    // One failed call has its own Retry: a second button for "all" would do the same.
+    expect(host.textContent).not.toContain("Try all again");
+  });
+
+  it("a refused recording uploads on the seller's tap", async () => {
+    phone.status = status();
+    phone.setup = setup("folder");
+    phone.items = [
+      {
+        eventId: "",
+        id: "7",
+        state: "held",
+        hold: "no_lead",
+        leadId: "lead-7",
+        leadName: "Meera Kulkarni",
+        stamp: NOW - 3_600_000,
+        seconds: 45,
+      },
+    ];
+    await render();
+    expect(host.textContent).toContain(
+      "The lead has no owner, or two leads share this number · 45 sec call",
+    );
+    const upload = [...host.querySelectorAll("button")].find(
+      (b) => b.textContent === "Upload",
+    );
+    await act(async () => upload?.click());
+    expect(phone.retryOne).toHaveBeenCalledWith("7");
+  });
+
+  it("a missing permission opens its own setup screen, also when turning on fails for it", async () => {
+    phone.status = status({ callLogMatch: false });
+    phone.setup = setup("folder");
+    phone.items = [];
+    await render();
+    expect(host.textContent).not.toContain("Uploading by itself");
+    const tap = (label: string) =>
+      act(async () =>
+        [...host.querySelectorAll("button")]
+          .find((b) => b.textContent === label)
+          ?.click(),
+      );
+    await tap("Allow call history");
+    expect(phone.openStep).toHaveBeenLastCalledWith("call_log");
+    act(() => root.unmount());
+    root = createRoot(host);
+    phone.status = status({ on: false, health: "off", notices: false });
+    phone.setupFails = "capture_setup_failed";
+    await render();
+    await tap("Turn uploads on");
+    expect(phone.openStep).toHaveBeenLastCalledWith("alerts");
   });
 
   it("stopped by new terms: Read and agree opens the consent sheet", async () => {
