@@ -1,9 +1,10 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { announceWorkspaceChange } from "../workspace-change";
 import {
+  FORGET_WAIT_MS,
   forgetKept,
   keepData,
   KEPT_FOR_MS,
@@ -77,6 +78,21 @@ it("forgets everything at log out and when the company changes", async () => {
   await Promise.resolve();
   expect(keptNow(ASHA, "home")).toBeNull();
   expect(disk.size).toBe(0);
+});
+
+it("lets log out go on when the device never answers", async () => {
+  vi.useFakeTimers();
+  setKeptStoreForTests({ ...device(), clear: () => new Promise(() => {}) });
+  keepData(ASHA, "home", { calls: 12 });
+  let over = false;
+  const forgetting = forgetKept().then(() => {
+    over = true;
+  });
+  expect(keptNow(ASHA, "home")).toBeNull();
+  await vi.advanceTimersByTimeAsync(FORGET_WAIT_MS);
+  await forgetting;
+  expect(over).toBe(true);
+  vi.useRealTimers();
 });
 
 it("drops a device read that comes back after a log out", async () => {

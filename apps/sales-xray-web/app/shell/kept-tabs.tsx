@@ -261,6 +261,16 @@ function newBox(): HTMLElement {
   return box;
 }
 
+/** A modal drawn outside its page's box is hidden with the page, but while it
+ *  is open the browser keeps the rest of the screen from answering. It lets
+ *  go; its page opens it again when it comes back. */
+function closeHiddenModals() {
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>(
+    "dialog[open]",
+  ))
+    if (dialog.closest('[style*="display: none"]')) dialog.close?.();
+}
+
 type Spot = readonly [left: number, top: number];
 
 function KeptTab({
@@ -330,7 +340,10 @@ function KeptTab({
   }, [shown, box, slot]);
   const seen = useRef(false);
   useLayoutEffect(() => {
-    if (!shown) return;
+    if (!shown) {
+      closeHiddenModals();
+      return;
+    }
     if (seen.current)
       offerScroll(() => {
         for (const [target, [left, top]] of spots.current)

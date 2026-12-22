@@ -10,7 +10,9 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -59,7 +61,15 @@ function Page() {
 
 const PAGE = <Page />;
 
-function Frame({ url, owner }: { url: string; owner: string }) {
+function Frame({
+  url,
+  owner,
+  page,
+}: {
+  url: string;
+  owner: string;
+  page: ReactNode;
+}) {
   const slot = useRef<HTMLDivElement | null>(null);
   const [pathname, query = ""] = url.split("?");
   return (
@@ -68,7 +78,7 @@ function Frame({ url, owner }: { url: string; owner: string }) {
         <SearchParamsContext.Provider value={new URLSearchParams(query)}>
           <div ref={slot} data-page-slot="">
             <KeptTabs slot={slot} owner={owner}>
-              {PAGE}
+              {page}
             </KeptTabs>
           </div>
         </SearchParamsContext.Provider>
@@ -77,7 +87,7 @@ function Frame({ url, owner }: { url: string; owner: string }) {
   );
 }
 
-async function mount(url: string) {
+async function mount(url: string, page: ReactNode = PAGE) {
   started.length = 0;
   stopped.length = 0;
   const host = document.createElement("div");
@@ -86,7 +96,7 @@ async function mount(url: string) {
   const go = (next: string, owner = "a") =>
     act(async () => {
       window.history.replaceState(null, "", next);
-      root.render(<Frame url={next} owner={owner} />);
+      root.render(<Frame url={next} owner={owner} page={page} />);
     });
   await go(url);
   return {
@@ -181,6 +191,34 @@ it("starts a tab afresh when it was left with a sheet open", async () => {
   expect(placeReady("/analysis/calls")).toBe(false);
   await app.go("/analysis/calls");
   expect(app.text()).toBe("/analysis/calls? 0");
+  await app.unmount();
+});
+
+it("lets go of the screen when a page is left with a modal drawn outside it", async () => {
+  function WithModal() {
+    const pathname = useContext(PathnameContext);
+    return (
+      <p>
+        {pathname}
+        {pathname === "/leads"
+          ? createPortal(<dialog data-page-modal="" />, document.body)
+          : null}
+      </p>
+    );
+  }
+  const app = await mount("/dashboard", <WithModal />);
+  await app.go("/leads");
+  const modal = document.querySelector<HTMLDialogElement>("[data-page-modal]");
+  modal?.setAttribute("open", "");
+  const close = vi.fn(() => modal?.removeAttribute("open"));
+  Object.defineProperty(modal, "close", { configurable: true, value: close });
+  // The React that Next ships hides it with its page (the one tests run on
+  // hides the page alone).
+  modal?.style.setProperty("display", "none", "important");
+  await app.go("/growth");
+  // Still mounted with its page, and no longer holding the screen.
+  expect(modal?.isConnected).toBe(true);
+  expect(close).toHaveBeenCalledOnce();
   await app.unmount();
 });
 

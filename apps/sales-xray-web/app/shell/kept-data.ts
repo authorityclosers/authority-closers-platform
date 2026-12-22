@@ -212,13 +212,21 @@ export function useKept<T>(
   return first?.key === asked ? first.value : now;
 }
 
-/** Log out, a signed-out answer, another company, Refresh app data. */
+/** The longest log out waits for the device to answer that it is empty. */
+export const FORGET_WAIT_MS = 1_000;
+
+/** Log out, a signed-out answer, another company, Refresh app data. Memory is
+ *  empty at once; a store that never answers holds nobody here (starting for
+ *  the next owner deletes whatever another one left). */
 export function forgetKept(): Promise<void> {
   round += 1;
   memory.clear();
   warmed = null;
   tell();
-  return store.clear().catch(() => undefined);
+  return Promise.race([
+    store.clear().catch(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, FORGET_WAIT_MS)),
+  ]);
 }
 
 onWorkspaceChange(() => {
