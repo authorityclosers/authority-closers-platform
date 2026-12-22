@@ -17,6 +17,13 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+// The New layout on a computer; off by default.
+const desktopUi = vi.hoisted(() => ({ calm: false }));
+vi.mock("../shell/calm/desktop-ui", async (original) => ({
+  ...(await original<typeof import("../shell/calm/desktop-ui")>()),
+  useDesktopUi: () => desktopUi.calm,
+}));
+
 import { resetHomeReads } from "./home-load";
 import type { FloorSide } from "./home-side";
 import {
@@ -144,6 +151,7 @@ const cells = () =>
 
 beforeEach(() => {
   asked = [];
+  desktopUi.calm = false;
   resetHomeReads();
   vi.stubGlobal("matchMedia", () => ({
     matches: true,
@@ -183,6 +191,25 @@ it("reads and opens the lead type Home shows", async () => {
     "/v1/lead-desk/leads?scope=team&side=cold&due=late&view=to_call&offset=100000",
   ]);
   expect(cells()[0]?.[2]).toBe("/leads?tab=all&stage=not_connected&side=cold");
+});
+
+// 22 Dec 2026: "Overdue 40" stood over a list of 12.
+it("counts what the New layout's lists show on a computer: no older leads", async () => {
+  desktopUi.calm = true;
+  answer(ALL);
+  await draw();
+  expect(lists()).toEqual([
+    "/v1/lead-desk/leads?scope=team&fresh=1&offset=100000",
+    "/v1/lead-desk/leads?scope=team&due=late&view=to_call&fresh=1&offset=100000",
+  ]);
+  // The other layout's count is its own: it is asked for, never borrowed.
+  asked = [];
+  desktopUi.calm = false;
+  await draw();
+  expect(lists()).toEqual([
+    "/v1/lead-desk/leads?scope=team&offset=100000",
+    "/v1/lead-desk/leads?scope=team&due=late&view=to_call&offset=100000",
+  ]);
 });
 
 it("holds its place while it counts, and leaves it when the read fails", async () => {

@@ -2,6 +2,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+// The New layout on a computer; off by default.
+const desktopUi = vi.hoisted(() => ({ calm: false }));
+vi.mock("../shell/calm/desktop-ui", async (original) => ({
+  ...(await original<typeof import("../shell/calm/desktop-ui")>()),
+  useDesktopUi: () => desktopUi.calm,
+}));
+
 import { resetHomeReads } from "./home-load";
 import { useOverdue } from "./overdue";
 
@@ -23,14 +30,16 @@ const draw = async (team = true) => {
 
 beforeEach(() => {
   asked = [];
+  desktopUi.calm = false;
   resetHomeReads();
+  // Made-up counts: 40 late, 12 of them on the New layout's list.
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async (input) => {
       asked.push(String(input));
       return Response.json({
         leads: [],
-        total: 40,
+        total: String(input).includes("fresh=1") ? 12 : 40,
         next_offset: null,
       });
     }),
@@ -51,6 +60,19 @@ it("counts the list Overdue opens: To Call's late leads, no test lead in it", as
   expect(asked).toEqual([
     "/v1/lead-desk/leads?scope=team&due=late&view=to_call&offset=100000",
   ]);
+});
+
+it("leaves older leads out in the New layout on a computer, as its lists do", async () => {
+  desktopUi.calm = true;
+  await draw();
+  expect(host.textContent).toBe("12");
+  expect(asked).toEqual([
+    "/v1/lead-desk/leads?scope=team&due=late&view=to_call&fresh=1&offset=100000",
+  ]);
+  // Each layout has a number of its own.
+  desktopUi.calm = false;
+  await draw();
+  expect(host.textContent).toBe("40");
 });
 
 it("asks for nothing where the team's count isn't shown", async () => {

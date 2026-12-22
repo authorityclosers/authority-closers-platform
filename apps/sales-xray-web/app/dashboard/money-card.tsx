@@ -25,6 +25,7 @@ import { useId, useState } from "react";
 
 import { deskRequest, type LeadPage } from "../leads/leads-client";
 import { shortCount } from "../performance/short-count";
+import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { useDesk } from "../ui/desk";
 import { useHomeRead } from "./home-load";
 import { sideParam, type FloorSide } from "./home-side";
@@ -104,11 +105,12 @@ export function moneyIn(
 
 async function readCounts(
   side: FloorSide,
+  fresh: boolean,
   signal: AbortSignal,
 ): Promise<LeadCounts> {
   const read = (more: string) =>
     deskRequest<LeadPage>(
-      `/leads?scope=team${sideParam(side)}${more}&offset=${COUNT_ONLY}`,
+      `/leads?scope=team${sideParam(side)}${more}${fresh ? "&fresh=1" : ""}&offset=${COUNT_ONLY}`,
       { signal },
     ).then((page) => page.stage_counts ?? {});
   const [all, late] = await Promise.all([read(""), read(LATE_LEADS)]);
@@ -301,8 +303,11 @@ export function MoneyOutline() {
 /** Owners and managers only: the team's leads are theirs to see. It stays away
  *  while no lead is waiting in any of the four groups, or when the read fails. */
 export function MoneyCard({ side }: { side: FloorSide }) {
-  const counts = useHomeRead(`money:${side}`, (signal) =>
-    readCounts(side, signal),
+  // The New layout's lists on a computer leave older leads out: so do these.
+  const fresh = useDesktopUi();
+  const counts = useHomeRead(
+    `money:${side}${fresh ? ":fresh" : ""}`,
+    (signal) => readCounts(side, fresh, signal),
   );
   const targets = useHomeRead("revenue:targets", (signal) =>
     readRevenueTargets(undefined, signal),
