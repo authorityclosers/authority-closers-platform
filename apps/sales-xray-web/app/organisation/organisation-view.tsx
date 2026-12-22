@@ -728,11 +728,11 @@ export function OrganisationView({
  */
 function TeamHero({ rows }: { rows: readonly CaptureTeamRow[] }) {
   const [helping, setHelping] = useState(false);
+  // One list for the count, the title and the button.
   const waiting = rows.filter(needsAction);
-  const ready =
-    rows.length - rows.filter((row) => row.state !== "set_up").length;
+  const ready = rows.length - waiting.length;
   const first = (name: string) => name.trim().split(/\s+/)[0] || name;
-  const left = rows.length - ready;
+  const many = waiting.length !== 1;
   return (
     <div
       className={family.hero}
@@ -748,11 +748,11 @@ function TeamHero({ rows }: { rows: readonly CaptureTeamRow[] }) {
       </Ring>
       <div className={family.heroBody}>
         <h2 className={family.heroTitle}>
-          {left === 0
-            ? waiting.length
-              ? "Check 1 phone"
-              : "Every phone is ready"
-            : `Set up ${left} more ${left === 1 ? "phone" : "phones"}`}
+          {!waiting.length
+            ? "Every phone is ready"
+            : waiting.every((row) => row.state !== "set_up")
+              ? `Set up ${waiting.length} more ${many ? "phones" : "phone"}`
+              : `${waiting.length} ${many ? "phones need" : "phone needs"} you`}
         </h2>
         <p className={family.heroLine} data-explain="">
           {waiting.length === 1

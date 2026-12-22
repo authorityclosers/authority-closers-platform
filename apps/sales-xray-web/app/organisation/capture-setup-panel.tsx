@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import {
+  phoneNeedsHelp,
   readCaptureTeam,
   type CaptureRecording,
   type CaptureTeam,
@@ -266,19 +267,7 @@ export function coverageFacts(value: CaptureCoverage, shares = true): string {
 }
 
 /** A state that needs someone to act: anything but a recording phone with logging on. */
-export function needsAction(row: CaptureTeamRow): boolean {
-  return (
-    row.state !== "set_up" ||
-    Boolean(row.call_log_off) ||
-    Boolean(
-      row.devices?.some(
-        (d) =>
-          d.capture_health &&
-          (d.capture_health.stale || d.capture_health.state !== "ready"),
-      ),
-    )
-  );
-}
+export const needsAction = phoneNeedsHelp;
 
 /** The chip's colour: red for a phone that doesn't record, amber for set up to do. */
 const TONE: Record<CaptureTeamState, string | undefined> = {
@@ -431,6 +420,8 @@ export function CaptureSetupPanel() {
   if (failed || (rows && !rows.length)) return null;
   const waiting = rows?.filter(needsAction) ?? [];
   const ready = rows?.filter((row) => !needsAction(row)) ?? [];
+  // Whoever is counted here is whoever the button helps, never fewer.
+  const readyLine = `${ready.length} of ${rows?.length ?? 0} phones ready`;
   const missing =
     rows?.filter(
       (row) =>
@@ -669,15 +660,11 @@ export function CaptureSetupPanel() {
         data-tone={rows && waiting.length ? "amber" : undefined}
       >
         <Ring
-          done={rows ? rows.length - missing : 0}
+          done={ready.length}
           total={rows?.length ?? 0}
-          label={
-            rows
-              ? `${rows.length - missing} of ${rows.length} phones ready`
-              : "Checking"
-          }
+          label={rows ? readyLine : "Checking"}
         >
-          <b>{rows ? `${rows.length - missing} of ${rows.length}` : "…"}</b>
+          <b>{rows ? `${ready.length} of ${rows.length}` : "…"}</b>
           <small>ready</small>
         </Ring>
         <div className={family.heroBody}>
@@ -686,7 +673,7 @@ export function CaptureSetupPanel() {
               ? "Checking phones…"
               : waiting.length
                 ? desk
-                  ? `${rows.length - missing} of ${rows.length} phones ready`
+                  ? readyLine
                   : `${waiting.length} ${waiting.length === 1 ? "phone needs" : "phones need"} you`
                 : "Every phone is ready"}
           </h2>

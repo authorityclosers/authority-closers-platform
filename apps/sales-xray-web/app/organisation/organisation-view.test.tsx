@@ -642,6 +642,37 @@ it("says on Team how many phones are ready, each person's phone in their row, an
   ).toContain("Settings, Selling, Phone setup, then Set up.");
 });
 
+it("counts the same phones in Team's title and on its button", async () => {
+  const phone = (name: string, state: string, more: object = {}) => ({
+    person_id: name,
+    name,
+    role: "member",
+    state,
+    at: null,
+    phone: null,
+    ...more,
+  });
+  routes["/v1/sales-xray/call-ai/capture-setup/team"] = {
+    schema: "sales-xray-capture-setup-team/1",
+    people: [
+      phone("Asha", "set_up"),
+      phone("Dipak", "not_started"),
+      phone("Rohan", "phone_pending"),
+      // Set up once, and its calls are not logged now.
+      phone("Meera", "set_up", { call_log_off: "Redmi 13" }),
+    ],
+    missing_today: 0,
+  };
+  await render();
+  await click("Members");
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain("3 phones need you"),
+  );
+  expect(host.textContent).toContain("1 of 4");
+  expect(button("Help 3 people set up")).toBeTruthy();
+  expect(host.textContent).not.toContain("Set up 2 more phones");
+});
+
 it("shows no promised Create/Join buttons on Personal and reads only your invitations", async () => {
   (
     routes["/v1/me/sales-xray-workspaces"] as { selected_tenant_id: string }

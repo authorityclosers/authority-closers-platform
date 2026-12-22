@@ -24,7 +24,8 @@ vi.mock("../organisation/organisation-api", () => ({
 }));
 vi.mock("./connected-apps-client", () => ({ readHealth: reads.health }));
 vi.mock("./notifications-client", () => ({ readNotify: reads.notify }));
-vi.mock("../capture-setup/capture-setup-client", () => ({
+vi.mock("../capture-setup/capture-setup-client", async (original) => ({
+  ...(await original<object>()),
   readCaptureTeam: reads.team,
 }));
 
@@ -133,6 +134,42 @@ it("reads the cards' facts with the checklist", async () => {
     appsConnected: 0,
     phonesReady: 1,
     phonesTotal: 2,
+  });
+});
+
+it("counts a phone whose recordings stopped as one that needs help", async () => {
+  reads.team.mockResolvedValue({
+    people: [
+      { name: "Asha Fictional", state: "set_up" },
+      { name: "Meera Fictional", state: "set_up", call_log_off: "Redmi 13" },
+      {
+        name: "Rohan Fictional",
+        state: "set_up",
+        devices: [
+          {
+            device: "d1",
+            name: "Redmi 14C",
+            recording: null,
+            call_log_off: false,
+            capture_health: {
+              state: "ready",
+              cause: "",
+              consecutive_misses: 0,
+              reported_at: "2026-12-01T09:00:00Z",
+              stale: true,
+            },
+          },
+        ],
+      },
+    ],
+    missingToday: 0,
+  });
+  const { readSetupFacts } = await import("./setup-checklist");
+  const { facts, items } = await readSetupFacts("t1");
+  expect(facts).toMatchObject({ phonesReady: 1, phonesTotal: 3 });
+  expect(items.find((item) => item.key === "phones")).toMatchObject({
+    done: false,
+    todo: "Turn on phone setup for 2 sellers",
   });
 });
 

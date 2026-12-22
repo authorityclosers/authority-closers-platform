@@ -12,7 +12,10 @@ import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { readCaptureTeam } from "../capture-setup/capture-setup-client";
+import {
+  phoneNeedsHelp,
+  readCaptureTeam,
+} from "../capture-setup/capture-setup-client";
 import {
   readOrganisationSettings,
   readSeats,
@@ -110,9 +113,7 @@ export async function readSetupFacts(
     });
   }
   if (phones.status === "fulfilled") {
-    const waiting = phones.value.people.filter(
-      (person) => person.state !== "set_up",
-    );
+    const waiting = phones.value.people.filter(phoneNeedsHelp);
     facts.phonesTotal = phones.value.people.length;
     facts.phonesReady = phones.value.people.length - waiting.length;
     items.push({
