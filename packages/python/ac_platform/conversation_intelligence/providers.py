@@ -45,6 +45,11 @@ MAX_JSON_BYTES = 4 * 1024 * 1024
 # OpenAI's Flex tier may queue: ten minutes, then the default tier (luna-route-spec).
 OPENAI_FLEX_WINDOW_SECONDS = 600
 MAX_STREAM_SECONDS = 180
+# A text request the provider plainly refuses (busy, overloaded, its own error) is sent
+# again after these waits, or after the provider's own Retry-After when that is longer.
+REFUSED_STATUSES = frozenset({429, 500, 503})
+REFUSAL_WAITS_SECONDS = (2, 10)
+MAX_REFUSAL_WAIT_SECONDS = 60
 _CONNECTION_FAILED_BEFORE_SEND = "provider_connection_failed_before_send"
 _PROVIDER_REQUEST_ID = re.compile(r"^[!-~]{1,128}$", re.ASCII)
 _RETRY_AFTER_SECONDS = re.compile(r"^[0-9]{1,5}$", re.ASCII)
@@ -430,11 +435,70 @@ class BoundedProviders:
                 raise observed_failure from None
             if isinstance(error, ProviderError):
                 raise
-            if gemini_audio_request and isinstance(
+            if (gemini_audio_request or json_body is not None) and isinstance(
                 error, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
             ):
                 raise ProviderError(_CONNECTION_FAILED_BEFORE_SEND) from None
             raise ProviderError("provider_transport_or_response_failed") from None
+
+    def _refusal_wait(
+        self, error: ProviderError, reservation: Reservation, least: int
+    ) -> int | None:
+        """Seconds to wait before sending a request that did no work again, or None.
+
+        Only two outcomes prove that: the connection never opened, or the provider's own
+        complete error answer. A lost connection, a cut answer or a gateway's timeout may
+        hide finished work, so those are never sent again here: one request is paid once.
+        """
+        observed = error.failure_observation
+        if observed is None:
+            wait = least if str(error) == _CONNECTION_FAILED_BEFORE_SEND else None
+        elif (
+            observed.response_body_complete
+            and observed.http_status in REFUSED_STATUSES
+            and observed.diagnostic_category is None
+        ):
+            wait = max(least, observed.retry_after_seconds or 0)
+        else:
+            wait = None
+        expires_at = min(
+            reservation.quote.expires_at_epoch, reservation.permission.expires_at_epoch
+        )
+        if wait is None or wait > MAX_REFUSAL_WAIT_SECONDS or self._clock() + wait >= expires_at:
+            return None
+        return wait
+
+    def _post_text(
+        self,
+        provider: str,
+        model: str,
+        url: str,
+        *,
+        reservation: Reservation,
+        headers: dict[str, str],
+        json_body: dict[str, Any],
+        input_sha256: str,
+        deadline_seconds: int = MAX_STREAM_SECONDS,
+    ) -> ProviderResult:
+        """Send one text request; a request that was refused or never left is sent again."""
+        for least in (*REFUSAL_WAITS_SECONDS, None):
+            try:
+                return self._post(
+                    provider,
+                    model,
+                    url,
+                    reservation=reservation,
+                    headers=headers,
+                    json_body=json_body,
+                    input_sha256=input_sha256,
+                    deadline_seconds=deadline_seconds,
+                )
+            except ProviderError as error:
+                wait = None if least is None else self._refusal_wait(error, reservation, least)
+                if wait is None:
+                    raise
+                time.sleep(wait)
+        raise ProviderError("provider_transport_or_response_failed")
 
     def transcribe(
         self,
@@ -883,7 +947,7 @@ class BoundedProviders:
             )
         if provider == "openai" and openai_is_flex(model):
             return self._openai_flex_post(reservation, model, url, headers, body)
-        return self._post(
+        return self._post_text(
             provider,
             model,
             url,
