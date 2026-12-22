@@ -25,20 +25,29 @@ export function templateName(name: string): string {
   return words ? words[0].toUpperCase() + words.slice(1) : name;
 }
 
+/** What stands for a lead who gave no name: nobody is greeted with it. */
+const NO_NAME =
+  /^((new )?\S+ contact|(unnamed|unknown|new) lead|someone|a lead|no name)$/i;
+/** "Dr" or "Shri" is no first name: such a lead is greeted by the whole name. */
+const HONORIFIC =
+  /^(mr|mrs|ms|miss|dr|prof|adv|er|shri|shree|sri|smt|श्री|श्रीमती|सौ|डॉ)\.?$/iu;
+
 /** "Hi {{1}}, …" greets the lead: their first name is already in its place. */
 function startValues(
   template: WaTemplate | undefined | null,
   name: string | null | undefined,
 ): string[] {
-  // "New WhatsApp contact" stands for a lead without a name (chats-client.ts).
-  const known = name && !/^new \S+ contact$/i.test(name) ? name : "";
-  const first = known.trim().split(/\s+/)[0] ?? "";
+  const whole = (name ?? "").trim().replace(/\s+/g, " ");
+  if (NO_NAME.test(whole)) return [];
+  const words = whole.split(" ");
+  const greeted = HONORIFIC.test(words[0]) ? words : words.slice(0, 1);
   return template &&
-    /^\p{L}[\p{L}\p{M}'’.-]*$/u.test(first) &&
+    greeted.every((word) => /^\p{L}[\p{L}\p{M}'’.-]*$/u.test(word)) &&
+    !HONORIFIC.test(greeted.join(" ")) &&
     /^\s*(hi|hello|hey|dear|namaste|namaskar|नमस्ते|नमस्कार)[\s,!]*\{\{1\}\}/iu.test(
       template.text,
     )
-    ? [first]
+    ? [greeted.join(" ")]
     : [];
 }
 

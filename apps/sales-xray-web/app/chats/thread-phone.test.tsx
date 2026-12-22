@@ -127,7 +127,7 @@ const settle = async () => {
   for (let index = 0; index < 6; index += 1)
     await act(async () => void (await Promise.resolve()));
 };
-async function open() {
+async function open(leadName = LONG) {
   await act(async () =>
     root.render(
       <ThreadView
@@ -136,7 +136,7 @@ async function open() {
           channel: "whatsapp",
           leadId: LEAD,
           accountId: null,
-          leadName: LONG,
+          leadName,
         }}
         onBack={() => {}}
         onChanged={() => {}}
@@ -234,6 +234,37 @@ it("greets the lead by first name in a template that opens with it", async () =>
   ).toBe("Anandamurti");
   await click("Send template");
   expect(sent()[0]!.body).toMatchObject({ values: ["Anandamurti"] });
+});
+
+it.each([
+  ["Dr. Meera Fictional", "Dr. Meera Fictional"],
+  ["Shri Fictional", "Shri Fictional"],
+  ["मीरा फिक्शनल", "मीरा"],
+  ["Mr", ""],
+  ["Unnamed lead", ""],
+  ["New WhatsApp contact", ""],
+  ["+91 00000 00000", ""],
+])("greets %s in a template as %j", async (leadName, greeted) => {
+  chat = {
+    ...chat,
+    windowOpen: false,
+    windowClosesAt: null,
+    templates: [
+      {
+        name: "visit_reminder",
+        language: "en",
+        category: "UTILITY",
+        status: "APPROVED",
+        text: "Hi {{1}}, can we call you today?",
+        parts: 1,
+      },
+    ],
+  };
+  await open(leadName);
+  expect(
+    host.querySelector<HTMLInputElement>("input[aria-label='Fill in part 1']")!
+      .value,
+  ).toBe(greeted);
 });
 
 it("shows the whole number under the name; the picture names the app", async () => {
