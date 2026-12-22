@@ -80,7 +80,14 @@ const speedTone = (minutes: number) =>
 
 const ARC = "M14 96A86 86 0 0 1 186 96";
 
-function SpeedDial({ minutes }: { minutes: number | null }) {
+function SpeedDial({
+  minutes,
+  past,
+}: {
+  minutes: number | null;
+  /** A chosen past day: its first call will not come any more. */
+  past: boolean;
+}) {
   const turned = minutes === null ? 0 : speedTurn(minutes);
   const words = minutes === null ? "" : breakLength(Math.round(minutes));
   return (
@@ -100,7 +107,9 @@ function SpeedDial({ minutes }: { minutes: number | null }) {
         )}
       </svg>
       {minutes === null ? (
-        <strong data-quiet="">No first call yet</strong>
+        <strong data-quiet="">
+          {past ? "No first call" : "No first call yet"}
+        </strong>
       ) : (
         // "1 h 20 min" keeps inside the arc.
         <strong data-long={words.length > 7 ? "" : undefined}>{words}</strong>
@@ -663,9 +672,12 @@ const STILL = curve([
 function HourWave({
   rhythm,
   period,
+  past,
 }: {
   rhythm: Rhythm;
   period: GrowthPeriod;
+  /** A chosen past day. */
+  past: boolean;
 }) {
   const paint = useId();
   const slots = rhythm.status === "ready" ? rhythm.slots : [];
@@ -682,7 +694,7 @@ function HourWave({
   const every = Math.max(1, Math.ceil(slots.length / 5));
   const counted = slots.length <= 12;
   const name = period === "1" ? "Calls by hour" : "Calls by day";
-  let words = "No calls yet";
+  let words = past ? "No calls" : "No calls yet";
   if (rhythm.status === "loading") words = name;
   else if (rhythm.status === "error") words = `${name} didn't load`;
   else if (top) words = `Busiest ${period === "1" ? "at" : "on"} ${top.label}`;
@@ -796,12 +808,19 @@ export function GrowthPhone({
   const working = effort.sellers
     .filter((seller) => sellerCalls(seller) > 0)
     .sort((a, b) => sellerCalls(b) - sellerCalls(a));
+  // Performance has everyone, those without a call last; Growth who called.
+  const cards = every
+    ? [...working, ...effort.sellers.filter((seller) => !sellerCalls(seller))]
+    : working;
   return (
     <>
-      <SpeedDial minutes={effort.inbound.first_call_minutes} />
+      <SpeedDial
+        minutes={effort.inbound.first_call_minutes}
+        past={day !== null}
+      />
       <Funnel effort={effort} day={day} />
       <Needs effort={effort} day={day} />
-      {effort.team && working.length ? (
+      {effort.team && cards.length ? (
         <>
           <section className={styles.block} aria-labelledby="growth-sellers">
             {sellersAction ? (
@@ -813,10 +832,10 @@ export function GrowthPhone({
               <h2 id="growth-sellers">Each seller</h2>
             )}
             <SellerCards
-              sellers={working.map(together)}
+              sellers={cards.map(together)}
               label="Each seller's calls"
               onOpen={(id) => {
-                const seller = working.find((item) => item.person_id === id);
+                const seller = cards.find((item) => item.person_id === id);
                 if (seller) onOpen(seller);
               }}
             />
@@ -826,7 +845,7 @@ export function GrowthPhone({
       ) : null}
       {/* Calls by the hour are kept for today and yesterday only. */}
       {rhythm.status === "ready" && !rhythm.slots.length ? null : (
-        <HourWave rhythm={rhythm} period={period} />
+        <HourWave rhythm={rhythm} period={period} past={day !== null} />
       )}
       <SideGlass
         key={every ? "every" : "some"}

@@ -600,14 +600,7 @@ a.tile:focus-visible {
   }
 }
 
-/* A computer: the page keeps a readable width, the four tiles in one row,
-   each figure beside its second one instead of at the tile's far ends. */
-@media (min-width: 900px) {
-  .view {
-    max-width: 960px;
-  }
-}
-
+/* A computer: the four tiles in one row, as wide as the page's other cards. */
 @media (min-width: 1200px) {
   .tiles {
     grid-template-columns: repeat(4, minmax(0, 1fr));

@@ -508,6 +508,12 @@
 /* v1.96 device polish: a computer's top bar already names the page, so the
    page's own heading stays for screen readers only (Growth was said twice). */
 @media (min-width: 900px) {
+  /* Every card ends at one line, as wide as Calls. */
+  .page,
+  .page ~ [data-panel] {
+    max-width: 1040px;
+  }
+
   .pageHead {
     position: absolute;
     width: 1px;

@@ -12,7 +12,7 @@
 
 import { useEffect, useState } from "react";
 
-import { useHomeDay } from "../dashboard/home-day";
+import { dayName, useHomeDay } from "../dashboard/home-day";
 import { BreakRow, breakLength } from "../dashboard/home-today";
 import { inr } from "../dashboard/revenue-client";
 import { useOnPhone } from "../ui/desk";
@@ -110,17 +110,24 @@ export function flags(seller: SellerEffort): string[] {
 }
 
 /** A seller's day between calls: first and last call, and the longest gaps. */
-function Breaks({ seller }: { seller: SellerEffort }) {
+function Breaks({
+  seller,
+  day,
+}: {
+  seller: SellerEffort;
+  /** A chosen past day, or null for today. */
+  day: string | null;
+}) {
   return (
     <>
       {seller.first_call_at && seller.last_call_at ? (
         <p className={styles.line}>
-          {`Today: first call ${CLOCK.format(new Date(seller.first_call_at))}, last call ends ${CLOCK.format(new Date(seller.last_call_at))}`}
+          {`${day ? dayName(day) : "Today"}: first call ${CLOCK.format(new Date(seller.first_call_at))}, last call ends ${CLOCK.format(new Date(seller.last_call_at))}`}
         </p>
       ) : null}
       {/* A break is time between calls: none before the first call. */}
       {!(seller.inbound.attempted + seller.cold.attempted) ? (
-        <p className={styles.quiet}>No calls yet.</p>
+        <p className={styles.quiet}>{day ? "No calls." : "No calls yet."}</p>
       ) : seller.breaks.length ? (
         <ol className={styles.breaks} aria-label="3 longest breaks">
           {seller.breaks.map((gap) => (
@@ -182,16 +189,18 @@ function SellerCard({
       {every ? <SideGlass effort={effort} open past={day !== null} /> : null}
       <section className={styles.part}>
         <h3>Breaks</h3>
-        <Breaks seller={seller} />
+        <Breaks seller={seller} day={day} />
       </section>
     </details>
   );
 }
 
+/** `of` names the period and day an answer is for: another one's numbers never
+ *  stand under this one's name. */
 type State =
   | { status: "loading" }
-  | { status: "error" }
-  | { status: "ready"; effort: Effort };
+  | { status: "error"; of: string }
+  | { status: "ready"; of: string; effort: Effort };
 
 /**
  * The view's shape while its numbers load: about a screen tall where the
@@ -239,7 +248,7 @@ export function PerformanceView({
   visual?: boolean;
 } = {}) {
   const [period, setPeriod] = useState<Period>("1");
-  const [state, setState] = useState<State>({ status: "loading" });
+  const [answer, setState] = useState<State>({ status: "loading" });
   // Try again: the same period read once more.
   const [attempt, setAttempt] = useState(0);
   const [opened, setOpened] = useState<SellerEffort | null>(null);
@@ -248,6 +257,12 @@ export function PerformanceView({
   // A phone can show any one past day (owner, 18 Dec 2026).
   const [pickedDay, pickDay] = useHomeDay();
   const day = phone && period === "1" ? pickedDay : null;
+  const of = `${period} ${day ?? ""}`;
+  // The day can change without a tap here: Back, or coming back to this tab.
+  const state: State =
+    answer.status !== "loading" && answer.of !== of
+      ? { status: "loading" }
+      : answer;
   // The last numbers, on screen on a phone while another day is read.
   const [last, setLast] = useState<Effort | null>(null);
   useEffect(() => {
@@ -261,17 +276,21 @@ export function PerformanceView({
     ).then(
       (effort) => {
         setLast(effort);
-        setState({ status: "ready", effort });
+        setState({ status: "ready", of, effort });
       },
       (reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError")
           return;
         // Numbers already on screen stay when reading them again fails.
-        setState((now) => (now.status === "ready" ? now : { status: "error" }));
+        setState((now) =>
+          now.status === "ready" && now.of === of
+            ? now
+            : { status: "error", of },
+        );
       },
     );
     return () => controller.abort();
-  }, [period, attempt, day]);
+  }, [period, attempt, day, of]);
 
   const effort =
     state.status === "ready"
@@ -400,7 +419,7 @@ export function PerformanceView({
                   aria-label="Your breaks"
                 >
                   <h2>Breaks</h2>
-                  <Breaks seller={seller} />
+                  <Breaks seller={seller} day={day} />
                   <dl className={styles.pairs}>
                     <div>
                       <dt>Follow-ups done</dt>

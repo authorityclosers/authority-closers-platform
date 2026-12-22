@@ -141,7 +141,8 @@ export function exportCsv(sellers: readonly SellerEffort[]): string {
 
 function save(text: string, file: string) {
   const url = URL.createObjectURL(
-    new Blob([text], { type: "text/csv;charset=utf-8" }),
+    // The mark at the front lets Excel read Hindi names and the rupee sign.
+    new Blob(["\ufeff", text], { type: "text/csv;charset=utf-8" }),
   );
   const link = document.createElement("a");
   link.href = url;
