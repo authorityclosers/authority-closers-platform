@@ -658,12 +658,16 @@ export function ChatHome({
     !restoring && !mentor && (!chatMode || (!messages.length && !waiting));
   const lessons = !restoring && mentor && !chatMode;
   const composer = (
-    <div className={css.composer} data-notice-bar={start ? undefined : ""}>
+    <div
+      className={start ? styles.box : css.composer}
+      data-notice-bar={start ? undefined : ""}
+    >
       {/* No language picker: Dipak answers in the language you write
               or speak (owner, 12 Dec 2026: "language ka option dene ki koi
               zarurat nahi"). */}
       <MentorComposer
         compact
+        start={start}
         // Sent: the box empties at once, like ChatGPT, while the saved
         // draft stays for a retry and comes back if the send fails
         // (owner, 12 Dec 2026).

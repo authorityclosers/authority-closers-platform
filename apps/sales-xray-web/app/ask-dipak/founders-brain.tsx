@@ -325,7 +325,7 @@ function Answers({ brain, who }: { brain: OpenBrain; who: string | null }) {
           <button
             type="button"
             className={styles.primary}
-            onClick={() => go({ kind: "home" })}
+            onClick={() => askInChat("")}
           >
             <MessageCircleQuestion size={18} aria-hidden="true" />
             Ask a question
@@ -518,7 +518,7 @@ function Interview({
       <LearnedStep
         learned={learned}
         parts={parts}
-        last={!brain.next}
+        last={!brain.next || count >= limit}
         onNext={goOn}
         onTry={() => askInChat(learned.question.text)}
       />
@@ -755,7 +755,7 @@ function Rest({
 }
 
 /** How long the learned step stays before it goes on by itself. */
-export const LEARNED_MS = 4200;
+export const LEARNED_MS = 3200;
 
 /**
  * The step after Save: the founder's own lines, the part that grew and its

@@ -18,7 +18,7 @@ import {
   FoundersBrainScreen,
   LEARNED_MS,
 } from "./founders-brain";
-import { takeAsk } from "./nav";
+import { handedAsk, takeAsk } from "./nav";
 import type { Recognition } from "./use-dictation";
 
 vi.mock("../notice-center", () => ({ notify: vi.fn() }));
@@ -466,6 +466,10 @@ it("puts what is new since the last visit on top for a seller", async () => {
   expect(fresh.querySelector("h2")?.textContent).toBe("New · 1");
   expect(fresh.textContent).toContain("An office of ten people");
   expect(fresh.textContent).not.toContain("In 2019.");
+  // The button leads to Chat, not to Lessons, and asks nothing by itself.
+  await click("Ask a question");
+  expect(handedAsk()).toBe(true);
+  expect(takeAsk()).toBe("");
   // A tap opens the whole answer.
   const answer = fresh.querySelector("button")!;
   expect(answer.getAttribute("aria-expanded")).toBe("false");

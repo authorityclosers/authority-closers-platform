@@ -116,7 +116,7 @@ export function ChatWelcome({
         </span>
         <p className={css.heroHello}>Hey! Dipak this side.</p>
         <RollingQuestion />
-        <div className={styles.box}>{children}</div>
+        {children}
       </div>
       {/* Questions to start with drift past slowly in a loop that stops under
           a finger or the pointer (owner, live bench 13 Dec 2026: "a nice auto
