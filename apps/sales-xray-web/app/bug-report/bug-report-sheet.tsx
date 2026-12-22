@@ -492,10 +492,20 @@ export function BugReportSheet({
     onClose();
   };
 
+  // A voice note, marks on the picture or the error it came from say enough on
+  // their own: words help, they are not a must.
+  const said =
+    words.trim() ||
+    (voice
+      ? "Voice note"
+      : include && picture.state === "ready" && picture.marked
+        ? "Marked on the picture"
+        : (about?.title ?? ""));
+
   // Enter or Ctrl+Enter: the same send as the button, asking first unless the
-  // person said not to. Nothing written, nothing sent.
+  // person said not to. Nothing said, nothing sent.
   const sendFromKeys = () => {
-    if (!words.trim() || sending) return;
+    if (!said || sending) return;
     setDiscarding(false);
     if (!keySendAsks()) {
       setAsking(false);
@@ -517,7 +527,7 @@ export function BugReportSheet({
   };
 
   const send = async () => {
-    const text = words.trim();
+    const text = said;
     if (!text || sending || inFlight.current) return;
     inFlight.current = true;
     setSending(true);
@@ -620,7 +630,7 @@ export function BugReportSheet({
           data-sx-feature="feedback_bug_report_send"
           id={askSendId}
           variant="primary"
-          disabled={!words.trim() || sending}
+          disabled={!said || sending}
           onClick={sendAsked}
         >
           Send
@@ -657,7 +667,7 @@ export function BugReportSheet({
           variant="primary"
           type="submit"
           form={formId}
-          disabled={!words.trim() || sending}
+          disabled={!said || sending}
           aria-busy={sending || undefined}
         >
           {sending ? "Sending…" : sendFailed ? "Try again" : "Send report"}
