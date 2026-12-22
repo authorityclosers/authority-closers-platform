@@ -17,8 +17,13 @@ import { sectionById, type SettingsSectionId } from "./settings-sections";
  *  leads, blue is calls, violet is the company, grey is you and your phone. */
 export type SettingTone = "leads" | "calls" | "company" | "me";
 
-/** A row of the map: a setting, or the light and dark switch. */
-export type MapRow = SettingsSectionId | "look";
+/** A switch the list holds itself, with no page of its own. */
+export type MapSwitch = "look" | "day-summary";
+/** A row of the map: a setting, or a switch of the list's own. */
+export type MapRow = SettingsSectionId | MapSwitch;
+
+export const isSwitch = (id: MapRow): id is MapSwitch =>
+  id === "look" || id === "day-summary";
 
 export type MapCard = {
   /** Said only where who it is for changes. */
@@ -30,7 +35,7 @@ export type MapCard = {
 export const MAP_OWNER: readonly MapCard[] = [
   { ids: ["lead-rules", "apps", "sources", "stages"] },
   { ids: ["phones", "call-ai", "analysis-time"] },
-  { ids: ["team", "organisation", "plan"] },
+  { ids: ["team", "day-summary", "organisation", "plan"] },
   { ids: ["ai-replies", "email"] },
   {
     label: "Just me",
@@ -86,7 +91,11 @@ const ONCE: MapCard = {
  */
 export const MAP_DESK: readonly (readonly MapCard[])[] = [
   [LEADS, CALLS, ONCE],
-  [COMPANY, ME, PHONE],
+  [
+    { ...COMPANY, ids: ["team", "day-summary", "organisation", "plan"] },
+    ME,
+    PHONE,
+  ],
 ];
 
 const MY_PHONE: MapCard = { ...PHONE };
@@ -157,13 +166,13 @@ export function cardName(card: MapCard): string {
   const first = card.ids[0];
   if (card.label === "Company" && !card.ids.includes("organisation"))
     return "Plan";
-  return card.label ?? (first === "look" ? "Look" : sectionById(first).group);
+  return card.label ?? (isSwitch(first) ? "Look" : sectionById(first).group);
 }
 
 /** The cards with only the settings this person may open. */
 export const cardsFor = (
   cards: readonly MapCard[],
-  may: (id: SettingsSectionId) => boolean,
+  may: (id: MapRow) => boolean,
 ): MapCard[] =>
   cards
     .map((card) => ({

@@ -1,0 +1,67 @@
+/* The rows of a Settings screen on a computer (setting-rows.tsx): the list's
+   own rows (settings-index.module.css), and what a row opens under itself. A
+   phone draws its own (phone-rows.module.css). Tokens only. */
+
+@media (min-width: 900px) {
+  .sub {
+    display: block;
+    color: var(--sx-muted);
+    font-size: var(--sx-text-sm);
+    font-weight: 450;
+    line-height: var(--sx-leading-20);
+    letter-spacing: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .value[data-adds] {
+    color: var(--sx-tone-good);
+    font-weight: 650;
+  }
+
+  .down {
+    flex: none;
+    margin-inline-start: -5px;
+    color: var(--sx-muted);
+    opacity: 0.7;
+    transition: rotate 280ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .fold[data-open] .down {
+    rotate: 180deg;
+  }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      grid-template-rows 280ms cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 200ms ease,
+      visibility 0s 280ms;
+  }
+
+  .body > div {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .fold[data-open] > .body {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    opacity: 1;
+    transition-delay: 0s;
+  }
+
+  .inside {
+    padding: 4px 14px 16px 55px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .down,
+  .body {
+    transition: none;
+  }
+}

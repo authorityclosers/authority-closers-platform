@@ -28,6 +28,7 @@ import {
 import {
   cardName,
   cardsFor,
+  isSwitch,
   MAP_SIDE,
   MAP_SIDE_PERSONAL,
   settingIcon,
@@ -81,6 +82,8 @@ function SideList({ current }: { current: SettingsSectionId | null }) {
   const cards = useMemo(
     () =>
       cardsFor(kind === "owner" ? MAP_SIDE : MAP_SIDE_PERSONAL, (id) => {
+        // Only pages stand here: the list holds its own switches.
+        if (isSwitch(id)) return false;
         const { needs, org } = sectionById(id);
         return (!org || inOrganisation) && (!needs || canHere(needs) === true);
       }),
@@ -108,7 +111,7 @@ function SideList({ current }: { current: SettingsSectionId | null }) {
       <h2>{cardName(card)}</h2>
       <ul>
         {card.ids.map((id) => {
-          if (id === "look") return null;
+          if (isSwitch(id)) return null;
           const Icon = settingIcon(id);
           const value = waiting[id];
           return (

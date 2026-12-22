@@ -23,10 +23,12 @@ import { useShellProfile } from "../shell/profile-store";
 import { AccountAvatarImage } from "../speaker-avatar";
 import { useWorkspaceAccess } from "../workspace-access";
 import { useCanHere } from "../workspace-role";
+import { DaySummaryRow } from "./day-summary";
 import { LayoutRow, RecordingHero, useInOrganisation } from "./settings-hub";
 import {
   cardName,
   cardsFor,
+  isSwitch,
   MAP_DESK,
   MAP_DESK_PERSONAL,
   MAP_OWNER,
@@ -59,9 +61,9 @@ const WORDS: Partial<Record<SettingsSectionId, string>> = {
   profile: "photo name phone number language theme",
   selling: "available free leave calling sim",
   sounds: "ringtone notification tone",
-  security: "password login google apple sign out phone",
+  security: "password login google apple sign out phone delete account",
   "ai-apps": "chatgpt claude mcp",
-  notifications: "alerts reminder vibration quiet push",
+  notifications: "alerts reminder vibration quiet push daily summary report",
   "call-uploads": "recordings folder mobile data wifi failed",
   devices: "app download update microphone dark light",
   "team-sounds": "sound everyone",
@@ -256,6 +258,9 @@ export function SettingsIndex({
       : [kind === "owner" ? MAP_OWNER : MAP_PERSONAL];
     return map.map((column) =>
       cardsFor(column, (id) => {
+        // The team's day is for who runs the leads, as on Phone & alerts.
+        if (isSwitch(id))
+          return inOrganisation && canHere("leads.manage") === true;
         const { needs, org } = sectionById(id);
         return (!org || inOrganisation) && (!needs || canHere(needs) === true);
       }),
@@ -266,7 +271,7 @@ export function SettingsIndex({
       columns
         .flat()
         .flatMap((card) => card.ids)
-        .filter((id): id is SettingsSectionId => id !== "look"),
+        .filter((id): id is SettingsSectionId => !isSwitch(id)),
     [columns],
   );
   const { values, setup, recording } = useSettingValues(kind, ids);
@@ -297,6 +302,8 @@ export function SettingsIndex({
               <LookRow />
               {desk ? <LayoutRow /> : null}
             </Fragment>
+          ) : id === "day-summary" ? (
+            <DaySummaryRow key={id} />
           ) : (
             <Row key={id} id={id} value={values[id]} feature={feature(id)} />
           ),

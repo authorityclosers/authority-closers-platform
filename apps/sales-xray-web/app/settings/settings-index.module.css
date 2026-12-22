@@ -227,10 +227,22 @@ button.row:active {
 .name {
   flex: 1 1 auto;
   min-width: 0;
+  /* Large text takes two lines: they keep off the hairlines. */
+  padding-block: 7px;
   font-size: var(--sx-text-md);
   font-weight: 600;
   line-height: var(--sx-leading-20);
   letter-spacing: -0.005em;
+}
+
+/* A few words under a name, where the row has no value of its own. */
+.sub {
+  display: block;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 450;
+  line-height: var(--sx-leading-20);
+  letter-spacing: 0;
 }
 
 .value {

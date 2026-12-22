@@ -1,0 +1,140 @@
+/* Settings → Email (email-settings.tsx): what its rows open. The rows are the
+   Settings screens' own (settings/setting-rows.tsx). Tokens only. */
+
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  min-width: 0;
+}
+
+.form,
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fields > label {
+  display: grid;
+  gap: 5px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.fields input:not([type="checkbox"]),
+.fields textarea,
+.fields select,
+.form > label select {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  box-sizing: border-box;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+}
+
+.fields textarea {
+  min-height: 132px;
+  resize: vertical;
+}
+
+.fields :is(input, textarea, select):focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.fields:disabled {
+  opacity: 0.6;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.words {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.words[data-wants] {
+  color: var(--sx-tone-action);
+  font-weight: 600;
+}
+
+.actions + .words,
+.lines + .actions {
+  margin-block-start: 10px;
+}
+
+/* The field and its button on one line. */
+.find {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.find > label {
+  display: grid;
+  gap: 5px;
+}
+
+.audience,
+.lines {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audience {
+  max-height: 264px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.audience label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.audience input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--sx-accent);
+}
+
+.lines li {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
