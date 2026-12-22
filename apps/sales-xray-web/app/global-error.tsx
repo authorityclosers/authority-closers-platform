@@ -2,9 +2,11 @@
 
 import "@fontsource-variable/plus-jakarta-sans/wght.css";
 import { PhoneCall, PhoneOff } from "lucide-react";
+import { useEffect } from "react";
 
 import "./styles.css";
 import styles from "./error-page.module.css";
+import { webFailed } from "./leads/native-phone";
 import { tryScreenAgain } from "./try-screen-again";
 
 /**
@@ -26,6 +28,8 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  // The phone app goes back to the copy before an update that fails like this.
+  useEffect(() => webFailed(), []);
   return (
     <html lang="en" data-lx-root="" data-theme="light">
       <body className={styles.globalBody}>
