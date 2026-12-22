@@ -379,6 +379,32 @@ def base_cache_key(checkpoint: dict[str, Any]) -> str:
         raise ConversationConflict("The immutable stage input is unavailable.") from None
 
 
+async def finished_retry(
+    database: AsyncSession, task: ConversationInferenceTask | None
+) -> ConversationInferenceTask | None:
+    """The completed later request for a stopped one's input, when "Try again" already did
+    this step: a later plan goes on from it instead of stopping at the first attempt."""
+    if task is None or task.state not in {"failed", "uncertain", "cancelled"} or not task.intent:
+        return task
+    base = base_cache_key(task.intent["checkpoint"])
+    later = await database.scalars(
+        select(ConversationInferenceTask)
+        .where(
+            ConversationInferenceTask.recording_id == task.recording_id,
+            ConversationInferenceTask.generation == task.generation,
+            ConversationInferenceTask.stage == task.stage,
+            ConversationInferenceTask.state == "completed",
+            ConversationInferenceTask.checkpoint_id.is_not(None),
+            ConversationInferenceTask.erased_at.is_(None),
+        )
+        .order_by(ConversationInferenceTask.created_at.desc())
+    )
+    return next(
+        (row for row in later if row.intent and base_cache_key(row.intent["checkpoint"]) == base),
+        task,
+    )
+
+
 async def _require_refusal_wait_over(
     database: AsyncSession,
     recording: ConversationRecording,

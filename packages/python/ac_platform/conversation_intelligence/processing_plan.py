@@ -1308,6 +1308,10 @@ class ConversationProcessingPlans:
                 ConversationInferenceTask.cache_key == stage.checkpoint.cache_key,
             )
         )
+        if retry_of is None:
+            from ac_platform.conversation_intelligence.safe_stage_retry import finished_retry
+
+            existing = await finished_retry(self.db, existing)
         if existing is not None:
             if existing.erased_at is not None or existing.generation != row.generation:
                 raise ConversationConflict("The saved stage is no longer reusable.")
