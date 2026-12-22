@@ -1,0 +1,88 @@
+/* What was said on this call, a line at a time (heard-lines.tsx). Two lines of
+   text high from the start, at any text size, so nothing under it moves. */
+.heard {
+  display: grid;
+  align-content: start;
+  width: 100%;
+  min-width: 0;
+  min-height: 2lh;
+  color: var(--lx-ink);
+  font-family: var(--lx-font-quote);
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+  line-height: var(--sx-leading-24);
+}
+
+.step,
+.line {
+  grid-area: 1 / 1;
+  min-width: 0;
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* The step's own words are the app talking, not the call. */
+.step {
+  color: var(--lx-muted);
+  font-family: var(--lx-font-ui);
+  font-size: var(--sx-text-sm);
+  font-weight: 400;
+  line-height: var(--sx-leading-20);
+}
+
+/* Each voice comes in from its own side, and keeps its own tone. */
+.line {
+  --from: 0rem;
+  animation: heard-in 460ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+.line::before {
+  content: "\201c";
+}
+
+.line::after {
+  content: "\201d";
+}
+
+.line[data-side="left"] {
+  --from: -0.875rem;
+}
+
+.line[data-side="right"] {
+  --from: 0.875rem;
+  color: var(--lx-strength-ink);
+}
+
+.step[data-gone],
+.line[data-gone] {
+  animation: heard-out 300ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+
+@keyframes heard-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--from), 0.25rem);
+  }
+}
+
+@keyframes heard-out {
+  to {
+    opacity: 0;
+    transform: translateY(-0.375rem);
+  }
+}
+
+/* The lines still change, in place and without a movement. */
+@media (prefers-reduced-motion: reduce) {
+  .line {
+    animation: none;
+  }
+
+  .step[data-gone],
+  .line[data-gone] {
+    animation: none;
+    visibility: hidden;
+  }
+}
