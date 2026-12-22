@@ -26,6 +26,7 @@ import { useFlow } from "../telemetry-flows";
 import { Button, Dialog, Field, kitStyles, Segmented } from "../ui/kit";
 import { Picker } from "../ui/picker";
 import { Sheet } from "../ui/sheet";
+import { keptLead } from "./kept-lead";
 import { several, usePipelines } from "./use-pipelines";
 import {
   addLead,
@@ -371,6 +372,14 @@ export function AddLeadDialog({
         });
       onAdded(detail.lead.lead_id);
     } catch (reason) {
+      if (reason instanceof LeadsError && reason.kept) {
+        // Safe on this phone and added by itself: the form closes, so nobody
+        // types the same person in twice.
+        flow.done({ step: "save" });
+        keptLead(form.name.trim() || form.phone.trim());
+        onClose();
+        return;
+      }
       if (
         reason instanceof LeadsError &&
         reason.status === 422 &&
@@ -693,12 +702,15 @@ export function ContactsDialog({
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState<number | null>(null);
   const [failed, setFailed] = useState<string[]>([]);
+  // Kept on this phone, added once there is internet.
+  const [waiting, setWaiting] = useState(0);
   const count = chosen.filter(Boolean).length;
 
   const run = async () => {
     setBusy(true);
     const misses: string[] = [];
     let made = 0;
+    let waits = 0;
     for (const [index, person] of picked.entries()) {
       if (!chosen[index]) continue;
       try {
@@ -711,11 +723,13 @@ export function ContactsDialog({
           assign,
         });
         made += 1;
-      } catch {
-        misses.push(person.name || person.phone);
+      } catch (reason) {
+        if (reason instanceof LeadsError && reason.kept) waits += 1;
+        else misses.push(person.name || person.phone);
       }
     }
     setAdded(made);
+    setWaiting(waits);
     setFailed(misses);
     setBusy(false);
     onDone();
@@ -786,10 +800,18 @@ export function ContactsDialog({
         </div>
       ) : (
         <div className={styles.form}>
-          <p>
-            {added} lead{added === 1 ? "" : "s"} added. Anyone already a lead
-            joined their existing lead.
-          </p>
+          {added || !waiting ? (
+            <p>
+              {added} lead{added === 1 ? "" : "s"} added. Anyone already a lead
+              joined their existing lead.
+            </p>
+          ) : null}
+          {waiting ? (
+            <p role="status">
+              {waiting} lead{waiting === 1 ? "" : "s"} kept on this phone, added
+              as soon as there is internet.
+            </p>
+          ) : null}
           {failed.length ? (
             <p className={styles.error} role="alert">
               Not added: {failed.join(", ")}.
