@@ -34,6 +34,8 @@ POSSIBLE: Final = 35
 # A blocking key shared by more leads than this says little ("rahul", a big company): skipped.
 BLOCK_LIMIT: Final = 60
 RANK: Final[dict[Band, int]] = {"certain": 3, "probable": 2, "possible": 1}
+# Said against a pair whose leads have no phone number in common: a person decides it.
+DIFFERENT_PHONES: Final = "different phones"
 
 EMAIL_TYPOS: Final[dict[str, str]] = {
     "gamil.com": "gmail.com",
@@ -296,7 +298,7 @@ def score(a: Card, b: Card) -> Pair:
         reasons.append("same last 10 digits of the phone")
     elif a10 and b10:
         points -= 40
-        against.append("different phones")
+        against.append(DIFFERENT_PHONES)
     raw_a = {e.strip().lower() for e in a.emails if e.strip()}
     raw_b = {e.strip().lower() for e in b.emails if e.strip()}
     folded_a, folded_b = _emails(a), _emails(b)

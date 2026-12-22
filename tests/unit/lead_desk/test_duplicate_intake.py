@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from ac_platform.lead_desk import duplicate_intake, duplicate_scan, merging
+from ac_platform.lead_desk import dupes, duplicate_intake, duplicate_scan, merging
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.store import LeadDesk, Viewer
 
@@ -32,8 +32,10 @@ class Db:
         yield
 
 
-def pair(first: UUID, second: UUID, band: str) -> SimpleNamespace:
-    return SimpleNamespace(first_lead_id=first, second_lead_id=second, band=band)
+def pair(first: UUID, second: UUID, band: str, against: tuple[str, ...] = ()) -> SimpleNamespace:
+    return SimpleNamespace(
+        first_lead_id=first, second_lead_id=second, band=band, against=list(against)
+    )
 
 
 def desk(db: Db, person: UUID | None = None) -> LeadDesk:
@@ -72,6 +74,21 @@ def test_a_certain_pair_with_a_new_lead_is_merged_and_the_rest_wait_for_review(
     assert done == duplicate_intake.Checked(merged=1, queued=1)
     [command] = engine["merges"]
     assert command.lead_ids == (OLD, NEW) and db.savepoints == 1 and engine["scans"] == 1
+
+
+def test_a_certain_pair_with_different_phones_waits_for_a_person(engine: dict[str, Any]) -> None:
+    """The same email with another phone number: two people at one address, until someone who
+    knows them says otherwise."""
+    one, two = uuid4(), uuid4()
+    found = dupes.score(
+        dupes.Card(one, name="Fictional One", phones=("+919800000501",), emails=("a@b.test",)),
+        dupes.Card(two, name="Fictional Two", phones=("+919800000502",), emails=("a@b.test",)),
+    )
+    assert found.band == "certain" and "same email" in found.reasons
+    db = Db(pairs=[pair(OLD, NEW, found.band, found.against)])
+    done = asyncio.run(duplicate_intake.after_intake(desk(db), [NEW]))
+    assert done == duplicate_intake.Checked(merged=0, queued=1)
+    assert engine["merges"] == []
 
 
 def test_a_merge_that_cannot_go_ahead_leaves_the_pair_for_review(engine: dict[str, Any]) -> None:

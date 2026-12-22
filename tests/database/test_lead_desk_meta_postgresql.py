@@ -468,11 +468,7 @@ def test_a_newer_meta_lead_with_a_known_email_is_merged_by_the_duplicate_engine(
                     now=datetime.fromtimestamp(now - 30 * DAY, UTC),
                 )
                 await desk.ingest(
-                    {
-                        "full_name": "Asha Fictional",
-                        "phone": "+919999022222",
-                        "email": "asha.fictional@example.com",
-                    },
+                    {"full_name": "Asha Fictional", "email": "asha.fictional@example.com"},
                     source="manual",
                     actor=setup.state.person_id,
                 )
