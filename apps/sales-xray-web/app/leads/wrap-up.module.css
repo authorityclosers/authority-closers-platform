@@ -726,6 +726,12 @@
   color: var(--sx-ink);
   text-align: left;
   box-sizing: border-box;
+  transition: background-color 320ms ease;
+}
+
+/* Green says a report is coming or there. Nothing on its way: a plain ground. */
+.report[data-voice="rest"] {
+  background: var(--sx-fill-soft, var(--sx-sunken));
 }
 
 .report .reportVoice {
