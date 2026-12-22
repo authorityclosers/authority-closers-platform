@@ -923,3 +923,20 @@ a.counter:active::after,
   font-size: var(--sx-text-xl);
   white-space: nowrap;
 }
+
+/* A small phone, or large text: the ring stands over its number and name, so
+   "52 min" and "8 of 18" keep the tile's whole width (22 Dec 2026). */
+@container (max-width: 8.5rem) {
+  .done > li > * {
+    grid-template-areas:
+      "ring"
+      "value"
+      "label";
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+}
+
+.doneUnit {
+  white-space: nowrap;
+}

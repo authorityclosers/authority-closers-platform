@@ -2,6 +2,7 @@
    the day's four figures as the same measured tiles as Home (28 | 13 | 32 | 8 | 18). */
 .pill {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
   min-height: 36px;
@@ -16,6 +17,7 @@
   font: inherit;
   font-size: var(--sx-text-xs);
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
   transition: transform 140ms ease-out;
 }

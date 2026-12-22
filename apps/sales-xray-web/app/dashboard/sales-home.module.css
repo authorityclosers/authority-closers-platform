@@ -943,3 +943,15 @@
     box-shadow: var(--sx-focus-ring);
   }
 }
+
+/* A name keeps inside its own tile at large text (22 Dec 2026). */
+.wayTiles > li {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+@media (max-width: 899.98px) {
+  .wayTile strong {
+    font-size: min(var(--sx-text-xs), 13cqi);
+  }
+}
