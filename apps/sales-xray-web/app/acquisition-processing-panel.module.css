@@ -452,6 +452,10 @@
   display: inline-block;
 }
 
+.note[data-gone] {
+  visibility: hidden;
+}
+
 .main {
   display: grid;
   justify-items: center;

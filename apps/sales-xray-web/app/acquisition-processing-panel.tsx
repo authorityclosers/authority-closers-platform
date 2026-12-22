@@ -654,9 +654,9 @@ export function AcquisitionProcessingPanel({
               Open report
             </button>
           </div>
-        ) : phase === "working" ? (
+        ) : phase === "working" || phase === "done" ? (
           <>
-            {next?.waiting ? (
+            {phase === "working" && next?.waiting ? (
               <div className={styles.main}>
                 <button
                   data-sx-feature="analysis_processing_next_recording"
@@ -669,7 +669,12 @@ export function AcquisitionProcessingPanel({
               </div>
             ) : null}
             {/* A narrow screen breaks between the two sentences. */}
-            <p className={styles.note}>
+            <p
+              className={styles.note}
+              // The report opens next: the line goes, its room stays, so
+              // nothing above it moves.
+              data-gone={phase === "done" ? "" : undefined}
+            >
               <span>You can leave.</span>{" "}
               <span>
                 {signedIn
