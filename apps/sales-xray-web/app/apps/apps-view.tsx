@@ -27,7 +27,7 @@ import { inPhoneApp } from "../leads/native-phone";
 import { useIPhoneApp } from "../in-app-client";
 import { useApkLinksAllowed } from "../purchase-policy";
 import { useAppRouter } from "../shell/app-router";
-import { cameFromTheApp, stepBack } from "../shell/step-back";
+import { cameFromTheApp, markStep, stepBack } from "../shell/step-back";
 import { ComputerApp } from "./computer-app";
 import { APP_STORE_URL, IPHONE_APP_LINE } from "./iphone";
 import { PLAY } from "./play";
@@ -268,10 +268,18 @@ const SOON = [
   },
 ] as const;
 
+/** This page is a step of the visit too, counted as it shows: only then does
+ *  an older browser know whether a page of the app is before it. */
+const asStep = (tell: () => void) => {
+  markStep();
+  tell();
+  return () => undefined;
+};
+
 /** The name, and Back for someone who came here from inside the app. */
 function AppsTop() {
   const router = useAppRouter();
-  const fromTheApp = useSyncExternalStore(never, cameFromTheApp, () => false);
+  const fromTheApp = useSyncExternalStore(asStep, cameFromTheApp, () => false);
   return (
     <header className={styles.top}>
       {fromTheApp ? (

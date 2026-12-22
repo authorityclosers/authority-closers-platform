@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { markStep, resetStepsForTests } from "../shell/step-back";
 import { AppsView } from "./apps-view";
 import { APP_STORE_URL } from "./iphone";
 import {
@@ -198,6 +199,26 @@ it("has a Back for someone who came from inside the app, and none for a visitor"
   );
   expect(back).toHaveBeenCalledTimes(1);
   back.mockRestore();
+});
+
+it("has that Back where the browser cannot list its history, too", async () => {
+  const show = () =>
+    act(async () => root.render(<AppsView android={readRelease(GITHUB)} />));
+  const arrow = () => host.querySelector('[aria-label="Back"]');
+  resetStepsForTests();
+  window.history.replaceState(null, "", "/apps");
+  await show();
+  // The visit's first page has nothing behind it.
+  expect(arrow()).toBeNull();
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  resetStepsForTests();
+  window.history.replaceState(null, "", "/settings/devices");
+  markStep();
+  window.history.pushState({ __NA: true }, "", "/apps");
+  await show();
+  expect(arrow()).not.toBeNull();
+  window.history.replaceState(null, "", "/");
 });
 
 it("shows the iPhone app only what is true on an iPhone", async () => {
