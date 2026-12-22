@@ -1,80 +1,211 @@
-/* Founders Brain v0: one question per screen, the setup flow's look
-   (welcome/setup-flow.module.css), inside Ask Dipak. */
+/* Founders Brain: the living brain on top, one question under it, the big mic
+   in the thumb's reach, and the seven parts it fills. On a computer the brain
+   and its parts stand beside the question. */
 
 .screen {
   display: grid;
   align-content: start;
-  gap: 12px;
   width: 100%;
-  max-width: 600px;
+  max-width: 560px;
   margin-inline: auto;
-  padding: 8px 16px 32px;
+  padding: 0 0 24px;
 }
 
-.body {
+.screen button {
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.screen button:disabled {
+  cursor: default;
+}
+
+.screen :where(button, summary, textarea, select):focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.top > button:first-child {
+  margin: 0;
+}
+
+.allOpen {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 0 8px;
+  border: 0;
+  background: none;
+  color: var(--sx-accent);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  white-space: nowrap;
+}
+
+/* Read aloud, not drawn. */
+.heard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* The stage: the brain stays in its place while the words under it change. */
+.stage {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
   width: 100%;
 }
 
-.eyebrow {
-  margin: 0 0 6px;
-  color: var(--sx-accent);
-  font-size: var(--sx-text-xs);
-  font-weight: 750;
-  line-height: var(--sx-leading-16);
+.brain {
+  display: grid;
+  place-items: center;
+  padding: 10px 0 16px;
 }
 
-.body h1 {
+.words {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  text-align: center;
+  animation: brain-words 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes brain-words {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.stage h1,
+.all h1 {
   margin: 0;
   color: var(--sx-ink);
-  font-size: var(--sx-text-2xl);
-  font-weight: 760;
+  font-size: var(--sx-text-xl);
+  font-weight: 780;
   letter-spacing: -0.02em;
-  line-height: var(--sx-leading-36);
+  line-height: var(--sx-leading-28);
   text-wrap: balance;
 }
 
-.body h1:focus {
+.stage h1:focus {
   outline: none;
+  box-shadow: none;
 }
 
-.lead {
-  margin: 8px 0 20px;
+.place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  margin: 0 0 10px;
   color: var(--sx-muted);
-  font-size: var(--sx-text-md);
-  line-height: var(--sx-leading-24);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
 }
 
-.label {
-  margin-bottom: 6px;
-  color: var(--sx-ink);
+.place b {
+  padding: 4px 10px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-accent-soft);
+  color: var(--sx-accent);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.intro,
+.lead {
+  margin: 8px 0 0;
+  color: var(--sx-muted);
   font-size: var(--sx-text-sm);
-  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-wrap: balance;
 }
 
-.input {
-  width: 100%;
-  min-height: 132px;
-  padding: 12px 14px;
-  border: 1px solid var(--sx-line-strong, var(--sx-line));
-  border-radius: 12px;
+/* The answer: one line that grows with the words. */
+.box {
+  margin-top: 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: 22px;
   background: var(--sx-surface);
+  box-shadow: inset 0 1px 0 var(--sx-lit-top);
+  transition:
+    border-color 200ms ease,
+    transform 520ms cubic-bezier(0.5, 0, 0.2, 1),
+    opacity 420ms ease;
+}
+
+.box:focus-within,
+.box[data-listening] {
+  border-color: var(--sx-accent);
+}
+
+.box:has([aria-invalid="true"]) {
+  border-color: var(--sx-bad);
+}
+
+.screen .input {
+  display: block;
+  width: 100%;
+  min-height: 50px;
+  max-height: 264px;
+  padding: 13px 18px;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  box-shadow: none;
   color: var(--sx-ink);
   font: inherit;
   font-size: var(--sx-text-md);
   line-height: var(--sx-leading-24);
-  resize: vertical;
+  resize: none;
+  text-align: center;
 }
 
-.input[aria-invalid="true"] {
-  border-color: var(--sx-bad);
+.box[data-words] .input {
+  text-align: start;
+}
+
+.input::placeholder {
+  color: var(--sx-muted);
+  opacity: 1;
+}
+
+/* Saved: the words go up into the brain. */
+.stage[data-busy] .box[data-words] {
+  opacity: 0;
+  transform: translateY(-190px) scale(0.24);
+}
+
+.stage[data-busy] :is(.place, .intro, .hint, .goes) {
+  opacity: 0;
+  transition: opacity 240ms ease;
 }
 
 .hint,
 .fieldError {
   margin: 8px 0 0;
-  font-size: var(--sx-text-sm);
-  line-height: var(--sx-leading-20);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  text-wrap: balance;
 }
 
 .hint {
@@ -83,28 +214,177 @@
 
 .fieldError {
   color: var(--sx-bad);
+  font-weight: 650;
 }
 
-.actions {
+/* The one row of controls: the mic in the middle while there is nothing to
+   save, then beside Save. It stays in reach over a long question. */
+.dock {
+  position: sticky;
+  z-index: 2;
+  bottom: calc(
+    var(--lx-bottom-nav-h, 0px) + env(safe-area-inset-bottom, 0px) + 6px
+  );
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
   gap: 8px;
-  margin-top: 24px;
+  margin-top: 14px;
+}
+
+.dock[data-ready] {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+}
+
+.dock[data-typed],
+.dock[data-two] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.dock[data-two] {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.dock[data-typed][data-ready] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.side {
+  display: grid;
+  justify-items: center;
+}
+
+.mic {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 40px;
+  background: none;
+  color: var(--sx-accent);
+}
+
+.micDisc {
+  position: relative;
+  display: grid;
+  width: 76px;
+  height: 76px;
+  place-items: center;
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      70% 60% at 50% 8%,
+      color-mix(in oklab, white 34%, transparent),
+      transparent 70%
+    ),
+    var(--sx-accent);
+  box-shadow:
+    inset 0 -8px 16px -8px color-mix(in oklab, black 30%, transparent),
+    0 14px 26px -14px var(--sx-accent);
+  color: var(--sx-accent-ink);
+  transition:
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dock[data-ready] .mic:not([aria-pressed="true"]) .micDisc {
+  width: 52px;
+  height: 52px;
+  background: var(--sx-accent-soft);
+  box-shadow: none;
+  color: var(--sx-accent);
+}
+
+.mic:active .micDisc {
+  transform: scale(0.94);
+}
+
+/* Listening: two soft rings leave the disc, one after the other. */
+.mic[aria-pressed="true"] .micDisc::before,
+.mic[aria-pressed="true"] .micDisc::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--sx-accent);
+  content: "";
+  animation: brain-listen 1.8s cubic-bezier(0.22, 0.6, 0.36, 1) infinite;
+}
+
+.mic[aria-pressed="true"] .micDisc::after {
+  animation-delay: 0.9s;
+}
+
+@keyframes brain-listen {
+  from {
+    opacity: 0.42;
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+
+.micWord {
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+}
+
+.mic:disabled .micDisc {
+  opacity: 0.5;
+}
+
+/* The language he speaks in: his last choice, a tap to change it. */
+.language {
+  position: relative;
+  display: inline-grid;
+  min-width: 64px;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: var(--sx-radius-pill);
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.language select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  border-radius: inherit;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.language:focus-within {
+  box-shadow: var(--sx-focus-ring);
 }
 
 .primary,
 .secondary {
+  position: relative;
   display: inline-flex;
   min-height: 52px;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  overflow: hidden;
   padding: 0 20px;
   border: 1px solid transparent;
   border-radius: var(--sx-radius-pill);
-  font: inherit;
   font-size: var(--sx-text-md);
   font-weight: 750;
-  cursor: pointer;
+  line-height: var(--sx-leading-24);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .primary {
@@ -113,81 +393,465 @@
 }
 
 .secondary {
-  min-height: 48px;
-  border-color: var(--sx-line);
-  background: transparent;
+  border-color: var(--sx-line-strong);
+  background: var(--sx-surface);
   color: var(--sx-ink);
-  font-weight: 700;
+}
+
+.primary > svg,
+.secondary > svg {
+  flex: none;
 }
 
 .primary:active:not(:disabled),
-.secondary:active:not(:disabled) {
-  transform: scale(var(--sx-press-scale, 0.97));
+.secondary:active:not(:disabled),
+.part:is(button):active {
+  transform: scale(0.97);
 }
 
 .primary:disabled,
-.secondary:disabled {
+.secondary:disabled,
+.quiet:disabled {
   opacity: 0.55;
-  cursor: default;
 }
 
-.primary:focus-visible,
-.secondary:focus-visible,
-.input:focus-visible,
-.list button:focus-visible,
-.row:focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--sx-focus-ring);
+/* The next question comes by itself: the button fills as it does. */
+.primary[data-filling]::before {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in oklab, white 22%, transparent);
+  content: "";
+  transform-origin: 0 50%;
+  animation: brain-next var(--fill) linear both;
+}
+
+.primary[data-filling] > * {
+  position: relative;
+}
+
+@keyframes brain-next {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.quiet {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: none;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.two {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 10px;
+  margin-top: 20px;
 }
 
 .spin {
   flex: none;
-  animation: founders-brain-spin 1s linear infinite;
+  animation: brain-spin 1s linear infinite;
 }
 
-@keyframes founders-brain-spin {
+@keyframes brain-spin {
   to {
     transform: rotate(360deg);
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .spin {
-    animation: none;
-  }
-}
-
-.note {
-  margin: 8px 0 0;
-  color: var(--sx-muted);
-  font-size: var(--sx-text-md);
-  line-height: var(--sx-leading-24);
-}
-
-.list {
+/* What this is, once: three lines, each with its sign. */
+.meet {
   display: grid;
-  gap: 4px;
-  margin: 0;
+  gap: 14px;
+  margin: 20px 0 24px;
   padding: 0;
   list-style: none;
 }
 
-.list button {
+.meet li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 550;
+  line-height: var(--sx-leading-24);
+  text-align: start;
+}
+
+.meet svg {
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--sx-accent-soft);
+  color: var(--sx-accent);
+}
+
+/* What landed: his own lines, one after the other. */
+.facts {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.facts li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 8px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+  text-align: start;
+  animation: brain-words 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(140ms + var(--at) * 130ms);
+}
+
+.facts svg {
+  margin-top: 2px;
+  color: var(--tone);
+}
+
+/* The seven parts, two rows of four with the way to all of them. */
+.screen [data-part] {
+  --tone: var(--lx-home-violet);
+}
+
+.screen [data-part="1"] {
+  --tone: var(--lx-home-sky);
+}
+
+.screen [data-part="2"] {
+  --tone: var(--lx-home-emerald);
+}
+
+.screen [data-part="3"] {
+  --tone: var(--lx-home-orange);
+}
+
+.screen [data-part="4"] {
+  --tone: var(--lx-home-rose);
+}
+
+.screen [data-part="5"] {
+  --tone: var(--lx-teal);
+}
+
+.knows {
+  width: 100%;
+  margin-top: 28px;
+}
+
+.knows h2,
+.fresh h2 {
+  margin: 0 0 10px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 780;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-24);
+}
+
+.parts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.parts[data-grown] {
   display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 18px;
+}
+
+.part {
+  display: grid;
+  min-width: 0;
+  min-height: 84px;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  padding: 8px 2px;
+  border: 1px solid var(--sx-line);
+  border-radius: 18px;
+  background: var(--sx-surface);
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-16);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.part > span:empty {
+  display: none;
+}
+
+.part strong {
+  max-width: 100%;
+  color: var(--sx-ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.part svg {
+  margin-bottom: 4px;
+  color: var(--sx-muted);
+}
+
+.part[data-known] svg {
+  color: var(--tone);
+}
+
+.part[data-known] {
+  background: linear-gradient(
+    color-mix(in oklab, var(--tone) 12%, var(--sx-surface)),
+    var(--sx-surface)
+  );
+}
+
+/* Right after an answer: seven signs in a row, the one that grew opened out
+   with its name and its count. */
+.parts[data-grown] .part {
+  flex: 0 1 38px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 14px;
+}
+
+.parts[data-grown] .part > :is(strong, span) {
+  display: none;
+}
+
+.parts[data-grown] .part svg {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.parts[data-grown] .part[data-grown] {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-color: color-mix(in oklab, var(--tone) 46%, transparent);
+  background: color-mix(in oklab, var(--tone) 16%, var(--sx-surface));
+  animation: brain-lights 620ms cubic-bezier(0.22, 1, 0.36, 1) 260ms both;
+}
+
+.parts[data-grown] .part[data-grown] > :is(strong, span) {
+  display: inline;
+  white-space: nowrap;
+}
+
+.parts[data-grown] .part[data-grown] b {
+  display: inline-block;
+  color: var(--tone);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+}
+
+.rolled {
+  animation: brain-roll 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes brain-roll {
+  from {
+    opacity: 0;
+    transform: translateY(0.7em);
+  }
+}
+
+@keyframes brain-lights {
+  from {
+    background: var(--sx-surface);
+    transform: scale(0.94);
+  }
+
+  45% {
+    transform: scale(1.05);
+  }
+}
+
+.part[data-add] {
+  border-style: dashed;
+  border-color: var(--sx-line-strong);
+  background: none;
+}
+
+.part[data-add] :is(svg, strong) {
+  color: var(--sx-accent);
+}
+
+/* Where a free thought goes: the question it fits first. */
+.goes {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+  text-align: start;
+  animation: brain-words 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.goes legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+}
+
+.goes label {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  min-height: 48px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--sx-line);
+  border-radius: 16px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+}
+
+.goes label:has(:checked) {
+  border-color: var(--sx-accent);
+  background: var(--sx-accent-soft);
+}
+
+.goes input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--sx-accent);
+}
+
+.goes .quiet {
+  justify-self: center;
+}
+
+/* Every question, part by part. */
+.all {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  animation: brain-words 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.all .lead {
+  margin: 2px 0 8px;
+  text-wrap: pretty;
+}
+
+.fold {
+  border: 1px solid var(--sx-line);
+  border-radius: 20px;
+  background: var(--sx-surface);
+}
+
+.fold summary {
+  display: grid;
+  min-height: 60px;
+  align-items: center;
+  grid-template-columns: 40px minmax(0, 1fr) auto 16px;
+  gap: 12px;
+  padding: 10px 16px 10px 12px;
+  border-radius: 20px;
+  color: var(--sx-ink);
+  cursor: pointer;
+  list-style: none;
+}
+
+.fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold summary > svg {
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  padding: 10px;
+  border-radius: 13px;
+  background: color-mix(in oklab, var(--tone) 14%, transparent);
+  color: var(--tone);
+}
+
+.fold summary strong {
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+}
+
+.fold summary > span {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-20);
+  white-space: nowrap;
+}
+
+.fold summary::after {
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border: solid var(--sx-muted);
+  border-width: 0 2px 2px 0;
+  content: "";
+  justify-self: center;
+  rotate: 45deg;
+  transition: rotate 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fold[open] summary::after {
+  margin-top: 4px;
+  rotate: 225deg;
+}
+
+.list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0 6px 8px;
+  list-style: none;
+}
+
+.list button {
+  display: grid;
   width: 100%;
   min-height: 52px;
   align-items: center;
+  grid-template-columns: 28px minmax(0, 1fr);
   gap: 12px;
-  padding: 8px 12px;
+  padding: 8px 10px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 14px;
   background: transparent;
   color: var(--sx-ink);
-  font: inherit;
-  font-size: var(--sx-text-md);
-  line-height: var(--sx-leading-24);
+  font-size: var(--sx-text-sm);
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
   text-align: start;
-  cursor: pointer;
 }
 
 .list button:active {
@@ -196,22 +860,127 @@
 
 .tick {
   display: inline-grid;
-  flex: none;
   width: 28px;
   height: 28px;
   place-items: center;
-  border: 1px solid var(--sx-line);
   border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill-soft);
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 
 .tick[data-done] {
-  border-color: transparent;
   background: var(--sx-accent-soft);
   color: var(--sx-accent);
+}
+
+.skipped {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+/* What a seller reads: the question in small, two lines of the answer. */
+.stage > .primary {
+  margin-top: 14px;
+}
+
+.fresh {
+  display: grid;
+  width: 100%;
+  gap: 8px;
+  margin-top: 26px;
+}
+
+.fresh h2 {
+  margin-bottom: 2px;
+}
+
+.short {
+  display: grid;
+  width: 100%;
+  gap: 4px;
+  padding: 12px 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: 18px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  text-align: start;
+}
+
+.fold .short {
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: none;
+}
+
+.fold .short:last-child {
+  border-radius: 0 0 20px 20px;
+}
+
+.short small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+}
+
+.short > span {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--sx-text-md);
+  font-weight: 550;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.short > span[data-open] {
+  display: block;
+}
+
+.note {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  padding-top: 8px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+}
+
+.note p {
+  margin: 0;
+}
+
+/* While it is read: the page's own shape. */
+.ghost {
+  display: grid;
+  width: 100%;
+  justify-items: center;
+  gap: 12px;
+}
+
+.ghost i {
+  width: 72%;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--sx-fill);
+}
+
+.ghost i:nth-child(2) {
+  width: 48%;
+}
+
+.ghost i:nth-child(3) {
+  width: 100%;
+  height: 52px;
+  margin-top: 12px;
+  border-radius: 22px;
 }
 
 /* The Ask Dipak menu's row, drawn like its neighbours (chat.module.css). */
@@ -231,6 +1000,11 @@
   background: var(--sx-fill-soft);
 }
 
+.row:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--sx-focus-ring);
+}
+
 .rowWords {
   display: grid;
   line-height: var(--sx-leading-20);
@@ -242,246 +1016,143 @@
   line-height: var(--sx-leading-16);
 }
 
-/* Dipak's guide (18 Dec 2026): his framing line, where the interview picks
-   up, and the seven days, each folded to one line until opened. */
-.framing {
-  margin: 12px 0 0;
-  padding: 0;
-  color: var(--sx-ink);
-  font-size: var(--sx-text-md);
-  font-style: italic;
-  line-height: var(--sx-leading-24);
+/* Computers: the brain and what it knows on the left, the question beside. */
+@media (min-width: 900px) {
+  :has(> .screen) {
+    width: 100%;
+    max-width: 1040px;
+    margin-inline: auto;
+  }
+
+  .screen {
+    max-width: none;
+  }
+
+  .stage {
+    grid-template-areas:
+      "brain words"
+      "knows words";
+    grid-template-columns: 360px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    column-gap: 56px;
+    padding-top: 16px;
+  }
+
+  .stage > .brain {
+    grid-area: brain;
+    padding: 24px 0 36px;
+  }
+
+  .stage > .brain > span {
+    --size: 232px !important;
+  }
+
+  .stage > .words {
+    grid-area: words;
+    align-content: center;
+    min-height: 520px;
+    padding: 36px 44px;
+    border: 1px solid var(--sx-line);
+    border-radius: 28px;
+    background: var(--sx-surface);
+  }
+
+  .stage > .knows {
+    grid-area: knows;
+    margin-top: 0;
+  }
+
+  .stage h1 {
+    font-size: var(--sx-text-2xl);
+    line-height: var(--sx-leading-36);
+  }
+
+  .stage .box,
+  .stage .goes label {
+    background: var(--sx-fill-soft);
+  }
+
+  .dock {
+    position: static;
+    margin-top: 22px;
+  }
+
+  .dock .primary,
+  .dock .secondary,
+  .two > button,
+  .words > .primary {
+    min-height: 48px;
+  }
+
+  .words > .primary {
+    justify-self: center;
+    min-width: 220px;
+  }
+
+  .all {
+    max-width: 760px;
+  }
+
+  /* Reading: one column in the middle. */
+  .stage:not(:has(.words)) {
+    grid-template-areas: none;
+    grid-template-columns: minmax(0, 720px);
+    grid-template-rows: none;
+    justify-content: center;
+  }
+
+  .stage:not(:has(.words)) > .brain {
+    grid-area: auto;
+  }
+
+  .stage:not(:has(.words)) > .brain > span {
+    --size: 148px !important;
+  }
+
+  .part:is(button):hover,
+  .short:hover {
+    border-color: var(--sx-line-strong);
+  }
+
+  .list button:hover {
+    background: var(--sx-fill-soft);
+  }
 }
 
-.framing::before {
-  content: "“";
-}
+@media (prefers-reduced-motion: reduce) {
+  .words,
+  .goes,
+  .all,
+  .facts li,
+  .spin,
+  .rolled,
+  .parts[data-grown] .part[data-grown],
+  .mic[aria-pressed="true"] .micDisc::before,
+  .mic[aria-pressed="true"] .micDisc::after,
+  .primary[data-filling]::before {
+    animation: none;
+  }
 
-.framing::after {
-  content: "”";
-}
+  .box,
+  .micDisc,
+  .primary,
+  .secondary,
+  .part {
+    transition: none;
+  }
 
-.count {
-  margin: -4px 0 8px;
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-  line-height: var(--sx-leading-16);
-}
+  .mic[aria-pressed="true"] .micDisc::before {
+    opacity: 0.22;
+    transform: scale(1.24);
+  }
 
-.progress {
-  margin: 16px 0 8px;
-  color: var(--sx-muted);
-  font-size: var(--sx-text-sm);
-  line-height: var(--sx-leading-20);
-}
+  .mic[aria-pressed="true"] .micDisc::after {
+    display: none;
+  }
 
-.days {
-  display: grid;
-  border-top: 1px solid var(--sx-line);
-}
-
-.day {
-  border-bottom: 1px solid var(--sx-line);
-}
-
-.day summary {
-  display: grid;
-  min-height: 56px;
-  align-items: center;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 4px 12px;
-  padding: 8px 4px;
-  cursor: pointer;
-  list-style: none;
-}
-
-.day summary::-webkit-details-marker {
-  display: none;
-}
-
-.day summary:focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--sx-focus-ring);
-}
-
-.dayName {
-  color: var(--sx-ink);
-  font-size: var(--sx-text-sm);
-  font-weight: 750;
-  line-height: var(--sx-leading-20);
-}
-
-.dayTheme {
-  min-width: 0;
-  color: var(--sx-ink);
-  font-size: var(--sx-text-sm);
-  line-height: var(--sx-leading-20);
-}
-
-.dayCount {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--sx-leading-16);
-  white-space: nowrap;
-}
-
-.day[open] .list {
-  padding-bottom: 8px;
-}
-
-.skipped {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-}
-
-.quiet {
-  min-height: 44px;
-  border: 0;
-  background: transparent;
-  color: var(--sx-muted);
-  font: inherit;
-  font-size: var(--sx-text-sm);
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.quiet:focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--sx-focus-ring);
-  border-radius: var(--sx-radius-pill);
-}
-
-/* Speak an answer (18 Dec 2026): the answer box holds the words, then one
-   row with the language and the mic. Without speech it is the plain box. */
-.box {
-  display: grid;
-  min-width: 0;
-}
-
-.box[data-voice] {
-  border: 1px solid var(--sx-line-strong, var(--sx-line));
-  border-radius: 16px;
-  background: var(--sx-surface);
-}
-
-.box[data-voice]:focus-within {
-  border-color: var(--sx-accent);
-}
-
-.box[data-voice]:has([aria-invalid="true"]) {
-  border-color: var(--sx-bad);
-}
-
-.box[data-voice] .input {
-  border: 0;
-  border-radius: 16px 16px 0 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.voice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 8px 8px;
-}
-
-.voiceLanguage {
-  min-width: 0;
-  min-height: 44px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--sx-muted);
-  font: inherit;
-  font-size: var(--sx-text-sm);
-  font-weight: 600;
-}
-
-.mic {
-  display: inline-flex;
-  flex: none;
-  min-height: 44px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: var(--sx-radius-pill);
-  background: var(--sx-accent-soft);
-  color: var(--sx-accent);
-  font: inherit;
-  font-size: var(--sx-text-sm);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.mic[aria-pressed="true"] {
-  background: var(--sx-accent);
-  color: var(--sx-accent-ink);
-}
-
-.mic:active:not(:disabled) {
-  transform: scale(var(--sx-press-scale, 0.97));
-}
-
-.mic:disabled,
-.voiceLanguage:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.mic:focus-visible,
-.voiceLanguage:focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--sx-focus-ring);
-}
-
-/* A seller's view: the founder's answers, each folded under its question. */
-.read {
-  display: grid;
-  margin-bottom: 20px;
-}
-
-.read h2 {
-  margin: 0 0 4px;
-  color: var(--sx-muted);
-  font-size: var(--sx-text-sm);
-  font-weight: 700;
-  line-height: var(--sx-leading-20);
-}
-
-.day .readQuestion {
-  grid-template-columns: minmax(0, 1fr) auto;
-  color: var(--sx-ink);
-  font-size: var(--sx-text-md);
-  font-weight: 600;
-  line-height: var(--sx-leading-24);
-}
-
-.readQuestion::after {
-  width: 8px;
-  height: 8px;
-  margin-inline: 8px 4px;
-  border: solid var(--sx-muted);
-  border-width: 0 2px 2px 0;
-  content: "";
-  rotate: 45deg;
-}
-
-.day[open] .readQuestion::after {
-  rotate: 225deg;
-}
-
-.readAnswer {
-  margin: 0;
-  padding: 0 4px 14px;
-  color: var(--sx-ink);
-  font-size: var(--sx-text-md);
-  line-height: var(--sx-leading-24);
-  overflow-wrap: anywhere;
-  white-space: pre-line;
+  .stage[data-busy] .box[data-words] {
+    opacity: 0.5;
+    transform: none;
+  }
 }

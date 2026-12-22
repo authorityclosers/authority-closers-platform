@@ -28,6 +28,7 @@ import { CATEGORIES, CATEGORY_LABELS } from "./library";
 import { toneOfCategory } from "./tones";
 import ad from "./ask-dipak.module.css";
 import css from "./chat.module.css";
+import styles from "./places.module.css";
 
 const PRACTICE_FORMATS = [
   ["Problem diagnosis", "Help me find the real reason for a price objection"],
@@ -102,20 +103,17 @@ export function LearningHome({
 }) {
   const [formats, setFormats] = useState(false);
   return (
-    <div className={css.welcome}>
-      <div className={css.hero}>
-        <h2>Hey! Dipak this side.</h2>
-        <p lang="hi">आज किस चीज़ में मदद चाहिए?</p>
-        <button
-          data-sx-feature="askdipak_learning_home_read_more"
-          type="button"
-          className={css.mentorAbout}
-          onClick={onAbout}
-        >
-          AI mentor based on Dipak’s approved material
-          <Info size={14} aria-hidden="true" />
-        </button>
-      </div>
+    <div className={`${css.welcome} ${styles.lessons}`}>
+      {/* A library opens with its search. */}
+      <button
+        data-sx-feature="askdipak_learning_home_search_lessons"
+        type="button"
+        className={styles.search}
+        onClick={() => go({ kind: "search" })}
+      >
+        <Search size={20} aria-hidden="true" />
+        Search 150+ lessons
+      </button>
       {/* One clear next step: where the seller left off, then today's two
           minutes; everything else waits below. */}
       {recent || challenge ? (
@@ -177,10 +175,10 @@ export function LearningHome({
           <button
             data-sx-feature="askdipak_learning_home_missions_open"
             type="button"
-            aria-label="My missions"
+            aria-label="All pinned skills"
             onClick={() => go({ kind: "missions" })}
           >
-            {maxPinned ? `${pinned.length} of ${maxPinned}` : "My missions"}
+            {maxPinned ? `${pinned.length} of ${maxPinned}` : "All"}
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         </div>
@@ -216,18 +214,7 @@ export function LearningHome({
           of 12 Dec 2026: half of what a salesperson needs they'd never think
           to ask until they see it). */}
       <section className={css.mentorTopics} aria-label="Dipak’s 10 topics">
-        <div className={css.mentorHead}>
-          Dipak’s 10 topics
-          <button
-            data-sx-feature="askdipak_learning_home_search_lessons"
-            type="button"
-            aria-label="Search 150+ lessons"
-            onClick={() => go({ kind: "search" })}
-          >
-            <Search size={14} aria-hidden="true" />
-            150+ lessons
-          </button>
-        </div>
+        <div className={css.mentorHead}>Dipak’s 10 topics</div>
         <div className={css.mentorTopicGrid}>
           {CATEGORIES.map((category) => {
             return (
@@ -416,6 +403,15 @@ export function LearningHome({
           </button>
         ))}
       </section>
+      <button
+        data-sx-feature="askdipak_learning_home_read_more"
+        type="button"
+        className={styles.about}
+        onClick={onAbout}
+      >
+        <Info size={14} aria-hidden="true" />
+        AI mentor based on Dipak’s approved material
+      </button>
     </div>
   );
 }

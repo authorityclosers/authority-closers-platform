@@ -1,0 +1,327 @@
+/* Ask Dipak's two places, told apart at first sight. Chat: his hello, one box
+   and one big round button, then every chat so far. Lessons: a library, its
+   search on top, and a small Ask that leads back to Chat. */
+
+/* ── Chat ─────────────────────────────────────────────────────────────── */
+
+.chat {
+  gap: 0;
+}
+
+.stage {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  padding-top: 8px;
+  text-align: center;
+}
+
+/* The light behind him: soft, wide, never an edge. */
+.stage::before {
+  position: absolute;
+  z-index: -1;
+  inset: -60px -40px 24px;
+  background:
+    radial-gradient(
+      38% 42% at 26% 34%,
+      color-mix(in oklab, var(--lx-home-violet) 30%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      40% 44% at 76% 30%,
+      color-mix(in oklab, var(--lx-home-sky) 28%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      46% 40% at 50% 78%,
+      color-mix(in oklab, var(--sx-accent) 26%, transparent),
+      transparent
+    );
+  content: "";
+  filter: blur(18px);
+  pointer-events: none;
+  animation: places-light 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes places-light {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+
+.stage > :global(.ask-place) {
+  width: 100%;
+}
+
+/* The box and its one big button: the mic, or Send once there are words. */
+.box {
+  width: 100%;
+  margin-top: 14px;
+}
+
+.box > div {
+  padding: 0;
+  background: none;
+}
+
+.box form {
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.box form > label {
+  width: 100%;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 26px;
+  background: var(--sx-surface);
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 18px 40px -28px color-mix(in oklab, var(--sx-accent) 60%, transparent);
+}
+
+.box form > label:focus-within,
+.box form[data-listening] > label {
+  border-color: var(--sx-accent);
+}
+
+.box form textarea {
+  min-height: 56px;
+  padding: 16px 20px;
+  text-align: center;
+}
+
+.box form[data-filled] textarea {
+  text-align: start;
+}
+
+.box form > div {
+  gap: 12px;
+  justify-content: center;
+}
+
+.box form > div > button {
+  min-height: 52px;
+  padding: 0 20px;
+  font-size: var(--sx-text-md);
+}
+
+.box form > div > button[data-variant="primary"] {
+  width: 76px;
+  min-width: 76px;
+  height: 76px;
+  padding: 0;
+  background:
+    radial-gradient(
+      70% 60% at 50% 8%,
+      color-mix(in oklab, white 34%, transparent),
+      transparent 70%
+    ),
+    var(--sx-accent);
+  box-shadow:
+    inset 0 -8px 16px -8px color-mix(in oklab, black 30%, transparent),
+    0 14px 26px -14px var(--sx-accent);
+}
+
+.box form > div > button[data-variant="primary"] svg {
+  width: 30px;
+  height: 30px;
+}
+
+.starters {
+  width: 100%;
+  margin-top: 20px;
+}
+
+.threads {
+  display: grid;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.threads h3 {
+  margin: 8px 0 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.threads ul {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--sx-line);
+  border-radius: 20px;
+  background: var(--sx-surface);
+  list-style: none;
+}
+
+.threads li + li {
+  border-top: 1px solid var(--sx-line);
+}
+
+.threads li > button {
+  display: grid;
+  width: 100%;
+  min-height: 56px;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 20px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 550;
+  line-height: var(--sx-leading-24);
+  text-align: start;
+}
+
+.threads li > button:active {
+  background: var(--sx-fill-soft);
+}
+
+.threads li > button > span:first-child {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.when {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+}
+
+.threads .all {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-self: center;
+  gap: 6px;
+  padding: 0 16px;
+  color: var(--sx-accent);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+/* ── Lessons ──────────────────────────────────────────────────────────── */
+
+.lessons {
+  gap: 0;
+  padding-top: 4px;
+}
+
+.lessons .search {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 0 18px;
+  border: 1px solid var(--sx-line);
+  border-radius: 18px;
+  background: var(--sx-surface);
+  color: var(--sx-muted);
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+  line-height: var(--sx-leading-24);
+  text-align: start;
+}
+
+.lessons .search svg {
+  flex: none;
+  color: var(--sx-accent);
+}
+
+.lessons .about {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  align-self: center;
+  gap: 6px;
+  margin: 4px 0 64px;
+  padding: 0 12px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  text-align: center;
+}
+
+.lessons .about svg {
+  flex: none;
+}
+
+/* The way to Chat, always in the thumb's reach. */
+.askDock {
+  position: absolute;
+  z-index: 3;
+  right: 16px;
+  bottom: 16px;
+}
+
+.askDock .ask {
+  display: inline-flex;
+  min-height: 52px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 22px 0 18px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-accent);
+  box-shadow: 0 16px 30px -16px var(--sx-accent);
+  color: var(--sx-accent-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  line-height: var(--sx-leading-24);
+  animation: places-ask 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.askDock .ask:active {
+  transform: scale(0.97);
+}
+
+@keyframes places-ask {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+@media (min-width: 900px) {
+  .stage {
+    padding-top: 36px;
+  }
+
+  .box {
+    max-width: 640px;
+  }
+
+  .threads li > button:hover {
+    background: var(--sx-fill-soft);
+  }
+
+  .lessons .search:hover {
+    border-color: var(--sx-line-strong);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage::before,
+  .askDock .ask {
+    animation: none;
+  }
+}

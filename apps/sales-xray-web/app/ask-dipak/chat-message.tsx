@@ -7,31 +7,15 @@ import {
   Pencil,
   UserRound,
 } from "lucide-react";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import type { ChatMessage as Message, Suggestion } from "./chat-state";
 import type { Growth } from "./coaching-client";
 import { ReplyActions } from "./reply-actions";
 import { AnswerMarkdown } from "./answer-markdown";
 import { go } from "./nav";
+import { useTyped } from "./use-typed";
 import css from "./chat.module.css";
 
-// ChatGPT-like pace: a few words at a time, the newest fading in (owner,
-// 12 Dec 2026: "feel how interactive UI works").
-// Answers type out at a pace a person can read along with (owner, 13 Dec
-// 2026: the old 2 words every 36 ms read as a flash, not as typing): one word
-// at a time, a beat after a comma and a longer one after a sentence ends.
-const WORDS_PER_FRAME = 1;
-const WORD_MS = 62;
-const COMMA_MS = 140;
-const SENTENCE_MS = 300;
-const wordDelay = (word: string | undefined) =>
-  !word
-    ? WORD_MS
-    : /[.!?।…]["'”’)]*\s*$/.test(word)
-      ? SENTENCE_MS
-      : /[,;:—–]\s*$/.test(word)
-        ? COMMA_MS
-        : WORD_MS;
 const COPY = {
   en: {
     lesson: "Dipak's lesson",
@@ -89,31 +73,7 @@ export function ChatMessage({
 }) {
   const copy = COPY[message.language ?? "en"];
   const [copied, setCopied] = useState(false);
-  const words = message.text.match(/\S+\s*/g) ?? [];
-  const [shown, setShown] = useState(() =>
-    reveal ? Math.min(WORDS_PER_FRAME, words.length) : words.length,
-  );
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    const update = () => setReduced(media?.matches ?? false);
-    update();
-    media?.addEventListener("change", update);
-    return () => media?.removeEventListener("change", update);
-  }, []);
-  const complete = !reveal || reduced || shown >= words.length;
-  const nextDelay = wordDelay(words[shown - 1]);
-  useEffect(() => {
-    if (complete) return;
-    const timer = window.setTimeout(
-      () => setShown((n) => Math.min(n + WORDS_PER_FRAME, words.length)),
-      nextDelay,
-    );
-    return () => clearTimeout(timer);
-  }, [complete, shown, nextDelay, words.length]);
-  useEffect(() => {
-    if (complete && reveal) onRevealed?.();
-  }, [complete, reveal, onRevealed]);
+  const { text, complete, finish } = useTyped(message.text, reveal, onRevealed);
   if (message.role === "user")
     return (
       <p
@@ -174,7 +134,7 @@ export function ChatMessage({
         >
           <AnswerText
             message={message}
-            text={complete ? message.text : words.slice(0, shown).join("")}
+            text={text}
             onAsk={busy ? undefined : onAsk}
           />
           {!complete && <span className={css.cursor} aria-hidden="true" />}
@@ -185,10 +145,7 @@ export function ChatMessage({
           data-sx-feature="askdipak_chat_message_show_full_reply"
           className={css.revealControl}
           type="button"
-          onClick={() => {
-            setShown(words.length);
-            onRevealed?.();
-          }}
+          onClick={finish}
         >
           Show full reply
         </button>

@@ -213,5 +213,19 @@ export function restart() {
   if (currentHref() !== ASK_PATH) pending = { href: ASK_PATH, move: "restart" };
 }
 
+/** A question another screen hands to the chat: asked there as it opens. */
+let toAsk: string | null = null;
+export function askInChat(question: string) {
+  toAsk = question;
+  go(HOME);
+}
+/** Whether one waits, without taking it. */
+export const handedAsk = (): boolean => toAsk !== null;
+export function takeAsk(): string | null {
+  const question = toAsk;
+  toAsk = null;
+  return question;
+}
+
 /** For tests: the trail as it stands. */
 export const trailNow = (): readonly string[] => trail;

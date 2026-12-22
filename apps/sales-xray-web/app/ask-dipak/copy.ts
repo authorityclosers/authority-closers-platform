@@ -82,10 +82,10 @@ export const COPY = {
   backToQuestions: "Back to questions",
   notFound: "Lesson not found.",
   // The coaching loop's way in (13 Nov 2026 meeting); words to redesign.
-  myMissions: "My Next-call missions",
-  myMissionsMeta: "Your active missions and calls to answer",
+  myMissions: "Pinned skills",
+  myMissionsMeta: "Your pinned skills and calls to answer",
   // The home's section names (sx-redesign board pick B, 21 Nov 2026).
-  myMissionsShort: "My missions",
+  myMissionsShort: "Pinned skills",
   lessonsLabel: "Lessons",
   // A lesson drafted for Dipak to confirm (owner, 16 Nov 2026).
   draftTag: "Draft · Dipak to confirm",
@@ -132,5 +132,5 @@ export const COPY = {
   lessonCount: (count: number) =>
     `${count} ${count === 1 ? "lesson" : "lessons"}`,
   missionFull:
-    "5 missions पहले से active हैं। My missions में एक हटाकर इसे active करें।",
+    "5 skills पहले से pinned हैं। Pinned skills में एक हटाकर इसे pin करें।",
 } as const;

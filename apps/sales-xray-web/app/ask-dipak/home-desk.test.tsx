@@ -167,7 +167,7 @@ it("takes 'no chance' as not done, with no penalty words", async () => {
   expect(host.textContent).not.toMatch(/fail|wrong|score:/i);
 });
 
-it("links to My missions when no call is waiting", async () => {
+it("links to Pinned skills when no call is waiting", async () => {
   fake.waiting = false;
   await show((open) => <MissionStrip open={open} />);
   const ask = host.querySelector<HTMLAnchorElement>(

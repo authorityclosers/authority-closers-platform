@@ -107,20 +107,23 @@ export function ReplyActions({
       }
       // Await the saved mission before focus; the server enforces its active cap.
       if (!(await setItem(lesson, "mission", true)))
-        throw new Error("Couldn’t save this mission. Try again.");
+        throw new Error("Couldn’t save this skill. Try again.");
       const updated = await setActive(lesson, true);
       onGrowthChange?.(updated);
       if (mounted.current) setPinnedLesson(lesson);
       notify({
         id: "ask-dipak-pin",
         tone: "info",
-        title: "Mission pinned",
-        message: "The approved lesson’s action is in My Next-Call Missions.",
+        title: "Skill pinned",
+        message:
+          "Dipak asks about it after your calls. It is in Pinned skills.",
       });
     } catch (error) {
       failed(
-        "Couldn’t pin this mission",
-        error instanceof Error ? error.message : "Try again from My missions.",
+        "Couldn’t pin this skill",
+        error instanceof Error
+          ? error.message
+          : "Try again from Pinned skills.",
       );
     } finally {
       lock.current = false;
@@ -221,12 +224,12 @@ export function ReplyActions({
           onClick={() => void pin()}
           title={
             lesson
-              ? "Pin the approved lesson’s mission"
-              : "Open an approved lesson to choose a mission"
+              ? "Pin this lesson’s skill"
+              : "Open an approved lesson to pin a skill"
           }
         >
           <Pin size={17} aria-hidden="true" />
-          {pinned ? "Pinned" : "Pin mission"}
+          {pinned ? "Pinned" : "Pin skill"}
         </button>
         <button
           data-sx-feature="askdipak_reply_actions_more_answer_actions"

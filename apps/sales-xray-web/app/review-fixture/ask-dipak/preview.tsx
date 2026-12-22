@@ -22,6 +22,8 @@ import { COPY } from "../../ask-dipak/copy";
 import { LESSON_PATH } from "../../ask-dipak/lessons";
 import { PROGRESS_PATH, loadProgress } from "../../ask-dipak/progress";
 import { WorkspaceAccessContext } from "../../workspace-access";
+import { sampleBrain } from "./sample-brain";
+import { sampleChats } from "./sample-chats";
 
 const SELLER = "00000000-0000-4000-8000-000000000002";
 const TENANT = "00000000-0000-4000-8000-000000000004";
@@ -94,9 +96,21 @@ function install() {
           : { enabled },
       );
     }
+    // Founders Brain with made-up answers, saved for this visit only.
+    if (path.startsWith("/v1/sales-xray/founders-brain")) {
+      await new Promise((done) => setTimeout(done, 500));
+      return json(sampleBrain(path, init));
+    }
     if (path.startsWith(`${COACH}/conversations`)) {
-      if (new URLSearchParams(window.location.search).get("chat") === "1")
-        return real(input, init);
+      const chat = new URLSearchParams(window.location.search).get("chat");
+      if (chat === "1") return real(input, init);
+      if (chat !== "none") {
+        const answer = await sampleChats(
+          path.slice(`${COACH}/conversations`.length),
+          init,
+        );
+        if (answer) return json(answer);
+      }
       return path === `${COACH}/conversations`
         ? json({ conversations: [] })
         : new Response(
@@ -118,8 +132,14 @@ function install() {
       return json({
         missions: [
           {
+            question_id: "DM02",
+            title: "Ask who else decides",
+            mission: mentorLesson.mission,
+            answer: null,
+          },
+          {
             question_id: "PG01",
-            title: "Discovery question",
+            title: "Ask one more question before you explain",
             mission: mentorLesson.mission,
             answer: null,
           },

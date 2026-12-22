@@ -1,0 +1,250 @@
+/* The living brain (brain-sign.tsx). Each part keeps one tone of the app's own
+   five; the light behind it is those tones, soft, spilling past the drawing. */
+.sign {
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--size);
+  height: calc(var(--size) * 118 / 120);
+  isolation: isolate;
+}
+
+.sign::before {
+  position: absolute;
+  z-index: -1;
+  inset: -18%;
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      36% 36% at 30% 30%,
+      color-mix(in oklab, var(--lx-home-violet) 44%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      36% 36% at 72% 32%,
+      color-mix(in oklab, var(--lx-home-sky) 42%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      38% 34% at 64% 72%,
+      color-mix(in oklab, var(--lx-teal-2) 40%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      34% 32% at 30% 70%,
+      color-mix(in oklab, var(--lx-home-rose) 30%, transparent),
+      transparent
+    );
+  content: "";
+  opacity: 0.62;
+  filter: blur(14px);
+  animation: brain-haze 7s ease-in-out infinite;
+}
+
+.sign svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform-origin: 50% 54%;
+  animation: brain-breathe 5.2s ease-in-out infinite;
+}
+
+.sign [data-part] {
+  --tone: var(--lx-home-violet);
+
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+.sign [data-part="1"] {
+  --tone: var(--lx-home-sky);
+}
+
+.sign [data-part="2"] {
+  --tone: var(--lx-home-emerald);
+}
+
+.sign [data-part="3"] {
+  --tone: var(--lx-home-orange);
+}
+
+.sign [data-part="4"] {
+  --tone: var(--lx-home-rose);
+}
+
+.sign [data-part="5"] {
+  --tone: var(--lx-teal-2);
+}
+
+.sign [data-part="6"] {
+  --tone: var(--lx-home-violet);
+}
+
+.body {
+  fill: color-mix(in oklab, var(--sx-surface) 72%, transparent);
+}
+
+.light {
+  fill: color-mix(in oklab, var(--tone) 62%, var(--sx-surface));
+  opacity: var(--share);
+  transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.folds,
+.edge {
+  stroke: color-mix(in oklab, var(--sx-ink) 26%, transparent);
+  stroke-width: 1.5;
+}
+
+[data-lit] > .edge {
+  stroke: color-mix(in oklab, var(--tone) 82%, var(--sx-ink));
+}
+
+[data-lit] > .folds {
+  stroke: color-mix(in oklab, var(--tone) 58%, var(--sx-ink));
+}
+
+.pulse {
+  stroke: color-mix(in oklab, var(--tone) 40%, white);
+  stroke-dasharray: 12 88;
+  stroke-width: 2.2;
+  opacity: 0;
+}
+
+[data-lit] > .pulse {
+  opacity: 0.9;
+  animation: brain-pulse 5.6s linear infinite;
+  animation-delay: calc(var(--at) * -0.8s);
+}
+
+/* Taking something in: the light goes round quicker and each part answers in
+   its turn. */
+.sign[data-working] .pulse {
+  opacity: 1;
+  animation: brain-pulse 1.1s linear infinite;
+  animation-delay: calc(var(--at) * -0.16s);
+}
+
+.sign[data-working] .light {
+  animation: brain-think 980ms ease-in-out infinite;
+  animation-delay: calc(var(--at) * 90ms);
+}
+
+/* The part that learned: it opens once and stays brighter. */
+.sign [data-grown] {
+  animation: brain-grow 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sign [data-grown] > .light {
+  animation: brain-fill 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sign [data-grown] > .edge {
+  stroke-width: 2.2;
+}
+
+.sign[data-grown]::before {
+  animation: brain-burst 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* On coloured glass: white lines, white light. */
+.sign[data-glass]::before {
+  display: none;
+}
+
+.sign[data-glass] .body {
+  fill: color-mix(in oklab, white 8%, transparent);
+}
+
+.sign[data-glass] .light {
+  fill: color-mix(in oklab, white 34%, transparent);
+}
+
+.sign[data-glass] .edge,
+.sign[data-glass] .folds {
+  stroke: color-mix(in oklab, white 88%, transparent);
+  stroke-width: 2.6;
+}
+
+.sign[data-glass] .pulse {
+  stroke: white;
+  stroke-width: 4;
+}
+
+@keyframes brain-breathe {
+  50% {
+    transform: scale(1.025);
+  }
+}
+
+@keyframes brain-haze {
+  50% {
+    opacity: 0.9;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes brain-pulse {
+  from {
+    stroke-dashoffset: 100;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes brain-think {
+  50% {
+    opacity: calc(var(--share) + 0.4);
+  }
+}
+
+@keyframes brain-grow {
+  from {
+    transform: scale(0.9);
+  }
+
+  45% {
+    transform: scale(1.07);
+  }
+}
+
+@keyframes brain-fill {
+  from {
+    opacity: 0;
+  }
+
+  45% {
+    opacity: 1;
+  }
+}
+
+@keyframes brain-burst {
+  from {
+    opacity: 0.2;
+    transform: scale(0.72);
+  }
+
+  40% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sign::before,
+  .sign svg,
+  .sign .pulse,
+  .sign .light,
+  .sign [data-grown],
+  .sign [data-grown] > .light,
+  .sign[data-working] .pulse,
+  .sign[data-working] .light,
+  .sign[data-grown]::before {
+    animation: none;
+  }
+}

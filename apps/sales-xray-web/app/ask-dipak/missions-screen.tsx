@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * My Next-call missions (redesign study §5 S5, N-B; 13 Nov 2026 meeting,
+ * Pinned skills (redesign study §5 S5, N-B; 13 Nov 2026 meeting,
  * section 5). One focal point: the calls that wait for the seller's answer
  * come first, as mint check-in cards ("… वाली call में try किया?"), one per
  * call from a lead, from the real coaching API (coaching-client.ts). Then the
- * active missions (up to three) with how many calls each was tried on, the
- * ticked ones to make active, and the calls already answered. A check-in is
+ * pinned skills (up to five) with how many calls each was tried on, the
+ * ticked ones to pin, and the calls already answered. A check-in is
  * the seller's own word, "tried" never "worked"; nothing here scores it and
  * "no chance" carries no penalty, so its count is not shown.
  */
@@ -37,25 +37,26 @@ import { viewHref, type AskView } from "./nav";
 import { toneOfCategory } from "./tones";
 
 const WORDS = {
-  title: "My Next-call missions",
-  sub: "Keep up to 5 active. After each call, say whether you did them.",
+  title: "Pinned skills",
+  sub: "Pin up to 5. After each call, say whether you did them.",
   waiting: "Waiting for your answer",
-  active: "Active",
-  ticked: "Ticked, not active",
+  active: "Pinned",
+  ticked: "Ticked, not pinned",
   answered: "Answered",
-  makeActive: "Make active",
-  drop: "Drop",
+  makeActive: "Pin",
+  drop: "Unpin",
   // The check-in's two answers (study §5 S4.7); the server keeps yes or no.
   did: COPY.checkinYes,
   didnt: COPY.checkinNo,
   // The empty state (study §5 S5, chat 2).
   none: "One idea can change your next call.",
-  noneHint: "Find a useful question, then keep its next-call mission here.",
+  noneHint:
+    "Pin a skill from any lesson. Dipak asks about it after your calls.",
   explore: "Explore situations",
   noCalls: "Your calls from leads show here, to answer after each one.",
-  noActive: "Make a mission active to be asked about it after calls.",
-  full: "6 are active. Drop one to add another.",
-  failed: "Couldn’t open your missions",
+  noActive: "Pin a skill to be asked about it after calls.",
+  full: (most: number) => `${most} are pinned. Unpin one to add another.`,
+  failed: "Couldn’t open your pinned skills",
   retry: "Try again",
 };
 
@@ -401,7 +402,9 @@ export function MissionsScreen({ open }: { open?: (view: AskView) => void }) {
       </Section>
       {ticked.length ? (
         <Section id="ad-missions-ticked" title={WORDS.ticked}>
-          {full ? <p className={styles.mutedNote}>{WORDS.full}</p> : null}
+          {full ? (
+            <p className={styles.mutedNote}>{WORDS.full(growth.max_active)}</p>
+          ) : null}
           {ticked.map((mission) => (
             <TickedRow
               key={mission.question_id}

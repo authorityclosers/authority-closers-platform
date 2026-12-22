@@ -143,7 +143,7 @@ export function MissionStrip({ open }: { open: Open }) {
         setGrowth(mine);
         setCalls(latest);
       },
-      // No strip when the coaching API can't be reached: My missions says why.
+      // No strip when the coaching API can't be reached: Pinned skills says why.
       () => undefined,
     );
     return () => {

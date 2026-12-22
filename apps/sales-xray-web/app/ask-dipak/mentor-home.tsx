@@ -81,10 +81,10 @@ function MentorLesson({
       notify({
         id: "ask-dipak-pin",
         tone: "error",
-        title: "Mission isn’t active yet",
+        title: "Skill isn’t pinned yet",
         message:
-          "You can keep up to five active missions. Open My missions to check, then try again.",
-        action: { label: "My missions", run: () => go({ kind: "missions" }) },
+          "You can pin up to five skills. Open Pinned skills to check, then try again.",
+        action: { label: "Pinned skills", run: () => go({ kind: "missions" }) },
       });
     } finally {
       setPinning(false);
@@ -209,7 +209,7 @@ function MentorLesson({
             onClick={() => void pin()}
             disabled={pinning || pinned}
           >
-            {pinned ? "Mission pinned" : "Pin this mission"}
+            {pinned ? "Skill pinned" : "Pin this skill"}
           </Button>
           <p className={css.hint}>
             Your own practice report is separate from observed call evidence.
