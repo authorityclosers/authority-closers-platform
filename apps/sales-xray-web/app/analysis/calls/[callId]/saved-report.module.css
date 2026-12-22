@@ -1,30 +1,32 @@
-.opening {
-  display: grid;
-  align-content: start;
-  gap: 16px;
-  max-width: 960px;
-  width: 100%;
+/* The report's outline over the page while the report is put together under
+   it (opening-curtain.tsx, which sets its box): over the report's own pinned
+   rows, under the app's bars. */
+.curtain {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  left: 0;
   box-sizing: border-box;
-  margin-inline: auto;
-  /* The report's outline (shell/report-ghost.tsx) keeps its own gutters. */
-  padding: 0;
-  color: var(--sx-ink);
+  overflow: hidden;
+  background: var(--lx-paper);
+  opacity: 1;
+  transition: opacity 360ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.summary {
-  padding: 16px;
-  border-radius: var(--sx-tile-radius, 20px);
-  background: var(--sx-surface);
-  box-shadow: var(--sx-shadow-1);
+.curtain[data-opening-curtain="lifting"] {
+  opacity: 0;
+  pointer-events: none;
 }
 
-.summary h2 {
-  margin: 0 0 12px;
-  font-size: var(--sx-text-md);
+/* A computer's page keeps its room around the report. */
+@media (min-width: 900px) {
+  .curtain {
+    padding: 24px clamp(24px, 4vw, 48px) 0;
+  }
 }
 
-.summary p {
-  margin: 0;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
+@media (prefers-reduced-motion: reduce) {
+  .curtain {
+    transition: none;
+  }
 }

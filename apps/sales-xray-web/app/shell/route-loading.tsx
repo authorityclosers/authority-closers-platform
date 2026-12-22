@@ -11,7 +11,8 @@
  * on arrival is the content filling in. Pages outside the app frame (sign
  * in, policies) get a quiet blank page instead of the app's frame.
  *
- * Only the shared outline and Leads' are part of every page's code; each
+ * Only the shared outline, Leads' and a report's are part of every page's
+ * code (a tapped report shows its own outline from the first frame); each
  * other page's outline loads on demand (the shared one holds its place).
  * A page whose outline lives inside its own big module (Insights, Invites,
  * Review) gets the shared outline in its place in the frame.
@@ -24,6 +25,7 @@ import { callIdFromPath } from "../analysis-routes";
 import { isShellRoute } from "../app-session";
 import { LeadsSkeleton } from "../leads/leads-skeleton";
 import { useWorkspaceAccess } from "../workspace-access";
+import { CallOpeningSkeleton } from "./call-opening-skeleton";
 import { PageSkeleton, type SkeletonVariant } from "./page-skeleton";
 
 // Each page's own outline loads with that page's code, not with every page
@@ -53,12 +55,6 @@ const AskDipakLoading = dynamic(
 const ReportsLoading = dynamic(() => import("../reports/loading"), {
   loading: () => <OutlineLoading active="dashboard" />,
 });
-const CallLoading = dynamic(
-  () => import("../analysis/calls/[callId]/loading"),
-  {
-    loading: () => <OutlineLoading variant="report" />,
-  },
-);
 const CallsLoading = dynamic(() => import("../calls/loading"), {
   loading: () => <OutlineLoading />,
 });
@@ -224,7 +220,7 @@ export function RouteLoading({ pathname }: { pathname?: string }) {
     case "new":
       return <NewAnalysisSkeleton />;
     case "call":
-      return <CallLoading />;
+      return <CallOpeningSkeleton />;
     case "dashboard":
       return <DashboardLoading />;
     case "growth":

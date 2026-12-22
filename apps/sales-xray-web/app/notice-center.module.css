@@ -44,9 +44,9 @@
   position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: 12px;
   align-items: start;
-  padding: 12px 10px 12px 14px;
+  padding: 12px 10px 12px 12px;
   border: 1px solid var(--sx-glass-edge);
   border-radius: var(--sx-radius-lg);
   background: var(--sx-glass-thick);
@@ -60,17 +60,6 @@
 
 .card:focus {
   outline: none;
-}
-
-.card::before {
-  position: absolute;
-  top: 12px;
-  bottom: 12px;
-  left: 0;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--tone);
-  content: "";
 }
 
 .card[data-tone="error"],
@@ -107,8 +96,15 @@
 }
 
 .icon {
-  margin-top: 1px;
   color: var(--tone);
+}
+
+/* What kind of news it is: its sign on a soft ground of its own colour. */
+.card > .icon {
+  box-sizing: content-box;
+  padding: 8px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--tone) 13%, transparent);
 }
 
 .body {

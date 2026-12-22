@@ -1,0 +1,327 @@
+/* A chosen call's few choices and its one button (call-choices.tsx), under the
+   call's voice. Centred, no boxes: the words, the choices and the button stand
+   on the page itself. */
+.choices.choices {
+  --choice-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: center;
+  animation: choices-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ---------- The report's language ---------- */
+.language {
+  display: grid;
+  max-width: 100%;
+  justify-items: center;
+  gap: 8px;
+}
+
+.label {
+  color: var(--lx-muted);
+  font: var(--sx-text-label);
+}
+
+.languages {
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.always,
+.second {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 16px 0 12px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  font: 650 var(--sx-text-sm) / var(--sx-leading-20) var(--lx-font-ui);
+  white-space: nowrap;
+}
+
+/* English is always written: chosen, and not a button. */
+.always,
+.second[aria-pressed="true"] {
+  background: color-mix(
+    in oklab,
+    var(--lx-home-primary) 13%,
+    var(--lx-surface)
+  );
+  box-shadow: inset 0 0 0 1.5px
+    color-mix(in oklab, var(--lx-home-primary) 42%, transparent);
+  color: var(--sx-primary-ink);
+}
+
+.second {
+  background: var(--lx-surface);
+  box-shadow: var(--sx-shadow-1);
+  color: var(--lx-ink);
+  cursor: pointer;
+  transition:
+    background-color 300ms var(--choice-ease),
+    box-shadow 300ms var(--choice-ease),
+    color 300ms var(--choice-ease),
+    transform 160ms var(--choice-ease);
+}
+
+.second > svg {
+  color: var(--lx-muted);
+  transition: color 300ms var(--choice-ease);
+}
+
+.second[aria-pressed="true"] > svg {
+  color: inherit;
+}
+
+.second:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.second:disabled {
+  cursor: default;
+}
+
+/* ---------- The terms ---------- */
+.terms {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  justify-items: center;
+  container-type: inline-size;
+}
+
+.terms .agree {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0;
+  color: var(--lx-ink-2);
+  font: 500 var(--sx-text-sm) / var(--sx-leading-20) var(--lx-font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* In two lines the words are as wide as the longer one, so box and words
+   still stand on the centre line. */
+@container (max-width: calc(17.6rem + 40px)) {
+  .agree > span {
+    max-width: 11rem;
+  }
+}
+
+.agree a {
+  color: var(--lx-ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* A real check box, large enough for a thumb, with the app's own tick. */
+.terms .agree input {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  margin: 0;
+  border: 2px solid color-mix(in oklab, var(--lx-ink) 38%, transparent);
+  border-radius: 9px;
+  appearance: none;
+  background: var(--lx-surface);
+  cursor: pointer;
+  transition:
+    border-color 220ms var(--choice-ease),
+    background-color 220ms var(--choice-ease);
+}
+
+.terms .agree input:checked {
+  border-color: transparent;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 12.6 4.4 4.3L18.6 7.6'/%3E%3C/svg%3E")
+      center / 22px no-repeat border-box,
+    var(--sx-gloss) border-box;
+  animation: tick-in 320ms var(--choice-ease);
+}
+
+.terms .agree input:disabled {
+  cursor: default;
+}
+
+/* ---------- Privacy details: the server's own words, one tap away ---------- */
+.privacy {
+  max-width: 100%;
+}
+
+.privacy summary {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  color: var(--lx-muted);
+  font: var(--sx-text-label);
+  list-style: none;
+  cursor: pointer;
+}
+
+.privacy summary::-webkit-details-marker {
+  display: none;
+}
+
+.privacy summary::after {
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  content: "";
+  transform: rotate(45deg);
+  transition: transform 300ms var(--choice-ease);
+}
+
+.privacy[open] summary::after {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+
+.words {
+  display: grid;
+  gap: 8px;
+  max-width: 62ch;
+  padding: 2px 0 8px;
+  text-align: left;
+}
+
+.choices .words p {
+  margin: 0;
+  color: var(--lx-ink-3);
+  font: 400 var(--sx-text-xs) / var(--sx-leading-20) var(--lx-font-ui);
+}
+
+/* ---------- The one button ----------
+   It keeps to the bottom of the screen when the words above it are long, so it
+   never has to be looked for. */
+.go {
+  position: sticky;
+  z-index: 1;
+  bottom: 8px;
+  display: grid;
+  width: min(100%, 440px);
+  gap: 8px;
+  isolation: isolate;
+}
+
+/* Long words run out under it, down to the tab bar, instead of showing around
+   it. The lower part is a shadow: it adds nothing to scroll. */
+.go::before {
+  position: absolute;
+  z-index: -1;
+  background: linear-gradient(to bottom, transparent, var(--lx-paper) 26px);
+  box-shadow: 0 60px 0 var(--lx-paper);
+  content: "";
+  inset: -26px -16px -8px;
+  pointer-events: none;
+}
+
+.main,
+.analyse {
+  display: inline-flex;
+  width: 100%;
+  min-height: 56px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 24px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-gloss);
+  box-shadow: var(--sx-gloss-depth);
+  color: var(--sx-gloss-ink);
+  cursor: pointer;
+  font: 700 var(--sx-text-md) / var(--sx-leading-24) var(--lx-font-ui);
+  letter-spacing: -0.01em;
+  transition:
+    filter 220ms var(--choice-ease, ease),
+    transform 160ms var(--choice-ease, ease);
+}
+
+.main:hover:not(:disabled),
+.analyse:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.main:active:not(:disabled),
+.analyse:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Not yet: the terms come first. The same button, waiting; a tap goes through
+   to what it stands on, which points at the check box. */
+.main.main:disabled,
+.analyse.analyse:disabled {
+  opacity: 1;
+  pointer-events: none;
+  background: color-mix(in oklab, var(--lx-ink) 9%, var(--lx-surface));
+  box-shadow: none;
+  color: var(--lx-muted);
+  cursor: default;
+}
+
+.blocked {
+  max-width: 36ch;
+  margin: 0 auto;
+  color: var(--lx-muted);
+  font: var(--sx-text-secondary);
+  text-align: center;
+}
+
+.second:focus-visible,
+.terms .agree input:focus-visible,
+.agree a:focus-visible,
+.privacy summary:focus-visible,
+.main:focus-visible,
+.analyse:focus-visible {
+  outline: 3px solid var(--lx-closing);
+  outline-offset: 2px;
+}
+
+@keyframes choices-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes tick-in {
+  from {
+    transform: scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .choices.choices,
+  .terms .agree input:checked {
+    animation: none;
+  }
+
+  .second,
+  .second > svg,
+  .terms .agree input,
+  .privacy summary::after,
+  .main,
+  .analyse {
+    transition: none;
+  }
+}

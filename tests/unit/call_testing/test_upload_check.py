@@ -39,7 +39,7 @@ def _screen(box: str, label: str, button: str, checked: bool = False) -> str:
         "<hierarchy>"
         + "".join(
             (
-                _node("View", "[92,775][368,852]", "1 file added"),
+                _node("View", "[92,775][368,852]", "Add another recording"),
                 _node("CheckBox", box, checked=checked),
                 _node("TextView", label, "I agree to the"),
                 _node("Button", button, "Analyse my call"),
@@ -83,7 +83,7 @@ def test_labelled_nodes_keep_their_centres() -> None:
     nodes = upload.parse_nodes(
         _screen("[154,1153][211,1209]", "[238,1150][553,1218]", "[148,1305][913,1441]")
     )
-    assert (230, 813, "1 file added") in nodes
+    assert (230, 813, "Add another recording") in nodes
     assert all(label for _, _, label in nodes)  # the unlabelled checkbox isn't listed
     assert upload.HEADER_BOTTOM < 400 < upload.SAFE_BOTTOM
 

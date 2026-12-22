@@ -1,0 +1,114 @@
+/* The call's own voice, drawn with light. It fills the box it is given and
+   its glow runs out softly: no edge of a box ever shows. */
+.stage {
+  /* How strong the haze is in this theme, and at this step (0-1). */
+  --haze: 0.62;
+  --haze-now: 1;
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  isolation: isolate;
+  touch-action: pan-y;
+}
+
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* The living sheet reaches beyond the picture (SPILL in voice-field.ts). */
+.stage canvas[data-sheet] {
+  inset: -45% 0 auto;
+  height: 190%;
+}
+
+/* The haze behind the light: the app's four tones, far out of focus. */
+.stage::before {
+  position: absolute;
+  z-index: -1;
+  inset: 4% 0;
+  background-image:
+    radial-gradient(
+      34% 46% at 16% 52%,
+      color-mix(in oklab, var(--lx-home-emerald) 30%, transparent),
+      transparent 74%
+    ),
+    radial-gradient(
+      34% 52% at 42% 44%,
+      color-mix(in oklab, var(--lx-home-sky) 30%, transparent),
+      transparent 74%
+    ),
+    radial-gradient(
+      34% 50% at 66% 56%,
+      color-mix(in oklab, var(--lx-home-violet) 30%, transparent),
+      transparent 74%
+    ),
+    radial-gradient(
+      28% 42% at 88% 50%,
+      color-mix(in oklab, var(--lx-home-rose) 24%, transparent),
+      transparent 74%
+    );
+  filter: blur(26px);
+  content: "";
+  opacity: calc(var(--haze) * var(--haze-now));
+  transition:
+    opacity 520ms ease,
+    transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:global(:root[data-theme="dark"]) .stage {
+  --haze: 0.5;
+}
+
+/* On a computer the picture ends inside the page: the haze thins out to
+   nothing on every side long before its own edge. */
+@media (min-width: 900px) {
+  .stage::before {
+    inset: -14% -16%;
+    mask-image: radial-gradient(
+      50% 50% at 50% 50%,
+      black 22%,
+      color-mix(in oklab, black 46%, transparent) 58%,
+      transparent
+    );
+  }
+}
+
+.stage[data-phase="picked"] {
+  --haze-now: 0.7;
+}
+
+.stage[data-phase="rest"] {
+  --haze-now: 0.2;
+}
+
+.stage[data-phase="ready"] {
+  --haze-now: 0;
+}
+
+.stage[data-phase="ready"]::before {
+  transform: scale(1.5);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stage::before {
+    animation: voice-haze 14s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes voice-haze {
+  from {
+    translate: -2.5% 1.5%;
+  }
+
+  to {
+    translate: 2.5% -1.5%;
+  }
+}

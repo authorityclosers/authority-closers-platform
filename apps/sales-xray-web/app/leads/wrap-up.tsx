@@ -14,15 +14,7 @@
  * page. v1.93 (22 Nov 2026): one back arrow, the frame's: on step 2 it goes back to
  * step 1 (WrapBack), on step 1 back to the lead (absent while it must be answered).
  */
-import {
-  CheckCircle2,
-  ChevronLeft,
-  CircleCheck,
-  CircleDashed,
-  FileText,
-  LoaderCircle,
-  PhoneCall,
-} from "lucide-react";
+import { CheckCircle2, ChevronLeft, PhoneCall } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -34,6 +26,9 @@ import {
 import { createPortal } from "react-dom";
 import { Avatar } from "../ui/kit";
 import { CombinedCheckin } from "../ask-dipak/combined-checkin";
+import { readyInWords } from "../calls/ready-state";
+import { PROCESSING_STEPS } from "../processing-steps";
+import { VoiceMark, type VoiceMarkState } from "../voice-stage/voice-mark";
 import {
   CaptureRepair,
   trackFor,
@@ -46,6 +41,7 @@ import styles from "./wrap-up.module.css";
 import { useWorkspaceAccess } from "../workspace-access";
 import { AfterCallRecording } from "./after-call-recording";
 import type { NativeCall } from "./native-phone";
+import { useReportStep, type ReportStep } from "./report-step";
 
 /** Step 2 hands the frame its way back to step 1 (null on step 1). */
 export const WrapBack = createContext<
@@ -167,98 +163,81 @@ export function WrapUpFrame({
   );
 }
 
-type Row = { label: string; state: "done" | "now" | "wait" };
-
 /**
- * The report's way, said only as far as this screen can know it (v1.93): the
- * recording found, uploaded, then read (about 2 minutes). Nothing known yet (a
- * computer, or the phone not asked yet): one plain line. No recording: said so.
+ * Where the report of the call just saved is, in one line and what goes with
+ * it (22 Dec 2026): the recording found, sent, heard, then the report. Said
+ * only as far as this screen knows it: the phone and the server name the
+ * recording's way, and the server the step and the time left. Nothing known
+ * yet (a computer, or the phone not asked yet) or no recording: said so.
  */
-export function reportRows(
+export function reportSaid(
   track: Track | null,
   first: string,
-): { title: string; rows: Row[]; line: string | null } {
-  const onItsWay = "Your call report is on its way";
-  const reading = "Reading the call · about 2 min";
+  step: ReportStep | null = null,
+): { title: string; line: string | null; voice: VoiceMarkState } {
+  const rest = (title: string, line: string | null = null) =>
+    ({ title, line, voice: "rest" }) as const;
   if (track?.cancelled)
-    return {
-      title: "Recording kept on your phone",
-      rows: [],
-      line: "This recording won't be uploaded, so there is no report for this call.",
-    };
+    return rest(
+      "Recording kept on your phone",
+      "This recording won't be uploaded, so there is no report for this call.",
+    );
   if (track?.noRecorder)
-    return {
-      title: "This phone has no call recorder",
-      rows: [],
-      line: "Attach a recording to get a report for this call.",
-    };
+    return rest(
+      "This phone has no call recorder",
+      "Attach a recording to get a report for this call.",
+    );
   if (track?.manualPick)
-    return {
-      title: "Choose the recording for this call",
-      rows: [],
-      line: `More than one file matched. Add the right recording on ${first}'s page to get a report.`,
-    };
+    return rest(
+      "Choose the recording for this call",
+      `More than one file matched. Add the right recording on ${first}'s page to get a report.`,
+    );
   if (!track || track.done < 0 || track.recording === "waiting")
-    return {
-      title: "Tap Analyse to get the report",
-      rows: [],
-      line: `Open the recording on ${first}'s page to start analysis.`,
-    };
-  if (track.done >= 6)
+    return rest(
+      "Tap Analyse to get the report",
+      `Open the recording on ${first}'s page to start analysis.`,
+    );
+  if (track.done >= 6 || step?.state === "ready")
     return {
       title: "Your call report is ready",
-      rows: [
-        { label: "Recording found", state: "done" },
-        { label: "Uploaded", state: "done" },
-        { label: "Report ready", state: "done" },
-      ],
       line: `On ${first}'s page and in Reports.`,
+      voice: "done",
     };
   if (track.ended && track.recording === "arrived")
     return {
       title: "This call was short",
-      rows: [
-        { label: "Recording found", state: "done" },
-        { label: "Uploaded", state: "done" },
-      ],
       line: "A short call gets its transcript and lead details, not a report.",
+      voice: "done",
     };
   if (track.recording === "not found" || (track.done === 0 && track.fix))
-    return {
-      title: "No recording for this call",
-      rows: [],
-      line: `So there is no report yet. You can add the recording on ${first}'s page.`,
-    };
+    return rest(
+      "No recording for this call",
+      `So there is no report yet. You can add the recording on ${first}'s page.`,
+    );
   if (track.done === 2)
+    return track.stuck
+      ? rest("Recording upload is paused", track.label)
+      : rest("Recording queued for upload");
+  if (track.done >= 4) {
+    if (track.stuck || step?.state === "stopped")
+      return rest(
+        "The report isn't finished",
+        `The call is saved. You can open it from ${first}'s page.`,
+      );
+    // The step in the words of the call's own screen.
+    const at = step?.step == null ? null : PROCESSING_STEPS[step.step];
     return {
-      title: track.stuck
-        ? "Recording upload is paused"
-        : "Recording queued for upload",
-      rows: [],
-      line: track.stuck ? track.label : null,
+      title: at?.headline ?? "Your call report is on its way",
+      line: step?.etaSeconds != null ? readyInWords(step.etaSeconds) : null,
+      voice: "working",
     };
-  if (track.done >= 4)
-    return {
-      title: onItsWay,
-      rows: [
-        { label: "Recording found", state: "done" },
-        { label: "Uploaded", state: "done" },
-        { label: reading, state: "now" },
-      ],
-      line: null,
-    };
-  return {
-    title: onItsWay,
-    rows: [
-      { label: "Recording found", state: "done" },
-      { label: track.stuck ? track.label : "Uploading", state: "now" },
-      { label: reading, state: "wait" },
-    ],
-    line: null,
-  };
+  }
+  return track.stuck
+    ? rest("Recording upload is paused", track.label)
+    : { title: "Recording found", line: "Sending it now", voice: "working" };
 }
 
-/** The report's rows for the call just saved, from the phone and the server. */
+/** The report of the call just saved, from the phone and the server. */
 function ReportOnItsWay({
   eventId,
   first,
@@ -275,6 +254,7 @@ function ReportOnItsWay({
     eventId: string;
     identity: string | null;
     track: Track | null;
+    submission: string | null;
   } | null>(null);
   useEffect(() => {
     if (!eventId) return;
@@ -291,50 +271,37 @@ function ReportOnItsWay({
             evidence.recorder,
             evidence.folder,
           ),
+          submission: evidence.server?.submission_id ?? null,
         }),
       identity,
     );
   }, [eventId, identity]);
-  const track =
-    shown?.eventId === eventId && shown?.identity === identity
-      ? shown.track
-      : null;
-  return <CallReportProgress track={track} first={first} />;
+  const mine = shown?.eventId === eventId && shown?.identity === identity;
+  const track = mine ? shown.track : null;
+  // Its step is asked only while the server is making the report.
+  const making = track?.done === 4 && !track.stuck;
+  const step = useReportStep(making && mine ? shown.submission : null);
+  return <CallReportProgress track={track} first={first} step={step} />;
 }
 
-/** Read-only presenter, also used by synthetic review fixtures. */
+/** Read-only presenter, also used by synthetic review fixtures. The words
+ *  change in their own place: a title and one line, whatever is said. */
 export function CallReportProgress({
   track,
   first,
+  step = null,
 }: {
   track: Track | null;
   first: string;
+  step?: ReportStep | null;
 }) {
-  const said = reportRows(track, first);
+  const said = reportSaid(track, first, step);
   return (
-    <div className={styles.report} role="status">
-      <span className={styles.reportIcon}>
-        <FileText size={20} aria-hidden="true" />
-      </span>
+    <div className={styles.report} role="status" data-voice={said.voice}>
+      <VoiceMark state={said.voice} className={styles.reportVoice} />
       <span className={styles.reportWords}>
-        <strong>{said.title}</strong>
-        {said.rows.length ? (
-          <ul className={styles.reportRows}>
-            {said.rows.map((row) => (
-              <li key={row.label} data-state={row.state}>
-                {row.state === "done" ? (
-                  <CircleCheck size={18} aria-hidden="true" />
-                ) : row.state === "now" ? (
-                  <LoaderCircle size={18} aria-hidden="true" />
-                ) : (
-                  <CircleDashed size={18} aria-hidden="true" />
-                )}
-                {row.label}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {said.line ? <small>{said.line}</small> : null}
+        <strong key={said.title}>{said.title}</strong>
+        {said.line ? <small key={said.line}>{said.line}</small> : null}
         <CaptureRepair
           fix={track?.noRecorder ? track.fix : undefined}
           target={track?.target}

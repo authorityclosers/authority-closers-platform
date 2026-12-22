@@ -415,7 +415,7 @@ describe("starting through a release or a dropped connection (19 Oct)", () => {
       reason: "unreachable",
     });
     if (outcome.kind === "needs_action") {
-      expect(outcome.message).toContain("Retry analysis");
+      expect(outcome.message).toContain("Try again in a minute");
       expect(outcome.message).not.toContain("file checks");
     }
     expect(calls.some(({ init }) => init.method === "POST")).toBe(false);

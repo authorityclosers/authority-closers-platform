@@ -44,13 +44,12 @@ export function afterCallStart(
  * off) is their choice: it never asks.
  */
 export function nudgeDue(view: AutoAnalysis | null, now = Date.now()): boolean {
-  return (
-    !!view &&
-    !view.can_start &&
-    view.state === "ask" &&
-    !notNowUntilLater(now) &&
-    !askedToday(now)
-  );
+  return !!view && !view.can_start && view.state === "ask" && askOpen(now);
+}
+
+/** This device may still show the ask today: not asked yet, no Not now running. */
+export function askOpen(now = Date.now()): boolean {
+  return !notNowUntilLater(now) && !askedToday(now);
 }
 
 /** The ask showed: no other today. */
