@@ -13,14 +13,24 @@ from sqlalchemy import Engine
 from sqlalchemy import event as sql_event
 
 from ac_platform.lead_desk.activity_summary import summarize
+from ac_platform.lead_desk.call_evidence import EVIDENCE, MANUAL, OUTCOME
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.models import Lead, LeadEvent
-from ac_platform.lead_desk.store import PRIVATE_CALL, LeadDesk, Viewer
+from ac_platform.lead_desk.store import (
+    PRIVATE_CALL,
+    TIMED_CALL,
+    LeadDesk,
+    Viewer,
+    call_answered,
+    call_out,
+)
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run, seed
 from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, world
 
 NOW = datetime(2026, 10, 28, 12, tzinfo=UTC)
+# In a made-up marker: the id of the call it stands beside.
+THIS = "this call"
 
 
 @pytest.fixture(scope="module")
@@ -334,5 +344,78 @@ def test_open_and_late_numbers_leave_out_archived_and_binned_leads(
                 after = await numbers()
             assert before[0] == 3
             assert after == tuple(number - 2 for number in before)
+
+    run(exercise())
+
+
+def test_connected_is_the_same_number_as_on_home(postgres_harness: Any, tmp_path: Path) -> None:
+    """Analytics counts a connected call by the rule Home and Calls use (store.call_answered):
+    each made-up call here is read by both."""
+
+    out = {"via": "phone", "direction": "outgoing"}
+    unsure = {**out, "confirmation": "not_confirmed", "duration_seconds": 0, "connected": None}
+    log = {"confirmation": "call_log", "duration_seconds": 22, "connected": True}
+    calls: tuple[tuple[bool, dict[str, Any], dict[str, Any] | None], ...] = (
+        # Away in the phone's dialler for 40 seconds: nobody said they talked.
+        (False, {"estimated": True, "simulated": False, "duration_seconds": 40}, None),
+        (False, {"simulated": False, "duration_seconds": 55}, None),
+        # The phone's call log timed that dial later: 50 seconds of talk, or none.
+        (
+            True,
+            {"estimated": True, "duration_seconds": 70},
+            {TIMED_CALL: THIS, "duration_seconds": 50},
+        ),
+        (
+            False,
+            {"estimated": True, "duration_seconds": 30},
+            {TIMED_CALL: THIS, "duration_seconds": 0},
+        ),
+        # Logged by the phone itself, with and without talk.
+        (True, {**out, "duration_seconds": 30}, None),
+        (False, {**out, "duration_seconds": 0, "connected": False}, None),
+        # A recording: a talk, or one the AI heard as nobody there.
+        (True, {"via": "dialler_recording", "connected": True, "duration_seconds": 20}, None),
+        (True, {"simulated": False, "submission_id": str(uuid4())}, None),
+        (False, {**out, "duration_seconds": 12}, {OUTCOME: THIS, "connected": False}),
+        # Not in the call history at first: it came later, or the seller said so.
+        (True, unsure, {EVIDENCE: THIS, **log}),
+        (True, unsure, {MANUAL: THIS, "connected": True}),
+        (False, unsure, {MANUAL: THIS, "connected": False}),
+    )
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            lead = UUID(await here.add("Fictional Connected", "98760 81006"))
+            seller = here.seller.person_id
+
+            def event(kind: str, data: dict[str, Any], minutes: int) -> LeadEvent:
+                return LeadEvent(
+                    id=uuid4(),
+                    tenant_id=here.tenant_id,
+                    lead_id=lead,
+                    kind=kind,
+                    actor_person_id=seller,
+                    data=data,
+                    created_at=NOW - timedelta(minutes=minutes),
+                )
+
+            async with here.setup.sessions() as db, db.begin():
+                expected = {}
+                for n, (connected, data, beside) in enumerate(calls):
+                    call = event("call", data, 600 - n * 20)
+                    db.add(call)
+                    expected[call.id] = connected
+                    if beside is not None:
+                        marker = {k: str(call.id) if v == THIS else v for k, v in beside.items()}
+                        db.add(event("edited", marker, 600 - n * 20 - 5))
+                await db.flush()
+                desk = LeadDesk(
+                    db, Viewer(seller, here.tenant_id, "member", "Fictional Seller"), now=NOW
+                )
+                rows = await desk._call_rows(NOW - timedelta(days=1), NOW)
+                home = {row.event_id: call_answered(row.data) for row in rows if call_out(row.data)}
+                assert home == expected
+                mine = (await summarize(desk)).current
+                assert (mine.calls, mine.conversations) == (len(calls), sum(home.values()))
 
     run(exercise())
