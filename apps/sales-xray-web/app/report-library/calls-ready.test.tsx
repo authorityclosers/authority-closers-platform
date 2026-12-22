@@ -146,9 +146,18 @@ const read: typeof readReports = async (_dates, _viewer, _signal, onPage) => {
   return rows;
 };
 
+/** The phone's list; a computer's has its own checks (desk-calls.test.tsx). */
+const onPhone = () =>
+  (
+    window as unknown as {
+      happyDOM: { setViewport: (size: { width: number }) => void };
+    }
+  ).happyDOM.setViewport({ width: 390 });
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
+  onPhone();
   forgetReports();
   forgetStrip();
   reads = 0;

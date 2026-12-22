@@ -1,0 +1,246 @@
+/* Moving between reports, computers only (report-pager.tsx). */
+
+.row {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-start: 6px;
+  font-family: var(--lx-font-ui);
+}
+
+/* The row stands where the title's empty top was: the page starts no lower
+   than one line further down. */
+.row.row.row.row.row + [data-report-sticky] {
+  padding-top: 4px;
+}
+
+.back {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: -10px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--sx-radius-pill);
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+  transition:
+    background-color var(--sx-dur-fast) var(--sx-ease-out),
+    color var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+.back:hover {
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+}
+
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.count {
+  margin-inline-end: 6px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-20);
+}
+
+.step {
+  display: inline-grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid var(--lx-line);
+  border-radius: var(--sx-radius-pill);
+  background: var(--lx-surface);
+  color: var(--sx-ink);
+  transition:
+    background-color var(--sx-dur-fast) var(--sx-ease-out),
+    border-color var(--sx-dur-fast) var(--sx-ease-out),
+    transform var(--sx-dur-instant) var(--sx-ease-out);
+}
+
+.step:not([data-off]):hover {
+  border-color: var(--lx-line-strong);
+  background: var(--lx-sunken);
+}
+
+.step:not([data-off]):active {
+  transform: scale(var(--sx-press-scale));
+}
+
+/* The first and the last call keep the pair whole; there is nothing there. */
+.step[data-off] {
+  opacity: 0.38;
+}
+
+.beside {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 14px;
+  margin-block-start: 20px;
+  font-family: var(--lx-font-ui);
+}
+
+.tile {
+  display: grid;
+  min-height: 72px;
+  grid-template-columns: 18px 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border: var(--sx-tile-edge);
+  border-radius: var(--sx-tile-radius);
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+  color: var(--sx-ink);
+  text-decoration: none;
+  transition: transform var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+.tile[data-way="next"] {
+  grid-template-columns: minmax(0, 1fr) 40px 18px;
+  text-align: end;
+}
+
+.tile[data-way="next"] > .tileArrow {
+  order: 3;
+}
+
+.tile[data-way="next"] > .face {
+  order: 2;
+}
+
+/* The only one: it reads from the left, like a row of the list. */
+.tile[data-way="next"]:only-child {
+  grid-template-columns: 40px minmax(0, 1fr) 18px;
+  text-align: start;
+}
+
+.tile[data-way="next"]:only-child > .face {
+  order: 1;
+}
+
+.tile[data-way="next"]:only-child > .tileWords {
+  order: 2;
+}
+
+.tile:hover {
+  transform: translateY(-1px);
+}
+
+.tile:active {
+  transform: scale(0.99);
+}
+
+.tileArrow {
+  color: var(--sx-muted);
+}
+
+.face {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sx-tone-calls-soft);
+  color: var(--sx-tone-calls);
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+}
+
+.face[data-tone="good"] {
+  background: var(--sx-tone-good-soft);
+  color: var(--sx-tone-good);
+}
+
+.face[data-tone="info"] {
+  background: var(--sx-tone-info-soft);
+  color: var(--sx-tone-info);
+}
+
+.face[data-tone="action"] {
+  background: var(--sx-tone-action-soft);
+  color: var(--sx-tone-action);
+}
+
+.face[data-tone="problem"] {
+  background: var(--sx-tone-problem-soft);
+  color: var(--sx-tone-problem);
+}
+
+.face[data-tone="muted"] {
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+}
+
+.tileWords {
+  display: grid;
+  min-width: 0;
+}
+
+.tileWords small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+}
+
+.tileWords b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+}
+
+.back:focus-visible,
+.step:focus-visible,
+.tile:focus-visible {
+  outline: 2px solid var(--sx-primary-ink);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .steps,
+  .beside {
+    animation: pager-in 320ms var(--sx-ease-out);
+  }
+}
+
+@keyframes pager-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .back,
+  .step,
+  .tile {
+    transition: none;
+  }
+
+  .step:active,
+  .tile:hover,
+  .tile:active {
+    transform: none;
+  }
+}
+
+@media print {
+  .row,
+  .beside {
+    display: none;
+  }
+}

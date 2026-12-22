@@ -32,7 +32,11 @@ afterEach(() => {
 });
 
 const hero = () => host.querySelector('[aria-label="Loading calls"]');
-const ghosts = () => host.querySelectorAll('[data-ghost="face"]').length;
+/** The rows a phone shows; a computer's page holds four more. */
+const ghosts = () =>
+  [...host.querySelectorAll('[data-ghost="face"]')].filter(
+    (face) => !face.closest("[data-wide]"),
+  ).length;
 
 /** The server's outline, taken over in the browser at this address. */
 async function load(address: string) {
