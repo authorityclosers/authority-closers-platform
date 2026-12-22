@@ -173,7 +173,7 @@ it("follows upload → processing → report, even when processing finishes betw
   store.update({ stepId: "upload", status: "active" });
   await show();
   await setPage(
-    '<div role="group" aria-label="Add sales call audio files"><button>Choose a file</button></div>',
+    '<div role="group"><button data-guide-here="">Choose a file</button></div>',
   );
   expect(step()).toBe("upload");
   expect(document.querySelector("[data-guide-coach]")).not.toBeNull();

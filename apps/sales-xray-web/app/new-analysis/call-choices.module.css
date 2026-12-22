@@ -97,20 +97,31 @@
 /* ---------- The terms ---------- */
 .terms {
   display: grid;
-  max-width: 100%;
+  width: 100%;
+  min-width: 0;
   justify-items: center;
+  container-type: inline-size;
 }
 
 .terms .agree {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
+  justify-content: center;
   gap: 12px;
   margin: 0;
   color: var(--lx-ink-2);
   font: 500 var(--sx-text-sm) / var(--sx-leading-20) var(--lx-font-ui);
   text-align: left;
   cursor: pointer;
+}
+
+/* In two lines the words are as wide as the longer one, so box and words
+   still stand on the centre line. */
+@container (max-width: calc(17.6rem + 40px)) {
+  .agree > span {
+    max-width: 11rem;
+  }
 }
 
 .agree a {
@@ -212,11 +223,13 @@
   isolation: isolate;
 }
 
-/* Long words run out under it instead of showing between the letters. */
+/* Long words run out under it, down to the tab bar, instead of showing around
+   it. The lower part is a shadow: it adds nothing to scroll. */
 .go::before {
   position: absolute;
   z-index: -1;
   background: linear-gradient(to bottom, transparent, var(--lx-paper) 26px);
+  box-shadow: 0 60px 0 var(--lx-paper);
   content: "";
   inset: -26px -16px -8px;
   pointer-events: none;

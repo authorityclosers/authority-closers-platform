@@ -209,6 +209,7 @@ export function CallChoices({
       <div className={styles.go} onClick={waitsForYes ? askForYes : undefined}>
         <button
           data-sx-feature="analysis_studio_upload"
+          data-guide-here=""
           type="button"
           className={styles.analyse}
           disabled={analyse.disabled}

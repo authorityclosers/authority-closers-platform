@@ -3759,6 +3759,21 @@
   text-align: center;
 }
 
+/* What follows the stage (Recent calls, the minutes that are left) stands
+   apart from it. */
+.app.app.app[data-variant="standalone"][data-stage="upload"]
+  .upload:not(:last-child) {
+  margin-bottom: 20px;
+}
+
+/* With the first-call guide beside it, the column keeps its own width. */
+@media (min-width: 1200px) {
+  .app.app.app[data-variant="standalone"][data-stage="upload"]
+    .layout:has([data-guide-slot]:not(:empty)) {
+    max-width: 1116px;
+  }
+}
+
 /* A computer: the page scrolls to the window's end, with the room for a corner
    card inside what scrolls, so nothing is cut above a blank strip. */
 @media (min-width: 900px) {

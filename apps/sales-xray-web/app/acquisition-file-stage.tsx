@@ -333,6 +333,7 @@ export function AcquisitionFileStage({
           <>
             <button
               data-sx-feature="analysis_upload_stage_browse"
+              data-guide-here=""
               className={`${choices.main} ${styles.browse}`}
               type="button"
               disabled={disabled || Boolean(blocked)}

@@ -242,8 +242,10 @@ li[data-selected="true"] > .pick {
   font: var(--sx-text-secondary);
 }
 
-/* One quiet line under the button. */
+/* One quiet line under the button, over the button's own ground. */
 .under {
+  position: relative;
+  z-index: 2;
   display: flex;
   max-width: 100%;
   min-height: 44px;
@@ -302,6 +304,18 @@ li[data-selected="true"] > .pick {
 
 .stage[data-drag-active="true"] .voice {
   transform: scale(1.04);
+}
+
+/* The first-call guide stands over the stage on a phone: the voice gives it
+   the room, so the one button stays in sight. */
+@media (max-width: 899.98px) {
+  :global(*):has(> :global([data-guide-slot]:not(:empty))) .stage {
+    grid-template-rows: auto minmax(110px, 1fr) auto;
+  }
+
+  :global(*):has(> :global([data-guide-slot]:not(:empty))) .voice {
+    min-height: 110px;
+  }
 }
 
 /* ---------- A computer: the same column, a set height for the voice ---------- */
