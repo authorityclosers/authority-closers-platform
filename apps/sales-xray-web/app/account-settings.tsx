@@ -80,6 +80,7 @@ import {
   PhoneRows,
 } from "./settings/phone-rows";
 import { ThemePills } from "./settings/theme-pills";
+import { BrandTile } from "./ui/brand-tile";
 import { useDesk } from "./ui/desk";
 import { LayoutChoice } from "./shell/layout-choice/layout-choice";
 import {
@@ -579,10 +580,7 @@ export function AccountSettings({
               <DeleteAccountRow rows />
             </PhoneRows>
           ) : (
-            <Row
-              label="Sign out of this device"
-              hint="End your Sales XRay session on this device."
-            >
+            <Row icon={LogOut} label="Sign out of this device">
               <button
                 data-sx-feature="account_settings_sign_out"
                 type="button"
@@ -763,20 +761,32 @@ function Pane({
 }
 
 function Row({
+  icon,
   label,
   hint,
   children,
 }: {
+  icon?: LucideIcon;
   label: string;
   hint?: string;
   children?: ReactNode;
 }) {
+  const text = (
+    <div className={styles.rowText}>
+      <span className={styles.rowLabel}>{label}</span>
+      {hint ? <span className={styles.rowHint}>{hint}</span> : null}
+    </div>
+  );
   return (
     <div className={styles.row}>
-      <div className={styles.rowText}>
-        <span className={styles.rowLabel}>{label}</span>
-        {hint ? <span className={styles.rowHint}>{hint}</span> : null}
-      </div>
+      {icon ? (
+        <div className={styles.rowLead}>
+          <BrandTile icon={icon} size={36} tone="ink" />
+          {text}
+        </div>
+      ) : (
+        text
+      )}
       {children ? <div className={styles.rowControl}>{children}</div> : null}
     </div>
   );
