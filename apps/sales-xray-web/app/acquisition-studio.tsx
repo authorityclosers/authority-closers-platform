@@ -230,7 +230,11 @@ function pausedFailureMessage(failureCode: string | null): string {
 /** A run that stopped, for a page that doesn't show the call's own screen: that
  *  screen gives the reason itself. */
 const NEEDS_ATTENTION =
-  "This analysis needs attention. Your call is saved; completed work remains available.";
+  "Your call is saved, and so is everything that was finished.";
+
+/** The server still counts this run as one to do. */
+const stillToRun = (progress: Progress | null) =>
+  ["queued", "working", "retrying"].includes(progress?.run_state ?? "");
 
 const message = (error: unknown) =>
   error instanceof AcquisitionError
@@ -1524,11 +1528,14 @@ export function AcquisitionStudio({
           const paused =
             next.state === "held" ||
             next.stages.some((stage) => stage.state === "uncertain");
-          if (paused) setError(pausedFailureMessage(next.failure_code));
-          // A failed run the server lets you retry is said once, in the panel
-          // ("Analysis failed" with its Try again), not again in a corner card.
-          else if (!(next.run_state === "failed" && next.retry_available))
-            setError(NEEDS_ATTENTION);
+          // A run that failed is said once, by the call's own screen: why, what
+          // is kept, and the way on the server allows (its Try again).
+          if (next.run_state !== "failed")
+            setError(
+              paused
+                ? pausedFailureMessage(next.failure_code)
+                : NEEDS_ATTENTION,
+            );
           setExistingCallEntry({
             submissionId: bound.id,
             state: "restored",
@@ -2591,6 +2598,8 @@ export function AcquisitionStudio({
         : rootAnalysisState === "needs_action" &&
             !plan?.accepted &&
             !progress?.automatic_progression &&
+            // The call's own screen says why it failed, and has the way on.
+            progress?.run_state !== "failed" &&
             !result
           ? rootAnalysisMessage
           : error,
@@ -2641,9 +2650,12 @@ export function AcquisitionStudio({
       progress,
       false,
     ).attention;
+    // Not for a run that failed: a quote never starts it again, and while one
+    // is open the call's own Try again is refused.
     const canReviewHeldPlan =
       !error &&
       progress?.state === "held" &&
+      progress.run_state !== "failed" &&
       progress.local_state === "completed" &&
       latestStage(progress, "C2")?.state === "completed";
     const waitingForApproval = Boolean(
@@ -2664,7 +2676,7 @@ export function AcquisitionStudio({
     const visibleError =
       error ||
       (statusCard ? statusIssue : "") ||
-      (pending?.accountChanged
+      (pending?.accountChanged && !submission
         ? "Your account or workspace changed. Choose your audio files again."
         : "");
     const source = submission
@@ -3077,6 +3089,7 @@ export function AcquisitionStudio({
         error &&
           submission &&
           progress?.local_state === "completed" &&
+          !(processingTerminal && progress.run_state === "failed") &&
           !(waitingScreen && signedOut) &&
           ((look: string) => (
             <button
@@ -3090,7 +3103,7 @@ export function AcquisitionStudio({
               }
             >
               {processingTerminal
-                ? "Request a fresh plan"
+                ? "Analyse again"
                 : waitingScreen
                   ? "Try again"
                   : "Retry analysis"}
@@ -3106,6 +3119,7 @@ export function AcquisitionStudio({
             onClick={() => {
               setError("");
               if (submission) {
+                settleStartNotice();
                 setConsentedSubmissionId(null);
                 setPollAttempt((n) => n + 1);
               } else setAttempt((n) => n + 1);
@@ -3132,10 +3146,11 @@ export function AcquisitionStudio({
       const [first, ...others] = waitingScreen ? ways.slice(0, 2) : ways;
       return {
         soft:
-          stopped ||
+          (stopped && !stillToRun(progress)) ||
           (statusOnly && !unread && !isFinalStatusAnswer(statusIssue)),
-        title:
-          started && typeof error === "string"
+        title: stopped
+          ? "This analysis needs attention"
+          : started && typeof error === "string"
             ? "The analysis didn’t start"
             : unread && !isFinalStatusAnswer(statusIssue)
               ? "Your report didn’t open"

@@ -394,6 +394,9 @@ export function AcquisitionProcessingPanel({
             : notStarted
               ? "ready"
               : "working";
+  const sent = upload?.fraction ?? null;
+  // Every byte has gone; the server now checks and keeps the file.
+  const allSent = sent !== null && sent >= 1;
   // The server runs it again (after Try again, or a step waiting to rerun).
   const retrying = phase === "working" && progress?.run_state === "retrying";
   const signedIn = access?.authenticated === true;
@@ -415,7 +418,9 @@ export function AcquisitionProcessingPanel({
           : phase === "ready"
             ? "Ready to start"
             : phase === "sending"
-              ? "Sending your call"
+              ? allSent
+                ? "Saving your call"
+                : "Sending your call"
               : retrying
                 ? "Trying again"
                 : queued
@@ -423,7 +428,6 @@ export function AcquisitionProcessingPanel({
                   : at >= 0 && step
                     ? step.headline
                     : "Analysing your call";
-  const sent = upload?.fraction ?? null;
   // One line under the headline, and one more where the call's words stand.
   const [subline, aside] =
     phase === "example"
@@ -437,10 +441,12 @@ export function AcquisitionProcessingPanel({
             : phase === "sending"
               ? sent === null
                 ? ["Stay here until it’s sent", ""]
-                : [
-                    `${Math.round(sent * 100)}% sent`,
-                    "Stay here until it’s sent.",
-                  ]
+                : allSent
+                  ? ["All of it is sent", "Stay here a moment longer."]
+                  : [
+                      `${Math.min(99, Math.round(sent * 100))}% sent`,
+                      "Stay here until it’s sent.",
+                    ]
               : off
                 ? offline
                   ? [
@@ -456,7 +462,12 @@ export function AcquisitionProcessingPanel({
                       "Your recording is saved",
                       "The analysis is running again.",
                     ]
-                  : [expected, step?.description ?? ""];
+                  : progress?.failure_code === "budget_cap_reached"
+                    ? [
+                        "Waiting for AI budget",
+                        "It goes on by itself as soon as it’s topped up.",
+                      ]
+                    : [expected, step?.description ?? ""];
   const voice: VoicePhase =
     phase === "sending"
       ? "sending"
@@ -547,9 +558,9 @@ export function AcquisitionProcessingPanel({
           arrived={sent ?? undefined}
           label={
             phase === "sending"
-              ? sent === null
-                ? "Sending your call"
-                : `Sending your call, ${Math.round(sent * 100)}% sent`
+              ? sent === null || allSent
+                ? headline
+                : `${headline}, ${subline}`
               : "Your call"
           }
         />
@@ -587,7 +598,9 @@ export function AcquisitionProcessingPanel({
             <h2 id="acquisition-processing-title">
               <Swap>{headline}</Swap>
             </h2>
-            <p>
+            {/* The share counts up all the time: the voice above holds it for
+                a screen reader, so it is not read out at every step. */}
+            <p aria-hidden={phase === "sending" && sent !== null && !allSent}>
               <Swap>{subline}</Swap>
             </p>
           </>

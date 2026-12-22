@@ -3338,6 +3338,96 @@ it("says a failed run once: the panel's Analysis failed and Try again, no corner
   expect(container.querySelector('[role="alert"]')).toBeNull();
 });
 
+it.each([
+  "conversation_provider_http_503",
+  "conversation_broker_service_identity_unavailable",
+])(
+  "keeps the reason and Try again of a held call that failed with %s",
+  async (failure_code) => {
+    existing = true;
+    progressOverride = {
+      ...progress,
+      state: "held",
+      local_state: "completed",
+      has_report: false,
+      run_state: "failed",
+      minute_state: "released",
+      retry_available: true,
+      failure_code,
+      stages: [
+        { stage: "C2", state: "completed" },
+        { stage: "C4", state: "failed" },
+      ],
+    };
+    localStorage.setItem("ac.xray.submission.v1", submissionId);
+    await mount();
+    expect(container.textContent).toContain("This call wasn't analysed");
+    expect(container.textContent).toContain(
+      "Your recording is saved and your minutes are back.",
+    );
+    expect(button("Try again")).toBeDefined();
+    // A new quote never starts a run that failed, and closes its Try again.
+    expect(container.textContent).not.toContain("fresh plan");
+    expect(container.textContent).not.toContain("Review and continue analysis");
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(
+      calls.filter(({ init }) => init.method && init.method !== "GET"),
+    ).toHaveLength(0);
+  },
+);
+
+it("gives a colleague's short call another call to analyse, never a quote", async () => {
+  existing = true;
+  progressOverride = {
+    ...progress,
+    state: "held",
+    local_state: "completed",
+    has_report: false,
+    run_state: "failed",
+    minute_state: "released",
+    retry_available: false,
+    ai_skip: { reason: "short_call", level: null, can_upgrade: false },
+    stages: [
+      { stage: "C2", state: "completed" },
+      { stage: "C4", state: "completed" },
+    ],
+  };
+  localStorage.setItem("ac.xray.submission.v1", submissionId);
+  await mount();
+  expect(container.textContent).toContain("Short call, no report");
+  expect(container.textContent).not.toContain("Review and continue analysis");
+  expect(button("Analyse another call")).toBeDefined();
+});
+
+it("says so when a finished report can't be read any more, with a way on", async () => {
+  existing = true;
+  progressOverride = {
+    ...progress,
+    state: "completed",
+    local_state: "completed",
+    has_report: false,
+    run_state: "queued",
+    minute_state: null,
+    retry_available: false,
+    stages: [
+      { stage: "C2", state: "completed" },
+      { stage: "C4", state: "completed" },
+      { stage: "C5", state: "completed" },
+    ],
+  };
+  localStorage.setItem("ac.xray.submission.v1", submissionId);
+  await mount();
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+    "This analysis needs attention",
+  );
+  expect(container.textContent).toContain(
+    "Your call is saved, and so is everything that was finished.",
+  );
+  expect(container.textContent).not.toContain("Starting soon");
+  expect(button("Analyse again")).toBeDefined();
+  expect(button("Check again")).toBeDefined();
+});
+
 function reloadHeldCall() {
   existing = true;
   localStorage.setItem("ac.xray.submission.v1", submissionId);

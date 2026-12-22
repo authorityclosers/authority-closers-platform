@@ -38,6 +38,11 @@ def _transcript(*texts: str) -> dict[str, Any]:
         "तुम्ही सध्या कोणतं सॉफ्टवेअर वापरता?",
         "One of my friends told me about you, in the morning.",
         "Send me the details, I will talk to my brother and come back.",
+        # One or two of something is no amount.
+        "Ek do din mein bata dunga, aapke saath baat karke.",
+        "एक बार फिर से बताइए, हम दो लोग सुन रहे हैं।",
+        "हा तिसरा प्रश्न आहे, आपण उद्या बोलू.",
+        "Oh, that one is better for two of us.",
     ],
 )
 def test_ordinary_lines_stay_word_for_word(said: str) -> None:
@@ -63,10 +68,22 @@ def test_ordinary_lines_stay_word_for_word(said: str) -> None:
         "पचास हज़ार रुपये महीना।",
         "पन्नास हजार रुपये लागतील.",
         "It is about twenty-percent of the sale.",
+        "It is fifty for the full year.",
+        "Two fifty per user per month.",
+        "Fifty k per month is our budget.",
+        "INR for each seat, not dollars.",
+        "Pachaas ka plan le lo.",
+        "Dhai mein kar dijiye na.",
+        "पचास का प्लान ले लो।",
+        "साढ़े तीन में कर दीजिए।",
+        "फिफ्टी थाउजेंड का बजट है।",
+        "पन्नासला दिलं तर घेतो.",
         # A number read out digit by digit.
         "It is nine eight seven one, please note.",
         "Nau aath saat ek par call kijiye.",
         "नौ आठ सात एक पर फ़ोन कीजिए।",
+        "नाइन एट सेवन पर मैसेज कर दो।",
+        "Then six five four, that is the rest of it.",
         # An e-mail or a link, written or spelled out.
         "Write to owner@example.test please.",
         "It is owner at the rate gmail dot com.",
@@ -74,6 +91,12 @@ def test_ordinary_lines_stay_word_for_word(said: str) -> None:
         "Look at https://example.test for it.",
         "Our site is example.com, have a look.",
         "Go to www.example.test and book.",
+        "Have a look at example.shop for it.",
+        "owner at yahoo is my mail.",
+        "ओनर एट जीमेल डॉट कॉम पर भेज दो।",
+        # A script whose number words the rule does not know.
+        "மாதம் ஐம்பது ரூபாய்.",
+        "ನಮಸ್ಕಾರ, ಹೇಗಿದ್ದೀರಿ?",
     ],
 )
 def test_a_line_with_a_number_money_or_an_address_waits_for_the_report(said: str) -> None:
