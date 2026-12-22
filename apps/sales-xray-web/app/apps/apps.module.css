@@ -133,6 +133,13 @@
   text-wrap: balance;
 }
 
+/* The same button where the action is ours, not a link. */
+.install {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
 .download:focus-visible,
 .copy:focus-visible {
   outline: none;
@@ -268,19 +275,6 @@
   font-weight: 650;
 }
 
-.windowsHelp {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px;
-  margin-top: 10px;
-}
-
-.windowsHelp p {
-  flex: 1 1 220px;
-  margin: 0;
-}
-
 .footer {
   display: flex;
   justify-content: center;
@@ -297,10 +291,6 @@
   width: 100%;
   max-width: 260px;
   height: auto;
-}
-
-.windowsHelp .picture {
-  flex: 0 1 220px;
 }
 
 .pPhone {
@@ -357,30 +347,4 @@
   fill-opacity: 0.7;
   stroke: var(--lx-warning);
   stroke-width: 1.5;
-}
-
-.pSmart {
-  fill: var(--lx-info);
-}
-
-.pSmartTitle {
-  fill: var(--lx-on-teal);
-  font-size: var(--sx-text-xs);
-  font-weight: 700;
-}
-
-.pSmartText {
-  fill: var(--lx-on-teal);
-  font-size: var(--sx-text-2xs);
-}
-
-.pSmartLink {
-  fill: var(--lx-on-teal);
-  font-size: var(--sx-text-2xs);
-  text-decoration: underline;
-}
-
-.pSmartButton {
-  fill: none;
-  stroke: var(--lx-on-teal);
 }

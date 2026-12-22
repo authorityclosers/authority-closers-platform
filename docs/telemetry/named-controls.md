@@ -307,18 +307,19 @@ The screen headings describe where the control is defined. Shared controls repor
 
 ### Apps and devices
 
-| Name                             | Kind  | Values |
-| -------------------------------- | ----- | ------ |
-| `apps_copy_value_copied`         | `tap` | —      |
-| `apps_main_check_the_file_sha`   | `tap` | —      |
-| `apps_main_contact`              | `tap` | —      |
-| `apps_main_download`             | `tap` | —      |
-| `apps_main_download_for_android` | `tap` | —      |
-| `apps_main_expand`               | `tap` | —      |
-| `apps_main_file`                 | `tap` | —      |
-| `apps_main_privacy`              | `tap` | —      |
-| `apps_main_sales_x_ray`          | `tap` | —      |
-| `apps_main_terms`                | `tap` | —      |
+| Name                                 | Kind  | Values |
+| ------------------------------------ | ----- | ------ |
+| `apps_copy_value_copied`             | `tap` | —      |
+| `apps_main_app_store`                | `tap` | —      |
+| `apps_main_check_the_file_sha`       | `tap` | —      |
+| `apps_main_contact`                  | `tap` | —      |
+| `apps_main_download`                 | `tap` | —      |
+| `apps_main_download_for_android`     | `tap` | —      |
+| `apps_main_file`                     | `tap` | —      |
+| `apps_main_install_on_this_computer` | `tap` | —      |
+| `apps_main_privacy`                  | `tap` | —      |
+| `apps_main_sales_x_ray`              | `tap` | —      |
+| `apps_main_terms`                    | `tap` | —      |
 
 ### Ask Dipak
 
