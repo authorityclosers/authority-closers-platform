@@ -269,8 +269,9 @@
 
 /* Not yet: the terms come first. The same button, waiting; a tap goes through
    to what it stands on, which points at the check box. */
-.main:disabled,
-.analyse:disabled {
+.main.main:disabled,
+.analyse.analyse:disabled {
+  opacity: 1;
   pointer-events: none;
   background: color-mix(in oklab, var(--lx-ink) 9%, var(--lx-surface));
   box-shadow: none;

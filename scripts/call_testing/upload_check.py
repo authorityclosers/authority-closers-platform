@@ -232,26 +232,27 @@ class Screen:
             self.adb.sh("input keyevent KEYCODE_BACK", check=False)
             time.sleep(1)
         self.header()
-        # New analysis scrolled down: back up until Clear all is below the header (behind the
-        # header, a tap lands on its search or account buttons instead).
+        # New analysis scrolled down: back up until the call's cross is below the header (behind
+        # the header, a tap lands on its search or account buttons instead).
         for _ in range(6):
-            clear = self.find("Clear all", exact=True)
+            clear = self.find("Clear all", exact=True) or self.find("Remove ")
             if clear and clear[1] > HEADER_BOTTOM:
                 break
-            if not clear and not self.find("file added", "Analyse my call", "I agree to the"):
+            if not clear and not self.find("Add another", "Analyse my call", "I agree to the"):
                 break
             self.scroll_up()
             time.sleep(1)
         cleared = []
         for _ in range(3):
-            hit = self.find("Analyse another call", "Clear all", exact=True)
+            # Several calls have Clear all; one call has a cross, "Remove <its name>".
+            hit = self.find("Analyse another call", "Clear all", exact=True) or self.find("Remove ")
             if not hit or hit[1] <= HEADER_BOTTOM:
                 break
             self.tap(hit)
             cleared.append(hit[2])
             time.sleep(2)
-        if self.find("file added", "files added"):
-            raise TimeoutError("a picked file is still there after Clear all")
+        if self.find("Add another", "Analyse my call"):
+            raise TimeoutError("a picked file is still there after it was removed")
         self.header()
         return "clean" + (f" (tapped {', '.join(cleared)})" if cleared else "")
 
@@ -363,8 +364,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             return screen.tap_text(args.file, seconds=10, exact=True)
 
         step("pick the file", pick)
-        added = step("file added", lambda: screen.wait("file added", "files added", seconds=30)[2])
-        detail = screen.find(" KB · ", " MB · ")
+        added = step("file added", lambda: screen.wait("Add another", seconds=30)[2])
+        detail = screen.find(" KB", " MB")
         result["file_line"] = detail[2] if detail else added
 
         def terms_on_screen() -> tuple[dict[str, Any], dict[str, Any]]:
