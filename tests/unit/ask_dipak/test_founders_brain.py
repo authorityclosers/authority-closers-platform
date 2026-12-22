@@ -1,6 +1,8 @@
 """Founders Brain v0: Dipak's interview guide and the simple question-to-answer match."""
 
-from ac_platform.ask_dipak import founders_brain, founders_brain_questions
+import pytest
+
+from ac_platform.ask_dipak import founders_brain, founders_brain_questions, library
 
 
 def test_dipaks_seven_day_interview_is_kept_in_his_order():
@@ -30,18 +32,92 @@ def test_the_interview_picks_up_at_the_next_open_question():
     assert founders_brain.next_open({q.id: "x" for q in founders_brain.QUESTIONS}, []) is None
 
 
-def test_a_sellers_question_matches_the_founders_answer_by_shared_words():
-    passage = (
-        "When a customer says the price is too high, what do you tell them?\n\n"
-        "Show the cost of the problem first, then the price; never discount on the first call."
+# An ordinary answer to the first question of the interview, made up.
+ORDINARY = (
+    "A customer first tells us the problem. We ask about the price they paid before, then show "
+    "the right option and follow up the next day. If the customer says it is expensive we "
+    "explain the value and never give a discount without asking me."
+)
+
+
+def best_of_all(asked: str) -> tuple[bool, str] | None:
+    """The interview question a seller's words fit best, with every question answered."""
+    found = [
+        (fit.alone, fit.score, question.id)
+        for question in founders_brain.QUESTIONS
+        if (fit := founders_brain.fit(asked, question.text)) is not None
+    ]
+    return (max(found)[0], max(found)[2]) if found else None
+
+
+@pytest.mark.parametrize(
+    ("asked", "question_id"),
+    [
+        ("How much discount can I give on my own?", "q110"),
+        ("The customer says another company is cheaper", "q118"),
+        ("When should I send the first follow-up?", "q128"),
+        ("Customer bola main sochkar bataunga, ab kya karu", "q119"),
+        ("Customer khush nahi hai aur refund maang raha hai, kya bolu?", "q139"),
+        ("Naye lead ko kitni jaldi contact karna chahiye?", "q073"),
+        ("बिना मंजूरी के मैं कितनी छूट दे सकता हूँ?", "q110"),
+        ("डिलीवरी की कौन सी तारीख का वादा कर सकता हूँ?", "q142"),
+        ("ग्राहकाची तक्रार आली तर कोणाला सांगायचं?", "q152"),
+        ("पहिला फॉलो-अप कधी करायचा?", "q128"),
+    ],
+)
+def test_the_same_question_in_other_words_gets_the_founders_answer_alone(asked, question_id):
+    assert best_of_all(asked) == (True, question_id)
+
+
+def test_dipaks_lessons_stay_his_unless_the_founder_was_asked_the_same():
+    titles = [lesson["title"] for lesson in library.bundled().lessons.values()]
+    assert len(titles) == 150
+    found = {title: best_of_all(title) for title in titles}
+    assert {title: best[1] for title, best in found.items() if best and best[0]} == {
+        "What should I say when a customer says, 'I'll think about it'?": "q119",
+        "What if the customer says they need to ask their wife, husband or partner?": "q120",
+    }
+    # And few of them carry a note.
+    assert sum(best is not None for best in found.values()) < 10
+    # One ordinary answer never spreads over his lessons.
+    first = founders_brain.QUESTIONS[0].text
+    assert not [title for title in titles if founders_brain.fit(title, first, ORDINARY)]
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        "What should I do when the customer suddenly becomes silent?",
+        "Customer is not picking my call, what should I say",
+        "My target this month is 5 sales, what should I do first",
+        "ग्राहक महंगा बोल रहा है क्या करना चाहिए",
+        "मुझे कॉल पर क्या नहीं बोलना चाहिए और कैसे शुरू करना है",
+        # One word alone says too little, whatever it is.
+        *("yes", "more", "example", "price", "discount", "customer", "ग्राहक", "what is the"),
+    ],
+)
+def test_a_loose_match_changes_nothing(asked):
+    assert best_of_all(asked) is None
+    hindi = "हम पहले ग्राहक की बात सुनते हैं और फिर बताते हैं कि क्या करना है। कीमत साफ बताते हैं।"
+    for answer in (ORDINARY, "Yes, for example: price first, one more discount.", hindi):
+        assert founders_brain.fit(asked, founders_brain.QUESTIONS[0].text, answer) is None
+
+
+def test_an_answer_that_only_touches_on_the_question_is_a_note():
+    first = founders_brain.BY_ID["q001"].text
+    answer = "Sound confident: say our name first, then ask one question."
+    note = founders_brain.fit("How do I sound confident on the first call?", first, answer)
+    assert note is not None and note.alone is False
+    # The same subject, but when and who are different questions.
+    biggest = founders_brain.BY_ID["q110"].text
+    offer = founders_brain.fit(
+        "When should I offer a discount?", biggest, "Offer five percent at most."
     )
-    assert founders_brain.match_score("customer says price is too high", passage) > 0
-    assert founders_brain.match_score("price bahut high hai, kya bolu", passage) > 0
-    # Unrelated questions, stop words or a single common word never match.
-    assert founders_brain.match_score("how do I book a demo", passage) == 0
-    assert founders_brain.match_score("what is the", passage) == 0
-    assert founders_brain.match_score("customer", passage) > 0  # one word, found
-    assert founders_brain.match_score("customer budget approval timeline", passage) == 0
+    assert offer is not None and offer.alone is False
+    decided = founders_brain.fit(
+        "When do they make the final decision?", founders_brain.BY_ID["q039"].text
+    )
+    assert decided is not None and decided.alone is False
 
 
 def test_the_founders_message_is_labelled_and_comes_with_its_question():

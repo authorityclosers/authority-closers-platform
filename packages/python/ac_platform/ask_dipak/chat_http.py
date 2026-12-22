@@ -374,19 +374,25 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             "created_at": now.isoformat(),
         }
         # Founders Brain (founders_brain.py): with the workspace's brain on and an answer
-        # that fits, that answer is the reply. Under it stands Dipak's tip in his lesson's
-        # own words; no second full answer is written, so the two never disagree. A practice
-        # turn stays the buyer's, and "More from Dipak" asks him as before.
+        # to this very question, that answer is the reply. Under it stands Dipak's tip in
+        # his lesson's own words; no second full answer is written, so the two never
+        # disagree. An answer that only touches on the question is a note above Dipak's own
+        # full answer. A practice turn stays the buyer's, and "More from Dipak" asks him as
+        # before.
         found = (
             None
             if command.more or answer.get("practice")
             else await founders_brain.answer_for(auth.database, tenant, asked)
         )
-        replies = [assistant]
-        if found:
+        language = answer["language"]
+        founder = (
+            [founders_brain.founder_message(found, now.isoformat(), language)] if found else []
+        )
+        before = founder if found and not found["alone"] else []
+        replies = [*before, assistant]
+        if found and found["alone"]:
             needs_ai = False
-            language = answer["language"]
-            replies = [founders_brain.founder_message(found, now.isoformat(), language)]
+            replies = founder
             # No tip where the library has nothing about the question.
             if about in served.lessons:
                 read = {turn["lesson_id"] for turn in history if turn.get("lesson_id")}
@@ -465,6 +471,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
         user["_pending"] = {
             "until": (now + timedelta(seconds=240)).isoformat(),
             "fallback": assistant,
+            **({"before": before} if before else {}),
         }
         assert runtime is not None
         (plan, authorize), provider_request = prepared
@@ -542,7 +549,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                         lesson_ids=ids,
                     )
                 user.pop("_pending", None)
-                row.messages = [*current[:-1], user, assistant]
+                row.messages = [*current[:-1], user, *before, assistant]
                 row.updated_at = datetime.now(UTC)
                 from ac_platform.ai_spend.ask_dipak import record_notice
 

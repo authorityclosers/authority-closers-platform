@@ -1,6 +1,6 @@
 """Real migrated PostgreSQL: Founders Brain v0 is off by default, the owner's answers are
-kept as versioned company knowledge with their dates, and in Ask Dipak the founder's answer is
-the reply, with Dipak's short tip or the way to his lesson under it."""
+kept as versioned company knowledge with their dates, and in Ask Dipak the founder's answer to
+that very question is the reply, with Dipak's short tip or the way to his lesson under it."""
 
 from __future__ import annotations
 
@@ -158,22 +158,44 @@ def test_founders_brain_off_by_default_then_answers_first(postgres_harness, tmp_
             assert late.status_code == 409
 
             # Outside prices and products his lesson's first sentences stand as a tip.
-            opening = "How do I sound confident on the first call?"
-            assert founders_brain.BY_ID["q001"].day == 1
-            await client.put(
-                f"{BRAIN}/answers/q001",
-                json={"text": "Sound confident: say our name first, then ask one question."},
-                headers=WRITE,
-            )
-            tipped = await client.post(
-                f"{CHAT}/{uuid4()}/messages",
-                json={"request_id": str(uuid4()), "text": opening},
-                headers=WRITE,
-            )
-            founder, tip = tipped.json()["messages"][1:]
-            assert founder["source"] == "founder" and founder["founder_question_id"] == "q001"
-            assert tip["tip"] is True and tip["lesson_id"] == "CF01"
+            assert founders_brain.BY_ID["q128"].day == 6
+            for question_id, text in (
+                ("q128", "Send it within two hours, with one clear next step."),
+                ("q001", "Sound confident: say our name first, then ask one question."),
+                ("q119", "Ask what they still want to check, then agree a day to talk."),
+            ):
+                put = await client.put(
+                    f"{BRAIN}/answers/{question_id}", json={"text": text}, headers=WRITE
+                )
+                assert put.status_code == 200, put.text
+
+            async def ask(text: str, chat: str | None = None, **more: Any) -> list[dict[str, Any]]:
+                sent = await client.post(
+                    f"{CHAT}/{chat or uuid4()}/messages",
+                    json={"request_id": str(uuid4()), "text": text, **more},
+                    headers=WRITE,
+                )
+                assert sent.status_code == 200, sent.text
+                return list(sent.json()["messages"])
+
+            founder, tip = (await ask("When should I send the first follow-up?"))[1:]
+            assert founder["source"] == "founder" and founder["founder_question_id"] == "q128"
+            assert tip["tip"] is True and tip["lesson_id"]
             assert tip["text"] and len(tip["text"]) < 400
+
+            # An answer that only touches on the question: a note above Dipak's full answer.
+            note, full = (await ask("How do I sound confident on the first call?"))[1:]
+            assert note["source"] == "founder" and note["founder_question_id"] == "q001"
+            assert full["source"] == "approved" and full["lesson_id"] == "CF01"
+            assert "tip" not in full and len(full["text"]) > 40
+
+            # A loose match, or one word, gets Dipak alone.
+            for loose in (
+                "What should I do when the customer suddenly becomes silent?",
+                "yes",
+                "name",
+            ):
+                assert [m["source"] == "founder" for m in (await ask(loose))[1:]] == [False]
 
             # Practising, the reply is the buyer's alone.
             practice = await client.post(
