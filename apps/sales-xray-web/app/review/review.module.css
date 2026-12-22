@@ -272,7 +272,8 @@
   min-width: 0;
   overflow: hidden;
   font-weight: 600;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 44 px to tap, the look kept slim. */
