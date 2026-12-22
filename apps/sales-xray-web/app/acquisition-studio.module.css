@@ -2679,7 +2679,7 @@
 }
 /* Without room for its whole word the second language takes its own line. */
 .app.app[data-stage="upload"][data-selected="true"] .languagePicker {
-  flex: 1 1 8.5rem;
+  flex: 1 1 12.5rem;
   min-width: 0;
 }
 /* Language and privacy read as one grouped list. */

@@ -88,3 +88,16 @@ it("shows a chosen file's size, length and why it can't be sent whole at any tex
   expect(facts).not.toMatch(/nowrap|ellipsis/);
   expect(facts).toMatch(/overflow-wrap:\s*anywhere;/);
 });
+
+it("gives the second language its own line when its whole words don't fit beside English", () => {
+  const selected = '.app.app[data-stage="upload"][data-selected="true"]';
+  const studio = css("acquisition-studio.module.css");
+  expect(rule(studio, `${selected} .languagePair`)).toMatch(
+    /flex-wrap:\s*wrap;/,
+  );
+  // "No second language", its padding and its arrow take 196 px.
+  const basis = rule(studio, `${selected} .languagePicker`).match(
+    /flex:\s*1 1 ([\d.]+)rem;/,
+  );
+  expect(Number(basis?.[1]) * 16).toBeGreaterThanOrEqual(196);
+});
