@@ -1916,7 +1916,8 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
 
     @router.post("/capture/{source_id}", status_code=202)
     async def capture(source_id: UUID, request: Request, response: Response) -> dict[str, Any]:
-        """A website form or another system sends one lead. No cookie, no session."""
+        """A website form or another system sends one lead. No cookie, no session. The lead
+        is kept, or refused with the reason (422)."""
         response.headers.update({"Cache-Control": "no-store"})
         same_host(request)
         token = (
@@ -1937,7 +1938,14 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
             raise HTTPException(
                 error.status, str(error), headers={"Cache-Control": "no-store"}
             ) from None
-        return {"received": outcome != "skipped", "outcome": outcome, "lead_id": lead_id}
+        if outcome == "skipped":
+            raise HTTPException(
+                422,
+                "This lead has no name, phone number or email, so it wasn't saved. "
+                "Send at least one of them.",
+                headers={"Cache-Control": "no-store"},
+            )
+        return {"received": True, "outcome": outcome, "lead_id": lead_id}
 
     application.include_router(router)
     # The Bin's 30-day purge (shelf.py): off since 20 Nov 2026 (shelf.AUTOMATIC_PURGE).

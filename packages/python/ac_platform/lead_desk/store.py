@@ -448,6 +448,12 @@ def content_ref(record: Mapping[str, Any]) -> str:
     return "h:" + hashlib.sha256(encoded.encode()).hexdigest()[:40]
 
 
+def joined_id(source: str, record: str, lead_id: UUID) -> UUID:
+    """The history line of one source record on the lead it joined, always the same: the
+    record read again is told from a new enquiry by it."""
+    return uuid5(lead_id, f"joined:{source}:{record}")
+
+
 # The numbers a lead keeps besides its main one (LeadEdit.phone_numbers).
 MORE_NUMBERS = 5
 
@@ -1210,6 +1216,16 @@ class LeadDesk:
         if lead is None:
             raise DeskError(404, "This lead isn't on your desk.")
         return lead
+
+    async def _joined(self, source: str, record: str, leads: Iterable[UUID]) -> bool:
+        """Whether this source record already stands in one of these leads' history."""
+        lines = [joined_id(source, record, lead_id) for lead_id in leads]
+        seen = await self.db.scalar(
+            select(LeadEvent.id)
+            .where(LeadEvent.tenant_id == self.tenant_id, LeadEvent.command_id.in_(lines))
+            .limit(1)
+        )
+        return seen is not None
 
     async def _live(self, lead: Lead, *, lock: bool = False) -> Lead:
         """The lead itself, or the lead it was merged into (followed to the last one)."""
@@ -3585,6 +3601,7 @@ class LeadDesk:
         batch: tuple[UUID, str] | None = None,
         as_is: bool = False,
         side: str | None = None,
+        once: str | None = None,
     ) -> tuple[Lead | None, Literal["created", "repeat", "known", "skipped"]]:
         """Store one record as a lead. The same record again (same source id) is "known"
         and changes nothing; another record with the same phone, or with no phone and the
@@ -3596,7 +3613,10 @@ class LeadDesk:
         a lead already here comes back untouched, not counted as asking again (a file
         import's Skip, Fill blanks and Replace; intake.commit decides). ``side``: a new
         lead's side from the start (0146), so its owner and the lead rules see it as it is:
-        an old lead kept as history is never routed and never a "your lead now" line."""
+        an old lead kept as history is never routed and never a "your lead now" line.
+        ``once``: what names this one record for good (a Meta lead id, a sheet's row, a form's
+        submission): a record that joined a lead already here is "known" too when its source
+        sends it again, and the lead stays as it was set since."""
         _, config = await self.settings()
         found = extract(record, mapping, default_country=config["default_country"])
         if not (found.name or found.phone or found.email):
@@ -3631,9 +3651,14 @@ class LeadDesk:
             )
         if existing is not None:
             # A lead merged into another: the record joins the lead it went into.
+            first = existing.id
             existing = await self._live(existing, lock=True)
             if as_is:
                 return existing, "repeat"
+            if once and command_id is None:
+                if await self._joined(source, once, {first, existing.id}):
+                    return existing, "known"
+                command_id = joined_id(source, once, existing.id)
             await self._repeat(
                 existing, found, payload, source, source_label, actor, reps, command_id
             )
@@ -3692,6 +3717,14 @@ class LeadDesk:
             )
             if clash is None:
                 raise
+            if once and command_id is None:
+                same = source_ref is not None and (clash.source, clash.source_ref) == (
+                    source,
+                    source_ref,
+                )
+                if same or await self._joined(source, once, {clash.id}):
+                    return await self._live(clash), "known"
+                command_id = joined_id(source, once, clash.id)
             await self._repeat(clash, found, payload, source, source_label, actor, reps, command_id)
             return clash, "repeat"
         self._event(

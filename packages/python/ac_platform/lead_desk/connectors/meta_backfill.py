@@ -333,6 +333,7 @@ async def file_lead(
         received_at=sent,
         assign="none" if held or mode != "share" else "rules",
         as_is=held,
+        once=ref,
     )
     if held and outcome == "created" and filed is not None:
         filed.pipeline = COLD
