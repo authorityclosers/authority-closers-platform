@@ -190,3 +190,52 @@ it("has one short name on a phone and on a computer, and says that old calls are
     );
   }
 });
+
+it("has no card for someone who makes no calls, and keeps it while there is something to say", async () => {
+  const none: CaptureCoverage = {
+    periods: value.periods.map((period) => ({
+      ...period,
+      answered: 0,
+      found: 0,
+      rate: null,
+    })),
+    notes: {
+      unmatched_calls: 0,
+      dials_without_outcome: 0,
+      no_sync_24h: false,
+    },
+    truncated: false,
+  };
+  for (const [name, answer, shown] of [
+    ["no calls", none, false],
+    [
+      "a missed sync",
+      { ...none, notes: { ...none.notes, no_sync_24h: true } },
+      true,
+    ],
+    ["calls", value, true],
+  ] as const) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () => Response.json(answer)),
+    );
+    await render(
+      <WorkspaceAccessContext.Provider
+        key={name}
+        value={{
+          status: "ready",
+          authenticated: true,
+          context: {
+            personId: "fictional-member",
+            tenantId: "fictional-workspace",
+            sessionId: "fictional-session",
+          },
+          retry: () => {},
+        }}
+      >
+        <CaptureCoveragePanel />
+      </WorkspaceAccessContext.Provider>,
+    );
+    expect(Boolean(host.querySelector("h2")), name).toBe(shown);
+  }
+});

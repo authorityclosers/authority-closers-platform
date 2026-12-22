@@ -152,11 +152,17 @@ export function CaptureCoverageView({
     </div>
   );
 }
+/** No answered call in any window and nothing to say about them. */
+const nothing = ({ periods, notes }: CaptureCoverage) =>
+  periods.every((period) => period.rate === null) &&
+  !notes.unmatched_calls &&
+  !notes.dials_without_outcome &&
+  !notes.no_sync_24h;
 const subscribeLanguage = (change: () => void) => {
   window.addEventListener("languagechange", change);
   return () => window.removeEventListener("languagechange", change);
 };
-function OwnCoverage() {
+function OwnCoverage({ visual }: { visual: boolean }) {
   const language = useSyncExternalStore(
     subscribeLanguage,
     () => coverageLanguage(navigator.language),
@@ -191,8 +197,13 @@ function OwnCoverage() {
       clearInterval(timer);
     };
   }, []);
+  // Someone who makes no calls has no recordings to look for: no card.
+  if (value && nothing(value)) return null;
   return (
-    <Panel title={copy.short.title}>
+    <Panel
+      title={copy.short.title}
+      className={visual ? styles.found : undefined}
+    >
       <div className={styles.content}>
         {value ? (
           <CaptureCoverageView value={value} language={language} compact />
@@ -209,13 +220,17 @@ function OwnCoverage() {
     </Panel>
   );
 }
-export function CaptureCoveragePanel() {
+/** `visual`: beside Growth's cards, so it takes their look. */
+export function CaptureCoveragePanel({
+  visual = false,
+}: { visual?: boolean } = {}) {
   const access = useWorkspaceAccess();
   if (access?.status !== "ready" || !access.authenticated || !access.context)
     return null;
   return (
     <OwnCoverage
       key={`${access.context.tenantId}:${access.context.personId}`}
+      visual={visual}
     />
   );
 }

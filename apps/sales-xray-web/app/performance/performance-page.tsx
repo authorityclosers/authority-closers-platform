@@ -88,7 +88,7 @@ export function PerformanceRoute({
         key={`${access.context?.personId}:${access.context?.tenantId}`}
         visual={visual}
       />
-      <CaptureCoveragePanel />
+      <CaptureCoveragePanel visual={visual} />
     </AcquisitionShell>
   );
 }
