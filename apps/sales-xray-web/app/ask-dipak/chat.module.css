@@ -2099,7 +2099,7 @@
   min-width: 0;
 }
 
-.mentorContinue .mentorTopicWords span {
+.mentorContinue .mentorTopicWords > span {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -2181,7 +2181,7 @@
   text-wrap: balance;
 }
 
-.mentorTopicWords span {
+.mentorTopicWords > span {
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   line-height: var(--sx-leading-16);
