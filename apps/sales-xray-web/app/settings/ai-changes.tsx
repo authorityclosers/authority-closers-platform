@@ -6,10 +6,15 @@
  * with Undo for 7 days, and for owners and admins the workspace's switch that pauses
  * every change from apps. Shown only in an organisation, where leads live.
  */
-import { ClipboardList, History, PencilLine, StickyNote } from "lucide-react";
+import {
+  ClipboardList,
+  History,
+  PencilLine,
+  StickyNote,
+  UserRoundPen,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
-import { SwitchRow } from "../leads/app-card";
 import { notify } from "../notice-center";
 import { OnOff } from "../organisation/setup/on-off";
 import { useDesk } from "../ui/desk";
@@ -257,35 +262,71 @@ export function AiWritesPanel() {
         </PhoneFold>
       </PhoneRows>
     );
+  const allow = !current.paused;
   return (
     <Panel title="AI apps in this workspace">
-      <SwitchRow
-        label="Let AI apps and API keys add to leads"
-        hint="Off pauses every change from apps here at once. Reading still works."
-        checked={!current.paused}
-        disabled={busy}
-        onChange={(on) => save({ ...current, paused: !on })}
-      >
-        <SwitchRow
-          label="Notes"
-          checked={current.note}
-          disabled={busy}
-          onChange={(on) => save({ ...current, note: on })}
+      <List>
+        <Row
+          icon={<PencilLine size={18} aria-hidden="true" />}
+          title="Let AI apps and API keys add to leads"
+          meta={["Off pauses every change at once. Reading still works."]}
+          end={
+            <OnOff
+              feature="settings_ai_changes_allow"
+              label="Let AI apps and API keys add to leads"
+              on={allow}
+              disabled={busy}
+              onChange={(on) => save({ ...current, paused: !on })}
+            />
+          }
         />
-        <SwitchRow
-          label="Tasks and reminders"
-          checked={current.task}
-          disabled={busy}
-          onChange={(on) => save({ ...current, task: on })}
-        />
-        <SwitchRow
-          label="Lead details"
-          hint="Name, company, city, interest and language, for example from Vitals OS. Phone and email never change from apps."
-          checked={current.update}
-          disabled={busy}
-          onChange={(on) => save({ ...current, update: on })}
-        />
-      </SwitchRow>
+        {allow ? (
+          <>
+            <Row
+              icon={<StickyNote size={18} aria-hidden="true" />}
+              title="Notes"
+              end={
+                <OnOff
+                  feature="settings_ai_changes_notes"
+                  label="Notes"
+                  on={current.note}
+                  disabled={busy}
+                  onChange={(on) => save({ ...current, note: on })}
+                />
+              }
+            />
+            <Row
+              icon={<ClipboardList size={18} aria-hidden="true" />}
+              title="Tasks and reminders"
+              end={
+                <OnOff
+                  feature="settings_ai_changes_tasks"
+                  label="Tasks and reminders"
+                  on={current.task}
+                  disabled={busy}
+                  onChange={(on) => save({ ...current, task: on })}
+                />
+              }
+            />
+            <Row
+              icon={<UserRoundPen size={18} aria-hidden="true" />}
+              title="Lead details"
+              meta={[
+                "Name, company, city, interest and language. Never the phone number or email.",
+              ]}
+              end={
+                <OnOff
+                  feature="settings_ai_changes_lead_details"
+                  label="Lead details"
+                  on={current.update}
+                  disabled={busy}
+                  onChange={(on) => save({ ...current, update: on })}
+                />
+              }
+            />
+          </>
+        ) : null}
+      </List>
     </Panel>
   );
 }

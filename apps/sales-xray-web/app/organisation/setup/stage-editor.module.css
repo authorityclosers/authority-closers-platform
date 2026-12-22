@@ -26,6 +26,25 @@
     top: 16px;
     order: 0;
   }
+
+  /* The list is a card with round corners, like the preview beside it; its
+     menus open over the page, so the corners are the rows' own. */
+  .rows {
+    border-radius: var(--sx-radius-lg);
+    box-shadow: var(--sx-shadow-1);
+  }
+
+  .rows > .row:first-child,
+  .rows > .row:first-child .rowFront {
+    border-start-start-radius: var(--sx-radius-lg);
+    border-start-end-radius: var(--sx-radius-lg);
+  }
+
+  .rows > .row:last-child,
+  .rows > .row:last-child .rowFront {
+    border-end-start-radius: var(--sx-radius-lg);
+    border-end-end-radius: var(--sx-radius-lg);
+  }
 }
 
 .previewPane,
