@@ -205,6 +205,38 @@ describe("call uploads rules", () => {
     );
   });
 
+  it("an app build without call history offers the upload by hand, never a permission it can't ask for", () => {
+    const say = (
+      extra: Partial<AutoCaptureStatus>,
+      kind: "folder" | "private" = "folder",
+      recording = "on",
+    ) =>
+      headline(
+        "android",
+        status({ callLogMatch: false, callLogSupported: false, ...extra }),
+        setup(kind, recording),
+        NOW,
+      );
+    for (const extra of [
+      {},
+      { on: false, health: "off" },
+      { health: "calls" },
+    ]) {
+      expect(say(extra).title).toBe(
+        "This version of the app can't send calls by itself",
+      );
+      expect(say(extra).action).toBe("upload");
+      expect(say(extra).tone).toBe("blocked");
+    }
+    // Turning recording on would not make calls upload by themselves here.
+    expect(say({}, "folder", "off").action).toBe("upload");
+    // Google's Phone app: sharing the recording works in every build.
+    expect(say({}, "private").action).toBe("share_help");
+    // A build that has call history, and older apps that don't say, ask for it.
+    expect(say({ callLogSupported: true }).action).toBe("calls");
+    expect(say({ callLogSupported: undefined }).action).toBe("calls");
+  });
+
   it("a recording the server did not take says why and has its own Upload", () => {
     for (const hold of ["hours", "before_lead", "no_lead", "pick", "refused"]) {
       const item = { eventId: "r", id: "9", state: "held", hold };

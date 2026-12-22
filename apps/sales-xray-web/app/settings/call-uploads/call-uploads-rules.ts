@@ -63,7 +63,10 @@ export function gapHere(
     status?.health === "notices"
   )
     return "notices";
-  if (status?.callLogMatch === false || status?.health === "calls")
+  if (
+    status?.callLogSupported !== false &&
+    (status?.callLogMatch === false || status?.health === "calls")
+  )
     return "calls";
   if (status?.recordings === false || checks?.recordings === false)
     return "folder";
@@ -173,8 +176,8 @@ const GAPS: Readonly<Record<Gap, Readonly<{ title: string; line: string }>>> = {
 };
 
 /**
- * The top card. Order: things that make uploads impossible here (iPhone, a web browser, Google's Phone app,
- * recording off), then uploads off, then what the phone does not allow, then a hold that needs the seller. "Uploading
+ * The top card. Order: things that make uploads impossible here (iPhone, a web browser, Google's Phone app, an app
+ * build without call history, recording off), then uploads off, then what the phone does not allow, then a hold that needs the seller. "Uploading
  * by itself" is said only when the switch, notices, call history and the recordings are all there.
  */
 export function headline(
@@ -203,6 +206,14 @@ export function headline(
       title: "Your Phone app keeps recordings to itself",
       line: `${setup.recorder.dialerLabel || "Google's Phone app"} saves call recordings where no other app can read them, so nothing can send them by itself. Share each call's recording to Sales XRay from the Phone app instead.`,
       action: "share_help",
+    };
+  // A build without call history: nothing here to allow, so the way that works is the one offered.
+  if (status.callLogSupported === false)
+    return {
+      tone: "blocked",
+      title: "This version of the app can't send calls by itself",
+      line: "It has no call history, so it can't tell which lead a recording belongs to. Upload the call's recording here; it reaches the lead and is analysed.",
+      action: "upload",
     };
   if (setup?.recorder && setup.recorder.recording === "off")
     return {

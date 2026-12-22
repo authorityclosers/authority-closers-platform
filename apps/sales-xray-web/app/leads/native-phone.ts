@@ -1344,6 +1344,8 @@ export type AutoCaptureStatus = {
   folders?: string[];
   /** The call history is read, so recordings named after a contact reach their lead call. */
   callLogMatch?: boolean;
+  /** False: this build of the app has no call history at all, so there is nothing to allow (22 Dec 2026 and later). */
+  callLogSupported?: boolean;
   /**
    * What the switch needs besides itself (apps of 22 Dec 2026 and later; older ones leave these out): upload notices
    * are allowed, and the phone's recordings can be read. health is "ok" only when both are true.
