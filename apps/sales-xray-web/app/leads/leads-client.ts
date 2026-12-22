@@ -2931,6 +2931,20 @@ export function smsHref(phone: string, text: string): string {
   return `sms:${phone.replace(/[^0-9+]/g, "")}?body=${encodeURIComponent(text)}`;
 }
 
+/** The time set to talk to this lead has passed: a follow-up or an answer
+ *  that is due, never a new lead's first call or a retry. */
+export function followUpPassed(
+  lead: Pick<LeadRow, "why_kind" | "stage" | "next_action_at">,
+  now = Date.now(),
+): boolean {
+  return (
+    lead.why_kind === "due" &&
+    lead.stage !== "new" &&
+    !!lead.next_action_at &&
+    Date.parse(lead.next_action_at) <= now - 15 * 60_000
+  );
+}
+
 /** How a seller greets a lead: the first word of a real name, or "there". */
 export function firstName(name: string): string {
   const word = name.trim().split(/\s+/)[0] ?? "";

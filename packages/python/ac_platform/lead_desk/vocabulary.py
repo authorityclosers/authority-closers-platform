@@ -144,6 +144,13 @@ MESSAGE_TEMPLATES: Final[tuple[tuple[str, str, str], ...]] = (
         " time for a quick call? - {my_name}, {org}",
     ),
     (
+        # A follow-up whose time has passed: the page offers it first there.
+        "missed_follow_up",
+        "Sorry I'm late",
+        "Hi {first_name}, this is {my_name} from {org}. Sorry, I missed the time we had"
+        " set to talk{about_interest}. When can I call you today?",
+    ),
+    (
         "as_promised",
         "As promised",
         "Hi {first_name}, thank you for your time today. As promised, here are the details:",

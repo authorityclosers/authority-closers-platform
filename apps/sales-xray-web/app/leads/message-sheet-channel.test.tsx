@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { followUpPassed } from "./leads-client";
 import { MessageSheet } from "./message-sheet";
 
 (
@@ -100,4 +101,66 @@ it("holds the send until the channel's limits are read", async () => {
   });
   expect(send()?.getAttribute("aria-disabled")).toBeNull();
   expect(send()?.textContent).toContain("Open WhatsApp");
+});
+
+const ready = [
+  { key: "intro", label: "Introduction", text: "Hi {first_name}, hello." },
+  {
+    key: "missed_follow_up",
+    label: "Sorry I'm late",
+    text: "Hi {first_name}, sorry I missed our time.",
+  },
+];
+const chips = () =>
+  [
+    ...document.querySelectorAll<HTMLButtonElement>(
+      '[aria-label="Ready messages"] button',
+    ),
+  ].map((chip) => [chip.textContent, chip.getAttribute("aria-pressed")]);
+
+// The time set with the lead has passed: the message that says sorry is first
+// and ready to send; on time, the sheet opens as before.
+it("puts the message for a missed follow-up first when the time has passed", async () => {
+  const draw = (late: boolean) =>
+    act(async () =>
+      root.render(
+        <MessageSheet
+          key={String(late)}
+          open
+          target={target}
+          templates={ready}
+          myName="Ravi"
+          org="Example Co"
+          late={late}
+          onClose={() => {}}
+        />,
+      ),
+    );
+  await draw(true);
+  expect(chips()).toEqual([
+    ["Sorry I'm late", "true"],
+    ["Introduction", "false"],
+  ]);
+  expect(document.querySelector("textarea")?.value).toBe(
+    "Hi Asha, sorry I missed our time.",
+  );
+  await draw(false);
+  expect(chips()[0]).toEqual(["Introduction", "true"]);
+});
+
+it("calls a follow-up passed only when a set time has gone by", () => {
+  const now = Date.parse("2026-12-01T10:00:00Z");
+  const lead = {
+    why_kind: "due",
+    stage: "interested",
+    next_action_at: "2026-12-01T08:00:00Z",
+  } as const;
+  expect(followUpPassed(lead, now)).toBe(true);
+  // A few minutes late is still on time; a first call or a retry is no promise.
+  expect(
+    followUpPassed({ ...lead, next_action_at: "2026-12-01T09:55:00Z" }, now),
+  ).toBe(false);
+  expect(followUpPassed({ ...lead, stage: "new" }, now)).toBe(false);
+  expect(followUpPassed({ ...lead, why_kind: "retry" }, now)).toBe(false);
+  expect(followUpPassed({ ...lead, next_action_at: null }, now)).toBe(false);
 });
