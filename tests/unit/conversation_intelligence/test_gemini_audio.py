@@ -1347,7 +1347,7 @@ def test_an_answer_may_only_be_as_long_as_its_call_can_need() -> None:
 def cut_short(monkeypatch):
     """A call of so many minutes whose requests are answered by the audio they carry."""
 
-    def call(minutes, answers, *, sound=None, finish="STOP"):
+    def call(minutes, answers, *, sound=None, finish="STOP", end_finish=None):
         speech = b"x" * (minutes * 60 * gemini_audio.BYTES_PER_SECOND)
         monkeypatch.setattr(gemini_audio, "speech_mp3", lambda _: speech)
         monkeypatch.setattr(
@@ -1366,7 +1366,8 @@ def cut_short(monkeypatch):
             piece = base64.b64decode(body["contents"][0]["parts"][0]["inline_data"]["data"])
             name = "whole" if piece == speech else piece.decode()
             seen.append(name)
-            return httpx.Response(200, json=_response(answers[name], finish=finish))
+            ended = finish if end_finish is None or name == "whole" else end_finish
+            return httpx.Response(200, json=_response(answers[name], finish=ended))
 
         result = client(handler).transcribe(_grant(), AUDIO)
         return SimpleNamespace(result=result, seen=seen, measured=measured)
@@ -1463,6 +1464,45 @@ def test_an_answer_the_provider_stopped_itself_needs_less_missing(
     end = {"segments": []}
     call = cut_short(1, {"whole": almost, "20000:40000": end}, finish=finish)
     assert len(call.seen) == requests
+
+
+def test_an_end_that_only_repeats_itself_keeps_an_answer_that_ended_by_itself(cut_short) -> None:
+    tune = _turns(*(("X", "00:35", "00:36", "La la la la.") for _ in range(9)))
+    answers = {"whole": STOPPED, "28000:152000": tune}
+    call = cut_short(3, answers, end_finish="MAX_TOKENS")
+    assert call.seen == ["whole", "28000:152000"]
+    assert call.result.data == _response(STOPPED)
+    assert call.result.usage["promptTokenCount"] == 2 * 640  # both answers are counted
+    # The provider cut the first answer off: its end is still missing.
+    with pytest.raises(ProviderError, match="^gemini_audio_transcript_incomplete$"):
+        cut_short(3, answers, finish="OTHER", end_finish="MAX_TOKENS")
+
+
+@pytest.mark.parametrize("words", [False, True])
+def test_the_end_of_a_call_in_the_most_parts_is_heard_again_too(cut_short, words) -> None:
+    count = gemini_audio.MAX_PARTS
+    minutes = count * gemini_audio.PART_MS // 60_000
+    plan = gemini_audio.plan_parts(minutes * 60_000)
+    assert len(plan) == count
+    answers = {
+        f"{offset}:{length}": _turns(
+            ("A", "00:05", "00:09", "Namaste, main Rohan bol raha hoon."),
+            ("B", "09:50", "09:59", "Aage batata hoon, ek minute rukiye."),
+        )
+        for offset, length in plan
+    }
+    offset, length = plan[-1]
+    answers[f"{offset}:{length}"] = STOPPED
+    more = REST if words else {"segments": []}
+    answers[f"{offset + 28_000}:{length - 28_000}"] = more
+    if words:  # there is no room for one more part, so the call does not go on without them
+        with pytest.raises(ProviderError, match="^gemini_audio_transcript_incomplete$"):
+            cut_short(minutes, answers)
+        return
+    call = cut_short(minutes, answers)
+    assert len(call.seen) == count + 1
+    assert len(call.result.data["parts"]) == count
+    assert len(call.result.data["discarded"]) == 1
 
 
 def test_only_the_part_that_stopped_early_is_heard_again(cut_short) -> None:

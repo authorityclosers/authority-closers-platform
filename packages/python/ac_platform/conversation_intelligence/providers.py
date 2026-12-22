@@ -702,7 +702,7 @@ class BoundedProviders:
             ]
             if not ends:
                 break
-            if not rounds_left or len(plan) + len(ends) > gemini_audio.MAX_PARTS:
+            if not rounds_left:
                 raise ProviderError(gemini_audio.TRANSCRIPT_INCOMPLETE)
             tails = [gemini_audio.tail_part(plan[index], start) for index, start, _ in ends]
             answers = send(tails, recovery=False)
@@ -710,11 +710,16 @@ class BoundedProviders:
             for (index, start, _), tail, answer in reversed(
                 list(zip(ends, tails, answers, strict=True))
             ):
-                if gemini_audio.hit_token_limit(answer.data):
+                # Music or noise can make an answer repeat one line up to its limit. It says
+                # nothing about words, so a first answer that ended by itself stays.
+                repeats = gemini_audio.hit_token_limit(answer.data)
+                if repeats and gemini_audio.stopped_early(results[index].data):
                     raise ProviderError(gemini_audio.TRANSCRIPT_INCOMPLETE)
-                if gemini_audio.adds_words(
+                if not repeats and gemini_audio.adds_words(
                     results[index].data, answer.data, overlap_ms=start - tail[0]
                 ):
+                    if len(plan) >= gemini_audio.MAX_PARTS:
+                        raise ProviderError(gemini_audio.TRANSCRIPT_INCOMPLETE)
                     plan[index] = (plan[index][0], start - plan[index][0])
                     plan.insert(index + 1, tail)
                     results.insert(index + 1, answer)

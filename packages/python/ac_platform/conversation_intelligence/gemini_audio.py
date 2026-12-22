@@ -610,7 +610,7 @@ def _heard_to_ms(response: Mapping[str, Any]) -> int | None:
     )
 
 
-def _stopped_early(response: Mapping[str, Any]) -> bool:
+def stopped_early(response: Mapping[str, Any]) -> bool:
     """The provider ended the answer itself, before the words did."""
     candidates = response.get("candidates")
     first = candidates[0] if isinstance(candidates, list) and candidates else None
@@ -632,7 +632,7 @@ def unheard_ends(
             until -= max(0, until - plan[index + 1][0]) // 2
         least = (
             STOPPED_TAIL_MIN_MS
-            if _stopped_early(response)
+            if stopped_early(response)
             else min(TAIL_SURE_MS, max(TAIL_MIN_MS, round(length * TAIL_SHARE)))
         )
         start = offset + min(heard, length)
