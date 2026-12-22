@@ -98,6 +98,7 @@ _STABLE_ERROR_CODES = frozenset(
         "gemini_audio_too_long",
         "gemini_audio_transcode_failed",
         "gemini_audio_transcoder_unavailable",
+        "gemini_audio_transcript_incomplete",
         "gemini_audio_upload_failed",
         "provider_audio_or_model_invalid",
         "provider_connection_failed_before_send",

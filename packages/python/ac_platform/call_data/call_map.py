@@ -69,12 +69,15 @@ def _receipt(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def _task_cost(receipt: dict[str, Any], duration_ms: int | None) -> Decimal | None:
+def _task_cost(
+    receipt: dict[str, Any], duration_ms: int | None, at: datetime | None
+) -> Decimal | None:
     estimate = estimate_provider_usage(
         receipt.get("provider"),
         receipt.get("model"),
         _receipt(receipt.get("usage")),
         duration_ms=duration_ms,
+        at=at,
     )
     paise = estimate.get("paise")
     return None if paise is None else Decimal(paise) / 100
@@ -203,7 +206,9 @@ def _task_stage(
         status,
         started=row["created_at"],
         finished=row["saved_at"] or row["receipt_recorded_at"],
-        cost_inr=_task_cost(receipt, media_ms) if status == "done" else None,
+        cost_inr=_task_cost(receipt, media_ms, row.get("dispatch_started_at") or row["created_at"])
+        if status == "done"
+        else None,
         provider=receipt.get("provider"),
         model=receipt.get("model"),
         detail=None if len(rows) == 1 else f"{len(rows)} attempts",
@@ -393,7 +398,9 @@ def _attempts_stage(
             tokens_in += took_in or 0
             tokens_out += took_out or 0
         if row["state"] == "completed":
-            estimate = _task_cost(receipt, media_ms)
+            estimate = _task_cost(
+                receipt, media_ms, row.get("dispatch_started_at") or row["created_at"]
+            )
             if estimate is not None:
                 cost += estimate
                 priced = True
@@ -506,7 +513,9 @@ def _pointer_stage(connection: Any, recording_id: UUID) -> dict[str, Any]:
         "AI pointer review",
         "done",
         finished=row["created_at"],
-        cost_inr=cost_inr(row["model_id"], row["input_tokens"], row["output_tokens"]),
+        cost_inr=cost_inr(
+            row["model_id"], row["input_tokens"], row["output_tokens"], at=row["created_at"]
+        ),
         provider="gemini",
         model=row["model_id"],
         version=row["prompt"] or row["version"],

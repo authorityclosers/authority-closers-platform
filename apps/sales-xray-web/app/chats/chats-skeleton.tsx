@@ -122,7 +122,7 @@ export function ChatsSkeleton() {
         open={false}
         list={
           <>
-            <InboxBarSkeleton />
+            <InboxBarSkeleton manages={manages !== false} />
             <FiltersSkeleton scopes={manages !== false} />
             <ThreadListSkeleton />
           </>

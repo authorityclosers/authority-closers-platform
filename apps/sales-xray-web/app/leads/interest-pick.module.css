@@ -48,6 +48,13 @@
   color: var(--sx-ink-2);
 }
 
+/* The pills' room while the company's values are read. */
+.wait {
+  height: 44px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-well-fill);
+}
+
 .pill:active {
   transform: var(--sx-press-sink, scale(0.98));
 }

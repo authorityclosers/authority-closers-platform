@@ -71,7 +71,8 @@
   gap: 4px;
 }
 
-/* A status chip: its dot, its count and a short label; pressed, it filters.
+/* A status chip: its count in the status's own colour and a short label;
+   pressed, it filters.
    Compact, so all three sit on one row at 390 px (owner bug #45) and at the
    owner's 363 px, where "9 Not connected" was cut (bug sweep N6, 8 Nov 2026). */
 .filter {
@@ -111,26 +112,12 @@
   outline-offset: 2px;
 }
 
-.dot {
-  width: 7px;
-  height: 7px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--sx-muted);
-  transition: transform var(--sx-dur-fast) var(--sx-ease-out);
+.filter[data-tone="good"] strong {
+  color: var(--sx-tone-good);
 }
 
-.filter[data-tone="good"] .dot {
-  background: var(--sx-tone-good);
-}
-
-.filter[data-tone="warn"] .dot {
-  background: var(--sx-warn);
-}
-
-.filter[data-tone="idle"] .dot {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--sx-muted);
+.filter[data-tone="warn"] strong {
+  color: var(--sx-warn);
 }
 
 .filter[aria-pressed="true"] {
@@ -142,10 +129,6 @@
 .filter[data-tone="warn"][aria-pressed="true"] {
   border-color: var(--sx-warn);
   background: color-mix(in oklab, var(--sx-warn) 14%, var(--sx-surface));
-}
-
-.filter[aria-pressed="true"] .dot {
-  transform: scale(1.25);
 }
 
 .showAll {
@@ -268,7 +251,7 @@
   min-width: 0;
 }
 
-/* The name, and under it the status as a dot and a word, not a pill. */
+/* The name, and under it the status as one word in its own colour. */
 .cardTitle {
   display: grid;
   flex: 1;
@@ -302,30 +285,16 @@
   font-weight: 600;
 }
 
-.cardTitle > [data-tone]::before {
-  width: 7px;
-  height: 7px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--sx-muted);
-  content: "";
-}
-
-.cardTitle > [data-tone="good"]::before {
-  background: var(--sx-good);
+.cardTitle > [data-tone="good"] {
+  color: var(--sx-tone-good);
 }
 
 .cardTitle > [data-tone="warn"] {
-  color: var(--sx-ink);
+  color: var(--sx-warn);
 }
 
-.cardTitle > [data-tone="warn"]::before {
-  background: var(--sx-warn);
-}
-
-.cardTitle > [data-tone="neutral"]::before {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--sx-muted);
+.cardTitle > [data-tone="neutral"] {
+  color: var(--sx-muted);
 }
 
 .chevron {
@@ -528,9 +497,8 @@
 
 .draft {
   display: block;
-  padding: 8px 10px;
-  border-left: 3px solid var(--sx-accent);
-  border-radius: 0 var(--sx-radius-sm) var(--sx-radius-sm) 0;
+  padding: 8px 12px;
+  border-radius: var(--sx-radius-sm);
   background: var(--sx-surface);
   color: var(--sx-ink);
   quotes: none;
@@ -617,13 +585,11 @@
 
   /* Colours still change; nothing moves or scales. */
   .card,
-  .filter,
-  .dot {
+  .filter {
     transition: none;
   }
 
-  .filter:active,
-  .filter[aria-pressed="true"] .dot {
+  .filter:active {
     transform: none;
   }
 }
@@ -924,10 +890,6 @@
   font-weight: 700;
 }
 
-.cardTitle > [data-tone]::before {
-  display: none;
-}
-
 .cardTitle > [data-tone="good"] {
   background: var(--lx-home-emerald-soft);
   color: var(--lx-home-emerald);
@@ -1159,10 +1121,6 @@
     background: var(--sx-fill);
   }
 
-  :global([data-settings-layer]) .filter .dot {
-    display: none;
-  }
-
   :global([data-settings-layer]) .filter[aria-pressed="true"] {
     border-color: transparent;
     background: var(--sx-ink);
@@ -1253,10 +1211,6 @@
     font-weight: 500;
     line-height: var(--sx-leading-20);
     color: var(--sx-muted);
-  }
-
-  :global([data-settings-layer]) .cardTitle > [data-tone]::before {
-    display: none;
   }
 
   :global([data-settings-layer]) .cardTitle > [data-tone="good"] {

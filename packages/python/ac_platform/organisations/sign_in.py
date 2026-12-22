@@ -1,7 +1,8 @@
 """Verified sign-in joins use row state for idempotency, never command-ID scans."""
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from typing import Final
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -9,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.application.settings import Settings
 from ac_platform.audit.service import append_audit_event
-from ac_platform.identity.models import Person
+from ac_platform.identity.models import Person, ProviderIdentity
 from ac_platform.identity.person_emails import canonical, verified_emails
 from ac_platform.identity.services import VerifiedProviderAssertion, normalize_email
 from ac_platform.organisations.invitations import invitation_policies
@@ -24,6 +25,11 @@ from ac_platform.tenancy.models import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+# Facebook names its person's email without saying it was checked (http/auth.py), so an
+# address known only from a Facebook sign-up joins no organisation yet.
+UNCHECKED_ISSUER: Final = "https://www.facebook.com"
+# The sign-up that made an account links its provider at the same moment.
+SIGN_UP: Final = timedelta(minutes=2)
 
 
 async def join_at_sign_in_best_effort(
@@ -32,14 +38,43 @@ async def join_at_sign_in_best_effort(
     *,
     settings: Settings,
     assertion: VerifiedProviderAssertion | None = None,
+    proved: str | None = None,
     internal_tester_policy: object = None,
 ) -> None:
+    """``proved``: the address whose email code signed this person in just now."""
     try:
         async with database.begin_nested():
-            await _join(database, person_id, settings, assertion, internal_tester_policy)
+            await _join(database, person_id, settings, assertion, proved, internal_tester_policy)
     except Exception:
         # No email, domain, resolver response or exception content in logs.
         _LOGGER.warning("organisation_sign_in_join_failed")
+
+
+async def _checked(
+    database: AsyncSession, person: Person, emails: list[str], proved: str | None
+) -> list[str]:
+    """The addresses that may join this person to an organisation: all of them, except a
+    main one that came with a Facebook sign-up, until this sign-in or another provider
+    shows it is theirs."""
+    main = canonical(person.email) if person.email else None
+    if main is None or main not in emails or main == proved:
+        return emails
+    links = (
+        await database.scalars(
+            select(ProviderIdentity).where(ProviderIdentity.person_id == person.id)
+        )
+    ).all()
+    signed_up_there = any(
+        link.issuer == UNCHECKED_ISSUER and abs(link.created_at - person.created_at) <= SIGN_UP
+        for link in links
+    )
+    checked = any(
+        link.issuer != UNCHECKED_ISSUER and link.email and canonical(link.email) == main
+        for link in links
+    )
+    return (
+        [email for email in emails if email != main] if signed_up_there and not checked else emails
+    )
 
 
 async def _join(
@@ -47,6 +82,7 @@ async def _join(
     person_id: UUID,
     settings: Settings,
     assertion: VerifiedProviderAssertion | None,
+    proved: str | None,
     internal_tester_policy: object,
 ) -> None:
     person = await database.get(Person, person_id)
@@ -68,6 +104,8 @@ async def _join(
             and assertion.hosted_domain.lower() != asserted.rsplit("@", 1)[1]
         ):
             return
+        proved = asserted
+    emails = await _checked(database, person, emails, canonical(proved) if proved else None)
     domains = {address.rsplit("@", 1)[1] for address in emails}
     latest = (
         select(

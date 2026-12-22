@@ -1044,6 +1044,107 @@ function keptPicks(
   };
 }
 
+/**
+ * Where a saved answer put the lead and when its next call is, with Undo while
+ * the server allows it: right after Save, or once an answer kept on this phone
+ * arrives.
+ */
+function tellOutcome(
+  saved: LeadDetail,
+  before: Readonly<{
+    stage: LeadDetail["lead"]["stage"];
+    step?: LeadDetail["lead"]["step"];
+  }>,
+  {
+    noted,
+    onUndone,
+  }: {
+    /** A note went with it: Undo keeps it, in Notes (ph2-26, 1 Nov 2026). */
+    noted: boolean;
+    onUndone?: (back: LeadDetail) => void;
+  },
+) {
+  const id = `outcome-${saved.lead.lead_id}`;
+  // Says where the lead went and when the next call is (persona QA, 31 Oct
+  // 2026: "All changes saved" didn't say where the lead went).
+  const moved =
+    saved.lead.step !== before.step || saved.lead.stage !== before.stage;
+  notify({
+    id,
+    tone: "success",
+    // Where it is, as the title: over the Call bar the card folds to its
+    // title alone (Redmi QA batch 10, 13 Nov 2026: "Still Interested · n…").
+    title: `${moved ? "Moved to" : "Still"} ${saved.lead.stage_label}`,
+    message: [
+      saved.lead.next_action_at
+        ? `Next call ${when(saved.lead.next_action_at)}`
+        : null,
+      saved.lead.name,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    timeout: saved.undo_result ? 10000 : 6000,
+    // A moment to take it back (the server's undo supersedes; 5 minutes, its seller).
+    action: saved.undo_result
+      ? {
+          label: "Undo",
+          run: () => {
+            const answer = saved.undo_result;
+            if (!answer) return;
+            void undoResult(saved.lead, answer.event_id).then(
+              (back) => {
+                onUndone?.(back);
+                notify({
+                  id,
+                  tone: "info",
+                  title: `Undone: back to ${back.lead.stage_label}`,
+                  message: noted
+                    ? `${back.lead.name} · your note is kept in Notes`
+                    : back.lead.name,
+                  timeout: 6000,
+                });
+              },
+              (failure: unknown) =>
+                notify({
+                  id,
+                  tone: "error",
+                  title:
+                    failure instanceof LeadsError
+                      ? failure.message
+                      : "Can't undo now.",
+                  message: saved.lead.name,
+                }),
+            );
+          },
+        }
+      : undefined,
+  });
+}
+
+/** This lead's after-call answer still waits on this phone (sync/write-queue.ts). */
+const answerWaits = (leadId: string | null) =>
+  !!leadId &&
+  unsentWrites().some(
+    (item) => item.lead === leadId && item.url.endsWith("/dispose"),
+  );
+
+/** An answer kept on this phone, in the words the Saved screen says. */
+/** The moment an answer was kept: its save is looked for from then on. */
+const keptAt = () => Date.now();
+
+export type KeptAnswer = Readonly<{
+  talked: boolean;
+  /** The stage picked, as the organisation calls it, or why nobody talked. */
+  what: string;
+  /** The next call it asked for; null when none was picked. */
+  next: string | null;
+  noted: boolean;
+}>;
+
+/** The company's "Interested in" values as last read, while the app runs: the
+ *  next question opens with them. */
+let interestsKept: { identity: string | null; values: string[] } | null = null;
+
 /** A refused after-call Save in plain words: what went wrong and what to do
  *  next (SX-AFTERCALL, 19 Dec 2026). Null when nothing is wrong: an answer
  *  kept on this phone goes by itself. */
@@ -1098,6 +1199,7 @@ export function CallOutcome({
   attention,
   beforeSave,
   onSaved,
+  onKept,
   heard = null,
   onStop,
   upNext = null,
@@ -1126,6 +1228,10 @@ export function CallOutcome({
   /** Logs a call still waiting to be logged; returns the lead as it now is. */
   beforeSave: () => Promise<LeadDetail>;
   onSaved: (next: LeadDetail) => void;
+  /** The answer is safe on this phone and goes by itself (no internet): the
+   *  seller goes on as after a save. Without it the question stays open and
+   *  ends once the answer arrives. */
+  onKept?: (answer: KeptAnswer) => void;
   /** "I didn't call": close the question, saving nothing (ph2-16). */
   onSkip?: () => void;
   /** The call this phone placed, for "Called by mistake"; null when unsure there
@@ -1178,14 +1284,24 @@ export function CallOutcome({
   const [interestOther, setInterestOther] = useState(
     restored?.interestOther ?? false,
   );
-  const [interests, setInterests] = useState<string[]>([]);
+  // Null while they are read the first time: the pills' room is kept then, so
+  // nothing below moves when they come.
+  const [interests, setInterests] = useState<string[] | null>(() =>
+    interestsKept?.identity === keepIdentity ? interestsKept.values : null,
+  );
   const talked = talk === "talked";
   useEffect(() => {
     if (!talked) return;
     const controller = new AbortController();
-    readInterests(controller.signal).then(setInterests, () => undefined);
+    readInterests(controller.signal).then(
+      (values) => {
+        interestsKept = { identity: keepIdentity, values };
+        setInterests(values);
+      },
+      () => setInterests((now) => now ?? []),
+    );
     return () => controller.abort();
-  }, [talked]);
+  }, [talked, keepIdentity]);
   const [reason, setReason] = useState<string | null>(
     restored?.reason !== undefined
       ? restored.reason
@@ -1518,8 +1634,8 @@ export function CallOutcome({
       },
     );
   const [saving, setSaving] = useState(false);
-  // The one-tap No answer on its way: its tile says so (saveNoAnswer).
-  const [quickSaving, setQuickSaving] = useState(false);
+  // The one-tap answer on its way: its tile says so (saveMiss).
+  const [quickSaving, setQuickSaving] = useState<string | null>(null);
   const backShown = wrapUp && talk !== null && !saving;
   useEffect(() => {
     if (!wrapBack) return;
@@ -1554,7 +1670,9 @@ export function CallOutcome({
 
   useEffect(() => {
     const box = ref.current;
-    if (!box || (!attention && !ask)) return;
+    // After a call the question is a screen of its own: it opens at its top,
+    // with the lead's name in view.
+    if (!box || wrapUp || (!attention && !ask)) return;
     // The lead's name and Call stay in view (Redmi at 360 px, 22 Oct 2026): the
     // sheet opens at its top and moves only when the question is out of sight,
     // below or above (Redmi QA C3, 10 Nov 2026: Log a call, tapped lower down,
@@ -1568,7 +1686,7 @@ export function CallOutcome({
       box
         .querySelector<HTMLButtonElement>("button")
         ?.focus({ preventScroll: true });
-  }, [attention, ask]);
+  }, [attention, ask, wrapUp]);
   // Whose call this is, in the question itself (the name may be above the fold).
   const first = detail.lead.name.split(" ")[0];
 
@@ -1691,61 +1809,7 @@ export function CallOutcome({
     flow.done({ step: "save" });
     keepDraft(draftKey, "");
     forgetKept();
-    // Says where the lead went and when the next call is (persona QA, 31 Oct
-    // 2026: "All changes saved" didn't say where the lead went).
-    const moved =
-      saved.lead.step !== before.step || saved.lead.stage !== before.stage;
-    notify({
-      id: `outcome-${saved.lead.lead_id}`,
-      tone: "success",
-      // Where it is, as the title: over the Call bar the card folds to its
-      // title alone (Redmi QA batch 10, 13 Nov 2026: "Still Interested · n…").
-      title: `${moved ? "Moved to" : "Still"} ${saved.lead.stage_label}`,
-      message: [
-        saved.lead.next_action_at
-          ? `Next call ${when(saved.lead.next_action_at)}`
-          : null,
-        saved.lead.name,
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      timeout: saved.undo_result ? 10000 : 6000,
-      // A moment to take it back (the server's undo supersedes; 5 minutes, its seller).
-      action: saved.undo_result
-        ? {
-            label: "Undo",
-            run: () => {
-              const answer = saved.undo_result;
-              if (!answer) return;
-              void undoResult(saved.lead, answer.event_id).then(
-                (back) => {
-                  onUndone?.(back);
-                  notify({
-                    id: `outcome-${saved.lead.lead_id}`,
-                    tone: "info",
-                    title: `Undone: back to ${back.lead.stage_label}`,
-                    // The answer's note stays, in Notes (ph2-26, 1 Nov 2026).
-                    message: note.trim()
-                      ? `${back.lead.name} · your note is kept in Notes`
-                      : back.lead.name,
-                    timeout: 6000,
-                  });
-                },
-                (failure: unknown) =>
-                  notify({
-                    id: `outcome-${saved.lead.lead_id}`,
-                    tone: "error",
-                    title:
-                      failure instanceof LeadsError
-                        ? failure.message
-                        : "Can't undo now.",
-                    message: saved.lead.name,
-                  }),
-              );
-            },
-          }
-        : undefined,
-    });
+    tellOutcome(saved, before, { noted: note.trim() !== "", onUndone });
     // The stage this seller chose, for their most used (used-stages.ts).
     if (talk === "talked") noteStageUsed(keepIdentity, step, stage);
     after(saved);
@@ -1764,10 +1828,7 @@ export function CallOutcome({
   const arrived =
     kept !== null &&
     writes.savedAt >= kept.at &&
-    !unsentWrites().some(
-      (item) =>
-        item.lead === kept.before.lead_id && item.url.endsWith("/dispose"),
-    );
+    !answerWaits(kept.before.lead_id);
   const finishLatest = useRef(finish);
   useEffect(() => {
     finishLatest.current = finish;
@@ -1849,11 +1910,23 @@ export function CallOutcome({
     if ((!quick && !valid) || saving || busy.current) return;
     busy.current = true;
     setSaving(true);
-    setQuickSaving(!!quick);
+    setQuickSaving(quick?.answer.reason ?? null);
     setError(null);
     let current: LeadDetail | null = null;
+    // The time of the next call it asks for, counted at this tap.
+    const nextAt = quick
+      ? (quick.answer.follow_up_at ?? null)
+      : at
+        ? (timeNow() ?? at).toISOString()
+        : meetingAt
+          ? meetingAt.toISOString()
+          : null;
     try {
-      current = await beforeSave();
+      current = await beforeSave().catch((failure: unknown) => {
+        // The call itself waits on this phone: its answer waits right behind it.
+        if (failure instanceof LeadsError && failure.kept) return detail;
+        throw failure;
+      });
       // Reloaded after "Someone changed this lead": saves on the latest.
       if (latest && latest.lead.revision > current.lead.revision)
         current = latest;
@@ -1901,11 +1974,7 @@ export function CallOutcome({
                   location: meeting.location.trim() || undefined,
                 }
               : undefined,
-          follow_up_at: at
-            ? (timeNow() ?? at).toISOString()
-            : meetingAt
-              ? meetingAt.toISOString()
-              : undefined,
+          follow_up_at: nextAt ?? undefined,
           remark: note.trim() || undefined,
           deal_value: worth !== null ? String(worth) : deal.trim() || undefined,
           interest:
@@ -1919,11 +1988,36 @@ export function CallOutcome({
       setKept(null);
       finish(saved, current.lead, after);
     } catch (failure) {
-      // Kept on this phone: it ends here once it arrives (`kept` above).
+      // Kept on this phone: the write queue holds the answer and its note now,
+      // so neither is asked for or offered again, and nobody is held for it.
       if (failure instanceof LeadsError && failure.kept && current) {
-        setKept({ before: current.lead, at: Date.now(), after });
-        // The write queue holds the answer itself now (sync/write-queue.ts).
+        keepDraft(draftKey, "");
         forgetKept();
+        answeredCallFor(keepIdentity, leadId);
+        if (onKept) {
+          buzz("done");
+          flow.done({ step: "save" });
+          const connected = quick ? quick.answer.connected : talk === "talked";
+          if (connected) noteStageUsed(keepIdentity, step, stage);
+          onKept({
+            talked: connected,
+            what:
+              (connected
+                ? choices.find((item) =>
+                    item.step ? item.step === step : item.key === stage,
+                  )?.label
+                : null) ??
+              wrapLabel(
+                connected ? "talked" : "missed",
+                quick ? (quick.answer.reason ?? null) : reason,
+              ),
+            next: nextAt,
+            noted: note.trim() !== "",
+          });
+          return;
+        }
+        // It ends here once it arrives (`kept` above).
+        setKept({ before: current.lead, at: keptAt(), after });
       }
       quick?.fallback();
       setError(
@@ -1935,20 +2029,21 @@ export function CallOutcome({
     } finally {
       busy.current = false;
       setSaving(false);
-      setQuickSaving(false);
+      setQuickSaving(null);
     }
   };
   // "No answer" in one tap (Dipak for Kavita's sellers, 22 Dec 2026: about
   // nine calls in ten end so): saved at once, no step 2 and no time to pick.
-  // The next try is the one step 2 would have chosen, in the working day; the
-  // notice says when, with Undo. A note typed for this call goes with it.
-  const saveNoAnswer = (reasonKey: string) => {
-    const chosen = daytimeRetry(
-      detail.lead.attempts ?? 0,
-      new Date(),
-      teamHours,
-    );
-    const nextTry = timeOf(chosen.pick, chosen.custom, teamHours);
+  // The next try is the one step 2 would have chosen, in the working day; a
+  // wrong number has none. The Saved screen says when, with Undo. A note typed
+  // for this call goes with it.
+  const saveMiss = (reasonKey: string) => {
+    const chosen = NO_RETRY.has(reasonKey)
+      ? null
+      : daytimeRetry(detail.lead.attempts ?? 0, new Date(), teamHours);
+    const nextTry = chosen
+      ? timeOf(chosen.pick, chosen.custom, teamHours)
+      : null;
     void submit(undefined, {
       answer: {
         connected: false,
@@ -1962,16 +2057,16 @@ export function CallOutcome({
         setReason(reasonKey);
         setStage(null);
         setStep(null);
-        setCustom(chosen.custom);
-        setRetry(chosen.pick);
+        if (chosen) setCustom(chosen.custom);
+        setRetry(chosen?.pick ?? null);
       },
     });
   };
   // The one-tap save as of the latest render, called from the tap (as
   // backLatest and finishLatest are).
-  const noAnswerLatest = useRef(saveNoAnswer);
+  const missLatest = useRef(saveMiss);
   useEffect(() => {
-    noAnswerLatest.current = saveNoAnswer;
+    missLatest.current = saveMiss;
   });
   // One of the wrap-up's four answers tapped.
   const tapAnswer = (answer: (typeof WRAP_ANSWERS)[number]) => {
@@ -1985,19 +2080,18 @@ export function CallOutcome({
       else setStage((current) => current ?? lastStage);
       return;
     }
-    if (answer.key === "no_answer") {
-      noAnswerLatest.current(answer.reason);
+    if (answer.key !== "busy") {
+      missLatest.current(answer.reason);
       return;
     }
+    // Busy, call back: they said when, so step 2 asks it, with a time in the
+    // working day chosen already (v1.93).
     setTalk("missed");
     setQuick(true);
     setReason(answer.reason);
     setStage(null);
     setStep(null);
-    // The next try is set in the same tap, in the working day (v1.93); a
-    // wrong number has none.
-    if (NO_RETRY.has(answer.reason)) setRetry(null);
-    else retryInHours();
+    retryInHours();
   };
 
   // "Called by mistake" (owner and Dipak, 19 Dec 2026): one tap, nothing more to
@@ -2193,13 +2287,15 @@ export function CallOutcome({
                 data-sx-feature={`wrap_up_${answer.key}`}
                 disabled={saving}
                 aria-busy={
-                  quickSaving && answer.key === "no_answer" ? true : undefined
+                  answer.reason && quickSaving === answer.reason
+                    ? true
+                    : undefined
                 }
                 onClick={() => tapAnswer(answer)}
               >
                 <answer.icon size={28} aria-hidden="true" />
                 <span>
-                  {quickSaving && answer.key === "no_answer"
+                  {answer.reason && quickSaving === answer.reason
                     ? "Saving…"
                     : answer.label}
                 </span>
@@ -2365,7 +2461,7 @@ export function CallOutcome({
                   className={styles.linkButton}
                   onClick={() => setRetry("evening")}
                 >
-                  Pick a time instead
+                  Pick date &amp; time instead
                 </button>
               ) : null}
             </p>
@@ -2627,16 +2723,19 @@ export function CallOutcome({
               This closes the lead. It reopens if they get in touch again.
             </p>
           ) : null}
-          <InterestPick
-            values={interests}
-            current={detail.lead.interest ?? null}
-            value={interest}
-            other={interestOther}
-            onChange={(value, other) => {
-              setInterest(value);
-              setInterestOther(other);
-            }}
-          />
+          {/* A lead closed as lost or junk wants nothing now. */}
+          {closes && stage !== "won" ? null : (
+            <InterestPick
+              values={interests}
+              current={detail.lead.interest ?? null}
+              value={interest}
+              other={interestOther}
+              onChange={(value, other) => {
+                setInterest(value);
+                setInterestOther(other);
+              }}
+            />
+          )}
           {/* The wrap-up asks only what Save needs: an optional deal value
               waits for the lead's stage sheet (v1.93, board 1 option B). */}
           {(stage === "interested" && !wrapUp) || stage === "won" ? (
@@ -4786,6 +4885,8 @@ export function NoteBox({
   const busy = useRef(false);
   // Counts the notes saved here, so each "Saved" plays afresh.
   const [saved, setSaved] = useState(0);
+  // The last one waits on this phone for the internet (sync/write-queue.ts).
+  const [waits, setWaits] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const words = wordCount(note);
@@ -4808,9 +4909,19 @@ export function NoteBox({
     try {
       onSaved(await addNote(leadId, note.trim()));
       setNote("");
+      setWaits(false);
       setSaved((count) => count + 1);
       haptic("success");
     } catch (reason) {
+      if (reason instanceof LeadsError && reason.kept) {
+        // Safe on this phone and sent by itself: the box is empty again, or the
+        // same words would be there to save a second time.
+        setNote("");
+        setWaits(true);
+        setSaved((count) => count + 1);
+        haptic("success");
+        return;
+      }
       haptic("error");
       setError(
         reason instanceof LeadsError ? reason.message : "Not saved. Try again.",
@@ -4861,7 +4972,7 @@ export function NoteBox({
           ) : saved ? (
             <span key={saved} className={styles.noteSaved} role="status">
               <Check size={14} strokeWidth={2.5} aria-hidden="true" />
-              Saved
+              {waits ? "Saved on this phone" : "Saved"}
             </span>
           ) : null}
         </span>
@@ -7014,7 +7125,10 @@ export function LeadSheet({
         events: detail.events,
       })
     : null;
-  const asking = after?.ask === true;
+  // Its answer waits on this phone for the internet: nothing more to ask.
+  const writes = useWrites();
+  const waits = answerWaits(leadId);
+  const asking = after?.ask === true && !waits;
   // Opened to log a call: asked until it is saved or skipped, not again while
   // the lead stays open (J213: a one-off call's Save & Close keeps the lead).
   const [loggedFor, setLoggedFor] = useState<string | null>(null);
@@ -7048,6 +7162,15 @@ export function LeadSheet({
     saved: LeadDetail;
     talked: boolean;
     call: NativeCall | null;
+    /** Kept on this phone, not on the server yet: what was answered. */
+    kept?: KeptAnswer;
+  } | null>(null);
+  // An answer kept on this phone, until it arrives: then the lead shows it and
+  // says where it went, with Undo, as a first-try save does (J221).
+  const [keptHere, setKeptHere] = useState<{
+    before: LeadDetail["lead"];
+    noted: boolean;
+    at: number;
   } | null>(null);
   const wrapping =
     !!detail && questionOpen && (mustAnswer || wrapLater !== leadId);
@@ -7119,6 +7242,49 @@ export function LeadSheet({
     setFormKey((value) => value + 1);
     onChanged();
   };
+
+  const keptArrived =
+    keptHere !== null &&
+    writes.savedAt >= keptHere.at &&
+    !answerWaits(keptHere.before.lead_id);
+  const arrivedNow = useRef<(saved: LeadDetail) => void>(() => undefined);
+  useEffect(() => {
+    arrivedNow.current = (saved) => {
+      if (!keptHere) return;
+      // Only an answer that is there: a change let go leaves the lead as it was.
+      if (saved.lead.revision <= keptHere.before.revision) return;
+      if (saved.lead.lead_id === leadId) update(saved);
+      else onChanged();
+      // The Saved screen still up says it itself, with its Undo.
+      if (wrapDone?.kept && wrapDone.leadId === saved.lead.lead_id)
+        setWrapDone({ ...wrapDone, saved, kept: undefined });
+      else
+        tellOutcome(saved, keptHere.before, {
+          noted: keptHere.noted,
+          onUndone: (back) => {
+            setLoaded((now) =>
+              now?.lead.lead_id === back.lead.lead_id ? back : now,
+            );
+            onChanged();
+          },
+        });
+    };
+  });
+  useEffect(() => {
+    if (!keptArrived || !keptHere) return;
+    let live = true;
+    readLead(keptHere.before.lead_id).then(
+      (saved) => {
+        if (!live) return;
+        arrivedNow.current(saved);
+        setKeptHere(null);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [keptArrived, keptHere]);
 
   useCallReturn(leadId, (seconds) => {
     if (!leadId) return;
@@ -7204,6 +7370,32 @@ export function LeadSheet({
               ? { ...current, events: withMistake(current.events, placed) }
               : current,
           );
+      }}
+      onKept={(answer) => {
+        // No internet: the answer is safe on this phone and goes by itself, so
+        // the seller goes on as after a save.
+        if (asked) void forgetCall(asked.leadId, asked.appCallId);
+        if (leadId) answeredCallFor(holdAccount, leadId);
+        setBackFrom(null);
+        setLogging(null);
+        setLoggedFor(leadId);
+        if (asked) setAnswered(asked.startedMs);
+        setKeptHere({
+          before: detail.lead,
+          noted: answer.noted,
+          at: Date.now(),
+        });
+        if (wrapping && leadId && !(queue && onNext && !answer.talked)) {
+          setWrapDone({
+            leadId,
+            saved: detail,
+            talked: answer.talked,
+            call: after?.heard ?? null,
+            kept: answer,
+          });
+          return;
+        }
+        if (queue && onNext && leadId) onNext(leadId);
       }}
       onSaved={(next) => {
         if (asked) void forgetCall(asked.leadId, asked.appCallId);
@@ -7412,6 +7604,7 @@ export function LeadSheet({
         >
           <WrapUpDone
             saved={wrapDone.saved}
+            kept={wrapDone.kept}
             talked={wrapDone.talked}
             appCallId={wrapDone.call?.appCallId}
             reportExpected={wrapDone.saved.call_mode === "phone"}
@@ -7424,7 +7617,8 @@ export function LeadSheet({
                 : undefined
             }
             onUndo={
-              wrapDone.saved.undo_result
+              // A kept answer has nothing to undo yet: Undo comes once it is in.
+              !wrapDone.kept && wrapDone.saved.undo_result
                 ? () => {
                     const answer = wrapDone.saved.undo_result;
                     if (!answer) return;
@@ -7749,6 +7943,20 @@ export function CallingLoop({
                 ) : null
               }
               placed={phoneCall}
+              onKept={() => {
+                // Safe on this phone: the round goes on.
+                if (phoneCall)
+                  void forgetCall(phoneCall.leadId, phoneCall.appCallId);
+                setBackFrom(null);
+                setDone((value) => value + 1);
+                onChanged();
+                if (following) {
+                  setRecordingStep(null);
+                  setDetail(following);
+                  setDialing(following.lead.lead_id);
+                } else if (following === null) setState("done");
+                else loadNext();
+              }}
               onMistake={(saved) => {
                 if (phoneCall)
                   void forgetCall(phoneCall.leadId, phoneCall.appCallId);

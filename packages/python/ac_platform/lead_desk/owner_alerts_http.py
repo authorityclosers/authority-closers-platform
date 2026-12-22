@@ -33,7 +33,14 @@ from ac_platform.http.auth import require_safe_origin
 from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
-from ac_platform.lead_desk import layout_prefs, notify_prefs, owner_alerts, push, sound_prefs
+from ac_platform.lead_desk import (
+    layout_prefs,
+    notify_prefs,
+    outbound,
+    owner_alerts,
+    push,
+    sound_prefs,
+)
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.tenancy.models import Membership, Organisation
 
@@ -184,7 +191,7 @@ def install_owner_alerts_http(application: FastAPI, ctx: RouteContext) -> None:
         cfg = push.config()
         if test.alert is None or cfg is None:
             return TestSent(phones=test.phones, sent=0, ready=cfg is not None)
-        async with httpx.AsyncClient(timeout=15) as client:
+        async with httpx.AsyncClient(timeout=15, verify=await outbound.trusted()) as client:
             sent, _ = await push.send([test.alert], push.Fcm(cfg), client)
         return TestSent(phones=test.phones, sent=sent, ready=True)
 
@@ -221,7 +228,7 @@ def install_owner_alerts_http(application: FastAPI, ctx: RouteContext) -> None:
             return TestSent(phones=len(test.tokens), sent=0, ready=cfg is not None)
         fcm = push.Fcm(cfg)
         sent = 0
-        async with httpx.AsyncClient(timeout=15) as client:
+        async with httpx.AsyncClient(timeout=15, verify=await outbound.trusted()) as client:
             for token in test.tokens:
                 sent += await fcm.send(client, token, test.data()) == "sent"
         return TestSent(phones=len(test.tokens), sent=sent, ready=True)

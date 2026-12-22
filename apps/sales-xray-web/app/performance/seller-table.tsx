@@ -161,6 +161,28 @@ function Arrow({ on, down }: { on: boolean; down: boolean }) {
   );
 }
 
+/** The rows as a file, in the order given. */
+export function ExportSellers({
+  sellers,
+  file,
+}: {
+  sellers: readonly SellerEffort[];
+  /** The export's file name: "performance-today.csv". */
+  file: string;
+}) {
+  return (
+    <button
+      data-sx-feature="performance_seller_table_export"
+      type="button"
+      className={styles.export}
+      onClick={() => save(exportCsv(sellers), file)}
+    >
+      <Download size={16} aria-hidden="true" />
+      Export
+    </button>
+  );
+}
+
 export function SellerTable({
   sellers,
   file,
@@ -188,15 +210,7 @@ export function SellerTable({
     <section className={styles.card} aria-labelledby="sellers-title">
       <div className={styles.tableHead}>
         <h2 id="sellers-title">Each seller</h2>
-        <button
-          data-sx-feature="performance_seller_table_export"
-          type="button"
-          className={styles.export}
-          onClick={() => save(exportCsv(rows), file)}
-        >
-          <Download size={16} aria-hidden="true" />
-          Export
-        </button>
+        <ExportSellers sellers={rows} file={file} />
       </div>
       <div className={styles.sortPicker}>
         <Picker

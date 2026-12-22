@@ -6,7 +6,9 @@ import {
   confirmLogOutWithUnsent,
   discardWrite,
   replayWrites,
+  resendWrite,
   resetWrites,
+  SAVE_WAIT_MS,
   sendWrite,
   loadWriteMirror,
   retryStorage,
@@ -21,6 +23,7 @@ import {
 } from "./write-queue";
 
 const LEAD = "11111111-1111-4111-8111-111111111111";
+const OTHER = "22222222-2222-4222-8222-222222222222";
 const DISPOSE = `/v1/lead-desk/leads/${LEAD}/dispose`;
 const ME = "p-asha:t-homes";
 
@@ -44,11 +47,12 @@ const post = (command: string, remark = "Wants a site visit") => ({
     remark,
   }),
 });
+/** The changes sent (a look at the lead's version sends none). */
 const sentBodies = (fetchMock: ReturnType<typeof vi.fn>) =>
-  fetchMock.mock.calls.map(
-    ([, init]) =>
-      JSON.parse(String((init as RequestInit).body)) as Record<string, unknown>,
-  );
+  fetchMock.mock.calls
+    .map(([, init]) => (init as RequestInit | undefined)?.body)
+    .filter((body) => body !== undefined)
+    .map((body) => JSON.parse(String(body)) as Record<string, unknown>);
 
 beforeEach(() => {
   resetWrites();
@@ -99,8 +103,9 @@ it("keeps it on a busy server or a lapsed sign-in, not on a refusal", async () =
   expect(
     (await sendWrite(`/v1/lead-desk/leads/${LEAD}/notes`, post("c-2"))).kind,
   ).toBe("kept");
+  // Another lead's: the same lead's later change waits its turn (below).
   expect(
-    (await sendWrite(`/v1/lead-desk/leads/${LEAD}/follow-up`, post("c-3")))
+    (await sendWrite(`/v1/lead-desk/leads/${OTHER}/follow-up`, post("c-3")))
       .kind,
   ).toBe("refused");
   expect(unsentWrites().map((item) => item.id)).toEqual(["c-1", "c-2"]);
@@ -261,6 +266,147 @@ it("holds a change the phone can't store, says so, and stores it when it can", a
   await retryStorage();
   expect(window.localStorage.getItem("sx-writes:v1")).toContain("c-1");
   expect(writesNow().storageFull).toBe(false);
+});
+
+describe("a weak connection", () => {
+  it("gives up waiting after 10 seconds and keeps the change on the phone", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const silent = vi.fn(() => new Promise<Response>(() => undefined));
+    vi.stubGlobal("fetch", silent);
+    const saving = sendWrite(DISPOSE, post("c-slow"));
+    let result: unknown = null;
+    void saving.then((value) => (result = value));
+    await vi.advanceTimersByTimeAsync(SAVE_WAIT_MS - 100);
+    expect(result).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(result).toEqual({ kind: "kept", onDevice: true });
+    expect(SAVE_WAIT_MS).toBe(10_000);
+    expect(unsentWrites()).toHaveLength(1);
+    // And it goes by itself once the line answers, with the same command id.
+    const answers = vi.fn().mockImplementation(async () => ok());
+    vi.stubGlobal("fetch", answers);
+    await replayWrites({ force: true });
+    expect(unsentWrites()).toEqual([]);
+    expect(sentBodies(answers)[0].command_id).toBe("c-slow");
+  });
+
+  it("never lets one silent send hold up the next round for good", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => undefined)),
+    );
+    void sendWrite(DISPOSE, post("c-1"));
+    await vi.advanceTimersByTimeAsync(SAVE_WAIT_MS + 100);
+    const round = replayWrites({ force: true });
+    let over = false;
+    void round.then(() => (over = true));
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(over).toBe(true);
+    expect(unsentWrites()).toHaveLength(1);
+  });
+});
+
+describe("two changes to one lead", () => {
+  const FOLLOW = `/v1/lead-desk/leads/${LEAD}/follow-up`;
+  const moved = (revision: number) => ok({ lead: { revision } });
+
+  it("sends the second on the version the first one left", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockRejectedValueOnce(new TypeError("offline"));
+    vi.stubGlobal("fetch", fetchMock);
+    await sendWrite(DISPOSE, post("c-1"));
+    await sendWrite(FOLLOW, post("c-2", "Call after lunch"));
+    expect(unsentWrites()).toHaveLength(2);
+
+    const online = vi
+      .fn()
+      .mockImplementationOnce(async () => moved(4))
+      .mockImplementationOnce(async () => moved(5));
+    vi.stubGlobal("fetch", online);
+    await replayWrites({ force: true });
+    expect(
+      sentBodies(online).map((body) => [
+        body.command_id,
+        body.expected_revision,
+      ]),
+    ).toEqual([
+      ["c-1", 3],
+      ["c-2", 4],
+    ]);
+    expect(unsentWrites()).toEqual([]);
+  });
+
+  it("keeps their order when the second is saved back online", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValueOnce(new TypeError("offline")),
+    );
+    await sendWrite(DISPOSE, post("c-1"));
+    const online = vi
+      .fn()
+      .mockImplementationOnce(async () => moved(4))
+      .mockImplementationOnce(async () => moved(5));
+    vi.stubGlobal("fetch", online);
+    const result = await sendWrite(FOLLOW, post("c-2", "Call after lunch"));
+    expect(result.kind).toBe("sent");
+    expect(sentBodies(online).map((body) => body.command_id)).toEqual([
+      "c-1",
+      "c-2",
+    ]);
+    expect(sentBodies(online)[1].expected_revision).toBe(4);
+    expect(unsentWrites()).toEqual([]);
+  });
+
+  it("says no on screen when the second itself is refused", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValueOnce(new TypeError("offline")),
+    );
+    await sendWrite(DISPOSE, post("c-1"));
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockImplementationOnce(async () => moved(4))
+        .mockImplementationOnce(async () => status(422)),
+    );
+    const result = await sendWrite(FOLLOW, post("c-2"));
+    expect(result.kind).toBe("refused");
+    expect(unsentWrites()).toEqual([]);
+  });
+});
+
+it("sends a refused change again on the lead as it is now, once asked", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValue(status(409)),
+  );
+  await sendWrite(DISPOSE, post("c-1"));
+  await replayWrites({ force: true });
+  expect(unsentWrites()[0].state).toBe("check");
+
+  // The lead can't be read: the change stays as it was.
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+  expect(await resendWrite("c-1")).toBe(false);
+  expect(unsentWrites()[0].state).toBe("check");
+
+  const online = vi
+    .fn()
+    .mockImplementationOnce(async () => ok({ lead: { revision: 9 } }))
+    .mockImplementationOnce(async () => ok({ lead: { revision: 10 } }));
+  vi.stubGlobal("fetch", online);
+  expect(await resendWrite("c-1")).toBe(true);
+  expect(online.mock.calls[0][0]).toBe(`/v1/lead-desk/leads/${LEAD}`);
+  expect(
+    JSON.parse(String((online.mock.calls[1][1] as RequestInit).body)),
+  ).toMatchObject({ command_id: "c-1", expected_revision: 9 });
+  expect(unsentWrites()).toEqual([]);
 });
 
 describe("the IndexedDB copy", () => {

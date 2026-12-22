@@ -8,8 +8,15 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Sales XRay",
     short_name: "Sales XRay",
     description: "Calls, leads and AI coaching for Indian sales teams.",
+    id: "/",
     start_url: "/",
     display: "standalone",
+    // A second click on the icon brings the open window forward.
+    launch_handler: { client_mode: ["navigate-existing", "auto"] },
+    shortcuts: [
+      { name: "Leads", url: "/leads" },
+      { name: "Calls", url: "/analysis/calls" },
+    ],
     background_color: "#0B4A44",
     theme_color: "#0B4A44",
     icons: [

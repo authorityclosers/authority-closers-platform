@@ -45,7 +45,7 @@ def test_calls_on_test_leads_list_but_never_count(postgres_harness: Any, tmp_pat
             await mark_test(here, fake)
             await dial(here, real)
             await dial(here, fake)
-            # Team counts saved answers and phone-logged calls: answer both.
+            # Both answered: an answer adds no call of its own.
             for lead in (real, fake):
                 answered = await here.dispose(lead, connected=False, reason="did_not_pick")
                 assert answered.status_code == 200, answered.text

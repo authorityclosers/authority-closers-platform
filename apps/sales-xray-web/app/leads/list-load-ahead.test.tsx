@@ -203,3 +203,75 @@ it("leaves an end already on screen where it is, and looks again once the page m
   await settle();
   expect(asked()).toEqual([0, 50]);
 });
+
+// The quiet refresh each minute: the first page (new leads, the counts) and
+// the rows on screen, whatever was scrolled before.
+it("reads only the first page and the pages on screen again, and keeps the rest", async () => {
+  await act(async () => root.render(allLeads));
+  await settle();
+  for (const page of [50, 100]) {
+    await near();
+    await settle();
+    expect(asked()).toContain(page);
+  }
+  const list = host.querySelector<HTMLElement>("ul")!;
+  // 150 rows of 72 px, scrolled to the third page.
+  list.getBoundingClientRect = () =>
+    ({ top: -7600, height: 10_800 }) as DOMRect;
+  vi.mocked(readLeads).mockClear();
+  await act(async () =>
+    root.render(
+      <ListView
+        canManage={false}
+        stage="open"
+        stageLabel="All leads"
+        scope="mine"
+        query=""
+        version={1}
+        onOpen={() => {}}
+      />,
+    ),
+  );
+  await settle();
+  expect(asked()).toEqual([0, 100]);
+  // Nothing scrolled is thrown away: the next page is the fourth.
+  vi.mocked(readLeads).mockClear();
+  await near();
+  await settle();
+  expect(asked()).toEqual([150]);
+});
+
+it("goes on from where the list ends once leads have left it", async () => {
+  await act(async () => root.render(allLeads));
+  await settle();
+  await near();
+  await settle();
+  expect(asked()).toEqual([0, 50]);
+  // Four leads of the first page are closed now: everything moves up by four.
+  vi.mocked(readLeads).mockImplementation(async ({ offset = 0 }) => {
+    const to = Math.min(offset + 50, 156);
+    return {
+      leads: Array.from({ length: to - offset }, (_, n) => row(offset + n + 4)),
+      total: 156,
+      next_offset: to < 156 ? to : null,
+    };
+  });
+  vi.mocked(readLeads).mockClear();
+  await act(async () =>
+    root.render(
+      <ListView
+        canManage={false}
+        stage="open"
+        stageLabel="All leads"
+        scope="mine"
+        query=""
+        version={1}
+        onOpen={() => {}}
+      />,
+    ),
+  );
+  await settle();
+  await near();
+  await settle();
+  expect(asked()).toEqual([0, 96]);
+});

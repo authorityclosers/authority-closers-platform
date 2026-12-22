@@ -3608,6 +3608,11 @@ a.repName {
   font-weight: 600;
 }
 
+/* Words on two lines never squeeze the mark. */
+.heard > svg {
+  flex: none;
+}
+
 .recordPick[data-found] {
   border-style: solid;
   font: inherit;
@@ -7614,7 +7619,7 @@ fieldset.form {
 }
 @media (max-width: 899px) {
   .listHead:has(.syncChip) {
-    top: calc(62px + env(safe-area-inset-top, 0px));
+    top: var(--sx-phone-bar-h, calc(62px + env(safe-area-inset-top, 0px)));
   }
 }
 
@@ -7624,6 +7629,8 @@ fieldset.form {
 .leadList > .leadLine {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 84px;
+  /* A card's shadow fades out past its row; without this it ends in a line. */
+  overflow-clip-margin: 32px;
 }
 
 @media (max-width: 767px) {
@@ -8011,8 +8018,8 @@ fieldset.form {
 }
 
 /* + on a computer (Dipak's handoff, item 41): Add a lead, a call or a task, as the
-   phone's + in the top bar. Phones keep theirs; with the panel collapsed the top
-   bar's + is back, so this one hides. */
+   phone's floating +. Phones keep theirs; with the panel folded the top bar's
+   Add is back, so this one hides. */
 .headAdd {
   display: none;
 }
@@ -8363,6 +8370,22 @@ fieldset.form {
   display: none;
 }
 
+/* The table's order beside it: words, not one more filter's chip. */
+.headSort {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.headSort button {
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+.headSort button > svg[class*="mark"] {
+  display: none;
+}
+
 /* A row like the sheet's others (picker rows in a sheet): its name at their
    size and weight, a line under it (Redmi QA batch 8, 13 Nov 2026: "Show as"
    was smaller and greyer than the rows around it). */
@@ -8637,6 +8660,23 @@ fieldset.form {
   margin-bottom: 12px;
 }
 
+.skeletonTools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.skeletonTools > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .skeletonTools > :not(:first-child) {
+    display: none;
+  }
+}
+
 .skeletonTabs {
   display: flex;
   align-items: center;
@@ -8826,8 +8866,33 @@ fieldset.form {
    2026; study 02 §5 M2: "the main column grows to the window"): Leads' own
    side padding goes, so at 1280 the table has 882 px and every column. */
 @media (min-width: 900px) {
-  .root:has([data-wide-table]) {
+  .root:has([data-wide-table]),
+  .root[data-table-chosen] {
     padding-inline: 0;
+  }
+
+  /* Beside an open lead the list is a narrow column: the source is its own
+     mark and the age is on the lead, so the stage and the owner read whole. */
+  [data-pane] .leadFace[data-compact] .leadSubWords {
+    font-size: var(--sx-text-sm);
+  }
+
+  [data-pane] .leadFace[data-compact] .leadSub .leadMeta > .leadSourcePart {
+    flex: none;
+    min-width: 0;
+    overflow: visible;
+  }
+
+  [data-pane] .leadFace[data-compact] .leadMeta .leadSource {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  [data-pane] .leadFace[data-compact] .leadMeta > .leadSubAge {
+    display: none;
   }
 }
 
@@ -8971,12 +9036,10 @@ fieldset.form {
   display: none;
 }
 
-/* One Add: from 1024 px with the panel open the shell's top bar has its
-   own (lightbox-shell.module.css), so this one shows only below that. */
-@media (min-width: 1024px) {
-  .headAdd {
-    display: none;
-  }
+/* One Add: the shell's top bar shows its own only while the panel is folded
+   (above) or in the calm shell; with the panel open this is the one. */
+:global(html[data-ui="calm"]) .headAdd {
+  display: none;
 }
 
 /* Under 600 px the list's row keeps "Sort: Next call first" whole beside
@@ -9172,23 +9235,6 @@ fieldset.form {
   .leadFace[data-compact] .leadSub[data-owned] > .leadWhy {
     display: block;
   }
-}
-
-.sourceField {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-.sourceField select {
-  min-height: 48px;
-  width: 100%;
-  min-width: 0;
-  padding: 10px;
-  border-radius: 12px;
-  border: 1px solid var(--sx-line);
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-  font: inherit;
 }
 
 .noteTools {
@@ -11231,6 +11277,45 @@ fieldset.form {
     flex: none;
     width: 44px;
     height: 44px;
+  }
+}
+
+/* The first frame on a phone, where the page draws the same things: the tool
+   row, the three tabs (the first one raised), then the cards 14 px apart. */
+@media (max-width: 899.98px) {
+  .skeletonHead {
+    margin-bottom: 16px;
+  }
+
+  .skeletonTools > :first-child {
+    height: 50px !important;
+  }
+
+  .skeletonTabs {
+    justify-content: space-between;
+    min-height: 40px;
+    padding-inline: 4px 16px;
+    border-bottom: 0;
+  }
+
+  .skeletonTabs > :first-child {
+    width: 96px !important;
+    height: 40px !important;
+    border-radius: var(--sx-radius-pill);
+  }
+
+  .skeletonChips {
+    display: none;
+  }
+
+  .skeletonCard {
+    display: grid;
+    gap: 14px;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
   }
 }
 

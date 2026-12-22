@@ -4,19 +4,12 @@
  * Get the Sales Xray apps (owner order 18 Oct: "extremely easy to download and
  * install"). One public page, phone-first: a big button per platform, a QR
  * code for the Android file, its version, size and SHA-256, and three install
- * steps with pictures of the prompts people actually meet. Windows, Mac and
- * Chrome say "Coming soon" until they ship.
+ * steps with pictures of the prompts people actually meet. A computer installs
+ * the site itself (computer-app.tsx); the meeting recorder and the Chrome
+ * extension say "Coming soon" until they ship.
  */
 
-import {
-  Check,
-  Globe,
-  Copy,
-  Download,
-  Laptop,
-  Monitor,
-  Smartphone,
-} from "lucide-react";
+import { Check, Globe, Copy, Download, Smartphone, Video } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
@@ -25,7 +18,8 @@ import { Badge } from "../ui/kit";
 import { inPhoneApp } from "../leads/native-phone";
 import { useIPhoneApp } from "../in-app-client";
 import { useApkLinksAllowed } from "../purchase-policy";
-import { IPHONE_APP_LINE } from "./iphone";
+import { ComputerApp } from "./computer-app";
+import { APP_STORE_URL, IPHONE_APP_LINE } from "./iphone";
 import { PLAY } from "./play";
 import { UnsentBeforeSwitch } from "./unsent-before-switch";
 import { formatSize, type AndroidRelease } from "./release";
@@ -40,8 +34,13 @@ function useDevice() {
     () => /Android/i.test(navigator.userAgent),
     () => false,
   );
+  const iPhone = useSyncExternalStore(
+    never,
+    () => /iPhone|iPad/i.test(navigator.userAgent),
+    () => false,
+  );
   const app = useSyncExternalStore(never, inPhoneApp, () => false);
-  return { android, app };
+  return { android, iPhone, app };
 }
 
 function shortDate(iso: string | null): string | null {
@@ -242,60 +241,13 @@ function SignInPrompt() {
   );
 }
 
-function SmartScreenPrompt() {
-  return (
-    <svg
-      className={styles.picture}
-      viewBox="0 0 220 150"
-      role="img"
-      aria-label="Windows protected your PC: choose More info, then Run anyway"
-    >
-      <rect
-        x="1"
-        y="1"
-        width="218"
-        height="148"
-        rx="6"
-        className={styles.pSmart}
-      />
-      <text x="14" y="34" className={styles.pSmartTitle}>
-        Windows protected your PC
-      </text>
-      <text x="14" y="56" className={styles.pSmartText}>
-        Microsoft Defender SmartScreen…
-      </text>
-      <text x="14" y="78" className={styles.pSmartLink}>
-        More info
-      </text>
-      <circle cx="36" cy="74" r="15" className={styles.pTap} />
-      <rect
-        x="112"
-        y="112"
-        width="96"
-        height="26"
-        rx="3"
-        className={styles.pSmartButton}
-      />
-      <text x="128" y="129" className={styles.pSmartText}>
-        Run anyway
-      </text>
-    </svg>
-  );
-}
-
 /* ---------- The page ---------- */
 
 const SOON = [
   {
-    key: "windows",
-    name: "Windows",
-    icon: Monitor,
-    line: "Records Zoom, Meet and Teams sales calls",
-  },
-  {
-    key: "mac",
-    name: "Mac",
-    icon: Laptop,
+    key: "meetings",
+    name: "Meeting recorder",
+    icon: Video,
     line: "Records Zoom, Meet and Teams sales calls",
   },
   {
@@ -342,6 +294,45 @@ function IPhoneApps() {
       </section>
       <AppsFooter />
     </main>
+  );
+}
+
+/** The iPhone app for someone who isn't in it: the App Store, or its code from a computer. */
+function GetForIPhone({ code }: { code: boolean }) {
+  return (
+    <section className={styles.android} aria-label="iPhone">
+      <div className={styles.androidHead}>
+        <span className={styles.icon}>
+          <Smartphone size={24} aria-hidden="true" />
+        </span>
+        <span>
+          <strong>iPhone</strong>
+          <small>On the App Store</small>
+        </span>
+        <Badge tone="good">Ready</Badge>
+      </div>
+      <div className={styles.get}>
+        <a
+          data-sx-feature="apps_main_app_store"
+          className={`${styles.download} ${styles.play}`}
+          href={APP_STORE_URL}
+        >
+          Get it on the App Store
+        </a>
+        {code ? (
+          <figure className={styles.qrBox}>
+            <QRCodeSVG
+              value={APP_STORE_URL}
+              size={112}
+              marginSize={2}
+              className={styles.qr}
+              title="Scan with your iPhone's camera"
+            />
+            <figcaption>Scan with your iPhone&apos;s camera</figcaption>
+          </figure>
+        ) : null}
+      </div>
+    </section>
   );
 }
 
@@ -396,6 +387,8 @@ function AllApps({ android }: { android: AndroidRelease }) {
           analysis.
         </p>
       </section>
+
+      {device.iPhone ? <GetForIPhone code={false} /> : null}
 
       <section className={styles.android} aria-label="Android">
         <div className={styles.androidHead}>
@@ -514,6 +507,13 @@ function AllApps({ android }: { android: AndroidRelease }) {
         ) : null}
       </section>
 
+      {/* Inside the Android app there is nothing to get for an iPhone. */}
+      {device.iPhone || device.app ? null : (
+        <GetForIPhone code={!device.android} />
+      )}
+
+      <ComputerApp />
+
       <section className={styles.soon} aria-label="Coming soon">
         <h2>More apps</h2>
         <ul>
@@ -532,20 +532,6 @@ function AllApps({ android }: { android: AndroidRelease }) {
             </li>
           ))}
         </ul>
-        <details className={styles.check}>
-          <summary data-sx-feature="apps_main_expand">
-            Installing on Windows, when it&apos;s ready
-          </summary>
-          <div className={styles.windowsHelp}>
-            <SmartScreenPrompt />
-            <p>
-              Windows may say it protected your PC. Choose{" "}
-              <strong>More info</strong>, then <strong>Run anyway</strong>. The
-              app is ours; Windows shows this for any new app until enough
-              people have installed it.
-            </p>
-          </div>
-        </details>
       </section>
 
       <AppsFooter />

@@ -153,9 +153,53 @@
   background: var(--sx-fill);
 }
 
+.periodRoom i {
+  display: none;
+}
+
 .card[data-loading] {
   min-height: min(70vh, 720px);
   align-content: start;
+}
+
+@media (max-width: 899.98px) {
+  .periodRoom {
+    display: flex;
+    height: 148px;
+    box-sizing: border-box;
+    align-items: flex-end;
+    gap: 6px;
+    padding-bottom: 10px;
+    border-radius: 0;
+    background: none;
+  }
+
+  .periodRoom i {
+    display: block;
+    flex: 1;
+    height: 84px;
+    border-radius: 20px;
+    background: var(--sx-fill);
+  }
+
+  .card[data-loading] {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .card[data-loading]::before {
+    width: 212px;
+    max-width: 100%;
+    aspect-ratio: 200 / 106;
+    box-sizing: border-box;
+    justify-self: center;
+    border: 12px solid var(--sx-fill);
+    border-bottom: 0;
+    border-radius: 106px 106px 0 0;
+    margin-bottom: 24px;
+    content: "";
+  }
 }
 
 .table thead th[data-side="inbound"] {
@@ -203,6 +247,38 @@
 .line[data-red] {
   color: var(--sx-bad);
   font-weight: 650;
+}
+
+/* Two numbers side by side, each over its words. */
+.pairs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.pairs > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pairs dt {
+  order: 1;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+}
+
+.pairs dd {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pairs dd[data-red] {
+  color: var(--sx-bad);
 }
 
 /* A seller's red flags, on the card before it opens: only what isn't 0. */

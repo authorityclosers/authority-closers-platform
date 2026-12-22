@@ -2,21 +2,36 @@
 
 /**
  * What's left to set up, on top of Settings (owner's round-2 board 7, option
- * A with B's checklist, 20 Nov 2026; sx-redesign pick C, 21 Nov 2026: a ring,
- * "Your company is 4 of 5 set up", the next step and one button to it).
- * Owners, admins and managers of an organisation; read from what the app already reads (the company, seats,
- * connected apps, working hours, sellers' phones). A read that fails leaves
- * its line out rather than guessing.
+ * A with B's checklist, 20 Nov 2026; sx-redesign pick C, 21 Nov 2026: a ring
+ * and "Your company is 4 of 5 set up"). Every step left is one tap from here,
+ * the next one first with the solid button (22 Dec 2026: "3 of 5" said how far
+ * and gave no quick way through).
+ * Owners, admins and managers of an organisation; read from what the app
+ * already reads (the company, seats, connected apps, working hours, sellers'
+ * phones). Each answer shows as it comes; the count waits for all of them. A
+ * read that fails leaves its line out rather than guessing.
  */
 import Link from "next/link";
-import { CheckCircle2 } from "lucide-react";
+import {
+  Building2,
+  CheckCircle2,
+  Clock,
+  Plug,
+  Smartphone,
+  UserRoundPlus,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { readCaptureTeam } from "../capture-setup/capture-setup-client";
+import {
+  phoneNeedsHelp,
+  readCaptureTeam,
+} from "../capture-setup/capture-setup-client";
 import {
   readOrganisationSettings,
   readSeats,
 } from "../organisation/organisation-api";
+import { Skeleton } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
 import { useCanHere } from "../workspace-role";
 import { readHealth } from "./connected-apps-client";
@@ -46,87 +61,140 @@ export type SetupFacts = {
   phonesTotal?: number;
   appsConnected?: number;
   companyDone?: boolean;
+  hoursSet?: boolean;
 };
 
-export type Setup = { items: SetupItem[]; facts: SetupFacts };
+export type Setup = {
+  items: SetupItem[];
+  facts: SetupFacts;
+  /** Every read answered, or failed: the count is the whole count. */
+  whole: boolean;
+};
 
-/** The checklist and the cards' facts from whatever answered. */
+/** The steps in the order a new company does them. */
+const ORDER: readonly SetupItem["key"][] = [
+  "company",
+  "team",
+  "sources",
+  "hours",
+  "phones",
+];
+
+/** Team with its invite form up. */
+export const INVITE_HREF = "/settings/team?invite=1";
+/** Who gets new leads with the work hours open, ready to save. */
+export const HOURS_HREF = "/settings/lead-rules?part=hours";
+
+type Part = { item: SetupItem; facts: SetupFacts };
+
+/** One read for each step, what it says about it and the cards' facts. */
+const PARTS: readonly ((
+  tenantId: string,
+  signal?: AbortSignal,
+) => Promise<Part>)[] = [
+  async (tenantId, signal) => {
+    const value = await readOrganisationSettings(tenantId, signal);
+    const done = Boolean(value.logo_url || value.legal_name || value.gstin);
+    return {
+      facts: { companyDone: done },
+      item: {
+        key: "company",
+        done,
+        todo: "Add your company's logo and details",
+        name: "Company",
+        href: "/settings/organisation",
+      },
+    };
+  },
+  async (_, signal) => {
+    const seats = await readSeats(signal);
+    return {
+      facts: { people: seats.activeMembers, invited: seats.pendingInvites },
+      item: {
+        key: "team",
+        done: seats.activeMembers + seats.pendingInvites > 1,
+        todo: "Invite your team",
+        name: "Team",
+        href: INVITE_HREF,
+      },
+    };
+  },
+  async (_, signal) => {
+    const { apps } = await readHealth(signal);
+    const connected = apps.filter(
+      (app) => app.state === "ready" || app.connections.length > 0,
+    ).length;
+    return {
+      facts: { appsConnected: connected },
+      item: {
+        key: "sources",
+        done: connected > 0,
+        todo: "Connect where your leads come from",
+        name: "Lead sources",
+        href: "/settings/apps",
+      },
+    };
+  },
+  async (_, signal) => {
+    const done = (await readNotify(signal)).working_hours !== null;
+    return {
+      facts: { hoursSet: done },
+      item: {
+        key: "hours",
+        done,
+        todo: "Set your team's working hours",
+        name: "Working hours",
+        href: HOURS_HREF,
+      },
+    };
+  },
+  async (_, signal) => {
+    const { people } = await readCaptureTeam(signal);
+    const waiting = people.filter(phoneNeedsHelp);
+    return {
+      facts: {
+        phonesTotal: people.length,
+        phonesReady: people.length - waiting.length,
+      },
+      item: {
+        key: "phones",
+        done: waiting.length === 0,
+        todo:
+          waiting.length === 1
+            ? `Turn on phone setup for ${waiting[0].name}`
+            : `Turn on phone setup for ${waiting.length} sellers`,
+        name: "Sellers' phones",
+        href: "/settings/phones",
+      },
+    };
+  },
+];
+
+/**
+ * The checklist and the cards' facts from whatever answered. `onPart` hears
+ * what is known so far after each answer, so one slow read holds back only
+ * its own line.
+ */
 export async function readSetupFacts(
   tenantId: string,
   signal?: AbortSignal,
+  onPart?: (setup: Setup) => void,
 ): Promise<Setup> {
-  const [company, seats, health, notify, phones] = await Promise.allSettled([
-    readOrganisationSettings(tenantId, signal),
-    readSeats(signal),
-    readHealth(signal),
-    readNotify(signal),
-    readCaptureTeam(signal),
-  ]);
-  const items: SetupItem[] = [];
-  const facts: SetupFacts = {};
-  if (company.status === "fulfilled") {
-    const value = company.value;
-    const done = Boolean(value.logo_url || value.legal_name || value.gstin);
-    facts.companyDone = done;
-    items.push({
-      key: "company",
-      done,
-      todo: "Add your company's logo and details",
-      name: "Company",
-      href: "/settings/organisation",
-    });
-  }
-  if (seats.status === "fulfilled") {
-    facts.people = seats.value.activeMembers;
-    facts.invited = seats.value.pendingInvites;
-    items.push({
-      key: "team",
-      done: seats.value.activeMembers + seats.value.pendingInvites > 1,
-      todo: "Invite your team",
-      name: "Team",
-      href: "/settings/team",
-    });
-  }
-  if (health.status === "fulfilled") {
-    const connected = health.value.apps.filter(
-      (app) => app.state === "ready" || app.connections.length > 0,
-    ).length;
-    facts.appsConnected = connected;
-    items.push({
-      key: "sources",
-      done: connected > 0,
-      todo: "Connect where your leads come from",
-      name: "Lead sources",
-      href: "/settings/apps",
-    });
-  }
-  if (notify.status === "fulfilled") {
-    items.push({
-      key: "hours",
-      done: notify.value.working_hours !== null,
-      todo: "Set your team's working hours",
-      name: "Working hours",
-      href: "/settings/lead-rules",
-    });
-  }
-  if (phones.status === "fulfilled") {
-    const waiting = phones.value.people.filter(
-      (person) => person.state !== "set_up",
-    );
-    facts.phonesTotal = phones.value.people.length;
-    facts.phonesReady = phones.value.people.length - waiting.length;
-    items.push({
-      key: "phones",
-      done: waiting.length === 0,
-      todo:
-        waiting.length === 1
-          ? `Turn on phone setup for ${waiting[0].name}`
-          : `Turn on phone setup for ${waiting.length} sellers`,
-      name: "Sellers' phones",
-      href: "/settings/phones",
-    });
-  }
-  return { items, facts };
+  const known: Part[] = [];
+  const setup = (whole: boolean): Setup => ({
+    items: known
+      .map((part) => part.item)
+      .sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key)),
+    facts: Object.assign({}, ...known.map((part) => part.facts)),
+    whole,
+  });
+  await Promise.allSettled(
+    PARTS.map(async (read) => {
+      known.push(await read(tenantId, signal));
+      onPart?.(setup(false));
+    }),
+  );
+  return setup(true);
 }
 
 /** The checklist alone; one rejected read leaves its line out. */
@@ -137,18 +205,18 @@ export async function readSetup(
   return (await readSetupFacts(tenantId, signal)).items;
 }
 
-/** The one word on the hero's button for the next thing to do. */
-const ACTION: Record<SetupItem["key"], string> = {
-  company: "Add details",
-  team: "Invite",
-  sources: "Connect",
-  hours: "Set hours",
-  phones: "Set up phones",
+/** A step's picture and the word on its button. */
+const STEP: Record<SetupItem["key"], { icon: LucideIcon; action: string }> = {
+  company: { icon: Building2, action: "Add details" },
+  team: { icon: UserRoundPlus, action: "Invite" },
+  sources: { icon: Plug, action: "Connect" },
+  hours: { icon: Clock, action: "Set hours" },
+  phones: { icon: Smartphone, action: "Set up phones" },
 };
 
 /**
  * The setup and the cards' facts for an organisation's owners, admins and
- * managers; null for everyone else and until the reads answer.
+ * managers; null for everyone else and until the first read answers.
  */
 export function useSetup(): Setup | null {
   const canHere = useCanHere();
@@ -162,12 +230,16 @@ export function useSetup(): Setup | null {
   useEffect(() => {
     if (!manages || !tenantId) return;
     const controller = new AbortController();
-    readSetupFacts(tenantId, controller.signal).then(
-      (value) => {
-        if (!controller.signal.aborted) setSetup({ tenant: tenantId, value });
-      },
-      () => undefined,
-    );
+    const show = (value: Setup) => {
+      if (controller.signal.aborted) return;
+      setSetup((now) =>
+        // Read again on the way back: what is on screen stays until all is in.
+        now?.tenant === tenantId && now.value.whole && !value.whole
+          ? now
+          : { tenant: tenantId, value },
+      );
+    };
+    void readSetupFacts(tenantId, controller.signal, show).then(show);
     return () => controller.abort();
   }, [manages, tenantId]);
   return manages && setup?.tenant === tenantId ? setup.value : null;
@@ -207,28 +279,43 @@ function SetupRing({ done, total }: { done: number; total: number }) {
   );
 }
 
+/** The same card before the count is known, so nothing below it moves. */
+export function SetupOutline() {
+  return (
+    <div className={styles.card} data-outline="" aria-hidden="true">
+      <span className={styles.ring}>
+        <svg viewBox="0 0 80 80" width="80" height="80">
+          <circle className={styles.ringTrack} cx="40" cy="40" r="34" />
+        </svg>
+      </span>
+      <span className={styles.words}>
+        <Skeleton width="52%" height={20} />
+        <Skeleton width="38%" height={14} />
+      </span>
+    </div>
+  );
+}
+
 /**
  * The hub's one hero (sx-redesign pick C, owner 21 Nov 2026): the ring, how
- * far the company is, the next step and one green button to it. The rest of
- * what's left is one tap away on the cards below.
+ * far the company is, and every step left with its own button.
  */
 export function SetupHero({ setup }: { setup: Setup | null }) {
   const org = useOrgName();
-  if (!setup || setup.items.length === 0) return null;
+  if (!setup?.whole || setup.items.length === 0) return null;
   const { items } = setup;
   const done = items.filter((item) => item.done);
   const left = items.filter((item) => !item.done);
-  const next = left[0] ?? null;
   return (
     <section
       className={styles.card}
       aria-label="Setup"
-      data-done={next ? undefined : ""}
+      data-done={left.length ? undefined : ""}
     >
       <SetupRing done={done.length} total={items.length} />
       <div className={styles.words}>
         <h2>
-          {next ? (
+          {left.length ? (
             <>
               Your company is {done.length} of {items.length} set up
             </>
@@ -236,11 +323,26 @@ export function SetupHero({ setup }: { setup: Setup | null }) {
             <>{org ?? "Your company"} is all set up</>
           )}
         </h2>
-        {next ? (
-          <p>
-            <span className={styles.nextLabel}>Next step</span>
-            <span className={styles.next}>{next.todo}</span>
-          </p>
+        {left.length ? (
+          <ul className={styles.steps}>
+            {left.map(({ key, todo, href }, at) => {
+              const { icon: Icon, action } = STEP[key];
+              return (
+                <li key={key} data-next={at === 0 || undefined}>
+                  <Icon size={18} aria-hidden="true" />
+                  <span>{todo}</span>
+                  <Link
+                    href={href}
+                    className={styles.go}
+                    aria-label={`${action}: ${todo}`}
+                    data-sx-feature={`setup_${key}`}
+                  >
+                    {action}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         ) : (
           <p>
             <CheckCircle2 size={16} aria-hidden="true" className={styles.ok} />
@@ -248,15 +350,6 @@ export function SetupHero({ setup }: { setup: Setup | null }) {
           </p>
         )}
       </div>
-      {next ? (
-        <Link
-          href={next.href}
-          className={styles.go}
-          data-sx-feature={`setup_${next.key}`}
-        >
-          {ACTION[next.key]}
-        </Link>
-      ) : null}
     </section>
   );
 }

@@ -135,6 +135,35 @@ function Marked({ text, words }: { text: string; words: string }) {
   return <>{parts}</>;
 }
 
+/** The tile a row below or above this one, the nearest across; -1 at the ends
+ *  and where nothing is laid out side by side. */
+export function tileBeside(
+  tiles: readonly (Element | null)[],
+  from: number,
+  down: boolean,
+): number {
+  const here = tiles[from]?.getBoundingClientRect();
+  if (!here?.height) return -1;
+  let best = -1;
+  let least = Infinity;
+  tiles.forEach((tile, at) => {
+    if (!tile || at === from) return;
+    const box = tile.getBoundingClientRect();
+    const away = down ? box.top - here.bottom : here.top - box.bottom;
+    if (away < 0) return;
+    const across = Math.abs(
+      box.left + box.width / 2 - here.left - here.width / 2,
+    );
+    // The nearest row first, then the tile straight below or above.
+    const far = Math.round(away) * 10_000 + across;
+    if (far < least) {
+      least = far;
+      best = at;
+    }
+  });
+  return best;
+}
+
 export function CommandBar({
   open,
   onClose,
@@ -260,10 +289,25 @@ export function CommandBar({
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (!results.length) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    const step =
+      event.key === "ArrowDown" || event.key === "ArrowRight"
+        ? 1
+        : event.key === "ArrowUp" || event.key === "ArrowLeft"
+          ? -1
+          : 0;
+    const across = event.key === "ArrowLeft" || event.key === "ArrowRight";
+    // With words typed, left and right move the cursor in them.
+    if (step && !(across && text)) {
       event.preventDefault();
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      pick((shown + step + results.length) % results.length);
+      const tiles = results.map((_, at) =>
+        document.getElementById(optionId(at)),
+      );
+      const beside =
+        across || words ? -1 : tileBeside(tiles, shown, step === 1);
+      const next =
+        beside >= 0 ? beside : (shown + step + results.length) % results.length;
+      pick(next);
+      tiles[next]?.scrollIntoView?.({ block: "nearest" });
     } else if (event.key === "Enter") {
       event.preventDefault();
       run(results[shown], results[shown].group);

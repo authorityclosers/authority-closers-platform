@@ -446,6 +446,213 @@ it("drops a new enquiry in at the top of any page, with Call now and its Later",
   expect(document.body.querySelector("[data-lead-island]")).toBeNull();
 });
 
+const newLead = (id: string, title: string) =>
+  notify({
+    id,
+    tone: "lead",
+    title,
+    action: { label: "Call now", run: () => {}, icon: "none" },
+    pillAction: true,
+    folded: true,
+    timeout: 0,
+  });
+const island = () => document.body.querySelector("[data-lead-island]");
+
+it("announces one lead once, however many places report it", async () => {
+  vi.useFakeTimers();
+  try {
+    // Leads' own list brings the lead, then the bell does, in its two wordings.
+    await act(async () =>
+      newLead("fictional", "New enquiry · Mira Fictional · Meta"),
+    );
+    expect(island()?.textContent).toContain("Mira Fictional");
+    await act(async () =>
+      raiseAlert({
+        id: "fictional-bell",
+        level: "normal",
+        title: "Mira Fictional is your lead now",
+        timeout: 600_000,
+      }),
+    );
+    expect(host.textContent).not.toContain("Mira Fictional");
+    await act(async () =>
+      raiseAlert({
+        id: "fictional-bell",
+        level: "normal",
+        title: "New lead: Mira Fictional",
+        timeout: 600_000,
+      }),
+    );
+    await act(async () => vi.advanceTimersByTime(7_000));
+    await act(async () => vi.advanceTimersByTime(500));
+    // The first card has gone into the bell and nothing takes its place.
+    expect(island()).toBeNull();
+    expect(host.textContent).not.toContain("Mira Fictional");
+    // Another lead is news.
+    await act(async () =>
+      newLead("fictional", "New enquiry · Dev Fictional · Meta"),
+    );
+    expect(island()?.textContent).toContain("Dev Fictional");
+  } finally {
+    await act(async () => clearAlert("fictional-bell"));
+    vi.useRealTimers();
+  }
+});
+
+it("a new lead's card leaves at the next tap on the page, not at a tap on itself", async () => {
+  vi.useFakeTimers();
+  try {
+    await act(async () =>
+      newLead("fictional", "New enquiry · Tara Fictional · Meta"),
+    );
+    // Seen first: a tap already on its way when it lands does not send it off.
+    const tap = async (on: Element) => {
+      await act(async () => {
+        on.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      });
+      await act(async () => vi.advanceTimersByTime(500));
+    };
+    await tap(document.body);
+    expect(island()).not.toBeNull();
+    await act(async () => vi.advanceTimersByTime(1_000));
+    await tap(island()!.querySelector("strong")!);
+    expect(island()).not.toBeNull();
+    await tap(document.body);
+    expect(island()).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("a new lead's card stays while the app moves a list by itself, and leaves when the person scrolls", async () => {
+  vi.useFakeTimers();
+  try {
+    await act(async () =>
+      newLead("fictional", "New enquiry · Noor Fictional · Meta"),
+    );
+    await act(async () => vi.advanceTimersByTime(1_500));
+    // A chat jumps to its newest message, a tab comes back at its place.
+    await act(async () => {
+      document.body.dispatchEvent(new Event("scroll"));
+    });
+    await act(async () => vi.advanceTimersByTime(500));
+    expect(island()).not.toBeNull();
+    await act(async () => {
+      document.body.dispatchEvent(new Event("wheel", { bubbles: true }));
+    });
+    await act(async () => vi.advanceTimersByTime(500));
+    expect(island()).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each(["Someone", "Unnamed lead", "New WhatsApp contact"])(
+  "announces every lead that came without a name: %s",
+  async (name) => {
+    vi.useFakeTimers();
+    try {
+      for (const id of ["fictional-1", "fictional-2"]) {
+        await act(async () => newLead(id, `New lead: ${name}`));
+        expect(island()?.textContent).toContain(name);
+        await act(async () => vi.advanceTimersByTime(7_000));
+        await act(async () => vi.advanceTimersByTime(500));
+        expect(island()).toBeNull();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+it("a new lead's card opens the lead at a tap anywhere on it, but never calls that way", async () => {
+  const open = vi.fn();
+  await act(async () =>
+    notify({
+      id: "fictional",
+      tone: "lead",
+      title: "New enquiry · Omi Fictional · Meta",
+      action: { label: "Open lead", run: open, icon: "none" },
+      folded: true,
+      timeout: 0,
+    }),
+  );
+  const whole = () =>
+    [...island()!.querySelectorAll("button")].filter(
+      (button) => button.getAttribute("aria-label") === "Open lead",
+    );
+  expect(whole()).toHaveLength(1);
+  await act(async () => whole()[0].click());
+  expect(open).toHaveBeenCalledTimes(1);
+  await act(async () => new Promise((done) => setTimeout(done, 500)));
+  expect(island()).toBeNull();
+  // A card that calls keeps its button: nobody rings by brushing past it.
+  await act(async () =>
+    newLead("fictional-2", "New enquiry · Uma Fictional · Meta"),
+  );
+  expect(island()!.textContent).toContain("Call now");
+  expect(
+    [...island()!.querySelectorAll("button")].filter((button) =>
+      button.getAttribute("aria-label")?.startsWith("Call"),
+    ),
+  ).toHaveLength(0);
+  await act(async () => dismissNotice("fictional-2"));
+  await act(async () => new Promise((done) => setTimeout(done, 500)));
+});
+
+it("puts no new-lead card over the open list of notices, which names the lead", async () => {
+  vi.useFakeTimers();
+  const boxes = new Map<Element, Box>();
+  const restore = phone(boxes);
+  const { sheet } = leadSheet(boxes);
+  const arrives = async (title: string) => {
+    await act(async () =>
+      raiseAlert({ id: title, level: "normal", title, timeout: 600_000 }),
+    );
+    await frames();
+  };
+  try {
+    sheet.dataset.sxFeature = "shell_updates_bell_notifications_sheet";
+    await act(async () => sheet.setAttribute("open", ""));
+    await frames();
+    await arrives("New lead: Ria Fictional");
+    expect(document.body.textContent).not.toContain("Ria Fictional");
+    // Any other sheet still hears about a new lead.
+    sheet.dataset.sxFeature = "fictional_sheet";
+    await arrives("New lead: Jai Fictional");
+    expect(sheet.textContent).toContain("Jai Fictional");
+  } finally {
+    await act(async () => {
+      sheet.remove();
+      clearAlert("New lead: Ria Fictional");
+      clearAlert("New lead: Jai Fictional");
+    });
+    await frames();
+    restore();
+    vi.useRealTimers();
+  }
+});
+
+it("a new lead's card waits while someone types on a phone", async () => {
+  const wide = window.innerWidth;
+  const box = document.createElement("input");
+  document.body.append(box);
+  window.innerWidth = 390;
+  try {
+    await act(async () => box.focus());
+    await act(async () =>
+      newLead("fictional", "New enquiry · Ila Fictional · Meta"),
+    );
+    expect(island()).toBeNull();
+    expect(host.textContent).not.toContain("Ila Fictional");
+    await act(async () => box.blur());
+    expect(island()?.textContent).toContain("Ila Fictional");
+  } finally {
+    window.innerWidth = wide;
+    box.remove();
+  }
+});
+
 it("on a phone page with a dock, new leads and work are one line in it; problems keep the corner", async () => {
   // Competitor teardown 12; the orchestrator, 1 Nov 2026: "Varun Chauhan is
   // your lead now" covered the second row's Open on Follow-ups at 360 px.

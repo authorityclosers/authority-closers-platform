@@ -15,9 +15,8 @@
 
 /** A button whose words start with these (a regex source), as the fixtures' own taps press them. */
 const button = (start) => `button:text-matches("^${start}")`;
-// The lead's "How did it go?" box (lead-sheet.tsx).
-const OUTCOME =
-  'section:has(h3:text-matches("How did (it|the call with .+) go"))';
+// The question after a call, on each of its steps (lead-sheet.tsx CallOutcome).
+const OUTCOME = "section[data-after-call]";
 // A report's section link, tab or view by its words.
 const link = (words) => `:is(a, button, [role="tab"]):has-text("${words}")`;
 
@@ -54,13 +53,10 @@ export const JOURNEYS = {
         optional: true,
         wait: 'h1:text-matches("How will you use")',
       },
+      // One tap answers a question and opens the next one (22 Dec 2026).
       {
         name: "For my business",
-        click: '[role="radiogroup"] >> text=For my business',
-      },
-      {
-        name: "Set up my business",
-        click: button("Set up my business"),
+        click: button("For my business"),
         wait: 'input[autocomplete="organization"]',
       },
       {
@@ -77,10 +73,16 @@ export const JOURNEYS = {
         name: "Pick real estate",
         click:
           'ul[aria-label="Kinds of business"] button:has-text("Real estate")',
+        wait: 'h1:text-matches("your role")',
       },
       {
-        name: "Use these stages",
-        click: button("Use these stages"),
+        name: "Say the role",
+        click: button("Owner or founder"),
+        wait: 'h1:text-matches("Add a photo")',
+      },
+      {
+        name: "Skip the photo",
+        click: button("Skip for now"),
         wait: button("Send( \\\\d+)? invites?"),
       },
       {
@@ -98,43 +100,46 @@ export const JOURNEYS = {
   "after-call": {
     title: "Back from a call, a seller saves that they will call back",
     steps: [
-      // The phone logged 1 min 22 s of talk, so "We talked" is chosen; Save then needs what happens next.
+      // The phone logged 1 min 22 s of talk, so "We talked" is chosen and its second step asks what happens next.
       {
         name: "Back from the call",
         goto: "/review-fixture/leads?after-call=1",
-        wait: 'h3:text-matches("How did (it|the call with .+) go")',
+        wait: `${OUTCOME} h3:text-matches("What happens next")`,
       },
       { name: "Call back", click: `${OUTCOME} button:has-text("Call back")` },
-      // Saved, the sheet says so and names who is next; the question stays above it (run 40509682184).
+      // Saved, its own screen says so, with where the lead went and who is next.
       {
         name: "Save",
         click: `${OUTCOME} button:text-matches("^Save$")`,
-        wait: '[role="status"]:has-text("Saved.")',
+        wait: 'h3:text-matches("^Saved$")',
       },
     ],
   },
   "call-mode": {
-    title: "A seller works down the call list in Call mode",
+    title: "A seller works down the call list, one lead after the other",
     steps: [
       {
         name: "Open the leads to call",
-        goto: "/review-fixture/leads?loop=1",
-        wait: 'button:has-text("Start calling")',
+        goto: "/review-fixture/leads",
+        wait: 'button:has-text("Call Next Lead")',
       },
       {
-        name: "Start calling",
-        click: 'button:has-text("Start calling")',
-        wait: "dialog[open]",
+        name: "Call the next lead",
+        click: 'button:has-text("Call Next Lead")',
+        wait: "section[data-lead-page]",
       },
+      // The phone's dialler stands in between. Nothing says yet how the call went, so the question opens on its
+      // first step.
+      {
+        name: "Back from the call",
+        goto: "/review-fixture/leads?after-call=back",
+        wait: `${OUTCOME} ${button("No answer")}`,
+      },
+      // One tap saves it, with the next try chosen, and says who is next.
       {
         name: "No answer",
-        click: `dialog[open] ${button("No answer")}`,
-        wait: button("Save and call "),
-      },
-      {
-        name: "Save and stop here",
-        click: button("Save and stop here"),
-        gone: button("Save and call "),
+        click: `${OUTCOME} ${button("No answer")}`,
+        wait: 'h3:text-matches("^Saved$")',
       },
     ],
   },

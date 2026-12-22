@@ -102,6 +102,25 @@ export type CaptureRecording = Readonly<{
   phone?: string;
 }>;
 
+/**
+ * A phone that needs someone: not set up, calls not logged, or recordings not
+ * arriving. One rule for Team, Sellers' phones and Settings, so "ready" is the
+ * same number wherever it is said.
+ */
+export function phoneNeedsHelp(row: CaptureTeamRow): boolean {
+  return (
+    row.state !== "set_up" ||
+    Boolean(row.call_log_off) ||
+    Boolean(
+      row.devices?.some(
+        (d) =>
+          d.capture_health &&
+          (d.capture_health.stale || d.capture_health.state !== "ready"),
+      ),
+    )
+  );
+}
+
 export type CaptureTeam = Readonly<{
   people: CaptureTeamRow[];
   /** Everyone's connected lead calls today with no recording. */

@@ -181,6 +181,7 @@ def _provider_stage_view(
         safe_model,
         safe_usage,
         duration_ms=duration_ms if task.stage == "C2" else None,
+        at=(None if job is None else job.dispatch_started_at) or task.created_at,
     )
     if safe_provider == "openai" and (
         receipt.get("model_verified") is not True

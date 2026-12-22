@@ -14,9 +14,10 @@ import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { AnalysisWave, CALL_WAVE_TRANSITION } from "./analysis-wave";
 import { useFileWave } from "./analysis-wave-file";
 import { formatClock } from "./lightbox/time";
+import { SlideText } from "./report-library/call-parts";
 import styles from "./acquisition-file-stage.module.css";
 
-const PAGE_SIZE = 2;
+const PAGE_SIZE = 4;
 const SUPPORTED_AUDIO =
   /\.(mp3|mpeg|wav|m4a|m4b|mp4|mov|ogg|flac|amr|awb|aac|3gp|3ga|webm|opus|mkv|mka|aiff|aif|aifc|wma|asf|wmv|caf)$/i;
 
@@ -216,9 +217,11 @@ export function AcquisitionFileStage({
                 {files.length} {files.length === 1 ? "file" : "files"} added
               </strong>
               <small>
-                {activeFile
-                  ? `${activeFile.name} selected for analysis`
-                  : "Choose one file to analyse next"}
+                {!activeFile
+                  ? "Choose which one goes first"
+                  : files.length > 1
+                    ? "Analysed one after another"
+                    : "Ready to analyse"}
               </small>
             </div>
             <button
@@ -257,7 +260,9 @@ export function AcquisitionFileStage({
                     <AudioLines size={23} />
                   </span>
                   <span className={styles.fileCopy}>
-                    <strong title={file.name}>{file.name}</strong>
+                    <strong title={file.name}>
+                      <SlideText>{file.name}</SlideText>
+                    </strong>
                     <small>
                       {fileSize(file.size)}
                       {length ? ` · ${length}` : ""}

@@ -61,14 +61,38 @@ def test_other_statuses_do_not_invent_retry_eligibility(status):
 
 
 @pytest.mark.parametrize(
+    ("status", "diagnostic", "state"),
+    [
+        (429, None, "transport_retry_eligible"),
+        (500, None, "transport_retry_eligible"),
+        (503, None, "transport_retry_eligible"),
+        (402, None, "non_retryable"),
+        (429, "billing_configuration", "non_retryable"),
+        (502, None, "reconciliation_required"),
+        (504, None, "reconciliation_required"),
+        (520, None, "reconciliation_required"),
+    ],
+)
+def test_a_providers_own_error_answer_is_a_refusal_and_a_gateways_is_not(status, diagnostic, state):
+    # Providers always send an error body with a refusal; a gateway's page may hide work.
+    observed, reserved = bound_observation(
+        http_status=status,
+        response_body_observed_bytes=181,
+        response_body_sha256="c" * 64,
+        diagnostic_category=diagnostic,
+    )
+    assert assess(observed, reserved).state == state
+
+
+@pytest.mark.parametrize(
     "changes",
     [
         {"response_body_complete": False, "response_body_sha256": None},
-        {"response_body_observed_bytes": 1, "response_body_sha256": "c" * 64},
+        {"http_status": 502, "response_body_observed_bytes": 1, "response_body_sha256": "c" * 64},
         {"response_body_sha256": "c" * 64},
     ],
 )
-def test_truncated_nonempty_and_inconsistent_empty_responses_need_reconciliation(changes):
+def test_truncated_gateway_and_inconsistent_empty_responses_need_reconciliation(changes):
     observed, reserved = bound_observation(**changes)
     result = assess(observed, reserved)
     assert result.state == "reconciliation_required" and result.not_before is None

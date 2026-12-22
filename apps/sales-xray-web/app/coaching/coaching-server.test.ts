@@ -22,6 +22,7 @@ describe("server coaching page", () => {
       new Headers({
         host: "sales-xray.example.test",
         cookie: "fictional-session=value",
+        "sec-fetch-dest": "document",
       }),
     );
     mocks.serverGet.mockResolvedValue(answer(fictionalCallCoaching));
@@ -75,6 +76,7 @@ describe("server coaching page", () => {
       new Headers({
         host: "sales-xray.example.test",
         cookie: "fictional-session=value",
+        "sec-fetch-dest": "document",
       }),
     );
     // A failed read, or an older or misrouted API without the route.

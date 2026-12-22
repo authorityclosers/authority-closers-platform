@@ -288,6 +288,96 @@ const progress = (
   short: behind ? Math.ceil(target * 0.65 - done) : 0,
 });
 
+const sideDay = (
+  attempted: number,
+  connected: number,
+  minutes: number,
+  extra: Record<string, unknown> = {},
+) => ({
+  attempted,
+  connected,
+  talk_seconds: minutes * 60,
+  leads_attempted: attempted,
+  reached: connected,
+  interested: Math.round(connected / 3),
+  meetings: Math.round(connected / 6),
+  won: 0,
+  worked_interested: 0,
+  backlog: 0,
+  eligible: attempted * 4,
+  first_call_minutes: attempted ? 6 : null,
+  late: 0,
+  missed_calls: 0,
+  not_called_back: 0,
+  ...extra,
+});
+
+/** Today for each seller, Inbound and Cold apart; the team is their sum. With
+ *  `&quiet=1` nobody has called yet. */
+function teamDay(now: number, quiet: boolean) {
+  const start = new Date(now).toISOString().slice(0, 10);
+  const none = sideDay(0, 0, 0);
+  const sellers = REPS.map((rep, index) => ({
+    person_id: rep.person_id,
+    name: rep.name,
+    inbound:
+      quiet || index === 2
+        ? none
+        : sideDay(22 - index * 8, 9 - index * 4, 48 - index * 20),
+    cold:
+      quiet || index === 2
+        ? none
+        : sideDay(31 - index * 19, 6 - index * 3, 26 - index * 9),
+    breaks:
+      quiet || index !== 1
+        ? []
+        : [
+            {
+              start: new Date(now - 130 * MINUTE).toISOString(),
+              end: new Date(now - 48 * MINUTE).toISOString(),
+              minutes: 82,
+              planned: false,
+              approximate: false,
+            },
+          ],
+    first_call_at:
+      quiet || index === 2 ? null : new Date(now - 300 * MINUTE).toISOString(),
+    last_call_at:
+      quiet || index === 2
+        ? null
+        : new Date(now - (12 + index * 36) * MINUTE).toISOString(),
+    tasks_late: 0,
+    missing_recordings: 0,
+  }));
+  return {
+    days: 1,
+    start,
+    end: start,
+    team: true,
+    sellers,
+    inbound: quiet
+      ? { ...none, eligible: 52 }
+      : sideDay(36, 14, 76, { eligible: 144, late: 6 }),
+    cold: quiet
+      ? { ...none, eligible: 118 }
+      : sideDay(43, 9, 43, { eligible: 310, late: 3 }),
+    missing_recordings: quiet ? 0 : 5,
+  };
+}
+
+/** How many leads each list Home links to holds (no lead names). */
+function listTotal(path: string): number {
+  const query = new URLSearchParams(path.split("?")[1] ?? "");
+  const side = query.get("side");
+  const of = (inbound: number, cold: number) =>
+    side === "inbound" ? inbound : side === "cold" ? cold : inbound + cold;
+  if (query.get("scope") === "unassigned") return of(2, 0);
+  if (query.get("due") === "late") return of(6, 3);
+  if (query.get("view") === "to_call") return of(4, 41);
+  if (query.get("step") === "not_connected") return of(13, 9);
+  return of(7, 11);
+}
+
 /** The team engine: the team, targets, and a share-out plan (no lead names). */
 function teamAnswers(path: string): unknown {
   if (path === "/v1/lead-desk/team")
@@ -552,6 +642,14 @@ function answers(now: number, path: string, mode: Mode): unknown {
     };
   if (path.startsWith("/v1/lead-desk/revenue?"))
     return revenue(path, mode.revenue === true);
+  if (path.startsWith("/v1/lead-desk/performance/sellers"))
+    return teamDay(now, Boolean(quiet));
+  if (path.startsWith("/v1/lead-desk/leads?"))
+    return {
+      leads: [],
+      total: fresh ? 0 : listTotal(path),
+      next_offset: null,
+    };
   if (path === "/v1/lead-desk/my-day") return myDay(now, mode);
   // Today's tasks: two due, one past its time (owner Home, 28 Oct 2026).
   if (path.startsWith("/v1/lead-desk/tasks?view=today"))

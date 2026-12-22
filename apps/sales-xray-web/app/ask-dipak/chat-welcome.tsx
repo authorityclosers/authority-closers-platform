@@ -1,5 +1,6 @@
 "use client";
 import { ArrowUpRight, History } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AskDipakMark } from "./dipak-mark";
 import { playMarkSound } from "./mark-sound";
@@ -126,7 +127,7 @@ export function ChatWelcome({
                 </button>
               ))}
               {report && (
-                <a
+                <Link
                   data-sx-feature="askdipak_chat_welcome_what_should_i_improve"
                   href={`/analysis/calls/${encodeURIComponent(report)}`}
                 >
@@ -134,7 +135,7 @@ export function ChatWelcome({
                     My last call <ArrowUpRight size={14} aria-hidden="true" />
                   </strong>
                   <span>What should I improve from it?</span>
-                </a>
+                </Link>
               )}
             </div>
           ))}

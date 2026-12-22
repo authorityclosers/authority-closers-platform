@@ -461,16 +461,23 @@ export function TableBulkBar({
   actions,
   onClear,
   banner,
+  inHead = false,
 }: {
   count: number;
   busy: boolean;
   actions: ManageActions;
   onClear: () => void;
   banner: ReactNode;
+  /** In the page's head, over the filters: it takes no room in the list. */
+  inHead?: boolean;
 }) {
   const off = !count || busy;
   return (
-    <div className={styles.deskWrap} data-select-bar="">
+    <div
+      className={styles.deskWrap}
+      data-select-bar=""
+      data-in-head={inHead ? "" : undefined}
+    >
       <div
         className={styles.deskBar}
         role="toolbar"

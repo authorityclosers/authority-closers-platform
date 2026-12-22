@@ -17,6 +17,7 @@ import {
   signInOnPhone,
   startPhoneCall,
   tellPhoneTelemetry,
+  webFailed,
 } from "./native-phone";
 
 type Listener = (event: { data: unknown }) => void;
@@ -62,6 +63,22 @@ function fakePhone(
 afterEach(() => {
   setCallAccount(null);
   vi.unstubAllGlobals();
+});
+
+describe("a page that could not draw at all", () => {
+  it("is told to the phone app once per failure", () => {
+    const { sent } = fakePhone(() => ({}));
+    webFailed();
+    expect(sent).toEqual([{ method: "webFailed", args: {} }]);
+  });
+
+  it("is not counted while the phone is offline, and is quiet in a browser", () => {
+    expect(() => webFailed()).not.toThrow();
+    const { sent } = fakePhone(() => ({}));
+    vi.stubGlobal("navigator", { onLine: false });
+    webFailed();
+    expect(sent).toEqual([]);
+  });
 });
 
 describe("the phone app's channel", () => {

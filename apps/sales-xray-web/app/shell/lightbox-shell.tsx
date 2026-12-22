@@ -95,7 +95,9 @@ import {
 import { RailTip } from "./rail-tip";
 import { usePlacePrefetch, useHoverPrefetch } from "./route-prefetch";
 import { ScreenLink } from "./screen-link";
-import { useGlide, useScreenMotion } from "./screen-transition";
+import { warmKept } from "./kept-data";
+import { KeptTabs } from "./kept-tabs";
+import { useGlide, useScreenMotion, useTappedPlace } from "./screen-transition";
 import {
   ALL_LEADS_HREF,
   areaFor,
@@ -168,6 +170,7 @@ import { useLeadOpener } from "../leads/lead-opener";
 import { leavingOverlay } from "../ui/back-close";
 import { leaveTo } from "./leave-to";
 import { haptic, tick } from "../ui/haptics";
+import { inNextFrame, watchSizes } from "../ui/on-resize";
 import { DueSoonWatch } from "../leads/due-soon";
 import { PushKeeper } from "./push-keeper";
 import { AfterCallGuard } from "./after-call-guard";
@@ -447,6 +450,11 @@ function LightboxShellFrame({
           effectiveTenantId,
         ])
       : null;
+  // What each screen showed last comes from this device as soon as the app
+  // knows who is here (kept-data.ts).
+  useEffect(() => {
+    void warmKept(recentContextKey);
+  }, [recentContextKey]);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   useEffect(() => {
     const open = () => setSwitcherOpen(true);
@@ -556,7 +564,9 @@ function LightboxShellFrame({
   // Moving between places animates the page area; the places one tap away
   // are made ready while the app is quiet (owner, 20 Oct).
   const pageRef = useRef<HTMLElement | null>(null);
+  const pageSlotRef = useRef<HTMLDivElement | null>(null);
   const standIn = useScreenMotion(pageRef, pathname);
+  const tapped = useTappedPlace(pathname);
   // While a tapped place's outline stands in, the rail, tab bar and title
   // already show that place, so their highlight glides with the move.
   const shownPath = standIn ?? pathname;
@@ -577,13 +587,16 @@ function LightboxShellFrame({
     pageName ?? (inSettings(shownPath) ? "Settings" : undefined),
   );
   const phoneTab = phoneTabFor(shownPath, active);
+  // The pressed tab lights with the press, before its screen is drawn.
+  const tappedTab = tapped ? phoneTabFor(tapped, undefined) : null;
   // A lead opened from Calls keeps Calls lit over it, as its Back goes there
   // (Redmi QA batch 6, 13 Nov 2026: Leads lit); the page's own tab is Leads.
   const opener = useLeadOpener();
   const litTab =
-    opener && phoneTab === "leads"
+    tappedTab ??
+    (opener && phoneTab === "leads"
       ? phoneTabFor(opener.path, active)
-      : phoneTab;
+      : phoneTab);
   // Phones: the large title shrinks once the page scrolls and the bar's
   // hairline appears, as iOS does. The bar keeps its height, so nothing
   // under it moves; an attribute, not state, so scrolling never re-renders.
@@ -624,7 +637,7 @@ function LightboxShellFrame({
   // clear of its real height (the test robot, 2 Nov 2026: "Ask DipakReports").
   useEffect(() => {
     const bar = tabBarRef.current;
-    if (!bar || typeof ResizeObserver === "undefined") return;
+    if (!bar) return;
     const root = document.documentElement;
     // The phone's safe area at the bottom: pages add it to the bar's room
     // themselves, so the room leaves it out.
@@ -648,15 +661,47 @@ function LightboxShellFrame({
       // look: the floating capsule (62 px, 16 px up) or the flat bar on the
       // edge (64 px). Measured, never assumed: the lead sheet stopped 16 px
       // above the flat bar and showed the list there (Leads 2, 8 Nov 2026).
-      const room = Math.ceil(window.innerHeight - rect.top - safeBottom());
+      // With the keyboard open, or a phone on its side, the bar stands at the
+      // page's end instead and takes nothing from the edge.
+      const room =
+        getComputedStyle(bar).position === "fixed"
+          ? Math.ceil(window.innerHeight - rect.top - safeBottom())
+          : 0;
       root.style.setProperty("--lx-bottom-nav-h", `${room}px`);
     };
     publish();
-    const observer = new ResizeObserver(publish);
-    observer.observe(bar);
+    // The room moves every page's end: said in the next frame, never inside
+    // the one that measured it.
+    const watch = watchSizes(publish);
+    watch?.observe(bar);
+    // The keyboard or a turn of the phone moves the bar without resizing it.
+    const turned = inNextFrame(publish);
+    window.addEventListener("resize", turned.ask);
     return () => {
-      observer.disconnect();
+      watch?.disconnect();
+      window.removeEventListener("resize", turned.ask);
+      turned.cancel();
       root.style.removeProperty("--lx-bottom-nav-h");
+    };
+  }, []);
+  // The phone's top bar as tall as it really is (large text makes it grow):
+  // a page's own sticky row stands right under it, never beneath it.
+  const topBarRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const bar = topBarRef.current;
+    if (!bar) return;
+    const root = document.documentElement;
+    const publish = () => {
+      const height = Math.ceil(bar.getBoundingClientRect().height);
+      if (height) root.style.setProperty("--sx-phone-bar-h", `${height}px`);
+      else root.style.removeProperty("--sx-phone-bar-h");
+    };
+    publish();
+    const watch = watchSizes(publish);
+    watch?.observe(bar);
+    return () => {
+      watch?.disconnect();
+      root.style.removeProperty("--sx-phone-bar-h");
     };
   }, []);
   useGlide(railRef, `.${styles.areaActive} .${styles.railPill}`, litArea);
@@ -1121,11 +1166,15 @@ function LightboxShellFrame({
   });
   // Account belongs to no area: the panel keeps Home's pages there.
   const shownArea = areas.find((item) => item.key === litArea) ?? areas[0];
-  // One page and nothing under it: the ribbon already names it.
+  // One page and nothing under it (Home): the ribbon already names it, so the
+  // column holds the pages people go to from there instead of standing empty.
   const listed =
     shownArea.key === "results" ||
     shownArea.pages.length > 1 ||
     Boolean(shownArea.pages[0]?.subs?.length);
+  const panelAreas = listed
+    ? [shownArea]
+    : areas.filter((item) => item.key === "work" || item.key === "results");
   // Every place in the sidebar, pages and sub-places, for the ribbon's
   // prefetch list below.
   const sidebarPlaces = [
@@ -1993,18 +2042,18 @@ function LightboxShellFrame({
               {/* The area's title, then its pages; sub-places sit under their
               page as text, lined up with its name. A new area's rows slide
               in (the list is keyed by the area). */}
-              {listed ? (
+              {(guest && !listed ? [] : panelAreas).map((area) => (
                 <div
-                  key={shownArea.key}
+                  key={`${shownArea.key}:${area.key}`}
                   className={styles.areaNav}
                   role="group"
-                  aria-label={shownArea.label}
-                  data-area-panel={shownArea.key}
+                  aria-label={area.label}
+                  data-area-panel={area.key}
                 >
                   <p className={styles.areaTitle} aria-hidden="true">
-                    {shownArea.label}
+                    {area.label}
                   </p>
-                  {shownArea.pages.map((page, index) => {
+                  {area.pages.map((page, index) => {
                     const Icon = page.icon;
                     const row = (here: boolean) => (
                       <ScreenLink
@@ -2043,7 +2092,7 @@ function LightboxShellFrame({
                     );
                   })}
                   {/* Gold reviewers (owner, 19 Oct); nothing for anyone else. */}
-                  {shownArea.key === "results" ? (
+                  {area.key === "results" ? (
                     <ReviewRailLink
                       live={leadsBadgeLive}
                       className={styles.place}
@@ -2052,7 +2101,7 @@ function LightboxShellFrame({
                     />
                   ) : null}
                 </div>
-              ) : null}
+              ))}
 
               {/* Recent calls where calls belong; the organisation's own pages
               (Team) keep a calm panel (owner bug #26). */}
@@ -2168,6 +2217,7 @@ function LightboxShellFrame({
         data-arrived={arrived ? "" : undefined}
       >
         <header
+          ref={topBarRef}
           className={styles.mobileBar}
           data-pull-bar=""
           data-home={homeBar ? "" : undefined}
@@ -2285,7 +2335,7 @@ function LightboxShellFrame({
                   aria-label="Account and log out"
                   aria-haspopup="dialog"
                   aria-expanded={accountCardOpen && authenticated}
-                  data-pending={chromePending ? "" : undefined}
+                  data-pending={chromePending || !profile ? "" : undefined}
                 >
                   <span aria-hidden="true">
                     {/* Until the profile arrives: the circle only, never a stray dot. */}
@@ -2561,12 +2611,16 @@ function LightboxShellFrame({
               </StandInContext.Provider>
             ) : null}
             <div
+              ref={pageSlotRef}
               className={styles.pageSlot}
               data-page-slot=""
               data-standing-in={outline ? "" : undefined}
             >
               <FrameReads.Provider value={false}>
-                {children}
+                {/* The five tabs stay as they were left (kept-tabs.tsx). */}
+                <KeptTabs slot={pageSlotRef} owner={recentContextKey}>
+                  {children}
+                </KeptTabs>
               </FrameReads.Provider>
             </div>
           </SectionBoundary>

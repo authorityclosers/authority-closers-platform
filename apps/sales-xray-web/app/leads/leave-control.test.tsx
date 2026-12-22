@@ -208,7 +208,7 @@ it("labels team leave and links the assigned lead count, allowing managers to ed
       <LeaveControl value={value} canEdit showLeads onChanged={vi.fn()} />,
     ),
   );
-  expect(host.textContent).toContain("On leave indefinitely");
+  expect(host.querySelector("[data-state]")?.textContent).toBe("On leave");
   expect(host.querySelector("a")?.getAttribute("href")).toBe(
     `/leads?who=team&side=inbound&stage=open&seller=${available.person_id}`,
   );
@@ -246,6 +246,9 @@ it("keeps a teammate read-only and shows future dates without calling them away 
   );
   await act(async () =>
     root.render(<LeaveControl value={value} onChanged={vi.fn()} />),
+  );
+  expect(host.querySelector("[data-state]")?.textContent).toBe(
+    "Leave from 5 Dec to 7 Dec",
   );
   expect(host.querySelector("button")).toBeNull();
   expect(host.textContent).not.toContain("On leave");

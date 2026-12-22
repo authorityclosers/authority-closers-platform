@@ -71,6 +71,7 @@ from ac_platform.conversation_intelligence.application import (
     ConversationApplication,
     ConversationError,
 )
+from ac_platform.conversation_intelligence.async_io import join_thread
 from ac_platform.conversation_intelligence.guest_ownership import GuestOwnership
 from ac_platform.conversation_intelligence.limits import MAX_AUDIO_BYTES
 from ac_platform.conversation_intelligence.sales_xray_tenants import (
@@ -101,6 +102,9 @@ TERMS_PATH = "/v1/sales-xray/integrations/api-upload-terms"
 _SHA = re.compile(r"[0-9a-f]{64}")
 _TOKEN = re.compile(r"([0-9a-f]{32})\.([A-Za-z0-9_-]{43})")
 _NAMESPACE = UUID("6f0b54e2-1c43-4f7e-9d0a-2b8c7e4a91d5")
+# Files one server process receives side by side: receiving holds no lock, only up to 100 MB
+# of private scratch each. Checking and keeping them is still one at a time (the storage fence).
+UPLOADS_AT_ONCE = 4
 # Why a call stopped before its report, as the app says it (call_ai.policy.REASONS).
 HOLDS = {
     "level": "The seller's AI setting stops this call before its report.",
@@ -189,7 +193,7 @@ class Recordings:
     ) -> None:
         self.settings, self.sessions, self.runtime = settings, sessions, runtime
         self.preflight, self.factory = preflight, factory
-        self.capacity = anyio.CapacityLimiter(1)
+        self.capacity = anyio.CapacityLimiter(UPLOADS_AT_ONCE)
 
     def terms_hash(self) -> str:
         return str(upload_policy(self.runtime.policy)["policy_sha256"])
@@ -199,10 +203,20 @@ class Recordings:
     @staticmethod
     def organisation_key(reader: Reader) -> None:
         reader.require(key_upload.SCOPE)
-        if reader.caller.reach != "organisation" or reader.caller.personal_workspace:
+        caller = reader.caller
+        if caller.reach == "organisation" and not caller.personal_workspace:
+            return
+        if not caller.personal_workspace and not caller.key.prefix.startswith("app "):
+            # The right kind of key; its maker's role today doesn't cover other people's calls.
             raise ApiError(
-                403, "organisation_key_only", "Calls are sent with an organisation's API key."
+                403,
+                "key_denied",
+                "The person who made this API key is not an owner or admin here now. "
+                "Ask one of them for a new key.",
             )
+        raise ApiError(
+            403, "organisation_key_only", "Calls are sent with an organisation's API key."
+        )
 
     async def admitted(self, db: AsyncSession, actor: key_upload.KeyUploadActor) -> UUID:
         """The key, its maker and the seller now; the workspace's terms acceptance this
@@ -510,16 +524,16 @@ class Recordings:
                 429, "busy", "Another recording is uploading. Retry shortly.", retry_after=5
             ) from None
         try:
-            async with _FencedExecutor(self.runtime.storage.root) as fenced:
-                with tempfile.TemporaryDirectory(
-                    prefix="work-", dir=self.runtime.scratch.root
-                ) as folder:
-                    path = Path(folder) / "source.media"
-                    received = await self._stream(request, path, fenced, int(lengths[0]), deadline)
-                    if received != int(lengths[0]):
-                        raise ApiError(
-                            422, "incomplete", "The complete recording was not received."
-                        )
+            # The whole file is received into private scratch first (22 Dec 2026): the storage
+            # fence is taken only to check and keep it, so a slow sender holds nobody up.
+            with tempfile.TemporaryDirectory(
+                prefix="work-", dir=self.runtime.scratch.root
+            ) as folder:
+                path = Path(folder) / "source.media"
+                received = await self._stream(request, path, int(lengths[0]), deadline)
+                if received != int(lengths[0]):
+                    raise ApiError(422, "incomplete", "The complete recording was not received.")
+                async with _FencedExecutor(self.runtime.storage.root) as fenced:
                     from ac_platform.http.conversation_submissions import _preflight_with_deadline
 
                     bounded = _preflight_with_deadline(
@@ -572,9 +586,7 @@ class Recordings:
             raise ApiError(401, "link_invalid", "This upload link is wrong or expired.")
         return tenant, UUID(str(payload["key_id"])), UUID(str(payload["maker_person_id"]))
 
-    async def _stream(
-        self, request: Request, path: Path, fenced: Any, length: int, deadline: float
-    ) -> int:
+    async def _stream(self, request: Request, path: Path, length: int, deadline: float) -> int:
         received = 0
         stream = request.stream()
         slow = ApiError(
@@ -598,7 +610,7 @@ class Recordings:
                     received += len(chunk)
                     if received > length:
                         raise ApiError(413, "too_big", "The file exceeds its stated size.")
-                    await fenced.run(target.write, chunk)
+                    await join_thread(target.write, chunk)
             except TimeoutError:
                 raise (slow if deadline - asyncio.get_running_loop().time() <= 0 else cut) from None
             except ClientDisconnect:

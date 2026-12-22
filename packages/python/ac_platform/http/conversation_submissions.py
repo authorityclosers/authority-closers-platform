@@ -138,6 +138,9 @@ _PRIVATE = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
 _TOKEN = re.compile(r"[A-Za-z0-9_-]{43}\Z")
 _SHA = re.compile(r"[0-9a-f]{64}\Z")
 _MIN_NATIVE_TIMEOUT_SECONDS = 1.0
+# Files one server process receives side by side: receiving holds no lock, only up to 100 MB
+# of private scratch each. Checking and keeping them is still one at a time (the storage fence).
+UPLOADS_AT_ONCE = 4
 # Seconds the saved-calls list and summary may hold a sign-in (bounded_session).
 LIBRARY_BUDGET = 8.0
 # One service per request, bound to the caller's selected workspace: Personal
@@ -297,7 +300,7 @@ def install_submission_http(
         lambda: upload_policy(runtime.policy)["policy_sha256"],
     )
     cookie_name = "__Host-ac_xray_guest" if settings.secure_cookies else "ac_xray_guest"
-    capacity = anyio.CapacityLimiter(1)
+    capacity = anyio.CapacityLimiter(UPLOADS_AT_ONCE)
     public = settings.public_learner_tenant_id
 
     def fail(status: int, message: str) -> HTTPException:
@@ -858,51 +861,51 @@ def install_submission_http(
         except anyio.WouldBlock:
             raise fail(429, "Another recording is uploading. Retry shortly.") from None
         try:
-            async with _FencedExecutor(runtime.storage.root) as fenced:
-                with tempfile.TemporaryDirectory(
-                    prefix="work-", dir=runtime.scratch.root
-                ) as folder:
-                    path = Path(folder) / "source.media"
-                    received = 0
-                    stream = request.stream()
-                    with path.open("xb") as target:
-                        try:
-                            while True:
-                                remaining = request_deadline - asyncio.get_running_loop().time()
-                                if remaining <= 0:
-                                    raise fail(
-                                        408,
-                                        "The upload took too long. Retry from a faster connection "
-                                        "or choose a smaller file.",
-                                    )
-                                async with asyncio.timeout(min(30, remaining)):
-                                    chunk = await anext(stream, None)
-                                if chunk in (None, b""):
-                                    break
-                                if type(chunk) is not bytes or len(chunk) > CHUNK_BYTES:
-                                    raise fail(413, "The upload frame exceeds the byte limit.")
-                                received += len(chunk)
-                                if received > int(lengths[0]):
-                                    raise fail(413, "The file exceeds its selected size.")
-                                await fenced.run(target.write, chunk)
-                        except TimeoutError:
-                            if request_deadline - asyncio.get_running_loop().time() <= 0:
+            # The whole file is received into private scratch first (22 Dec 2026): a slow phone
+            # holds nobody up. The storage fence is taken only to check and keep the file.
+            with tempfile.TemporaryDirectory(prefix="work-", dir=runtime.scratch.root) as folder:
+                path = Path(folder) / "source.media"
+                received = 0
+                stream = request.stream()
+                with path.open("xb") as target:
+                    try:
+                        while True:
+                            remaining = request_deadline - asyncio.get_running_loop().time()
+                            if remaining <= 0:
                                 raise fail(
                                     408,
                                     "The upload took too long. Retry from a faster connection "
                                     "or choose a smaller file.",
-                                ) from None
+                                )
+                            async with asyncio.timeout(min(30, remaining)):
+                                chunk = await anext(stream, None)
+                            if chunk in (None, b""):
+                                break
+                            if type(chunk) is not bytes or len(chunk) > CHUNK_BYTES:
+                                raise fail(413, "The upload frame exceeds the byte limit.")
+                            received += len(chunk)
+                            if received > int(lengths[0]):
+                                raise fail(413, "The file exceeds its selected size.")
+                            await join_thread(target.write, chunk)
+                    except TimeoutError:
+                        if request_deadline - asyncio.get_running_loop().time() <= 0:
                             raise fail(
-                                408, "The upload was interrupted. Try this file again."
+                                408,
+                                "The upload took too long. Retry from a faster connection "
+                                "or choose a smaller file.",
                             ) from None
-                        except ClientDisconnect:
-                            raise fail(
-                                408, "The upload was interrupted. Try this file again."
-                            ) from None
-                        finally:
-                            await stream.aclose()
-                    if received != int(lengths[0]):
-                        raise fail(422, "The complete recording was not received.")
+                        raise fail(
+                            408, "The upload was interrupted. Try this file again."
+                        ) from None
+                    except ClientDisconnect:
+                        raise fail(
+                            408, "The upload was interrupted. Try this file again."
+                        ) from None
+                    finally:
+                        await stream.aclose()
+                if received != int(lengths[0]):
+                    raise fail(422, "The complete recording was not received.")
+                async with _FencedExecutor(runtime.storage.root) as fenced:
                     bounded_preflight = _preflight_with_deadline(
                         preflight,
                         deadline=request_deadline,

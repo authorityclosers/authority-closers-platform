@@ -443,7 +443,7 @@ def test_a_person_removed_or_lowered_after_queueing_has_nothing_filed_or_less(
                             IntegrationLeadImport.created_at.desc()
                         )
                     )
-                    assert job is not None and job.role == "owner"  # an organisation key
+                    assert job is not None and job.role == "admin"  # its maker's role
                     assert await lead_imports.acting_role(db, job) == "admin"
                 await membership(role="member")
                 async with setup.sessions() as db:

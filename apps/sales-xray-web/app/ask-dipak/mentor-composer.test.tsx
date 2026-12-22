@@ -86,6 +86,30 @@ it("lets the seller review and correct speech before sending; never auto-sends",
   expect(latest().abort).toHaveBeenCalledOnce();
 });
 
+it("puts the keyboard away with a sent question on a phone, and keeps the box ready on a computer", async () => {
+  const phone = (yes: boolean) =>
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width: 899.98px") && yes,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  phone(true);
+  await mount();
+  const box = host.querySelector("textarea")!;
+  await act(async () => box.focus());
+  await type("My buyer wants a discount");
+  await submit();
+  expect(send).toHaveBeenCalledOnce();
+  expect(document.activeElement).not.toBe(box);
+  phone(false);
+  await act(async () => root.render(null));
+  await mount();
+  const wide = host.querySelector("textarea")!;
+  await act(async () => wide.focus());
+  await type("And a second offer");
+  await submit();
+  expect(document.activeElement).toBe(wide);
+});
 it("keeps a typed draft when microphone permission fails", async () => {
   await mount();
   await type("Keep these words");

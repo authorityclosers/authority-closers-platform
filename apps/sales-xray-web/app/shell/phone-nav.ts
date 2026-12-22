@@ -66,7 +66,9 @@ export function phoneTabFor(
     if (under(pathname, CALLS_PATH) || under(pathname, "/calls"))
       return "reports";
     if (under(pathname, "/reports")) return "reports";
-    if (under(pathname, "/growth")) return "growth";
+    // One page on a phone (22 Dec 2026): both addresses open it.
+    if (under(pathname, "/growth") || under(pathname, "/performance"))
+      return "growth";
     if (under(pathname, "/prospects")) return "leads";
     if (under(pathname, "/coaching")) return "growth";
     if (under(pathname, "/organisation")) return "dashboard";

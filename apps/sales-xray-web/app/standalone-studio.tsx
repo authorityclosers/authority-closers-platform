@@ -6,8 +6,10 @@ import {
   type CSSProperties,
   type ReactNode,
   useEffect,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -36,7 +38,14 @@ import { telemetry } from "./telemetry";
 import { useInitialSession } from "./initial-session";
 import type { InitialSession } from "./server-reads";
 import { ConnectionNotice, retryDelay } from "./connection-notice";
-import { forgetAccess, keptAccess, rememberAccess } from "./last-access";
+import {
+  forgetAccess,
+  keptAccess,
+  openingAccess,
+  openingAnswered,
+  rememberAccess,
+} from "./last-access";
+import { forgetKept } from "./shell/kept-data";
 import {
   WorkspaceAccessProvider,
   type WorkspaceAccessValue,
@@ -304,6 +313,17 @@ async function readWorkspaceChoices(
   };
 }
 
+const noChanges = () => () => {};
+
+/** The same person, in the same session and workspace. */
+function sameAccess(a: WorkspaceChoices, b: WorkspaceChoices): boolean {
+  return (
+    a.person_id === b.person_id &&
+    a.session_id === b.session_id &&
+    a.selected_tenant_id === b.selected_tenant_id
+  );
+}
+
 /** The corner note once the person has left a workspace: where they are now. */
 function leftNotice(left: LeftWorkspace, choices: WorkspaceChoices): Notice {
   const landed = choices.workspaces.find(
@@ -479,14 +499,33 @@ function StandaloneStudioView({
   const [quietAttempt, setQuietAttempt] = useState(0);
   const quietRetry = useRef(0);
   const quietTimer = useRef<number | undefined>(undefined);
+  const review = useProcessingReview(null);
   // A server-read session (dev) starts the page ready; the browser's check
   // below still runs and confirms it, so the page never trusts it alone.
   // The server's session for a server-rendered page (dev), never for embeds.
   const initialSession = useInitialSession(embedded ? null : pathname);
-  const [view, setView] = useState<ViewState>(() => {
+  const [checked, setView] = useState<ViewState>(() => {
     const seeded = seededChoices(initialSession);
     return seeded ? { kind: "ready", choices: seeded } : { kind: "loading" };
   });
+  // The app opens on what this device last confirmed, and the check below
+  // runs behind it: what each screen kept shows at once, not after a round
+  // trip (the server's own page can't know it, so it shows after hydrating).
+  const opening = useSyncExternalStore(
+    noChanges,
+    () =>
+      embedded || review.readOnly !== false || review.fixtureRequested
+        ? null
+        : openingAccess<WorkspaceChoices>(),
+    () => null,
+  );
+  const view = useMemo<ViewState>(
+    () =>
+      checked.kind === "loading" && opening
+        ? { kind: "ready", choices: opening }
+        : checked,
+    [checked, opening],
+  );
   // What the frame shows now, for a failed check to keep (read in its callback).
   const viewKind = useRef(view.kind);
   useEffect(() => {
@@ -504,7 +543,6 @@ function StandaloneStudioView({
   const activeController = useRef<AbortController | null>(null);
   const pending = usePendingAnalysis();
   const observeAccount = pending?.observeAccount;
-  const review = useProcessingReview(null);
 
   useEffect(() => {
     // The development review port confirms its local bridge before any
@@ -525,8 +563,15 @@ function StandaloneStudioView({
           return;
         setFailures(0);
         quietRetry.current = 0;
+        // What the app opened on, if it did, now that the check has answered.
+        const opened = embedded ? null : openingAccess<WorkspaceChoices>();
+        openingAnswered();
         if (read === null) {
           forgetAccess();
+          void forgetKept();
+          // Signed out, yet the app opened on what it kept: every screen
+          // starts again without it.
+          if (opened) setFrameRound((round) => round + 1);
           observeAccount?.(null);
           setView({ kind: "unauthenticated" });
           return;
@@ -542,12 +587,19 @@ function StandaloneStudioView({
           announceWorkspaceChange("arrived");
           setFrameRound((round) => round + 1);
           notify(leftNotice(left, choices));
+        } else if (opened && !sameAccess(opened, choices)) {
+          // Another person, session or workspace than the app opened on:
+          // every screen starts again for the one confirmed.
+          announceWorkspaceChange("arrived");
+          setFrameRound((round) => round + 1);
         }
         if (choices.selected_tenant_id !== null) {
           if (!embedded) rememberAccess(choices);
           setView({ kind: "ready", choices });
           return;
         }
+        // No workspace chosen: the next start waits for the check.
+        forgetAccess();
         setView(
           choices.workspaces.length
             ? { kind: "chooser", choices }

@@ -159,7 +159,7 @@ def install_chats_http(application: FastAPI, ctx: RouteContext) -> None:
         response: Response,
         part: int = Query(default=0, ge=0, le=9),
     ) -> MediaInfoView:
-        async with desk_for(request, response) as desk, media.client() as client:
+        async with desk_for(request, response) as desk, await media.client() as client:
             found = media.info(
                 await media.find(desk, channel, message_id, part=part, client=client)
             )
@@ -175,7 +175,7 @@ def install_chats_http(application: FastAPI, ctx: RouteContext) -> None:
     ) -> StreamingResponse:
         # The database work ends before the file streams: a long voice note never holds
         # a transaction open.
-        async with desk_for(request, None) as desk, media.client() as client:
+        async with desk_for(request, None) as desk, await media.client() as client:
             source = await media.find(
                 desk, channel, message_id, part=part, preview=size == "preview", client=client
             )

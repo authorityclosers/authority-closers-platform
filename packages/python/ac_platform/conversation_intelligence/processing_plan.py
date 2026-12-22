@@ -122,6 +122,7 @@ from ac_platform.conversation_intelligence.worker_account_gate import (
 )
 from ac_platform.identity.models import Person
 from ac_platform.identity.sales_xray_profile import _resolved_name
+from ac_platform.kernel.errors import DomainError
 from ac_platform.one_pass.markers import (
     DEPTH_PROMPT_REVISION_BY_RECIPE as ONE_PASS_DEPTH_PROMPT_BY_RECIPE,
 )
@@ -145,6 +146,11 @@ _LOGGER = logging.getLogger(__name__)
 # A call out of AI budget waits with this code and is rechecked this often.
 BUDGET_WAIT_CODE = "budget_cap_reached"
 BUDGET_RECHECK = timedelta(seconds=60)
+# A slow database or another passing local error is checked again by itself after these
+# waits; only then is the plan held for a person. No AI request is involved: the check's
+# own work was rolled back, and a stage that was asked for keeps its one request.
+COORDINATOR_WAITS = (timedelta(seconds=5), timedelta(seconds=30), timedelta(minutes=2))
+COORDINATOR_TRIES = "coordinator_tries"
 # A person's acceptance covers 24 hours (orchestrator, 19 Oct 2026), never past the
 # release approval or a retry's continuation grant, so a call waiting for AI budget
 # resumes without asking again. Every stage is still quoted fresh inside the plan.
@@ -1302,6 +1308,10 @@ class ConversationProcessingPlans:
                 ConversationInferenceTask.cache_key == stage.checkpoint.cache_key,
             )
         )
+        if retry_of is None:
+            from ac_platform.conversation_intelligence.safe_stage_retry import finished_retry
+
+            existing = await finished_retry(self.db, existing)
         if existing is not None:
             if existing.erased_at is not None or existing.generation != row.generation:
                 raise ConversationConflict("The saved stage is no longer reusable.")
@@ -1957,6 +1967,12 @@ class ProcessingPlanScheduler:
                     # hung local planning step cannot occupy this worker forever.
                     async with asyncio.timeout(30):
                         await plans.advance(actor, row)
+                    if COORDINATOR_TRIES in row.progress:
+                        row.progress = {
+                            name: value
+                            for name, value in row.progress.items()
+                            if name != COORDINATOR_TRIES
+                        }
                     await ReportMinutes(db).release_plan(row)
                     if row.processing_lease_id is not None and row.state in {"held", "cancelled"}:
                         row.progress = {**row.progress, "minute_outcome_checked": True}
@@ -1983,6 +1999,24 @@ class ProcessingPlanScheduler:
                     with_for_update=True,
                     populate_existing=True,
                 )
+                tries = row.progress.get(COORDINATOR_TRIES, 0) if row is not None else 0
+                if (
+                    row is not None
+                    and row.state == "active"
+                    and not isinstance(error, (ConversationError, DomainError, InferenceTaskError))
+                    and tries < len(COORDINATOR_WAITS)
+                ):
+                    _LOGGER.warning(
+                        "conversation_plan_check_retried plan_id=%s error=%s tries=%d",
+                        identifier,
+                        type(error).__name__,
+                        tries + 1,
+                    )
+                    row.progress = {**_retained_progress(row), COORDINATOR_TRIES: tries + 1}
+                    row.next_check_at = min(
+                        utc(row.expires_at), utc(now) + COORDINATOR_WAITS[tries]
+                    )
+                    return True
                 if row is not None and row.state == "active":
                     row.state = "held"
                     row.progress = {

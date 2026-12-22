@@ -14,9 +14,7 @@ import {
   Handshake,
   Lock,
   Mail,
-  MessageCircle,
   MessageSquareText,
-  MessagesSquare,
   Phone,
   Send,
 } from "lucide-react";
@@ -24,6 +22,8 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { ChannelMark } from "../chats/channel-mark";
+import { CHANNELS } from "../chats/chats-client";
 import { readTeam } from "../leads/leads-client";
 import { PillSwitch } from "../organisation/family";
 import family from "../organisation/family.module.css";
@@ -50,12 +50,9 @@ import {
 import styles from "./outreach.module.css";
 
 const ICONS: Record<string, ReactNode> = {
-  whatsapp: <MessageCircle aria-hidden="true" />,
   sms: <MessageSquareText aria-hidden="true" />,
   email: <Mail aria-hidden="true" />,
   call: <Phone aria-hidden="true" />,
-  messenger: <MessagesSquare aria-hidden="true" />,
-  instagram: <MessagesSquare aria-hidden="true" />,
   in_person: <Handshake aria-hidden="true" />,
   other: <Send aria-hidden="true" />,
 };
@@ -109,10 +106,16 @@ const periodRange = (period: Period, now = Date.now()) =>
       ? { from: teamDay(now, 29), to: teamDay(now) }
       : { from: null, to: null };
 
+/** WhatsApp, Messenger and Instagram show their own marks. */
 function ChannelTile({ channel }: { channel: string }) {
+  const app = CHANNELS.find((item) => item === channel);
   return (
     <span className={styles.channelTile} title={CHANNEL_NAMES[channel]}>
-      {ICONS[channel] ?? ICONS.other}
+      {app ? (
+        <ChannelMark channel={app} size={24} />
+      ) : (
+        (ICONS[channel] ?? ICONS.other)
+      )}
     </span>
   );
 }

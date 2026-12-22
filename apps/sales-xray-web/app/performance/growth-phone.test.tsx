@@ -244,6 +244,26 @@ it("opens a past day from its tube, and steps the old numbers back meanwhile", a
   expect(reads().at(-1)).toContain("days=1");
 });
 
+it("opens every number, the export and each seller on a phone's Performance", async () => {
+  width(390);
+  await act(async () => root.render(<PerformanceView />));
+  await settle();
+  // The same page as Growth, not a table.
+  expect(named("From calls to meetings")).not.toBeNull();
+  expect(host.querySelector("table")).toBeNull();
+  expect(words(host)).toContain("Not called back");
+  expect(words(host)).toContain("Not called yet");
+  expect(
+    [...host.querySelectorAll("button")].some(
+      (button) => words(button) === "Export",
+    ),
+  ).toBe(true);
+  // One tap opens a number's list.
+  expect(
+    host.querySelector('dd[data-side="cold"] a[href*="to_call"]')?.textContent,
+  ).toBe("900");
+});
+
 it("turns the dial by the minutes that matter most", () => {
   expect(speedTurn(0)).toBe(0);
   expect(speedTurn(120)).toBe(1);

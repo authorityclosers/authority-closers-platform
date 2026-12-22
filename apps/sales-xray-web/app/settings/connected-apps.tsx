@@ -23,7 +23,6 @@ import {
   Hourglass,
   Loader2,
   Lock,
-  Megaphone,
   PhoneCall,
   PlugZap,
   RefreshCw,
@@ -73,8 +72,8 @@ import { PhoneRowsGhost } from "./phone-rows";
 import styles from "./connected-apps.module.css";
 
 export const LOGOS: Record<AppKey, { brands?: string[]; icon?: LucideIcon }> = {
-  // Lead ads, not the networks: a dark ink megaphone (sx-redesign board 15).
-  meta_leads: { icon: Megaphone },
+  // Its two networks' own logos, as on the app's own screen.
+  meta_leads: { brands: ["facebook", "instagram"] },
   whatsapp: { brands: ["whatsapp"] },
   messenger: { brands: ["messenger"] },
   instagram: { brands: ["instagram"] },
@@ -1479,7 +1478,6 @@ export function ConnectedApps({
                     aria-pressed={show === item.key}
                     onClick={() => choose(show === item.key ? null : item.key)}
                   >
-                    <span className={styles.dot} aria-hidden="true" />
                     {/* Keyed by its number, so a new count rolls in. */}
                     <strong key={counts[item.key]}>{counts[item.key]}</strong>
                     {item.label}

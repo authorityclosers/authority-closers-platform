@@ -61,6 +61,7 @@ import {
   soonestReading,
   type CallReady,
 } from "./ready-state";
+import { SlideText } from "../report-library/call-parts";
 import styles from "./phone-calls.module.css";
 
 /** "You called · 3:12", "They called · 1:05", "Missed call": the seller's
@@ -271,22 +272,39 @@ export function rowFromTheirs(
   };
 }
 
-/** Calls opened from a number (owner, 2 Nov 2026): one day's calls, the
- *  viewer's own, a seller's or the team's, one side's, with one outcome. */
+/** Calls opened from a number (owner, 2 Nov 2026): one day's calls or the last
+ *  7 days', the viewer's own, a seller's or the team's, one side's, with one
+ *  outcome; the calls they missed, or the ones without a recording. */
 export type CallsFilter = {
-  day: "today" | "yesterday";
+  day: "today" | "yesterday" | "week";
   person: string | null;
   team: boolean;
   side: "inbound" | "cold" | null;
-  outcome: "connected" | "not_connected" | "unknown" | "known" | null;
+  outcome:
+    | "connected"
+    | "not_connected"
+    | "unknown"
+    | "known"
+    | "missed"
+    | "no_recording"
+    | null;
 };
 
-const OUTCOMES = ["connected", "not_connected", "unknown", "known"] as const;
+const DAYS = ["today", "yesterday", "week"] as const;
+const OUTCOMES = [
+  "connected",
+  "not_connected",
+  "unknown",
+  "known",
+  "missed",
+  "no_recording",
+] as const;
 
 /** The filter in Calls' address, or null without one (the week's calls). */
 export function callsFilter(params: URLSearchParams): CallsFilter | null {
-  const day = params.get("day");
-  if (day !== "today" && day !== "yesterday") return null;
+  const asked = params.get("day");
+  const day = DAYS.find((value) => value === asked);
+  if (!day) return null;
   const side = params.get("side");
   const outcome = params.get("outcome");
   return {
@@ -301,10 +319,14 @@ export function callsFilter(params: URLSearchParams): CallsFilter | null {
 // Not calls out (the store's NOT_OUT): every number that opens Calls counts calls out.
 const NOT_OUT = new Set(["incoming", "missed", "rejected", "blocked"]);
 
-/** Whether the filter counts this call: a call out, as the number that opened it. */
+/** Whether the filter counts this call: a call out, as the number that opened
+ *  it, except where the number counts missed calls or missing recordings. */
 export function inFilter(item: ActivityItem, filter: CallsFilter): boolean {
-  if (NOT_OUT.has(item.event.direction ?? "")) return false;
   if (filter.side && item.side && item.side !== filter.side) return false;
+  if (filter.outcome === "missed") return item.event.direction === "missed";
+  if (filter.outcome === "no_recording")
+    return readCallReady(item.report)?.state === "no_recording";
+  if (NOT_OUT.has(item.event.direction ?? "")) return false;
   const outcome = item.event.outcome;
   if (filter.outcome === "known") return outcome !== "unknown";
   return filter.outcome === null || outcome === filter.outcome;
@@ -315,11 +337,18 @@ const OUTCOME_WORDS: Record<NonNullable<CallsFilter["outcome"]>, string> = {
   not_connected: "not connected",
   unknown: "outcome unknown",
   known: "outcome known",
+  missed: "missed",
+  no_recording: "no recording",
+};
+const DAY_WORDS: Record<CallsFilter["day"], string> = {
+  today: "Today's calls",
+  yesterday: "Yesterday's calls",
+  week: "Calls in 7 days",
 };
 
 /** "Today's calls · outcome unknown". */
 export function filterTitle(filter: CallsFilter): string {
-  const day = filter.day === "today" ? "Today's calls" : "Yesterday's calls";
+  const day = DAY_WORDS[filter.day];
   return filter.outcome ? `${day} · ${OUTCOME_WORDS[filter.outcome]}` : day;
 }
 
@@ -370,18 +399,26 @@ export function weekCalls(items: unknown): ActivityItem[] {
 
 export type WeekActivity =
   | { status: "loading" }
-  | { status: "ready"; items: ActivityItem[]; more: boolean }
+  | {
+      status: "ready";
+      items: ActivityItem[];
+      more: boolean;
+      /** A number's calls: where the next ones start, or null at the end. */
+      before?: string | null;
+    }
   | { status: "error" }
   // Outside an organisation, or signed out.
   | { status: "off" };
 
-/** A day's calls, every page of them (a team's day can run past one). */
+/** A day's calls, every page of them (a team's day can run past one). A long
+ *  week stops after five and goes on from `before` when asked for more. */
 async function dayCalls(
   filter: CallsFilter,
-  signal: AbortSignal,
+  signal: AbortSignal | undefined,
+  from: string | null = null,
 ): Promise<ActivityPage> {
   const items: ActivityItem[] = [];
-  let before: string | null = null;
+  let before: string | null = from;
   for (let page = 0; page < 5; page += 1) {
     const read: ActivityPage = await readDayCalls(
       filter.day,
@@ -417,7 +454,7 @@ function readCalls(
 export function useWeekActivity(
   filter: CallsFilter | null = null,
   poll = false,
-): [WeekActivity, () => void] {
+): [WeekActivity, () => void, () => Promise<void>] {
   const [state, setState] = useState<WeekActivity>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const day = filter?.day;
@@ -432,6 +469,7 @@ export function useWeekActivity(
           status: "ready",
           items: Array.isArray(page?.items) ? uniqueEvents(page.items) : [],
           more: Boolean(page?.next_before),
+          before: page?.next_before ?? null,
         }),
       (reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError")
@@ -460,15 +498,44 @@ export function useWeekActivity(
     readCalls(day, person, team, controller.signal).then(
       (page) => {
         if (controller.signal.aborted) return;
-        setState({
-          status: "ready",
-          items: Array.isArray(page?.items) ? uniqueEvents(page.items) : [],
-          more: Boolean(page?.next_before),
-        });
+        const items = Array.isArray(page?.items)
+          ? uniqueEvents(page.items)
+          : [];
+        setState((shown) =>
+          // More were loaded below: the newest are renewed, the rest stay.
+          day && shown.status === "ready" && shown.items.length > items.length
+            ? { ...shown, items: uniqueEvents([...items, ...shown.items]) }
+            : {
+                status: "ready",
+                items,
+                more: Boolean(page?.next_before),
+                before: page?.next_before ?? null,
+              },
+        );
       },
       () => undefined,
     );
   }, [day, person, team]);
+  /** The number's next calls, under the ones shown; throws when they fail. */
+  const before = state.status === "ready" ? (state.before ?? null) : null;
+  const next = useCallback(async () => {
+    if (!day || !before) return;
+    const page = await dayCalls(
+      { day, person, team, side: null, outcome: null },
+      undefined,
+      before,
+    );
+    setState((shown) =>
+      shown.status === "ready" && shown.before === before
+        ? {
+            status: "ready",
+            items: uniqueEvents([...shown.items, ...page.items]),
+            more: Boolean(page.next_before),
+            before: page.next_before ?? null,
+          }
+        : shown,
+    );
+  }, [day, person, team, before]);
   const reading =
     poll && state.status === "ready"
       ? soonestReading(
@@ -485,7 +552,7 @@ export function useWeekActivity(
     document.addEventListener("visibilitychange", again);
     return () => document.removeEventListener("visibilitychange", again);
   }, [polling, readQuietly]);
-  return [state, retry];
+  return [state, retry, next];
 }
 
 const ICONS: Record<CallRow["kind"], LucideIcon> = {
@@ -685,7 +752,9 @@ export function CallRows({
               >
                 <Avatar name={row.name} size={36} />
                 <span className={styles.text}>
-                  <strong>{row.name}</strong>
+                  <strong title={row.name}>
+                    <SlideText>{row.name}</SlideText>
+                  </strong>
                   <span className={styles.line}>
                     <Icon size={14} aria-hidden="true" />
                     {row.line}

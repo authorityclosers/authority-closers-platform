@@ -20,6 +20,9 @@ from ac_platform.conversation_intelligence.admin_recordings import (
 )
 from ac_platform.conversation_intelligence.application import ConversationError
 
+# A step is priced on the day it was asked for.
+ASKED_AT = datetime(2026, 12, 22, 9, 0, tzinfo=UTC)
+
 
 def test_cursor_round_trip_is_opaque_and_stable() -> None:
     created = datetime(2026, 9, 14, 12, 30, tzinfo=UTC)
@@ -98,8 +101,10 @@ def test_provider_receipt_exposes_allowlisted_usage_without_invoice_claim() -> N
         stage="C4",
         state="completed",
         run_id=UUID("33333333-3333-4333-8333-333333333333"),
+        created_at=ASKED_AT,
     )
     job = SimpleNamespace(
+        dispatch_started_at=ASKED_AT,
         provider_receipt={
             "provider": "gemini",
             "model": "gemini-3.8-flash",
@@ -111,7 +116,7 @@ def test_provider_receipt_exposes_allowlisted_usage_without_invoice_claim() -> N
             },
             "cost_state": "reconciliation_required",
             "actual_cost_paise": None,
-        }
+        },
     )
 
     view = _provider_stage_view(task, job)
@@ -159,8 +164,9 @@ def test_openai_estimate_requires_verified_model_and_preserves_usage_categories(
         "reasoning_tokens": 3_000,
         "total_tokens": 108_000,
     }
-    task = SimpleNamespace(stage="C5", state="uncertain", run_id=uuid4())
+    task = SimpleNamespace(stage="C5", state="uncertain", run_id=uuid4(), created_at=ASKED_AT)
     job = SimpleNamespace(
+        dispatch_started_at=None,
         provider_receipt={
             "provider": "openai",
             "model": "gpt-6-luna",
@@ -168,7 +174,7 @@ def test_openai_estimate_requires_verified_model_and_preserves_usage_categories(
             "model_verified": reported == "gpt-6-luna",
             "usage": usage,
             "cost_state": "reconciliation_required",
-        }
+        },
     )
     view = _provider_stage_view(task, job)
     assert view["usage"] == usage
@@ -188,8 +194,10 @@ def test_provider_returned_receipt_exposes_usage_without_invoice_claim() -> None
         stage="C5",
         state="uncertain",
         run_id=UUID("44444444-4444-4444-8444-444444444444"),
+        created_at=ASKED_AT,
     )
     job = SimpleNamespace(
+        dispatch_started_at=ASKED_AT,
         provider_receipt={
             "provider": "gemini",
             "model": "gemini-3.8-flash",
@@ -202,7 +210,7 @@ def test_provider_returned_receipt_exposes_usage_without_invoice_claim() -> None
             "validation_state": "provider_returned",
             "cost_state": "reconciliation_required",
             "actual_cost_paise": None,
-        }
+        },
     )
 
     view = _provider_stage_view(task, job)

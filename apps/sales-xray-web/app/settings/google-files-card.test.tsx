@@ -100,7 +100,7 @@ it("stays away where the server doesn't offer it", async () => {
   expect(host.innerHTML).toBe("");
 });
 
-it("connects through Google when it isn't connected, and is Coming soon when not set up", async () => {
+it("connects through Google when it isn't connected, and adds a Sheet by its link when Google isn't set up", async () => {
   state = files({
     connected: false,
     email: null,
@@ -117,12 +117,11 @@ it("connects through Google when it isn't connected, and is Coming soon when not
   root = createRoot(host);
   state = files({ configured: false, connected: false, copy: null });
   await show();
-  expect(host.textContent).toContain("Coming soon");
-  // What works today, as Leads offers it (ph1-23).
-  expect(host.textContent).toContain(
-    "Today, add a Sheet by its link in Leads, Lead sources, Google Sheet.",
-  );
-  expect(host.querySelector("a[data-variant]")).toBeNull();
+  // What works today, as Leads offers it (ph1-23): one tap away (22 Dec 2026).
+  expect(host.textContent).not.toContain("Coming soon");
+  const sheet = host.querySelector<HTMLAnchorElement>("a[data-variant]");
+  expect(sheet?.textContent).toBe("Add a Sheet");
+  expect(sheet?.getAttribute("href")).toBe("/settings/sources");
 });
 
 it("keeps a copy in Google Sheets with one switch, and disconnects in two taps", async () => {
@@ -214,9 +213,10 @@ it("opens the Sheet, else the Drive folder, and leaves the switch and Disconnect
   expect(opened).toHaveLength(1);
 });
 
-it("opens nothing while it's coming soon", async () => {
+it("opens Lead sources from anywhere on the card when Google isn't set up", async () => {
   state = files({ configured: false, connected: false, copy: null });
   await show();
-  await act(async () => card().querySelector("h3")!.click());
-  expect(card().querySelector("[data-card-main]")).toBeNull();
+  expect(card().querySelector("[data-card-main]")?.getAttribute("href")).toBe(
+    "/settings/sources",
+  );
 });

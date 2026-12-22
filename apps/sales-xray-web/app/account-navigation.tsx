@@ -15,7 +15,10 @@ import {
 } from "./hooks/upload-session";
 import { useWorkspaceAccess } from "./workspace-access";
 import { clearLegacySpeakerProfiles } from "./speaker-profiles";
+import { forgetAccess } from "./last-access";
 import { forgetLeadData } from "./leads/list-cache-slot";
+import { forgetTyped } from "./leads/typed-text";
+import { forgetKept } from "./shell/kept-data";
 import { confirmLogOutWithUnsent } from "./sync/write-queue";
 
 const SIGN_OUT_ERROR = "We couldn’t confirm sign out. Try again.";
@@ -52,6 +55,11 @@ export async function requestSalesXrayLogout(
     clearLegacySpeakerProfiles();
     // The leads kept on this device for a quick start (list-cache.ts).
     forgetLeadData();
+    // Drafts, half-filled answers and what was opened last.
+    forgetTyped();
+    forgetAccess();
+    // Every screen kept on this device for a quick start.
+    await forgetKept();
     upload?.completeSignOut();
   } catch (error) {
     upload?.cancelSignOut();

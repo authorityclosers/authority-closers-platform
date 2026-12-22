@@ -170,6 +170,7 @@ let root: Root;
 let host: HTMLDivElement;
 let calls: { path: string; method: string; body?: string }[];
 let doneFails = false;
+let noNextLead = false;
 let emptyToday = false;
 let lateBrochure = false;
 let noFollowUps = false;
@@ -196,7 +197,11 @@ function answer(sides: {
                 ...desk,
                 sides: {
                   ...desk.sides,
-                  inbound: { ...desk.sides.inbound, upcoming: [] },
+                  inbound: {
+                    ...desk.sides.inbound,
+                    upcoming: [],
+                    ...(noNextLead ? { next_lead: null } : {}),
+                  },
                 },
               }
             : desk,
@@ -562,6 +567,17 @@ it("brings a task from Tasks' Overdue into Today's list, Late, and ticks it done
   ).toBe(true);
 });
 
+it("offers a next call only when a lead is waiting for one", async () => {
+  emptyToday = true;
+  noFollowUps = true;
+  noNextLead = true;
+  answer({ inbound: { leads: 40 }, cold: { imported: 0 } });
+  await mount();
+  noNextLead = false;
+  expect(tasksBlock()?.textContent).toContain("All clear");
+  expect(host.textContent).not.toContain("Call your next lead");
+});
+
 it("says All clear with the next call when nothing is left, and no helper lines", async () => {
   emptyToday = true;
   noFollowUps = true;
@@ -861,4 +877,53 @@ it("opens a follow-up's own list: later today Due Today, after midnight Upcoming
   } finally {
     vi.useRealTimers();
   }
+});
+
+// 22 Dec 2026: "You're all caught up" on Inbound while Cold still had leads.
+it("leads on to the other lead type when one is done, and says all caught up only when both are", async () => {
+  const day = (next: ReturnType<typeof row> | null, left: number) =>
+    ({
+      ...side(
+        next,
+        { new: 0, open_leads: left, follow_ups_today: 0 },
+        numbers(4, 2, 60, 0),
+      ),
+      to_call_today: { left, called: 4 },
+    }) as unknown as HomeSide;
+  const onSide = vi.fn();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <NextCall
+        side="inbound"
+        own={day(null, 0)}
+        other={day(row("ravi sample", "31"), 12)}
+        onSide={onSide}
+      />,
+    ),
+  );
+  expect(host.textContent).toContain("Inbound is done");
+  expect(host.textContent).toContain("12 Cold leads left to call today.");
+  expect(host.textContent).not.toContain("caught up");
+  await act(async () =>
+    [...host.querySelectorAll("button")]
+      .find((button) => button.textContent?.startsWith("Go to Cold"))!
+      .click(),
+  );
+  expect(onSide).toHaveBeenCalledWith("cold");
+
+  await act(async () =>
+    root.render(
+      <NextCall
+        side="inbound"
+        own={day(null, 0)}
+        other={day(null, 0)}
+        onSide={onSide}
+      />,
+    ),
+  );
+  expect(host.textContent).toContain("You're all caught up");
+  expect(host.querySelector('a[href="/leads"]')).not.toBeNull();
 });

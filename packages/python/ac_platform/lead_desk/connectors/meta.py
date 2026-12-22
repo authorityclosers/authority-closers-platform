@@ -41,6 +41,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ac_platform.lead_desk import outbound
 from ac_platform.lead_desk.models import LeadSource
 
 GRAPH: Final[str] = "https://graph.facebook.com"
@@ -465,19 +466,17 @@ class Graph:
 
     async def _call(self, method: str, path: str, **params: Any) -> dict[str, Any]:
         url = f"{self.cfg.graph}/{path.lstrip('/')}"
-        client = self._client or httpx.AsyncClient(timeout=self.timeout)
         try:
-            response = await client.request(
+            response = await outbound.request(
+                self._client,
                 method,
                 url,
+                seconds=self.timeout,
                 params=params if method == "GET" else None,
                 data=params if method != "GET" else None,
             )
         except httpx.HTTPError:
             raise MetaError("Meta didn't answer. Try again in a minute.") from None
-        finally:
-            if self._client is None:
-                await client.aclose()
         try:
             body = response.json()
         except ValueError:

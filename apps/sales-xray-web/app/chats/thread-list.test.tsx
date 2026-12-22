@@ -85,6 +85,42 @@ it("paints the first rows with the screen and more as the list nears its end", a
   vi.unstubAllGlobals();
 });
 
+it("says once on a phone how long they have waited, where the clock stands; a computer shows both", async () => {
+  const wide = (phone: boolean) =>
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width: 899.98px") && phone,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  const list = (
+    <ThreadList
+      threads={[{ ...thread(2), waiting: true, unread: 2 }, thread(1)]}
+      filter={NO_FILTER}
+      me={null}
+      marks={{}}
+      sla={null}
+      activeKey={null}
+      showOwner={false}
+      now={now}
+      onOpen={() => undefined}
+      onClear={() => undefined}
+    />
+  );
+  const waits = () =>
+    host.querySelectorAll('[title="Waiting for a reply"]').length;
+  wide(true);
+  await act(async () => root.render(list));
+  expect(waits()).toBe(1);
+  // The answered chat keeps its time.
+  expect(host.querySelectorAll("time")).toHaveLength(1);
+  await act(async () => root.render(null));
+  wide(false);
+  await act(async () => root.render(list));
+  expect(waits()).toBe(1);
+  expect(host.querySelectorAll("time")).toHaveLength(2);
+  vi.unstubAllGlobals();
+});
+
 it("tells times the same way with its formats made once", () => {
   const today = new Date(2026, 9, 24, 9, 5).toISOString();
   expect(listTime(today, now)).toBe(

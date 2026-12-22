@@ -21,7 +21,6 @@ import { useEffect, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, LayoutGrid } from "lucide-react";
 
 import {
-  GROUP_LINE,
   GROUP_SLUG,
   groupBySlug,
   groupScope,
@@ -32,7 +31,6 @@ import {
   type SettingsSectionId,
 } from "./settings-sections";
 import { subScreenAt } from "./settings-subscreens";
-import { useCanHere } from "../workspace-role";
 import { useDesk } from "../ui/desk";
 import { ScopeChip } from "./scope-chip";
 import {
@@ -156,13 +154,9 @@ function ScreenFrame({
   const inside = subScreenAt(path);
   // One step up from an app's own part is the app; from the app, the section.
   const above = inside ? path.slice(0, path.lastIndexOf("/")) : null;
-  // A section your role can't use keeps its name, not its promise ("Your plan
-  // and invoices" over a seller's billing line): the section says why itself.
-  const canHere = useCanHere();
   const inOrganisation = useInOrganisation();
   const groups = useVisibleGroups();
   const kind = useHubKind();
-  const promised = !section?.needs || canHere(section.needs) !== false;
   // The section it opens inside says who it is for (Privacy in Phone & alerts).
   const home = section?.within ? sectionById(section.within) : section;
   // Back goes one step up: on the owner's hub a section of a group with
@@ -194,7 +188,6 @@ function ScreenFrame({
     section && home
       ? {
           name: inside?.title ?? (desk ? section.label : phoneName(section.id)),
-          line: promised && !inside ? section.hint : null,
           scope: groupScope(home.group, inOrganisation),
           back: inside
             ? {
@@ -206,7 +199,6 @@ function ScreenFrame({
       : group
         ? {
             name: group,
-            line: GROUP_LINE[group],
             scope: groupScope(group, inOrganisation),
             back: { href: "/settings", label: "Back to Settings" },
           }
@@ -214,7 +206,7 @@ function ScreenFrame({
   return (
     <div className={styles.content} id={onTop ? "settings-content" : undefined}>
       {title ? (
-        // One row: the way back, the name, who it affects; one line under.
+        // One row: the way back, the name, who it affects.
         <header className={styles.header}>
           <div className={styles.titleRow}>
             <Link
@@ -232,7 +224,6 @@ function ScreenFrame({
               <ScopeChip scope={title.scope} short />
             </span>
           </div>
-          {title.line ? <p>{title.line}</p> : null}
         </header>
       ) : null}
       {children}

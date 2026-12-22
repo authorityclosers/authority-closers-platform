@@ -97,9 +97,8 @@
 .status {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   height: 22px;
-  padding: 0 9px 0 8px;
+  padding: 0 9px;
   border-radius: 999px;
   background: var(--sx-sunken);
   color: var(--sx-ink-2);
@@ -108,21 +107,9 @@
   white-space: nowrap;
 }
 
-.status > span {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--sx-muted);
-}
-
 .status[data-tone="good"] {
   background: color-mix(in oklab, var(--sx-good) 12%, transparent);
   color: var(--lx-strength-ink);
-}
-
-.status[data-tone="good"] > span {
-  background: var(--sx-good);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--sx-good) 22%, transparent);
 }
 
 .status[data-tone="warn"] {
@@ -130,26 +117,14 @@
   color: var(--lx-focus-ink);
 }
 
-.status[data-tone="warn"] > span {
-  background: var(--sx-warn);
-}
-
 .status[data-tone="bad"] {
   background: var(--sx-bad-soft);
   color: var(--sx-bad);
 }
 
-.status[data-tone="bad"] > span {
-  background: var(--sx-bad);
-}
-
 .status[data-tone="accent"] {
   background: var(--sx-accent-soft);
   color: var(--sx-accent);
-}
-
-.status[data-tone="accent"] > span {
-  background: var(--sx-accent);
 }
 
 /* ---------- Pages, numbers, accounts ---------- */
@@ -362,7 +337,7 @@
 
 .fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 10px;
 }
 
@@ -647,6 +622,34 @@
 
   .switch:checked::after {
     transform: translateX(20px);
+  }
+}
+
+/* A phone: one card, its parts apart by a line, never a box inside a box. */
+@media (max-width: 899.98px) {
+  .sub,
+  .sub[data-tone] {
+    padding: 14px 0 0;
+    border: 0;
+    border-top: 1px solid var(--sx-hairline);
+    border-radius: 0;
+    background: none;
+  }
+
+  .switchRow,
+  .switchRow[data-on] {
+    padding: 6px 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .switchLabel {
+    min-height: 44px;
+  }
+
+  .switchRow + .switchRow {
+    border-top: 1px solid var(--sx-hairline);
   }
 }
 

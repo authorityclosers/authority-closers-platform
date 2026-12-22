@@ -23,6 +23,7 @@ import { displayName } from "../display-name";
 import { notify } from "../notice-center";
 import { useFlow } from "../telemetry-flows";
 import { useDraft } from "./drafts";
+import { keptLead } from "./kept-lead";
 import { LeadsError, addLead, matchLead, type LeadMatch } from "./leads-client";
 import styles from "./leads-table.module.css";
 
@@ -121,14 +122,27 @@ function useQuickAdd(
           onAdded();
           nameRef.current?.focus();
         },
-        (reason: unknown) =>
+        (reason: unknown) => {
+          if (reason instanceof LeadsError && reason.kept) {
+            // Safe on this phone and added by itself: the line empties, so
+            // nobody types the same person in twice.
+            keptLead(name.trim());
+            flow.done({ step: "save" });
+            setCatalogue("");
+            setName("");
+            setPhone("");
+            setMatch(null);
+            nameRef.current?.focus();
+            return;
+          }
           notify({
             id: "quick-add",
             tone: "error",
             title: "That lead wasn't added",
             message:
               reason instanceof LeadsError ? reason.message : "Try again.",
-          }),
+          });
+        },
       )
       .finally(() => setBusy(false));
   };

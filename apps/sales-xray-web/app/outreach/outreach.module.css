@@ -544,3 +544,20 @@
     display: none;
   }
 }
+
+/* A small computer: the days and all four filters stand on one line. */
+@media (min-width: 900px) and (max-width: 1299.98px) {
+  .filters {
+    gap: 8px;
+  }
+
+  .selects {
+    gap: 6px;
+  }
+
+  .selectPill,
+  .togglePill {
+    gap: 4px;
+    padding-inline: 11px;
+  }
+}

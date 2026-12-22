@@ -2,6 +2,7 @@
 where a visit came from, which answers are kept, and when a form fill is a bot's."""
 
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 
@@ -222,6 +223,20 @@ def test_each_site_may_send_only_so_many_leads_a_window() -> None:
     assert limiter.allow("t:y.in")
     now[0] += websites.SITE_WINDOW.total_seconds() + 1
     assert limiter.allow("t:x.in")
+
+
+def test_sites_nobody_added_share_one_limit_per_workspace() -> None:
+    now = [0.0]
+    limiter = websites.SiteLimiter(clock=lambda: now[0])
+    one, other = uuid4(), uuid4()
+    most = websites.SEEN_SITES_LEADS_PER_WINDOW
+    seen = [limiter.allow_site(one, f"site-{n}.example.com", added=False) for n in range(most + 5)]
+    assert seen == [True] * most + [False] * 5
+    # A site a manager added keeps its own limit, and so does another workspace.
+    assert limiter.allow_site(one, "added.example.com", added=True)
+    assert limiter.allow_site(other, "site-1.example.com", added=False)
+    now[0] += websites.SITE_WINDOW.total_seconds() + 1
+    assert limiter.allow_site(one, "site-1.example.com", added=False)
 
 
 def test_the_key_and_line() -> None:

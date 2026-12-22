@@ -16,7 +16,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { dismissNotice, notify } from "../notice-center";
-import { onWorkspaceChange } from "../workspace-change";
+import { onWorkspaceChange, workspaceGeneration } from "../workspace-change";
 
 type Health = "pending" | "ok" | "failed";
 
@@ -38,9 +38,12 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-onWorkspaceChange(() => {
+onWorkspaceChange((reread) => {
   kept.clear();
   health.clear();
+  flying.clear();
+  // The workspace shown is known: what Home shows is read for it.
+  if (reread) round += 1;
   emit();
 });
 
@@ -79,6 +82,7 @@ export function useHomeAutoRefresh(every = 120_000) {
 export function resetHomeReads() {
   kept.clear();
   health.clear();
+  flying.clear();
   round = 0;
   emit();
 }
@@ -93,6 +97,59 @@ export function homeKept<T>(key: string): T | null {
 
 export function keepHome<T>(key: string, value: T) {
   kept.set(key, value);
+}
+
+/** Reads on their way, so two parts of Home that ask the same thing at the same
+ *  moment make one request between them. The last one to leave ends it. */
+type Flight = {
+  round: number;
+  users: number;
+  controller: AbortController;
+  answer: Promise<unknown>;
+};
+const flying = new Map<string, Flight>();
+
+function board<T>(key: string, read: (signal: AbortSignal) => Promise<T>) {
+  let flight = flying.get(key);
+  if (!flight || flight.round !== round || flight.controller.signal.aborted) {
+    const controller = new AbortController();
+    const made: Flight = {
+      round,
+      users: 0,
+      controller,
+      answer: read(controller.signal),
+    };
+    const land = () => {
+      if (flying.get(key) === made) flying.delete(key);
+    };
+    made.answer.then(land, land);
+    flying.set(key, made);
+    flight = made;
+  }
+  const mine = flight;
+  mine.users += 1;
+  return {
+    answer: mine.answer as Promise<T>,
+    leave() {
+      mine.users -= 1;
+      // A part that leaves and comes straight back keeps its read.
+      queueMicrotask(() => {
+        if (mine.users === 0) mine.controller.abort();
+      });
+    },
+  };
+}
+
+/** A block that reads on its own: the same request for everyone who asks for
+ *  the same key at the same moment. */
+export function sharedRead<T>(
+  key: string,
+  read: (signal: AbortSignal) => Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  const flight = board(key, read);
+  signal.addEventListener("abort", flight.leave, { once: true });
+  return flight.answer;
 }
 
 type Got<T> = { key: string; value: T | null; failed: boolean };
@@ -113,19 +170,23 @@ export function useHomeRead<T>(
     failed: false,
   }));
   useEffect(() => {
-    const controller = new AbortController();
+    let gone = false;
+    // An answer that lands after a workspace switch is another workspace's.
+    const world = workspaceGeneration();
+    const stale = () => gone || world !== workspaceGeneration();
     health.set(key, "pending");
     emit();
-    read(controller.signal).then(
+    const flight = board(key, read);
+    flight.answer.then(
       (value) => {
-        if (controller.signal.aborted) return;
+        if (stale()) return;
         kept.set(key, value);
         health.set(key, "ok");
         setGot({ key, value, failed: false });
         emit();
       },
       () => {
-        if (controller.signal.aborted) return;
+        if (stale()) return;
         health.set(key, "failed");
         setGot({
           key,
@@ -136,7 +197,8 @@ export function useHomeRead<T>(
       },
     );
     return () => {
-      controller.abort();
+      gone = true;
+      flight.leave();
       if (health.get(key) === "pending") health.delete(key);
     };
     // The read is the caller's inline function: the key says what it reads.

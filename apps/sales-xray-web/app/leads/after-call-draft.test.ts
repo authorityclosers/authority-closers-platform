@@ -57,6 +57,19 @@ describe("the after-call question's picks (B03)", () => {
     expect(answerKey("lead-1", null)).toBe("lead-1:log");
   });
 
+  it("keeps what they are interested in, typed or picked", () => {
+    keepAnswerState(
+      ME,
+      CALL,
+      { talk: "talked", interest: "Weekend batch", interestOther: true },
+      NOW,
+    );
+    expect(readAnswerState(ME, CALL.key, NOW + 1_000)).toMatchObject({
+      interest: "Weekend batch",
+      interestOther: true,
+    });
+  });
+
   it("keeps the picks here and on the phone, for this person only", () => {
     keepAnswerState(
       ME,

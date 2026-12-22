@@ -31,6 +31,7 @@ from urllib.parse import urlencode
 
 import httpx
 
+from ac_platform.lead_desk import outbound
 from ac_platform.lead_desk.connectors import meta
 
 Channel = Literal["messenger", "instagram"]
@@ -486,18 +487,20 @@ class Graph:
     ) -> dict[str, Any]:
         url = f"{self.cfg.graph}/{path.lstrip('/')}"
         headers = {"Authorization": f"Bearer {token}"} if token else {}
-        client = self._client or httpx.AsyncClient(timeout=self.timeout)
         try:
-            response = await client.request(
-                method, url, params=params or None, json=json, headers=headers
+            response = await outbound.request(
+                self._client,
+                method,
+                url,
+                seconds=self.timeout,
+                params=params or None,
+                json=json,
+                headers=headers,
             )
         except httpx.TimeoutException:
             raise SocialError(TIMEOUT_WORDS, kind="timeout") from None
         except httpx.HTTPError:
             raise SocialError("Meta didn't answer. Try again in a minute.") from None
-        finally:
-            if self._client is None:
-                await client.aclose()
         try:
             body = response.json()
         except ValueError:

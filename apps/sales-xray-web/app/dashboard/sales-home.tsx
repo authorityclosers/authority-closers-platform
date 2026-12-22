@@ -42,7 +42,9 @@ import { FirstRun } from "./first-run";
 import { MyTasks, SellerBlocks, useSidesAccess } from "./seller-home";
 import { MeDesk } from "./me-desk";
 import type { Side } from "../ui/side-selector";
+import type { FloorSide } from "./home-side";
 import { SetupStart } from "./home-v2";
+import { ChooseFaceLine } from "../people/choose-face-once";
 import { TeamFloor, type StageKeys } from "./team-floor";
 import {
   HomeLoadWatch,
@@ -56,51 +58,13 @@ import { FoundersBrainLink } from "./founders-brain-link";
 import { RevenueBar } from "./revenue-bar";
 import { LeakageCard } from "./leakage-card";
 import { TeamControls } from "./team-controls";
-import {
-  readDesk,
-  readPerformance,
-  readTeam,
-  type Desk,
-  type Period,
-} from "../leads/leads-client";
+import { readDesk, readTeam, type Desk } from "../leads/leads-client";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderNotice } from "../shell/calm/older/older-notice";
 import { InCorner } from "../notice-center";
 import { ScopeRow } from "./scope-row";
 import type { HomeDesk } from "./my-day-client";
 import styles from "./sales-home.module.css";
-
-const PERIOD_EVENT = "sx:home-period";
-
-const readPeriod = (): Period => {
-  const asked = Number(
-    new URLSearchParams(window.location.search).get("period"),
-  );
-  return asked === 1 || asked === 30 ? asked : 7;
-};
-
-const onPeriod = (change: () => void) => {
-  window.addEventListener("popstate", change);
-  window.addEventListener(PERIOD_EVENT, change);
-  return () => {
-    window.removeEventListener("popstate", change);
-    window.removeEventListener(PERIOD_EVENT, change);
-  };
-};
-
-/** Today, 7 or 30 days: kept in the address, so a refresh keeps it. */
-function usePeriod(): [Period, (next: Period) => void] {
-  const period = useSyncExternalStore<Period>(onPeriod, readPeriod, () => 7);
-  return [
-    period,
-    (next) => {
-      const url = new URL(window.location.href);
-      url.searchParams.set("period", String(next));
-      window.history.replaceState(null, "", url.pathname + url.search);
-      window.dispatchEvent(new Event(PERIOD_EVENT));
-    },
-  ];
-}
 
 /** The desk, read once (and again on Retry); the last good one if a read fails. */
 function useDesk(
@@ -149,15 +113,6 @@ function stagesOf(desk: ReturnType<typeof useDesk>): StageKeys | undefined {
   return side
     ? { newKey: side.new_key, openKey: side.open_key }
     : { newKey: "new", openKey: "open_leads" };
-}
-
-/** The period's report for the team, with the period kept in the address. */
-function usePerformance() {
-  const [period, setPeriod] = usePeriod();
-  const { value, failed } = useHomeRead(`performance:${period}`, (signal) =>
-    readPerformance(period, signal),
-  );
-  return { period, setPeriod, shown: value, failed: failed && !value };
 }
 
 /** The team's Home: the floor, on the side the address names; the
@@ -246,9 +201,7 @@ function TeamHome({
   stages: StageKeys | undefined;
   older?: number;
 }) {
-  const { shown } = usePerformance();
-  const [side, setSide] = useHomeSide();
-  const sellers = shown?.sellers.length ?? 0;
+  const [side, setSide] = useTeamSide();
   return (
     <TeamFloor
       side={side}
@@ -256,17 +209,24 @@ function TeamHome({
       controls={manages ? <TeamControls /> : null}
       revenue={revenue}
       manages={manages}
-      mine={mine ? <MyTasks desk={mine} side={side} team /> : null}
+      mine={
+        <>
+          {mine ? <MyTasks desk={mine} side={side} team /> : null}
+          <ChooseFaceLine />
+        </>
+      }
       me={me}
       stages={stages}
       older={older}
-      more={
+      // The team's size is in the read the floor already makes (22 Dec 2026:
+      // the week's whole report was read for this one badge).
+      more={(sellers) => (
         <>
           {/* Revenue at risk, an estimate (owner, Dipak call, 18 Dec 2026). */}
           {manages ? <LeakageCard /> : null}
           <TeamMore sellers={sellers} />
         </>
-      }
+      )}
     />
   );
 }
@@ -392,6 +352,34 @@ function useHomeSide(): [Side, (next: Side) => void] {
   return [side, choose];
 }
 
+const readTeamSide = (): FloorSide => {
+  const side = new URLSearchParams(window.location.search).get("side");
+  return side === "cold" || side === "inbound" ? side : "all";
+};
+
+/** The team's lead type: both together until one is picked (22 Dec 2026), kept
+ *  in the address as your own day's side is. */
+function useTeamSide(): [FloorSide, (next: FloorSide) => void] {
+  const side = useSyncExternalStore<FloorSide>(
+    onView,
+    readTeamSide,
+    () => "all",
+  );
+  const choose = (next: FloorSide) => {
+    const params = new URLSearchParams(window.location.search);
+    if (next === "all") params.delete("side");
+    else params.set("side", next);
+    const query = params.toString();
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${window.location.pathname}${query ? `?${query}` : ""}`,
+    );
+    window.dispatchEvent(new Event(VIEW_EVENT));
+  };
+  return [side, choose];
+}
+
 type HomeView = "team" | "mine";
 
 const VIEW_EVENT = "sx:home-view";
@@ -494,18 +482,16 @@ export function SalesHome({
     setSwitched(true);
     setView(next);
   };
-  const teamLeads = useTeamLeadCount(manager && !(calm && view === "team"));
   // A Viewer sees the team and works no leads (Roles B, 27 Oct 2026): the Team
   // view only, with no My day and no first steps; editing stays with managers.
   const me = desk.status === "ready" ? desk.desk.me : null;
   const works = me === null || can(me.role, "leads.work");
   const manages = me?.can_manage === true;
   // A brand-new workspace: three first steps, not empty figures (owner, #20).
-  const starting =
-    desk.status === "ready" &&
-    works &&
-    brandNew(desk.desk) &&
-    (!manager || teamLeads === 0);
+  // The team's leads are counted only when the desk itself is empty.
+  const empty = desk.status === "ready" && works && brandNew(desk.desk);
+  const teamLeads = useTeamLeadCount(empty && manager);
+  const starting = empty && (!manager || teamLeads === 0);
   // Team | Me (owner, 31 Oct 2026): for those who manage sellers and work
   // leads, one toggle; the whole screen slides in from its side.
   const shown: HomeView =
@@ -561,7 +547,10 @@ export function SalesHome({
           (Team | Me, Inbound | Cold, Updated), not between them (owner, 15 Dec
           2026: "check this empty space", "making it compact"). */}
         {calm && shown === "team" ? null : (
-          <RevenueBar scope={shown === "team" ? "team" : "mine"} />
+          <RevenueBar
+            key={`revenue-${shown}`}
+            scope={shown === "team" ? "team" : "mine"}
+          />
         )}
         {manager && shown === "team" && !calm ? (
           <FoundersBrainLink drawn={answered} />
@@ -587,6 +576,7 @@ export function SalesHome({
             <SellerHome state={desk} onDrawn={onDrawn} />
           )}
         </div>
+        {shown === "mine" && calm && answered ? <ChooseFaceLine /> : null}
         {calm && shown === "mine" && desk.status === "ready" ? (
           <OlderNotice count={desk.desk.older} />
         ) : null}

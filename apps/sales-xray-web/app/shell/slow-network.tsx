@@ -12,6 +12,7 @@
  * them). At 15 seconds the stuck check's card (stuck-watch.tsx) takes over,
  * with Reload, and the pill steps aside. Offline has its own line instead.
  */
+import { Wifi } from "lucide-react";
 import { useEffect } from "react";
 
 import { useNoticeShown } from "../notice-center";
@@ -75,7 +76,7 @@ export function SlowNetwork() {
       data-capture-skip=""
       role="status"
     >
-      <span className={styles.dot} aria-hidden="true" />
+      <Wifi className={styles.mark} size={18} aria-hidden="true" />
       Slow network. Still loading…
     </div>
   );

@@ -16,7 +16,15 @@
  * Only real numbers: a missing value is a dash, a real zero shows 0.
  */
 
-import { ChevronRight, Timer } from "lucide-react";
+import {
+  AlarmClock,
+  ChevronRight,
+  MicOff,
+  PhoneMissed,
+  PhoneOff,
+  Timer,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import {
   useEffect,
@@ -28,6 +36,7 @@ import {
 
 import { indiaToday, shiftDay } from "../dashboard/home-day";
 import { breakLength } from "../dashboard/home-today";
+import { leadsHref } from "../dashboard/seller-home";
 import { displayName } from "../display-name";
 import { readDayCalls, type ActivityPage } from "../leads/leads-client";
 import { tick } from "../ui/haptics";
@@ -108,8 +117,6 @@ function Ring({
   );
 }
 
-/** G2's speed to a new lead, small: the median minutes to the first call. */
-
 /** A duration as Home writes it (owner, 15 Nov 2026): the digits big, the units
  *  small beside them, the spaces kept as text so it reads as words. */
 function Units({ value }: { value: string }) {
@@ -129,6 +136,7 @@ function Units({ value }: { value: string }) {
   );
 }
 
+/** G2's speed to a new lead, small: the median minutes to the first call. */
 export function SpeedTile({ effort }: { effort: Effort }) {
   const minutes = effort.inbound.first_call_minutes;
   return (
@@ -167,47 +175,60 @@ export function SpeedTile({ effort }: { effort: Effort }) {
 /** What needs someone now: only real counts above zero. */
 export function attention(effort: Effort) {
   const { inbound, cold } = effort;
-  const rows: {
-    key: string;
-    label: string;
-    value: number;
-    hint?: string;
-    tone: "late" | "due";
-  }[] = [
-    {
-      key: "late",
-      label: "Late follow-ups",
-      value: inbound.late + cold.late,
-      tone: "late",
-    },
-    {
-      key: "backlog",
-      label: "Not called yet",
-      value: inbound.backlog + cold.backlog,
-      tone: "due",
-    },
-    {
-      key: "missed",
-      label: "Missed calls",
-      value: inbound.missed_calls + cold.missed_calls,
-      tone: "due",
-    },
-    {
-      key: "recordings",
-      label: "Calls without a recording",
-      value: effort.missing_recordings,
-      tone: "due",
-    },
+  const rows: { key: NeedKey; value: number }[] = [
+    { key: "late", value: inbound.late + cold.late },
+    { key: "backlog", value: inbound.backlog + cold.backlog },
+    { key: "missed", value: inbound.missed_calls + cold.missed_calls },
+    { key: "recordings", value: effort.missing_recordings },
   ];
   return rows.filter((row) => row.value > 0);
 }
 
+export type NeedKey = "late" | "backlog" | "missed" | "recordings";
+
+/** Each need's own mark and words. */
+export const NEEDS: Record<NeedKey, { words: string; Icon: LucideIcon }> = {
+  late: { words: "Late follow-ups", Icon: AlarmClock },
+  backlog: { words: "Not called yet", Icon: PhoneOff },
+  missed: { words: "Missed calls", Icon: PhoneMissed },
+  recordings: { words: "No recording", Icon: MicOff },
+};
+
+/** The list a need counts: the leads waiting on the side with more of them,
+ *  the missed calls, or today's calls without a recording. */
+export function needHref(
+  key: NeedKey,
+  effort: Effort,
+  {
+    person = null,
+    day = null,
+  }: {
+    /** One seller's own, from their day's sheet. */
+    person?: string | null;
+    /** A chosen past day. */
+    day?: string | null;
+  } = {},
+): string {
+  const leads = (pick: "late" | "backlog", query: Record<string, string>) =>
+    leadsHref(effort.cold[pick] > effort.inbound[pick] ? "cold" : "inbound", {
+      ...query,
+      ...(person ? { seller: person } : {}),
+    });
+  if (key === "late")
+    return leads("late", { view: "follow_ups", when: "late" });
+  if (key === "backlog") return leads("backlog", { view: "to_call" });
+  const links = tileLinks(effort, person, day);
+  if (key === "recordings") return links.recordings;
+  return links.missed ?? leadsHref("inbound", { view: "to_call" });
+}
+
 export const sellerCalls = (seller: SellerEffort) => both(seller, "attempted");
 
-/** One seller's numbers as G1's tiles read them, for their day's sheet. */
-export function sellerEffort(seller: SellerEffort): Effort {
+/** One seller's numbers as G1's tiles read them, for their day's sheet: over
+ *  the page's period, so a tile opens the calls it counts. */
+export function sellerEffort(seller: SellerEffort, days = 1): Effort {
   return {
-    days: 1,
+    days,
     start: "",
     end: "",
     team: false,
@@ -236,8 +257,8 @@ function Side({ value, words }: { value: string; words: string }) {
  * Where each tile opens (orchestrator, 13 Nov 2026, the owner's "clickable
  * must look clickable", as Home's tiles): today's calls, the team's or one
  * seller's, connected or all; the calls longest first; the leads at
- * Interested, where meetings are booked. Calls' address takes one day, so a
- * 7-day or month Growth opens the calls list.
+ * Interested, where meetings are booked. Calls' address takes one day or
+ * the last 7, so a month's Growth opens the calls list.
  */
 export function tileLinks(
   effort: Effort,
@@ -245,22 +266,32 @@ export function tileLinks(
   /** A chosen past day: Calls' address knows only today and yesterday. */
   past: string | null = null,
 ) {
-  const calls = (outcome?: "connected") => {
-    const day = !past
-      ? "today"
-      : past === shiftDay(indiaToday(), -1)
-        ? "yesterday"
-        : null;
-    if (effort.days !== 1 || !day) return "/analysis/calls";
-    const params = new URLSearchParams({ day });
+  const day =
+    effort.days === 7
+      ? "week"
+      : effort.days !== 1
+        ? null
+        : !past
+          ? "today"
+          : past === shiftDay(indiaToday(), -1)
+            ? "yesterday"
+            : null;
+  const calls = (on: string | null, outcome?: string) => {
+    if (!on) return null;
+    const params = new URLSearchParams({ day: on });
     if (effort.team) params.set("team", "1");
     else if (person) params.set("person", person);
     if (outcome) params.set("outcome", outcome);
     return `/analysis/calls?${params}`;
   };
+  const all = "/analysis/calls";
   return {
-    attempted: calls(),
-    connected: calls("connected"),
+    attempted: calls(day) ?? all,
+    connected: calls(day, "connected") ?? all,
+    /** Null where Calls has no such list (a month, an older day). */
+    missed: calls(day, "missed"),
+    // Always today's: a recording is looked for on the day itself.
+    recordings: calls("today", "no_recording") ?? all,
     talk: "/analysis/calls?sort=longest",
     interested: "/leads?tab=all&stage=interested",
   };
@@ -304,11 +335,14 @@ export function PulseTiles({
   effort,
   onOpen,
   title,
+  day = null,
 }: {
   effort: Effort;
   onOpen?: (seller: SellerEffort) => void;
   /** The heading: Team, Your work, or a seller's own in their day's sheet. */
   title?: string;
+  /** A chosen past day. */
+  day?: string | null;
 }) {
   const headingId = useId();
   const attempted = both(effort, "attempted");
@@ -318,10 +352,9 @@ export function PulseTiles({
   const reached = both(effort, "reached");
   const meetings = both(effort, "meetings");
   // A seller's own tiles in their day's sheet (titled) open that seller's calls.
-  const links = tileLinks(
-    effort,
-    !effort.team && title ? (effort.sellers[0]?.person_id ?? null) : null,
-  );
+  const person =
+    !effort.team && title ? (effort.sellers[0]?.person_id ?? null) : null;
+  const links = tileLinks(effort, person, day);
   const needs = attention(effort);
   const sellers = [...effort.sellers].sort(
     (a, b) => sellerCalls(b) - sellerCalls(a),
@@ -408,17 +441,28 @@ export function PulseTiles({
         <h3 className={styles.cardTitle}>Needs attention</h3>
         {needs.length ? (
           <ul className={styles.needs}>
-            {needs.map((row) => (
-              <li key={row.key} data-tone={row.tone}>
-                <span className={styles.needWords}>
-                  <span>{row.label}</span>
-                  {row.hint ? (
-                    <span className={styles.meta}>{row.hint}</span>
-                  ) : null}
-                </span>
-                <b>{n(row.value)}</b>
-              </li>
-            ))}
+            {needs.map(({ key, value }) => {
+              const { words, Icon } = NEEDS[key];
+              return (
+                <li key={key}>
+                  <Link
+                    data-sx-feature={`growth_needs_${key}`}
+                    data-need={key}
+                    href={needHref(key, effort, { person, day })}
+                    onClick={() => tick()}
+                  >
+                    <Icon size={20} strokeWidth={1.9} aria-hidden="true" />
+                    <span>
+                      {key === "recordings" && effort.days !== 1
+                        ? `${words} today`
+                        : words}
+                    </span>
+                    <b>{n(value)}</b>
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p className={styles.meta}>Nothing needs attention.</p>
@@ -687,7 +731,12 @@ export function useRhythm(
       (reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError")
           return;
-        setRhythm({ key: asked, value: { status: "error" } });
+        // Hours already drawn stay when reading them again fails.
+        setRhythm((now) =>
+          now.key === asked && now.value.status === "ready"
+            ? now
+            : { key: asked, value: { status: "error" } },
+        );
       },
     );
     return () => controller.abort();

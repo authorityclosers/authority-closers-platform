@@ -65,7 +65,7 @@ from ac_platform.http.identity_provider import (
 )
 from ac_platform.http.identity_provider_apple import apple_user_name
 from ac_platform.http.problem import problem_response
-from ac_platform.http.rate_limits import client_identity
+from ac_platform.http.rate_limits import WrongTries, client_identity
 from ac_platform.http.sales_xray_home import sales_xray_home
 from ac_platform.identity.application import (
     AccountDeletionPrivacyHook,
@@ -766,6 +766,18 @@ class PasswordCredentialsRejected(DomainError):
     code = "password_credentials_rejected"
     title = "The email or password is not valid"
     status = 401
+
+
+# Wrong passwords for one account, whatever address they come from (http/rate_limits.py has
+# the limit per address): this many in this many seconds, per server process.
+PASSWORD_TRIES = 10
+PASSWORD_TRIES_SECONDS = 15 * 60
+
+
+class PasswordTriesLimited(DomainError):
+    code = "rate_limited"
+    title = "Too many requests"
+    status = 429
 
 
 class PasswordEmailVerificationRequired(DomainError):
@@ -1953,6 +1965,7 @@ def install_identity_http(
     )
     token_pepper = settings.session_token_pepper.get_secret_value()
     challenge_secret = settings.email_challenge_secret.get_secret_value()
+    password_tries = WrongTries(most=PASSWORD_TRIES, seconds=PASSWORD_TRIES_SECONDS)
     router = APIRouter(prefix="/v1", tags=["identity"])
     application.add_exception_handler(IdentityServiceError, identity_error_handler)  # type: ignore[arg-type]
 
@@ -2366,6 +2379,7 @@ def install_identity_http(
                         database,
                         person.id,
                         settings=settings,
+                        proved=body.email,
                         internal_tester_policy=getattr(
                             application.state, "internal_tester_policy", None
                         ),
@@ -2478,6 +2492,14 @@ def install_identity_http(
         body: PasswordLoginRequest,
     ) -> PasswordSessionResponse:
         require_safe_origin(request, settings)
+        account = hashlib.sha256(body.email.strip().lower().encode("utf-8")).hexdigest()
+        wait = password_tries.begin(account)
+        if wait:
+            # The same answer whether or not the address has an account.
+            raise PasswordTriesLimited(
+                "Too many wrong passwords for this email. Sign in with an email code, or try "
+                f"again in {-(-wait // 60)} minutes."
+            )
         try:
             async with sessions() as database, database.begin():
                 person = await PasswordIdentityService(
@@ -2511,9 +2533,11 @@ def install_identity_http(
                     if membership is not None:
                         await identity.select_tenant(issued.token, tenant_id)
         except EmailVerificationRequired as error:
+            password_tries.right(account)
             raise PasswordEmailVerificationRequired(str(error)) from error
         except (InvalidPasswordCredentials, ValueError) as error:
             raise PasswordCredentialsRejected("email or password is not valid") from error
+        password_tries.right(account)
         _set_session_cookie(response, issued.token, settings)
         response.headers["cache-control"] = "no-store"
         return PasswordSessionResponse(

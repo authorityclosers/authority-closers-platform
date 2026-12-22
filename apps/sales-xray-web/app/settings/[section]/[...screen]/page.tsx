@@ -1,7 +1,7 @@
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 
 import { SettingsSectionView } from "../../sections";
-import { isSettingsSection } from "../../settings-sections";
+import { isSettingsSection, settingsPath } from "../../settings-sections";
 import { SUB_SCREENS, subScreenAt } from "../../settings-subscreens";
 
 /** Every screen inside a section, so the static preview can build the page. */
@@ -12,7 +12,10 @@ export function generateStaticParams() {
   }));
 }
 
-/** A screen inside a section, by its address (/settings/apps/whatsapp). */
+/**
+ * A screen inside a section, by its address (/settings/apps/whatsapp). One
+ * that is not there any more opens the section it was in.
+ */
 export default async function SettingsInsidePage({
   params,
 }: {
@@ -24,6 +27,6 @@ export default async function SettingsInsidePage({
     !isSettingsSection(section) ||
     !subScreenAt(`/settings/${section}/${slug}`)
   )
-    notFound();
+    redirect(settingsPath(section));
   return <SettingsSectionView id={section} screen={slug} />;
 }

@@ -26,6 +26,7 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ac_platform.lead_desk import outbound
 from ac_platform.lead_desk.social import graph, inbox
 
 # structlog: the stdlib logger's lines don't reach the journal, so a failing pass would
@@ -106,7 +107,7 @@ async def run(
 async def _loop(
     sessions: async_sessionmaker[AsyncSession], stop: asyncio.Event, nudge: asyncio.Event
 ) -> None:
-    async with httpx.AsyncClient(timeout=10) as client:
+    async with httpx.AsyncClient(timeout=10, verify=await outbound.trusted()) as client:
         while not stop.is_set():
             nudge.clear()  # a send during this pass starts the next one at once
             cfg = graph.config()

@@ -188,10 +188,66 @@ it("opens the lead in the app, never with a reload", async () => {
   const assign = vi
     .spyOn(window.location, "assign")
     .mockImplementation(() => {});
-  refused.action.run();
+  await act(async () => refused.action.run());
   expect(mocks.pushed).toEqual([`/leads?lead=${LEAD}`]);
   expect(assign).not.toHaveBeenCalled();
   assign.mockRestore();
+});
+
+// Opening the lead is a look, not a decision: the change stays on the phone and
+// its card sends it again, on the lead as it is now.
+it("keeps the change when its lead is opened, and sends it again when asked", async () => {
+  mocks.pushed.length = 0;
+  setWriteIdentity("p-asha:t-homes");
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValue(answer(409)),
+  );
+  await sendWrite(DISPOSE, {
+    method: "POST",
+    body: JSON.stringify({
+      command_id: "c-8",
+      expected_revision: 3,
+      connected: true,
+      remark: "Wants a site visit",
+    }),
+  });
+  await act(async () => root.render(<WriteSync />));
+  await settle();
+  const card = () =>
+    mocks.notices.findLast((notice) => notice.id === "writes-check-c-8") as {
+      message: string;
+      action: { label: string; run: () => void };
+    };
+  await act(async () => card().action.run());
+  await settle();
+  expect(unsentWrites()).toEqual([
+    expect.objectContaining({ id: "c-8", state: "check" }),
+  ]);
+  expect(card().action.label).toBe("Send again");
+  expect(card().message).toContain("Wants a site visit");
+
+  const online = vi
+    .fn()
+    .mockImplementation(
+      async () => new Response(JSON.stringify({ lead: { revision: 7 } })),
+    );
+  vi.stubGlobal("fetch", online);
+  await act(async () => card().action.run());
+  await settle();
+  const sent = online.mock.calls.find((call) =>
+    String(call[0]).endsWith("/dispose"),
+  );
+  expect(JSON.parse(String((sent?.[1] as RequestInit).body))).toMatchObject({
+    command_id: "c-8",
+    expected_revision: 7,
+    remark: "Wants a site visit",
+  });
+  expect(unsentWrites()).toEqual([]);
+  expect(mocks.dismissed).toContain("writes-check-c-8");
 });
 
 // Persona QA, 31 Oct 2026 (production): a card for another workspace's lead in a

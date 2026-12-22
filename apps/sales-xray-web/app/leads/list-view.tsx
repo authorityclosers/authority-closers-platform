@@ -40,7 +40,12 @@ import { cachedLeadPage, readFirstLeads } from "./list-cache";
 import { firstPageFor, type ServerLeads } from "./leads-seed";
 import { notify } from "../notice-center";
 import { useRowKeys } from "../ui/row-keys";
-import { withoutRepeats } from "./page-merge";
+import {
+  pagesOnScreen,
+  refreshedRows,
+  rowsOnScreen,
+  withoutRepeats,
+} from "./page-merge";
 import { useBackClose } from "../ui/back-close";
 import { useListLoadWatch } from "./load-watch";
 import { triedLately } from "./call-round";
@@ -410,6 +415,7 @@ export function ListView({
   sortPick = null,
   bare = false,
   layoutSlot = null,
+  barSlot = null,
   layoutInSheet = false,
   syncSlot = null,
   onTopLead,
@@ -508,6 +514,8 @@ export function ListView({
   bare?: boolean;
   /** Where the List | Table switch goes instead of the list's head. */
   layoutSlot?: HTMLElement | null;
+  /** Where a computer's bar for the leads picked goes instead of over the list. */
+  barSlot?: HTMLElement | null;
   /** A phone: List | Table lives in the Filter sheet, never over the list
    *  (Direct tabs, owner, 15 Dec 2026). */
   layoutInSheet?: boolean;
@@ -889,10 +897,11 @@ export function ListView({
     ? dayCounts(groupRows, complete, page?.total ?? null, dayTotals)
     : null;
 
-  const loadedWindow = useRef({ question, count: rows.length });
+  // What is loaded now, for a quiet refresh to keep (the effect below).
+  const loadedWindow = useRef({ question, rows: read, page });
   useEffect(() => {
-    loadedWindow.current = { question, count: rows.length };
-  }, [question, rows.length]);
+    loadedWindow.current = { question, rows: read, page };
+  }, [question, read, page]);
   useEffect(() => {
     const controller = new AbortController();
     const asked = Date.now();
@@ -905,27 +914,41 @@ export function ListView({
       pipeline,
       more: JSON.parse(moreKey) as ListMore | null,
     };
-    const keep =
-      loadedWindow.current.question === question
-        ? loadedWindow.current.count
-        : 0;
+    const before =
+      loadedWindow.current.question === question ? loadedWindow.current : null;
     readFirstLeads(cacheIdentity, parameters, controller.signal)
       .then(async (first) => {
         if (controller.signal.aborted) return;
-        // A minute refresh must not throw away the pages already scrolled.
-        // Keep them usable while the same loaded window is revalidated.
+        // A minute refresh keeps the pages already scrolled and reads only the
+        // first page (new leads, the counts) and the pages on screen; the rest
+        // stay as they were read.
+        const size = first.next_offset;
+        const more = before && size !== null && before.rows.length > size;
         let next = first;
         let fresh = withoutRepeats([], first.leads);
-        while (
-          fresh.length < Math.min(keep, first.total) &&
-          next.next_offset !== null
-        ) {
-          next = await readLeads(
-            { ...parameters, offset: next.next_offset },
-            controller.signal,
-          );
-          if (controller.signal.aborted) return;
-          fresh = withoutRepeats(fresh, next.leads);
+        if (more) {
+          const at = (list.current ?? days.current)?.getBoundingClientRect();
+          const parts = new Map([[0, first.leads]]);
+          for (const part of pagesOnScreen(
+            rowsOnScreen(at, before.rows.length, window.innerHeight),
+            size,
+          )) {
+            const again = await readLeads(
+              { ...parameters, offset: part * size },
+              controller.signal,
+            );
+            if (controller.signal.aborted) return;
+            parts.set(part, again.leads);
+          }
+          fresh = refreshedRows(before.rows, size, parts);
+          // The next page starts where this list ended, less the leads that
+          // left it, so none is passed over.
+          const end = before.page?.next_offset ?? null;
+          const left = Math.min(0, first.total - (before.page?.total ?? 0));
+          next = {
+            ...first,
+            next_offset: end === null ? null : Math.max(size, end + left),
+          };
         }
         setLoaded({ key, question, page: next, rows: fresh, at: asked });
         if (first.stage_counts && stage !== TEST)
@@ -1431,7 +1454,7 @@ export function ListView({
         // groups are each their own.
         data-card={bare && stage !== TEST && !groupsShown ? "" : undefined}
       >
-        {managed && selecting && desk && page ? (
+        {managed && selecting && desk && page && !barSlot ? (
           <TableBulkBar
             count={selected}
             busy={false}
@@ -1440,6 +1463,20 @@ export function ListView({
             banner={banner}
           />
         ) : null}
+        {managed && selecting && desk && page && barSlot
+          ? createPortal(
+              <TableBulkBar
+                count={selected}
+                busy={false}
+                actions={manageActions}
+                onClear={stopSelecting}
+                banner={null}
+                inHead
+              />,
+              barSlot,
+            )
+          : null}
+        {desk && barSlot ? banner : null}
         {heading ? <h2 className={styles.listHeading}>{heading}</h2> : null}
         {onComputer && canManage && scope === "unassigned" && stage !== TEST ? (
           <p className={styles.whoGetsLeads} data-who-gets-leads="">
@@ -1503,7 +1540,9 @@ export function ListView({
             ) : null}
           </span>
         </div>
-        {!selecting && asTable ? (
+        {asTable && (!selecting || barSlot) ? (
+          // Stays while leads are picked: without it the table draws a row of
+          // its own for Columns, and every row moves down on the first tick.
           <div className={styles.listAux}>
             <span className={styles.columnsSlot} ref={setColumnsSlot} />
           </div>

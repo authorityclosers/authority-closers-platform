@@ -1352,7 +1352,9 @@ it("shows Dipak's ten topics on Mentor's first screen, each opening its lessons"
   await mount();
   const topics = host.querySelector('[aria-label="Dipak’s 10 topics"]')!;
   expect(topics).not.toBeNull();
-  const tiles = [...topics.querySelectorAll("button")];
+  // The heading's own button searches all the lessons.
+  const [search, ...tiles] = topics.querySelectorAll("button");
+  expect(search.textContent).toBe("150+ lessons");
   expect(tiles).toHaveLength(10);
   expect(tiles[0].textContent).toContain("Sales Mindset & Psychology");
   expect(topics.textContent).toContain("150+ lessons");
@@ -1439,4 +1441,139 @@ it("renders streamed text while the turn is pending, then replaces it with the s
     1,
   );
   expect(button("Show full reply")).toBeUndefined();
+});
+
+it("takes a question at once while the list of old chats is still on its way", async () => {
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation((input, init) =>
+    !init?.method && !String(input).includes("/conversations/")
+      ? new Promise<Response>(() => {})
+      : original(input, init),
+  );
+  await mount();
+  expect(host.querySelector('[aria-label="Next step"]')).not.toBeNull();
+  await type("price question");
+  expect(button("Send").disabled).toBe(false);
+  await click("Send");
+  expect(posts).toEqual(["price question"]);
+  await click("Show full reply");
+  expect(host.textContent).toContain(firstReply.text);
+});
+
+it("shows the shape of a chat on its way back, never the empty chat first", async () => {
+  await mount();
+  await type("price question");
+  await click("Send");
+  await click("Show full reply");
+  await act(async () => root.render(null));
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  let finish!: (response: Response) => void;
+  vi.mocked(fetch).mockImplementation((input, init) =>
+    /\/conversations\/(?!saved)/.test(String(input)) && !init?.method
+      ? new Promise<Response>((resolve) => {
+          finish = resolve;
+        })
+      : original(input, init),
+  );
+  await mount();
+  expect(host.textContent).toContain("Opening your chat");
+  expect(host.textContent).not.toContain("What would you like to ask?");
+  await act(async () => finish(json([...threads.values()][0])));
+  expect(host.textContent).not.toContain("Opening your chat");
+  expect(host.textContent).toContain(firstReply.text);
+});
+
+it("fits the chat above the phone's keyboard with its top back in view", async () => {
+  host.style.overflowY = "auto";
+  const view = Object.assign(new EventTarget(), { height: 760, offsetTop: 0 });
+  vi.stubGlobal("visualViewport", view);
+  await mount();
+  const chat = host.querySelector<HTMLElement>(
+    '[aria-label="Ask Dipak home"]',
+  )!;
+  const set = (name: string) => chat.style.getPropertyValue(name);
+  const box = (top: number, bottom: number) =>
+    ({ top, bottom, height: bottom - top }) as DOMRect;
+  host.getBoundingClientRect = () => box(0, 760);
+  chat.getBoundingClientRect = () =>
+    box(parseFloat(set("--chat-top") || "0") - host.scrollTop, 760);
+  // The keyboard opens and the browser scrolls the page to the question box.
+  host.scrollTop = 330;
+  view.height = 389;
+  await act(async () => void view.dispatchEvent(new Event("resize")));
+  expect(host.scrollTop).toBe(0);
+  expect(set("--chat-height")).toBe("389px");
+  // An iPhone slides what shows down the page instead: the chat follows it.
+  view.offsetTop = 300;
+  await act(async () => void view.dispatchEvent(new Event("scroll")));
+  expect([set("--chat-top"), set("--chat-height")]).toEqual(["300px", "389px"]);
+  // The keyboard closes: the whole screen again.
+  view.height = 760;
+  view.offsetTop = 0;
+  await act(async () => void view.dispatchEvent(new Event("resize")));
+  expect([set("--chat-top"), set("--chat-height")]).toEqual(["0px", "760px"]);
+});
+
+it("puts Continue learning first on Mentor, by the last chat's own words, and says nothing twice", async () => {
+  await mount();
+  await type("Customer says price is high");
+  await click("Send");
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Back to Ask Dipak home"]',
+      )!
+      .click(),
+  );
+  const next = host.querySelector('[aria-label="Next step"]')!;
+  const first = next.querySelector("button")!;
+  expect(first.textContent).toBe(
+    "Continue learningCustomer says price is high",
+  );
+  const labels = [
+    ...host.querySelectorAll(
+      "section[aria-label='Ask Dipak home'] > div button, section[aria-label='Ask Dipak home'] > div a",
+    ),
+  ].map((item) => item.textContent?.trim());
+  for (const once of ["Continue learning", "Saved lessons", "Saved answers"])
+    expect(labels.filter((label) => label?.startsWith(once))).toHaveLength(1);
+  // The practice tiles come in even rows of three.
+  const tools = host.querySelector('[aria-label="Learning options"]')!;
+  expect(
+    [...tools.querySelectorAll("button, a")]
+      .slice(0, 6)
+      .map((item) => item.textContent),
+  ).toEqual([
+    "Training",
+    "Roleplay",
+    "All lessons",
+    "Saved lessons",
+    "Saved answers",
+    "My growth",
+  ]);
+});
+
+it("opens its home at the top: only a conversation follows its newest words", async () => {
+  const watched: Element[] = [];
+  let grow!: () => void;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(changed: () => void) {
+        grow = changed;
+      }
+      observe(node: Element) {
+        watched.push(node);
+      }
+      disconnect() {}
+    },
+  );
+  await mount();
+  const panel = host.querySelector<HTMLElement>(
+    'section[aria-label="Ask Dipak home"] > div',
+  )!;
+  Object.defineProperty(panel, "scrollHeight", { value: 2400 });
+  await act(async () => grow());
+  expect(watched).not.toContain(panel.firstElementChild);
+  expect(panel.scrollTop).toBe(0);
 });

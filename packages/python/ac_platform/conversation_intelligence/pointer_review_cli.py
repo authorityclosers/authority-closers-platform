@@ -41,6 +41,15 @@ OPERATOR = "operator:report-ui-20261016"
 _PROVIDER = "gemini"
 # Automatic mode reads this many newest candidates and admits up to --limit.
 _CANDIDATES = 50
+BRAIN4_WAIT_SECONDS = 240.0
+BRAIN4_REFUSED = frozenset({429, 500, 502, 503})
+# The timer starts a pass every two minutes. Between passes the running one keeps looking,
+# so the coaching scores of a call start as soon as its report is saved.
+WATCH_SECONDS = 110
+WATCH_EVERY_SECONDS = 2.0
+# A slow answer keeps its pass open, and no other pass starts meanwhile: new reports are still
+# read for as long as one answer may take. The timer's own limit for a pass is 20 minutes.
+WATCH_LONGER_SECONDS = BRAIN4_WAIT_SECONDS
 
 
 def _arguments(argv: list[str]) -> argparse.Namespace:
@@ -85,6 +94,12 @@ def _arguments(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--force", action="store_true", help="operator mode: review again even if saved"
     )
+    parser.add_argument(
+        "--watch-seconds",
+        type=int,
+        default=WATCH_SECONDS,
+        help="automatic mode: then read the scores of new reports as they come, for this long",
+    )
     # Outside the worker's mount namespace the identity token and Infisical
     # live at their host paths (the worker bind-mounts them read-only).
     parser.add_argument("--token-file", type=Path)
@@ -103,6 +118,8 @@ def _arguments(argv: list[str]) -> argparse.Namespace:
         parser.error("--unscored-only is for one workspace (--tenant)")
     if arguments.recent_hours is not None and arguments.force:
         parser.error("--force is for one workspace's reports, never automatic mode")
+    if not 0 <= arguments.watch_seconds <= 600:
+        parser.error("--watch-seconds must be 0-600")
     if not 1 <= arguments.daily_cap <= 500:
         parser.error("--daily-cap must be 1-500")
     return arguments
@@ -309,8 +326,8 @@ class _ProviderFailure(RuntimeError):
 def _call_gemini(
     body: dict[str, Any], *, flex: bool = False, feature: str = "pointer_review"
 ) -> dict[str, Any]:
-    """One review request. On Flex (when the active provider configuration runs on Gemini
-    Flex, gemini_tiers) it asks for Flex for up to five minutes, then once on standard."""
+    """One review request. On Flex (gemini_tiers) it asks for Flex first, then once on
+    standard. The answer's usage says which tier it came from."""
     import httpx
 
     from ac_platform.conversation_intelligence import gemini_tiers
@@ -347,13 +364,18 @@ def _call_gemini(
         except httpx.HTTPError:
             raise _ProviderFailure("transport_error") from None
 
+    tier: dict[str, int] = {}
+    response = None
     if feature == "brain4_shadow":
-        # Keep one submission per durable attempt. A timeout can mean Gemini received it.
-        payload = {**body, "service_tier": "flex"} if flex else body
-        response = post(payload, float(gemini_tiers.FLEX_WINDOW_SECONDS) if flex else 240.0)
-    else:
-        response = None
-    if flex and feature != "brain4_shadow":
+        # One answer per durable attempt. A busy Flex queue refuses a request without reading
+        # it, so that request goes once on standard. A timeout can mean Gemini received it:
+        # it is never sent again, so the wait is long enough for a slow Flex answer.
+        if flex:
+            tier = {gemini_tiers.FLEX_USAGE: 1}
+            response = post({**body, "service_tier": "flex"}, BRAIN4_WAIT_SECONDS)
+            if response.status_code in BRAIN4_REFUSED:
+                response, tier = None, {**tier, gemini_tiers.FALLBACK_USAGE: 1}
+    elif flex:
         try:
             response = post(
                 {**body, "service_tier": "flex"}, float(gemini_tiers.FLEX_WINDOW_SECONDS)
@@ -363,13 +385,16 @@ def _call_gemini(
         if response is not None and response.status_code in gemini_tiers.FLEX_RETRY_STATUSES:
             response = None
     if response is None:
-        response = post(body, 240.0)
+        response = post(body, BRAIN4_WAIT_SECONDS)
     if response.status_code != 200:
         raise _ProviderFailure(f"provider_http_{response.status_code}")
     try:
-        return dict(response.json())
+        answer = dict(response.json())
     except ValueError:
         raise _ProviderFailure("unreadable_response") from None
+    if tier:
+        answer["usageMetadata"] = {**(answer.get("usageMetadata") or {}), **tier}
+    return answer
 
 
 def _active_flex(connection: Any) -> bool:
@@ -393,17 +418,12 @@ def _active_flex(connection: Any) -> bool:
 
 
 def _est_paise(usage: dict[str, Any]) -> int:
-    # Operator log only, never a charge: Gemini 3.8 Flash list price
-    # (admin_pricing) $0.75 in, $3.75 out per M tokens; Rs 100/$.
-    return round(
-        (
-            int(usage.get("promptTokenCount") or 0) * 0.75
-            + int(usage.get("candidatesTokenCount") or 0) * 3.75
-        )
-        * 100
-        * 100
-        / 1_000_000
-    )
+    # Operator log only, never a charge: the price sheet's rate for the day.
+    from ac_platform.conversation_intelligence.admin_pricing import tokens_inr
+    from ac_platform.conversation_intelligence.pointer_review import MODEL_ID
+
+    read, written = usage.get("promptTokenCount"), usage.get("candidatesTokenCount")
+    return round(tokens_inr("gemini", MODEL_ID, int(read or 0), int(written or 0)) * 100)
 
 
 async def _publish_one_pass(
@@ -618,6 +638,7 @@ async def _inner_async(
     engine = create_async_engine(url, pool_pre_ping=True)
     sessions = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     failures = 0
+    scores: dict[str, Any] | None = None
     try:
         if arguments.erase_erased_calls:
             async with engine.begin() as connection:
@@ -671,15 +692,13 @@ async def _inner_async(
                         else set()
                     )
                 if automatic and arguments.apply and spend_environment is not None:
-                    await _brain4_shadow(
-                        sessions,
-                        spend_environment,
-                        call_provider=call_provider,
-                        flex=bool(getattr(arguments, "flex", False)),
-                        storage_root=getattr(arguments, "storage_root", None),
-                        test_sources=test_sources,
-                        skipped_tenants=skipped_tenants,
-                    )
+                    scores = {
+                        "call_provider": call_provider,
+                        "storage_root": getattr(arguments, "storage_root", None),
+                        "test_sources": test_sources,
+                        "skipped_tenants": skipped_tenants,
+                    }
+                    await _brain4_shadow(sessions, spend_environment, **scores)
                 found = len(reports)
                 reports = [r for r in reports if r["source_sha256"] not in test_sources]
                 print(json.dumps({"reports": len(reports), "apply": arguments.apply}))
@@ -735,6 +754,10 @@ async def _inner_async(
             finally:
                 if arguments.apply:
                     await admission.release_run_lock(lock)
+        if scores is not None and spend_environment is not None:
+            await _brain4_watch(
+                sessions, spend_environment, getattr(arguments, "watch_seconds", 0), **scores
+            )
     finally:
         await engine.dispose()
     return 1 if failures else 0
@@ -750,6 +773,33 @@ async def _brain4_shadow(sessions: Any, environment: str, **options: Any) -> Non
         lines = [{"brain4_shadow": "error", "type": type(error).__name__}]
     for line in lines:
         print(json.dumps(line))
+
+
+async def _brain4_watch(sessions: Any, environment: str, seconds: float, **options: Any) -> None:
+    """Between timer passes: start the scores of each new report within two seconds. A read
+    needs no run lock (its job row and the spend lock guard it), so an operator can run."""
+    import asyncio
+
+    from ac_platform.conversation_intelligence import brain4_queue, brain4_shadow
+
+    loop = asyncio.get_running_loop()
+    until = loop.time() + seconds
+    reads: set[asyncio.Task[None]] = set()
+    try:
+        while loop.time() < until or (reads and loop.time() < until + WATCH_LONGER_SECONDS):
+            await asyncio.sleep(WATCH_EVERY_SECONDS)
+            reads = {read for read in reads if not read.done()}
+            if len(reads) >= brain4_shadow.PER_PASS or (not reads and loop.time() >= until):
+                continue
+            async with sessions() as session:
+                due = await session.run_sync(
+                    lambda sync: brain4_queue.due(sync.connection(), datetime.now(UTC), 1)
+                )
+            if due:
+                reads.add(asyncio.create_task(_brain4_shadow(sessions, environment, **options)))
+    finally:
+        # Whatever ends the watch, an answer that was asked for is saved.
+        await asyncio.gather(*reads)
 
 
 def _inner(arguments: argparse.Namespace) -> int:

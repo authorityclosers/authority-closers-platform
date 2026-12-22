@@ -15,6 +15,7 @@ from ac_platform.http.auth import AuthenticatedTransaction, RequireActor, requir
 from ac_platform.http.organisation import OrganisationResponse
 from ac_platform.identity.services import TenantScopeDeniedError
 from ac_platform.kernel.errors import AuthorizationDenied, DomainError, ResourceNotFound
+from ac_platform.lead_desk import outbound
 from ac_platform.organisations.service import OrganisationService, _normalize_domain
 from ac_platform.tenancy.models import Membership, Organisation, Tenant
 
@@ -39,7 +40,7 @@ class ResolverUnavailable(DomainError):
 async def verify_dns_txt(domain: str, token: str, resolver_url: str) -> None:
     name = f"_ac-verify.{domain}"
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with httpx.AsyncClient(timeout=5.0, verify=await outbound.trusted()) as client:
             response = await client.get(
                 resolver_url,
                 params={"name": name, "type": "TXT"},

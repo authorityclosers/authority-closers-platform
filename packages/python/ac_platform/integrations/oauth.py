@@ -7,7 +7,8 @@ on every use).
 
 Two kinds of app, two reaches:
 - An app an organisation registered in Integrations (``tenant_id`` set). Its owner or
-  admin connects the whole organisation; tokens see what an owner sees.
+  admin connects the whole organisation; tokens work with the role that person holds,
+  read on every request (api_http.caller_for), and stop renewing once they leave.
 - A platform app (``tenant_id`` NULL): one that registered itself (RFC 7591) or a
   first-party app such as Pulse. Any signed-in person connects their own account in
   the workspace they have open (Personal or an organisation). Tokens act as that
@@ -52,6 +53,7 @@ from ac_platform.integrations.models import (
     IntegrationOAuthGrant,
     IntegrationOAuthToken,
 )
+from ac_platform.tenancy.models import Membership
 
 _ALPHABET = string.ascii_letters + string.digits
 CODE_LIFETIME = timedelta(minutes=10)
@@ -68,6 +70,7 @@ CLIENTS = cast(Table, IntegrationOAuthClient.__table__)
 GRANTS = cast(Table, IntegrationOAuthGrant.__table__)
 CODES = cast(Table, IntegrationOAuthCode.__table__)
 TOKENS = cast(Table, IntegrationOAuthToken.__table__)
+MEMBERSHIPS = cast(Table, Membership.__table__)
 
 
 AUTH_METHODS = ("none", "client_secret_basic", "client_secret_post")
@@ -447,7 +450,13 @@ def refresh(
     if not REFRESH_PATTERN.fullmatch(refresh_token):
         raise IntegrationError("invalid_grant", 400)
     row = connection.execute(
-        select(TOKENS, GRANTS.c.client_id, GRANTS.c.revoked_at.label("grant_revoked"))
+        select(
+            TOKENS,
+            GRANTS.c.client_id,
+            GRANTS.c.tenant_id,
+            GRANTS.c.person_id,
+            GRANTS.c.revoked_at.label("grant_revoked"),
+        )
         .join(GRANTS, GRANTS.c.id == TOKENS.c.grant_id)
         .where(TOKENS.c.token_sha256 == digest(refresh_token), TOKENS.c.kind == "refresh")
         .with_for_update(of=TOKENS)
@@ -460,7 +469,23 @@ def refresh(
         raise IntegrationError("invalid_grant", 400)
     if row.grant_revoked is not None or row.expires_at <= now:
         raise IntegrationError("invalid_grant", 400)
+    if not is_platform(client) and not _is_member(connection, row.tenant_id, row.person_id):
+        # The organisation's own app renews while the person who connected it is a member.
+        revoke_grant(connection, grant_id=row.grant_id, by="security:access_ended", now=now)
+        raise IntegrationError("invalid_grant", 400)
     return _tokens(connection, grant_id=row.grant_id, now=now, replaces=row.id)
+
+
+def _is_member(connection: Any, tenant_id: UUID, person_id: UUID) -> bool:
+    found = connection.execute(
+        select(MEMBERSHIPS.c.person_id).where(
+            MEMBERSHIPS.c.tenant_id == tenant_id,
+            MEMBERSHIPS.c.person_id == person_id,
+            MEMBERSHIPS.c.status == "active",
+            MEMBERSHIPS.c.ended_at.is_(None),
+        )
+    ).first()
+    return found is not None
 
 
 def authenticate(connection: Any, presented: str, *, now: datetime) -> TokenContext | None:

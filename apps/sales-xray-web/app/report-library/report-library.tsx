@@ -37,6 +37,7 @@ import {
   AudioWaveform,
   Bookmark,
   Disc3,
+  Download,
   Gem,
   Globe,
   Headphones,
@@ -79,6 +80,7 @@ import {
 import { AcquisitionError } from "../acquisition-client";
 import { AcquisitionShell } from "../acquisition-shell";
 import { CALLS_PATH, NEW_ANALYSIS_PATH, callPath } from "../analysis-routes";
+import { CALL_LIMIT_MINUTES } from "../call-limit";
 import { callDate } from "../call-status";
 import { OldCallsCard } from "../calls/old-calls/old-calls-card";
 import { callsFilter, PhoneCalls } from "../calls/phone-calls";
@@ -99,6 +101,7 @@ import {
   stripShare,
 } from "../calls/ready-strip";
 import { CALLS_PAGE_NAME } from "../calls-page-name";
+import { csvRows } from "../csv-export";
 import { GhostHero, GhostRows, ReportsSkeleton } from "./reports-skeleton";
 import { RecordingLine } from "../capture-setup/recording-check";
 import { RecordingHealthCard } from "../capture-guard/recording-health-card";
@@ -534,17 +537,18 @@ function LibraryBody({
     <div className={styles.page} ref={top} data-reports-v4="" data-tab={tab}>
       {/* The bar names the page; this is its heading for screen readers. */}
       <h1 className={styles.srOnly}>{CALLS_PAGE_NAME}</h1>
-      <RecordingHealthCard />
-      <RecordingLine />
-      {load.status === "loading" ? null : (
-        <ReadyStrip rows={load.rows} dates={dates} onOpen={open} />
-      )}
+      {/* The reports come first; how this phone records follows them. */}
       <CallsHero
         load={load}
         needs={needs}
         ready={ready}
         onReview={() => showTab(tab === "review" ? "all" : "review")}
       />
+      {load.status === "loading" ? null : (
+        <ReadyStrip rows={load.rows} dates={dates} onOpen={open} />
+      )}
+      <RecordingHealthCard />
+      <RecordingLine />
       {/* No All / Needs review / Reports ready switch (owner, 15 Dec 2026:
           "needs review should never be the main feature"): All is the list;
           the hero's small link narrows it to calls that need a look, shown
@@ -565,8 +569,8 @@ function LibraryBody({
       <div className={styles.panel} id={`reports-panel-${tab}`}>
         <ListSwitch
           value={tab === "reports" ? "reports" : "calls"}
-          calls={load.rows.length}
-          reports={ready}
+          calls={countWords(load, load.rows.length)}
+          reports={countWords(load, ready)}
           onChange={(next) => showTab(next === "reports" ? "reports" : "all")}
         />
         <div className={styles.tools}>
@@ -606,6 +610,19 @@ function LibraryBody({
             )}
             <span className={styles.filtersWord}>Filters</span>
           </button>
+          {/* A computer: the calls on screen as a file, the same search,
+              filters and dates. */}
+          {shown.length ? (
+            <button
+              type="button"
+              className={`${styles.filters} ${styles.export}`}
+              data-sx-feature="calls_export"
+              onClick={() => exportCalls(shown)}
+            >
+              <Download size={18} aria-hidden="true" />
+              Export
+            </button>
+          ) : null}
         </div>
         {count ? (
           <div className={styles.chips} aria-label="Applied filters">
@@ -744,6 +761,47 @@ function LibraryBody({
   );
 }
 
+/** The calls given, one row each, for a spreadsheet. */
+export function callsCsv(rows: readonly ReportRow[], origin: string): string {
+  return csvRows([
+    ["Lead", "Call", "Date", "Length (min)", "Lead type", "Report", "Link"],
+    ...rows.map((row) => [
+      row.prospect,
+      row.topic,
+      row.day,
+      (row.durationSeconds / 60).toFixed(1),
+      row.source ? leadTypeLabel(row.source) : null,
+      row.ready ? "Ready" : row.status,
+      `${origin}${callPath(row.id)}`,
+    ]),
+  ]);
+}
+
+function exportCalls(rows: readonly ReportRow[]) {
+  const days = rows.map((row) => row.day).sort();
+  const url = URL.createObjectURL(
+    new Blob([callsCsv(rows, window.location.origin)], {
+      type: "text/csv;charset=utf-8",
+    }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `calls-${days[0]}-to-${days.at(-1)}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+/** How many, as said on screen: "100+" while older calls are still loading,
+ *  and nothing when the calls didn't load at all. */
+export function countWords(
+  load: Pick<Load, "status" | "rows" | "complete">,
+  count: number,
+): string | null {
+  if (load.status === "error" && load.rows.length === 0) return null;
+  const words = count.toLocaleString("en-IN");
+  return load.status === "ready" && !load.complete ? `${words}+` : words;
+}
+
 /** The one hero: calls waiting on you, else the reports ready. */
 function CallsHero({
   load,
@@ -761,6 +819,13 @@ function CallsHero({
   // (owner, live bench, 15 Dec 2026: "people have to tap twice for nothing").
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
+  // A computer can drop recordings anywhere on the card.
+  const [dropping, setDropping] = useState(false);
+  const analyse = (files: FileList | null) => {
+    if (!files?.length) return;
+    handOverRecording(...files);
+    router.push(NEW_ANALYSIS_PATH);
+  };
   if (load.status === "loading") return <GhostHero />;
   const total = load.rows.length;
   const review = needs > 0;
@@ -770,7 +835,7 @@ function CallsHero({
   // A call that needs a look is rare and never the headline (owner, 15 Dec
   // 2026): the card always leads with the reports ready; a waiting call is a
   // small link under them.
-  const count = ready;
+  const count = countWords(load, ready);
   // "209 reports": no "ready" (owner, live bench, 15 Dec 2026).
   const words = total ? (ready === 1 ? "report" : "reports") : null;
   const week = lastSevenDays(load.rows);
@@ -781,6 +846,22 @@ function CallsHero({
       aria-labelledby="calls-hero-title"
       data-calls-hero={review ? "review" : "ready"}
       data-look="count"
+      data-dropping={dropping ? "" : undefined}
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+        setDropping(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node))
+          setDropping(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDropping(false);
+        analyse(event.dataTransfer.files);
+      }}
     >
       <div className={styles.heroHead}>
         <h2 id="calls-hero-title" className={styles.heroTitle}>
@@ -790,7 +871,10 @@ function CallsHero({
               <span className={styles.heroWords}>{words}</span>
             </>
           ) : (
-            <span className={styles.heroWords}>No reports yet</span>
+            <span className={styles.heroWords}>
+              {/* The calls didn't load: the list says so, never "none". */}
+              {count === null ? "Reports" : "No reports yet"}
+            </span>
           )}
         </h2>
         {review ? (
@@ -820,20 +904,17 @@ function CallsHero({
         data-sx-feature="calls_analyse_choose"
       >
         <Plus size={18} aria-hidden="true" />
-        Analyse a call
+        {dropping ? "Drop to analyse" : "Analyse a call"}
       </button>
+      <p className={styles.heroLimit}>Up to {CALL_LIMIT_MINUTES} min a call</p>
       <input
         ref={input}
         type="file"
         accept={RECORDING_ACCEPT}
+        multiple
         hidden
         data-recording-input=""
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (!file) return;
-          handOverRecording(file);
-          router.push(NEW_ANALYSIS_PATH);
-        }}
+        onChange={(event) => analyse(event.target.files)}
       />
       <div className={styles.heroRing}>
         <FormatRing compact />
@@ -977,8 +1058,9 @@ function ListSwitch({
   onChange,
 }: {
   value: "calls" | "reports";
-  calls: number;
-  reports: number;
+  /** Null when the calls didn't load: no number rather than a wrong 0. */
+  calls: string | null;
+  reports: string | null;
   onChange: (next: "calls" | "reports") => void;
 }) {
   const options = [
@@ -1025,7 +1107,9 @@ function ListSwitch({
                 <Icon size={16} strokeWidth={2.5} />
               </span>
               {label}
-              <span className={styles.switchCount}>{count}</span>
+              {count === null ? null : (
+                <span className={styles.switchCount}>{count}</span>
+              )}
             </button>
           );
         })}
@@ -1807,13 +1891,16 @@ function AnalyseScreen({ onBack }: { onBack: () => void }) {
           ref={input}
           type="file"
           accept={RECORDING_ACCEPT}
+          multiple
           hidden
           data-recording-input=""
           onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (!file) return;
-            setChosen(file.name);
-            handOverRecording(file);
+            const files = [...(event.target.files ?? [])];
+            if (!files.length) return;
+            setChosen(
+              files.length === 1 ? files[0].name : `${files.length} files`,
+            );
+            handOverRecording(...files);
             // New analysis takes this screen's place: its Back is Calls.
             router.replace(NEW_ANALYSIS_PATH);
           }}

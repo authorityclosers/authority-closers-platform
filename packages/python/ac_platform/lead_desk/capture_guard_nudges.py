@@ -37,8 +37,14 @@ def slot(now: datetime) -> datetime | None:
     return local.replace(hour=19, minute=0, second=0, microsecond=0) if local.hour >= 19 else None
 
 
+def pause(now: datetime) -> int:
+    """Seconds to the next pass. Every minute until 19:00, so the reminder is on time; then
+    every ten, for calls a phone sends in later: each pass reads every seller's day again."""
+    return 60 if slot(now) is None else 10 * 60
+
+
 async def collect(db: AsyncSession, now: datetime) -> int:
-    """The minute worker can catch up until midnight; retries and replicas dedupe in SQL.
+    """The worker can catch up until midnight (``pause``); retries and replicas dedupe in SQL.
 
     Only calls made by 19:00 count, read as Home reads them (the same rows, privacy
     and undo rules). A receipt arriving before this pass removes its call from the
@@ -111,10 +117,11 @@ async def collect(db: AsyncSession, now: datetime) -> int:
 async def run(sessions: async_sessionmaker[AsyncSession], stop: asyncio.Event) -> None:
     """Independent of FCM availability: these are in-app messages, not pushes."""
     while not stop.is_set():
+        now = datetime.now(UTC)
         try:
             async with sessions() as db, db.begin():
-                await collect(db, datetime.now(UTC))
+                await collect(db, now)
         except Exception:  # noqa: BLE001 -- one failed pass must not stop tomorrow's reminder
             log.warning("capture guard reminder pass failed")
         with suppress(TimeoutError):
-            await asyncio.wait_for(stop.wait(), timeout=60)
+            await asyncio.wait_for(stop.wait(), timeout=pause(now))

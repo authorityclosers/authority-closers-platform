@@ -882,6 +882,11 @@
   text-align: center;
 }
 
+/* Dark: the badge is a light green, so its number is dark. */
+:global(:root[data-theme="dark"]) .wayCount {
+  color: color-mix(in oklab, var(--look) 14%, black);
+}
+
 /* Phones: no white box behind each one; a bigger icon over a smaller, quieter
    name (owner, 18 Dec 2026: "the text and its icon don't match ... smaller
    text, a bigger icon", "the three white boxes aren't needed"). */
@@ -892,7 +897,8 @@
   .ways {
     gap: 18px;
     margin: 16px -16px 0;
-    padding: 26px 16px 28px;
+    /* The page's end keeps its own room for the + button. */
+    padding: 26px 16px 4px;
     border-radius: 36px 36px 0 0;
     background: linear-gradient(
       180deg,
@@ -941,5 +947,17 @@
 
   .wayTile:focus-visible {
     box-shadow: var(--sx-focus-ring);
+  }
+}
+
+/* A name keeps inside its own tile at large text (22 Dec 2026). */
+.wayTiles > li {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+@media (max-width: 899.98px) {
+  .wayTile strong {
+    font-size: min(var(--sx-text-xs), 13cqi);
   }
 }

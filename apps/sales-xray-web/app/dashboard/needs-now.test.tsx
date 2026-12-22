@@ -102,11 +102,30 @@ it("holds its place while the counts are read, with nothing to tap and no number
   expect(host.textContent).not.toMatch(/\d/);
 });
 
-it("says all clear only when both reads answered", async () => {
-  await draw({ jobs: [] });
+// 22 Dec 2026: "All clear" stood over open leads, and over one side while the
+// other had work. It is said only when no lead is open either.
+it("says all clear only when both reads answered and no lead is open", async () => {
+  await draw({ jobs: [], open: { value: "0", href: "/leads" } });
   expect(host.textContent).toMatch(/all clear/i);
-  await draw({ jobs: [], known: false });
+  await draw({ jobs: [] });
+  expect(host.textContent).toContain("Nothing waiting");
   expect(host.textContent).not.toMatch(/all clear/i);
+  await draw({ jobs: [], known: false });
+  expect(host.textContent).not.toMatch(/all clear|nothing waiting/i);
+});
+
+it("offers the other lead type when the one shown has nothing waiting", async () => {
+  const onSide = vi.fn();
+  await draw({
+    jobs: [],
+    open: { value: "0", href: "/leads" },
+    other: "cold",
+    onSide,
+  });
+  expect(host.textContent).toContain("Nothing waiting on Inbound");
+  expect(host.textContent).not.toMatch(/all clear/i);
+  await act(async () => host.querySelector("button")!.click());
+  expect(onSide).toHaveBeenCalledWith("cold");
 });
 
 it("draws the same on the server as in the browser", async () => {
@@ -145,4 +164,18 @@ it("is a phone's alone: a computer keeps its own list and never shows both", () 
   expect(floor).toMatch(
     /@media \(max-width: 899\.98px\) \{\s*\.needsBlock > \.needsCard\[data-look="todo"\] \{\s*display: none;/,
   );
+});
+
+// Phone reports, 14 Dec 2026: a big number ran out of its place.
+it("writes a big number the short way: whole to 9,999, then K and L", async () => {
+  await draw({
+    jobs: [
+      { ...jobs[0], count: 9999 },
+      { ...jobs[1], count: 45_120 },
+      { ...jobs[2], count: 130_400 },
+    ],
+  });
+  expect(
+    needs().map((job) => job.querySelector("strong")?.textContent),
+  ).toEqual(["9,999", "45.1K", "1.3 L"]);
 });

@@ -41,6 +41,7 @@ import {
   type Track,
 } from "./auto-capture-state";
 import { when, type LeadDetail } from "./leads-client";
+import type { KeptAnswer } from "./lead-sheet";
 import styles from "./wrap-up.module.css";
 import { useWorkspaceAccess } from "../workspace-access";
 import { AfterCallRecording } from "./after-call-recording";
@@ -343,9 +344,12 @@ export function CallReportProgress({
   );
 }
 
-/** After Save: where the lead went, the report on its way, and Call next lead. */
+/** After Save: where the lead went, the report on its way, and Call next lead.
+ *  Without internet the answer is safe on this phone: what was answered, and
+ *  that it goes by itself; Call next lead works the same. */
 export function WrapUpDone({
   saved,
+  kept,
   talked,
   reportExpected,
   appCallId,
@@ -354,6 +358,8 @@ export function WrapUpDone({
   onBack,
 }: {
   saved: LeadDetail;
+  /** The answer waits on this phone: `saved` is the lead as it was. */
+  kept?: KeptAnswer;
   /** Take the answer back, while the server allows it (the corner card's Undo, here). */
   onUndo?: () => void;
   talked: boolean;
@@ -376,13 +382,16 @@ export function WrapUpDone({
     <section className={styles.done} aria-labelledby="wrap-up-done">
       <CheckCircle2 className={styles.doneMark} size={40} aria-hidden="true" />
       <h3 id="wrap-up-done" className={styles.doneTitle}>
-        Saved
+        {kept ? "Saved on this phone" : "Saved"}
       </h3>
       <p className={styles.doneLine}>
-        {saved.lead.stage_label}
-        {saved.lead.next_action_at
-          ? ` · next call ${when(saved.lead.next_action_at)}`
-          : ""}
+        {kept
+          ? `${kept.what}${kept.next ? ` · next call ${when(kept.next)}` : ""}`
+          : `${saved.lead.stage_label}${
+              saved.lead.next_action_at
+                ? ` · next call ${when(saved.lead.next_action_at)}`
+                : ""
+            }`}
         {onUndo ? (
           <button
             type="button"
@@ -394,14 +403,19 @@ export function WrapUpDone({
           </button>
         ) : null}
       </p>
-      {talked && reportExpected ? (
+      {kept ? (
+        <p className={styles.doneNote}>
+          It goes to Sales XRay as soon as there is internet.
+        </p>
+      ) : null}
+      {talked && reportExpected && !kept ? (
         <ReportOnItsWay eventId={callId} first={first} />
       ) : null}
       {/* Dipak's question on the seller's pinned skills, after the call's own
           answers are saved, and skippable (owner approved the timing on the
           live bench, 12 Dec 2026: "screen te skippable asuu shakataat but ...
           call namtaracaa tyaacyaanamtar aalam paahije"). */}
-      {talked && callId ? (
+      {talked && callId && !kept ? (
         <CombinedCheckin key={callId} callId={callId} />
       ) : null}
       <div className={styles.doneActions}>

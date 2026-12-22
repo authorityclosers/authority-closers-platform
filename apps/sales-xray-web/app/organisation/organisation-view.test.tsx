@@ -482,8 +482,19 @@ it("allows admins to add/remove members and revoke pending invites", async () =>
     `/organisation/people/${memberId}`,
   ]);
   await click("Invites (1)");
-  expect(button("More actions for new@example.com").disabled).toBe(false);
+  // An admin's invite is the owner's to send again or take back (roles.ts).
+  expect(button("More actions for new@example.com")).toBeUndefined();
   expect(links()).toEqual([`/organisation/people/${inviteId}`]);
+});
+it("lets an admin send again or take back a seller's invite", async () => {
+  org().role = "admin";
+  await render();
+  await click("Members");
+  await click("Invites (1)");
+  expect(await moreItems("new@example.com")).toEqual([
+    "Resend invite",
+    "Revoke invite",
+  ]);
 });
 it("uses the API role and shows members only their own row read-only", async () => {
   org().role = "member";
@@ -640,6 +651,43 @@ it("says on Team how many phones are ready, each person's phone in their row, an
   expect(
     host.querySelector('dialog[open], [role="dialog"]')?.textContent,
   ).toContain("Settings, Selling, Phone setup, then Set up.");
+});
+
+it("counts the same phones in Team's title and on its button", async () => {
+  const phone = (name: string, state: string, more: object = {}) => ({
+    person_id: name,
+    name,
+    role: "member",
+    state,
+    at: null,
+    phone: null,
+    ...more,
+  });
+  routes["/v1/sales-xray/call-ai/capture-setup/team"] = {
+    schema: "sales-xray-capture-setup-team/1",
+    people: [
+      phone("Asha", "set_up", { person_id: ownerId }),
+      phone("Dipak", "not_started"),
+      phone("Rohan", "phone_pending"),
+      // Set up once, and its calls are not logged now.
+      phone("Meera", "set_up", {
+        person_id: memberId,
+        call_log_off: "Redmi 13",
+      }),
+    ],
+    missing_today: 0,
+  };
+  await render();
+  await click("Members");
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain("3 phones need you"),
+  );
+  expect(host.textContent).toContain("1 of 4");
+  expect(button("Help 3 people set up")).toBeTruthy();
+  // Each row agrees: Meera's phone is not "Phone ready" while calls aren't logged.
+  expect(host.textContent?.split("Phone ready")).toHaveLength(2);
+  expect(host.textContent).toContain("Call logging off");
+  expect(host.textContent).not.toContain("Set up 2 more phones");
 });
 
 it("shows no promised Create/Join buttons on Personal and reads only your invitations", async () => {

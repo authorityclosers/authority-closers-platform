@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { runLine } from "./meta-accounts";
+import { leadsLine, problemFix, runLine } from "./meta-accounts";
 import { OrganisationSources } from "./sources";
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
@@ -425,4 +425,61 @@ it("does not send people to an unavailable Facebook connector", async () => {
     host.querySelector('a[href="/v1/lead-desk/meta/connect-sources"]'),
   ).toBeNull();
   expect(host.textContent).toContain("not set up in this environment");
+});
+
+const onPhone = () =>
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+
+it("shows a Page on a phone as rows that open under themselves, one at a time", async () => {
+  onPhone();
+  await render();
+  const page = host.querySelector('[aria-label="Page Sample One"]')!;
+  expect(page.textContent).toContain("Last lead 2 h ago · 2 leads");
+  const rows = [...page.querySelectorAll("button[aria-expanded]")].map(
+    (row) => row.textContent,
+  );
+  expect(rows).toEqual([
+    "Forms1 of 3",
+    "Who gets its leadsShared",
+    "Older leadsBring in",
+    "Remove this Page",
+  ]);
+  // Nothing is removed by opening the row: it asks first.
+  await tap("Remove this Page");
+  expect(calls.filter((call) => call.body)).toEqual([]);
+  expect(page.textContent).toContain("Leads already here stay.");
+  // The account's own rows come once, last.
+  const own = host.querySelector('[aria-label="Facebook account"]')!;
+  expect(
+    [...own.querySelectorAll("a")].map((link) => link.textContent),
+  ).toEqual(["Add Pages", "Connect another account"]);
+});
+
+it("says what stopped a Page and the one step that brings it back", () => {
+  const page = { pageId: "p1", name: "Sample One", active: true };
+  expect(leadsLine({ ...page } as never)).toBe("no lead yet");
+  expect(problemFix({ ...page } as never)).toBeNull();
+  for (const kind of ["token", "permission"])
+    expect(
+      problemFix({ ...page, problem: { kind, text: "x" } } as never),
+    ).toMatchObject({
+      words: "Sign in",
+      href: "/v1/lead-desk/meta/connect-sources",
+      signIn: true,
+    });
+  expect(
+    problemFix({
+      ...page,
+      problem: { kind: "lead_access", text: "x" },
+    } as never),
+  ).toMatchObject({ words: "Allow", signIn: false });
+  // Nothing to tap when only waiting helps: the words alone.
+  expect(
+    problemFix({ ...page, problem: { kind: "other", text: "x" } } as never),
+  ).toBeNull();
 });

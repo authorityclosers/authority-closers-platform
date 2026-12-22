@@ -21,9 +21,10 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import lru_cache
 from itertools import combinations
 from typing import Final, Literal
 from uuid import UUID
@@ -34,6 +35,8 @@ POSSIBLE: Final = 35
 # A blocking key shared by more leads than this says little ("rahul", a big company): skipped.
 BLOCK_LIMIT: Final = 60
 RANK: Final[dict[Band, int]] = {"certain": 3, "probable": 2, "possible": 1}
+# Said against a pair whose leads have no phone number in common: a person decides it.
+DIFFERENT_PHONES: Final = "different phones"
 
 EMAIL_TYPOS: Final[dict[str, str]] = {
     "gamil.com": "gmail.com",
@@ -169,9 +172,12 @@ def fold_email(email: str) -> str | None:
 
 
 def _ascii(text: str) -> str:
+    if text.isascii():
+        return text
     return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
 
 
+@lru_cache(maxsize=20_000)
 def fold_token(token: str) -> str:
     """A romanised name word as one spelling: "Mohammad", "Muhammed" and "Mohamad" meet."""
     word = token
@@ -296,7 +302,7 @@ def score(a: Card, b: Card) -> Pair:
         reasons.append("same last 10 digits of the phone")
     elif a10 and b10:
         points -= 40
-        against.append("different phones")
+        against.append(DIFFERENT_PHONES)
     raw_a = {e.strip().lower() for e in a.emails if e.strip()}
     raw_b = {e.strip().lower() for e in b.emails if e.strip()}
     folded_a, folded_b = _emails(a), _emails(b)
@@ -394,15 +400,24 @@ def keys(card: Card) -> set[str]:
     return found
 
 
-def find(cards: Sequence[Card], *, minimum: Band = "possible") -> list[Pair]:
+def find(
+    cards: Sequence[Card], *, minimum: Band = "possible", only: Collection[UUID] | None = None
+) -> list[Pair]:
     """The pairs in these leads at or above a band, the likeliest first. The leads are one
-    organisation's: leads of two are refused, never compared."""
+    organisation's: leads of two are refused, never compared. With ``only`` (leads that just
+    came in), the pairs one of those is in: exactly the ones a full look finds for them."""
     if len({card.tenant_id for card in cards if card.tenant_id is not None}) > 1:
         raise ValueError("Duplicates are found within one organisation at a time.")
+    new: set[int] | None = None
+    wanted_keys: set[str] | None = None
+    if only is not None:
+        new = {index for index, card in enumerate(cards) if card.lead_id in only}
+        wanted_keys = {key for index in new for key in keys(cards[index])}
     blocks: dict[str, list[int]] = defaultdict(list)
     for index, card in enumerate(cards):
         for key in keys(card):
-            blocks[key].append(index)
+            if wanted_keys is None or key in wanted_keys:
+                blocks[key].append(index)
     seen: set[tuple[int, int]] = set()
     pairs: list[Pair] = []
     wanted = RANK[minimum]
@@ -410,7 +425,7 @@ def find(cards: Sequence[Card], *, minimum: Band = "possible") -> list[Pair]:
         if len(members) < 2 or len(members) > BLOCK_LIMIT:
             continue
         for i, j in combinations(members, 2):
-            if (i, j) in seen:
+            if (i, j) in seen or (new is not None and i not in new and j not in new):
                 continue
             seen.add((i, j))
             pair = score(cards[i], cards[j])

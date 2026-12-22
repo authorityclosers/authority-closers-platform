@@ -50,9 +50,6 @@ it("names each page's first reads, exactly as the page asks for them", () => {
   expect(earlyReadsFor("/dashboard")).toEqual([
     "/v1/me/workspaces",
     "/v1/me/sales-xray-workspaces",
-    `${A}/submissions/summary`,
-    `${A}/activity`,
-    `${A}/session`,
     `${A}/submissions?include_owners=true&order=reports_first&include_summary=true&include_leads=true`,
   ]);
   expect(earlyReadsFor("/analysis/calls/")).toContain(
@@ -100,7 +97,7 @@ it("starts the reads from the inline script with the browser's own session", asy
   );
   network.mockClear();
   boot("/dashboard");
-  expect(network).toHaveBeenCalledTimes(6);
+  expect(network).toHaveBeenCalledTimes(3);
   for (const [, init] of network.mock.calls)
     expect(init).toMatchObject({
       method: "GET",
@@ -109,7 +106,7 @@ it("starts the reads from the inline script with the browser's own session", asy
       redirect: "error",
     });
   boot("/pricing");
-  expect(network).toHaveBeenCalledTimes(6);
+  expect(network).toHaveBeenCalledTimes(3);
   network.mockClear();
   boot("/organisation/people/0000000A-0000-4000-8000-000000000003/");
   expect(network.mock.calls.map(([url]) => url)).toEqual(
@@ -126,7 +123,7 @@ it("reads every early answer at once, so no request stays open", async () => {
     text: read,
   }));
   boot("/dashboard");
-  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(6));
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(3));
 });
 
 it("keeps the server's headers on the answer it hands out", async () => {
@@ -169,7 +166,7 @@ it("answers the page's read from the early one, once", async () => {
 
 it("gives the early answer to every reader on the page, not a second request", async () => {
   boot("/dashboard");
-  const url = `${A}/submissions/summary`;
+  const url = `${A}/submissions?include_owners=true&order=reports_first&include_summary=true&include_leads=true`;
   const asked = network.mock.calls.length;
   await earlyFetch(url);
   // Another panel, a few seconds later on a slow phone.
@@ -180,7 +177,7 @@ it("gives the early answer to every reader on the page, not a second request", a
 });
 
 it("asks the server again after the workspace changes", async () => {
-  boot("/dashboard");
+  boot("/analysis/new");
   const url = `${A}/session`;
   const asked = network.mock.calls.length;
   await earlyFetch(url);
@@ -192,7 +189,7 @@ it("asks the server again after the workspace changes", async () => {
 });
 
 it("asks the server again after a write", async () => {
-  boot("/dashboard");
+  boot("/analysis/new");
   const url = `${A}/session`;
   const asked = network.mock.calls.length;
   await earlyFetch(url);
@@ -265,7 +262,7 @@ it("asks the server again rather than serve an early failure or not-ready answer
 });
 
 it("never serves writes, custom requests, stale or dropped answers", async () => {
-  boot("/dashboard");
+  boot("/analysis/new");
   const url = `${A}/session`;
   await earlyFetch(url, { method: "POST", body: "{}" });
   expect(network).toHaveBeenCalledTimes(7);
@@ -274,7 +271,7 @@ it("never serves writes, custom requests, stale or dropped answers", async () =>
   await earlyFetch(url);
   expect(network).toHaveBeenCalledTimes(8);
   vi.useRealTimers();
-  boot("/dashboard");
+  boot("/analysis/new");
   dropEarlyReads();
   expect(Object.keys(early() ?? {})).toEqual([]);
   await earlyFetch(`${A}/activity`);

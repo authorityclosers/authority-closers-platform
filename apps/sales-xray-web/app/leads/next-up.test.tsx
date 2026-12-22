@@ -572,6 +572,19 @@ it("saves No answer in one tap, one request, the next try in the working day", a
   expect(document.body.textContent).toContain("Saved");
 });
 
+it("saves Wrong number in one tap too, with no next try", async () => {
+  await openQuestion();
+  await act(async () => tile("Wrong number").click());
+  await flush();
+  const sent = disposeCalls();
+  expect(sent).toHaveLength(1);
+  const body = JSON.parse(String(sent[0][1]?.body));
+  expect(body).toMatchObject({ connected: false, reason: "invalid_number" });
+  expect(body.follow_up_at).toBeUndefined();
+  expect(document.body.textContent).not.toContain("Save and move on");
+  expect(document.body.textContent).toContain("Saved");
+});
+
 it("sends one request when No answer is tapped twice", async () => {
   await openQuestion();
   await act(async () => {

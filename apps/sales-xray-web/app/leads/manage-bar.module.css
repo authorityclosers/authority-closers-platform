@@ -46,6 +46,12 @@
   background: var(--sx-paper);
 }
 
+.deskWrap[data-in-head] {
+  position: static;
+  padding: 0;
+  background: none;
+}
+
 .deskBar {
   display: flex;
   align-items: center;

@@ -91,11 +91,17 @@ def test_alert_levels(spent: float, cap: int, level: int | None) -> None:
 
 
 def test_prices_come_from_the_admin_price_sheet() -> None:
-    # Gemini 3.8 Flash: $0.75 in, $3.75 out per million tokens, ₹100 per dollar.
-    assert ledger.price_inr("gemini", "gemini-3.8-flash", 1_000_000, 0, 0) == (Decimal("75"), True)
-    assert ledger.price_inr("gemini", "gemini-3.8-flash", 0, 1_000_000, 0) == (Decimal("375"), True)
-    # A Gemini model missing from the sheet is never read as free.
-    assert ledger.price_inr("gemini", "gemini-9-unknown", 1_000_000, 0, 0) == (Decimal("75"), True)
+    # Gemini 3.8 Flash: $0.75 in, $3.75 out per million tokens, ₹100 per dollar, and twice
+    # that from 1 January 2027.
+    million, year_end, new_year = 1_000_000, date(2026, 12, 31), date(2027, 1, 1)
+    for model in ("gemini-3.8-flash", "gemini-9-unknown"):  # an unknown one is never free
+        for day, read, written in ((year_end, "75", "375"), (new_year, "150", "750")):
+            assert ledger.price_inr("gemini", model, million, 0, 0, day) == (Decimal(read), True)
+            assert ledger.price_inr("gemini", model, 0, million, 0, day) == (Decimal(written), True)
+    # Listening: $0.50 in, $1.50 out per million of its own tokens; by the minute without them.
+    listening = ("gemini", "gemini-3.1-flash-lite")
+    assert ledger.price_inr(*listening, million, 100_000, 60_000) == (Decimal("65"), True)
+    assert ledger.price_inr(*listening, 0, 0, 60_000) == (Decimal("0.3"), True)
     # Scribe v2: $0.22 an hour.
     assert ledger.price_inr("elevenlabs", "scribe_v2", 0, 0, 3_600_000) == (Decimal("22"), True)
     assert ledger.price_inr("nobody", "x", 5, 5, 0) == (Decimal(0), False)
