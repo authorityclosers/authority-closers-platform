@@ -1,4 +1,4 @@
-"""A 503 gets a distinct approved successor, never a replayed dispatch marker."""
+"""A refused or lost request gets a distinct approved successor, never a replay."""
 
 from __future__ import annotations
 
@@ -36,9 +36,14 @@ def postgres_harness() -> Any:
     yield from _postgres_harness.__wrapped__()
 
 
+@pytest.mark.parametrize("failure", ["refused", "lost"])
 @pytest.mark.parametrize("failed_stage", ["C2", "C4", "C5"])
-def test_refusal_successor_finishes_without_replaying_original(
-    postgres_harness: Any, tmp_path: Any, failed_stage: str, monkeypatch: pytest.MonkeyPatch
+def test_try_again_finishes_the_call_without_replaying_the_first_request(
+    postgres_harness: Any,
+    tmp_path: Any,
+    failed_stage: str,
+    failure: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # The production backoff is tested separately. Keep this end-to-end fixture
     # on the real database clock, with an elapsed deterministic tiny backoff.
@@ -54,18 +59,17 @@ def test_refusal_successor_finishes_without_replaying_original(
                 setup.prepared,
                 signal_payload=_signal(source_sha256=setup.prepared.state.source_sha256),
             )
-            # Explicit synthetic three-send approval. The implementation must
-            # still refuse a source whose approved provider cap is one.
+            # One approved request a step: a person's "Try again" replaces the first.
             setup.bundle_box["bundle"] = setup.bundle.model_copy(
                 update={
                     "stages": tuple(
-                        stage.model_copy(update={"max_requests": 3})
+                        stage.model_copy(update={"max_requests": 1})
                         for stage in setup.bundle.stages
                     ),
                 }
             )
             original_broker = setup.broker
-            refusal = RefusalBroker(retry_after=0)
+            refusal = RefusalBroker(retry_after=0, ambiguous=failure == "lost")
 
             class Once:
                 refused = False

@@ -55,7 +55,7 @@ from ac_platform.conversation_intelligence.report_minutes import ReportMinutes
 from ac_platform.conversation_intelligence.report_store import ConversationReports
 from ac_platform.conversation_intelligence.reports import ReportDraft
 from ac_platform.conversation_intelligence.retained_c5_recovery import RetainedC5RecoveryService
-from ac_platform.conversation_intelligence.safe_stage_retry import c2_retry_allowance_open
+from ac_platform.conversation_intelligence.safe_stage_retry import retry_open
 from ac_platform.conversation_intelligence.sensitive_segments import withhold
 from ac_platform.conversation_intelligence.sensitive_segments_store import withheld_plan_for
 from ac_platform.conversation_intelligence.submission_progress import (
@@ -770,11 +770,12 @@ class AcquisitionReports:
                     actor=actor,
                     shared_identity_locks=shared_identity_locks,
                 )
-                # Offer "Try again" only when the retry's quote can pass the
-                # recording's provider allowance (the same count the authority uses).
+                # Offer "Try again" only when it can be accepted: the earlier attempt is
+                # over and the retry's quote can pass the recording's provider allowance
+                # (the same count the authority uses).
                 retry_available = (local_run is not None and local_run.state != "completed") or (
                     await self._provider_request_count_tester(actor)
-                    or await c2_retry_allowance_open(self.database, recording)
+                    or await retry_open(self.database, recording, now=self.ownership.clock())
                 )
             except ConversationNotFound:
                 pass

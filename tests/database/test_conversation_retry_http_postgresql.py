@@ -67,7 +67,10 @@ def postgres_harness() -> Any:
 @pytest.mark.parametrize(
     ("cap", "failure"),
     [
+        # "Try again" replaces the attempt before it, whatever became of that one, so a
+        # call's one approved C2 request is enough (22 Dec 2026).
         (1, "refusal"),
+        (1, "lost"),
         (2, "refusal"),
         (2, "before_dispatch"),
         (2, "after_receipt"),
@@ -90,8 +93,7 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
     invalid_answer = failure in {"before_dispatch", "after_receipt"}
     transcode = failure == "transcode"
     expected_failed_calls = 3 if failure == "after_receipt" else 1
-    # Only an uncertain provider outcome uses the allowance; "Try again" says so.
-    retry_passes = cap > 1 or failure != "refusal"
+    elevenlabs = failure in {"refusal", "lost"}
     monkeypatch.setattr(RetryPolicy, "delay_for_attempt", lambda *a, **k: timedelta(microseconds=1))
 
     class TokenLimitBroker(ReportingBroker):
@@ -122,8 +124,8 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
             tmp_path,
             gemini=True,
             c2_max_requests=cap,
-            asr_provider="gemini" if failure != "refusal" else "elevenlabs",
-            funded=failure != "refusal",
+            asr_provider="elevenlabs" if elevenlabs else "gemini",
+            funded=not elevenlabs,
             asr_cost_paise=10,
         )
         # Keep the real byte/hash/receipt validation boundary; native decoding
@@ -192,7 +194,7 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                     if invalid_answer
                     else TranscodeFailedBroker(_wav_one_second_48k())
                     if transcode
-                    else RefusalBroker(retry_after=0)
+                    else RefusalBroker(retry_after=0, ambiguous=failure == "lost")
                 )
                 worker = ConversationInferenceWorker(
                     setup.sessions, setup.runtime.storage, failed_broker, authority=setup.authority
@@ -294,7 +296,7 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                     "failed",
                     "released",
                 )
-                assert failed.json()["retry_available"] is retry_passes
+                assert failed.json()["retry_available"] is True
                 assert failed.json()["terminal_state"] == "failed"
                 assert failed.json()["current_stage"] == "C2"
                 assert failed.json()["plan_state"] == "held"
@@ -313,32 +315,6 @@ def test_owner_retry_preserves_source_cap_and_captures_one_delivered_report(
                         path + "/retry", headers={"Origin": ORIGIN, "Idempotency-Key": key}
                     )
 
-                if not retry_passes:
-                    denied = await prepare("retry:limited")
-                    assert denied.status_code == 403
-                    assert denied.json()["detail"] == (
-                        "This recording's approved provider allowance is used."
-                    )
-                    assert denied.headers["cache-control"] == "private, no-store"
-                    async with setup.sessions() as db:
-                        events = list(
-                            await db.scalars(
-                                select(ConversationReportMinuteEvent).where(
-                                    ConversationReportMinuteEvent.usage_id == usage.id
-                                )
-                            )
-                        )
-                        assert [e.kind for e in events] == ["released"]
-                        plans = list(
-                            await db.scalars(
-                                select(ConversationProcessingPlan).where(
-                                    ConversationProcessingPlan.recording_id == original.recording_id
-                                )
-                            )
-                        )
-                        assert len(plans) == 1
-                    assert failed_broker.calls == 1
-                    return
                 # Two tabs retry the same key. Both recover the same durable
                 # plan; no extra source reservation, task or provider send.
                 prepared, replay = await asyncio.gather(
