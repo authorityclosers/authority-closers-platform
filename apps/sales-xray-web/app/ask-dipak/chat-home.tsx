@@ -19,7 +19,7 @@ import {
 import { useBackClose } from "../ui/back-close";
 import { useTabAgain } from "../shell/tab-again";
 import { ChatWelcome } from "./chat-welcome";
-import { Segmented } from "../ui/kit";
+import { Segmented, Skeleton } from "../ui/kit";
 import { LearningHome } from "./learning-home";
 import { ChatHistory } from "./chat-history";
 import { DsScope } from "../ds/scope";
@@ -90,6 +90,10 @@ export function ChatHome({
   const writeController = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
+  // Only a chat being brought back holds the box: a new question never waits
+  // for the list of old ones.
+  const restoring =
+    chatMode && !loaded && !thread && Boolean(state.active || state.pending);
   const [revealing, setRevealing] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ id: string; text: string } | null>(
     null,
@@ -147,28 +151,42 @@ export function ChatHome({
     });
     const controller = new AbortController();
     let disposed = false;
+    const epoch = viewEpoch.current;
     const timeout = setTimeout(() => controller.abort(), 15_000);
     void Promise.all([
       chatRequest<{ conversations: Summary[] }>("", {
         signal: controller.signal,
       }).then((body) => {
-        if (!controller.signal.aborted) setHistory(body.conversations);
+        // A question asked meanwhile has read a newer list already.
+        if (!controller.signal.aborted)
+          setHistory((now) =>
+            now.length && epoch !== viewEpoch.current
+              ? now
+              : body.conversations,
+          );
       }),
       chatRequest<{ conversations: Summary[] }>("/saved", {
         signal: controller.signal,
       }).then((body) => {
-        if (!controller.signal.aborted) setSavedHistory(body.conversations);
+        if (!controller.signal.aborted)
+          setSavedHistory((now) =>
+            now.length && epoch !== viewEpoch.current
+              ? now
+              : body.conversations,
+          );
       }),
       restored.active
         ? chatRequest<Conversation>(`/${restored.active}`, {
             signal: controller.signal,
           }).then((body) => {
-            if (!controller.signal.aborted) accept(body);
+            // A new chat or question begun meanwhile stays on screen.
+            if (!controller.signal.aborted && epoch === viewEpoch.current)
+              accept(body);
           })
         : Promise.resolve(),
     ])
       .catch((e) => {
-        if (disposed) return;
+        if (disposed || sending.current) return;
         if (
           e instanceof ChatRequestError &&
           e.status === 404 &&
@@ -287,8 +305,14 @@ export function ChatHome({
     while (parent && !/auto|scroll/.test(getComputedStyle(parent).overflowY))
       parent = parent.parentElement;
     const panel = parent;
+    let shift = 0;
     const fit = () => {
       const viewport = window.visualViewport;
+      // The phone's keyboard scrolls the page to show the box being typed
+      // in, and an empty half of the chat then fills what is left of the
+      // screen. The chat always fits what shows, so it goes back to its top.
+      if (panel?.scrollTop) panel.scrollTop = 0;
+      if (window.scrollY > 0) window.scrollTo(0, 0);
       const navigation = document
         .querySelector('nav[aria-label="Mobile Sales XRay navigation"]')
         ?.getBoundingClientRect();
@@ -297,9 +321,14 @@ export function ChatHome({
         (viewport?.height ?? innerHeight) + (viewport?.offsetTop ?? 0),
         navigation && navigation.height > 0 ? navigation.top : innerHeight,
       );
+      // A browser that slides what shows down the page instead (iPhone):
+      // the chat follows it.
+      const top = node.getBoundingClientRect().top - shift;
+      shift = Math.max(0, Math.round((viewport?.offsetTop ?? 0) - top));
+      node.style.setProperty("--chat-top", `${shift}px`);
       node.style.setProperty(
         "--chat-height",
-        `${Math.max(160, bottom - node.getBoundingClientRect().top)}px`,
+        `${Math.max(160, bottom - top - shift)}px`,
       );
     };
     fit();
@@ -333,15 +362,17 @@ export function ChatHome({
       atBottom.current = false;
     }
   }, [thread, busy]);
+  // Only a conversation follows its newest words; the home screens stay where
+  // they open, at the top.
   useEffect(() => {
     const panel = scroll.current;
-    if (!panel || typeof ResizeObserver === "undefined") return;
+    if (!chatMode || !panel || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
       if (atBottom.current) panel.scrollTop = panel.scrollHeight;
     });
     Array.from(panel.children).forEach((child) => observer.observe(child));
     return () => observer.disconnect();
-  }, [thread, restoredKey, previewText]);
+  }, [chatMode, thread, restoredKey, previewText]);
   const refreshHistory = async () => {
     const [body, saved] = await Promise.all([
       chatRequest<{ conversations: Summary[] }>(),
@@ -398,7 +429,7 @@ export function ChatHome({
     actionLanguage?: Language,
   ) => {
     if (!retry && (stateRef.current.pending || thread?.pending)) return;
-    if (sending.current || !loaded || !text.trim()) return;
+    if (sending.current || restoring || !text.trim()) return;
     if (retry && stateRef.current.pending?.accepted) {
       await resume(stateRef.current.pending.thread);
       return;
@@ -549,6 +580,7 @@ export function ChatHome({
     ++viewEpoch.current;
     update({ screen: "home" });
     setChatMode(false);
+    if (scroll.current) scroll.current.scrollTop = 0;
     setHistoryOpen(false);
     setRevealing(null);
     void readGrowth()
@@ -643,7 +675,7 @@ export function ChatHome({
             type="button"
             aria-label="New chat"
             onClick={newChat}
-            disabled={busy || !loaded}
+            disabled={busy}
           >
             <SquarePen size={24} aria-hidden="true" />
             <span className={css.srOnly}>New chat</span>
@@ -657,7 +689,8 @@ export function ChatHome({
           onClose={() => setHistoryOpen(false)}
           history={savedOnly ? savedHistory : history}
           active={thread?.id}
-          busy={busy || !loaded}
+          busy={busy || restoring}
+          loading={!loaded}
           onResume={(id) => void resume(id)}
           onNew={newChat}
           onMutate={mutate}
@@ -722,9 +755,18 @@ export function ChatHome({
               panel.scrollHeight - panel.scrollTop - panel.clientHeight < 72;
           }}
         >
-          {(!chatMode || (!messages.length && !waiting)) && !mentor ? (
+          {restoring ? (
+            <div className={css.opening} role="status">
+              <span className={css.srOnly}>Opening your chat</span>
+              <Skeleton width="64%" height={44} radius={18} />
+              <Skeleton width="38%" height={14} />
+              <Skeleton height={14} />
+              <Skeleton width="94%" height={14} />
+              <Skeleton width="72%" height={14} />
+            </div>
+          ) : (!chatMode || (!messages.length && !waiting)) && !mentor ? (
             <ChatWelcome
-              busy={busy || !loaded || waiting}
+              busy={busy || waiting}
               missions={missions}
               report={report}
               history={history}
@@ -733,8 +775,7 @@ export function ChatHome({
             />
           ) : !chatMode ? (
             <LearningHome
-              busy={busy || !loaded || waiting}
-              missions={missions}
+              busy={busy || waiting}
               pinned={growth?.missions?.filter((mission) => mission.active)}
               maxPinned={growth?.max_active}
               report={report}
@@ -782,7 +823,7 @@ export function ChatHome({
                 />
               ))}
             </>
-          ) : (
+          ) : waiting ? null : (
             <div className={css.emptyChat}>
               <h2>What would you like to ask?</h2>
               <p>Type or speak your sales question below.</p>
@@ -836,7 +877,6 @@ export function ChatHome({
                 <span className={css.srOnly}>{copy.waiting}</span>
               </p>
             ))}
-          {!loaded && <p role="status">Opening your conversations…</p>}
           {error && (
             <div className={css.error} role="alert">
               <p>{error}</p>
@@ -908,7 +948,7 @@ export function ChatHome({
             onChange={(draft) => update({ draft })}
             voiceLanguage={speechLanguage("auto", latest?.language)}
             onSend={(text) => void send(text)}
-            busy={busy || !loaded || waiting}
+            busy={busy || restoring || waiting}
           />
         </div>
         {consent.sheet}

@@ -8,10 +8,13 @@ import {
   Handshake,
   History,
   IndianRupee,
+  Info,
+  LibraryBig,
   Lightbulb,
   MessageCircle,
+  MessageSquareQuote,
+  Phone,
   Search,
-  Target,
   X,
   Zap,
   Pin,
@@ -72,7 +75,6 @@ const PRACTICE_FORMATS = [
 
 export function LearningHome({
   busy,
-  missions,
   pinned = [],
   maxPinned,
   report,
@@ -85,7 +87,6 @@ export function LearningHome({
   onAbout,
 }: {
   busy: boolean;
-  missions: number | null;
   /** The seller's pinned skills (active missions) and how many may be pinned. */
   pinned?: readonly Mission[];
   maxPinned?: number;
@@ -104,28 +105,82 @@ export function LearningHome({
       <div className={css.hero}>
         <h2>Hey! Dipak this side.</h2>
         <p lang="hi">आज किस चीज़ में मदद चाहिए?</p>
-        <p className={css.hint}>AI mentor based on Dipak’s approved material</p>
         <button
           data-sx-feature="askdipak_learning_home_read_more"
           type="button"
-          className={css.readMore}
+          className={css.mentorAbout}
           onClick={onAbout}
         >
-          Read more
+          AI mentor based on Dipak’s approved material
+          <Info size={14} aria-hidden="true" />
         </button>
       </div>
+      {/* One clear next step: where the seller left off, then today's two
+          minutes; everything else waits below. */}
+      {recent || challenge ? (
+        <section className={css.mentorNext} aria-label="Next step">
+          {recent ? (
+            <button
+              data-sx-feature="askdipak_learning_home_continue_learning"
+              type="button"
+              className={css.mentorContinue}
+              disabled={busy}
+              onClick={() => onResume(recent.id)}
+            >
+              <span className={css.mentorContinueMark} aria-hidden="true">
+                <History size={20} />
+              </span>
+              <span className={css.mentorTopicWords}>
+                <strong>Continue learning</strong>
+                <span>{recent.title}</span>
+              </span>
+              <ChevronRight size={20} aria-hidden="true" />
+            </button>
+          ) : null}
+          {challenge ? (
+            <div className={css.mentorChallenge}>
+              <button
+                data-sx-feature="askdipak_learning_home_daily_2_minute_challenge"
+                type="button"
+                onClick={() => go({ kind: "lesson", id: "PB03" })}
+              >
+                <span className={css.mentorActionMark} aria-hidden="true">
+                  <Zap size={20} />
+                </span>
+                <span className={css.mentorTopicWords}>
+                  <strong>Daily 2-minute challenge</strong>
+                  <span>One situation, three choices</span>
+                </span>
+              </button>
+              <button
+                data-sx-feature="askdipak_learning_home_dismiss_daily_challenge"
+                type="button"
+                className={css.mentorDismiss}
+                aria-label="Dismiss daily challenge"
+                onClick={onDismissChallenge}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
       {/* The seller's pinned skills, the few Dipak asks about after each call
           (Dipak's call of 12 Dec 2026: pin 3-5 of the 150, unpin once
           confident). */}
       <section className={css.mentorPinned} aria-label="Pinned skills">
-        <p className={css.mentorHead}>
+        <div className={css.mentorHead}>
           Pinned skills
-          {maxPinned ? (
-            <span>
-              {pinned.length} of {maxPinned}
-            </span>
-          ) : null}
-        </p>
+          <button
+            data-sx-feature="askdipak_learning_home_missions_open"
+            type="button"
+            aria-label="My missions"
+            onClick={() => go({ kind: "missions" })}
+          >
+            {maxPinned ? `${pinned.length} of ${maxPinned}` : "My missions"}
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        </div>
         {pinned.length ? (
           <ul className={css.mentorPinList}>
             {pinned.map((skill) => (
@@ -150,8 +205,7 @@ export function LearningHome({
           </ul>
         ) : (
           <p className={css.mentorPinEmpty}>
-            Pin up to {maxPinned ?? 5} skills from any lesson’s Next-call
-            mission. After each call Dipak asks how they went.
+            Pin a skill from any lesson. Dipak asks about it after your calls.
           </p>
         )}
       </section>
@@ -159,10 +213,18 @@ export function LearningHome({
           of 12 Dec 2026: half of what a salesperson needs they'd never think
           to ask until they see it). */}
       <section className={css.mentorTopics} aria-label="Dipak’s 10 topics">
-        <p className={css.mentorHead}>
+        <div className={css.mentorHead}>
           Dipak’s 10 topics
-          <span>150+ lessons</span>
-        </p>
+          <button
+            data-sx-feature="askdipak_learning_home_search_lessons"
+            type="button"
+            aria-label="Search 150+ lessons"
+            onClick={() => go({ kind: "search" })}
+          >
+            <Search size={14} aria-hidden="true" />
+            150+ lessons
+          </button>
+        </div>
         <div className={css.mentorTopicGrid}>
           {CATEGORIES.map((category) => {
             return (
@@ -190,40 +252,14 @@ export function LearningHome({
           jaato"); Explore topics went, the topics are above. */}
       <section className={css.mentorTopics} aria-label="Learning options">
         <p className={css.mentorHead}>Practise with Dipak</p>
-        {challenge && (
-          <div className={css.mentorChallenge}>
-            <button
-              data-sx-feature="askdipak_learning_home_daily_2_minute_challenge"
-              type="button"
-              onClick={() => go({ kind: "lesson", id: "PB03" })}
-            >
-              <span className={css.mentorActionMark} aria-hidden="true">
-                <Zap size={20} />
-              </span>
-              <span className={css.mentorTopicWords}>
-                <strong>Daily 2-minute challenge</strong>
-                <span>One situation, three choices</span>
-              </span>
-            </button>
-            <button
-              data-sx-feature="askdipak_learning_home_dismiss_daily_challenge"
-              type="button"
-              className={css.mentorDismiss}
-              aria-label="Dismiss daily challenge"
-              onClick={onDismissChallenge}
-            >
-              <X size={16} aria-hidden="true" />
-            </button>
-          </div>
-        )}
-        <div className={css.mentorActions}>
+        <div className={css.mentorTools}>
           <button
             data-sx-feature="askdipak_learning_home_start_training"
             type="button"
             onClick={() => go({ kind: "lesson", id: "PG01" })}
           >
             <BookOpen size={20} aria-hidden="true" />
-            Start training
+            Training
           </button>
           <button
             data-sx-feature="askdipak_learning_home_start_roleplay"
@@ -234,28 +270,24 @@ export function LearningHome({
             }
           >
             <MessageCircle size={20} aria-hidden="true" />
-            Start roleplay
+            Roleplay
           </button>
-          <button
-            data-sx-feature="askdipak_learning_home_missions_open"
-            type="button"
-            onClick={() => go({ kind: "missions" })}
-          >
-            <Target size={20} aria-hidden="true" />
-            <span className={css.mentorActionWords}>
-              My missions
-              {missions ? <small>{missions} active</small> : null}
-            </span>
-          </button>
-          {recent && (
-            <button
-              data-sx-feature="askdipak_learning_home_continue_learning"
-              type="button"
-              disabled={busy}
-              onClick={() => onResume(recent.id)}
+          {report ? (
+            <a
+              data-sx-feature="askdipak_learning_home_from_your_last_call"
+              href={`/analysis/calls/${encodeURIComponent(report)}`}
             >
-              <History size={20} aria-hidden="true" />
-              Continue learning
+              <Phone size={20} aria-hidden="true" />
+              Last call
+            </a>
+          ) : (
+            <button
+              data-sx-feature="askdipak_learning_home_all_topics"
+              type="button"
+              onClick={() => go({ kind: "topics" })}
+            >
+              <LibraryBig size={20} aria-hidden="true" />
+              All lessons
             </button>
           )}
           <button
@@ -271,30 +303,13 @@ export function LearningHome({
             type="button"
             onClick={onSaved}
           >
-            <Bookmark size={20} aria-hidden="true" />
+            <MessageSquareQuote size={20} aria-hidden="true" />
             Saved answers
           </button>
           <a data-sx-feature="askdipak_learning_home_my_growth" href="/growth">
             <ChartNoAxesColumn size={20} aria-hidden="true" />
             My growth
           </a>
-          <button
-            data-sx-feature="askdipak_learning_home_search_lessons"
-            type="button"
-            onClick={() => go({ kind: "search" })}
-          >
-            <Search size={20} aria-hidden="true" />
-            Search lessons
-          </button>
-          {report && (
-            <a
-              data-sx-feature="askdipak_learning_home_from_your_last_call"
-              href={`/analysis/calls/${encodeURIComponent(report)}`}
-            >
-              <MessageCircle size={20} aria-hidden="true" />
-              From your last call
-            </a>
-          )}
         </div>
         <button
           data-sx-feature="askdipak_learning_home_all_practice_formats"
