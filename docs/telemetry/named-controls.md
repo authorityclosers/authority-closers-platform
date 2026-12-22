@@ -1597,8 +1597,13 @@ The screen headings describe where the control is defined. Shared controls repor
 
 | Name                           | Kind     | Values                                    |
 | ------------------------------ | -------- | ----------------------------------------- |
+| `outreach_empty_clear`         | `tap`    | —                                         |
+| `outreach_empty_month`         | `tap`    | —                                         |
+| `outreach_empty_open_leads`    | `tap`    | —                                         |
+| `outreach_figure_reached`      | `toggle` | `off`, `on`                               |
 | `outreach_filter_channel`      | `change` | `all`, `call`, `email`, `sms`, `whatsapp` |
-| `outreach_filter_replied`      | `change` | `any`, `no_reply`, `replied`              |
+| `outreach_filter_no_reply`     | `toggle` | `off`, `on`                               |
+| `outreach_filter_replied`      | `toggle` | `off`, `on`                               |
 | `outreach_filter_sender`       | `change` | `all`                                     |
 | `outreach_lead_card_no_reply`  | `tap`    | —                                         |
 | `outreach_lead_card_open_lead` | `tap`    | —                                         |
@@ -1606,6 +1611,8 @@ The screen headings describe where the control is defined. Shared controls repor
 | `outreach_main_past_a_limit`   | `toggle` | `off`, `on`                               |
 | `outreach_main_try_again`      | `tap`    | —                                         |
 | `outreach_message_row_message` | `tap`    | —                                         |
+| `outreach_view_by_lead`        | `toggle` | `off`, `on`                               |
+| `outreach_view_by_message`     | `toggle` | `off`, `on`                               |
 
 ### Performance
 

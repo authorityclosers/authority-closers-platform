@@ -30,6 +30,10 @@ it("names the calls page as the lead's Back while it opened it", async () => {
     path: "/analysis/calls",
     name: CALLS_PAGE_NAME,
   });
+  expect(openerAt("/outreach")).toEqual({
+    path: "/outreach",
+    name: "Outreach",
+  });
   expect(openerAt("/leads")).toBeNull();
   expect(openerAt(null)).toBeNull();
   await act(async () =>

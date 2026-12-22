@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * Outreach, "what the owner sent" (v1.95, owner 22 Nov 2026: "every message
- * we send is tracked, so we never feel spammy"; he wants to see what HE
- * sent). One hero with the period's words, the filters as pills (By,
- * Channel, Period, Replied, Past a limit), then By lead (each lead with what
- * it received) or By message. The filters live in the address. A seller's
- * view is their own: the By filter is locked to them.
+ * Outreach: what the team sent to its leads, by whom, and who answered. Four
+ * figures of the period stand on top and are the filters too (a tap on
+ * Replied lists those who replied). Under them one row of picks (whose,
+ * which channel, by lead or by message) and the list: a table on a computer,
+ * two-line rows on a phone. The filters live in the address. A seller's view
+ * is their own: the By pick is locked to them.
  */
 import { controlChoiceValue } from "../ui/kit";
 import {
@@ -15,19 +15,30 @@ import {
   Lock,
   Mail,
   MessageSquareText,
-  Phone,
+  MessagesSquare,
+  Reply,
   Send,
+  UserRound,
+  UsersRound,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
 import { ChannelMark } from "../chats/channel-mark";
 import { CHANNELS } from "../chats/chats-client";
+import { CallGlyph } from "../leads/brand-glyphs";
+import { handOverLead } from "../leads/lead-handoff";
 import { readTeam } from "../leads/leads-client";
 import { PillSwitch } from "../organisation/family";
-import family from "../organisation/family.module.css";
-import { Skeleton } from "../ui/kit";
+import { SlideText } from "../report-library/call-parts";
+import { Avatar } from "../ui/kit";
 import {
   OutreachError,
   outreachSearch,
@@ -39,9 +50,10 @@ import {
   type TouchView,
 } from "./outreach-client";
 import {
-  agoWords,
   CHANNEL_NAMES,
+  channelCounts,
   pastLimit,
+  senderNames,
   statusWords,
   teamDay,
   whatWords,
@@ -52,20 +64,22 @@ import styles from "./outreach.module.css";
 const ICONS: Record<string, ReactNode> = {
   sms: <MessageSquareText aria-hidden="true" />,
   email: <Mail aria-hidden="true" />,
-  call: <Phone aria-hidden="true" />,
+  call: <CallGlyph size={16} />,
   in_person: <Handshake aria-hidden="true" />,
   other: <Send aria-hidden="true" />,
 };
 
 type Period = "today" | "week" | "month";
+type Hero = OutreachPage["hero"];
 
-/** "142 messages · 38 leads · 9 replied": one word, messages, throughout. */
-export function heroWords(hero: OutreachPage["hero"]): string {
-  const n = (value: number, one: string, many: string) =>
-    `${value.toLocaleString("en-IN")} ${value === 1 ? one : many}`;
+const count = (value: number, one: string, many: string) =>
+  `${value.toLocaleString("en-IN")} ${value === 1 ? one : many}`;
+
+/** "142 calls and messages · 38 leads · 9 replied", for a screen reader. */
+export function heroWords(hero: Hero): string {
   return [
-    n(hero.touches, "message", "messages"),
-    n(hero.leads, "lead", "leads"),
+    count(hero.touches, "call or message", "calls and messages"),
+    count(hero.leads, "lead", "leads"),
     `${hero.replied.toLocaleString("en-IN")} replied`,
   ].join(" · ");
 }
@@ -107,12 +121,22 @@ const periodRange = (period: Period, now = Date.now()) =>
       : { from: null, to: null };
 
 /** WhatsApp, Messenger and Instagram show their own marks. */
-function ChannelTile({ channel }: { channel: string }) {
+function ChannelTile({
+  channel,
+  size = 20,
+}: {
+  channel: string;
+  size?: number;
+}) {
   const app = CHANNELS.find((item) => item === channel);
   return (
-    <span className={styles.channelTile} title={CHANNEL_NAMES[channel]}>
+    <span
+      className={styles.channelTile}
+      data-channel={channel}
+      title={CHANNEL_NAMES[channel]}
+    >
       {app ? (
-        <ChannelMark channel={app} size={24} />
+        <ChannelMark channel={app} size={size} />
       ) : (
         (ICONS[channel] ?? ICONS.other)
       )}
@@ -123,8 +147,13 @@ function ChannelTile({ channel }: { channel: string }) {
 function TouchChips({ touch }: { touch: TouchView }) {
   return (
     <>
-      {/* A call has no delivery state to show (v1.95 judge). */}
-      {touch.channel === "call" ? null : (
+      {touch.replied_at ? (
+        <span className={styles.chip} data-tone="good">
+          <Reply aria-hidden="true" />
+          Replied
+        </span>
+      ) : /* A call has no delivery state to show (v1.95 judge). */
+      touch.channel === "call" ? null : (
         <span
           className={styles.chip}
           data-tone={touch.status === "failed" ? "red" : undefined}
@@ -132,11 +161,6 @@ function TouchChips({ touch }: { touch: TouchView }) {
           {statusWords(touch.status)}
         </span>
       )}
-      {touch.replied_at ? (
-        <span className={styles.chip} data-tone="good">
-          Replied
-        </span>
-      ) : null}
       {pastLimit(touch) ? (
         <span className={styles.chip} data-tone="amber">
           {touch.override_by_name
@@ -151,22 +175,39 @@ function TouchChips({ touch }: { touch: TouchView }) {
   );
 }
 
-/** One message a lead received, inside its lead: what, by whom and when. */
+/** One message a lead received, inside its lead: when, what, by whom. */
 function TouchLine({ touch }: { touch: TouchView }) {
   return (
     <li className={styles.touch}>
       <ChannelTile channel={touch.channel} />
-      <span className={styles.touchText}>
-        <span className={styles.touchWhat}>{whatWords(touch)}</span>
-        <span className={styles.touchMeta}>
-          by {touch.by_name} · {whenWords(touch.sent_at)}
-        </span>
-        <span className={styles.chips}>
-          <TouchChips touch={touch} />
-        </span>
+      <span className={styles.touchWhat}>{whatWords(touch)}</span>
+      <span className={styles.touchMeta}>
+        {whenWords(touch.sent_at)} · {touch.by_name}
+      </span>
+      <span className={styles.chips}>
+        <TouchChips touch={touch} />
       </span>
     </li>
   );
+}
+
+/** Opens the lead on Leads; its Back comes back here. A new tab still works. */
+function useOpenLead() {
+  const router = useRouter();
+  return (leadId: string) => (event: MouseEvent<HTMLAnchorElement>) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    event.preventDefault();
+    handOverLead(leadId, false, null, true);
+    router.push("/leads");
+  };
 }
 
 /** By message: one message as a row that opens its lead. A phone reads it
@@ -175,6 +216,7 @@ function TouchLine({ touch }: { touch: TouchView }) {
 export function MessageRow({ touch }: { touch: TouchView }) {
   const to = touch.lead_name || "A lead";
   const when = whenWords(touch.sent_at);
+  const openLead = useOpenLead();
   return (
     <li>
       <Link
@@ -182,6 +224,7 @@ export function MessageRow({ touch }: { touch: TouchView }) {
         className={styles.messageRow}
         href={`/leads?lead=${encodeURIComponent(touch.lead_id)}`}
         aria-label={`${whatWords(touch)}, to ${to}, by ${touch.by_name}, ${when}`}
+        onClick={openLead(touch.lead_id)}
       >
         <ChannelTile channel={touch.channel} />
         <span className={styles.messageText}>
@@ -193,9 +236,15 @@ export function MessageRow({ touch }: { touch: TouchView }) {
             <TouchChips touch={touch} />
           </span>
         </span>
-        <span className={styles.col}>{to}</span>
-        <span className={styles.col}>{touch.by_name}</span>
-        <span className={styles.col}>{when}</span>
+        <span className={styles.col}>
+          <Avatar name={to} size={24} />
+          <span>{to}</span>
+        </span>
+        <span className={styles.col}>
+          <Avatar name={touch.by_name} size={20} />
+          <span>{touch.by_name}</span>
+        </span>
+        <span className={`${styles.col} ${styles.colWhen}`}>{when}</span>
         <span className={`${styles.col} ${styles.chips}`}>
           <TouchChips touch={touch} />
         </span>
@@ -204,37 +253,87 @@ export function MessageRow({ touch }: { touch: TouchView }) {
   );
 }
 
+/** "Added by Anjali" for a person, "From Meta Ads: …" for a source. */
+const fromWords = (row: OutreachLeadRow) =>
+  !row.added_by_name
+    ? null
+    : row.added_by_person_id
+      ? `Added by ${row.added_by_name}`
+      : `From ${row.added_by_name}`;
+
 function LeadCard({ row }: { row: OutreachLeadRow }) {
+  const channels = channelCounts(row);
+  const used =
+    channels ??
+    [...new Set(row.received.map((touch) => touch.channel))].map((channel) => ({
+      channel,
+      count: 0,
+    }));
+  const senders = senderNames(row.received);
+  const from = fromWords(row);
+  const openLead = useOpenLead();
   return (
     <li className={styles.lead}>
       <details className={styles.leadDetails}>
-        <summary data-sx-feature="outreach_lead_card_no_reply">
+        <summary
+          data-sx-feature="outreach_lead_card_no_reply"
+          data-replied={row.replied ? "" : undefined}
+        >
+          <span className={styles.leadFace}>
+            <Avatar name={row.name} size={36} />
+          </span>
           <span className={styles.leadText}>
-            <span className={styles.leadName}>{row.name}</span>
-            <span className={styles.leadMeta}>
-              {row.added_by_name ? `Added by ${row.added_by_name} · ` : ""}
-              {row.touches} {row.touches === 1 ? "message" : "messages"} · last{" "}
-              {agoWords(row.last_touch_at)}
+            <span className={styles.leadName}>
+              <SlideText>{row.name}</SlideText>
             </span>
+            {from ? <span className={styles.leadFrom}>{from}</span> : null}
           </span>
-          <span className={styles.leadEnd}>
-            {row.replied ? (
-              <span className={styles.chip} data-tone="good">
-                Replied
-              </span>
-            ) : (
-              <span className={styles.chip}>No reply</span>
+          <span
+            className={styles.leadSent}
+            aria-label={count(
+              row.touches,
+              "call or message",
+              "calls and messages",
             )}
-            <ChevronDown className={styles.chevron} aria-hidden="true" />
+          >
+            {used.map(({ channel, count: times }) => (
+              <span key={channel} className={styles.sentMark}>
+                <ChannelTile channel={channel} size={18} />
+                {times || null}
+              </span>
+            ))}
+            {channels ? null : <span>{row.touches}</span>}
           </span>
+          <span className={styles.leadWhen}>
+            {row.last_touch_at ? whenWords(row.last_touch_at) : "Not yet"}
+          </span>
+          <span className={styles.leadBy}>
+            {senders.length ? (
+              <>
+                <Avatar name={senders[0]} size={20} />
+                <span className={styles.leadByName}>
+                  {senders[0].split(" ")[0]}
+                  {senders.length > 1 ? ` +${senders.length - 1}` : ""}
+                </span>
+              </>
+            ) : null}
+          </span>
+          <span
+            className={styles.leadReply}
+            data-replied={row.replied ? "" : undefined}
+          >
+            {row.replied ? <Reply aria-hidden="true" /> : null}
+            {row.replied ? "Replied" : "No reply"}
+          </span>
+          <ChevronDown className={styles.chevron} aria-hidden="true" />
         </summary>
         <div className={styles.received}>
-          <p className={styles.receivedTitle}>
-            What {row.name.split(" ")[0]} received
-          </p>
           {row.received.length ? (
-            <ol className={styles.touches}>
-              {row.received.map((touch) => (
+            <ol
+              className={styles.touches}
+              aria-label={`What ${row.name.split(" ")[0]} received`}
+            >
+              {[...row.received].reverse().map((touch) => (
                 <TouchLine key={touch.touch_id} touch={touch} />
               ))}
             </ol>
@@ -245,6 +344,7 @@ function LeadCard({ row }: { row: OutreachLeadRow }) {
             data-sx-feature="outreach_lead_card_open_lead"
             className={styles.openLead}
             href={`/leads?lead=${encodeURIComponent(row.lead_id)}`}
+            onClick={openLead(row.lead_id)}
           >
             Open lead
           </Link>
@@ -260,6 +360,7 @@ type Option = { value: string; label: string };
 function SelectPill({
   feature,
   label,
+  icon,
   value,
   options,
   onChange,
@@ -267,6 +368,7 @@ function SelectPill({
 }: {
   feature: string;
   label: string;
+  icon: ReactNode;
   value: string;
   options: readonly Option[];
   onChange: (value: string) => void;
@@ -287,9 +389,8 @@ function SelectPill({
       className={styles.selectPill}
       data-set={value && value !== options[0]?.value ? "" : undefined}
     >
-      <span>
-        {label}: {shown?.label ?? options[0]?.label}
-      </span>
+      {icon}
+      <span>{shown?.label ?? options[0]?.label}</span>
       <ChevronDown aria-hidden="true" />
       <select
         data-sx-feature={feature}
@@ -308,9 +409,6 @@ function SelectPill({
                 whatsapp: "whatsapp",
                 sms: "sms",
                 email: "email",
-                any: "any",
-                replied: "replied",
-                no_reply: "no_reply",
               },
               option.value,
             )}
@@ -324,29 +422,82 @@ function SelectPill({
 }
 
 const CHANNEL_OPTIONS: readonly Option[] = [
-  { value: "", label: "All" },
+  { value: "", label: "All channels" },
   { value: "whatsapp", label: "WhatsApp" },
   { value: "sms", label: "SMS" },
   { value: "email", label: "Email" },
   { value: "call", label: "Calls" },
 ];
 
-const REPLIED_OPTIONS: readonly Option[] = [
-  { value: "any", label: "Any" },
-  { value: "replied", label: "Replied" },
-  { value: "no_reply", label: "No reply" },
-];
+/** One figure of the period and the filter it stands for. */
+function Figure({
+  feature,
+  label,
+  value,
+  note,
+  tone,
+  on,
+  onPick,
+}: {
+  feature: string;
+  label: string;
+  value: number | null;
+  note: string;
+  tone?: "good" | "amber";
+  on: boolean;
+  onPick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.figure}
+      data-sx-feature={feature}
+      data-tone={value ? tone : undefined}
+      aria-pressed={on}
+      onClick={onPick}
+    >
+      <span className={styles.figureLabel}>{label}</span>
+      <strong
+        className={styles.figureValue}
+        data-wait={value === null || undefined}
+      >
+        {value === null ? "0" : value.toLocaleString("en-IN")}
+      </strong>
+      <small className={styles.figureNote}>{note}</small>
+    </button>
+  );
+}
+
+/** "12 %" of the leads reached; nothing while there is nobody. */
+const shareOf = (part: number, whole: number) =>
+  whole ? `${Math.round((part / whole) * 100)}% of leads` : "No leads yet";
+
+/** The list's own shape while it is read. */
+export function OutreachGhost() {
+  return (
+    <div className={styles.list} aria-busy="true" aria-label="Loading outreach">
+      {Array.from({ length: 7 }, (_, index) => (
+        <span key={index} className={styles.ghostRow} aria-hidden="true">
+          <i />
+          <b />
+          <u />
+        </span>
+      ))}
+    </div>
+  );
+}
 
 export function OutreachView() {
   const router = useRouter();
   const pathname = usePathname();
-  const search = useSearchParams();
-  const query = useMemo(
-    () => queryFrom(new URLSearchParams(search?.toString() ?? "")),
-    [search],
-  );
-  // The answer for one address (and attempt): a new address shows loading
-  // until its own answer comes, with no state set inside the effect.
+  const address = useSearchParams()?.toString() ?? "";
+  // A tap shows at once; the address follows a moment later.
+  const [asked, setAsked] = useState<{ from: string; to: string } | null>(null);
+  if (asked && asked.to === address && asked.from !== address) setAsked(null);
+  const wanted = asked?.from === address ? asked.to : address;
+  const query = useMemo(() => queryFrom(new URLSearchParams(wanted)), [wanted]);
+  // The last answer stays on screen until the next one is in, so a filter
+  // never empties the page under the finger.
   const [answer, setAnswer] = useState<{
     key: string;
     page: OutreachPage | null;
@@ -358,18 +509,33 @@ export function OutreachView() {
     touches: TouchView[];
     cursor: string | null;
   } | null>(null);
+  // The period's figures without the reply and limit filters: what the four
+  // figures say whichever of them is picked.
+  const [figures, setFigures] = useState<{ key: string; hero: Hero } | null>(
+    null,
+  );
   const [attempt, setAttempt] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [people, setPeople] = useState<Option[]>([]);
   const [senders, setSenders] = useState<Option[]>([]);
 
   const key = `${outreachSearch(query).toString()}#${attempt}`;
+  const narrowed = query.replied !== "any" || !!query.over;
+  const plain: OutreachQuery = {
+    ...query,
+    view: "leads",
+    replied: "any",
+    over: false,
+    cursor: null,
+  };
+  const figuresKey = `${outreachSearch(plain).toString()}#${attempt}`;
   useEffect(() => {
     const control = new AbortController();
     readOutreach(query, control.signal).then(
       (next) => {
-        if (!control.signal.aborted)
-          setAnswer({ key, page: next, error: null });
+        if (control.signal.aborted) return;
+        setAnswer({ key, page: next, error: null });
+        if (!narrowed) setFigures({ key: figuresKey, hero: next.hero });
       },
       (reason: unknown) => {
         if (control.signal.aborted) return;
@@ -387,17 +553,39 @@ export function OutreachView() {
     // The query is the address; `key` names it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  const page = answer?.key === key ? answer.page : null;
-  const error = answer?.key === key ? answer.error : null;
+  // Opened with a reply or limit filter already on: the figures are read once.
+  const figuresHere = figures?.key === figuresKey;
+  useEffect(() => {
+    if (!narrowed || figuresHere) return;
+    const control = new AbortController();
+    readOutreach({ ...plain, limit: 1 }, control.signal).then(
+      (next) => {
+        if (!control.signal.aborted)
+          setFigures({ key: figuresKey, hero: next.hero });
+      },
+      () => undefined,
+    );
+    return () => control.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [figuresKey, narrowed, figuresHere]);
+
+  const settled = answer?.key === key;
+  const error = settled ? answer.error : null;
+  const kept =
+    answer?.page && answer.page.filter.view === (query.view ?? "leads")
+      ? answer.page
+      : null;
+  const page = error ? null : kept;
   const extra =
     more?.key === key
       ? more
       : { key, leads: [], touches: [], cursor: page?.next_cursor ?? null };
 
-  const locked = page?.filter.locked_to_self === true;
+  const locked = answer?.page?.filter.locked_to_self === true;
+  const known = !!answer?.page;
   // The By choices: the team and the outside senders, for whoever sees them.
   useEffect(() => {
-    if (!page || locked) return;
+    if (!known || locked) return;
     const control = new AbortController();
     readTeam(control.signal).then(
       (team) =>
@@ -420,11 +608,13 @@ export function OutreachView() {
       () => undefined,
     );
     return () => control.abort();
-  }, [page, locked]);
+  }, [known, locked]);
 
   const go = (change: Partial<OutreachQuery>) => {
     const next = outreachSearch({ ...query, ...change, cursor: null });
     const text = next.toString();
+    if (text === wanted) return;
+    setAsked({ from: address, to: text });
     router.replace(text ? `${pathname}?${text}` : (pathname ?? "/outreach"), {
       scroll: false,
     });
@@ -460,43 +650,21 @@ export function OutreachView() {
 
   const leads = page ? [...page.leads, ...extra.leads] : [];
   const touches = page ? [...page.touches, ...extra.touches] : [];
+  // While the plain figures are on their way, an unfiltered answer has them.
+  const hero = figuresHere
+    ? figures.hero
+    : settled && !narrowed
+      ? (answer.page?.hero ?? null)
+      : null;
+  const everyone = query.replied === "any" && !query.over;
+  const byMessage = query.view === "touches";
 
   return (
     <div className={styles.page}>
-      <section className={styles.hero} aria-label="Outreach in this period">
-        {page ? (
-          <>
-            <p className={styles.period}>{page.hero.period}</p>
-            <h2 className={styles.heroWords}>{heroWords(page.hero)}</h2>
-            <p className={styles.sentence}>
-              {page.hero.leads_added !== null &&
-              page.hero.leads_added !== undefined
-                ? `${page.hero.leads_added} ${page.hero.leads_added === 1 ? "lead" : "leads"} added. `
-                : ""}
-              {page.hero.sentence}
-            </p>
-          </>
-        ) : error ? (
-          <>
-            <h2 className={styles.heroWords}>Outreach didn&apos;t load</h2>
-            <p className={styles.sentence}>{error}</p>
-            <button
-              data-sx-feature="outreach_main_try_again"
-              type="button"
-              className={styles.retry}
-              onClick={() => setAttempt((value) => value + 1)}
-            >
-              Try again
-            </button>
-          </>
-        ) : (
-          <div aria-busy="true" aria-label="Loading outreach">
-            <Skeleton height={86} />
-          </div>
-        )}
-      </section>
-
-      <div className={styles.filters} aria-label="Filters" role="group">
+      <h2 className={styles.srOnly}>
+        {hero ? heroWords(hero) : "Outreach in this period"}
+      </h2>
+      <div className={styles.period}>
         <PillSwitch
           label="Period"
           value={period ?? "week"}
@@ -507,88 +675,177 @@ export function OutreachView() {
           ]}
           onChange={(next) => go(periodRange(next))}
         />
-        <div className={styles.selects}>
-          <SelectPill
-            feature="outreach_filter_sender"
-            label="By"
-            value={query.by ?? ""}
-            options={byOptions}
-            locked={locked ? "You" : undefined}
-            onChange={(by) => go({ by: by || null })}
-          />
-          <SelectPill
-            feature="outreach_filter_channel"
-            label="Channel"
-            value={query.channel ?? ""}
-            options={CHANNEL_OPTIONS}
-            onChange={(channel) => go({ channel: channel || null })}
-          />
-          <SelectPill
-            feature="outreach_filter_replied"
-            label="Replied"
-            value={query.replied ?? "any"}
-            options={REPLIED_OPTIONS}
-            onChange={(replied) =>
-              go({ replied: replied as OutreachQuery["replied"] })
-            }
-          />
+      </div>
+
+      <div className={styles.figures} role="group" aria-label="Show">
+        <Figure
+          feature="outreach_figure_reached"
+          label="Reached"
+          value={hero ? hero.leads : null}
+          note={
+            hero
+              ? [
+                  count(hero.touches, "call or message", "calls and messages"),
+                  hero.leads_added
+                    ? `${count(hero.leads_added, "lead", "leads")} added`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : "Calls and messages"
+          }
+          on={everyone}
+          onPick={() => go({ replied: "any", over: false })}
+        />
+        <Figure
+          feature="outreach_filter_replied"
+          label="Replied"
+          value={hero ? hero.replied : null}
+          note={hero ? shareOf(hero.replied, hero.leads) : "Leads"}
+          tone="good"
+          on={query.replied === "replied"}
+          onPick={() =>
+            go({
+              replied: query.replied === "replied" ? "any" : "replied",
+              over: false,
+            })
+          }
+        />
+        <Figure
+          feature="outreach_filter_no_reply"
+          label="No reply"
+          value={hero ? Math.max(0, hero.leads - hero.replied) : null}
+          note={
+            hero
+              ? shareOf(Math.max(0, hero.leads - hero.replied), hero.leads)
+              : "Leads"
+          }
+          on={query.replied === "no_reply"}
+          onPick={() =>
+            go({
+              replied: query.replied === "no_reply" ? "any" : "no_reply",
+              over: false,
+            })
+          }
+        />
+        <Figure
+          feature="outreach_main_past_a_limit"
+          label="Past a limit"
+          value={hero ? hero.past_limit : null}
+          note="Calls and messages"
+          tone="amber"
+          on={!!query.over}
+          onPick={() => go({ over: !query.over, replied: "any" })}
+        />
+      </div>
+
+      <div className={styles.picks} role="group" aria-label="Filters">
+        <SelectPill
+          feature="outreach_filter_sender"
+          label="By"
+          icon={<UserRound aria-hidden="true" />}
+          value={query.by ?? ""}
+          options={byOptions}
+          locked={locked ? "You" : undefined}
+          onChange={(by) => go({ by: by || null })}
+        />
+        <SelectPill
+          feature="outreach_filter_channel"
+          label="Channel"
+          icon={<Send aria-hidden="true" />}
+          value={query.channel ?? ""}
+          options={CHANNEL_OPTIONS}
+          onChange={(channel) => go({ channel: channel || null })}
+        />
+        <div className={styles.viewSwitch} role="group" aria-label="List">
           <button
-            data-sx-feature="outreach_main_past_a_limit"
             type="button"
-            className={styles.togglePill}
-            aria-pressed={!!query.over}
-            onClick={() => go({ over: !query.over })}
+            data-sx-feature="outreach_view_by_lead"
+            aria-pressed={!byMessage}
+            title="By lead"
+            onClick={() => go({ view: "leads" })}
           >
-            Past a limit
+            <UsersRound aria-hidden="true" />
+            <span>By lead</span>
+          </button>
+          <button
+            type="button"
+            data-sx-feature="outreach_view_by_message"
+            aria-pressed={byMessage}
+            title="By message"
+            onClick={() => go({ view: "touches" })}
+          >
+            <MessagesSquare aria-hidden="true" />
+            <span>By message</span>
           </button>
         </div>
       </div>
 
-      <div className={styles.viewRow}>
-        <PillSwitch
-          label="Show"
-          value={query.view === "touches" ? "touches" : "leads"}
-          options={[
-            { key: "leads", label: "By lead" },
-            { key: "touches", label: "By message" },
-          ]}
-          onChange={(view) => go({ view })}
-        />
-      </div>
-
-      {page ? (
-        query.view === "touches" ? (
-          touches.length ? (
-            <div className={`${family.card} ${styles.list}`}>
-              <div className={styles.messageHead} aria-hidden="true">
-                <span />
-                <span>Message</span>
-                <span>To</span>
-                <span>By</span>
-                <span>When</span>
-                <span>Status</span>
-              </div>
-              <ol className={styles.messages}>
-                {touches.map((touch) => (
-                  <MessageRow key={touch.touch_id} touch={touch} />
-                ))}
-              </ol>
+      {error ? (
+        <div className={`${styles.list} ${styles.empty}`} role="alert">
+          <p className={styles.emptyTitle}>Outreach didn&apos;t load</p>
+          <p className={styles.quiet}>{error}</p>
+          <button
+            data-sx-feature="outreach_main_try_again"
+            type="button"
+            className={styles.retry}
+            onClick={() => setAttempt((value) => value + 1)}
+          >
+            Try again
+          </button>
+        </div>
+      ) : !page ? (
+        <OutreachGhost />
+      ) : byMessage ? (
+        touches.length ? (
+          <div className={styles.list} aria-busy={!settled || undefined}>
+            <div className={styles.messageHead} aria-hidden="true">
+              <span />
+              <span>Message</span>
+              <span>To</span>
+              <span>By</span>
+              <span>When</span>
+              <span>Status</span>
             </div>
-          ) : (
-            <Empty />
-          )
-        ) : leads.length ? (
-          <ul className={`${family.card} ${styles.list}`}>
+            <ol className={styles.messages}>
+              {touches.map((touch) => (
+                <MessageRow key={touch.touch_id} touch={touch} />
+              ))}
+            </ol>
+          </div>
+        ) : (
+          <Empty
+            narrowed={narrowed || !!query.channel || !!query.by}
+            month={period === "month"}
+            go={go}
+          />
+        )
+      ) : leads.length ? (
+        <div className={styles.list} aria-busy={!settled || undefined}>
+          <div className={styles.leadHead} aria-hidden="true">
+            <span />
+            <span>Lead</span>
+            <span>Calls and messages</span>
+            <span>Last</span>
+            <span>By</span>
+            <span>Reply</span>
+            <span />
+          </div>
+          <ul className={styles.leads}>
             {leads.map((row) => (
               <LeadCard key={row.lead_id} row={row} />
             ))}
           </ul>
-        ) : (
-          <Empty />
-        )
-      ) : null}
+        </div>
+      ) : (
+        <Empty
+          narrowed={narrowed || !!query.channel || !!query.by}
+          month={period === "month"}
+          go={go}
+        />
+      )}
 
-      {page && extra.cursor ? (
+      {page && settled && extra.cursor ? (
         <button
           data-sx-feature="outreach_main_load_more"
           data-sx-kind="more"
@@ -604,13 +861,53 @@ export function OutreachView() {
   );
 }
 
-function Empty() {
+/** Nothing here, and the one step that would show something. */
+function Empty({
+  narrowed,
+  month,
+  go,
+}: {
+  narrowed: boolean;
+  month: boolean;
+  go: (change: Partial<OutreachQuery>) => void;
+}) {
   return (
-    <div className={`${family.card} ${styles.empty}`}>
-      <p className={styles.emptyTitle}>Nothing sent in this period</p>
-      <p className={styles.quiet}>
-        Messages, calls and files sent to leads show here, with who sent them.
+    <div className={`${styles.list} ${styles.empty}`}>
+      <span className={styles.emptyMark} aria-hidden="true">
+        <Send />
+      </span>
+      <p className={styles.emptyTitle}>
+        {narrowed ? "Nothing matches" : "Nothing sent in this period"}
       </p>
+      {narrowed ? (
+        <button
+          type="button"
+          className={styles.retry}
+          data-sx-feature="outreach_empty_clear"
+          onClick={() =>
+            go({ replied: "any", over: false, channel: null, by: null })
+          }
+        >
+          Clear filters
+        </button>
+      ) : month ? (
+        <Link
+          className={styles.retry}
+          data-sx-feature="outreach_empty_open_leads"
+          href="/leads"
+        >
+          Open leads
+        </Link>
+      ) : (
+        <button
+          type="button"
+          className={styles.retry}
+          data-sx-feature="outreach_empty_month"
+          onClick={() => go(periodRange("month"))}
+        >
+          Show 30 days
+        </button>
+      )}
     </div>
   );
 }

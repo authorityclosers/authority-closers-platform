@@ -7,10 +7,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const nav = vi.hoisted(() => ({
   search: "",
   replace: vi.fn(),
+  push: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/outreach",
-  useRouter: () => ({ replace: nav.replace, push: vi.fn() }),
+  useRouter: () => ({ replace: nav.replace, push: nav.push }),
   useSearchParams: () => new URLSearchParams(nav.search),
 }));
 vi.mock("next/link", () => ({
@@ -36,7 +37,7 @@ vi.mock("../leads/leads-client", () => ({
 
 import type { OutreachPage, TouchView } from "./outreach-client";
 import { heroWords, OutreachView, periodOf, queryFrom } from "./outreach-view";
-import { teamDay, whatWords, whenWords } from "./outreach-words";
+import { channelCounts, teamDay, whatWords, whenWords } from "./outreach-words";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -120,6 +121,21 @@ const page = (over: Partial<OutreachPage> = {}): OutreachPage => ({
 
 let host: HTMLDivElement;
 let root: Root;
+/** The four figures: their name, number and whether they are the filter. */
+const figures = () =>
+  [
+    ...host.querySelectorAll<HTMLButtonElement>('[aria-label="Show"] > button'),
+  ].map((figure) => [
+    figure.querySelector("span")?.textContent,
+    figure.querySelector("strong")?.textContent,
+    figure.getAttribute("aria-pressed"),
+  ]);
+const tap = (words: string) =>
+  act(async () => {
+    [...host.querySelectorAll("button")]
+      .find((button) => button.textContent?.startsWith(words))!
+      .click();
+  });
 const settle = () =>
   act(async () => {
     for (let n = 0; n < 6; n++) await Promise.resolve();
@@ -127,6 +143,7 @@ const settle = () =>
 beforeEach(() => {
   nav.search = "";
   nav.replace.mockReset();
+  nav.push.mockReset();
   api.read.mockReset();
   api.senders.mockReset();
   api.senders.mockResolvedValue([]);
@@ -168,7 +185,7 @@ it("says what was sent and when, in plain words", () => {
   ).toBe("Quote.pdf");
 });
 
-it("shows the hero and each lead with what it received", async () => {
+it("shows the period's figures and each lead with what it received", async () => {
   api.read.mockResolvedValue(page());
   await act(async () => root.render(<OutreachView />));
   await settle();
@@ -176,15 +193,22 @@ it("shows the hero and each lead with what it received", async () => {
     expect.objectContaining({ view: "leads", by: null }),
     expect.anything(),
   );
-  // One word throughout: messages (v1.95 judge).
+  // Calls are counted here too, so the words say both.
   expect(host.querySelector("h2")?.textContent).toBe(
-    "14 messages · 6 leads · 2 replied",
+    "14 calls and messages · 6 leads · 2 replied",
   );
-  expect(host.textContent).toContain("1 was sent past a limit.");
+  expect(figures()).toEqual([
+    ["Reached", "6", "true"],
+    ["Replied", "2", "false"],
+    ["No reply", "4", "false"],
+    ["Past a limit", "1", "false"],
+  ]);
   const lead = host.querySelector("details")!;
   expect(lead.textContent).toContain("Asha Fictional");
   expect(lead.textContent).toContain("Added by Anjali Fictional");
-  expect(lead.textContent).toContain("What Asha received");
+  expect(
+    lead.querySelector('ol[aria-label="What Asha received"]')?.children,
+  ).toHaveLength(2);
   expect(lead.textContent).toContain("Sent the price list");
   expect(lead.textContent).toContain("Past a limit");
   expect(lead.querySelector('a[href="/leads?lead=l1"]')).not.toBeNull();
@@ -212,7 +236,10 @@ it("puts the filters in the address", async () => {
     (button) => button.textContent === "By message",
   )!;
   await act(async () => byMessage.click());
-  expect(nav.replace.mock.calls[1][0]).toBe("/outreach?view=touches");
+  // The second tap keeps the first, even before the address has moved.
+  expect(nav.replace.mock.calls[1][0]).toMatch(
+    /^\/outreach\?view=touches&from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/,
+  );
 });
 
 it("lists each message on By message, with a way to its lead", async () => {
@@ -242,6 +269,92 @@ it("lists each message on By message, with a way to its lead", async () => {
   expect(host.textContent).not.toContain("Open lead");
 });
 
+it("filters by a tap on a figure, and gives every lead back by a second", async () => {
+  api.read.mockResolvedValue(page());
+  await act(async () => root.render(<OutreachView />));
+  await settle();
+  await tap("Replied");
+  expect(nav.replace.mock.calls[0][0]).toBe("/outreach?replied=replied");
+  // The tapped figure answers at once.
+  expect(figures()[1]).toEqual(["Replied", "2", "true"]);
+  await tap("Past a limit");
+  expect(nav.replace.mock.calls[1][0]).toBe("/outreach?over=true");
+  await tap("Past a limit");
+  expect(nav.replace.mock.calls[2][0]).toBe("/outreach");
+});
+
+it("keeps the period's figures while one of them is the filter", async () => {
+  nav.search = "replied=replied";
+  // The list answers for the filter; the figures are read without it.
+  api.read.mockImplementation((query: { replied?: string; limit?: number }) =>
+    Promise.resolve(
+      query.limit === 1
+        ? page()
+        : page({
+            filter: { ...page().filter, replied: "replied" },
+            hero: { ...page().hero, touches: 3, leads: 2, replied: 2 },
+          }),
+    ),
+  );
+  await act(async () => root.render(<OutreachView />));
+  await settle();
+  expect(figures()).toEqual([
+    ["Reached", "6", "false"],
+    ["Replied", "2", "true"],
+    ["No reply", "4", "false"],
+    ["Past a limit", "1", "false"],
+  ]);
+  await tap("Replied");
+  expect(nav.replace.mock.calls[0][0]).toBe("/outreach");
+});
+
+it("opens the lead so that its Back returns here", async () => {
+  api.read.mockResolvedValue(page());
+  await act(async () => root.render(<OutreachView />));
+  await settle();
+  const handed: unknown[] = [];
+  const listen = (event: Event) => handed.push((event as CustomEvent).detail);
+  window.addEventListener("sx:lead-added", listen);
+  const link = host.querySelector<HTMLAnchorElement>(
+    'a[href="/leads?lead=l1"]',
+  )!;
+  await act(async () => link.click());
+  window.removeEventListener("sx:lead-added", listen);
+  expect(nav.push).toHaveBeenCalledWith("/leads");
+  expect(handed).toEqual([
+    expect.objectContaining({ leadId: "l1", back: true }),
+  ]);
+});
+
+it("offers one next step when nothing matches", async () => {
+  nav.search = "replied=replied";
+  api.read.mockResolvedValue(page({ leads: [] }));
+  await act(async () => root.render(<OutreachView />));
+  await settle();
+  expect(host.textContent).toContain("Nothing matches");
+  await tap("Clear filters");
+  expect(nav.replace.mock.calls[0][0]).toBe("/outreach");
+});
+
+it("says how a call went, and how often a lead was reached on each channel", () => {
+  const call = (over: Partial<TouchView>) =>
+    touch({ channel: "call", summary: null, ...over });
+  expect(whatWords(call({ call: { outcome: "not_connected" } }))).toBe(
+    "Did not pick",
+  );
+  expect(
+    whatWords(call({ call: { outcome: "connected", duration_seconds: 86 } })),
+  ).toBe("Talked 1 min 26 sec");
+  expect(
+    channelCounts({ touches: 3, received: [touch(), call({}), call({})] }),
+  ).toEqual([
+    { channel: "call", count: 2 },
+    { channel: "whatsapp", count: 1 },
+  ]);
+  // Fewer lines than the count: only the total is true.
+  expect(channelCounts({ touches: 30, received: [touch()] })).toBeNull();
+});
+
 it("locks a seller's By to themselves", async () => {
   api.read.mockResolvedValue(
     page({
@@ -262,9 +375,9 @@ it("says plainly when nothing was sent", async () => {
   expect(host.textContent).toContain("Nothing sent in this period");
 });
 
-it("says one word, messages, in the hero, and gives a call no Sent chip", async () => {
+it("counts one of each in the singular, and gives a call no Sent chip", async () => {
   expect(heroWords({ ...page().hero, touches: 1, leads: 1, replied: 0 })).toBe(
-    "1 message · 1 lead · 0 replied",
+    "1 call or message · 1 lead · 0 replied",
   );
   nav.search = "view=touches";
   api.read.mockResolvedValue(
