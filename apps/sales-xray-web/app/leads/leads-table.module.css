@@ -349,6 +349,28 @@
   font-weight: 600;
 }
 
+/* Next step, Last call and Came in on a wide table: two lines, the same as the
+   name and its place, so a row reads as one height. */
+.lines {
+  display: grid;
+  min-width: 0;
+  line-height: var(--sx-leading-20);
+}
+
+.lines > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lines > small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-16);
+}
+
 .srOnly {
   position: absolute;
   width: 1px;

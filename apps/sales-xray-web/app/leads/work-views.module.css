@@ -286,6 +286,56 @@
   }
 }
 
+/* A computer: one height for the whole head. The tabs and the lead type share
+   a 40 px row right under the page's name; every filter, the order, List |
+   Table and Add are 36 px pills on the next one. */
+@media (min-width: 900px) {
+  .head {
+    padding-top: 0;
+  }
+
+  .headSide [role="radio"] {
+    min-height: 34px;
+  }
+
+  .head [role="tablist"][aria-label="Work views"] {
+    min-height: 40px;
+  }
+
+  .head [aria-label="Work views"] [role="tab"] {
+    min-height: 40px;
+  }
+
+  .headStage [role="group"] [data-variant="chip"] > button,
+  .moreFilters {
+    min-height: 36px;
+    padding: 0 12px 0 14px;
+    border-radius: var(--sx-radius-pill);
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+
+  .headStage [role="group"] [data-variant="chip"] > button[data-current],
+  .moreFilters:not([data-on]) {
+    color: var(--sx-ink);
+    font-weight: 500;
+  }
+
+  .moreFilters {
+    padding: 0 14px 0 12px;
+  }
+}
+
+@media (min-width: 1100px) {
+  .headSide {
+    margin-bottom: -44px;
+  }
+
+  .headSide + .head {
+    padding-top: 0;
+  }
+}
+
 /* The one Call: Home's Call in a band on the page colour, 8 dp above and below,
    docked above the tab bar on a phone, so the list ends above it and no row is
    ever under it; at the list's foot on a computer. */

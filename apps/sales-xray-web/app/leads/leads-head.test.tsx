@@ -1,0 +1,188 @@
+// @vitest-environment happy-dom
+/**
+ * The head of Leads: a view inside it (Tasks, My work) says its name with Back
+ * and the settings in the phone's top bar, once; and a computer's list has the
+ * settings menu (export, share out, outreach) beside Add.
+ */
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+let query = "";
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/leads",
+  useSearchParams: () => new URLSearchParams(query),
+  useRouter: () => ({
+    push: () => undefined,
+    replace: () => undefined,
+    prefetch: () => undefined,
+    back: () => undefined,
+    refresh: () => undefined,
+  }),
+}));
+
+import { InitialSessionProvider } from "../initial-session";
+import { WorkspaceAccessContext } from "../workspace-access";
+import { LeadsRoute } from "./leads-page";
+import type { ServerLeads } from "./leads-seed";
+import { forgetSideNumbers } from "./side-numbers";
+
+(
+  globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+const PERSON = "fictional-person";
+const SESSION = "fictional-session";
+const TENANT = "fictional-workspace";
+const row = (i: number) => ({
+  lead_id: `00000000-0000-4000-8000-00000000010${i}`,
+  revision: 1,
+  name: `Fictional prospect ${i}`,
+  company: null,
+  city: null,
+  language: null,
+  interest: null,
+  phone_last4: "0000",
+  stage: "new",
+  stage_label: "New",
+  source: "manual",
+  source_label: "Added by hand",
+  owner_person_id: PERSON,
+  owner_name: "Fictional Seller",
+  why: "New lead",
+  why_kind: "new",
+  next_action_at: null,
+  created_at: "2026-12-12T06:30:00Z",
+  attempts: 0,
+  calls: 0,
+});
+const seed = {
+  identity: JSON.stringify([PERSON, SESSION, TENANT]),
+  desk: {
+    me: {
+      person_id: PERSON,
+      name: "Fictional Seller",
+      role: "member",
+      can_manage: false,
+    },
+    numbers: {
+      calls: 0,
+      connected: 0,
+      talk_seconds: 0,
+      follow_ups_done: 0,
+      new_assigned: 0,
+    },
+    counts: {
+      open: 2,
+      new: 2,
+      follow_up_due: 0,
+      not_connected: 0,
+      later_today: 0,
+      unassigned: null,
+    },
+    queue: [row(1), row(2)],
+    call_mode: "phone",
+    sandbox: false,
+    generated_at: "2026-12-12T06:30:00Z",
+  },
+  firstPage: {
+    scope: "mine",
+    page: { leads: [row(1), row(2)], total: 2, next_offset: null },
+  },
+  sides: {
+    scope: "mine",
+    numbers: {
+      inbound: { leads: 2, new: 2, to_call: 2, follow_ups: 0 },
+      cold: { imported: 0, unworked: 0, attempted: 0 },
+    },
+  },
+} as unknown as ServerLeads;
+
+let host: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  forgetSideNumbers();
+  window.localStorage.clear();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise<Response>(() => undefined)),
+  );
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  query = "";
+  vi.unstubAllGlobals();
+});
+
+const draw = () =>
+  act(async () =>
+    root.render(
+      <InitialSessionProvider
+        value={{
+          identity: { person_id: PERSON, session_id: SESSION },
+          directory: { selected_tenant_id: TENANT },
+        }}
+      >
+        <WorkspaceAccessContext.Provider
+          value={{
+            status: "ready",
+            authenticated: true,
+            context: { personId: PERSON, sessionId: SESSION, tenantId: TENANT },
+            workspaces: [
+              {
+                tenant_id: TENANT,
+                kind: "organisation",
+                name: "Fictional Homes",
+                role: "member",
+                sales_xray_enabled: true,
+              } as never,
+            ],
+            retry: () => {},
+          }}
+        >
+          <LeadsRoute initial={seed} />
+        </WorkspaceAccessContext.Provider>
+      </InitialSessionProvider>,
+    ),
+  );
+
+const barTitle = () => host.querySelector("[data-phone-title]")?.textContent;
+
+it("says a view's name once, in the phone's top bar, whose Back shows the list", async () => {
+  query = "tab=work";
+  await draw();
+  expect(barTitle()).toBe("My work");
+  // The settings come along in the bar; the page has no pill of its own.
+  expect(
+    host.querySelector('[data-phone-head] [aria-label="Leads settings"]'),
+  ).not.toBeNull();
+  expect(
+    [...host.querySelectorAll("button")].filter(
+      (button) => button.textContent?.trim() === "Leads",
+    ),
+  ).toHaveLength(0);
+  await act(async () =>
+    host.querySelector<HTMLAnchorElement>("[data-phone-back]")!.click(),
+  );
+  expect(host.querySelectorAll("[data-lead-row]")).toHaveLength(2);
+  expect(barTitle()).toBeUndefined();
+});
+
+it("opens export, outreach and notes from the list's own menu", async () => {
+  await draw();
+  const menu = host.querySelector<HTMLButtonElement>(
+    '[data-sx-feature="leads_more_open"]',
+  )!;
+  expect(menu.getAttribute("aria-label")).toBe("Leads settings");
+  await act(async () => menu.click());
+  await vi.waitFor(async () => {
+    await act(async () => undefined);
+    expect(document.body.textContent).toContain("Export leads");
+  });
+  expect(document.body.textContent).toContain("Outreach");
+});

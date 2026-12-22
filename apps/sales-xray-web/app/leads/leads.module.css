@@ -5025,15 +5025,6 @@ a.repName {
   min-width: 0;
 }
 
-/* The header row's end: Filter and the ⋯ menu (Leads header, 22 Oct 2026). */
-.toolbarEnd {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-}
-
 /* Leads → Filter: the count on the chip, the filters that are on, the sheet. */
 .filterCount {
   display: inline-grid;
@@ -5109,12 +5100,6 @@ a.repName {
   gap: 8px;
 }
 
-.toolbarTitle {
-  margin: 0;
-  font: var(--sx-text-panel);
-  color: var(--sx-ink);
-}
-
 /* A small chip: an icon and one or two words; switches show a dot. */
 .statusChip {
   display: inline-flex;
@@ -5168,7 +5153,6 @@ a.repName {
 
 .statusChip:focus-visible,
 .toolButton:focus-visible,
-.backChip:focus-visible,
 .stageTab:focus-visible,
 .menuRow:focus-visible,
 .callBarButton:focus-visible,
@@ -5213,21 +5197,6 @@ a.repName {
   border-color: var(--sx-accent);
   background: var(--sx-accent-soft);
   color: var(--sx-ink);
-}
-
-.backChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 14px 0 10px;
-  border: 1px solid var(--sx-line);
-  border-radius: var(--sx-radius-pill);
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 /* Whose leads (owners and admins): the phone's own picker, in a chip. */
@@ -6330,14 +6299,6 @@ button.leadTags {
   gap: 6px;
 }
 
-/* A computer: Taking leads and the gear sit in the page header's row, so the
-   row of their own goes (owner, 25 Oct 2026: the top half was empty). */
-@media (min-width: 900px) {
-  .toolbar[data-head] {
-    display: none;
-  }
-}
-
 /* An import's warnings (Lead OS, 25 Oct 2026): going past a limit is said,
    in the warning colours, never as an error and never hidden. */
 .importWarnings {
@@ -7139,28 +7100,6 @@ fieldset.form {
   }
 }
 
-/* Owner bugs #57/#58: the first screen belongs to leads, with one row of
-   navigation and status tools. The shell already names the page. */
-.viewHeader {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.viewHeader > nav,
-.viewHeader > .stageTabs {
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: none;
-}
-
-.viewHeader .toolbar[data-head] {
-  display: flex;
-  flex: none;
-  gap: 8px;
-}
-
 .root[data-tab="all"] {
   gap: 4px;
   padding-top: 4px;
@@ -7170,20 +7109,6 @@ fieldset.form {
   box-sizing: border-box;
   min-height: 48px;
   padding-block: 2px;
-}
-
-@media (max-width: 899.98px) {
-  .viewHeader > nav {
-    padding: 0;
-  }
-
-  .viewHeader > nav > button {
-    padding-inline: 4px;
-  }
-
-  .viewHeader .toolbarEnd {
-    margin-left: 0;
-  }
 }
 
 @media (min-width: 900px) {
@@ -7301,15 +7226,6 @@ fieldset.form {
   .quickAddAfter {
     display: none;
   }
-}
-
-/* Stage tabs are the list's one navigation strip. Now and More stay in it;
-   the list's own filters sit beside its count and List/Table controls. */
-.viewHeader > .stageTabs {
-  flex: 1 1 0;
-  flex-wrap: nowrap;
-  min-width: 0;
-  overflow-x: auto;
 }
 
 .listFilter {
@@ -7522,6 +7438,18 @@ fieldset.form {
 
 .filterForm:has(.pickerGroup) {
   gap: 8px;
+}
+
+/* A computer: every filter in sight at once, one line each. */
+@media (min-width: 900px) {
+  .filterForm {
+    gap: 0;
+  }
+
+  .filterForm [data-mode="inline"] > button {
+    min-height: 46px;
+    font-size: var(--sx-text-sm);
+  }
 }
 
 .pickerGroup > summary,
@@ -8020,23 +7948,48 @@ fieldset.form {
 /* + on a computer (Dipak's handoff, item 41): Add a lead, a call or a task, as the
    phone's floating +. Phones keep theirs; with the panel folded the top bar's
    Add is back, so this one hides. */
-.headAdd {
+.headAdd,
+.headMore {
   display: none;
 }
 
 @media (min-width: 900px) {
+  .headMore {
+    display: grid;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--sx-line);
+    border-radius: 50%;
+    background: var(--sx-surface);
+    color: var(--sx-ink-2);
+    cursor: pointer;
+  }
+
+  .headMore:hover {
+    background: var(--sx-sunken);
+  }
+
+  .headMore:focus-visible {
+    outline: none;
+    box-shadow: var(--sx-focus-ring);
+  }
+
   .headAdd {
     display: inline-flex;
     flex: none;
     align-items: center;
     gap: 6px;
-    min-height: 44px;
-    padding: 0 16px;
+    min-height: 36px;
+    padding: 0 16px 0 12px;
     border: 1px solid var(--sx-line);
     border-radius: var(--sx-radius-pill);
     background: var(--sx-surface);
     color: var(--sx-ink);
     font: inherit;
+    font-size: var(--sx-text-sm);
     font-weight: 650;
     cursor: pointer;
   }
@@ -8368,6 +8321,17 @@ fieldset.form {
 
 .headLayout:empty {
   display: none;
+}
+
+@media (min-width: 900px) {
+  .headLayout .layoutSwitch {
+    padding: 2px;
+  }
+
+  .headLayout .layoutSwitch button {
+    min-height: 32px;
+    padding: 0 10px;
+  }
 }
 
 /* The table's order beside it: words, not one more filter's chip. */
