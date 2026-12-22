@@ -23,12 +23,18 @@
  * the same calls, still on the phone. Turn on opens the checklist's consent
  * row with its sealed words (Settings on the web); Not now keeps it away a
  * week (leads/auto-start.ts).
+ *
+ * It never pushes a list someone is already reading (22 Dec 2026): the count
+ * of the day is drawn with the page, from what this phone last heard, and a
+ * first answer that arrives once the page has settled waits for its next
+ * opening. A line that is there changes its words in its own place.
  */
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
+  askOpen,
   AUTO_ANALYSIS_SETTINGS_HREF,
   markNudged,
   notNow,
@@ -40,10 +46,7 @@ import {
   onPhoneSignal,
   setupStatus,
 } from "../leads/native-phone";
-import {
-  readAutoAnalysis,
-  type AutoAnalysis,
-} from "../settings/auto-analysis-client";
+import { readAutoAnalysis } from "../settings/auto-analysis-client";
 import { useWorkspaceAccess } from "../workspace-access";
 import {
   readMissingRecordings,
@@ -55,6 +58,10 @@ import own from "./capture-setup.module.css";
 import { askConsent } from "./permissions-gate";
 
 const EVERY_MS = 120_000;
+/** After this the page is being read: a line that isn't there yet waits. */
+const SETTLES_MS = 1_000;
+/** The day's count, kept so the next opening draws the line with the page. */
+const LAST_KEY = "sx.recordingLine.today";
 /** The bell's reminder: Calls, at that day's calls without a recording. */
 export const DAY_PARAM = "no-recording";
 
@@ -159,19 +166,26 @@ export async function fixRecording() {
 export function MissingLine({
   missing,
   day = null,
+  arrived = false,
   onFix = fixRecording,
 }: {
   missing: MissingRecordings;
   /** A past day the bell's reminder asked for: named, its calls listed. */
   day?: string | null;
+  /** The recordings arrived while the line was on the page: it says so in its place. */
+  arrived?: boolean;
   onFix?: () => void | Promise<void>;
 }) {
   const [open, setOpen] = useState(day !== null);
   // The bell's day, after its recordings arrived: say so, never a dead end.
-  if (day && missing.calls === 0)
+  if (missing.calls === 0 && (day || arrived))
     return (
       <section className={own.missingLine} data-state="fine">
-        <p role="status">{dayName(day)}: every call has its recording now</p>
+        <p role="status">
+          {day
+            ? `${dayName(day)}: every call has its recording now`
+            : "Every call today has its recording now"}
+        </p>
       </section>
     );
   // Today's line agrees with Home: nothing when nothing was tried.
@@ -218,30 +232,131 @@ export function MissingLine({
   );
 }
 
+/** What the line says: the calls it counts, and whether it asks instead. */
+type Said = Readonly<{
+  missing: MissingRecordings;
+  /** The India day it counts. */
+  on: string;
+  ask: boolean;
+  /** It was on the page when the last recording arrived. */
+  arrived?: boolean;
+}>;
+
+/** Today's line has something to say: calls were tried, some have no recording. */
+const speaks = (said: Said | null): boolean =>
+  !!said && said.missing.calls > 0 && said.missing.tried > 0;
+
+/** The line is on the page: with its count, or saying the last one arrived. */
+const shows = (said: Said | null): boolean =>
+  speaks(said) || said?.arrived === true;
+
+/** What the line counted earlier today for this person: counts, never names. */
+function saidToday(who: string): Said | null {
+  try {
+    const last: unknown = JSON.parse(localStorage.getItem(LAST_KEY) ?? "null");
+    if (typeof last !== "object" || last === null) return null;
+    const { calls, tried, ask, day, person } = last as Record<string, unknown>;
+    if (person !== who || day !== today()) return null;
+    if (!Number.isInteger(calls) || !Number.isInteger(tried)) return null;
+    return {
+      missing: {
+        calls: calls as number,
+        tried: tried as number,
+        latest_at: null,
+        items: [],
+      },
+      on: day,
+      ask: ask === true && askOpen(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function keepToday(who: string, { missing, ask, on }: Said) {
+  try {
+    localStorage.setItem(
+      LAST_KEY,
+      JSON.stringify({
+        person: who,
+        day: on,
+        calls: missing.calls,
+        tried: missing.tried,
+        ask,
+      }),
+    );
+  } catch {
+    // Private windows: the line arrives with its answer, as before.
+  }
+}
+
 /** Calls and Reports: the seller's own calls without a recording, today or the bell's day. */
 export function RecordingLine() {
   const access = useWorkspaceAccess();
-  const ready =
+  const who =
     access?.authenticated === true &&
     access.status === "ready" &&
-    access.context !== null;
+    access.context !== null
+      ? `${access.context.tenantId}:${access.context.personId}`
+      : null;
   const [day] = useState(askedDay);
-  const [missing, setMissing] = useState<MissingRecordings | null>(null);
+  return who ? <OwnLine key={who} who={who} day={day} /> : null;
+}
+
+/** One person's line. It opens with what this phone last heard today. */
+function OwnLine({ who, day }: { who: string; day: string | null }) {
+  const [said, setSaid] = useState<Said | null>(() =>
+    day ? null : saidToday(who),
+  );
+  const openedAt = useRef<number | null>(null);
   // Read only once the line has calls to name; the ask is decided once a visit.
-  const [consent, setConsent] = useState<AutoAnalysis | null>(null);
-  const [nudge, setNudge] = useState<boolean | null>(null);
-  const counted =
-    !day && missing !== null && missing.calls > 0 && missing.tried > 0;
+  const ask = useRef<boolean | null>(null);
+  const asking = useRef(false);
+
+  const asks = speaks(said) && said?.ask === true;
+  useEffect(() => {
+    asking.current = asks;
+    // The day's one ask is on the page: never again today.
+    if (asks) markNudged();
+  }, [asks]);
 
   useEffect(() => {
-    if (!ready) return;
+    openedAt.current ??= performance.now();
     const controller = new AbortController();
+    // A line that waited takes its place while nobody is reading the list:
+    // as the page is left (a kept tab comes back with it) or the app returns.
+    const opens = () =>
+      setSaid((was) =>
+        day || (speaks(was) && was?.on === today()) ? was : saidToday(who),
+      );
     const read = async () => {
       if (document.visibilityState === "hidden") return;
       try {
-        setMissing(
-          await readMissingRecordings(controller.signal, day ?? undefined),
+        const missing = await readMissingRecordings(
+          controller.signal,
+          day ?? undefined,
         );
+        const on = day ?? today();
+        if (!day && ask.current === null && missing.calls && missing.tried)
+          ask.current = await readAutoAnalysis(controller.signal).then(
+            (view) =>
+              // Already asked on this page: it stays until it is answered.
+              asking.current
+                ? !view.can_start && view.state === "ask"
+                : nudgeDue(view),
+            () => asking.current,
+          );
+        if (controller.signal.aborted) return;
+        const next: Said = { missing, on, ask: ask.current === true };
+        if (!day) keepToday(who, next);
+        const settled =
+          performance.now() - (openedAt.current ?? 0) >= SETTLES_MS;
+        setSaid((was) => {
+          if (day) return next;
+          if (shows(was) && was?.on === on)
+            return speaks(next) ? next : { ...next, arrived: true };
+          return settled && !shows(was) ? was : next;
+        });
       } catch {
         // A failed read shows nothing; the next one tries again.
       }
@@ -249,44 +364,39 @@ export function RecordingLine() {
     void read();
     const timer = window.setInterval(() => void read(), EVERY_MS);
     const stop = onPhoneSignal((event) => {
-      if (event === "resume") void read();
+      if (event !== "resume") return;
+      opens();
+      void read();
     });
     return () => {
       controller.abort();
       window.clearInterval(timer);
       stop();
+      opens();
     };
-  }, [ready, day]);
+  }, [who, day]);
 
-  useEffect(() => {
-    if (!counted || consent) return;
-    const controller = new AbortController();
-    readAutoAnalysis(controller.signal).then(
-      (view) => {
-        // Decided once a visit: the day's one ask, never again today.
-        const due = nudgeDue(view);
-        if (due) markNudged();
-        setConsent(view);
-        setNudge(due);
-      },
-      () => setNudge(false),
-    );
-    return () => controller.abort();
-  }, [counted, consent]);
-
-  if (missing && counted && nudge)
+  if (!said) return null;
+  if (asks) {
+    const answered = () => {
+      ask.current = false;
+      setSaid((was) => was && { ...was, ask: false });
+    };
     return (
       <ConsentNudge
-        calls={missing.calls}
+        calls={said.missing.calls}
         onTurnOn={() => {
           if (inPhoneApp()) askConsent();
-          setNudge(false);
+          answered();
         }}
         onNotNow={() => {
           notNow();
-          setNudge(false);
+          answered();
         }}
       />
     );
-  return missing ? <MissingLine missing={missing} day={day} /> : null;
+  }
+  return (
+    <MissingLine missing={said.missing} day={day} arrived={said.arrived} />
+  );
 }

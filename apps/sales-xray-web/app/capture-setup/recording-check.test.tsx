@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { act } from "react";
+import { act, Activity, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -62,16 +62,34 @@ afterEach(async () => {
   window.history.replaceState(null, "", "/");
 });
 
-async function mount(
+/** The signed-in seller around the line. */
+const signedIn = (children: ReactNode, personId = "p") => (
+  <WorkspaceAccessContext.Provider
+    value={{
+      status: "ready",
+      authenticated: true,
+      context: { personId, sessionId: "s", tenantId: "t" },
+      workspaces: [],
+      retry: () => {},
+    }}
+  >
+    {children}
+  </WorkspaceAccessContext.Provider>
+);
+
+/** What the server counts; `held` keeps its answer on the way until let go. */
+function serve(
   calls: number,
   tried: number,
   items = ITEMS,
   consent: string | null = null,
+  held?: Promise<void>,
 ) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
       asked.push(String(input));
+      await held;
       if (consent && String(input).includes("/call-ai/auto-analysis"))
         return new Response(
           JSON.stringify({
@@ -93,22 +111,27 @@ async function mount(
       );
     }),
   );
-  await act(async () =>
-    root.render(
-      <WorkspaceAccessContext.Provider
-        value={{
-          status: "ready",
-          authenticated: true,
-          context: { personId: "p", sessionId: "s", tenantId: "t" },
-          workspaces: [],
-          retry: () => {},
-        }}
-      >
-        <RecordingLine />
-      </WorkspaceAccessContext.Provider>,
-    ),
-  );
+}
+
+async function settle() {
   for (let i = 0; i < 8; i++) await act(async () => await Promise.resolve());
+}
+
+async function mount(
+  calls: number,
+  tried: number,
+  items = ITEMS,
+  consent: string | null = null,
+) {
+  serve(calls, tried, items, consent);
+  await act(async () => root.render(signedIn(<RecordingLine />)));
+  await settle();
+}
+
+/** The page is left and opened again. */
+async function reopen() {
+  await act(async () => root.unmount());
+  root = createRoot(host);
 }
 
 const button = (label: string) =>
@@ -232,5 +255,124 @@ it("keeps away a week after Not now, and never asks someone who turned it off", 
   await mount(2, 5, ITEMS, "off");
   expect(host.querySelector("section")?.textContent).toBe(
     "2 calls today have no recording·Fix",
+  );
+});
+
+// 22 Dec 2026: the line never pushes a list that is already being read.
+const never = new Promise<void>(() => {});
+const words = () => host.querySelector("section")?.textContent ?? null;
+
+it("is on the page from its first frame, from the day's count alone", async () => {
+  await mount(2, 9);
+  // Kept on the phone: how many, never who or which call.
+  const kept = JSON.stringify({ ...localStorage });
+  expect(kept).toContain('\\"calls\\":2');
+  for (const secret of ["Rohan", LEAD, ITEMS[0].event_id, ITEMS[0].at])
+    expect(kept).not.toContain(secret);
+  await reopen();
+  // The server has not answered yet.
+  serve(2, 9, ITEMS, null, never);
+  await act(async () => root.render(signedIn(<RecordingLine />)));
+  expect(words()).toBe("2 calls today have no recording·Fix");
+});
+
+it("keeps a count for its own person and its own day", async () => {
+  await mount(2, 9);
+  await reopen();
+  serve(2, 9, ITEMS, null, never);
+  await act(async () => root.render(signedIn(<RecordingLine />, "another")));
+  expect(host.innerHTML).toBe("");
+  await reopen();
+  vi.useFakeTimers({ now: Date.now() + 24 * 60 * 60 * 1000 });
+  try {
+    await act(async () => root.render(signedIn(<RecordingLine />)));
+    expect(host.innerHTML).toBe("");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("lets an answer that comes late wait for the next opening", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  let letGo = () => {};
+  serve(3, 9, ITEMS, null, new Promise((done) => (letGo = done)));
+  await act(async () => root.render(signedIn(<RecordingLine />)));
+  clock.mockReturnValue(4_000);
+  letGo();
+  await settle();
+  expect(host.innerHTML).toBe("");
+  clock.mockRestore();
+  await reopen();
+  serve(3, 9, ITEMS, null, never);
+  await act(async () => root.render(signedIn(<RecordingLine />)));
+  expect(words()).toBe("3 calls today have no recording·Fix");
+});
+
+it("comes with a kept tab the moment it is shown again", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  let letGo = () => {};
+  serve(3, 9, ITEMS, null, new Promise((done) => (letGo = done)));
+  const tab = (mode: "visible" | "hidden") =>
+    signedIn(
+      <Activity mode={mode}>
+        <RecordingLine />
+      </Activity>,
+    );
+  await act(async () => root.render(tab("visible")));
+  clock.mockReturnValue(4_000);
+  letGo();
+  await settle();
+  expect(host.innerHTML).toBe("");
+  // Left for another tab, then back, before the server says anything new.
+  serve(3, 9, ITEMS, null, never);
+  await act(async () => root.render(tab("hidden")));
+  await act(async () => root.render(tab("visible")));
+  expect(words()).toBe("3 calls today have no recording·Fix");
+  clock.mockRestore();
+});
+
+it("changes its words in its own place when the last recording arrives", async () => {
+  vi.useFakeTimers();
+  try {
+    await mount(1, 9);
+    expect(words()).toBe("1 call today has no recording·Fix");
+    const later = async (calls: number, tried: number) => {
+      serve(calls, tried);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(120_000)));
+      await settle();
+    };
+    await later(0, 9);
+    expect(words()).toBe("Every call today has its recording now");
+    // It says so for as long as the page is read, and counts the next one.
+    await later(0, 10);
+    expect(words()).toBe("Every call today has its recording now");
+    await later(1, 11);
+    expect(words()).toBe("1 call today has no recording·Fix");
+  } finally {
+    vi.useRealTimers();
+  }
+  // As tall as with its button, so nothing under it moves.
+  const css = readFileSync(
+    join(process.cwd(), "app/capture-setup/capture-setup.module.css"),
+    "utf8",
+  );
+  expect(css).toMatch(/\.missingLine p \{\s*min-height: 44px;/);
+});
+
+it("keeps the day's ask on the page until it is answered", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  let letGo = () => {};
+  serve(3, 9, ITEMS, "ask", new Promise((done) => (letGo = done)));
+  await act(async () => root.render(signedIn(<RecordingLine />)));
+  clock.mockReturnValue(4_000);
+  letGo();
+  await settle();
+  expect(host.innerHTML).toBe("");
+  clock.mockRestore();
+  await reopen();
+  // Opened with the ask, and still asking once the server has answered.
+  await mount(3, 9, ITEMS, "ask");
+  expect(words()).toBe(
+    "3 calls today could have had a coaching report·Turn on·Not now",
   );
 });

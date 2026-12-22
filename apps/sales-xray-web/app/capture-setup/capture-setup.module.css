@@ -557,6 +557,12 @@
   background: var(--sx-tone-good-soft);
 }
 
+/* The same height with and without a button: when the last recording arrives
+   the words change and the list under them stays where it is. */
+.missingLine p {
+  min-height: 44px;
+}
+
 .missingLine button {
   min-height: 44px;
 }
