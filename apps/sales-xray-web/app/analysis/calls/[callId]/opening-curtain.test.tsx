@@ -40,13 +40,21 @@ const wait = (ms: number) =>
     await new Promise((resolve) => setTimeout(resolve, ms));
   });
 
-function report(card: () => DOMRect) {
+/** The report as it stands in the page: 328 px of room, `content` px used. */
+function report(content: number) {
   const part = document.createElement("section");
   part.setAttribute("data-xray-part", "overview");
-  part.getBoundingClientRect = card;
+  part.getBoundingClientRect = box(16, 241, 328, 320);
+  Object.defineProperty(part, "clientWidth", { value: 328 });
+  const fill = (width: number) =>
+    Object.defineProperty(part, "scrollWidth", {
+      value: width,
+      configurable: true,
+    });
+  fill(content);
   studio.replaceChildren(part);
   studio.setAttribute("data-stage", "report");
-  return part;
+  return fill;
 }
 
 it("lies over the page exactly where the page's own outline is, and answers to nothing", async () => {
@@ -64,11 +72,11 @@ it("waits while the call opens, and dissolves once the report stands still insid
   await act(async () => root.render(<OpeningCurtain />));
   await wait(120);
   expect(state()).toBe("over");
-  // The report is there but wider than the page: not yet.
-  const part = report(box(16, 241, 420, 320));
+  // The report is there but its cards still run past the page: not yet.
+  const fill = report(402);
   await wait(120);
   expect(state()).toBe("over");
-  part.getBoundingClientRect = box(16, 241, 328, 320);
+  fill(328);
   await wait(120);
   expect(state()).toBe("lifting");
   await wait(420);

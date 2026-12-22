@@ -88,7 +88,7 @@ import {
   type Submission,
   type UploadPolicy,
 } from "./acquisition-client";
-import { PageSkeleton } from "./shell/page-skeleton";
+import { ReportGhost } from "./shell/report-ghost";
 import { ReportScrollRail } from "./report-scroll-rail";
 import { CallMap, CallMapMini } from "./call-map";
 import { KeyFacts } from "./key-facts";
@@ -2713,13 +2713,8 @@ export function AcquisitionStudio({
         >
           <div className="studio-main">
             {opening ? (
-              <>
-                <p className="visually-hidden" role="status" aria-live="polite">
-                  Opening your saved call
-                </p>
-                {/* Takes over from the route's identical outline: no fade. */}
-                <PageSkeleton variant="report" instant />
-              </>
+              // The same outline as the screens before it: nothing changes.
+              <ReportGhost />
             ) : (
               <section
                 className={`panel ${styles.processingPanel}`}

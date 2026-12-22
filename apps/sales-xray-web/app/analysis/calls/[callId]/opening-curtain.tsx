@@ -72,14 +72,12 @@ export function OpeningCurtain() {
         return;
       }
       since ||= now;
-      const card = area
-        .querySelector("[data-xray-part]")
-        ?.getBoundingClientRect();
-      const at = card?.height ? `${card.left} ${card.top} ${card.width}` : "";
+      const part = area.querySelector<HTMLElement>("[data-xray-part]");
+      const box = part?.getBoundingClientRect();
+      const at = box?.height ? `${box.left} ${box.top} ${box.width}` : "";
+      // Still, and with everything in it inside the page's width.
       const still =
-        Boolean(card && at) &&
-        at === last &&
-        card!.right <= area.getBoundingClientRect().right + 1;
+        at !== "" && at === last && part!.scrollWidth <= part!.clientWidth + 1;
       last = at;
       if (still || now - since >= SETTLE_MS) setPhase("lifting");
       else frame = requestAnimationFrame(look);
