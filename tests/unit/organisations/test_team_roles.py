@@ -137,6 +137,46 @@ async def test_admin_invites_sales_managers_and_viewers_but_not_admins_or_financ
 
 
 @pytest.mark.asyncio
+async def test_an_invite_is_taken_back_by_whoever_may_give_its_role(state):
+    team = await _team(state)
+    sent = {}
+    for role in ("admin", "finance", "manager", "member", "viewer"):
+        result = await state.service.request_member(
+            team.tenant_id,
+            f"new-{role}@example.test",
+            role,
+            uuid4(),
+            actor_person_id=state.owner_id,
+        )
+        sent[role] = UUID(str(result["invite_id"]))
+
+    async def take_back(role, person):
+        await state.service.revoke_invite(
+            team.tenant_id, sent[role], uuid4(), actor_person_id=person
+        )
+
+    def waiting():
+        return sorted(
+            state.session.scalars(
+                select(OrganisationInvite.role).where(
+                    OrganisationInvite.tenant_id == team.tenant_id,
+                    OrganisationInvite.status == "pending",
+                )
+            )
+        )
+
+    for role in ("manager", "member", "viewer"):
+        await take_back(role, team.admin)
+    for role in ("admin", "finance"):
+        with pytest.raises(AuthorizationDenied, match="Only the owner"):
+            await take_back(role, team.admin)
+    assert waiting() == ["admin", "finance"]
+    for role in ("admin", "finance"):
+        await take_back(role, state.owner_id)
+    assert waiting() == []
+
+
+@pytest.mark.asyncio
 async def test_removal_revokes_their_keys_and_app_connections_only_here(state):
     team = await _team(state)
     other = await create_org(state, name="Another Example")
