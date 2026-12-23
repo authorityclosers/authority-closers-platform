@@ -1485,6 +1485,12 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
             owner = test or await owner_alerts.words(lead_desk)
             if owner is not None:
                 return owner
+            # Their phone stopped recording, unless a lead alert went after it.
+            from ac_platform.call_ai import capture_stopped
+
+            stopped = await capture_stopped.words(lead_desk)
+            if stopped is not None and not await task_push.newer_lead(lead_desk, stopped[1]):
+                return stopped[0]
             # The Founders Brain's news (18 Dec 2026), unless a lead alert went after it.
             from ac_platform.ask_dipak import founders_brain_notice
 

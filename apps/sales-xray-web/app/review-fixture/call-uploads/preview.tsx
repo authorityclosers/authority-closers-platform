@@ -3,7 +3,8 @@
 /**
  * Review fixture: Settings → This phone → Call uploads (SX-AUTOUPLOAD, 25 Nov 2026) as the phone app shows it, in a
  * browser. A stand-in phone bridge answers with one of these states (?view=): ok (default: uploading, one failed,
- * one waiting), terms (stopped by new upload terms), private (Google's Phone app), off (uploads off), recording
+ * one waiting), terms (stopped by new upload terms), private (Google's Phone app), off (uploads off), signed_out
+ * (stopped by a sign-out), silent (the phone never answers), recording
  * (the dialer isn't recording), calls and notices (the phone doesn't allow call history, or upload notices), web (a
  * computer's browser: no phone bridge, "Get the Android app"), iphone (the iPhone app: "Upload a call"). Fictional
  * names only.
@@ -19,6 +20,8 @@ type View =
   | "terms"
   | "private"
   | "off"
+  | "signed_out"
+  | "silent"
   | "recording"
   | "calls"
   | "notices"
@@ -29,9 +32,14 @@ function answers(view: View): Record<string, () => unknown> {
   const now = Date.now();
   const status = {
     supported: true,
-    on: view !== "off" && view !== "terms",
+    on: view !== "off" && view !== "terms" && view !== "signed_out",
     wifiOnly: false,
-    health: view === "terms" ? "consent" : view === "off" ? "off" : "ok",
+    health:
+      view === "terms"
+        ? "consent"
+        : view === "off" || view === "signed_out"
+          ? view
+          : "ok",
     pending: 1,
     lastUploadAt: now - 4 * 60_000,
     lastUploadLead: "Rohan Deshmukh",
@@ -134,6 +142,7 @@ function installPhone(view: View): void {
   const table = answers(view);
   target.SXPhone = {
     postMessage(data: string) {
+      if (view === "silent") return;
       const { id, method } = JSON.parse(data) as { id: string; method: string };
       const answer = table[method];
       window.setTimeout(() => {
@@ -166,6 +175,8 @@ export function CallUploadsPreview() {
       asked === "terms" ||
       asked === "private" ||
       asked === "off" ||
+      asked === "signed_out" ||
+      asked === "silent" ||
       asked === "recording" ||
       asked === "calls" ||
       asked === "notices" ||
