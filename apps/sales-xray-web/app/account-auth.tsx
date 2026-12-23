@@ -33,7 +33,10 @@ import { useIPhoneApp } from "./in-app-client";
 import {
   ACCOUNT_CLOSED,
   ACCOUNT_CLOSED_MESSAGE,
+  CODES_USED_UP,
+  CODE_TRIES_USED_UP,
   FACEBOOK_NOT_READY,
+  RATE_LIMITED,
   emailCodeRequest,
   finishNativeSignIn,
   isAuthCompleteMessage,
@@ -87,6 +90,8 @@ const PREVIEW_CONFIG: EmailCodeConfig = {
 // The order the sign-in screen offers them in (owner, 19 Oct 2026); Pulse,
 // Estate Autopilots' work app, follows once it is set up here (25 Oct 2026).
 const PROVIDERS = ["google", "apple", "facebook", "pulse"] as const;
+const CODE_TRIES_MESSAGE =
+  "Too many wrong codes. Choose another way to sign in, or try again in an hour.";
 const GOOGLE_SHEET_NOT_OPENED =
   "Google sign-in didn't open on this phone. Try again, or use an email code.";
 // Decorative "x-ray" of a conversation: a scan passes over a two-speaker
@@ -644,12 +649,28 @@ export function AccountAuth({
       if (
         !request.signal.aborted &&
         !(await refreshConsentAfterFailure(request.signal))
-      )
+      ) {
+        const why = failure instanceof Error ? failure.message : "";
+        if (why === CODES_USED_UP) {
+          // No new email goes out for now; the newest code this email got still works.
+          const time = Date.now();
+          setEmail(address);
+          setNow(time);
+          setRetryAt(time + activeConfig.resend_after_seconds * 1000);
+          setExpiresAt(time + activeConfig.expires_in_seconds * 1000);
+          setSessionCheckNeeded(false);
+          setStep("code");
+        }
         setError(
-          failure instanceof Error && failure.message === "rate-limited"
-            ? "Please wait a moment before requesting another code."
-            : "We couldn’t send a code just now. Please try again.",
+          why === CODES_USED_UP
+            ? "Too many codes for this email. Use the newest one, or choose another way to sign in."
+            : why === CODE_TRIES_USED_UP
+              ? CODE_TRIES_MESSAGE
+              : why === RATE_LIMITED
+                ? "Please wait a moment before requesting another code."
+                : "We couldn’t send a code just now. Please try again.",
         );
+      }
     } finally {
       inFlight.current = false;
       if (!request.signal.aborted) setPending(false);
@@ -714,8 +735,13 @@ export function AccountAuth({
             "Your code was accepted, but your account session could not be confirmed. Check again below.",
           );
         } else if (!(await refreshConsentAfterFailure(request.signal))) {
+          const why = failure instanceof Error ? failure.message : "";
           setError(
-            "That code could not be verified. Check the latest email, or request a new code.",
+            why === CODE_TRIES_USED_UP
+              ? CODE_TRIES_MESSAGE
+              : why === RATE_LIMITED
+                ? "Too many tries. Try again in a few minutes."
+                : "That code could not be verified. Check the latest email, or request a new code.",
           );
         }
       }
@@ -766,7 +792,9 @@ export function AccountAuth({
         setError(
           failure instanceof Error && failure.message === ACCOUNT_CLOSED
             ? ACCOUNT_CLOSED_MESSAGE
-            : "We couldn’t complete password sign-in. Check your details or try again later.",
+            : failure instanceof Error && failure.message === RATE_LIMITED
+              ? "Too many tries. Sign in with an email code, or try again in 15 minutes."
+              : "We couldn’t complete password sign-in. Check your details or try again later.",
         );
     } finally {
       if (passwordRef.current) passwordRef.current.value = "";

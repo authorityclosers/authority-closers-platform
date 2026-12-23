@@ -20,9 +20,13 @@ from ac_platform.audit.models import AuditEvent
 from ac_platform.http.auth import install_identity_http
 from ac_platform.http.problem import register_problem_handlers
 from ac_platform.http.sales_xray_profile import install_sales_xray_profile_http
-from ac_platform.identity.email_login import decrypt_email_login_code
+from ac_platform.identity.email_login import (
+    EMAIL_LOGIN_REQUEST_EVENT,
+    decrypt_email_login_code,
+)
 from ac_platform.identity.models import EmailLoginCode, Person
 from ac_platform.identity.models import Session as IdentitySession
+from ac_platform.outbox.models import OutboxEvent
 from ac_platform.tenancy.models import Membership, Tenant
 from tests.integration.test_password_identity_http_postgresql import (
     _email_code_settings,
@@ -105,13 +109,19 @@ def test_email_account_profile_eligibility_and_repeat_login_share_one_identity(
                 assert rejected_consent.status_code == 202
                 assert rejected_consent.json()["accepted"] is True
                 with Session(postgres_harness.engine) as database:
+                    # The request is counted; it carries no consent and mails nothing.
+                    counted = database.scalar(
+                        select(EmailLoginCode).where(EmailLoginCode.normalized_email == email)
+                    )
+                    assert counted is not None
+                    assert counted.consent_version is None
                     assert (
                         database.scalar(
-                            select(EmailLoginCode.id).where(
-                                EmailLoginCode.normalized_email == email
-                            )
+                            select(func.count())
+                            .select_from(OutboxEvent)
+                            .where(OutboxEvent.event_type == EMAIL_LOGIN_REQUEST_EVENT)
                         )
-                        is None
+                        == 0
                     )
                 requested = await client.post(
                     "/v1/auth/email-code/request",

@@ -424,6 +424,40 @@ class WrongTries:
         self._tries.pop(name, None)
 
 
+class CodeTries(WrongTries):
+    """Tries at one address's sign-in code from one sender (address digest and network
+    address). Each sender has their own few, so nobody's tries use up somebody else's; the
+    code itself counts each sender once per send window (identity/email_login.py)."""
+
+    def __init__(
+        self,
+        *,
+        most: int,
+        seconds: float,
+        names: int = 10_000,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        super().__init__(most=most, seconds=seconds, names=names, clock=clock)
+        self._counted: dict[str, str] = {}
+
+    def begin(self, name: str) -> int:
+        wait = super().begin(name)
+        if len(self._counted) > len(self._tries):
+            self._counted = {key: seen for key, seen in self._counted.items() if key in self._tries}
+        return wait
+
+    def first(self, name: str, window: str) -> bool:
+        """Whether this wrong code is the sender's first in this send window."""
+        if self._counted.get(name) == window:
+            return False
+        self._counted[name] = window
+        return True
+
+    def right(self, name: str) -> None:
+        super().right(name)
+        self._counted.pop(name, None)
+
+
 def _header_values(scope: Scope, name: bytes) -> Iterable[bytes]:
     return (value for key, value in scope.get("headers", []) if key.lower() == name)
 

@@ -51,6 +51,11 @@ export interface PasswordSessionResponse {
   display_name: string | null;
 }
 
+export interface PasswordVerifiedResponse extends PasswordSessionResponse {
+  /** For the reset page: this browser is not the one that registered. */
+  choose_password?: string | null;
+}
+
 export interface PasswordRecoveryResponse {
   accepted: true;
 }
@@ -958,7 +963,7 @@ export function createLearnerApi(
       ),
     verifyPasswordEmail: async (token: string) =>
       rememberAuthenticatedOwner(
-        await jsonMutation<PasswordSessionResponse>(
+        await jsonMutation<PasswordVerifiedResponse>(
           "/v1/auth/password/verify",
           {
             token,

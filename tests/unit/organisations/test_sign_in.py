@@ -14,6 +14,7 @@ from ac_platform.audit.service import verify_audit_chain_sync
 from ac_platform.billing.order_models import BillingPeriod, BillingSubscription
 from ac_platform.http.identity_provider_facebook import FACEBOOK_ISSUER
 from ac_platform.identity.models import Person, PersonEmail, ProviderIdentity
+from ac_platform.identity.person_emails import UNCHECKED_ISSUER
 from ac_platform.organisations.service import OrganisationService
 from ac_platform.tenancy.models import (
     Membership,
@@ -145,7 +146,7 @@ async def test_domain_join_fails_closed(state, case):  # noqa: F811
     )
 
 
-@pytest.mark.parametrize("case", ["code", "google", "facebook_added_later"])
+@pytest.mark.parametrize("case", ["code", "earlier_code", "google", "facebook_added_later"])
 async def test_an_address_from_a_facebook_sign_up_joins_once_it_is_checked(state, case):  # noqa: F811
     org = await create_org(state)
     await set_domains(state, org.tenant_id)
@@ -170,7 +171,7 @@ async def test_an_address_from_a_facebook_sign_up_joins_once_it_is_checked(state
         ]
     )
     state.session.flush()
-    assert sign_in.UNCHECKED_ISSUER == FACEBOOK_ISSUER
+    assert UNCHECKED_ISSUER == FACEBOOK_ISSUER
 
     def member():
         return state.session.get(Membership, (org.tenant_id, state.worker_id))
@@ -183,6 +184,10 @@ async def test_an_address_from_a_facebook_sign_up_joins_once_it_is_checked(state
         await join(state, proved="worker@home.test")
         assert member() is None
         await join(state, proved="Worker@Example.test")
+    elif case == "earlier_code":
+        person.email_verified_at = datetime.now(UTC) + timedelta(days=1)
+        state.session.flush()
+        await join(state, assertion=home)
     elif case == "google":
         state.session.add(
             ProviderIdentity(
