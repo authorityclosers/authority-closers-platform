@@ -115,6 +115,9 @@ only add to the queue, never merge.
   queue, and no later scan brings it back. A retry is one decision.
 - `POST /duplicates/scan`: look now, one scan per organisation at a time.
 - `POST /duplicates/merge` and `POST /merges/{merge_id}/undo` are D3's.
+- `GET /merges`: the merges that can still be taken back, the newest first (50 at most). Owners and
+  managers only. A merge whose kept lead was itself merged later is listed once that later merge is
+  taken back; one with a lead in the Bin, once the lead is restored.
 - Leads: `GET /leads?duplicates=review` lists the leads in a certain or probable pair
   (owners and admins).
 - The lead page (`LeadDetail`): `duplicates` (up to 5 hints, owners and admins only),

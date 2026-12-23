@@ -1178,6 +1178,13 @@ class MergeView(Model):
     undone_at: datetime | None = None
 
 
+class MergeList(Model):
+    """The merges that can still be taken back, the newest first."""
+
+    schema_: Literal["lead-desk/1"] = Field(SCHEMA, alias="schema")
+    merges: tuple[MergeView, ...]
+
+
 DuplicateBand = Literal["certain", "probable", "possible"]
 
 

@@ -24,18 +24,20 @@ Nothing is sent to a lead, an ad platform or a partner. Audit events throughout.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID, uuid5
 
 from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy.orm import aliased
 
 from ac_platform.audit.service import append_audit_event
 from ac_platform.call_data.models import CallObject, CallObjectDecision
 from ac_platform.lead_desk import dupes
 from ac_platform.lead_desk import meetings as meeting_rows
 from ac_platform.lead_desk import tags as lead_tags
-from ac_platform.lead_desk.contracts import MergeLeads, MergeView, UndoMerge
+from ac_platform.lead_desk.contracts import MergeLeads, MergeList, MergeView, UndoMerge
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.models import (
@@ -58,6 +60,8 @@ if TYPE_CHECKING:
     from ac_platform.lead_desk.store import LeadDesk
 
 UNDO_FOR: Final = timedelta(days=30)
+# The merges that can still be taken back, at most this many in one answer.
+RECENT: Final = 50
 # The rows that are the lead's story, moved with it. Ad conversions, partner events, SLA
 # records and read marks stay with the lead they were made for: a merge sends nothing.
 MOVED: Final[tuple[tuple[str, Any], ...]] = (
@@ -131,32 +135,79 @@ def _owner_words(why: str, name: str | None, by: str, others: list[str]) -> str:
     return "Nobody worked on these leads lately; it stays as it was"
 
 
-async def _view(desk: LeadDesk, row: LeadMerge) -> MergeView:
-    names = await desk._names([row.owner_person_id])
-    kept = await desk.db.get(Lead, row.survivor_lead_id)
-    gone = await desk.db.get(Lead, row.merged_lead_id)
-    others = [UUID(item) for item in row.moved.get("also_worked", [])]
-    other_names = await desk._names(others)
-    return MergeView(
-        merge_id=row.id,
-        kept_lead_id=row.survivor_lead_id,
-        kept_name=kept.name if kept is not None else "",
-        merged_lead_id=row.merged_lead_id,
-        merged_name=gone.name if gone is not None else "",
-        owner_person_id=row.owner_person_id,
-        owner_name=names.get(row.owner_person_id) if row.owner_person_id else None,
-        owner_reason=row.owner_reason,
-        owner_why=str(row.moved.get("owner_why", "")),
-        also_worked=tuple(other_names[person] for person in others if person in other_names),
-        moved={
-            key: len(value)
-            for key, value in row.moved.items()
-            if isinstance(value, list) and key in {name for name, _ in MOVED}
-        },
-        created_at=row.created_at,
-        undo_until=row.created_at + UNDO_FOR,
-        undone_at=row.undone_at,
+async def _views(desk: LeadDesk, rows: Sequence[LeadMerge]) -> tuple[MergeView, ...]:
+    """These merges in words: their leads' and people's names are read once for all of them."""
+    if not rows:
+        return ()
+    wanted = {lead for row in rows for lead in (row.survivor_lead_id, row.merged_lead_id)}
+    leads = {
+        lead_id: name
+        for lead_id, name in (
+            await desk.db.execute(
+                select(Lead.id, Lead.name).where(
+                    Lead.tenant_id == desk.tenant_id, Lead.id.in_(wanted)
+                )
+            )
+        ).tuples()
+    }
+    others = {row.id: [UUID(item) for item in row.moved.get("also_worked", [])] for row in rows}
+    names = await desk._names(
+        [*(row.owner_person_id for row in rows), *(one for ids in others.values() for one in ids)]
     )
+    kinds = {name for name, _ in MOVED}
+    return tuple(
+        MergeView(
+            merge_id=row.id,
+            kept_lead_id=row.survivor_lead_id,
+            kept_name=leads.get(row.survivor_lead_id, ""),
+            merged_lead_id=row.merged_lead_id,
+            merged_name=leads.get(row.merged_lead_id, ""),
+            owner_person_id=row.owner_person_id,
+            owner_name=names.get(row.owner_person_id) if row.owner_person_id else None,
+            owner_reason=row.owner_reason,
+            owner_why=str(row.moved.get("owner_why", "")),
+            also_worked=tuple(names[person] for person in others[row.id] if person in names),
+            moved={
+                key: len(value)
+                for key, value in row.moved.items()
+                if isinstance(value, list) and key in kinds
+            },
+            created_at=row.created_at,
+            undo_until=row.created_at + UNDO_FOR,
+            undone_at=row.undone_at,
+        )
+        for row in rows
+    )
+
+
+async def _view(desk: LeadDesk, row: LeadMerge) -> MergeView:
+    return (await _views(desk, (row,)))[0]
+
+
+async def recent(desk: LeadDesk) -> MergeList:
+    """The merges an owner or manager can still take back, the newest first (``RECENT`` at
+    most). One whose kept lead was itself merged later comes back after that one does, and a
+    lead in the Bin is restored first, so neither is listed until then."""
+    desk._require_manager()
+    kept, gone = aliased(Lead), aliased(Lead)
+    rows = (
+        await desk.db.scalars(
+            select(LeadMerge)
+            .join(kept, kept.id == LeadMerge.survivor_lead_id)
+            .join(gone, gone.id == LeadMerge.merged_lead_id)
+            .where(
+                LeadMerge.tenant_id == desk.tenant_id,
+                LeadMerge.undone_at.is_(None),
+                LeadMerge.created_at >= desk.now - UNDO_FOR,
+                kept.merged_into_id.is_(None),
+                kept.binned_at.is_(None),
+                gone.binned_at.is_(None),
+            )
+            .order_by(LeadMerge.created_at.desc(), LeadMerge.id)
+            .limit(RECENT)
+        )
+    ).all()
+    return MergeList(merges=await _views(desk, rows))
 
 
 async def merge(desk: LeadDesk, command: MergeLeads) -> MergeView:

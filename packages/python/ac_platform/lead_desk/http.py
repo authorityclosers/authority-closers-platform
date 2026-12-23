@@ -128,6 +128,7 @@ from ac_platform.lead_desk.contracts import (
     LeadTagsChanged,
     Me,
     MergeLeads,
+    MergeList,
     MergeView,
     MessageSent,
     MovePipeline,
@@ -691,6 +692,13 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         no_query(request)
         async with desk_for(request, response, write=True) as lead_desk:
             return await merging.merge(lead_desk, command)
+
+    @router.get("/merges", response_model=MergeList, response_model_by_alias=True)
+    async def merges(request: Request, response: Response) -> MergeList:
+        """Owners and managers: the merges that can still be taken back, the newest first."""
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return await merging.recent(lead_desk)
 
     @router.post("/merges/{merge_id}/undo", response_model=MergeView, response_model_by_alias=True)
     async def undo_merge(
