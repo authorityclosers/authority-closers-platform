@@ -19,11 +19,13 @@ from sqlalchemy import func, select, text
 
 from ac_platform.conversation_intelligence import gemini_audio, inference_worker
 from ac_platform.conversation_intelligence.acquisition_models import ConversationAcquisitionUsage
+from ac_platform.conversation_intelligence.acquisition_processing import AcquisitionProcessing
 from ac_platform.conversation_intelligence.models import (
     ConversationInferenceTask,
     ConversationRecording,
 )
 from ac_platform.conversation_intelligence.worker import _FencedExecutor
+from ac_platform.http import conversation_submissions
 from tests.database.test_auto_analysis_consent_postgresql import (
     _install,
     _seller_with_consent,
@@ -32,6 +34,7 @@ from tests.database.test_auto_analysis_consent_postgresql import (
 )
 from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
 from tests.database.test_conversation_postgresql import run
+from tests.database.test_conversation_reporting_pipeline_postgresql import ReportingBroker
 from tests.database.test_conversation_submission_http_postgresql import (
     ORIGIN,
     PREFIX,
@@ -331,6 +334,124 @@ def test_the_same_recording_sent_twice_at_once_is_kept_once(
                     assert await db.scalar(select(func.count(ConversationRecording.id))) == 1
                     kept = select(func.count()).select_from(ConversationAcquisitionUsage)
                     assert await db.scalar(kept) == 1
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_the_second_copy_of_a_call_waits_for_that_calls_ai_step_alone(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two copies of one call: the second comes to the storage before the first is kept, and goes
+    on when that call's AI step runs. It waits there, and the seller's next call is kept."""
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path, gemini=True)
+        setup.native.validate_source = ValidationFixtureRuntime().validate_source
+        there, go_on = asyncio.Event(), asyncio.Event()
+        asked, answer = asyncio.Event(), asyncio.Event()
+
+        @asynccontextmanager
+        async def fence(root: Path, *, exclusive: bool = True) -> AsyncIterator[Any]:
+            if root == setup.runtime.storage.root and not there.is_set():
+                there.set()
+                await asyncio.wait_for(go_on.wait(), 60)
+            async with _FencedExecutor(root, exclusive=exclusive) as turn:
+                yield turn
+
+        class Broker(ReportingBroker):
+            async def execute(self, *args: Any, **options: Any) -> Any:
+                asked.set()
+                await asyncio.wait_for(answer.wait(), 60)
+                return await super().execute(*args, **options)
+
+        worker = inference_worker.ConversationInferenceWorker(
+            setup.sessions,
+            setup.runtime.storage,
+            cast(Any, Broker(_wav_one_second_48k())),
+            authority=setup.authority,
+        )
+        step: asyncio.Task[bool] | None = None
+        try:
+            await _organisation(setup)
+            _install(setup)
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                await _seller_with_consent(setup, client)
+                submission = uuid4()
+                monkeypatch.setattr(conversation_submissions, "_FencedExecutor", fence)
+                second = asyncio.create_task(_send(client, submission, "standing"))
+                await asyncio.wait_for(there.wait(), 20)
+                await _standing_call(setup, client, submission=submission)
+                assert await _starter(setup).tick(now=setup.clock[0]) == ["started"]
+                step = asyncio.create_task(worker.run_once())
+                await asyncio.wait_for(asked.wait(), 20)
+                go_on.set()
+                async with asyncio.timeout(20):
+                    assert (await asyncio.create_task(_send(client, uuid4()))).status_code == 202
+                assert not second.done() and not step.done()
+                answer.set()
+                async with asyncio.timeout(20):
+                    assert await step
+                    assert (await second).status_code == 202
+            async with setup.sessions() as db:
+                assert await db.scalar(select(func.count(ConversationRecording.id))) == 2
+        finally:
+            go_on.set()
+            answer.set()
+            if step is not None:
+                await asyncio.gather(step, return_exceptions=True)
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_an_upload_the_database_undoes_is_kept_by_a_second_try(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PostgreSQL undoes one of two transactions that wait for each other. When that is the
+    upload, the file that was received is kept by one more try, and the phone reads 202."""
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        held, crossing = asyncio.Event(), asyncio.Event()
+        tries = 0
+        enqueue = AcquisitionProcessing.enqueue
+
+        async def crossed(self: Any, *args: Any) -> dict[str, Any]:
+            nonlocal tries
+            tries += 1
+            if tries == 1:
+                await self.database.execute(select(func.pg_advisory_xact_lock(2)))
+                crossing.set()
+                await self.database.execute(select(func.pg_advisory_xact_lock(1)))
+            return await enqueue(self, *args)
+
+        async def other() -> None:
+            async with setup.sessions() as db, db.begin():
+                await db.execute(select(func.pg_advisory_xact_lock(1)))
+                held.set()
+                await asyncio.wait_for(crossing.wait(), 20)
+                await asyncio.sleep(0.3)  # The one that waits first is the one that is undone.
+                await db.execute(select(func.pg_advisory_xact_lock(2)))
+
+        monkeypatch.setattr(AcquisitionProcessing, "enqueue", crossed)
+        try:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                _sign_in(setup, client)
+                beside = asyncio.create_task(other())
+                await held.wait()
+                async with asyncio.timeout(30):
+                    sent = await asyncio.create_task(_send(client, uuid4()))
+                    await beside
+            assert (sent.status_code, tries) == (202, 2), sent.text
+            async with setup.sessions() as db:
+                assert await db.scalar(select(func.count(ConversationRecording.id))) == 1
+                assert await db.scalar(select(func.count(ConversationAcquisitionUsage.id))) == 1
         finally:
             await setup.engine.dispose()
 

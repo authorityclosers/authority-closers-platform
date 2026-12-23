@@ -912,23 +912,32 @@ def install_submission_http(
                         await stream.aclose()
                 if received != int(lengths[0]):
                     raise fail(422, "The complete recording was not received.")
-                async with sessions() as database:
-                    kept_before = await database.scalar(
-                        select(ConversationAcquisitionUsage.id).where(
-                            ConversationAcquisitionUsage.tenant_id == workspace,
-                            ConversationAcquisitionUsage.submission_id == submission_id,
-                        )
+                # The audio check comes first, under its own lock: whoever waits for the storage
+                # never waits for another call's check.
+                async with _FencedExecutor(runtime.scratch.root) as turn:
+                    bounded_preflight = _preflight_with_deadline(
+                        preflight,
+                        deadline=request_deadline,
+                        now=asyncio.get_running_loop().time,
                     )
-                async with _FencedExecutor(runtime.storage.root, exclusive=kept_before is not None):
-                    async with _FencedExecutor(runtime.scratch.root) as turn:
-                        bounded_preflight = _preflight_with_deadline(
-                            preflight,
-                            deadline=request_deadline,
-                            now=asyncio.get_running_loop().time,
+                    measured = await turn.run(
+                        bounded_preflight.measure, path, submission_id, hashes[0]
+                    )
+
+                async def is_kept() -> bool:
+                    async with sessions() as database:
+                        found = await database.scalar(
+                            select(ConversationAcquisitionUsage.id).where(
+                                ConversationAcquisitionUsage.tenant_id == workspace,
+                                ConversationAcquisitionUsage.submission_id == submission_id,
+                            )
                         )
-                        measured = await turn.run(
-                            bounded_preflight.measure, path, submission_id, hashes[0]
-                        )
+                    return found is not None
+
+                async def keep() -> tuple[dict[str, Any], _Owner | None]:
+                    """The whole call in one transaction. Without an owner: an imported call
+                    that is here already, answered as it is."""
+                    nonlocal standing_consent
                     async with asynccontextmanager(current_owner)(request) as owner:
                         await require_sales_xray_write_profile(
                             owner.ownership.database, owner.actor
@@ -943,7 +952,7 @@ def install_submission_http(
                                 policy_sha256=policies[0],
                             )
                             if reused is not None:
-                                return reused
+                                return reused, None
                         if consents == ["standing"]:
                             # Turned off while the bytes streamed: this call waits for a tap.
                             standing_consent = await _standing_consent(owner, policies[0])
@@ -965,7 +974,7 @@ def install_submission_http(
                                 storage=runtime.storage,
                             )
                         accepted = await service.enqueue(actor, quote)
-                        upload_result = {
+                        return {
                             "submission_id": str(submission_id),
                             "source_sha256": measured.source.source_sha256,
                             "duration_ms": measured.source.duration_ms,
@@ -973,8 +982,26 @@ def install_submission_http(
                                 **owner.arguments
                             ),
                             **accepted,
-                        }
-                        lookup_token, lookup_actor = owner.token, owner.actor
+                        }, owner
+
+                alone = await is_kept()
+                while True:
+                    async with _FencedExecutor(runtime.storage.root, exclusive=alone):
+                        if not alone and await is_kept():
+                            # The same call, sent twice, was kept a moment ago: from here on
+                            # this is a call sent again, which waits for its own AI step.
+                            alone = True
+                            continue
+                        try:
+                            upload_result, keeper = await keep()
+                        except DBAPIError as error:
+                            if not _is_postgres_deadlock(error):
+                                raise
+                            # Nothing of it was kept; the received file is still here.
+                            upload_result, keeper = await keep()
+                    break
+                if keeper is None:
+                    return upload_result
             earlier_report_id: str | None = None
             try:
                 # Commit the upload before taking the library's read fences. A
@@ -984,8 +1011,8 @@ def install_submission_http(
                         ownership(database),
                         submission_id=submission_id,
                         source_sha256=measured.source.source_sha256,
-                        token=lookup_token,
-                        actor=lookup_actor,
+                        token=keeper.token,
+                        actor=keeper.actor,
                         shared_identity_locks=True,
                     )
             except (ConversationError, SQLAlchemyError):

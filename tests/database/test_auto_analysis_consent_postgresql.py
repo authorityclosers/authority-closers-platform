@@ -400,12 +400,13 @@ async def _standing_call(
     done_at: Any = None,
     extra: dict[str, str] | None = None,
     audio: bytes | None = None,
+    submission: UUID | None = None,
 ) -> tuple[str, UUID]:
     """The signed-in seller uploads one call marked "standing"; its audio check (C1) is then
     done, as the worker leaves it: C0/C1 checkpoints saved and the local run completed. The
     same recording every time, unless ``audio`` is given."""
-    data, submission = audio or _wav_one_second_48k(), uuid4()
-    path = f"{PREFIX}/submissions/{submission}"
+    data = audio or _wav_one_second_48k()
+    path = f"{PREFIX}/submissions/{submission or uuid4()}"
     headers = {**await _headers(client, data), "X-Upload-Consent": consent, **(extra or {})}
     uploaded = await client.put(path + "/source", content=data, headers=headers)
     assert uploaded.status_code == 202, uploaded.text
