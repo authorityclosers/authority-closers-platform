@@ -46,6 +46,7 @@ from ac_platform.conversation_intelligence.worker import _FencedExecutor
 from ac_platform.http.sales_xray_profile import require_sales_xray_write_profile
 from ac_platform.identity.models import Person
 from ac_platform.kernel.authz import ActorContext
+from ac_platform.lead_desk import bell
 from ac_platform.lead_desk.models import Lead
 from ac_platform.lead_desk.telephony import ledger, providers, service
 from ac_platform.product_updates.models import Notification
@@ -387,19 +388,27 @@ class Pipeline:
             select(Lead).where(Lead.tenant_id == call.tenant_id, Lead.id == call.lead_id)
         )
         name = lead.name if lead is not None else "your lead"
-        db.add(
-            Notification(
-                person_id=call.seller_person_id,
-                tenant_id=call.tenant_id,
-                kind="report_ready",
-                dedupe_key=f"company-call:{call.id}:ready",
-                title=f"Your call with {name} is analysed"[:200],
-                body="Open the report and coaching.",
-                href=f"/analysis/calls/{submission}",
-                urgent=False,
-                created_at=datetime.now(UTC),
+        # The bell may have said this report already (report_push): one line a call.
+        told = await db.scalar(
+            select(Notification.id).where(
+                Notification.person_id == call.seller_person_id,
+                Notification.dedupe_key == f"{bell.REPORT_KEY}{submission}",
             )
         )
+        if told is None:
+            db.add(
+                Notification(
+                    person_id=call.seller_person_id,
+                    tenant_id=call.tenant_id,
+                    kind="report_ready",
+                    dedupe_key=f"company-call:{call.id}:ready",
+                    title=f"Your call with {name} is analysed"[:200],
+                    body="Open the report and coaching.",
+                    href=f"/analysis/calls/{submission}",
+                    urgent=False,
+                    created_at=datetime.now(UTC),
+                )
+            )
         await self.append(
             db,
             call,

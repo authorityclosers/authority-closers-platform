@@ -5,7 +5,11 @@ import {
   WorkspaceAccessContext,
   type WorkspaceAccessValue,
 } from "../workspace-access";
-import { createUpdatesStore, useShellUpdates } from "./updates-store";
+import {
+  createUpdatesStore,
+  reportOpened,
+  useShellUpdates,
+} from "./updates-store";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -329,6 +333,72 @@ it("loads after the first screen, then on focus and every five minutes on view, 
       vi.advanceTimersByTime(5 * 60 * 1000);
     });
     expect(fetcher).toHaveBeenCalledTimes(calls);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+it("reads a call's Report ready line once its report is opened, however it was opened", async () => {
+  const call = "00000000-0000-4000-8000-000000000001";
+  const line = (id: string, submission: string) => ({
+    id,
+    kind: "report_ready",
+    title: "Report ready: Taylor Demo, 2 min call",
+    body: "Tap to open the report.",
+    href: `/leads#lead=fictional&report=${submission}`,
+    urgent: false,
+    created_at: "2026-12-23T06:00:00Z",
+    read: false,
+  });
+  const other = "00000000-0000-4000-8000-000000000002";
+  let read = false;
+  const fetcher = vi.fn().mockImplementation((path: string) => {
+    if (path.endsWith("/read")) read = true;
+    return Promise.resolve(
+      Response.json(
+        path === "/v1/updates"
+          ? { updates: [], unseen_count: 0 }
+          : path === "/v1/notifications"
+            ? {
+                notifications: [
+                  { ...line("one", call), read },
+                  line("two", other),
+                ],
+                unread_count: read ? 1 : 2,
+              }
+            : { unread_count: 1 },
+      ),
+    );
+  });
+  vi.stubGlobal("fetch", fetcher);
+  // Opened before the bell has read its lines.
+  reportOpened(call);
+  const access: WorkspaceAccessValue = {
+    status: "ready",
+    authenticated: true,
+    context: { personId: "fictional-reader", sessionId: "s", tenantId: "t" },
+    retry: () => {},
+  };
+  function Bell() {
+    return <span>{useShellUpdates().unread_count}</span>;
+  }
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <WorkspaceAccessContext.Provider value={access}>
+          <Bell />
+        </WorkspaceAccessContext.Provider>,
+      ),
+    );
+    await act(() => vi.waitFor(() => expect(host.textContent).toBe("1")));
+    const sent = fetcher.mock.calls.filter(([path]) =>
+      String(path).endsWith("/read"),
+    );
+    expect(sent).toHaveLength(1);
+    expect(JSON.parse(sent[0][1].body)).toEqual({ ids: ["one"] });
   } finally {
     await act(async () => root.unmount());
     host.remove();

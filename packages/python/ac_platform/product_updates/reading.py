@@ -78,6 +78,11 @@ def shown_here(tenant_id: UUID | None) -> Any:
             Notification.tenant_id == tenant_id,
         ),
         or_(Notification.kind.not_in(bell.KINDS), Notification.tenant_id == tenant_id),
+        # A call's "Report ready" opens its lead, or its report, only there.
+        or_(
+            ~Notification.dedupe_key.startswith(bell.REPORT_KEY),
+            Notification.tenant_id == tenant_id,
+        ),
         # The Founders Brain's news is its own workspace's (ask_dipak.founders_brain_notice).
         or_(
             ~Notification.dedupe_key.startswith(BRAIN_KEY),
