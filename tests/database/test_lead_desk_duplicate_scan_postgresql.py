@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import Engine, select, update
 
-from ac_platform.lead_desk import duplicate_scan
+from ac_platform.lead_desk import dupes, duplicate_scan
 from ac_platform.lead_desk.models import Lead, LeadDuplicateDecision, LeadDuplicatePair
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run, seed
@@ -210,5 +210,107 @@ def test_new_leads_get_their_own_pairs_and_the_others_stay(
                 )
             assert (await scan(later, {new}))["removed"] == 2
             assert await pairs() == {frozenset((old, old2)): NOW}
+
+    run(exercise())
+
+
+def test_a_new_lead_is_compared_with_the_leads_it_could_be(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The database picks the leads with the new lead's phone or email, however they are
+    written, and nobody else is read; a full scan finds the same pairs. A likeness in name
+    alone shows after the full scan and stays from then on."""
+    read: list[set[UUID]] = []
+    find = dupes.find
+
+    def seen(cards: Any, **options: Any) -> list[dupes.Pair]:
+        read.append({card.lead_id for card in cards})
+        return find(cards, **options)
+
+    monkeypatch.setattr(dupes, "find", seen)
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            mine = here.tenant_id
+            who = ("new", "number", "form", "typo", "mail", "name", "other")
+            ids = {key: uuid4() for key in who}
+            async with here.setup.sessions() as db, db.begin():
+                db.add_all(
+                    [
+                        lead(mine, "Asha E", "+19876079001", id=ids["number"]),
+                        lead(
+                            mine,
+                            "Neha Demo",
+                            "+919876079002",
+                            id=ids["form"],
+                            payload={"Alternate Contact No": "98760 79001"},
+                        ),
+                        lead(
+                            mine,
+                            "A Example",
+                            "+919876079003",
+                            "a.sha+web@gamil.com",
+                            id=ids["typo"],
+                        ),
+                        lead(
+                            mine,
+                            "Ravi Sample",
+                            "+919876079004",
+                            id=ids["mail"],
+                            payload={"Email 2": "asha@gmail.com", "Budget": 40},
+                        ),
+                        lead(mine, "Asha Example", id=ids["name"]),
+                        lead(
+                            mine,
+                            "Pooja Demo",
+                            "+919876079005",
+                            "pooja@example.com",
+                            id=ids["other"],
+                        ),
+                        lead(
+                            mine, "Asha Example", "+919876079001", "asha@gmail.com", id=ids["new"]
+                        ),
+                    ]
+                )
+            names = {value: key for key, value in ids.items()}
+
+            async def scan(only: set[UUID] | None = None) -> dict[str, Any]:
+                async with here.setup.sessions() as db, db.begin():
+                    return await duplicate_scan.scan(db, mine, NOW, only=only)
+
+            async def pairs() -> dict[str, tuple[int, str, list[str]]]:
+                """The new lead's pairs, by the other lead."""
+                async with here.setup.sessions() as db:
+                    rows = (
+                        await db.scalars(
+                            select(LeadDuplicatePair).where(LeadDuplicatePair.tenant_id == mine)
+                        )
+                    ).all()
+                return {
+                    names[({row.first_lead_id, row.second_lead_id} - {ids["new"]}).pop()]: (
+                        row.score,
+                        row.band,
+                        row.reasons,
+                    )
+                    for row in rows
+                    if ids["new"] in (row.first_lead_id, row.second_lead_id)
+                }
+
+            await scan({ids["new"]})
+            alike = {"number", "form", "typo", "mail"}
+            assert {names[one] for one in read[-1]} == {"new", *alike}
+            at_once = await pairs()
+            assert set(at_once) == alike
+            assert at_once["form"][1] == at_once["mail"][1] == "certain"
+
+            await scan()
+            assert len(read[-1]) == len(ids)
+            after = await pairs()
+            assert after == at_once | {"name": after["name"]}
+            assert after["name"][1] == "possible"
+
+            assert (await scan({ids["new"]}))["removed"] == 0
+            assert {names[one] for one in read[-1]} == {"new", "name", *alike}
+            assert await pairs() == after
 
     run(exercise())
