@@ -270,6 +270,12 @@ def test_a_listening_step_costs_what_its_own_tokens_cost() -> None:
     }
     assert paise(flex, twice) == 175
     assert paise(flex, twice, planning=True) == 225
+    # On the standard route a request that got no answer counts in full, as two halves.
+    alone = {**asked, gemini_audio.STANDARD_AUDIO_MS: minutes}
+    assert paise(gemini_audio.MODEL, alone) == 117
+    lost = {**alone, gemini_audio.UNANSWERED_AUDIO_MS: 2 * minutes}
+    assert paise(gemini_audio.MODEL, lost) == 233
+    assert paise(gemini_audio.MODEL, lost, planning=True) == 300
 
 
 def test_a_listening_step_without_token_counts_keeps_the_rate_a_minute() -> None:

@@ -419,13 +419,15 @@ class AutoStart:
         if await heard_already(ownership, scope, actor=actor):
             raise SameRecording("This recording is already on another call.")
         key = f"auto-start:{item.submission_id}:plan"
-        continuation = await ownership.ensure_processing_continuation(
-            item.submission_id, key=key, actor=actor
-        )
-        processing = await ownership.resolve_processing_actor(item.submission_id, actor=actor)
         plans = ConversationProcessingPlans(
             ConversationApplication(db), authority, self.runtime.storage
         )
+        continuation = await ownership.ensure_processing_continuation(
+            item.submission_id, key=key, actor=actor, accounts_first=plans.accounts_first
+        )
+        processing = await ownership.resolve_processing_actor(item.submission_id, actor=actor)
+        # The plan is quoted and accepted in one transaction: the quote writes to the log.
+        await plans.accounts_first(processing)
         plan = await plans.quote(
             processing,
             item.recording_id,

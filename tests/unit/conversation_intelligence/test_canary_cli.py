@@ -116,7 +116,9 @@ def test_scripted_pipeline(monkeypatch, capsys, tmp_path, scenario, exit_code, s
         if scenario == "transcript_no_fixture"
         else "coaching-v5",
     }
-    plans = SimpleNamespace(quote=AsyncMock(return_value=quote), accept=AsyncMock())
+    plans = SimpleNamespace(
+        accounts_first=AsyncMock(), quote=AsyncMock(return_value=quote), accept=AsyncMock()
+    )
 
     async def progress(*args, **kwargs):
         nonlocal clock_tick

@@ -381,13 +381,14 @@ def _listening_dollars(
         Decimal(tokens_in) * LISTENING_INPUT_USD_PER_MILLION
         + Decimal(tokens_out) * LISTENING_OUTPUT_USD_PER_MILLION
     ) / _MILLION
+    # Flex is half of every rate; the part that went to standard is billed at standard.
+    # Audio that got no answer reported no tokens and may still be charged: it counts at half
+    # of what the same length of answered audio cost (``gemini_audio.UNANSWERED_AUDIO_MS``).
+    standard = audio_ms
     if flex:
-        # Flex is half of every rate; the part that went to standard is billed at standard.
-        # A Flex request that got no answer reported no tokens and may still be charged: it
-        # counts at half of what the same length of answered audio cost.
         standard = min(_counter(usage, gemini_audio.STANDARD_AUDIO_MS) or 0, audio_ms)
-        unanswered = _counter(usage, gemini_audio.UNANSWERED_AUDIO_MS) or 0
-        dollars *= (1 + Decimal(standard + unanswered) / Decimal(audio_ms)) / 2
+    unanswered = _counter(usage, gemini_audio.UNANSWERED_AUDIO_MS) or 0
+    dollars *= (1 + Decimal(standard + unanswered) / Decimal(audio_ms)) / 2
     return dollars, tokens_in, tokens_out
 
 
@@ -483,8 +484,10 @@ def estimate_provider_usage(
                 standard_rate = PRICING_SNAPSHOTS[("gemini", gemini_audio.MODEL)].usd_per_minute
                 assert standard_rate is not None
                 dollars += Decimal(standard_duration) / Decimal(60_000) * (standard_rate - rate)
+        if gemini_duration:
+            half_price = rate / 2 if model_id == gemini_audio.MODEL else rate
             unanswered = _counter(usage, gemini_audio.UNANSWERED_AUDIO_MS) or 0
-            dollars += Decimal(unanswered) / Decimal(60_000) * rate
+            dollars += Decimal(unanswered) / Decimal(60_000) * half_price
         paise = _ceil_paise(dollars * _FX_USD_TO_INR * _PAISE_PER_INR)
         return {
             "paise": paise,

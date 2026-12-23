@@ -312,8 +312,9 @@ class Pipeline:
                     return
                 key = f"company-call:{call.id}:plan"
                 continuation = await ownership.ensure_processing_continuation(
-                    submission, key=key, actor=actor
+                    submission, key=key, actor=actor, accounts_first=plans.accounts_first
                 )
+                await plans.accounts_first(processing_actor)
                 plan = await plans.quote(
                     processing_actor,
                     scope.recording_id,

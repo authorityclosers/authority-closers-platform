@@ -21,8 +21,9 @@ Pure helpers; the bounded transport (``providers.BoundedProviders``) does the ne
   (A, B, ...) become ``speaker_0``, ``speaker_1`` in order of first speech. Parts are
   joined on the call's clock, each overlap cut at its middle, and a part's voices are
   matched to the previous part's from the turns both heard; a voice the overlap does not
-  clearly match stays a new speaker (``stitched_rows``). The revision is the provider
-  response's own digest (all parts' responses together), as for Scribe and Deepgram.
+  clearly match stays a new speaker (``stitched_rows``). A gap that was heard once more
+  gives only its own turns (``with_gaps``). The revision is the provider response's own
+  digest (all parts' responses together), as for Scribe and Deepgram.
 
 Nothing here logs audio, prompts or transcript text.
 """
@@ -37,6 +38,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from pathlib import Path
@@ -100,8 +102,9 @@ MIN_SPLIT_SECONDS: Final = 75
 BROKER_MARGIN_SECONDS: Final = 10
 REQUEST_AUDIO_MS: Final = "geminiAudioDurationMs"
 STANDARD_AUDIO_MS: Final = "geminiStandardAudioDurationMs"
-# Audio of Flex requests that got no answer and went once more on standard. The provider may
-# have heard them, so each counts as charged at half price, beside the answered audio.
+# Audio that was sent and got no answer the call could use. The provider may have heard it, so
+# it counts as charged beside the answered audio, in milliseconds at half price: a Flex request
+# counts its length once, a standard one twice.
 UNANSWERED_AUDIO_MS: Final = "geminiUnansweredAudioDurationMs"
 TRANSCODE_SECONDS: Final = 300
 MAX_SEGMENTS: Final = 5_000
@@ -114,6 +117,9 @@ STOPPED_TAIL_MIN_MS: Final = 5_000
 # Less sound than this in the wordless end is a silent end: nothing is asked or paid.
 TAIL_SOUND_MS: Final = 3_000
 TAIL_ROUNDS: Final = 3
+# A voice heard in a gap is one of the call's own when this much of what both answers have
+# says so.
+GAP_VOICE_SHARE: Final = 0.75
 TRANSCRIPT_INCOMPLETE: Final = "gemini_audio_transcript_incomplete"
 URL: Final = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 UPLOAD_URL: Final = "https://generativelanguage.googleapis.com/upload/v1beta/files"
@@ -626,6 +632,11 @@ def readable(response: Mapping[str, Any]) -> bool:
     return _heard_to_ms(response) is not None
 
 
+def wordless(response: Mapping[str, Any]) -> bool:
+    """A whole answer without a single word."""
+    return _heard_to_ms(response) == 0
+
+
 def unheard_ends(
     plan: list[tuple[int, int]], responses: Sequence[Mapping[str, Any]]
 ) -> list[tuple[int, int, int]]:
@@ -638,7 +649,7 @@ def unheard_ends(
         heard = _heard_to_ms(response)
         if heard is None or (not heard and len(plan) == 1):
             continue
-        since, until = _own_audio(plan, index)
+        since, until = own_audio(plan, index)
         least = (
             STOPPED_TAIL_MIN_MS
             if stopped_early(response)
@@ -661,7 +672,7 @@ def unheard_middles(
             rows = _rows(answer_of(response), offset_ms=offset)
         except GeminiAudioError:
             continue
-        said_to, until = _own_audio(plan, index)
+        said_to, until = own_audio(plan, index)
         for row in rows:
             if min(row["start_ms"], until) - said_to >= TAIL_SURE_MS:
                 middles.append((index, said_to, min(row["start_ms"], until)))
@@ -669,7 +680,7 @@ def unheard_middles(
     return middles
 
 
-def _own_audio(plan: list[tuple[int, int]], index: int) -> tuple[int, int]:
+def own_audio(plan: list[tuple[int, int]], index: int) -> tuple[int, int]:
     """What a part alone answers for: its audio between the middles of its two overlaps."""
     offset, length = plan[index]
     since, until = offset, offset + length
@@ -723,22 +734,14 @@ def _words(text: str) -> set[str]:
     return {word for word in re.findall(r"\w+", text.casefold()) if len(word) > 1}
 
 
-def _speaker_map(
-    before: list[dict[str, Any]], after: list[dict[str, Any]], window: tuple[int, int]
-) -> tuple[dict[str, str], bool]:
-    """The next part's labels as the previous part's speakers, from the turns both parts
-    heard in their overlap (same words at about the same time; of two that read alike, the
-    nearer in time); one to one, best first.
-
-    The flag says the overlap contradicts itself: one of the next part's voices matched
-    turns of two speakers, or two of its voices matched turns of one speaker, so one of the
-    parts heard two people as one voice there. Then neither label can be trusted to carry
-    a speaker across: Dipak's 30-minute call (11 Dec 2026) had its second part call the
-    prospect by the seller's label in its last 50 seconds, overlap included, and the third
-    part inherited that, swapping the two sides for its whole ten minutes."""
+def _shared_turns(
+    before: list[dict[str, Any]], after: list[dict[str, Any]], window: tuple[float, float]
+) -> Counter[tuple[str, str]]:
+    """How many turns each label of ``after`` shares with each speaker of ``before``: the same
+    words at about the same time; of two that read alike, the nearer in time."""
     low, high = window
     heard = [row for row in before if low <= row["start_ms"] <= high]
-    votes: dict[tuple[str, str], int] = {}
+    votes: Counter[tuple[str, str]] = Counter()
     for row in after:
         if not low <= row["start_ms"] <= high:
             continue
@@ -754,8 +757,23 @@ def _speaker_map(
             if similar >= 0.3 and (best is None or (similar, -distance) > rank):
                 best, rank = other, (similar, -distance)
         if best is not None:
-            key = (row["label"], best["speaker"])
-            votes[key] = votes.get(key, 0) + 1
+            votes[row["label"], best["speaker"]] += 1
+    return votes
+
+
+def _speaker_map(
+    before: list[dict[str, Any]], after: list[dict[str, Any]], window: tuple[int, int]
+) -> tuple[dict[str, str], bool]:
+    """The next part's labels as the previous part's speakers, from the turns both parts
+    heard in their overlap (``_shared_turns``); one to one, best first.
+
+    The flag says the overlap contradicts itself: one of the next part's voices matched
+    turns of two speakers, or two of its voices matched turns of one speaker, so one of the
+    parts heard two people as one voice there. Then neither label can be trusted to carry
+    a speaker across: Dipak's 30-minute call (11 Dec 2026) had its second part call the
+    prospect by the seller's label in its last 50 seconds, overlap included, and the third
+    part inherited that, swapping the two sides for its whole ten minutes."""
+    votes = _shared_turns(before, after, window)
     labels = [label for label, _speaker in votes]
     speakers = [speaker for _label, speaker in votes]
     contested = len(set(labels)) < len(labels) or len(set(speakers)) < len(speakers)
@@ -814,6 +832,61 @@ def stitched_rows(
         # This part's turns, for matching the next part's voices in their overlap.
         previous = [row for row in rows if row["start_ms"] >= offset]
     rows.sort(key=lambda row: row["start_ms"])
+    return rows
+
+
+def with_gaps(
+    rows: list[dict[str, Any]], gaps: Sequence[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """The call's turns with those that second answers have for its gaps. Each says which
+    ``stretches`` of the call (from_ms, until_ms) without words it is for, its ``response``
+    and where its audio starts (``offset_ms``).
+
+    Every turn of the first answer stays as it is, with its speaker. A turn is taken only when
+    it starts in a gap and is not one the call has there already. Its voice is known by all
+    the turns that both answers have, before the gap and after it. Where another voice talks (a
+    song, an announcement) the gap stays as it was. Only a call whose first answer has one
+    voice may get new ones."""
+    alone = len({row["speaker"] for row in rows}) == 1
+    for index, gap in enumerate(gaps):
+        offset = int(gap["offset_ms"])
+        again = _rows(answer_of(gap["response"]), offset_ms=offset)
+        votes = _shared_turns(
+            rows, [row for row in again if len(_words(row["text"])) >= 3], (offset, math.inf)
+        )
+        labels: Counter[str] = Counter()
+        speakers: Counter[str] = Counter()
+        for (label, speaker), count in votes.items():
+            labels[label] += count
+            speakers[speaker] += count
+        voices = {
+            label: speaker
+            for (label, speaker), count in votes.items()
+            if count >= GAP_VOICE_SHARE * max(labels[label], speakers[speaker])
+        }
+        if alone:
+            voices = {row["label"]: f"gap{index}:{row['label']}" for row in again} | voices
+        found: list[dict[str, Any]] = []
+        for since, until in gap["stretches"]:
+            turns = []
+            for row in again:
+                words = _words(row["text"])
+                if not words or not since <= row["start_ms"] < until:
+                    continue
+                if any(
+                    abs(other["start_ms"] - row["start_ms"]) <= OVERLAP_MS
+                    and len(words & _words(other["text"])) >= 0.7 * len(words)
+                    for other in rows
+                ):
+                    continue
+                if row["label"] in voices:
+                    to = None if row["end_ms"] is None else min(row["end_ms"], until)
+                    turns.append({**row, "end_ms": to, "speaker": voices[row["label"]]})
+                elif len(words) >= 3:
+                    turns = []
+                    break
+            found += turns
+        rows = sorted([*rows, *found], key=lambda row: row["start_ms"])
     return rows
 
 
@@ -884,10 +957,12 @@ def gemini_audio_transcript(
     try:
         if schema in (LEGACY_PARTS_SCHEMA, PARTS_SCHEMA):
             parts = result.data.get("parts")
+            gaps = result.data.get("gaps", [])
             if (
                 not isinstance(parts, list)
-                or not 1 < len(parts) <= MAX_PARTS
-                or not all(isinstance(part, Mapping) for part in parts)
+                or not isinstance(gaps, list)
+                or not (0 if gaps else 1) < len(parts) <= MAX_PARTS
+                or not all(isinstance(part, Mapping) for part in [*parts, *gaps])
             ):
                 raise GeminiAudioError("gemini_audio_parts_invalid")
             part_count = len(parts)
@@ -900,6 +975,11 @@ def gemini_audio_transcript(
                 [(int(part["offset_ms"]), answer_of(part["response"])) for part in parts],
                 overlaps=overlaps,
             )
+            voices = {row["speaker"] for row in rows}
+            rows = with_gaps(rows, gaps)
+            if any(row["speaker"] not in voices for row in rows):
+                # Voices that no single answer told apart, as with one more part.
+                part_count += len(gaps)
             segments, overlap = normalized_segments(duration_ms=duration_ms, rows=rows)
         else:
             segments, overlap = normalized_segments(answer_of(result.data), duration_ms=duration_ms)

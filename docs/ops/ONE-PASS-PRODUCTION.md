@@ -308,6 +308,15 @@ Root profile `luna-one-pass-listening-flex` (`luna-one-pass-v2-listening-flex` w
     included, only those go once more after ten seconds. The answers already there stay.
   - A stretch of a call that has sound but came back without words is heard once more: an end, a whole
     part (in halves), or a minute or more before a turn. Each round takes at most as long as the first.
+  - The call needs its missing end. A wordless part and a gap before a turn are extras: they are heard
+    again while the call's time and cost ceiling allow, and whatever comes of it, the call goes on with
+    the answers it has. A half that can't be read stays without words beside the other.
+  - A gap takes only the turns that were missing in it. Every other turn and every speaker stays as in
+    the first answer, so such a call can still get its speaker names by itself. Music, a song or an
+    announcement in a gap adds nothing.
+  - An extra that gets no answer follows the rules above for a second send, and is then left out. The
+    receipt counts audio that got no answer as possibly charged: at half price on Flex, in full on
+    standard.
 - **The background pointer review** stays on standard: it follows the report's steps, not the hearing.
 - **Cost.** Each receipt says how much audio went at which rate, so Admin prices each part correctly.
 
