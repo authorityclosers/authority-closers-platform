@@ -10,11 +10,13 @@ const notices = vi.hoisted(
       action?: { label: string; run: () => void };
     }>,
 );
+const gone = vi.hoisted(() => [] as string[]);
 vi.mock("next/link", () => ({
   default: ({ children }: { children: unknown }) => children,
 }));
 vi.mock("../notice-center", () => ({
   notify: (notice: (typeof notices)[number]) => notices.push(notice),
+  dismissNotice: (id: string) => gone.push(id),
 }));
 
 import { resetBackCloseForTests } from "../ui/back-close";
@@ -103,8 +105,9 @@ afterEach(async () => {
 async function open(
   next: string | null,
   phone: string | null = "+919876543210",
+  email: string | null = null,
 ) {
-  shown = detail(next, phone);
+  shown = { ...detail(next, phone), email };
   await act(async () =>
     root.render(
       <LeadSheet
@@ -166,6 +169,49 @@ it("greys a box that can't work, and a tap says why with its fix", async () => {
   await act(async () => email.click());
   expect(notices.at(-1)?.title).toBe("No email on this lead");
   expect(notices.at(-1)?.action?.label).toBe("Add an email");
+});
+
+// More closes on the tap and the limits are read first: on a slow phone nothing
+// showed until the mail app opened (24 Dec 2026).
+it("says the mail is opening while the limits are read, and reads them once for two taps", async () => {
+  await open(null, null, "asha@example.com");
+  let asked = 0;
+  let answer = () => undefined as void;
+  const plain = globalThis.fetch;
+  vi.stubGlobal("fetch", (url: string) => {
+    if (!url.includes("/outreach?channel=email")) return plain(url);
+    asked += 1;
+    return new Promise<Response>((give) => {
+      answer = () =>
+        give(
+          Response.json({
+            channel: "email",
+            verdict: "blocked",
+            reasons: [],
+            words: "Held",
+            last_touch_at: null,
+          }),
+        );
+    });
+  });
+  const wait = (ms: number) =>
+    act(async () => {
+      await new Promise((done) => setTimeout(done, ms));
+    });
+  for (let tap = 0; tap < 2; tap++) {
+    await act(async () => button("More for")!.click());
+    const email = [...document.querySelectorAll("button")].find(
+      (item) => item.textContent?.trim() === "Email",
+    )!;
+    await act(async () => email.click());
+    await wait(40);
+  }
+  await wait(330);
+  expect(asked).toBe(1);
+  expect(notices.map((notice) => notice.title)).toEqual(["Opening your mail"]);
+  await act(async () => answer());
+  await wait(0);
+  expect(gone).toContain("email-opening");
 });
 
 it("says a hand-typed lead was added by hand, not its call (Play review)", async () => {

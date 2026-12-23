@@ -208,7 +208,7 @@ export function TargetsSheet({
           disabled={busy || !lines.length}
           onClick={() => void save()}
         >
-          Save
+          {busy ? "Saving…" : "Save"}
         </button>
       }
     >
