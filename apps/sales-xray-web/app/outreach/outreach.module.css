@@ -826,8 +826,8 @@
     display: grid;
     grid-template-areas: "face name sent when by reply chev";
     grid-template-columns:
-      36px minmax(0, 1.6fr) 5rem 8.25rem
-      minmax(0, 1fr) 4.25rem 16px;
+      36px minmax(0, 1.6fr) 5rem 4.75rem
+      minmax(6.5rem, 1fr) 4.25rem 16px;
     align-items: center;
     column-gap: 12px;
     min-height: 56px;
@@ -877,16 +877,39 @@
   }
 }
 
-/* A tablet writes larger: the time keeps its line there too. */
+/* A tablet writes larger. */
 @media (max-width: 899.98px) {
   @container outreach (min-width: 620px) {
     .leadHead,
     .leadDetails summary,
     .leadDetails summary[data-replied] {
       grid-template-columns:
-        36px minmax(0, 1.6fr) 5.5rem 9.5rem
-        minmax(0, 1fr) 4.75rem 16px;
+        36px minmax(0, 1.6fr) 5.5rem 5.75rem
+        minmax(7.75rem, 1fr) 4.75rem 16px;
     }
+  }
+}
+
+/* The lead's own lines are two there, so the rest may take two as well: the
+   day over the time, a third channel, "+1" after a long first name. The lead
+   gets the room, and nothing runs into the next column. */
+@container outreach (min-width: 620px) and (max-width: 739.98px) {
+  .leadHead {
+    padding-block: 6px;
+  }
+
+  .leadSent {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .leadBy {
+    white-space: normal;
+  }
+
+  .leadByName {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 }
 

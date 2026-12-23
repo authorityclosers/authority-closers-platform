@@ -169,7 +169,7 @@ import { AccountAvatarImage } from "../speaker-avatar";
 import { afterFirstPaint } from "./after-first-paint";
 import { FrameReads } from "./frame-reads";
 import { useShellUpdates } from "./updates-store";
-import { UpdatesBell } from "./updates-bell";
+import { UpdatesBell, openNotification } from "./updates-bell";
 import { UpdateNotices } from "./update-notices";
 import {
   isRelativeUpdateHref,
@@ -515,18 +515,10 @@ function LightboxShellFrame({
     updatesContextKey ? updates.unread_count : 0,
     navigateEvent,
   );
-  const navigationContext = useRef(updatesContextKey);
-  useEffect(() => {
-    navigationContext.current = updatesContextKey;
-  }, [updatesContextKey]);
   const openEvent = useCallback(
-    async (entry: UpdateNotification) => {
-      if (!isRelativeUpdateHref(entry.href)) return;
-      await markRead([entry.id]);
-      if (navigationContext.current === updatesContextKey)
-        navigateEvent(entry.href);
-    },
-    [markRead, navigateEvent, updatesContextKey],
+    async (entry: UpdateNotification) =>
+      openNotification(entry, navigateEvent, markRead),
+    [markRead, navigateEvent],
   );
   const bell = updatesContextKey ? (
     <UpdatesBell
@@ -591,11 +583,13 @@ function LightboxShellFrame({
   const reportsHere = inReports(shownPath);
   // The sidebar's ribbon lights the area this place belongs to (none for
   // Account), and the panel lists that area's pages: with the click, not the
-  // press, so a pressed row is still there for its click.
+  // press, so a pressed row is still there for its click. Until then it is the
+  // list the press found, which may already be ahead of the page on screen.
   const litArea = areaFor(place, reportsHere);
-  const listArea = useScreenHeld()
-    ? areaFor(shellActiveFor(pathname, active), inReports(pathname))
-    : litArea;
+  const held = useScreenHeld();
+  const [foundArea, setFoundArea] = useState(litArea);
+  if (!held && foundArea !== litArea) setFoundArea(litArea);
+  const listArea = held ? foundArea : litArea;
   // Every Settings page says Settings, even while its section loads.
   const pageTitle = resolvePageTitle(
     place,
@@ -1901,7 +1895,6 @@ function LightboxShellFrame({
           <CalmSidebar
             viewer={calmViewer}
             pathname={shownPath}
-            onScreen={pathname}
             homeHref={homeHref}
             uploadHref={newAnalysisHref}
             collapsed={collapsed}

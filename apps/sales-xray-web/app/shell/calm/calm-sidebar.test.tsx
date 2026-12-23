@@ -57,7 +57,6 @@ const draw = (shown: string) =>
       <CalmSidebar
         viewer={{ kind: "organisation", role: "owner" }}
         pathname={shown}
-        onScreen="/dashboard"
         homeHref="/dashboard"
         uploadHref="/analysis/new"
         toggle={() => {}}

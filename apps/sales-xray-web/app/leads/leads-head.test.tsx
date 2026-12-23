@@ -23,6 +23,7 @@ vi.mock("next/navigation", () => ({
 
 import { InitialSessionProvider } from "../initial-session";
 import { resetStepsForTests, STEP_KEY } from "../shell/step-back";
+import { OVERLAY_DEPTH_KEY } from "../ui/back-close";
 import { WorkspaceAccessContext } from "../workspace-access";
 import { LeadsRoute } from "./leads-page";
 import type { ServerLeads } from "./leads-seed";
@@ -231,9 +232,9 @@ const openList = () =>
     ?.textContent?.replace(/[\d—]+$/, "")
     .trim();
 /** The address changes while Leads is open: a link in the side menu, or Back. */
-const goTo = async (next: string, initial = seed) => {
+const goTo = async (next: string, initial = seed, state: unknown = null) => {
   query = next;
-  window.history.replaceState(null, "", next ? `/leads?${next}` : "/leads");
+  window.history.replaceState(state, "", next ? `/leads?${next}` : "/leads");
   await draw(initial);
 };
 
@@ -249,14 +250,159 @@ it("shows the list a link names while Leads is open, and Back's", async () => {
   expect(openList()).toBe("Follow-ups");
   await goTo("view=to_call");
   expect(openList()).toBe("To Call");
-  // The bare address is the last view, and Tasks is no list of its own.
+  // Leads alone, after a link's list, is the person's own again; Tasks is no
+  // list and changes nothing.
   await goTo("view=all");
   await goTo("");
-  expect(openList()).toBe("All Leads");
+  expect(openList()).toBe("To Call");
   await goTo("tab=tasks");
   expect(barTitle()).toBe("Tasks");
   await goTo("");
+  expect(openList()).toBe("To Call");
+});
+
+/** What Leads opens with next time, for this person here. */
+const LAST_VIEW = `sx:leads-last-view:${PERSON}:${TENANT}`;
+const lastKept = () => window.localStorage.getItem(LAST_VIEW);
+/** A tap on one of the list's own tabs, and the address the page wrote. */
+const pickList = async (name: string, initial = seed, over = false) => {
+  const tab = [
+    ...host.querySelectorAll<HTMLElement>('[role="tablist"] [role="tab"]'),
+  ].find((item) => item.textContent?.startsWith(name))!;
+  await act(async () => tab.click());
+  const state: unknown = over ? window.history.state : null;
+  await goTo(window.location.search.slice(1), initial, state);
+};
+
+it("goes back to the list they picked themselves after a link's", async () => {
+  await draw();
+  await pickList("Follow-ups");
+  expect(lastKept()).toBe("view=follow_ups");
+  await goTo("contact=never&view=to_call");
+  expect(openList()).toBe("To Call");
+  await goTo("");
+  expect(openList()).toBe("Follow-ups");
+  // A list picked on the page stays, whatever a link opened before it.
+  await goTo("view=to_call");
+  await pickList("All Leads");
+  await pickList("To Call");
+  expect(window.location.search).toBe("");
+  expect(openList()).toBe("To Call");
+});
+
+it("leaves the list alone when a link only opens a lead or the import", async () => {
+  await draw();
+  await pickList("Follow-ups");
+  const lead = row(1).lead_id;
+  for (const once of [`lead=${lead}`, "import=file", "app=1", "nudge=1"]) {
+    await goTo(once);
+    expect(openList()).toBe("Follow-ups");
+    expect(lastKept()).toBe("view=follow_ups");
+    await goTo("");
+    expect(openList()).toBe("Follow-ups");
+  }
+});
+
+it("opens on a lead with the person's own list behind it", async () => {
+  window.localStorage.setItem(LAST_VIEW, "view=follow_ups");
+  query = `lead=${row(1).lead_id}`;
+  window.history.replaceState(null, "", `/leads?${query}`);
+  await draw();
+  expect(openList()).toBe("Follow-ups");
+  expect(lastKept()).toBe("view=follow_ups");
+});
+
+it.each([
+  ["a nudge", "nudge=1"],
+  ["a link without a filter", "tab=all"],
+])("keeps the person's own list through %s", async (_, words) => {
+  window.localStorage.setItem(LAST_VIEW, "view=follow_ups");
+  query = words;
+  window.history.replaceState(null, "", `/leads?${words}`);
+  await draw();
+  expect(openList()).toBe("To Call");
+  expect(lastKept()).toBe("view=follow_ups");
+});
+
+it("shows the person's own list again when Leads is pressed after a nudge", async () => {
+  window.localStorage.setItem(LAST_VIEW, "view=follow_ups");
+  query = "nudge=1";
+  window.history.replaceState(null, "", "/leads?nudge=1");
+  await draw();
+  await goTo("");
+  expect(openList()).toBe("Follow-ups");
+});
+
+it("keeps a list picked over a sheet or a lead when it closes", async () => {
+  await draw();
+  await pickList("All Leads");
+  const own = window.history.state as Record<string, unknown>;
+  window.history.replaceState({ ...own, [OVERLAY_DEPTH_KEY]: 1 }, "");
+  await pickList("Follow-ups", seed, true);
+  expect(openList()).toBe("Follow-ups");
+  // It closes. Chrome's router reads the entry under it, which still says All
+  // Leads, before the page can write the pick there.
+  await goTo("view=all", seed, own);
+  expect(openList()).toBe("Follow-ups");
+  expect(lastKept()).toBe("view=follow_ups");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  expect(window.location.search).toBe("?view=follow_ups");
+  await goTo("view=follow_ups", seed, own);
+  expect(openList()).toBe("Follow-ups");
+  // A link to another list is a wish of its own again.
+  await goTo("view=all");
   expect(openList()).toBe("All Leads");
+});
+
+it("keeps the person's own list for after Tasks", async () => {
+  window.localStorage.setItem(LAST_VIEW, "view=follow_ups");
+  query = "tab=tasks";
+  window.history.replaceState(null, "", "/leads?tab=tasks");
+  await draw();
+  expect(barTitle()).toBe("Tasks");
+  await goTo("");
+  expect(openList()).toBe("Follow-ups");
+  expect(lastKept()).toBe("view=follow_ups");
+});
+
+it("keeps the salesperson while a name is searched", async () => {
+  const seller = "00000000-0000-4000-8000-0000000000aa";
+  const manager = {
+    ...seed,
+    desk: {
+      ...(seed as unknown as { desk: { me: object } }).desk,
+      me: {
+        person_id: PERSON,
+        name: "Fictional Manager",
+        role: "manager",
+        can_manage: true,
+      },
+    },
+  } as unknown as ServerLeads;
+  await goTo(`who=team&seller=${seller}`, manager);
+  await goTo(`who=team&seller=${seller}&q=asha`, manager);
+  await goTo(window.location.search.slice(1), manager);
+  const written = new URLSearchParams(window.location.search);
+  expect(written.get("q")).toBe("asha");
+  expect(written.get("seller")).toBe(seller);
+  // Typed on the page: half a second later the address says it all.
+  const box = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(box, "ravi");
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await vi.waitFor(() => {
+    const now = new URLSearchParams(window.location.search);
+    expect(now.get("q")).toBe("ravi");
+    expect(now.get("seller")).toBe(seller);
+  });
+  await goTo(window.location.search.slice(1), manager);
+  expect(new URLSearchParams(window.location.search).get("seller")).toBe(
+    seller,
+  );
 });
 
 it("stays in All Leads when a filter is changed on its old address", async () => {

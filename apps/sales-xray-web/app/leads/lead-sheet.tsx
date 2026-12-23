@@ -869,8 +869,8 @@ export function inTeamHours(at: Date, hours: TeamHours | null = null): Date {
   )
     return at;
   const slot = 10 * 60 > opens && 10 * 60 < closes ? 10 * 60 : opens;
-  // A week finds the next working day; every day off can push it one further.
-  for (let ahead = 0; ahead <= 7 + off.size; ahead += 1) {
+  // Every week has a working day; a day off takes away one of them at most.
+  for (let ahead = 0; ahead <= 7 * (1 + off.size); ahead += 1) {
     const date = new Date(
       Date.UTC(here.year, here.month - 1, here.day + ahead),
     );

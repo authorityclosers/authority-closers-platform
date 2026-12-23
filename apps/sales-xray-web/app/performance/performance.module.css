@@ -169,7 +169,18 @@
   align-content: start;
 }
 
+@media (min-width: 900px) {
+  .phoneWait {
+    display: none;
+  }
+}
+
 @media (max-width: 899.98px) {
+  .deskWait,
+  .card[data-loading] {
+    display: none;
+  }
+
   .periodRoom {
     display: flex;
     height: 148px;
@@ -187,25 +198,6 @@
     height: 84px;
     border-radius: 20px;
     background: var(--sx-fill);
-  }
-
-  .card[data-loading] {
-    padding: 0;
-    border: 0;
-    background: none;
-  }
-
-  .card[data-loading]::before {
-    width: 212px;
-    max-width: 100%;
-    aspect-ratio: 200 / 106;
-    box-sizing: border-box;
-    justify-self: center;
-    border: 12px solid var(--sx-fill);
-    border-bottom: 0;
-    border-radius: 106px 106px 0 0;
-    margin-bottom: 24px;
-    content: "";
   }
 }
 
@@ -582,15 +574,22 @@
   line-height: var(--sx-leading-16);
 }
 
-/* Growth on a phone: its parts under the days; while another day is read, the
-   numbers on screen step back instead of leaving. */
+/* While another day or period is read, the numbers on screen step back
+   instead of leaving. */
+.kept {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  transition: opacity 200ms ease-out;
+}
+
+.kept[aria-busy] {
+  opacity: 0.45;
+}
+
+/* Growth on a phone: its parts under the days. */
 .phone {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
-  transition: opacity 200ms ease-out;
-}
-
-.phone[aria-busy] {
-  opacity: 0.45;
 }

@@ -53,7 +53,7 @@
   display: flex;
   min-height: 44px;
   align-items: center;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
   font-size: var(--sx-text-sm);
   font-weight: 700;
   cursor: pointer;

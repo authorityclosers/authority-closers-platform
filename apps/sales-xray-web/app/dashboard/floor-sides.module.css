@@ -5,8 +5,9 @@
   min-width: 0;
 }
 
+/* The pill is one green in both themes, the same as Team | Me beside it. */
 .sides {
-  --side: var(--lx-home-emerald);
+  --side: var(--lx-home-primary);
 
   position: relative;
   display: grid;
@@ -29,6 +30,12 @@
 
 .sides[data-value="cold"] {
   --side: var(--lx-home-sky);
+}
+
+/* The dark theme's blue is for words; under white ones it is as deep as the
+   green. */
+:global(:root[data-theme="dark"]) .sides[data-value="cold"] {
+  --side: color-mix(in oklab, var(--lx-home-sky) 52%, black);
 }
 
 .sides::before {
@@ -78,7 +85,7 @@
 }
 
 .option[aria-checked="true"] {
-  color: var(--sx-surface);
+  color: var(--sx-gloss-ink);
 }
 
 .option:active {

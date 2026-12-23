@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import {
   Suspense,
   useEffect,
+  useRef,
   useState,
   type PointerEvent,
   type ReactNode,
@@ -36,8 +37,6 @@ export type CalmSidebarProps = Omit<
   viewer: CalmViewer;
   /** The address shown (a tapped place's while it loads). */
   pathname: string | null;
-  /** The page on screen. */
-  onScreen: string | null;
   homeHref: string;
   uploadHref: string;
   /** Show or hide the side panel (the shell's "[" toggle). */
@@ -89,7 +88,6 @@ function Sidebar({
   search,
   viewer,
   pathname,
-  onScreen,
   homeHref,
   uploadHref,
   toggle,
@@ -109,9 +107,12 @@ function Sidebar({
   };
   const lit = areaAt(pathname);
   // The rail lights with the press; the panel's list changes with the click,
-  // so a pressed row is still there for it.
+  // so a pressed row is still there for it: the list as the press found it,
+  // which may already be ahead of the page on screen.
   const held = useScreenHeld();
-  const listed = held ? areaAt(onScreen) : lit;
+  const [found, setFound] = useState(lit);
+  if (!held && found !== lit) setFound(lit);
+  const listed = held ? found : lit;
   // The rail's hover (rail-hover.ts, from Vitals): resting on an icon shows
   // that area's pages in the panel; leaving puts the lit area back.
   const canHover = useCanHover();
@@ -123,9 +124,15 @@ function Sidebar({
     }),
   );
   useEffect(() => () => intent.dispose(), [intent]);
+  // A page opened puts the lit area back; a press held long and given back
+  // opened none, and its row is still under the pointer.
+  const opened = `${pathname}?${search}`;
+  const clearedAt = useRef(opened);
   useEffect(() => {
-    if (!held) intent.clear();
-  }, [pathname, search, intent, held]);
+    if (held || clearedAt.current === opened) return;
+    clearedAt.current = opened;
+    intent.clear();
+  }, [opened, intent, held]);
   const peeked = canHover && peek && peek !== listed ? peek : null;
   const shown = peeked ?? listed;
   const recents = useRecents();

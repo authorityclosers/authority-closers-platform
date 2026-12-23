@@ -9,6 +9,7 @@ import {
   initials,
   stamp,
   UpdatesBell,
+  openNotification,
 } from "./updates-bell";
 import type { UpdateNotification } from "./updates-client";
 
@@ -217,6 +218,25 @@ it("keeps unsafe entries visible with navigation disabled, and safe events use t
   expect(safe.textContent).toContain("Open report");
   await act(async () => safe.click());
   expect(openEvent).toHaveBeenCalledWith(event);
+});
+
+it("opens a notification's page at once, without waiting for the server", async () => {
+  const open = vi.fn();
+  const slow = vi.fn(() => new Promise<void>(() => undefined));
+  openNotification(event, open, slow);
+  expect(open).toHaveBeenCalledExactlyOnceWith(event.href);
+  expect(slow).toHaveBeenCalledExactlyOnceWith([event.id]);
+  // Offline: the page still opens, and the line stays unread.
+  const lost = vi.fn().mockRejectedValue(new Error("offline"));
+  openNotification(event, open, lost);
+  await Promise.resolve();
+  expect(open).toHaveBeenCalledTimes(2);
+  // Read already: nothing to tell. Another site's address opens nothing.
+  openNotification({ ...event, read: true }, open, slow);
+  expect(slow).toHaveBeenCalledTimes(1);
+  openNotification({ ...event, href: "//external.test" }, open, slow);
+  expect(open).toHaveBeenCalledTimes(3);
+  expect(slow).toHaveBeenCalledTimes(1);
 });
 
 it("shows acknowledgement failures without closing the list", async () => {

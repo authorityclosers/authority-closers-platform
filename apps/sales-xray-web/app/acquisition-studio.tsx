@@ -288,7 +288,7 @@ export function minutesOutNotice(
         id,
         tone: "info",
         dock: true,
-        title: "Get more analysis minutes",
+        title: "Analysis minutes used up",
         message:
           "Add minutes or choose a plan to analyse more calls. Your recordings stay private.",
         // Issue 243 (owner, 21 Nov 2026): one clear step to more minutes.
@@ -676,16 +676,21 @@ export function AcquisitionStudio({
     allowance,
     error,
   );
+  // Where New analysis says it on the page, with the same step beside it, a
+  // card on top would only cover Recent calls and say it twice. Used-up minutes
+  // have no line there: those are the notice's to say.
+  const minutesSaidHere =
+    !embedded && !result && !submission && !busy && allowanceLine !== null;
   useEffect(() => {
     // Where no minutes can be bought here, the reason sits under Choose a
     // file instead (minutesBlockedReason), never a card over it.
-    if (!minutesOut || !purchasesAllowed) return;
+    if (!minutesOut || !purchasesAllowed || minutesSaidHere) return;
     const notice = minutesOutNotice(purchasesAllowed, () =>
       router.push(ADD_MINUTES_HREF),
     );
     notify(notice);
     return () => dismissNotice(notice.id);
-  }, [minutesOut, purchasesAllowed, router]);
+  }, [minutesOut, minutesSaidHere, purchasesAllowed, router]);
   const [moment, setMoment] = useState<SourcePlaybackRange | null>(null);
   const [transcriptReaderOpen, setTranscriptReaderOpen] = useState(false);
   const [playbackMessage, setPlaybackMessage] = useState("");
@@ -4079,7 +4084,9 @@ export function AcquisitionStudio({
                     minutesOut && !purchasesAllowed ? null : allowanceLine
                   }
                   moreMinutesHref={
-                    minutesOut && purchasesAllowed ? "/plans" : undefined
+                    minutesOut && purchasesAllowed
+                      ? ADD_MINUTES_HREF
+                      : undefined
                   }
                 />
               ) : null}

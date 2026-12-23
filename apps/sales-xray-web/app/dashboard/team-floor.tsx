@@ -2822,9 +2822,11 @@ function FloorBody({
                 onChange={onSide}
               />
               {controls}
-              {calm && !chosenDay && at ? (
+              {/* Its place is held from the start, so Controls stands at the
+                right edge before the numbers arrive too. */}
+              {calm ? (
                 <span className={styles.calmFresh}>
-                  <Freshness at={at} />
+                  {at && !chosenDay ? <Freshness at={at} /> : null}
                 </span>
               ) : null}
             </div>

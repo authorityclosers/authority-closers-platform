@@ -50,7 +50,7 @@ export function SettingsDialogHost() {
         const value = current.get(key);
         if (value) back.set(key, value);
       }
-      const path = settingsPath(section) + (back.size ? `?${back}` : "");
+      const path = settingsPath(section) + (back.toString() && `?${back}`);
       if (router) router.replace(path);
       else window.location.replace(path);
     };

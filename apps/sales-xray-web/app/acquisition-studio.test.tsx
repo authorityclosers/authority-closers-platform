@@ -27,6 +27,8 @@ import {
   remainingAllowanceLabel,
 } from "./acquisition-studio";
 import { AcquisitionError } from "./acquisition-client";
+import { IN_APP_ATTRIBUTE } from "./in-app";
+import { NoticeCenter } from "./notice-center";
 import {
   UploadSessionProvider,
   UploadSessionStore,
@@ -634,6 +636,8 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  // A test that ran as the phone app leaves the app's mark on the page.
+  document.documentElement.removeAttribute(IN_APP_ATTRIBUTE);
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -2200,7 +2204,7 @@ it("says minutes ran out in New analysis's dock on a phone, never a corner card 
     id: "analysis-minutes-out",
     dock: true,
     timeout: 0,
-    title: "Get more analysis minutes",
+    title: "Analysis minutes used up",
   });
   // Issue 243: one clear step to more minutes.
   expect(web.action?.label).toBe("Get more minutes");
@@ -2214,6 +2218,55 @@ it("says minutes ran out in New analysis's dock on a phone, never a corner card 
   });
   expect(play.action).toBeUndefined();
   expect(`${play.title} ${play.message}`).not.toMatch(/plan|₹|price|buy/i);
+});
+
+it("says used-up minutes once on New analysis, with the way to more, before and after a file is chosen", async () => {
+  const before = { ...allowance };
+  Object.assign(allowance, {
+    allowance_seconds: 6000,
+    committed_seconds: 6000,
+    available_seconds: 0,
+  });
+  existing = true;
+  try {
+    await act(async () =>
+      root.render(
+        <WorkspaceAccessContext.Provider
+          value={{
+            ...authenticatedWorkspaceAccess,
+            workspaces: [
+              {
+                tenant_id: "tenant-1",
+                kind: "personal",
+                name: "Personal",
+                role: null,
+                sales_xray_enabled: true,
+              },
+            ],
+          }}
+        >
+          <AcquisitionStudio noticeDock />
+          <NoticeCenter />
+        </WorkspaceAccessContext.Provider>,
+      ),
+    );
+    await settleAll();
+    const times = (words: string) =>
+      (document.body.textContent?.split(words).length ?? 1) - 1;
+    const said = () => [
+      times("Analysis minutes used up"),
+      times("Get more minutes"),
+    ];
+    // The notice gives a page that is still opening a moment first.
+    const wait = () => act(async () => vi.advanceTimersByTime(3000));
+    await wait();
+    expect(said()).toEqual([1, 1]);
+    await select();
+    await wait();
+    expect(said()).toEqual([1, 1]);
+  } finally {
+    Object.assign(allowance, before);
+  }
 });
 
 it("says why under Choose a file where no minutes can be bought here, never as a card too", () => {

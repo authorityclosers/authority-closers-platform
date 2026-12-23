@@ -85,6 +85,14 @@ it("outlines the team's floor where this device last saw an owner", async () => 
   expect(host.textContent).not.toContain("Last 30 days");
 });
 
+it("keeps Home's own outline while the server cannot be reached", async () => {
+  window.localStorage.setItem("sx:home-role", "manager");
+  await draw({ ...listing, status: "unavailable" });
+  expect(host.querySelector('[data-mode="team"]')).not.toBeNull();
+  expect(host.textContent).not.toContain("Last 30 days");
+  expect(host.textContent).not.toContain("Calls analysed");
+});
+
 it("keeps the dashboard's outline where this device last saw no organisation", async () => {
   window.localStorage.setItem("sx:home-role", "none");
   await draw(listing);

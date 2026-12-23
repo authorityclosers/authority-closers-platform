@@ -975,9 +975,11 @@
   min-width: 0;
 }
 
+/* Tight letters end 1 px past their own box: the 2 px keeps a last "d" whole. */
 .stageWord,
 .ownerWord {
   min-width: 0;
+  padding-inline-end: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
