@@ -25,6 +25,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ac_platform.audit.service import AuditRepository
 from ac_platform.identity.models import (
     EmailChallenge,
     EmailChallengeKind,
@@ -202,6 +203,14 @@ def decrypt_challenge_token(
     return token
 
 
+def registration_mark(secret: bytes | str, person_id: UUID, password_hash: str) -> str:
+    """What the browser that registered keeps: this account's password was chosen there."""
+    raw = secret.encode("utf-8") if isinstance(secret, str) else secret
+    message = b"registration-mark:" + person_id.bytes + password_hash.encode("ascii")
+    digest = hmac.new(raw, message, hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+
 @dataclass(frozen=True, slots=True)
 class IssuedEmailChallenge:
     challenge_id: UUID
@@ -212,9 +221,12 @@ class IssuedEmailChallenge:
 
 @dataclass(frozen=True, slots=True)
 class PasswordRegistration:
+    """``mark`` is for the browser that asked; it looks the same for every address."""
+
     person_id: UUID | None
     challenge: IssuedEmailChallenge | None
     created: bool
+    mark: str
 
 
 class PasswordIdentityService:
@@ -232,6 +244,7 @@ class PasswordIdentityService:
         whatsapp_number: str,
         password: str,
         consent_version: str,
+        mark: str | None = None,
         now: datetime | None = None,
     ) -> PasswordRegistration:
         email = normalize_email(email)
@@ -254,7 +267,11 @@ class PasswordIdentityService:
             # Match the expensive scrypt path taken by a new registration so
             # response timing does not become the signal instead.
             await _hash_password(password)
-            return PasswordRegistration(person_id=None, challenge=None, created=False)
+            # A browser that registers this address once more keeps the mark it has.
+            first = await self._password_of(existing.id)
+            if not (mark and first is not None and self._chosen_with(mark, first)):
+                mark = secrets.token_urlsafe(32)
+            return PasswordRegistration(person_id=None, challenge=None, created=False, mark=mark)
         try:
             async with self.session.begin_nested():
                 person = Person(
@@ -275,11 +292,9 @@ class PasswordIdentityService:
                     expires_at=current + VERIFICATION_TTL,
                     now=current,
                 )
+                password_hash = await _hash_password(password)
                 self.session.add(
-                    PasswordCredential(
-                        person_id=person.id,
-                        password_hash=await _hash_password(password),
-                    )
+                    PasswordCredential(person_id=person.id, password_hash=password_hash)
                 )
                 await self.session.flush()
         except IntegrityError:
@@ -291,8 +306,15 @@ class PasswordIdentityService:
             )
             if raced_person_id is None:
                 raise
-            return PasswordRegistration(person_id=None, challenge=None, created=False)
-        return PasswordRegistration(person_id=person.id, challenge=challenge, created=True)
+            return PasswordRegistration(
+                person_id=None, challenge=None, created=False, mark=secrets.token_urlsafe(32)
+            )
+        return PasswordRegistration(
+            person_id=person.id,
+            challenge=challenge,
+            created=True,
+            mark=registration_mark(self.token_secret, person.id, password_hash),
+        )
 
     async def authenticate(
         self,
@@ -405,6 +427,78 @@ class PasswordIdentityService:
         )
         await self.session.flush()
         return person
+
+    async def settle_registered_password(
+        self,
+        person: Person,
+        mark: str | None,
+        *,
+        audit_tenant_id: UUID,
+        now: datetime | None = None,
+    ) -> str | None:
+        """After a confirm link. In the browser that registered, the password chosen there
+        stays (None). Anywhere else the link proves the mailbox alone, as a sign-in code does:
+        that password and its sessions end, and the answer is the token to choose a new one.
+        """
+        credential = await self._password_of(person.id)
+        if credential is None or (mark and self._chosen_with(mark, credential)):
+            return None
+        current = (now or utc_now()).astimezone(UTC)
+        await self.session.delete(credential)
+        ended = list(
+            await self.session.scalars(
+                select(Session)
+                .where(Session.person_id == person.id, Session.revoked_at.is_(None))
+                .with_for_update()
+            )
+        )
+        for session in ended:
+            session.revoked_at = current
+            session.revocation_reason = "email_verification_identity_reclaimed"
+            session.revision += 1
+        await AuditRepository(self.session).append(
+            tenant_id=audit_tenant_id,
+            actor_person_id=None,
+            actor_type="system",
+            action="identity.email_verification_unverified_credential_reclaimed",
+            resource_type="person",
+            resource_id=person.id,
+            reason="The mailbox owner confirmed the email in another browser.",
+            payload={"password_credential_removed": True, "sessions_revoked": len(ended)},
+            now=current,
+        )
+        issued = await self._issue_challenge(
+            person,
+            EmailChallengeKind.PASSWORD_RESET,
+            expires_at=current + RESET_TTL,
+            now=current,
+        )
+        challenge = await self.session.scalar(
+            select(EmailChallenge).where(EmailChallenge.id == issued.challenge_id)
+        )
+        assert challenge is not None
+        return decrypt_challenge_token(
+            self.token_secret,
+            challenge.encrypted_token,
+            kind=EmailChallengeKind.PASSWORD_RESET,
+            person_id=person.id,
+        )
+
+    async def _password_of(self, person_id: UUID) -> PasswordCredential | None:
+        credential: PasswordCredential | None = await self.session.scalar(
+            select(PasswordCredential)
+            .where(PasswordCredential.person_id == person_id)
+            .with_for_update()
+        )
+        return credential
+
+    def _chosen_with(self, mark: str, credential: PasswordCredential) -> bool:
+        return hmac.compare_digest(
+            mark.encode("utf-8"),
+            registration_mark(
+                self.token_secret, credential.person_id, credential.password_hash
+            ).encode("ascii"),
+        )
 
     async def consume_reset(
         self,

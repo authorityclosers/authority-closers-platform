@@ -94,6 +94,32 @@ it("shows what waits, sends it at the start, then says all changes are saved", a
   expect(titles()).toContain("All changes saved");
 });
 
+it("has the task lists read again once a task that waited has gone", async () => {
+  setWriteIdentity("p-asha:t-homes");
+  const fetchMock = vi.fn().mockRejectedValue(new TypeError("offline"));
+  vi.stubGlobal("fetch", fetchMock);
+  const read = vi.fn();
+  window.addEventListener("sx:tasks-changed", read);
+  await act(async () => root.render(<WriteSync />));
+  await act(async () => {
+    await sendWrite("/v1/lead-desk/tasks", {
+      method: "POST",
+      body: JSON.stringify({
+        command_id: "t-1",
+        title: "Print the price list",
+      }),
+    });
+  });
+  await settle();
+  expect(read).not.toHaveBeenCalled();
+  fetchMock.mockResolvedValue(answer(200));
+  await act(async () => window.dispatchEvent(new Event("online")));
+  await settle();
+  window.removeEventListener("sx:tasks-changed", read);
+  expect(unsentWrites()).toEqual([]);
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
 // Redmi QA G2 (10 Nov 2026): every save flashed "1 change not sent yet" over
 // its sheet while online. A change that goes at once shows no card at all.
 it("shows nothing for a change that goes at once", async () => {
@@ -286,6 +312,42 @@ it("offers no Open lead for a lead this workspace doesn't have", async () => {
   );
   expect(refused).toBeDefined();
   expect(refused?.action).toBeUndefined();
+  expect(refused?.message).toBe(
+    "This lead isn't on your desk any more. You wrote: “Wants a site visit”",
+  );
+});
+
+it("says which task wasn't saved, and when it was for", async () => {
+  setWriteIdentity("p-asha:t-homes");
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValue(answer(404)),
+  );
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(16, 30, 0, 0);
+  await sendWrite(DISPOSE.replace("/dispose", "/tasks"), {
+    method: "POST",
+    body: JSON.stringify({
+      command_id: "t-1",
+      kind: "other",
+      title: "Send the floor plan",
+      note: "The one with the balcony",
+      starts_at: tomorrow.toISOString(),
+    }),
+  });
+  await act(async () => root.render(<WriteSync />));
+  await settle();
+  const refused = mocks.notices.find(
+    (notice) => notice.id === "writes-check-t-1",
+  );
+  expect(refused?.title).toBe("A task wasn't saved");
+  expect(refused?.message).toBe(
+    "This lead isn't on your desk any more. You wrote: “Send the floor plan. The one with the balcony”, tomorrow 4:30\u00a0pm",
+  );
 });
 
 it("takes a card away when its change is closed or the workspace changes", async () => {

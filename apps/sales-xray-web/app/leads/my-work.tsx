@@ -23,7 +23,7 @@ import { Fragment, useEffect, useState } from "react";
 import { displayName } from "../display-name";
 import { notify } from "../notice-center";
 import { Button, Empty, Segmented, Skeleton } from "../ui/kit";
-import { eventText } from "./lead-sheet";
+import { eventText } from "./event-text";
 import {
   LeadsError,
   readActivity,

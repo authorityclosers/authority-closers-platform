@@ -27,13 +27,18 @@
  *   lead as it is now (resendWrite) or closes it. Opening the lead keeps it.
  * - Changes belong to the person and workspace that made them, and are only
  *   sent again for them; logging out keeps them for the next sign-in here.
+ *   Each says whose it is (SENDER_HEADER), so the server saves it nowhere else,
+ *   and none is sent while a switch of workspace is under way.
  * - Only a seller's own entries wait (results, notes, stages, follow-ups,
- *   logged calls, new or edited leads, meetings). Settings, bulk changes,
- *   assigning and deleting fail visibly as before: sending them hours later
- *   could surprise someone.
+ *   logged calls, new or edited leads, meetings, new tasks). Settings, bulk
+ *   changes, assigning and deleting fail visibly as before: sending them hours
+ *   later could surprise someone. A change of that kind to one lead, task or
+ *   call ends after ONE_WAIT_MS without an answer, and its screen says so.
  */
 
 import { useSyncExternalStore } from "react";
+
+import { onWorkspaceChange } from "../workspace-change";
 
 const KEY = "sx-writes:v1";
 const DAY_MS = 24 * 3600 * 1000;
@@ -51,6 +56,8 @@ export const WRITE_BACKOFF_MS = [
 export const SAVE_WAIT_MS = 10_000;
 /** A quiet send again may take longer: nobody is waiting on it. */
 export const RESEND_WAIT_MS = 30_000;
+/** How long a change that doesn't wait here is asked for: as long as a read. */
+export const ONE_WAIT_MS = 20_000;
 
 export type WriteState = "waiting" | "check";
 
@@ -80,6 +87,9 @@ export type WriteResult =
   | { kind: "refused"; response: Response };
 
 let identity: string | null = null;
+/** From the tap on another workspace until its frame says who writes, or the
+ *  switch was given up: nothing that waits is sent. */
+let switching: "leaving" | "arrived" | null = null;
 /** False after the phone's storage refused the list (full, or blocked). */
 let storageOk = true;
 let cache: QueuedWrite[] | null = null;
@@ -297,12 +307,20 @@ function remove(id: string) {
 
 /** Who writes now ("person:workspace"); null while signed out. */
 export function setWriteIdentity(next: string | null) {
+  switching = null;
   if (next === identity) return;
   identity = next;
   emit();
 }
 
+onWorkspaceChange((_, stage) => {
+  switching = stage === "stayed" ? null : stage;
+  if (!switching) void replayWrites({ force: true });
+});
+
 const COMMAND_KEYS = ["command_id", "commandId"] as const;
+/** The moment of the tap: no part of what the change says. */
+const TAP_KEY = "client_at";
 
 function parseBody(body: BodyInit | null | undefined) {
   if (typeof body !== "string") return null;
@@ -333,12 +351,20 @@ function withCommand(body: Record<string, unknown>, id: string) {
 /** The body without its command id, keys in order: the same change compares equal. */
 function essence(body: Record<string, unknown>): string {
   const keys = Object.keys(body)
-    .filter((key) => !(COMMAND_KEYS as readonly string[]).includes(key))
+    .filter(
+      (key) =>
+        key !== TAP_KEY && !(COMMAND_KEYS as readonly string[]).includes(key),
+    )
     .sort();
   return JSON.stringify(keys.map((key) => [key, body[key]]));
 }
 
 const LEAD = /\/leads\/([0-9a-f-]{36})(?:\/|$)/i;
+/** One lead, task or call, or one of the like: the server answers such a change
+ *  at once. Many leads, a file or a source may take their time. */
+const ONE_THING =
+  /\/lead-desk\/(?:leads|tasks|calls|meetings|tags|views|availability|team)\/[0-9a-f-]{36}(?:\/|$)/i;
+const TASK = "A task";
 
 /** A seller's own entry, in words; null for a change that doesn't wait. */
 export function writeLabel(method: string, url: string): string | null {
@@ -357,6 +383,8 @@ export function writeLabel(method: string, url: string): string | null {
     if (/\/meetings\/[^/]+\/(done|not-held)$/.test(path))
       return "A meeting result";
     if (/\/lead-desk\/leads$/.test(path)) return "A new lead";
+    // A new one, on a lead or one's own.
+    if (/\/lead-desk\/(?:leads\/[^/]+\/)?tasks$/.test(path)) return TASK;
   }
   if (method === "PATCH" && /\/lead-desk\/leads\/[^/]+$/.test(path))
     return "A lead's details";
@@ -383,17 +411,33 @@ function onBase(body: Record<string, unknown>, revision: number) {
 /** The next call's time, as a call result, a stage change and a follow-up say it. */
 const NEXT_CALL_KEYS = ["follow_up_at", "next_action_at", "at"] as const;
 
+/** A time in a body, or NaN. */
+const timeIn = (value: unknown) =>
+  typeof value === "string" ? Date.parse(value) : NaN;
+
 /**
- * A next call that was ahead when it was picked (`since`) and went by while
- * the change waited here is due now: the server refuses a time gone by, and
- * with it the call's result.
+ * A next call that was ahead when it was picked and went by while the change
+ * waited here is due now: the server refuses a time gone by, and with it the
+ * call's result. A task whose start went by is due now too (the server takes
+ * none more than a day old), and one with an end keeps its length.
  */
-function dueByNow(body: Record<string, unknown>, since: number) {
+function dueByNow(
+  { label, at: since }: Pick<QueuedWrite, "label" | "at">,
+  body: Record<string, unknown>,
+) {
   const now = Date.now();
   const next = { ...body };
+  if (label === TASK) {
+    const starts = timeIn(next.starts_at);
+    if (starts < now) {
+      const lasts = timeIn(next.ends_at) - starts;
+      next.starts_at = new Date(now).toISOString();
+      if (lasts > 0) next.ends_at = new Date(now + lasts).toISOString();
+    }
+    return next;
+  }
   for (const key of NEXT_CALL_KEYS) {
-    const said = next[key];
-    const time = typeof said === "string" ? Date.parse(said) : NaN;
+    const time = timeIn(next[key]);
     if (time > since && time < now) next[key] = new Date(now).toISOString();
   }
   return next;
@@ -479,6 +523,15 @@ const JSON_HEADERS = {
   "content-type": "application/json",
 };
 
+/** Whose change it is: in anyone else's session, or in another workspace, the
+ *  server saves nothing and answers 425 (lead_desk/sender.py), so it waits. */
+export const SENDER_HEADER = "x-lead-desk-sender";
+
+const sentBy = (who: string, headers?: HeadersInit) => ({
+  ...Object.fromEntries(new Headers(headers)),
+  [SENDER_HEADER]: who,
+});
+
 /**
  * Send one write, keeping a seller's entry on this device until the server
  * says yes. "kept": it didn't arrive and waits to be sent again; "refused":
@@ -493,9 +546,14 @@ export async function sendWrite(
   const label = writeLabel(method, url);
   const parsed = label ? parseBody(init.body) : null;
   const command = parsed ? commandOf(parsed) : null;
-  const who = identity;
+  // Arrived in another workspace: the change is no longer the one's before.
+  const who = switching === "arrived" ? null : identity;
   if (!label || !parsed || !command || !who) {
-    const response = await fetch(url, init);
+    // One that stalls ends as one that fails does, so "Saving…" never hangs.
+    const response =
+      ONE_THING.test(url) && !init.signal
+        ? (await ask(url, init, ONE_WAIT_MS)).response
+        : await fetch(url, init);
     return response.ok
       ? { kind: "sent", response }
       : { kind: "refused", response };
@@ -542,9 +600,18 @@ export async function sendWrite(
     )
   )
     return inTurn(id, kept);
+  // On the way to another workspace: it waits, as the others do.
+  if (switching) {
+    later(id, 0);
+    return { kind: "kept", onDevice: kept };
+  }
   let response: Response;
   try {
-    ({ response } = await ask(url, { ...init, body }, SAVE_WAIT_MS));
+    ({ response } = await ask(
+      url,
+      { ...init, body, headers: sentBy(who, init.headers) },
+      SAVE_WAIT_MS,
+    ));
   } catch {
     // Kept on the phone, or, when its storage refused, held while the app runs
     // (a corner card says so, with Try again): never dropped.
@@ -605,7 +672,8 @@ let replaying: Promise<void> | null = null;
  */
 export function replayWrites({ force = false } = {}): Promise<void> {
   const who = identity;
-  if (!who || typeof window === "undefined") return Promise.resolve();
+  if (!who || switching || typeof window === "undefined")
+    return Promise.resolve();
   if (replaying) return replaying;
   // Cleared after it settles, even when it ends without waiting on anything.
   replaying = (async () => {
@@ -616,6 +684,8 @@ export function replayWrites({ force = false } = {}): Promise<void> {
         .filter((item) => item.identity === who && item.state === "waiting")
         .sort((a, b) => a.at - b.at);
       for (const { id } of due) {
+        // The person moved on meanwhile: the rest waits for their return.
+        if (switching || identity !== who) break;
         // As it is now: an earlier one's answer may have moved its version.
         const item = items().find((one) => one.id === id);
         if (!item || item.state !== "waiting") continue;
@@ -631,11 +701,11 @@ export function replayWrites({ force = false } = {}): Promise<void> {
             item.url,
             {
               method: item.method,
-              body: body ? JSON.stringify(dueByNow(body, item.at)) : item.body,
+              body: body ? JSON.stringify(dueByNow(item, body)) : item.body,
               credentials: "same-origin",
               cache: "no-store",
               redirect: "error",
-              headers: JSON_HEADERS,
+              headers: sentBy(who, JSON_HEADERS),
             },
             RESEND_WAIT_MS,
           );
@@ -719,7 +789,7 @@ export async function resendWrite(id: string): Promise<boolean> {
     body = onBase(body, revision);
   }
   const now = Date.now();
-  const again = JSON.stringify(dueByNow(body, item.at));
+  const again = JSON.stringify(dueByNow(item, body));
   update(id, (old) => ({
     ...old,
     body: again,
@@ -751,14 +821,22 @@ export function unsentWrites(): QueuedWrite[] {
   return who ? items().filter((item) => item.identity === who) : [];
 }
 
-/** The words a person typed into a change, to show when it needs a look. */
+/** The words a person typed into a change, to show when it needs a look: a
+ *  task's title, and the remark or note. */
 export function writtenWords(item: QueuedWrite): string | null {
   const body = parseBody(item.body);
-  for (const key of ["remark", "note", "notes", "text"]) {
+  const typed = (key: string) => {
     const value = body?.[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
-  }
-  return null;
+    return typeof value === "string" ? value.trim() : "";
+  };
+  const note = ["remark", "note", "notes", "text"].map(typed).find(Boolean);
+  return [typed("title"), note].filter(Boolean).join(". ") || null;
+}
+
+/** When a task or a meeting was for, to show beside its words. */
+export function writtenTime(item: QueuedWrite): string | null {
+  const at = parseBody(item.body)?.starts_at;
+  return typeof at === "string" && !Number.isNaN(Date.parse(at)) ? at : null;
 }
 
 /**
@@ -797,6 +875,8 @@ export type WritesSnapshot = Readonly<{
   signIn: boolean;
   /** A waiting change was sent and didn't go (no answer, or one to try again). */
   failed: boolean;
+  /** The session is in another workspace than the one on screen (425). */
+  elsewhere: boolean;
   /** The phone's storage refused the changes: they wait only while the app runs. */
   storageFull: boolean;
   /** When the oldest unsent change was made; 0 with none. */
@@ -813,6 +893,7 @@ const NONE: WritesSnapshot = {
   nextAt: 0,
   signIn: false,
   failed: false,
+  elsewhere: false,
   storageFull: false,
   oldestAt: 0,
   deviceTotal: 0,
@@ -832,6 +913,7 @@ function read(): WritesSnapshot {
       : 0,
     signIn: waiting.some((item) => item.status === 401),
     failed: waiting.some((item) => item.attempts > 0 || item.status !== null),
+    elsewhere: waiting.some((item) => item.status === 425),
     storageFull: !storageOk && mine.length > 0,
     oldestAt: mine.length ? Math.min(...mine.map((item) => item.at)) : 0,
     deviceTotal: items().length,
@@ -867,6 +949,7 @@ export function resetWrites() {
   cache = null;
   snapshot = null;
   identity = null;
+  switching = null;
   storageOk = true;
   sending = false;
   savedAt = 0;

@@ -470,6 +470,7 @@ export function VerifyEmailFlow({
     "working" | "pending" | "success" | "error"
   >("working");
   const [message, setMessage] = useState("Verifying your email…");
+  const [choosePassword, setChoosePassword] = useState<string | null>(null);
   const [resendPending, setResendPending] = useState(false);
   const [resendComplete, setResendComplete] = useState(false);
   const [resendError, setResendError] = useState<string | null>(null);
@@ -481,6 +482,18 @@ export function VerifyEmailFlow({
   );
   const loginHref = authIntentHref(
     ROUTES.login,
+    activityIntent,
+    courseIntent,
+    salesNext,
+  );
+  const resetHref = authIntentHref(
+    ROUTES.resetPassword,
+    activityIntent,
+    courseIntent,
+    salesNext,
+  );
+  const forgotPasswordHref = authIntentHref(
+    ROUTES.forgotPassword,
     activityIntent,
     courseIntent,
     salesNext,
@@ -526,10 +539,14 @@ export function VerifyEmailFlow({
     void createLearnerApi()
       .verifyPasswordEmail(token)
       .then(
-        () => {
+        (verified) => {
+          const choose = verified?.choose_password ?? null;
           setState("success");
+          setChoosePassword(choose);
           setMessage(
-            "Your email is verified and your secure session is ready.",
+            choose
+              ? "You are signed in. Choose a password for next time."
+              : "Your email is verified and your secure session is ready.",
           );
         },
         (error: unknown) => {
@@ -559,8 +576,19 @@ export function VerifyEmailFlow({
               : "Link unavailable."}
       </h2>
       <p>{message}</p>
+      {state === "success" && choosePassword ? (
+        <a
+          className="button button--ink button--full"
+          href={`${resetHref}#token=${encodeURIComponent(choosePassword)}`}
+        >
+          Choose a password
+        </a>
+      ) : null}
       {state === "success" ? (
-        <Link className="button button--ink button--full" href={onboardingHref}>
+        <Link
+          className={`button ${choosePassword ? "button--outline" : "button--ink"} button--full`}
+          href={onboardingHref}
+        >
           Continue to onboarding
         </Link>
       ) : null}
@@ -604,6 +632,13 @@ export function VerifyEmailFlow({
           >
             Return to sign in
           </Link>
+          {/* A mail filter that opens the link first has confirmed it, and the
+              password of the sign-up is not kept then. */}
+          {state === "error" ? (
+            <Link className="text-link" href={forgotPasswordHref}>
+              Already confirmed? Choose a new password
+            </Link>
+          ) : null}
         </>
       ) : null}
     </div>

@@ -2338,7 +2338,7 @@
      room, so a short one is read whole instead of sliding under them. The
      list's width decides it, so every row has its letters or none has: the px
      are the row's fixed parts, the rem the words, the letters and a name. */
-  .list {
+  .list.list {
     container: calls-list / inline-size;
   }
 

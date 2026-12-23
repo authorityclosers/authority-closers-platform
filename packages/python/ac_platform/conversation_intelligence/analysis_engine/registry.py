@@ -17,8 +17,9 @@ Admin uses it to project a plan's rupees per audio minute on a call mix, and to 
 recorded step's expected cost on read (``view``). Plan ``today`` recomputes the ₹0.709 the
 design used on production's measured 14-day mix (the reference mix below).
 
-Rupees are list prices at the planning rate (₹100 to the US dollar). Changing a number or a
-plan is a new ``VERSION``; ``digest()`` changes with any edit, and Admin shows both.
+Rupees are list prices at the planning rate (₹100 to the US dollar), as they were when a fit
+was measured; asked for a day (``at``), a fit follows its model's price on that day. Changing a
+number or a plan is a new ``VERSION``; ``digest()`` changes with any edit, and Admin shows both.
 """
 
 from __future__ import annotations
@@ -26,9 +27,11 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime
 from typing import Any, Final, Literal
 
+from ac_platform.conversation_intelligence.admin_pricing import PRICING_SNAPSHOTS, snapshot_on
 from ac_platform.one_pass import markers
 
 VERSION: Final = "analysis-engine-registry/2"
@@ -56,7 +59,8 @@ class Fit:
     ``tokens_in`` and ``tokens_out`` are (fixed, per minute) and are priced at ``usd`` (input
     and output US dollars per million tokens). ``rupees`` is (fixed, per minute), for reads
     billed by audio or measured only in rupees. ``by_length`` is rupees a call by length,
-    (up to minutes, ₹), for a read whose receipts were only measured that way.
+    (up to minutes, ₹), for a read whose receipts were only measured that way. ``priced_as`` is
+    the Gemini model whose price these rupees follow when it changes (admin_pricing).
     """
 
     tokens_in: tuple[float, float] | None = None
@@ -64,6 +68,7 @@ class Fit:
     usd: tuple[float, float] | None = None
     rupees: tuple[float, float] = (0.0, 0.0)
     by_length: tuple[tuple[float, float], ...] = ()
+    priced_as: str | None = None
 
     def tokens(self, minutes: float) -> tuple[int, int] | None:
         if self.tokens_in is None or self.tokens_out is None:
@@ -73,8 +78,8 @@ class Fit:
             round(self.tokens_out[0] + self.tokens_out[1] * minutes),
         )
 
-    def cost(self, minutes: float) -> float:
-        """Rupees for one run at the planning rate."""
+    def cost(self, minutes: float, at: datetime | None = None) -> float:
+        """Rupees for one run at the planning rate, at the price of the India day of ``at``."""
         minutes = max(0.0, minutes)
         total = self.rupees[0] + self.rupees[1] * minutes
         tokens = self.tokens(minutes)
@@ -85,17 +90,28 @@ class Fit:
                 (amount for upto, amount in self.by_length if minutes <= upto),
                 self.by_length[-1][1],
             )
-        return total
+        return total * _price_change(self.priced_as, at)
 
     def scaled(self, factor: float) -> Fit:
         """The same read at ``factor`` times the price (Flex is half)."""
-        return Fit(
-            tokens_in=self.tokens_in,
-            tokens_out=self.tokens_out,
+        return replace(
+            self,
             usd=None if self.usd is None else (self.usd[0] * factor, self.usd[1] * factor),
             rupees=(self.rupees[0] * factor, self.rupees[1] * factor),
             by_length=tuple((upto, amount * factor) for upto, amount in self.by_length),
         )
+
+
+def _price_change(model: str | None, at: datetime | None) -> float:
+    """How many times its first list price this Gemini model costs on the India day of ``at``
+    (its input and output price change together)."""
+    first = PRICING_SNAPSHOTS.get(("gemini", model or ""))
+    then = None if at is None or model is None else snapshot_on("gemini", model, at)
+    if first is None or then is None:
+        return 1.0
+    return float(then.output_usd_per_million_tokens or 0) / float(
+        first.output_usd_per_million_tokens or 1
+    )
 
 
 @dataclass(frozen=True)
@@ -137,16 +153,21 @@ class Plan:
 
 # ---------- measured fits ----------
 
-_GEMINI_FLASH = (0.75, 3.75)  # gemini-3.8-flash list, US dollars per million tokens in, out
-_ONE_PASS_V1 = Fit(tokens_in=(3_579, 649), tokens_out=(3_379, 101), usd=_GEMINI_FLASH)
+_FLASH = "gemini-3.8-flash"
+_GEMINI_FLASH = (0.75, 3.75)  # its first list price, US dollars per million tokens in, out
+_ONE_PASS_V1 = Fit(
+    tokens_in=(3_579, 649), tokens_out=(3_379, 101), usd=_GEMINI_FLASH, priced_as=_FLASH
+)
 _ONE_PASS_V2 = Fit(
     tokens_in=(3_579 + BRAIN4_PART_INPUT, 649),
     tokens_out=(3_379 + BRAIN4_PART_OUTPUT, 101),
     usd=_GEMINI_FLASH,
+    priced_as=_FLASH,
 )
 # Production receipts by call length, less the one-pass C4 fit at each length's mean minutes.
 _C5_AFTER_ONE_PASS = Fit(
-    by_length=((3.0, 1.2296), (6.0, 1.4130), (10.0, 1.8873), (20.0, 2.0615), (999.0, 2.4777))
+    by_length=((3.0, 1.2296), (6.0, 1.4130), (10.0, 1.8873), (20.0, 2.0615), (999.0, 2.4777)),
+    priced_as=_FLASH,
 )
 # Luna's C4 on Flex, production's exact request (₹ a call); the Brain 4.0 part at Luna Flex rates.
 _LUNA_FLEX_USD = (0.05, 0.25)
@@ -162,7 +183,9 @@ _LUNA_V2_FLEX = Fit(
 )
 
 # The separate Brain 4.0 read, measured on 61 saved production reads (22 Oct).
-_BRAIN4_READ = Fit(tokens_in=(4_472, 383), tokens_out=(1_376, 24), usd=_GEMINI_FLASH)
+_BRAIN4_READ = Fit(
+    tokens_in=(4_472, 383), tokens_out=(1_376, 24), usd=_GEMINI_FLASH, priced_as=_FLASH
+)
 
 _V1_EVIDENCE = "production's exact request on 10 real dev calls (one-pass session, 21-22 Oct)"
 _STORE_EVIDENCE = "dev and staging receipts in the metrics store, 22 Oct"
@@ -287,7 +310,7 @@ MODULES: Final[tuple[Module, ...]] = (
         stage="C4",
         models=("gemini-3.8-flash",),
         facts=CLASSIC_FACTS,
-        fit=Fit(tokens_in=(67, 725.8), tokens_out=(146, 56.7), usd=_GEMINI_FLASH),
+        fit=Fit(tokens_in=(67, 725.8), tokens_out=(146, 56.7), usd=_GEMINI_FLASH, priced_as=_FLASH),
         status="live",
         evidence="78 calls' " + _STORE_EVIDENCE + "; every C4 step of a call (2.4-2.6 a call:"
         " classic facts read a long call in parts); median error 10% in, 14% out",
@@ -298,7 +321,9 @@ MODULES: Final[tuple[Module, ...]] = (
         stage="PR",
         models=("gemini-3.8-flash",),
         facts=CLASSIC_FACTS,
-        fit=Fit(tokens_in=(947, 408.3), tokens_out=(4_074, 10.6), usd=_GEMINI_FLASH),
+        fit=Fit(
+            tokens_in=(947, 408.3), tokens_out=(4_074, 10.6), usd=_GEMINI_FLASH, priced_as=_FLASH
+        ),
         status="live",
         evidence="61 reviews' " + _STORE_EVIDENCE,
     ),
@@ -338,7 +363,9 @@ MODULES: Final[tuple[Module, ...]] = (
         stage="C5",
         models=("gemini-3.8-flash",),
         facts=CLASSIC_FACTS,
-        fit=Fit(tokens_in=(4_374, 602.4), tokens_out=(3_540, 24.0), usd=_GEMINI_FLASH),
+        fit=Fit(
+            tokens_in=(4_374, 602.4), tokens_out=(3_540, 24.0), usd=_GEMINI_FLASH, priced_as=_FLASH
+        ),
         status="live",
         evidence="72 calls' " + _STORE_EVIDENCE,
     ),
@@ -595,8 +622,10 @@ def project(
     *,
     uptake: float = 0.0,
     without: frozenset[str] = frozenset(),
+    at: datetime | None = None,
 ) -> dict[str, Any]:
-    """A plan's rupees per audio minute on a mix of (calls, minutes each).
+    """A plan's rupees per audio minute on a mix of (calls, minutes each), at the prices of the
+    India day of ``at`` (as measured when none is given).
 
     ``uptake`` is the share of analysed calls that ask for the on-demand modules; ``without``
     leaves modules out (what a module adds is the plan with it less the plan without it).
@@ -609,7 +638,7 @@ def project(
     def add(module_id: str, count: float, length: float) -> None:
         if module_id in without:
             return
-        amount = count * _BY_ID[module_id].fit.cost(length)
+        amount = count * _BY_ID[module_id].fit.cost(length, at)
         by_module[module_id] = by_module.get(module_id, 0.0) + amount
 
     for count, length in mix:
@@ -668,8 +697,9 @@ def digest() -> str:
 EXAMPLE_MINUTES: Final = (2.0, 5.0, 15.0)
 
 
-def describe(*, uptake: float = 0.1) -> dict[str, Any]:
-    """The registry for Admin: modules with example costs, plans on the reference mix."""
+def describe(*, uptake: float = 0.1, at: datetime | None = None) -> dict[str, Any]:
+    """The registry for Admin: modules with example costs, plans on the reference mix, at the
+    prices of the India day of ``at``."""
     return {
         "version": VERSION,
         "digest": digest(),
@@ -686,7 +716,7 @@ def describe(*, uptake: float = 0.1) -> dict[str, Any]:
                 "evidence": item.evidence,
                 "note": item.note,
                 "examples": [
-                    {"minutes": minutes, "rupees": round(item.fit.cost(minutes), 3)}
+                    {"minutes": minutes, "rupees": round(item.fit.cost(minutes, at), 3)}
                     for minutes in EXAMPLE_MINUTES
                 ],
             }
@@ -700,8 +730,8 @@ def describe(*, uptake: float = 0.1) -> dict[str, Any]:
                 "short": list(item.short),
                 "analysed": list(item.analysed),
                 "on_demand": list(item.on_demand),
-                "reference": project(item, REFERENCE_MIX),
-                "reference_with_uptake": project(item, REFERENCE_MIX, uptake=uptake)
+                "reference": project(item, REFERENCE_MIX, at=at),
+                "reference_with_uptake": project(item, REFERENCE_MIX, uptake=uptake, at=at)
                 if item.on_demand
                 else None,
             }

@@ -66,6 +66,7 @@ from ac_platform.lead_desk.contracts import (
 from ac_platform.lead_desk.history import HISTORY
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.journey import pipelines
+from ac_platform.lead_desk.list_tools import contact_numbers
 from ac_platform.lead_desk.models import Lead, LeadRep, LeadSource
 from ac_platform.lead_desk.store import (
     MORE_NUMBERS,
@@ -390,8 +391,9 @@ def people_index(
 
 def same_person(lead: Lead, found: Extracted, default_country: str) -> bool:
     """Whether a record is about the person this lead is: their phone decides, else their
-    email, else their name; as the lead is now, or as it first came (someone may have
-    corrected it since)."""
+    email; as the lead is now, or as it first came (someone may have corrected it since).
+    One left a phone and the other an email: two people, whatever their names. The names
+    decide only when the record has neither, and the lead came with neither."""
     first = extract(lead.payload, None, default_country=default_country)
     for theirs, ours in (
         (found.phone, {lead.phone, first.phone}),
@@ -399,8 +401,75 @@ def same_person(lead: Lead, found: Extracted, default_country: str) -> bool:
     ):
         if theirs is not None and ours - {None}:
             return theirs in ours
+    if found.phone or found.email or first.phone or first.email:
+        return False
     names = {(name or "").casefold() for name in (lead.name, first.name)}
     return (found.name or "").casefold() in names
+
+
+def _plain(name: str | None) -> str:
+    return " ".join((name or "").split()).casefold()
+
+
+def someone_else(lead: Lead, found: Extracted, default_country: str) -> bool:
+    """Whether a row that carries this lead's id is plainly about another person: no phone
+    or email of theirs is the lead's, and both changed, or the name isn't the lead's either.
+    One new number under the same name is the same person. When the row or the lead came with
+    neither phone nor email, two different names are two people, and without a name the id
+    decides. The lead as it is now, or as it first came."""
+    first = extract(lead.payload, None, default_country=default_country)
+    phones = {
+        *contact_numbers(lead.phone, lead.payload, default_country=default_country),
+        first.phone,
+    } - {None}
+    emails = {lead.email, first.email} - {None}
+    if found.phone in phones or found.email in emails:
+        return False
+    another = _plain(found.name) not in {_plain(lead.name), _plain(first.name)} - {""}
+    if not (found.phone or found.email) or not (phones or emails):
+        return bool(found.name and first.name) and another
+    return another or bool(found.phone and found.email and phones and emails)
+
+
+async def ids_in_turn(desk: LeadDesk, ids: str) -> None:
+    """Before the first ``caller_ref``: of two lists that came at once ("csv"), or two leads
+    with one id from an app (that id), the second waits until the first is saved, and then
+    sees whose each id is."""
+    await desk.db.execute(
+        select(func.pg_advisory_xact_lock(func.hashtext(f"lead-ids:{desk.tenant_id}:{ids}")))
+    )
+
+
+async def caller_ref(desk: LeadDesk, source: str, ref: str, found: Extracted) -> str:
+    """The reference a row or an app's lead is kept under: the id it came with. Two lists
+    may both count from 1, so when that id is here for someone else, this one's reference
+    also says who they are: their name, else their email or phone. They are a lead of their
+    own, and the same row again is the same lead."""
+    country = str((await desk.settings())[1]["default_country"])
+
+    async def theirs(lead: Lead) -> bool:
+        kept = await desk._live(lead)
+        return not (someone_else(lead, found, country) and someone_else(kept, found, country))
+
+    mine = (Lead.tenant_id == desk.tenant_id, Lead.source == source)
+    lead = await desk.db.scalar(select(Lead).where(*mine, Lead.source_ref == ref))
+    if lead is None or await theirs(lead):
+        return ref
+    refs = [
+        f"{ref}#{hashlib.sha256(who.encode()).hexdigest()[:16]}"
+        for who in (found.phone, found.email, _plain(found.name))
+        if who
+    ]
+    here = {
+        other.source_ref: other
+        for other in await desk.db.scalars(select(Lead).where(*mine, Lead.source_ref.in_(refs)))
+    }
+    for one in refs:
+        if one in here and await theirs(here[one]):
+            return one
+    # One is free: a lead kept under their own phone or email is theirs. A row with no name,
+    # phone or email has none, and makes no lead.
+    return next((one for one in reversed(refs) if one not in here), ref)
 
 
 async def form_ref(
@@ -645,6 +714,8 @@ class Intake:
             if command.source_name in CRM_NAMES
             else f"File: {command.file_name}"
         )[:120]
+        if any(command.refs):
+            await ids_in_turn(self.desk, "csv")
         for index, row in enumerate(command.rows):
             record = {str(k)[:120]: str(v)[:1000] for k, v in row.items() if v not in (None, "")}
             found = extract(record, mapping, default_country=config["default_country"])
@@ -674,9 +745,10 @@ class Intake:
                     source="csv",
                     source_label=listed[:120] if listed else label,
                     # The caller's own id for the row, when it sent one: the same id
-                    # again is the same lead. Else the row's words, as before.
+                    # again is the same lead, unless it is someone else's (another list
+                    # that counts from 1). Else the row's words, as before.
                     source_ref=(
-                        f"ref:{command.refs[index]}"
+                        await caller_ref(self.desk, "csv", f"ref:{command.refs[index]}", found)
                         if command.refs and command.refs[index]
                         else content_ref(
                             record
@@ -961,6 +1033,8 @@ class Intake:
         await self.db.flush()
         try:
             async with self.db.begin_nested():
+                if placed.phone != lead.phone:
+                    await self.desk.number_from_merged(placed.phone, lead.id)
                 lead.phone = placed.phone
                 if placed.more_changed:
                     lead.payload = {**lead.payload, "phone_numbers": list(placed.more)}

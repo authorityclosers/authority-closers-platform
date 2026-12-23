@@ -3,18 +3,21 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from functools import partial
 from typing import TYPE_CHECKING, Any, Final, Literal
 from uuid import UUID
 
 from pydantic import Field
-from sqlalchemy import Date, String, Uuid, and_, case, cast, func, or_, select
+from sqlalchemy import Date, String, Uuid, and_, case, cast, exists, false, func, or_, select
+from sqlalchemy.orm import aliased
 
 from ac_platform.identity.models import Person
-from ac_platform.lead_desk.call_marks import not_mistake
+from ac_platform.lead_desk.call_marks import NO_CALL, not_mistake
 from ac_platform.lead_desk.contracts import Model
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.history import worked
 from ac_platform.lead_desk.journey import transitions
+from ac_platform.lead_desk.journey.engine import not_undone
 from ac_platform.lead_desk.models import Lead, LeadEvent
 from ac_platform.tenancy.models import Membership
 
@@ -134,53 +137,118 @@ def activity_window(
     ]
 
 
-def connected_call(desk: LeadDesk, after: datetime) -> Any:
-    """Connected, by the one rule every screen counts with (``store.call_answered``), in SQL:
-    talk seconds the phone measured, the phone's log said so, or a recording. A dial's time
-    away is no talk time, and a call its recording showed as nobody there is not connected.
-
-    What came in later stands beside the call as a marker (``call_evidence``), always after
-    it, so the markers since ``after`` cover the calls since then."""
-    from ac_platform.lead_desk.call_evidence import EVIDENCE, MANUAL, OUTCOME
-    from ac_platform.lead_desk.store import TIMED_CALL
-
-    data = LeadEvent.data
-    beside = LeadEvent.__table__.alias("activity_evidence")
-
-    def marked(key: str, *that: Any) -> Any:
-        """A marker of this kind names the call, and says ``that``."""
-        call_id = beside.c.data[key].as_string()
-        return cast(LeadEvent.id, String).in_(
-            select(call_id).where(
-                beside.c.tenant_id == desk.tenant_id,
-                beside.c.kind == "edited",
-                beside.c.created_at >= after,
-                call_id.is_not(None),
-                *that,
-            )
+def _marked(desk: LeadDesk, after: datetime, beside: Any, key: str, *that: Any) -> Any:
+    """A later line (``beside``, the history under another name) names this call under
+    ``key``, and says ``that``. It always comes after its call, so the lines since
+    ``after`` cover the calls since then."""
+    call_id = beside.c.data[key].as_string()
+    return cast(LeadEvent.id, String).in_(
+        select(call_id).where(
+            beside.c.tenant_id == desk.tenant_id,
+            beside.c.kind == "edited",
+            beside.c.created_at >= after,
+            call_id.is_not(None),
+            *that,
         )
+    )
 
-    talk = beside.c.data["duration_seconds"].as_integer() > 0
-    said = beside.c.data["connected"].as_boolean().is_(True)
+
+def button_dial() -> Any:
+    """``store.is_dial`` in SQL: the Call button's own row, by its flag or its older shape."""
+    data = LeadEvent.data
     nothing = ("", "false")
-    recorded = func.coalesce(data["submission_id"].as_string(), "").not_in(nothing)
-    # store.is_dial: the Call button's own row, by its flag or by its older shape.
-    dial = or_(
+    return or_(
         data["estimated"].as_boolean().is_(True),
         and_(
             data["via"].as_string().is_(None),
             data["direction"].as_string().is_(None),
             data["simulated"].as_boolean().is_(False),
-            ~recorded,
+            func.coalesce(data["submission_id"].as_string(), "").in_(nothing),
             func.coalesce(data["recording"].as_string(), "").in_(nothing),
         ),
     )
+
+
+async def never_placed(desk: LeadDesk, after: datetime, *, who: UUID | None) -> Any:
+    """No call at all, in SQL: a Call-button dial that its phone's own call history, read
+    after it, never showed (``store.dial_placed``), or a call its seller says they didn't
+    make (``call_marks.NO_CALL``). No number counts it and no list shows it. ``who``: that
+    person's alone; None for the whole team's."""
+    from ac_platform.lead_desk.call_evidence import EVIDENCE
+    from ac_platform.lead_desk.store import DIAL_ANSWER, DIAL_MATCH, PRIVATE_CALL, TIMED_CALL
+
+    marks = LeadEvent.__table__.alias("no_call_marks")
+    marked = marks.c.data[PRIVATE_CALL].as_string()
+    newest = (
+        select(
+            marked.label("call_id"),
+            marks.c.data["private"].as_boolean().label("taken_out"),
+            marks.c.data["reason"].as_string().label("reason"),
+        )
+        .where(
+            marks.c.tenant_id == desk.tenant_id,
+            marks.c.kind == "edited",
+            marks.c.created_at >= after,
+            marked.is_not(None),
+        )
+        .distinct(marked)
+        .order_by(marked, marks.c.created_at.desc(), marks.c.id.desc())
+        .subquery()
+    )
+    no_call = cast(LeadEvent.id, String).in_(
+        select(newest.c.call_id).where(
+            newest.c.taken_out.is_(True), newest.c.reason.in_(sorted(NO_CALL))
+        )
+    )
+    read_since = [
+        and_(LeadEvent.actor_person_id == person, LeadEvent.created_at < at - DIAL_MATCH)
+        for person, at in (await desk._phones_synced()).items()
+        if who is None or person == who
+    ]
+    beside = LeadEvent.__table__.alias("placed_evidence")
+    said = beside.c.data
+    shown = or_(
+        func.coalesce(LeadEvent.data["confirmation"].as_string(), "") == "call_log",
+        _marked(desk, after, beside, TIMED_CALL, said["duration_seconds"].as_string().is_not(None)),
+        _marked(desk, after, beside, EVIDENCE, said["confirmation"].as_string() == "call_log"),
+    )
+    answer = aliased(LeadEvent, name="placed_answer")
+    talked = exists().where(
+        answer.tenant_id == LeadEvent.tenant_id,
+        answer.lead_id == LeadEvent.lead_id,
+        answer.actor_person_id == LeadEvent.actor_person_id,
+        answer.kind == "result",
+        answer.created_at >= LeadEvent.created_at - DIAL_MATCH,
+        answer.created_at <= LeadEvent.created_at + DIAL_ANSWER,
+        answer.data["connected"].as_boolean().is_(True),
+        not_undone(answer),
+    )
+    backed_out = and_(button_dial(), or_(*read_since), ~shown, ~talked) if read_since else false()
+    # A line with no person behind it compares with nobody's phone: it stays.
+    return func.coalesce(and_(LeadEvent.kind == "call", or_(no_call, backed_out)), false())
+
+
+def connected_call(desk: LeadDesk, after: datetime) -> Any:
+    """Connected, by the one rule every screen counts with (``store.call_answered``), in SQL:
+    talk seconds the phone measured, the phone's log said so, or a recording. A dial's time
+    away is no talk time, and a call its recording showed as nobody there is not connected.
+
+    What came in later stands beside the call as a marker (``call_evidence``)."""
+    from ac_platform.lead_desk.call_evidence import EVIDENCE, MANUAL, OUTCOME
+    from ac_platform.lead_desk.store import TIMED_CALL
+
+    data = LeadEvent.data
+    beside = LeadEvent.__table__.alias("activity_evidence")
+    marked = partial(_marked, desk, after, beside)
+    talk = beside.c.data["duration_seconds"].as_integer() > 0
+    said = beside.c.data["connected"].as_boolean().is_(True)
+    recorded = func.coalesce(data["submission_id"].as_string(), "").not_in(("", "false"))
     return and_(
         ~marked(OUTCOME),
         or_(
             data["connected"].as_boolean().is_(True),
             recorded,
-            and_(~dial, data["duration_seconds"].as_integer() > 0),
+            and_(~button_dial(), data["duration_seconds"].as_integer() > 0),
             marked(TIMED_CALL, talk),
             marked(EVIDENCE, or_(talk, said)),
             and_(data["confirmation"].as_string() == "not_confirmed", marked(MANUAL, said)),
@@ -203,6 +271,9 @@ async def summarize(
     window = activity_window(
         desk, after, desk.now + timedelta(microseconds=1), person=person, team=team
     )
+    # A dial never placed is no call, as on Home (store.dial_placed).
+    alone = None if team and person is None else person or desk.viewer.person_id
+    window.append(~await never_placed(desk, after, who=alone))
     local_day = cast(func.timezone(str(IST), LeadEvent.created_at), Date)
     # Calls out only, as Home's Attempted and Seat use count them (store.call_out): a call
     # in, missed, rejected or blocked is no call made (Dipak's honest numbers; ux-audit N8,

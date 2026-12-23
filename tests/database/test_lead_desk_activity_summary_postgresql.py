@@ -14,9 +14,12 @@ from sqlalchemy import event as sql_event
 
 from ac_platform.lead_desk.activity_summary import summarize
 from ac_platform.lead_desk.call_evidence import EVIDENCE, MANUAL, OUTCOME
+from ac_platform.lead_desk.call_marks import NOT_PLACED
 from ac_platform.lead_desk.errors import DeskError
-from ac_platform.lead_desk.models import Lead, LeadEvent
+from ac_platform.lead_desk.journey.transitions import UNDONE_RESULT
+from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent
 from ac_platform.lead_desk.store import (
+    PHONES_KEY,
     PRIVATE_CALL,
     TIMED_CALL,
     LeadDesk,
@@ -91,9 +94,10 @@ def test_summary_counts_boundaries_and_actor_not_lead_owner(
                     summary = await summarize(desk, team=True)
                 finally:
                     sql_event.remove(here.setup.engine.sync_engine, "before_cursor_execute", record)
-                # One grouped event read, one people directory read, and one sandbox check
-                # (test leads count only in a sandbox organisation; owner, 17 Nov 2026).
-                assert len(queries) == 3
+                # One grouped event read, one people directory read, one sandbox check (test
+                # leads count only in a sandbox organisation; owner, 17 Nov 2026), and one
+                # look at when each phone last sent its call history.
+                assert len(queries) == 4
                 assert sum("GROUP BY" in query for query in queries) == 1
                 assert summary.current.model_dump() == dict(
                     calls=3, conversations=2, notes=1, moves=0, work=7
@@ -433,6 +437,20 @@ def test_connected_is_the_same_number_as_on_home(postgres_harness: Any, tmp_path
         (True, unsure, {MANUAL: THIS, "connected": True}),
         (False, unsure, {MANUAL: THIS, "connected": False}),
     )
+    dial = {"estimated": True, "simulated": False, "duration_seconds": 12}
+    # Dials the seller's phone has nothing of, though it read its call history after them:
+    # backed out of the dialler, so no call at all. Below, the ones that still count.
+    never: tuple[tuple[dict[str, Any], dict[str, Any] | None], ...] = (
+        (dial, None),
+        ({"simulated": False, "duration_seconds": 9}, None),
+        # Asked about later: still not in the call history.
+        (dial, {EVIDENCE: THIS, "confirmation": "not_confirmed", "connected": None}),
+        # Their seller said so, on a phone whose call history can't.
+        (
+            {**out, "duration_seconds": 5},
+            {PRIVATE_CALL: THIS, "private": True, "reason": NOT_PLACED},
+        ),
+    )
 
     async def exercise() -> None:
         async with world(postgres_harness, tmp_path) as here:
@@ -459,6 +477,32 @@ def test_connected_is_the_same_number_as_on_home(postgres_harness: Any, tmp_path
                     if beside is not None:
                         marker = {k: str(call.id) if v == THIS else v for k, v in beside.items()}
                         db.add(event("edited", marker, 600 - n * 20 - 5))
+                for n, (data, beside) in enumerate(never):
+                    call = event("call", data, 1000 - n * 50)
+                    db.add(call)
+                    if beside is not None:
+                        marker = {k: str(call.id) if v == THIS else v for k, v in beside.items()}
+                        db.add(event("edited", marker, 1000 - n * 50 - 5))
+                # Answered "We talked" right after: that dial counts, as on Home.
+                spoken = event("call", dial, 800)
+                db.add_all((spoken, event("result", {"connected": True}, 795)))
+                expected[spoken.id] = False
+                # The same answer taken back says nothing: that dial was never placed.
+                undone = event("result", {"connected": True}, 745)
+                db.add_all((event("call", dial, 750), undone))
+                db.add(event("edited", {UNDONE_RESULT: str(undone.id)}, 744))
+                # The phone's last look, before the calls above: those dials still count.
+                read_at = (NOW - timedelta(minutes=620)).isoformat()
+                settings = await db.get(LeadDeskSettings, here.tenant_id)
+                phones = {PHONES_KEY: {str(seller): {"synced_at": read_at}}}
+                if settings is None:
+                    db.add(
+                        LeadDeskSettings(
+                            tenant_id=here.tenant_id, revision=1, config=phones, updated_at=NOW
+                        )
+                    )
+                else:
+                    settings.config = {**settings.config, **phones}
                 await db.flush()
                 desk = LeadDesk(
                     db, Viewer(seller, here.tenant_id, "member", "Fictional Seller"), now=NOW
@@ -467,7 +511,7 @@ def test_connected_is_the_same_number_as_on_home(postgres_harness: Any, tmp_path
                 home = {row.event_id: call_answered(row.data) for row in rows if call_out(row.data)}
                 assert home == expected
                 mine = (await summarize(desk)).current
-                assert (mine.calls, mine.conversations) == (len(calls), sum(home.values()))
+                assert (mine.calls, mine.conversations) == (len(home), sum(home.values()))
                 # The seller's answer "We talked" alone connects no call and adds none.
                 db.add(event("result", {"connected": True, "outcome": "interested"}, 30))
                 # The team page and the daily report say the same for this seller.
@@ -476,7 +520,7 @@ def test_connected_is_the_same_number_as_on_home(postgres_harness: Any, tmp_path
                 )
                 team = LeadDesk(db, manager, now=NOW)
                 shown = {rep.person_id: rep for rep in (await team.team()).reps}[seller]
-                everywhere = (len(calls), sum(home.values()))
+                everywhere = (len(home), sum(home.values()))
                 assert (shown.calls_today, shown.connected_today) == everywhere
                 day = NOW.date()
                 report = await team.call_report(day - timedelta(days=1), day)

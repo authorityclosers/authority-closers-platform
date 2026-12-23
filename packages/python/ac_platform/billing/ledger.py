@@ -34,7 +34,7 @@ from ac_platform.conversation_intelligence.acquisition_models import (
     ConversationReportMinuteEvent,
     ConversationVisitorClaim,
 )
-from ac_platform.conversation_intelligence.entitlements import MinuteAccount
+from ac_platform.conversation_intelligence.entitlements import read_minutes
 from ac_platform.conversation_intelligence.limits import CALL_LIMIT_SECONDS
 from ac_platform.conversation_intelligence.minute_account_admin import audited_admin_grants
 from ac_platform.conversation_intelligence.models import ConversationMinuteAccount
@@ -276,16 +276,16 @@ class BillingLedger:
             .execution_options(populate_existing=True)
         )
         if row is not None:
-            account = MinuteAccount.from_dict(row.snapshot)
+            account = read_minutes(row.snapshot)
             if (account.tenant_id, account.account_id) != (str(tenant_id), str(person_id)):
                 raise ValueError("The processing account does not match its owner.")
-            for reservation in account.reservations:
+            for use in account.uses:
                 uses.append(
                     Use(
-                        use_id=f"legacy:{reservation.reservation_id}",
-                        at=datetime.fromtimestamp(reservation.quote.created_at_epoch, UTC),
-                        seconds=reservation.committed_seconds,
-                        pending=reservation.state not in _SETTLED_LEGACY_STATES,
+                        use_id=f"legacy:{use.reservation_id}",
+                        at=datetime.fromtimestamp(use.created_at_epoch, UTC),
+                        seconds=use.seconds,
+                        pending=use.state not in _SETTLED_LEGACY_STATES,
                     )
                 )
         return uses
@@ -360,7 +360,7 @@ class BillingLedger:
             return []
         verified = await audited_admin_grants(
             self.database,
-            account=MinuteAccount.from_dict(row.snapshot),
+            account=read_minutes(row.snapshot),
             tenant_id=tenant_id,
             person_id=person_id,
             operations_tenant_id=self.operations_tenant_id,
@@ -418,7 +418,7 @@ class BillingLedger:
                 .execution_options(populate_existing=True)
             )
             for row in legacy_rows:
-                legacy_account = MinuteAccount.from_dict(row.snapshot)
+                legacy_account = read_minutes(row.snapshot)
                 if (legacy_account.tenant_id, legacy_account.account_id) != (
                     str(tenant_id),
                     str(row.person_id),

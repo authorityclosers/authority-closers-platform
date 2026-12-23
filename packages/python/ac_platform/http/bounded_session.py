@@ -23,6 +23,9 @@ from ac_platform.http.auth import AuthenticatedTransaction, RequireActor
 BUSY = "Sales XRay is busy for a moment. Try again."
 # No statement in a bounded sign-in waits longer than this for a row lock.
 LOCK_TIMEOUT_MS = 2000
+# A report over a whole period, just under what the web waits for one (REPORT_WAIT_MS in
+# leads-client.ts): a company with tens of thousands of calls a month needs half a minute.
+REPORT_SECONDS = 55.0
 # lock_not_available, query_canceled (statement_timeout)
 _GAVE_UP = {"55P03", "57014"}
 
@@ -39,6 +42,17 @@ def read_only(require_actor: RequireActor) -> RequireActor:
     """The read-only sign-in (shared locks, no session write) when the app has one."""
     resolver: RequireActor = getattr(require_actor, "read_only", require_actor)
     return resolver
+
+
+@asynccontextmanager
+async def in_time(budget: float) -> AsyncIterator[None]:
+    """What runs inside ends after ``budget`` seconds and answers that Sales XRay is busy, so
+    a report nobody waits for any more never goes on beside the next try."""
+    try:
+        async with asyncio.timeout(budget):
+            yield
+    except TimeoutError:
+        raise busy() from None
 
 
 @asynccontextmanager

@@ -12,6 +12,7 @@ import httpx
 from pydantic import SecretStr
 
 from ac_platform.conversation_intelligence.application import ConversationDenied, utc
+from ac_platform.lead_desk import outbound
 
 SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 UPLOAD_ACTION = "sales_xray_upload"
@@ -48,7 +49,10 @@ class UploadChallenge:
             async with (
                 asyncio.timeout(10),
                 httpx.AsyncClient(
-                    timeout=httpx.Timeout(8.0), follow_redirects=False, trust_env=False
+                    timeout=httpx.Timeout(8.0),
+                    follow_redirects=False,
+                    trust_env=False,
+                    verify=await outbound.trusted(),
                 ) as client,
                 client.stream(
                     "POST",

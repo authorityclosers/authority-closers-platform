@@ -9,9 +9,12 @@
  *
  * The server counts the seller's own connected lead calls with no recording,
  * from the same calls Home counts as Tried (call_ai/missing_recordings.py), so
- * it never shows beside "Tried 0". The count opens the calls themselves; Fix
- * opens the setup at the step that fails on this phone (capture-setup-rules.ts
- * failingStep).
+ * the calls made never show beside "Tried 0"; the lead calls the seller
+ * answered are counted beside them, and the line says how many came in. The
+ * count opens the calls themselves, and a call whose recording the phone found
+ * says so; Fix opens the setup at the step that fails on this phone
+ * (capture-setup-rules.ts failingStep), or phone setup's call history screen
+ * when only that is missing, unless every recording was found.
  *
  * The bell's reminder opens Calls at its own day, ?no-recording=2026-10-30
  * (phone personas ph1-27, 1 Nov 2026: its See why did nothing): the line then
@@ -47,15 +50,22 @@ import {
   setupStatus,
 } from "../leads/native-phone";
 import { readAutoAnalysis } from "../settings/auto-analysis-client";
+import { SlideText } from "../report-library/call-parts";
 import { useWorkspaceAccess } from "../workspace-access";
 import {
   readMissingRecordings,
   type MissingRecordings,
 } from "./capture-setup-client";
 import { openCaptureSetup } from "./capture-setup-gate";
-import { failingStep, phoneFacts } from "./capture-setup-rules";
+import {
+  failingStep,
+  onlyCallHistoryMissing,
+  phoneFacts,
+} from "./capture-setup-rules";
 import own from "./capture-setup.module.css";
-import { askConsent } from "./permissions-gate";
+import { unrecorded } from "./missing-words";
+import { askConsent, openSetupStep } from "./permissions-gate";
+import { noCallsKey, readKey } from "./setup-walk-steps";
 
 const EVERY_MS = 120_000;
 /** After this the page is being read: a line that isn't there yet waits. */
@@ -86,11 +96,19 @@ function dayName(day: string): string {
   });
 }
 
-/** "4 calls today have no recording", or the bell's "30 Oct: 4 calls had no recording". */
-export function missingWords(calls: number, day: string | null): string {
-  const what = calls === 1 ? "1 call" : `${calls} calls`;
-  if (day) return `${dayName(day)}: ${what} had no recording`;
-  return `${what} today ${calls === 1 ? "has" : "have"} no recording`;
+/**
+ * "4 calls today have no recording", or the bell's "30 Oct: 4 calls had no
+ * recording"; ", 2 of them incoming" when the lead called.
+ */
+export function missingWords(
+  made: number,
+  day: string | null,
+  incoming = 0,
+): string {
+  const said = unrecorded(made, incoming);
+  if (!said) return "";
+  if (day) return `${dayName(day)}: ${said.calls} had no recording${said.part}`;
+  return `${said.calls} today ${said.one ? "has" : "have"} no recording${said.part}`;
 }
 
 const clock = (at: string) =>
@@ -154,13 +172,33 @@ export function ConsentNudge({
   );
 }
 
-/** Fix: the setup, at the step that fails on this phone; on the web, "open the app". */
-export async function fixRecording() {
+/**
+ * Fix: the setup, at the step that fails on this phone; on the web, "open the
+ * app". `company` is the workspace on screen: call history is asked for only
+ * there, and never on a phone its seller doesn't call from.
+ */
+export async function fixRecording(company = true) {
   const [status, capture] = inPhoneApp()
     ? await Promise.all([setupStatus(), captureForSetup()])
     : [null, null];
-  openCaptureSetup(failingStep(phoneFacts(status, capture)));
+  const phone = phoneFacts(status, capture);
+  if (
+    company &&
+    phone &&
+    onlyCallHistoryMissing(phone) &&
+    readKey(noCallsKey(phone.device)) !== "1"
+  )
+    openSetupStep("call_log");
+  else openCaptureSetup(failingStep(phone));
 }
+
+/** The calls made that the line counts: none beside Home's "Tried 0" today. */
+const madeOf = (missing: MissingRecordings, day: string | null) =>
+  day || missing.tried > 0 ? missing.calls : 0;
+
+/** Every call the line counts, made and answered. */
+const allOf = (missing: MissingRecordings, day: string | null) =>
+  madeOf(missing, day) + missing.incoming;
 
 /** The line: the count opens the calls themselves, Fix the step that fails. */
 export function MissingLine({
@@ -177,8 +215,9 @@ export function MissingLine({
   onFix?: () => void | Promise<void>;
 }) {
   const [open, setOpen] = useState(day !== null);
+  const complete = missing.calls + missing.incoming === 0;
   // The bell's day, after its recordings arrived: say so, never a dead end.
-  if (missing.calls === 0 && (day || arrived))
+  if (complete && (day || arrived))
     return (
       <section className={own.missingLine} data-state="fine">
         <p role="status">
@@ -188,8 +227,14 @@ export function MissingLine({
         </p>
       </section>
     );
-  // Today's line agrees with Home: nothing when nothing was tried.
-  if (missing.calls === 0 || (!day && missing.tried === 0)) return null;
+  if (allOf(missing, day) === 0) return null;
+  // Every recording was found: this phone records, so nothing on it needs a fix.
+  const found = missing.refused >= allOf(missing, day);
+  const [first, part] = missingWords(
+    madeOf(missing, day),
+    day,
+    missing.incoming,
+  ).split(", ");
   return (
     <section className={own.missingLine} aria-label="Calls without a recording">
       <p>
@@ -199,17 +244,26 @@ export function MissingLine({
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
         >
-          {missingWords(missing.calls, day)}
+          {first}
+          {part ? (
+            <>
+              , <span data-part="">{part}</span>
+            </>
+          ) : null}
         </button>
-        <span aria-hidden="true">·</span>
-        <button
-          data-sx-feature="capture_setup_recording_check_fix"
-          type="button"
-          data-fix=""
-          onClick={() => void onFix()}
-        >
-          Fix
-        </button>
+        {found ? null : (
+          <>
+            <span aria-hidden="true">·</span>
+            <button
+              data-sx-feature="capture_setup_recording_check_fix"
+              type="button"
+              data-fix=""
+              onClick={() => void onFix()}
+            >
+              Fix
+            </button>
+          </>
+        )}
       </p>
       {open && missing.items.length ? (
         <ul>
@@ -219,11 +273,17 @@ export function MissingLine({
                 data-sx-feature="capture_setup_recording_check_leads_open"
                 href={`/leads?lead=${encodeURIComponent(item.lead_id)}`}
               >
-                {item.lead_name ?? "A lead"}
+                <SlideText>{item.lead_name ?? "A lead"}</SlideText>
               </Link>
               <small>
+                {item.incoming ? "Incoming · " : ""}
                 {clock(item.at)} · {talk(item.seconds)}
               </small>
+              {item.refused ? (
+                <small data-why="">
+                  Found, not attached: add it on the lead
+                </small>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -242,9 +302,9 @@ type Said = Readonly<{
   arrived?: boolean;
 }>;
 
-/** Today's line has something to say: calls were tried, some have no recording. */
-const speaks = (said: Said | null): boolean =>
-  !!said && said.missing.calls > 0 && said.missing.tried > 0;
+/** Today's line has something to say: calls made or answered have no recording. */
+const speaks = (said: Pick<Said, "missing"> | null): boolean =>
+  !!said && allOf(said.missing, null) > 0;
 
 /** The line is on the page: with its count, or saying the last one arrived. */
 const shows = (said: Said | null): boolean =>
@@ -255,12 +315,16 @@ function saidToday(who: string): Said | null {
   try {
     const last: unknown = JSON.parse(localStorage.getItem(LAST_KEY) ?? "null");
     if (typeof last !== "object" || last === null) return null;
-    const { calls, tried, ask, day, person } = last as Record<string, unknown>;
+    const { calls, incoming, refused, tried, ask, day, person } =
+      last as Record<string, unknown>;
     if (person !== who || day !== today()) return null;
     if (!Number.isInteger(calls) || !Number.isInteger(tried)) return null;
     return {
       missing: {
         calls: calls as number,
+        // Not kept before answered calls were counted.
+        incoming: Number.isInteger(incoming) ? (incoming as number) : 0,
+        refused: Number.isInteger(refused) ? (refused as number) : 0,
         tried: tried as number,
         latest_at: null,
         items: [],
@@ -281,6 +345,8 @@ function keepToday(who: string, { missing, ask, on }: Said) {
         person: who,
         day: on,
         calls: missing.calls,
+        incoming: missing.incoming,
+        refused: missing.refused,
         tried: missing.tried,
         ask,
       }),
@@ -350,7 +416,7 @@ function OwnLine({ who, day }: { who: string; day: string | null }) {
           day ?? undefined,
         );
         const on = day ?? today();
-        if (!day && ask.current === null && missing.calls && missing.tried)
+        if (!day && ask.current === null && speaks({ missing }))
           ask.current = await readAutoAnalysis(controller.signal).then(
             (view) =>
               // Already asked on this page: it stays until it is answered.
@@ -397,7 +463,7 @@ function OwnLine({ who, day }: { who: string; day: string | null }) {
     };
     return (
       <ConsentNudge
-        calls={said.missing.calls}
+        calls={allOf(said.missing, day)}
         onTurnOn={() => {
           if (inPhoneApp()) askConsent();
           answered();

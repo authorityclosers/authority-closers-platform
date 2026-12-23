@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 import { EARLY_CONVERSATION_KEY } from "../early-reads";
+import { reportsListPath } from "../report-library/report-rows";
 import { PREFETCH_PLACES, prefetchPlace } from "./route-prefetch";
 import { TAB_PLACES } from "./tab-places";
 
@@ -53,7 +54,7 @@ it("starts a pressed tab's first reads, never the session's again", () => {
   prefetchPlace({ prefetch: vi.fn() }, "/analysis/calls", true);
   const urls = fetch.mock.calls.map(([url]) => String(url));
   expect(urls).toEqual([
-    "/v1/conversation/acquisition/submissions?include_owners=true&order=reports_first&include_summary=true&include_leads=true",
+    `/v1/conversation/acquisition${reportsListPath(null)}`,
   ]);
   // Pressed again at once: the answer on its way is used.
   prefetchPlace({ prefetch: vi.fn() }, "/analysis/calls", true);

@@ -321,15 +321,15 @@ export function callsFilter(params: URLSearchParams): CallsFilter | null {
 const NOT_OUT = new Set(["incoming", "missed", "rejected", "blocked"]);
 
 /** Whether the filter counts this call: a call out, as the number that opened
- *  it, except where the number counts missed calls or missing recordings. */
+ *  it, except where the number counts missed calls. */
 export function inFilter(item: ActivityItem, filter: CallsFilter): boolean {
   if (filter.side && item.side && item.side !== filter.side) return false;
   // Not picked up, or cut by the seller: as the number counts them.
   if (filter.outcome === "missed")
     return ["missed", "rejected"].includes(item.event.direction ?? "");
+  if (NOT_OUT.has(item.event.direction ?? "")) return false;
   if (filter.outcome === "no_recording")
     return readCallReady(item.report)?.state === "no_recording";
-  if (NOT_OUT.has(item.event.direction ?? "")) return false;
   const outcome = item.event.outcome;
   if (filter.outcome === "known") return outcome !== "unknown";
   return filter.outcome === null || outcome === filter.outcome;

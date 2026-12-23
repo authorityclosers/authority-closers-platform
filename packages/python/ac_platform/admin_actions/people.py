@@ -307,6 +307,11 @@ async def _undo_for_new(ctx: Ctx, email: str, role: str) -> tuple[dict[str, Any]
     return None, "Nothing to undo."
 
 
+def _asks_first(ctx: Ctx) -> bool:
+    """An organisation's key invites as its Team page does: the person says yes first."""
+    return ctx.caller.tier == "org_admin"
+
+
 @action(
     "people.invite",
     area=AREA,
@@ -317,7 +322,8 @@ async def _undo_for_new(ctx: Ctx, email: str, role: str) -> tuple[dict[str, Any]
     tier="org_admin",
     org_scope="team:manage",
     example={"tenant_id": EXAMPLE_TENANT, "email": "new.seller@example.com", "role": "member"},
-    notes="A verified account joins at once; anyone else gets the app's invitation e-mail. "
+    notes="With an organisation's key the person gets the app's invitation e-mail and joins "
+    "when they accept it. A platform operator adds a verified account at once. "
     "An admin's key may add members only (the app's rule).",
 )
 async def people_invite(ctx: Ctx, data: InviteInput) -> Outcome:
@@ -330,6 +336,7 @@ async def people_invite(ctx: Ctx, data: InviteInput) -> Outcome:
             ctx.command_id,
             actor_person_id=ctx.caller.person_id,
             operator_reference=ctx.operator_reference,
+            require_acceptance=_asks_first(ctx),
         )
     )
     undo, note = await _undo_for_new(ctx, str(data.email), data.role)
@@ -427,6 +434,7 @@ async def people_resend_invite(ctx: Ctx, data: InviteIdInput) -> Outcome:
             uuid5(ctx.command_id, "invite"),
             actor_person_id=ctx.caller.person_id,
             operator_reference=ctx.operator_reference,
+            require_acceptance=_asks_first(ctx),
         )
     )
     return Outcome(
@@ -529,6 +537,8 @@ async def people_remove(ctx: Ctx, data: PersonInput) -> Outcome:
             "action": "people.invite",
             "input": {"tenant_id": str(ctx.tenant_id), "email": person.email, "role": target.role},
         }
+        if _asks_first(ctx):
+            note = "Undo sends an invitation; they are a member again once they accept it."
     else:
         note = "The account has no e-mail to invite back."
     return Outcome(

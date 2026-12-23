@@ -1,5 +1,5 @@
-"""The salesperson's own name on PostgreSQL: never filled, never asked, and a question
-saved before the rule is hidden from every reader without changing a row.
+"""The salesperson's own name and company on PostgreSQL: never filled, never asked, and a
+question saved before the rule is hidden from every reader without changing a row.
 
 Disposable loopback PostgreSQL, fictional rows only; a local fake model, no network.
 """
@@ -264,10 +264,10 @@ def test_a_name_a_person_kept_stays(
 
 
 class _DeepName:
-    """The deep read hears this name and nothing else."""
+    """The deep read hears this name (or this one fact) and nothing else."""
 
-    def __init__(self, name: str) -> None:
-        self.answer = {**ANSWER, "facts": _heard(name)["facts"][:1]}
+    def __init__(self, name: str, *, facts: list[dict[str, Any]] | None = None) -> None:
+        self.answer = {**ANSWER, "facts": facts or _heard(name)["facts"][:1]}
 
     def generate_json(self, **kwargs: Any) -> Any:
         labels = "labels" in kwargs["schema"]["properties"]
@@ -295,6 +295,12 @@ def test_the_one_pass_read_keeps_the_same_rules(
 ) -> None:
     seeded = _call(postgres_harness, lead_name="Meera Joshi")
     _seller(postgres_harness, seeded, "Dipak Vishwakarma")
+    with postgres_harness.begin() as connection:
+        connection.execute(
+            update(Tenant)
+            .where(Tenant.id == seeded["owner"].tenant_id)
+            .values(name="Harbour Homes")
+        )
     now = datetime.now(UTC)
     with postgres_harness.begin() as connection:
         (call,) = call_engine.candidates(
@@ -306,9 +312,9 @@ def test_the_one_pass_read_keeps_the_same_rules(
         )
         call_engine.load(connection, call)
         call.submission_id, call.lead_id = seeded["submission_id"], seeded["lead_id"]
-        published = analysis.map_publish(
-            {"call_data": _heard(name, segment)}, {"segments": SEGMENTS}
-        )
+        heard = _heard(name, segment)
+        heard["facts"][1] = _company("Harbour Homes", "s2")["facts"][1]  # the workspace's name
+        published = analysis.map_publish({"call_data": heard}, {"segments": SEGMENTS})
         _save_deep(
             connection,
             call,
@@ -321,6 +327,108 @@ def test_the_one_pass_read_keeps_the_same_rules(
         )
     assert _read(postgres_harness, seeded)["questions"] == asked
     assert _name_decision(postgres_harness, seeded) == ("asked" if asked else None)
+    assert _company_seen(postgres_harness, seeded)["lead"] is None
+
+
+def _company(name: str, segment: str) -> dict[str, Any]:
+    """The fake model's answer with this as the prospect's company."""
+    first, company, *rest = ANSWER["facts"]
+    heard = {**company, "value": {"text": name}, "segments": [segment]}
+    return {**ANSWER, "facts": [first, heard, *rest]}
+
+
+def _workspace(postgres_harness: Engine, *, lead_company: str | None = None) -> dict[str, Any]:
+    """A call of the workspace "Harbour Homes" on a lead with this company typed."""
+    seeded = _call(postgres_harness)
+    with postgres_harness.begin() as connection:
+        connection.execute(
+            update(Tenant)
+            .where(Tenant.id == seeded["owner"].tenant_id)
+            .values(name="Harbour Homes")
+        )
+        connection.execute(
+            update(Lead).where(Lead.id == seeded["lead_id"]).values(company=lead_company)
+        )
+    return seeded
+
+
+def _company_seen(postgres_harness: Engine, seeded: dict[str, Any]) -> dict[str, Any]:
+    with postgres_harness.connect() as connection:
+        lead = connection.execute(select(Lead).where(Lead.id == seeded["lead_id"])).one()
+        view = facts.lead_facts(
+            connection,
+            seeded["owner"].tenant_id,
+            lead.id,
+            {"name": lead.name, "company": lead.company, "city": None, "interest": None},
+        )
+        kept = connection.scalar(
+            select(func.count())
+            .select_from(CallObject)
+            .where(
+                CallObject.recording_id == seeded["recording_id"],
+                CallObject.type_key == "company.name",
+            )
+        )
+    shown = {
+        key: [item["display"] for item in view[key] if item["type"] == "company.name"]
+        for key in ("questions", "facts")
+    }
+    return {"lead": lead.company, **shown, "kept": kept}
+
+
+# The first line of the call is "Namaste, main Rohan, Sales XRay se baat kar raha hoon."
+@pytest.mark.parametrize(("heard", "segment"), [("Sales XRay", "s1"), ("Harbour Homes", "s2")])
+def test_our_own_company_is_never_the_leads(
+    postgres_harness: Engine, heard: str, segment: str
+) -> None:
+    for typed in (None, "Sharma Traders"):
+        seeded = _workspace(postgres_harness, lead_company=typed)
+        line = _process(postgres_harness, seeded, FakeModel(_company(heard, segment)))
+        assert line["outcome"] == "succeeded"
+        assert _company_seen(postgres_harness, seeded) == {
+            "lead": typed,
+            "questions": [],
+            "facts": [],
+            "kept": 1,
+        }
+        # The deep read hears it too, and nothing changes.
+        deep = _DeepName("", facts=[_company(heard, segment)["facts"][1]])
+        assert _deep(postgres_harness, seeded, deep)["outcome"] == "succeeded"
+        seen = _company_seen(postgres_harness, seeded)
+        assert (seen["lead"], seen["questions"], seen["facts"]) == (typed, [], [])
+
+
+def test_a_customers_company_still_fills_or_is_asked(postgres_harness: Engine) -> None:
+    seeded = _workspace(postgres_harness)
+    _process(postgres_harness, seeded, FakeModel(_company("Harbour Traders", "s2")))
+    seen = _company_seen(postgres_harness, seeded)
+    assert (seen["lead"], seen["facts"]) == ("Harbour Traders", ["Harbour Traders"])
+    typed = _workspace(postgres_harness, lead_company="Sharma Traders")
+    _process(postgres_harness, typed, FakeModel(_company("Harbour Traders", "s2")))
+    seen = _company_seen(postgres_harness, typed)
+    assert (seen["lead"], seen["questions"]) == ("Sharma Traders", ["Harbour Traders"])
+
+
+@pytest.mark.parametrize(("heard", "segment"), [("Sales XRay", "s1"), ("Harbour Homes", "s2")])
+def test_a_stored_question_with_our_company_is_hidden(
+    postgres_harness: Engine, monkeypatch: pytest.MonkeyPatch, heard: str, segment: str
+) -> None:
+    seeded = _workspace(postgres_harness, lead_company="Sharma Traders")
+    with monkeypatch.context() as before:
+        before.setattr(policy, "sellers_own", lambda *_, **__: False)
+        _process(postgres_harness, seeded, FakeModel(_company(heard, segment)))
+    with postgres_harness.connect() as connection:
+        asked = connection.scalar(
+            select(CallObjectDecision.decision)
+            .join(CallObject, CallObject.id == CallObjectDecision.object_id)
+            .where(
+                CallObject.recording_id == seeded["recording_id"],
+                CallObject.type_key == "company.name",
+            )
+        )
+    assert asked == "asked"
+    seen = _company_seen(postgres_harness, seeded)
+    assert (seen["lead"], seen["questions"], seen["facts"]) == ("Sharma Traders", [], [])
 
 
 def test_team_names_are_this_workspaces(postgres_harness: Engine) -> None:

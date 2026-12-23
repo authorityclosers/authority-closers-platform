@@ -51,6 +51,7 @@ import {
   useReadyReports,
 } from "./team-home-details";
 import styles from "./team-home.module.css";
+import { useLeadLink } from "../../leads/use-lead-link";
 
 const clock = new Intl.DateTimeFormat("en-IN", {
   hour: "numeric",
@@ -87,10 +88,6 @@ function rupees(value: number) {
   return `₹${shortNumber(value, 2, " ")}`;
 }
 
-function leadUrl(lead: LeadRow, call = false) {
-  return `/leads#lead=${encodeURIComponent(lead.lead_id)}${call ? "&call=1" : ""}`;
-}
-
 function HomeLead({
   lead,
   now,
@@ -100,6 +97,7 @@ function HomeLead({
   now: number;
   index: number;
 }) {
+  const leadLink = useLeadLink();
   const minutes = waitingMinutes(lead, now);
   const late = minutes > FIRST_CALL_GOAL;
   const name = displayName(lead.name);
@@ -114,7 +112,7 @@ function HomeLead({
         {initials(name)}
       </span>
       <div className={styles.leadName}>
-        <Link data-sx-feature="home_team_lead_open" href={leadUrl(lead)}>
+        <Link data-sx-feature="home_team_lead_open" {...leadLink(lead.lead_id)}>
           {name}
         </Link>
         <span
@@ -142,7 +140,7 @@ function HomeLead({
           <Link
             data-sx-feature="home_team_call"
             className={styles.call}
-            href={leadUrl(lead, true)}
+            {...leadLink(lead.lead_id, true)}
             data-primary={primary || undefined}
             aria-label={`Call ${name}`}
             prefetch={false}
@@ -228,6 +226,7 @@ export function CalmTeamHome({
   newStep: string | null;
   onMe: () => void;
 }) {
+  const leadLink = useLeadLink();
   const access = useWorkspaceAccess();
   const workspace = access?.workspaces?.find(
     (item) => item.tenant_id === access.context?.tenantId,
@@ -625,7 +624,7 @@ export function CalmTeamHome({
                 <Link
                   data-sx-feature="home_team_lead_open"
                   key={lead.lead_id}
-                  href={leadUrl(lead)}
+                  {...leadLink(lead.lead_id)}
                 >
                   {displayName(lead.name)}{" "}
                   <time dateTime={at}>{timeLabel(at)}</time>

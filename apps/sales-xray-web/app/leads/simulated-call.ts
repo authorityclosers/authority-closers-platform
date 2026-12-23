@@ -12,6 +12,7 @@
 import { CALLS_PAGE_NAME } from "../calls-page-name";
 import {
   AcquisitionError,
+  SAME_RECORDING,
   acquisition,
   parsePolicy,
   parseSubmission,
@@ -274,6 +275,13 @@ export type AppCallRecordingTarget = {
   started_at: string;
 };
 
+/** The call is saved and on its lead; its recording is already analysed as another call. */
+export class SameRecording extends LeadsError {
+  constructor() {
+    super(SAME_RECORDING, 409);
+  }
+}
+
 const standingOff = () =>
   new LeadsError(
     "Automatic analysis isn't on for you here. Tap Analyse the call.",
@@ -308,7 +316,7 @@ export async function runRecordingUpload({
   attempt?: string;
   callEventId?: string | null;
   appCall?: AppCallRecordingTarget;
-  /** With "standing", a 409 means the consent isn't on: the card falls back to the tap. */
+  /** With "standing", a 409 falls back to the tap: the consent isn't on, or `SameRecording`. */
   consent?: UploadConsent;
 }): Promise<LeadDetail> {
   onStep("saving");
@@ -371,9 +379,11 @@ export async function runRecordingUpload({
     onStep,
   );
   if (started.kind === "needs_action")
-    throw consent === "standing" && started.status === 409
-      ? standingOff()
-      : new LeadsError(started.message, 0);
+    throw started.refusal?.reason === "same_recording"
+      ? new SameRecording()
+      : consent === "standing" && started.status === 409
+        ? standingOff()
+        : new LeadsError(started.message, 0);
   onStep("starting");
   return linked;
 }

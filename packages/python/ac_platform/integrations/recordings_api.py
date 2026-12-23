@@ -121,6 +121,7 @@ WAITS = {
         "Reports in this language aren't available yet. Send the call again with "
         'report_language "en".'
     ),
+    "same_recording": "This recording is already on another of the seller's calls.",
 }
 
 
@@ -453,7 +454,9 @@ class Recordings:
             .order_by(AuditEvent.sequence_no.desc())
             .limit(1)
         )
-        state, reason = plain_state(progress, waiting if isinstance(waiting, dict) else None)
+        if not isinstance(waiting, dict) or auto_start.starts_again(waiting, now):
+            waiting = None  # still queued: its start is tried again by itself
+        state, reason = plain_state(progress, waiting)
         view.update(state=state, reason=reason, call_id=str(upload_id))
         if state == "report_ready":
             view["open_url"] = f"{base}/analysis/calls/{upload_id}" if base else None
@@ -525,7 +528,8 @@ class Recordings:
             ) from None
         try:
             # The whole file is received into private scratch first (22 Dec 2026): the storage
-            # fence is taken only to check and keep it, so a slow sender holds nobody up.
+            # fence is taken only to check and keep it, so a slow sender holds nobody up. It is
+            # shared with AI steps and other uploads, which take turns for the audio helper.
             with tempfile.TemporaryDirectory(
                 prefix="work-", dir=self.runtime.scratch.root
             ) as folder:
@@ -533,13 +537,14 @@ class Recordings:
                 received = await self._stream(request, path, int(lengths[0]), deadline)
                 if received != int(lengths[0]):
                     raise ApiError(422, "incomplete", "The complete recording was not received.")
-                async with _FencedExecutor(self.runtime.storage.root) as fenced:
+                async with _FencedExecutor(self.runtime.storage.root, exclusive=False):
                     from ac_platform.http.conversation_submissions import _preflight_with_deadline
 
-                    bounded = _preflight_with_deadline(
-                        self.preflight, deadline=deadline, now=asyncio.get_running_loop().time
-                    )
-                    measured = await fenced.run(bounded.measure, path, upload_id, hashes[0])
+                    async with _FencedExecutor(self.runtime.scratch.root) as turn:
+                        bounded = _preflight_with_deadline(
+                            self.preflight, deadline=deadline, now=asyncio.get_running_loop().time
+                        )
+                        measured = await turn.run(bounded.measure, path, upload_id, hashes[0])
                     async with self.sessions() as db, db.begin():
                         answer = await self._admit_file(
                             db, upload_id, actor, measured, path, created

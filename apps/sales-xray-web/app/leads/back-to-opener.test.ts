@@ -31,6 +31,13 @@ it("steps back once more when the phone's Back has already closed the lead", () 
   expect(back).toHaveBeenCalledTimes(1);
 });
 
+it("knows Leads in the phone app's own copy, whose addresses end with a slash", () => {
+  window.history.replaceState(null, "", "/leads/");
+  backToOpener();
+  vi.advanceTimersByTime(0);
+  expect(back).toHaveBeenCalledTimes(1);
+});
+
 it("waits for the arrow's own step back, then steps back once more", () => {
   window.history.replaceState(null, "", "/leads?lead=lead-1");
   backToOpener();

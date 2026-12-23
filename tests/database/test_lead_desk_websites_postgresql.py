@@ -312,3 +312,60 @@ def test_sites_nobody_added_share_one_limit(
             await setup.engine.dispose()
 
     run(exercise())
+
+
+def test_a_managers_sites_have_places_of_their_own(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sites that appeared by themselves fill only their own places; one of them a manager
+    names is the manager's from then on."""
+    monkeypatch.setattr(websites, "MAX_SITES", 2)
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            await _organisation(setup)
+            settings = setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()})
+            install_websites_http(
+                setup.app, RouteContext(settings, setup.require_actor, setup.sessions)
+            )
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+                started = await client.post(f"{BASE}/websites/start", headers=WRITE)
+                key = started.json()["key"]
+
+                async def hello(host: str) -> str:
+                    said = await client.post(
+                        f"{BASE}/site/hello",
+                        json={"k": key, "u": f"https://{host}/book"},
+                        headers=_from(f"https://{host}"),
+                    )
+                    assert said.status_code == 200, said.text
+                    return str(said.json()["site"])
+
+                async def add(host: str) -> httpx.Response:
+                    return await client.post(
+                        f"{BASE}/websites", json={"address": host}, headers=WRITE
+                    )
+
+                seen = [await hello(f"seen-{n}.example.com") for n in range(3)]
+                assert seen == ["active", "active", "full"]
+                # The manager's own site has a place, and so has one that had appeared.
+                assert (await add("ours.example.com")).status_code == 201
+                named = await add("seen-0.example.com")
+                assert named.status_code == 201, named.text
+                assert {site["host"]: site["added"] for site in named.json()["sites"]} == {
+                    "ours.example.com": "person",
+                    "seen-0.example.com": "person",
+                    "seen-1.example.com": "seen",
+                }
+                assert await hello("seen-2.example.com") == "active"
+                refused = await add("third.example.com")
+                assert refused.status_code == 422
+                assert "up to 2 websites" in refused.json()["detail"]
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())

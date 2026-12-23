@@ -35,6 +35,7 @@ from ac_platform.http.auth import (
     require_safe_origin,
 )
 from ac_platform.http.routes import RouteContext
+from ac_platform.lead_desk import outbound
 from ac_platform.provider_hub import health, keys
 from ac_platform.provider_hub.catalogue import BY_ID
 from ac_platform.provider_hub.models import CATALOGUE, Fetch, hub_view
@@ -44,7 +45,9 @@ PRIVATE = {"Cache-Control": "private, no-store"}
 
 async def fetch_json(url: str) -> Any:
     """A public JSON document (no credentials, no redirects, 15 seconds at most)."""
-    async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
+    async with httpx.AsyncClient(
+        timeout=15.0, follow_redirects=False, verify=await outbound.trusted()
+    ) as client:
         answer = await client.get(url, headers={"Accept": "application/json"})
         answer.raise_for_status()
         return answer.json()

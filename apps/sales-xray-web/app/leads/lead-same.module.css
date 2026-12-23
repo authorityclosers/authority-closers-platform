@@ -1,0 +1,132 @@
+/* A line of the lead's head on computers, one of its chips on a phone. */
+.same {
+  --tone: var(--lx-warning);
+
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  border-radius: 8px;
+  color: color-mix(in oklab, var(--tone) 80%, var(--sx-ink));
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.same b,
+.into b {
+  font-weight: 600;
+}
+
+.same > svg,
+.into > svg {
+  flex: none;
+}
+
+.same > svg:last-child,
+.into > svg:last-child {
+  transition: transform 200ms ease;
+}
+
+.same:focus-visible,
+.into:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
+
+.more {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.aloud {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Where the lead went: the first thing on its page. */
+.into {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  min-height: 64px;
+  margin: 0;
+  padding: 10px 14px 10px 12px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-lg);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.into > svg {
+  color: var(--sx-muted);
+}
+
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--sx-accent) 12%, var(--sx-surface));
+  color: var(--sx-primary-ink);
+}
+
+.words {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.words small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+@media (hover: hover) {
+  .same:hover > svg:last-child,
+  .into:hover > svg:last-child {
+    transform: translateX(2px);
+  }
+}
+
+@media (max-width: 599.98px) {
+  [data-lead-head] .same {
+    min-height: 26px;
+    padding: 0 6px 0 8px;
+    border-radius: var(--sx-radius-pill);
+    background: color-mix(in oklab, var(--tone) 12%, var(--sx-surface));
+    font-size: var(--sx-text-xs);
+  }
+
+  /* A finger's height, clear of the follow-up under it. */
+  [data-lead-head] .same::after {
+    position: absolute;
+    inset: -9px 0;
+    content: "";
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .same > svg:last-child,
+  .into > svg:last-child {
+    transition: none;
+  }
+}

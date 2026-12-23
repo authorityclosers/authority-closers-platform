@@ -349,7 +349,10 @@ export function SettingsStack({
     const element =
       target === "title"
         ? layer?.querySelector<HTMLElement>("h1")
-        : layer?.querySelector<HTMLElement>(`a[href="${target.row}"]`);
+        : layer?.querySelector<HTMLElement>(
+            // The phone app's own copy ends its addresses with a slash.
+            `a[href="${target.row}"], a[href="${target.row}/"]`,
+          );
     element?.focus({ preventScroll: true });
   }, [stack, stacked]);
 

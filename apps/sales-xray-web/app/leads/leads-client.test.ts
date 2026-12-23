@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextLine, olderEnquiry, waiting, whyLine } from "./desk-view";
 import {
   ago,
+  agoShort,
   CONNECTED_STAGES,
   dispose,
   localInputValue,
@@ -24,6 +25,7 @@ import {
   readLeads,
   readNext,
   READ_WAIT_MS,
+  readPerformance,
   LeadsError,
   splitList,
   type LeadRow,
@@ -95,6 +97,13 @@ describe("plain numbers and times", () => {
     expect(
       ago(new Date(NOW.getTime() - 3 * 86_400_000).toISOString(), NOW),
     ).toBe("3 days ago");
+    const short = (ms: number) =>
+      agoShort(new Date(NOW.getTime() - ms).toISOString(), NOW);
+    expect([
+      short(86_400_000),
+      short(12 * 86_400_000),
+      short(3_600_000),
+    ]).toEqual(["1 d ago", "12 d ago", "1 h ago"]);
   });
 
   it("rule lists split on commas and lines without repeats", () => {
@@ -175,6 +184,26 @@ describe("API client", () => {
         status: 0,
       });
       expect(given?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives a report over a whole period more time", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          () =>
+            new Promise<Response>((answer) =>
+              setTimeout(() => answer(Response.json({ days: 30 })), 45_000),
+            ),
+        ),
+      );
+      const read = readPerformance(30);
+      await vi.advanceTimersByTimeAsync(45_000);
+      expect(await read).toEqual({ days: 30 });
     } finally {
       vi.useRealTimers();
     }

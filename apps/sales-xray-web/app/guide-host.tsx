@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { readCallSummary } from "./dashboard/dashboard-data";
 import { GuideOverlay, type CoachTarget } from "./guide-overlay";
+import { plainPath } from "./plain-path";
 import { GuideProgressStore } from "./guide-progress";
 import {
   eligibleGuideSteps,
@@ -174,7 +175,7 @@ export function firstCallGuideFits(pathname: string | null): boolean {
       "/organisation",
       "/organisation/invites",
       "/organisation/insights",
-    ].includes(pathname)
+    ].includes(plainPath(pathname))
   )
     return false;
   return !/^\/(leads|chats|settings)(\/|$)/.test(pathname);

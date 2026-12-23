@@ -1,0 +1,466 @@
+/* The shapes of Home on a computer while it starts (desk-wait.tsx): the places
+   and sizes the page itself takes a moment later. Nothing here moves. */
+.wait {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .wait {
+    display: block;
+    container-type: inline-size;
+  }
+
+  /* This computer's layout. */
+  .shape {
+    display: none;
+  }
+
+  :global(html[data-ui="calm"]) .shape[data-look="calm"],
+  :global(html:not([data-ui="calm"])) .shape[data-look="classic"],
+  .shape[data-look="any"] {
+    display: block;
+  }
+
+  /* Who looked last, a seller until someone has. */
+  :global(html:not([data-home-role="manager"]))
+    .wait
+    .shape[data-role="manager"][data-look],
+  :global(html[data-home-role="manager"])
+    .wait
+    .shape[data-role="seller"][data-look],
+  :global(html[data-home-role="none"])
+    .wait
+    .shape[data-role="seller"][data-look],
+  :global(html:not([data-home-role="none"]))
+    .wait
+    .shape[data-role="none"][data-look] {
+    display: none;
+  }
+
+  .shape i,
+  .shape b {
+    display: block;
+    border-radius: 6px;
+    background: var(--sx-fill);
+  }
+
+  .hello {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    height: 74px;
+  }
+
+  .hello > i:not(.pill) {
+    width: 220px;
+    height: 17px;
+    margin: -1px auto 0 0;
+  }
+
+  /* On the page itself, not on a card: as light as the greeting's own bar. */
+  .hello > i:not(.pill),
+  .shape .title,
+  .shape .pill:not([data-at="day"]) {
+    background: color-mix(in srgb, var(--sx-fill) 62%, transparent);
+  }
+
+  .hello > b {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: 999px;
+  }
+
+  .hello > b + i:not(.pill) {
+    margin-top: 8px;
+  }
+
+  .shape .pill {
+    flex: none;
+    width: 192px;
+    height: 40px;
+    border-radius: 999px;
+  }
+
+  .shape .pill[data-at="day"] {
+    width: 148px;
+    margin-top: -3px;
+    background: var(--sx-elevated);
+    box-shadow: var(--sx-shadow-1);
+  }
+
+  .switches {
+    display: flex;
+    gap: 10px;
+    margin: 4px 0 24px;
+  }
+
+  .switches .pill[data-at="side"] {
+    width: 300px;
+  }
+
+  .card {
+    position: relative;
+    display: grid;
+    box-sizing: border-box;
+    align-content: start;
+    gap: 12px;
+    min-width: 0;
+    padding: 52px 16px 16px;
+    border: 1px solid var(--sx-hairline);
+    border-radius: 24px;
+    background: var(--sx-elevated);
+    box-shadow: var(--sx-shadow-1);
+  }
+
+  /* The card's title. */
+  .card::before {
+    content: "";
+    position: absolute;
+    top: 22px;
+    left: 20px;
+    width: min(132px, 40%);
+    height: 14px;
+    border-radius: 6px;
+    background: var(--sx-fill);
+  }
+
+  /* The New layout, the team's. */
+  .floor {
+    display: grid;
+    gap: 20px;
+    grid-template-areas: "board" "money" "needs" "sellers";
+  }
+
+  .floor > .card[data-at="board"] {
+    grid-area: board;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 20px;
+    height: 244px;
+    padding: 90px 20px 16px;
+  }
+
+  .floor > .card[data-at="board"] i {
+    width: 62px;
+    height: 20px;
+    margin-bottom: 40px;
+  }
+
+  .floor > .card[data-at="money"] {
+    grid-area: money;
+    height: 226px;
+    padding-top: 70px;
+  }
+
+  .card[data-at="money"] i {
+    height: 96px;
+    border-radius: 18px;
+  }
+
+  .floor > .card[data-at="needs"] {
+    grid-area: needs;
+    gap: 8px;
+    height: 302px;
+    padding: 70px 14px 14px;
+  }
+
+  .floor > .card[data-at="needs"] i {
+    height: 68px;
+    border-radius: 18px;
+  }
+
+  .floor > .card[data-at="sellers"] {
+    grid-area: sellers;
+    gap: 34px;
+    height: 299px;
+    padding-top: 122px;
+  }
+
+  .card[data-at="sellers"] i {
+    width: 46%;
+    height: 14px;
+  }
+
+  @container (min-width: 640px) {
+    .floor > .card[data-at="board"] {
+      grid-template-columns: repeat(4, 1fr);
+      height: 166px;
+    }
+
+    .floor > .card[data-at="needs"] {
+      height: 226px;
+    }
+
+    .floor > .card[data-at="needs"] i {
+      height: 42px;
+    }
+  }
+
+  @container (min-width: 940px) {
+    .floor {
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+      grid-template-areas: "board money" "sellers needs";
+    }
+
+    .floor > .card[data-at="board"] {
+      grid-template-columns: 1fr 1fr;
+      height: 245px;
+    }
+
+    .floor > .card[data-at="money"] {
+      height: 245px;
+    }
+
+    .floor > .card[data-at="needs"],
+    .floor > .card[data-at="sellers"] {
+      height: 302px;
+    }
+
+    .floor > .card[data-at="needs"] i {
+      height: 68px;
+    }
+  }
+
+  /* The New layout, a seller's: the work inbox, the queue. */
+  .card[data-at="inbox"] {
+    height: 246px;
+    margin-bottom: 20px;
+    padding-top: 62px;
+  }
+
+  .card[data-at="inbox"] i {
+    width: 196px;
+    height: 34px;
+    border-radius: 12px;
+  }
+
+  .card[data-at="queue"] {
+    height: 312px;
+    padding: 74px 20px 20px;
+  }
+
+  .card[data-at="queue"] i {
+    height: 64px;
+  }
+
+  /* Outside an organisation: the greeting, the figures, the calls. */
+  .card[data-at="solo"] {
+    height: 170px;
+    margin-bottom: 24px;
+  }
+
+  .card[data-at="solo"] i {
+    width: 120px;
+    height: 40px;
+  }
+
+  /* Classic: the team's. */
+  .shape[data-look="classic"] .hello {
+    height: 76px;
+  }
+
+  .shape[data-look="classic"] .switches {
+    justify-content: space-between;
+    margin: 0 0 12px;
+  }
+
+  .shape[data-look="classic"] .switches .pill[data-at="scope"] {
+    width: 228px;
+    height: 46px;
+  }
+
+  .shape[data-look="classic"] .switches .pill[data-at="day"] {
+    height: 44px;
+    margin-top: 1px;
+  }
+
+  .shape[data-look="classic"] .card {
+    border-radius: 22px;
+  }
+
+  .shape[data-look="classic"] .pill[data-at="side"] {
+    width: 100%;
+    height: 50px;
+  }
+
+  .shape .title {
+    width: 120px;
+    height: 16px;
+  }
+
+  .columns {
+    display: grid;
+    gap: 32px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .columns > div:last-child {
+    display: none;
+  }
+
+  .columns .title {
+    margin: 12px 0 28px;
+  }
+
+  .today {
+    display: grid;
+    gap: 12px;
+    margin: 12px 0;
+  }
+
+  .columns .today {
+    grid-template-columns: minmax(0, 0.745fr) minmax(0, 1fr);
+  }
+
+  .columns .today > .card {
+    height: 72px;
+    padding: 36px 16px 0;
+  }
+
+  .columns .today > .card::before {
+    top: 14px;
+    left: 50%;
+    width: 84px;
+    height: 12px;
+    translate: -50% 0;
+  }
+
+  .columns .today > .card i {
+    width: 62px;
+    height: 20px;
+    margin: 0 auto;
+  }
+
+  .columns .today > .card[data-at="ring"] {
+    grid-row: span 2;
+    height: 156px;
+  }
+
+  .columns .today > .card[data-at="ring"]::before {
+    top: 14px;
+    box-sizing: border-box;
+    width: 128px;
+    height: 128px;
+    border: 12px solid var(--sx-fill);
+    border-radius: 999px;
+    background: none;
+  }
+
+  .card[data-at="team"] {
+    height: 104px;
+  }
+
+  .set {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .set > .card {
+    height: 144px;
+  }
+
+  .set > .card::before {
+    top: 18px;
+    left: 14px;
+  }
+
+  .set > .card i {
+    width: 48px;
+    height: 32px;
+  }
+
+  .set[data-at="figures"] {
+    margin-top: 84px;
+  }
+
+  /* Classic: a seller's. */
+  .shape[data-look="classic"] > .pill[data-at="side"] {
+    margin: 10px 0 8px;
+  }
+
+  .shape > .today {
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0 0 20px;
+  }
+
+  .set[data-at="counters"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .set[data-at="counters"] > .card {
+    height: 151px;
+  }
+
+  .card[data-at="next"] {
+    height: 176px;
+  }
+
+  .card[data-at="next"] i:last-child {
+    height: 56px;
+    border-radius: 999px;
+  }
+
+  .card[data-at="visits"] {
+    height: 119px;
+    margin-bottom: 20px;
+  }
+}
+
+/* Classic puts Needs you now and the two sides beside the numbers here. */
+@media (min-width: 1024px) {
+  .columns {
+    grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
+  }
+
+  .columns > div:last-child {
+    display: block;
+  }
+
+  .columns .set[data-at="figures"] {
+    gap: 16px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-top: 51px;
+  }
+
+  .columns .set[data-at="figures"] > .card {
+    height: 166px;
+  }
+
+  .columns .card[data-at="needs"] {
+    gap: 42px;
+    height: 285px;
+    padding-top: 60px;
+  }
+
+  .columns .card[data-at="needs"] i {
+    width: 64px;
+    height: 38px;
+  }
+
+  .set[data-at="sides"] {
+    margin-top: 68px;
+  }
+
+  .columns .set[data-at="sides"] > .card {
+    height: 283px;
+  }
+
+  .shape > .today {
+    align-items: start;
+    gap: 8px;
+    grid-template-columns: minmax(0, 1.405fr) minmax(0, 1fr);
+    margin-bottom: 20px;
+  }
+
+  .shape > .today > .title {
+    height: 16px;
+    margin: 4px 0;
+  }
+
+  .shape > .today > .card[data-at="next"] {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    height: 176px;
+  }
+}

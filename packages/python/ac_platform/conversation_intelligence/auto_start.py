@@ -20,10 +20,14 @@ as the phone's own quote and accept would do it:
   (``automatic_progression``), its quote returns that plan, and accepting it again reuses
   the one acceptance and records no second start.
 
-A call that can't start here (consent off, a refusal from the plan) is marked once
-(``conversation.auto_analysis_waiting``) and keeps its tap. Nothing is made up: the actor is
-the session that uploaded the call; an upload recorded without its session (before this
-change) is left to the phone. Content-free: ids and codes only.
+A call that can't start here is marked (``conversation.auto_analysis_waiting``) and keeps its
+tap. Refused for the moment (no room in the budget, another action on the call), it is tried
+again by itself after 1, 5, 15 and 30 minutes, every check read again each time; what waits
+for a person (consent, terms, the AI level, the report's language) is marked once. So is a
+recording the seller uploaded before that has its report or is being analysed: one recording
+is analysed once, and again only by a tap. Nothing is made up: the actor is the session that
+uploaded the call; an upload recorded without its session (before this change) is left to the
+phone. Content-free: ids and codes only.
 
 A call an organisation's API key uploaded for a seller (``conversation.api_upload_accepted``,
 API gap 2, 15 Nov 2026) starts here the same way, as that seller through the key
@@ -37,9 +41,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final, cast
 from uuid import UUID
@@ -51,6 +55,7 @@ from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import AuditRepository
 from ac_platform.call_ai import auto_consent
 from ac_platform.conversation_intelligence import key_upload
+from ac_platform.conversation_intelligence.acquisition_library import heard_already
 from ac_platform.conversation_intelligence.acquisition_processing import upload_policy
 from ac_platform.conversation_intelligence.analysis_settings import NON_ENGLISH_DENIED
 from ac_platform.conversation_intelligence.application import (
@@ -84,6 +89,13 @@ WAITING: Final = "conversation.auto_analysis_waiting"
 FRESH: Final = timedelta(hours=2)
 INTERVAL_SECONDS: Final = 3.0
 BATCH: Final = 20
+# How long after each refusal a start is tried again by itself, inside ``FRESH``; after the
+# last one the call keeps its tap.
+AGAIN: Final = tuple(timedelta(minutes=minutes) for minutes in (1, 5, 15, 30))
+# The seller's same recording has its report, or is being analysed, as another upload.
+SAME_RECORDING: Final = "same_recording"
+# These wait for a person: never tried again by itself.
+FOR_A_PERSON: Final = frozenset({"consent", "terms", "ai_off", "report_language", SAME_RECORDING})
 _LANGUAGES: Final = frozenset({"en", "hi-Deva+en", "mr-Deva+en"})
 
 
@@ -98,6 +110,23 @@ class Candidate:
     key_id: UUID | None = None
     maker_person_id: UUID | None = None
     report_language: str | None = None
+    # How often its start was refused for the moment so far.
+    refused: int = 0
+
+
+class SameRecording(ConversationConflict):
+    """The seller's same recording has its report, or is being analysed (``heard_already``)."""
+
+
+def _stamp(moment: datetime) -> str:
+    """One form for every mark's ``again_at``, so two of them compare as text."""
+    return moment.astimezone(UTC).isoformat(timespec="seconds")
+
+
+def starts_again(waiting: Mapping[str, Any], now: datetime) -> bool:
+    """Whether a refused start (its newest mark) is still tried again by itself."""
+    again = waiting.get("again_at")
+    return isinstance(again, str) and again > _stamp(now - FRESH)
 
 
 def _lock_key(recording_id: UUID) -> int:
@@ -116,12 +145,13 @@ class AutoStart:
     async def candidates(self, now: datetime) -> list[Candidate]:
         """Calls whose audio check finished in the last ``FRESH``, with no plan yet, uploaded
         under a standing consent by a recorded session (or by an organisation's key), and not
-        already marked waiting. Only such calls are fetched: calls waiting for their seller's
-        tap never fill the batch and hide one that can start here."""
+        marked waiting, or due to be tried again. Only such calls are fetched: calls waiting
+        for their seller's tap never fill the batch and hide one that can start here."""
         found: list[Candidate] = []
         recording = ConversationRun.recording_id.cast(String)
+        again_at = AuditEvent.payload["again_at"].as_string()
 
-        def marked(action: str) -> Any:
+        def marked(action: str, *also: Any) -> Any:
             return (
                 select(AuditEvent.id)
                 .where(
@@ -129,6 +159,7 @@ class AutoStart:
                     AuditEvent.resource_type == "conversation_recording",
                     AuditEvent.resource_id == recording,
                     AuditEvent.action == action,
+                    *also,
                     *(
                         (
                             AuditEvent.actor_person_id.is_not(None),
@@ -180,7 +211,8 @@ class AutoStart:
                         )
                         .exists(),
                         or_(marked(UPLOADED), keyed),
-                        ~marked(WAITING),
+                        # Each mark must be due: the last one, for its person, never is.
+                        ~marked(WAITING, or_(again_at.is_(None), again_at > _stamp(now))),
                     )
                     .order_by(ConversationRun.completed_at)
                     .limit(BATCH)
@@ -199,13 +231,15 @@ class AutoStart:
                         .order_by(AuditEvent.sequence_no)
                     )
                 ).all()
-                if any(event.action == WAITING for event in events):
+                marks = [event.payload for event in events if event.action == WAITING]
+                again = [mark.get("again_at") for mark in marks]
+                if any(due is None or str(due) > _stamp(now) for due in again):
                     continue
                 upload = next((event for event in events if event.action == UPLOADED), None)
                 if upload is None:
                     by_key = await self._api_upload(db, tenant_id, recording_id)
                     if by_key is not None:
-                        found.append(by_key)
+                        found.append(replace(by_key, refused=len(marks)))
                     continue
                 if (
                     upload is None
@@ -225,6 +259,7 @@ class AutoStart:
                         session_id=upload.session_id,
                         recording_id=recording_id,
                         submission_id=submission_id,
+                        refused=len(marks),
                     )
                 )
         return found
@@ -269,7 +304,10 @@ class AutoStart:
             report_language=language if language in _LANGUAGES else None,
         )
 
-    async def _wait(self, item: Candidate, reason: str) -> None:
+    async def _wait(self, item: Candidate, reason: str, now: datetime) -> None:
+        payload = {"submission_id": str(item.submission_id), "reason": reason}
+        if reason not in FOR_A_PERSON and item.refused < len(AGAIN):
+            payload["again_at"] = _stamp(now + AGAIN[item.refused])
         async with self.sessions() as db, db.begin():
             await AuditRepository(db).append(
                 tenant_id=item.tenant_id,
@@ -278,10 +316,10 @@ class AutoStart:
                 action=WAITING,
                 resource_type="conversation_recording",
                 resource_id=item.recording_id,
-                payload={"submission_id": str(item.submission_id), "reason": reason},
+                payload=payload,
             )
 
-    async def start(self, item: Candidate) -> str:
+    async def start(self, item: Candidate, now: datetime | None = None) -> str:
         """Start one call: ``started``, ``waiting:<reason>``, or ``skipped:<why>`` (another
         process has it, or a plan exists already)."""
         authority = self.runtime.authority
@@ -340,6 +378,8 @@ class AutoStart:
                 try:
                     async with db.begin_nested():
                         plan = await self._accept(db, item, actor, authority)
+                except SameRecording:
+                    refusal = SAME_RECORDING
                 except (ConversationError, DomainError) as error:
                     refusal = (
                         "report_language"
@@ -362,7 +402,7 @@ class AutoStart:
                         },
                     )
                     return "started"
-        await self._wait(item, refusal or "refused")
+        await self._wait(item, refusal or "refused", now or datetime.now(UTC))
         return f"waiting:{refusal}"
 
     async def _accept(
@@ -376,14 +416,18 @@ class AutoStart:
         scope = await ownership.require_submission_owner(item.submission_id, actor=actor)
         if scope.recording_id != item.recording_id:
             raise ConversationConflict("This call's recording changed.")
+        if await heard_already(ownership, scope, actor=actor):
+            raise SameRecording("This recording is already on another call.")
         key = f"auto-start:{item.submission_id}:plan"
-        continuation = await ownership.ensure_processing_continuation(
-            item.submission_id, key=key, actor=actor
-        )
-        processing = await ownership.resolve_processing_actor(item.submission_id, actor=actor)
         plans = ConversationProcessingPlans(
             ConversationApplication(db), authority, self.runtime.storage
         )
+        continuation = await ownership.ensure_processing_continuation(
+            item.submission_id, key=key, actor=actor, accounts_first=plans.accounts_first
+        )
+        processing = await ownership.resolve_processing_actor(item.submission_id, actor=actor)
+        # The plan is quoted and accepted in one transaction: the quote writes to the log.
+        await plans.accounts_first(processing)
         plan = await plans.quote(
             processing,
             item.recording_id,
@@ -405,9 +449,10 @@ class AutoStart:
 
     async def tick(self, now: datetime | None = None) -> list[str]:
         outcomes = []
-        for item in await self.candidates(now or datetime.now(UTC)):
+        moment = now or datetime.now(UTC)
+        for item in await self.candidates(moment):
             try:
-                outcomes.append(await self.start(item))
+                outcomes.append(await self.start(item, moment))
             except Exception:  # noqa: BLE001 - one call never stops the others; next tick retries
                 LOG.warning("Automatic start failed for one call; will retry")
                 outcomes.append("error")
@@ -447,4 +492,13 @@ def attach(application: FastAPI, auto: AutoStart, *, environment: str) -> None:
     application.router.lifespan_context = lifespan
 
 
-__all__ = ["STARTED", "STATE", "UPLOADED", "WAITING", "AutoStart", "Candidate", "attach"]
+__all__ = [
+    "STARTED",
+    "STATE",
+    "UPLOADED",
+    "WAITING",
+    "AutoStart",
+    "Candidate",
+    "attach",
+    "starts_again",
+]

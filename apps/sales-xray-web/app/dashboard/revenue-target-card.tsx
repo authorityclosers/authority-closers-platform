@@ -13,7 +13,7 @@
 import { Check, ChevronRight, Target } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { amountOf } from "../leads/pipeline/blocks";
+import { amountOf } from "../leads/pipeline/amount";
 import { LeadsError } from "../leads/leads-client";
 import { notify } from "../notice-center";
 import {

@@ -21,6 +21,7 @@ vi.mock("./lead-split-line", () => ({
 
 import { setKeptStoreForTests } from "../shell/kept-data";
 import { WorkspaceAccessContext } from "../workspace-access";
+import { sayWaiting } from "./duplicates/duplicates-client";
 import type { SettingsSectionId } from "./settings-sections";
 import {
   aiRepliesValue,
@@ -226,6 +227,39 @@ it("tells the side list what still waits, until that page is opened", async () =
   });
   act(() => settingOpened("plan"));
   expect(host.querySelector("pre")!.textContent).toBe("{}");
+});
+
+it("counts the pairs in Duplicates, and follows as they are decided", async () => {
+  const me = JSON.stringify(["p", "s", "t1"]);
+  answers["/v1/lead-desk/duplicates"] = { pairs: [], total: 3 };
+  await act(async () =>
+    root.render(
+      page(
+        <>
+          <Rows ids={["duplicates"]} />
+          <Side />
+        </>,
+      ),
+    ),
+  );
+  await settle();
+  const side = () => JSON.parse(host.querySelector("pre")!.textContent!);
+  expect(said("duplicates")).toBe("3 to check");
+  expect(
+    host.querySelector('[data-row="duplicates"]')?.hasAttribute("data-wants"),
+  ).toBe(true);
+  expect(side()).toEqual({ duplicates: { text: "3 to check", wants: true } });
+  // Its page was opened, and one pair decided there.
+  act(() => {
+    settingOpened("duplicates");
+    sayWaiting(me, 2);
+  });
+  expect(said("duplicates")).toBe("2 to check");
+  expect(side()).toEqual({ duplicates: { text: "2 to check", wants: true } });
+  // None left: no number at all, never a bare 0.
+  act(() => sayWaiting(me, 0));
+  expect(said("duplicates")).toBe("");
+  expect(side()).toEqual({});
 });
 
 it("says each value in the words of its page", () => {

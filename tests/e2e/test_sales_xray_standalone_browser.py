@@ -699,7 +699,7 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
             password_input.fill(backend.account.password)
             with _navigation_window(page, navigation_windows):
                 page.get_by_role("button", name="Sign in").click()
-                # Home asks a member with no role and no photo for those two once,
+                # A member with no role and no photo is asked for those two once,
                 # right after a sign-in (owner, 10 Dec 2026).
                 expect(page).to_have_url(
                     re.compile(re.escape(f"{backend.origin}/welcome") + r"/?\?about=1$")
@@ -708,12 +708,13 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
                     page.get_by_role("heading", name=re.compile(r"^What.s your role"))
                 ).to_be_visible()
                 _at_rest(page, rests)
-            assert "/dashboard/" in [item["path"] for item in navigations]
-            page.screenshot(path=str(evidence / "about-you.png"), full_page=True)
-            checks.append(
-                "Correct password login navigates the standalone host to /dashboard/, "
-                "which asks a new member for a role and a photo."
+            # The sign-in opens that question itself. Where the reads it needs take
+            # longer than its two seconds, Home opens and asks.
+            proof["first_page_opened_by"] = (
+                "Home" if "/dashboard/" in [item["path"] for item in navigations] else "the sign-in"
             )
+            page.screenshot(path=str(evidence / "about-you.png"), full_page=True)
+            checks.append("Correct password login asks a new member for a role and a photo.")
             with _navigation_window(page, navigation_windows):
                 page.get_by_role("button", name="Skip setup", exact=True).click()
                 expect(page).to_have_url(f"{backend.origin}/dashboard/")

@@ -135,14 +135,12 @@ const NOT_OUT = new Set(["incoming", "missed", "rejected", "blocked"]);
 
 /** Whether a feed item is one the summary counts for this number: calls out
  *  only, as Home's Attempted and Seat use count them (ux-audit N8, 8 Nov 2026:
- *  346 calls here beside 316 in Seat use, the 30 a phone's calls in). */
+ *  346 calls here beside 316 in Seat use, the 30 a phone's calls in). Connected
+ *  is what the server says of each call: seconds alone can be a voicemail's. */
 export function countsToward(metric: Metric, event: LeadEvent): boolean {
   const callOut = event.kind === "call" && !NOT_OUT.has(event.direction ?? "");
   if (metric === "calls") return callOut;
-  if (metric === "conversations")
-    return (
-      callOut && (event.connected === true || (event.duration_seconds ?? 0) > 0)
-    );
+  if (metric === "conversations") return callOut && event.connected === true;
   return event.kind === (metric === "notes" ? "note" : "stage");
 }
 

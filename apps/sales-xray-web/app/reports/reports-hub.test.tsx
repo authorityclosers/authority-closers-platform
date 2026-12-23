@@ -88,7 +88,7 @@ it("says what stands out, most urgent first, at most three", () => {
   // Lost leads are counted over the 30 days Analytics opens on.
   expect(
     standouts({ calls: null, pipeline: REPORTS_FIXTURE.pipeline })[0]?.words,
-  ).toMatch(/^leads? lost in 30 days: /);
+  ).toMatch(/^lost in 30 days: /);
   expect(standouts({ calls: null, pipeline: null })).toEqual([]);
 });
 

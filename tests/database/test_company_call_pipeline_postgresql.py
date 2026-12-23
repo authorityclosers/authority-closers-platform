@@ -51,6 +51,7 @@ from tests.database.test_conversation_worker_postgresql import (
     _wav_one_second_48k,
 )
 from tests.database.test_lead_desk_postgresql import _organisation
+from tests.database.test_upload_receives_first_postgresql import ai_step_running
 
 BASE = "/v1/lead-desk"
 WRITE = {"Origin": ORIGIN}
@@ -211,7 +212,8 @@ def test_fake_call_runs_canonical_offline_pipeline_to_ready_badge_and_push(
             fake = OfflineFake()
             pipeline, tenant, call_id = await prepare(setup, fake, monkeypatch)
             await consent(setup)
-            assert (await callback(setup, tenant, call_id)).status_code == 200
+            async with ai_step_running(setup.runtime.storage.root):
+                assert (await callback(setup, tenant, call_id)).status_code == 200
             await _reconcile(setup.sessions, setup.state)
             local = OfflineConversationWorker(
                 setup.sessions,

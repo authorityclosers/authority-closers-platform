@@ -9,13 +9,21 @@ from sqlalchemy import select
 
 from ac_platform.audit.service import AuditRepository
 from ac_platform.conversation_intelligence.acquisition_source import MeasuredUpload
+from ac_platform.conversation_intelligence.admission_lock import take_shared_budget_lock
 from ac_platform.conversation_intelligence.application import ConversationApplication
 from ac_platform.conversation_intelligence.checkpoints import content_hash
 from ac_platform.conversation_intelligence.contracts import QuoteAcceptance, RunIntent
-from ac_platform.conversation_intelligence.guest_models import ConversationProcessingPrincipal
+from ac_platform.conversation_intelligence.guest_models import (
+    ConversationProcessingLease,
+    ConversationProcessingPrincipal,
+)
 from ac_platform.conversation_intelligence.guest_ownership import GuestOwnership
 from ac_platform.conversation_intelligence.intake import IntakePolicy
 from ac_platform.conversation_intelligence.limits import CALL_LIMIT_SECONDS, MAX_AUDIO_BYTES
+from ac_platform.conversation_intelligence.models import (
+    ConversationBudgetAccount,
+    ConversationMinuteAccount,
+)
 from ac_platform.conversation_intelligence.processing_actor import ProcessingActor
 from ac_platform.kernel.authz import ActorContext
 from ac_platform.tenancy.models import Organisation
@@ -155,6 +163,7 @@ class AcquisitionProcessing:
                         reason="Owner-approved default organisation processing on first upload.",
                         processing_person_id=policy.processing_person_id,
                     )
+        await self._accounts_first(usage_id)
         processing = await self.ownership.resolve_processing_actor(
             upload.source.submission_id, token=token, actor=actor
         )
@@ -216,6 +225,34 @@ class AcquisitionProcessing:
             ),
         )
         return processing, quote
+
+    async def _accounts_first(self, usage_id: UUID) -> None:
+        """Take a new call's budget and minutes before its first log entry: the order in which
+        an AI step saves its answer, so an upload and an AI step pass each other. A call that is
+        here already has a lease, which its AI steps take before the accounts."""
+        lease = ConversationProcessingLease
+        if await self.database.scalar(select(lease.id).where(lease.usage_id == usage_id)):
+            return
+        scopes = [self.runtime.policy.budget_scope_id]
+        if self.runtime.authority is not None:
+            scopes.insert(0, self.runtime.authority.current(self.ownership.clock()).budget_scope_id)
+            await take_shared_budget_lock(self.database, scopes[0])
+        budget, minutes = ConversationBudgetAccount, ConversationMinuteAccount
+        for scope in dict.fromkeys(scopes):
+            await self.database.scalar(
+                select(budget.scope_id).where(budget.scope_id == scope).with_for_update()
+            )
+        tenant, principal = self.ownership.tenant_id, ConversationProcessingPrincipal
+        await self.database.scalar(
+            select(minutes.person_id)
+            .where(
+                minutes.tenant_id == tenant,
+                minutes.person_id.in_(
+                    select(principal.person_id).where(principal.tenant_id == tenant)
+                ),
+            )
+            .with_for_update()
+        )
 
     async def enqueue(self, processing: ProcessingActor, quote: dict[str, Any]) -> dict[str, Any]:
         run = await self.application.request_run(

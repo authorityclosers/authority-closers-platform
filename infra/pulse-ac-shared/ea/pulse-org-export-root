@@ -4,7 +4,8 @@
 # to AC Drive"). Read only: one repeatable-read, read-only snapshot; lowest CPU and I/O priority. Only organisations
 # listed in /etc/pulse-org-export.allow (one handle per line). Restore: pulse-org-move.py import into a Pulse on the same
 # release (docs in the AC workbench, scripts/data-changes/pulse-org-move.py). Like the pg_dump backups before it, the copy
-# keeps the people's password records and two-step state (hashes, encrypted again on ac before it leaves).
+# keeps the people's password records and two-step state (hashes, encrypted again on ac before it leaves). A table the
+# move tool has no rule for yet is left out and named in the manifest and on stderr (--backup); the rest is saved.
 set -euo pipefail
 umask 077
 org="${1:-}"
@@ -16,5 +17,5 @@ install -d -m 700 /var/lib/pulse-org-export
 work="$(mktemp -d /var/lib/pulse-org-export/run.XXXXXX)"
 trap 'rm -rf "$work"' EXIT
 nice -n 19 ionice -c3 python3 /usr/local/lib/pulse-org-move/pulse-org-move.py export --exec "docker exec -i ea-postgres" \
-  --db-user ea_admin --database pulse --org "$org" --out "$work/bundle" --carry-passwords >&2
+  --db-user ea_admin --database pulse --org "$org" --out "$work/bundle" --carry-passwords --backup >&2
 tar -C "$work" -cf - bundle

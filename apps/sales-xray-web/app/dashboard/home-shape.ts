@@ -3,20 +3,34 @@
  * without calls is one line where the day's numbers would stand; Needs you now
  * is its title alone, one job, or a job and a row of them. With the right
  * outline nothing below it moves when the numbers come (23 Dec 2026: on a
- * morning without calls the whole page jumped up). The root layout puts it on
- * <html> before the first paint. Shapes only: never a number or a name.
+ * morning without calls the whole page jumped up). Who looked last decides
+ * which Home is outlined at all: the phone apps' first screen can't know, and
+ * an owner's opened on a seller's. The root layout puts it on <html> before
+ * the first paint. Shapes only: never a number or a name.
  */
 
 const KEY = "sx:home-shape";
+const ROLE_KEY = "sx:home-role";
 export const QUIET_ATTRIBUTE = "data-home-quiet";
 export const NEEDS_ATTRIBUTE = "data-home-needs";
+export const ROLE_ATTRIBUTE = "data-home-role";
+export const TASKS_ATTRIBUTE = "data-home-tasks";
 const NEEDS_ROW = "--home-needs-row";
 /** The day's first opening before this hour expects no calls yet. */
 const MORNING_ENDS = 11;
 
 export type NeedsShape = "clear" | "one" | "row";
-/** d: the day `q` (no calls yet) is about; n, h: Needs you now, its row's height. */
-type Shape = { d?: string; q?: boolean; n?: NeedsShape; h?: number };
+/** Whose Home: none where it last saw no organisation. */
+export type HomeRole = "manager" | "seller" | "none";
+/** d: the day `q` (no calls yet) is about; n, h: Needs you now, its row's height;
+ *  t: a seller's Tasks tile showed the day's boxes. */
+type Shape = {
+  d?: string;
+  q?: boolean;
+  n?: NeedsShape;
+  h?: number;
+  t?: boolean;
+};
 
 const today = (now: Date) =>
   `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
@@ -29,8 +43,11 @@ export function homeShapeInitScript(): string {
     needs: NEEDS_ATTRIBUTE,
     row: NEEDS_ROW,
     noon: MORNING_ENDS,
+    who: ROLE_KEY,
+    role: ROLE_ATTRIBUTE,
+    tasks: TASKS_ATTRIBUTE,
   });
-  return `(function(){try{var n=${names},d=document.documentElement,t=new Date(),s=JSON.parse(localStorage.getItem(n.key)||"{}")||{};if(s.d===t.getFullYear()+"-"+(t.getMonth()+1)+"-"+t.getDate()?s.q:t.getHours()<n.noon)d.setAttribute(n.quiet,"");if(/^(clear|one|row)$/.test(s.n))d.setAttribute(n.needs,s.n);if(s.h>0&&s.h<200)d.style.setProperty(n.row,s.h+"px")}catch(e){}})();`;
+  return `(function(){try{var n=${names},d=document.documentElement,t=new Date(),s=JSON.parse(localStorage.getItem(n.key)||"{}")||{},r=localStorage.getItem(n.who);if(/^(manager|seller|none)$/.test(r))d.setAttribute(n.role,r);if(s.d===t.getFullYear()+"-"+(t.getMonth()+1)+"-"+t.getDate()?s.q:t.getHours()<n.noon)d.setAttribute(n.quiet,"");if(/^(clear|one|row)$/.test(s.n))d.setAttribute(n.needs,s.n);if(s.h>0&&s.h<200)d.style.setProperty(n.row,s.h+"px");if(s.t===true)d.setAttribute(n.tasks,"")}catch(e){}})();`;
 }
 
 function keep(next: Shape) {
@@ -56,4 +73,29 @@ export function noteHomeNeeds(shape: NeedsShape, row = 0) {
   root.setAttribute(NEEDS_ATTRIBUTE, shape);
   if (row) root.style.setProperty(NEEDS_ROW, `${row}px`);
   keep(row ? { n: shape, h: row } : { n: shape });
+}
+
+/** A seller's tasks are here: whether their tile shows a box for each. */
+export function noteHomeTasks(boxes: boolean) {
+  document.documentElement.toggleAttribute(TASKS_ATTRIBUTE, boxes);
+  keep({ t: boxes });
+}
+
+/** The role this device saw last, null until it has seen one. */
+export function keptHomeRole(): string | null {
+  try {
+    return window.localStorage.getItem(ROLE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** The workspace list says who is looking: the next opening outlines theirs. */
+export function noteHomeRole(role: HomeRole) {
+  document.documentElement.setAttribute(ROLE_ATTRIBUTE, role);
+  try {
+    window.localStorage.setItem(ROLE_KEY, role);
+  } catch {
+    // Not kept this time; the next visit outlines a seller's Home.
+  }
 }

@@ -42,6 +42,7 @@ import { tick } from "../../ui/haptics";
 import { DidntLoad } from "../../ui/didnt-load";
 import { Avatar, Button, Empty, initials } from "../../ui/kit";
 import { LeadsError, type LeadRow } from "../leads-client";
+import { forgetPulse } from "../pulse";
 import {
   moveLead,
   readBoard,
@@ -51,6 +52,7 @@ import {
   type BoardFilters,
   type MoveOption,
 } from "./pipeline-client";
+import { BoardWait } from "../leads-skeleton";
 import styles from "./pipeline.module.css";
 import { StageSheet } from "./stage-sheet";
 import { cardTime, leadKind, nextStep } from "./words";
@@ -381,6 +383,7 @@ export function PipelineBoard({
       (reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError")
           return;
+        forgetPulse();
         setFailed(true);
         // A first read says so on the page itself, with its own Try again.
         if (!onScreen.current) return;
@@ -651,15 +654,7 @@ export function PipelineBoard({
           </div>
           {tools}
         </div>
-        <div className={styles.columns}>
-          {[0, 1, 2].map((index) => (
-            <div key={index} className={styles.column}>
-              {[0, 1, 2].map((card) => (
-                <div key={card} className={styles.cardSkeleton} />
-              ))}
-            </div>
-          ))}
-        </div>
+        <BoardWait />
       </div>
     );
 

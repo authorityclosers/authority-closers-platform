@@ -266,7 +266,7 @@ export const rowPlaceFor = (
 ) =>
   pathname?.startsWith("/organisation/people/")
     ? "team"
-    : pathname === LEAKAGE_HREF || pathname?.startsWith(`${LEAKAGE_HREF}/`)
+    : pathname && `${pathname}/`.startsWith(`${LEAKAGE_HREF}/`)
       ? "leakage"
       : place;
 

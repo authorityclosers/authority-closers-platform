@@ -8,9 +8,10 @@ pairs with the organisation's leads are found at once, not at the next six-hourl
   same phone is already a repeat at intake) is merged by the desk: the lead with more human
   work is kept and the new one closes as merged into it (``merging.merge``, which an owner or
   admin can undo for 30 days);
-- a Certain pair whose leads have different phone numbers waits for a person (22 Dec 2026):
-  two people can share an email, and each number is to be called;
-- a Probable or Possible pair waits in the review queue for a person, as before.
+- a Certain pair whose leads have different phone numbers, or names that aren't alike, waits
+  for a person (22 and 23 Dec 2026): two people can share an email, and each is to be called;
+- a Probable or Possible pair waits in the review queue for a person, as before; one alike in
+  name or company alone comes there with the next full scan (``duplicate_scan``).
 A merge that can't go ahead (a lead was merged meanwhile) leaves its pair in the queue. While
 another scan of the organisation runs, nothing happens here: that scan, or the next, finds the
 pairs. The caller's transaction holds the scan's lock until it commits.
@@ -75,7 +76,7 @@ async def after_intake(desk: LeadDesk, made: Sequence[UUID]) -> Checked:
     for pair in pairs:
         if (
             pair.band != "certain"
-            or dupes.DIFFERENT_PHONES in pair.against
+            or {dupes.DIFFERENT_PHONES, dupes.DIFFERENT_NAMES} & set(pair.against)
             or desk.viewer.person_id is None
         ):
             queued += 1

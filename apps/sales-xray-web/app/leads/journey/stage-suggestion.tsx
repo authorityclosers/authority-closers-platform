@@ -16,6 +16,7 @@ import {
   type LeadDetail,
   type StageSuggestion,
 } from "../leads-client";
+import { notifyLeadEvidenceChanged } from "../use-phone-evidence-refresh";
 import styles from "./stage-suggestion.module.css";
 
 const quote = (why: string) => (why.length > 90 ? `${why.slice(0, 89)}…` : why);
@@ -31,7 +32,10 @@ export function SuggestedStage({
   const suggestion = detail.stage_suggestion;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (!suggestion || !detail.can_edit) return null;
+  // The move taken up while it waits on this phone (sync/write-queue.ts).
+  const [kept, setKept] = useState<string | null>(null);
+  const offer = `${detail.lead.lead_id}:${suggestion?.step}`;
+  if (!suggestion || !detail.can_edit || kept === offer) return null;
   return (
     <div className={styles.suggested} data-kind={suggestion.kind}>
       <Sparkles size={15} aria-hidden="true" />
@@ -53,13 +57,23 @@ export function SuggestedStage({
           setBusy(true);
           setError(null);
           try {
-            onChanged(await moveToStage(detail.lead, suggestion.step));
+            const to = await moveToStage(detail.lead, suggestion.step);
+            if (to.detail) onChanged(to.detail);
+            else {
+              // Moved, and read again as soon as it answers.
+              onChanged({ ...detail, lead: to.lead, stage_suggestion: null });
+              notifyLeadEvidenceChanged(to.lead.lead_id);
+            }
           } catch (reason) {
-            setError(
-              reason instanceof LeadsError
-                ? reason.message
-                : "Not moved. Try again.",
-            );
+            // Kept on this phone, it goes by itself; the waiting changes' own
+            // card says so, as after the stage sheet.
+            if (reason instanceof LeadsError && reason.kept) setKept(offer);
+            else
+              setError(
+                reason instanceof LeadsError
+                  ? reason.message
+                  : "Not moved. Try again.",
+              );
           } finally {
             setBusy(false);
           }

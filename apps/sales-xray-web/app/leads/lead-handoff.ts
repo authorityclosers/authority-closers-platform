@@ -6,14 +6,28 @@
  * nothing reaches the address bar or storage.
  */
 
+import { SCREEN_GOING_EVENT } from "../shell/screen-transition";
+
 export const LEAD_ADDED_EVENT = "sx:lead-added";
+
+/**
+ * What the button that hands a lead over showed of it. Home opens on what this
+ * device kept, so its lead may have moved on since: it dials by itself, or
+ * asks how the call went, only while this still holds, and else just opens.
+ */
+export type LeadShown = {
+  /** The lead's version. */
+  revision?: number;
+  /** When the call was made that its question is about. */
+  calledAt?: string;
+};
 
 /** `at`: the line of its history to show, such as the call tapped on Calls;
  *  `round`: start a calling round at this lead (its card first); `log`: open
  *  it on its after-call question (Home's Finish row); `back`: its Back returns
  *  to the page that handed it over (Calls; Redmi QA R2, 10 Nov 2026), `from`:
  *  that page's path, for its tab and the lead's Back (batch 6, 13 Nov 2026). */
-export type HandedLead = {
+export type HandedLead = LeadShown & {
   leadId: string;
   call: boolean;
   at?: string | null;
@@ -24,6 +38,28 @@ export type HandedLead = {
 };
 
 let waiting: HandedLead | null = null;
+let handedAt = 0;
+/** Leads has not come by then: the person has moved on, and the lead never
+ *  opens, let alone dials, by itself later. */
+export const HANDED_FOR_MS = 20_000;
+
+function hand(lead: HandedLead) {
+  waiting = lead;
+  handedAt = Date.now();
+  if (typeof window === "undefined") return;
+  window.addEventListener(SCREEN_GOING_EVENT, elsewhere);
+  window.dispatchEvent(
+    new CustomEvent<HandedLead>(LEAD_ADDED_EVENT, { detail: lead }),
+  );
+}
+
+/** Another page was asked for before Leads came. */
+function elsewhere(event: Event) {
+  const { to } = (event as CustomEvent<{ to: string }>).detail;
+  if (/^\/leads\/?($|[?#])/.test(to)) return;
+  waiting = null;
+  window.removeEventListener(SCREEN_GOING_EVENT, elsewhere);
+}
 
 /** `call`: open it ready to call, as Start calling does. */
 export function handOverLead(
@@ -32,7 +68,7 @@ export function handOverLead(
   at: string | null = null,
   back = false,
 ) {
-  waiting = {
+  hand({
     leadId,
     call,
     ...(at ? { at } : {}),
@@ -44,11 +80,12 @@ export function handOverLead(
             : {}),
         }
       : {}),
-  };
-  if (typeof window !== "undefined")
-    window.dispatchEvent(
-      new CustomEvent<HandedLead>(LEAD_ADDED_EVENT, { detail: waiting }),
-    );
+  });
+}
+
+/** Open this lead ready to call, as its Call button showed it. */
+export function handOverCall(lead: { lead_id: string; revision: number }) {
+  hand({ leadId: lead.lead_id, call: true, revision: lead.revision });
 }
 
 /**
@@ -58,26 +95,25 @@ export function handOverLead(
  * the dialer at once, and backing out left a phantom call).
  */
 export function handOverRound(leadId: string) {
-  waiting = { leadId, call: false, round: true };
-  if (typeof window !== "undefined")
-    window.dispatchEvent(
-      new CustomEvent<HandedLead>(LEAD_ADDED_EVENT, { detail: waiting }),
-    );
+  hand({ leadId, call: false, round: true });
 }
 
 /** Open this lead on its after-call question, as Leads' own Finish row does
  *  (teardown 3: Home's Finish row, 1 Nov 2026). */
-export function handOverAnswer(leadId: string) {
-  waiting = { leadId, call: false, log: true };
-  if (typeof window !== "undefined")
-    window.dispatchEvent(
-      new CustomEvent<HandedLead>(LEAD_ADDED_EVENT, { detail: waiting }),
-    );
+export function handOverAnswer(leadId: string, calledAt?: string) {
+  hand({
+    leadId,
+    call: false,
+    log: true,
+    ...(calledAt ? { calledAt } : {}),
+  });
 }
 
 /** The lead waiting to open, once; null after it has been taken. */
 export function takeHandedLead(): HandedLead | null {
-  const handed = waiting;
+  const handed = Date.now() - handedAt < HANDED_FOR_MS ? waiting : null;
   waiting = null;
+  if (typeof window !== "undefined")
+    window.removeEventListener(SCREEN_GOING_EVENT, elsewhere);
   return handed;
 }

@@ -58,6 +58,7 @@ import styles from "./chats.module.css";
 import { MessageMedia } from "./message-media";
 import { MessageMenu, useBubbleTouch } from "./message-menu";
 import { Ticks } from "./ticks";
+import { useLeadLink } from "../leads/use-lead-link";
 
 // The open chat reads again every 10 s while in view (a shared server).
 const POLL_MS = 10 * 1000;
@@ -107,7 +108,7 @@ function Bubble({
   first,
   last,
   onRetry,
-  callHref,
+  callLink,
   onMenu,
   onReply,
 }: {
@@ -118,7 +119,7 @@ function Bubble({
   /** A written message that didn't go: send the same words again. */
   onRetry?: () => void;
   /** An automatic message that didn't go: reach the lead by phone instead. */
-  callHref?: string;
+  callLink?: ReturnType<ReturnType<typeof useLeadLink>>;
   /** Reactions, Reply and Copy; none where the chat can't take them. */
   onMenu?: () => void;
   onReply?: () => void;
@@ -219,11 +220,11 @@ function Bubble({
               <RotateCcw size={13} aria-hidden="true" />
               Send again
             </button>
-          ) : callHref ? (
+          ) : callLink ? (
             <Link
               data-sx-feature="chats_thread_call_instead"
               className={styles.retryButton}
-              href={callHref}
+              {...callLink}
             >
               <Phone size={13} aria-hidden="true" />
               Call instead
@@ -294,6 +295,7 @@ export function ThreadView({
   /** Read up to this message (its time) while on screen: the read mark. */
   onSeen?: (at: string, accountId: string | null) => void;
 }) {
+  const leadLink = useLeadLink();
   const [detail, setDetail] = useState<ChatDetail | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   // Messages on their way, oldest first, under the ones the server has.
@@ -587,7 +589,7 @@ export function ThreadView({
           <Link
             data-sx-feature="chats_thread_call"
             className={styles.headCall}
-            href={`/leads#lead=${leadId}&call=1`}
+            {...leadLink(leadId, true)}
             aria-label={name ? `Call ${name}` : "Call"}
           >
             <Phone size={20} strokeWidth={2} aria-hidden="true" />
@@ -648,9 +650,9 @@ export function ThreadView({
                           ? () => retry(item.message.text ?? "")
                           : undefined
                       }
-                      callHref={
+                      callLink={
                         leadId && item.message.auto
-                          ? `/leads#lead=${leadId}&call=1`
+                          ? leadLink(leadId, true)
                           : undefined
                       }
                     />

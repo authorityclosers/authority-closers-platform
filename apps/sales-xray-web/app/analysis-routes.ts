@@ -1,3 +1,5 @@
+import { plainPath } from "./plain-path";
+
 /**
  * Addresses of the analysis section. Calls are the first kind of analysis:
  * /analysis/new starts one, /analysis/calls lists them and
@@ -20,7 +22,11 @@ const APP_HOMES = new Set([
 
 /** True for a standalone app page with no extra (preview or review) query. */
 export function isAppHome(url: URL): boolean {
-  return APP_HOMES.has(url.pathname) && url.search === "" && url.hash === "";
+  return (
+    APP_HOMES.has(plainPath(url.pathname)) &&
+    url.search === "" &&
+    url.hash === ""
+  );
 }
 
 export function callPath(id: string): string {

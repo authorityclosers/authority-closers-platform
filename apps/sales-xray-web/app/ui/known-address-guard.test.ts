@@ -33,6 +33,25 @@ function files(dir: string): string[] {
   });
 }
 
+/** Read only where no address ends with a slash: pages and answers the server
+ *  alone gives, and two readings of the same window. */
+const EXACT = [
+  "account-auth-client.ts",
+  "account-auth.tsx",
+  "calls/call-rows.tsx",
+  "connect/reflex/page.tsx",
+  "feedback/feedback-prompt.tsx",
+  "organisation/people/person-preview.tsx",
+  "organisation/review/preview.tsx",
+  "server-reads.ts",
+  "shell/kept-tabs.tsx",
+  "shell/offline-watch.tsx",
+  "shell/screen-transition.ts",
+  "shell/shell-worker.tsx",
+];
+const COMPARED =
+  /\.pathname\s*[!=]==|[!=]==\s*(?:\w+\.)*location\.pathname\b|\[[^\]]*\]\.includes\(\s*pathname\s*\)/;
+
 /** `[callId]` stands for one part of an address, `[...rest]` for any. */
 const asPattern = (path: string) =>
   new RegExp(
@@ -90,3 +109,15 @@ it("links only to pages that are there, by their own address", () => {
   expect(say(lost)).toEqual([]);
   expect(say(moved)).toEqual([]);
 }, 30_000);
+
+/**
+ * The phone app's own copy of the pages ends every address with a slash: a
+ * lead on Home links to "/leads/?lead=…" there. What asked for "/leads" exactly
+ * worked on the website only (23 Dec 2026).
+ */
+it("compares a page's address without its end slash", () => {
+  const exact = files(APP)
+    .filter((path) => COMPARED.test(readFileSync(path, "utf8")))
+    .map((path) => relative(APP, path).split(sep).join("/"));
+  expect(exact.sort()).toEqual(EXACT);
+});

@@ -731,6 +731,24 @@ class ConversationProcessingPlans:
         self.inference = ConversationInference(app, authority=authority)
         self.failure_diagnostic_code: str | None = None
 
+    async def accounts_first(self, actor: ConversationActor) -> None:
+        """Take the budget and the call's minutes for this transaction before its next entry in
+        the company's log, as an AI step does that saves its answer: a call that starts or goes
+        on and an AI step of the same company then pass each other. The call's own lease comes
+        before this (``admit``); a second time changes nothing."""
+        from ac_platform.conversation_intelligence.admission_lock import (
+            take_accounts,
+            take_shared_budget_lock,
+        )
+        from ac_platform.conversation_intelligence.provider_admin import (
+            lock_provider_configuration,
+        )
+
+        await lock_provider_configuration(self.db, self.authority.operations_tenant_id, shared=True)
+        scope = self.authority.current(utc(self.app.clock())).budget_scope_id
+        await take_shared_budget_lock(self.db, scope)
+        await take_accounts(self.db, actor, scope)
+
     async def _diagnosed_processing_call(self, phase: str, operation: Any) -> Any:
         """Capture a bounded phase/category code while preserving the original error."""
 
@@ -1229,6 +1247,7 @@ class ConversationProcessingPlans:
         if row.acceptance_command_id is None:
             # The append-only command is the actual owner click. Derived quotes
             # link to it; no per-stage ConversationQuoteAcceptance is invented.
+            await self.accounts_first(actor)
             await self.app._receipt(actor, key, "processing_plan_accepted", intent, row.id, now)
             receipt = await self.app._replay(actor, key, "processing_plan_accepted", intent)
             assert receipt is not None
@@ -1335,6 +1354,7 @@ class ConversationProcessingPlans:
                 RetainedC2ReuseService,
             )
 
+            await self.accounts_first(actor)
             reused = await RetainedC2ReuseService(
                 self.app,
                 self.authority,
@@ -1756,6 +1776,9 @@ class ConversationProcessingPlans:
                     break
                 facts.append(task.checkpoint_id)
             if len(facts) == count:
+                if row.progress.get("current_stage") != "C5":
+                    # The labels write to the log; the report's own reservation comes after.
+                    await self.accounts_first(actor)
                 await self._auto_label_speakers(row, recording, first_plan.transcript, tasks)
                 c5 = value.stages[2]
                 current = "C5"
@@ -1890,6 +1913,16 @@ def due_plan_statement(
     )
 
 
+def _note_ended(row: ConversationProcessingPlan) -> None:
+    """One line for a plan with no further step: its id, state and stable code."""
+    _LOGGER.info(
+        "conversation_plan_ended plan_id=%s state=%s code=%s",
+        row.id,
+        row.state,
+        row.progress.get("failure_code"),
+    )
+
+
 class ProcessingPlanScheduler:
     """Bounded database-driven coordinator; no browser or provider credentials."""
 
@@ -1944,6 +1977,7 @@ class ProcessingPlanScheduler:
                 await ReportMinutes(db).release_plan(row)
                 if row.processing_lease_id is not None and row.state in {"held", "cancelled"}:
                     row.progress = {**row.progress, "minute_outcome_checked": True}
+                _note_ended(row)
                 return True
             actor = actor_from_row(candidate)
             plans: ConversationProcessingPlans | None = None
@@ -1976,6 +2010,8 @@ class ProcessingPlanScheduler:
                     await ReportMinutes(db).release_plan(row)
                     if row.processing_lease_id is not None and row.state in {"held", "cancelled"}:
                         row.progress = {**row.progress, "minute_outcome_checked": True}
+                    if row.state != "active":
+                        _note_ended(row)
             except BudgetCapReached:
                 # Out of AI budget (owner, 19 Oct 2026): the call waits instead of being
                 # held, rechecked every minute until its plan expires, and continues by
@@ -2033,6 +2069,12 @@ class ProcessingPlanScheduler:
                     }
                     if plans is not None and plans.failure_diagnostic_code is not None:
                         row.progress["diagnostic_code"] = plans.failure_diagnostic_code
+                    _LOGGER.warning(
+                        "conversation_plan_held plan_id=%s code=%s error=%s",
+                        identifier,
+                        row.progress["failure_code"],
+                        type(error).__name__,
+                    )
                     await ReportMinutes(db).release_plan(row)
                     if row.processing_lease_id is not None and row.state in {"held", "cancelled"}:
                         row.progress = {**row.progress, "minute_outcome_checked": True}

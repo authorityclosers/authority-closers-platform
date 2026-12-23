@@ -8,6 +8,8 @@
  *   refresh it quietly (stale while revalidating).
  * - Home's panels (summary, activity, time left, recent calls), the same way.
  * - Each call's insight from its report: read once, not on every visit.
+ * - A deleted call leaves all of these, and what this device keeps of the
+ *   lists for the next start of the app (forgetCall).
  *
  * Memory only: nothing goes to the browser's storage, a full reload starts
  * empty, and an identity never sees another's answers (the key carries the
@@ -18,6 +20,8 @@ import {
   parseSubmissionLibraryPage,
   type SubmissionLibraryPage,
 } from "./acquisition-client";
+import type { KeptReports } from "./report-library/report-rows";
+import { changeKept } from "./shell/kept-data";
 
 /** The Calls list's first read (and Home's, with owners). */
 export const CALLS_LIST_READ =
@@ -101,6 +105,68 @@ export function insightShelf<T>(
 ): Map<string, T> {
   if (!isIdentity(identity)) return new Map<string, T>();
   return shelf(identity).insights as Map<string, T>;
+}
+
+/** Calls' newest page on this device (report-library/report-rows.ts). */
+export const KEPT_REPORTS = "calls:reports";
+/** Home's recent calls, by their name among Home's reads (home-load.ts). */
+export const RECENT_PANEL = "panel:recent";
+/** The longest a page waits for the device after a delete. */
+const FORGET_WAIT_MS = 1_000;
+
+const followers = new Set<(id: string) => void>();
+
+/** Another list in memory that a deleted call leaves. */
+export function onCallForgotten(follow: (id: string) => void) {
+  followers.add(follow);
+}
+
+/** A call was deleted: it leaves every list here and on this device. Wait for
+ *  it before a page load, or the next page draws the list with it still on. */
+export async function forgetCall(id: string): Promise<void> {
+  const others = <T extends { id: string }>(rows: readonly T[]): T[] =>
+    rows.filter((row) => row.id !== id);
+  for (const found of shelves.values()) {
+    if (found.page)
+      found.page = {
+        ...found.page,
+        submissions: others(found.page.submissions),
+      };
+    const recent = found.panels.recent as
+      | { value?: { id: string }[] }
+      | undefined;
+    if (recent?.value)
+      found.panels.recent = { ...recent, value: others(recent.value) };
+    found.insights.delete(id);
+  }
+  for (const follow of followers) follow(id);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.all([
+      changeKept<KeptReports>(KEPT_REPORTS, (kept) => {
+        const gone = kept.rows.find((row) => row.id === id);
+        if (!gone) return kept;
+        const { counts } = kept;
+        return {
+          ...kept,
+          rows: others(kept.rows),
+          counts: counts && {
+            calls: counts.calls - 1,
+            ready: counts.ready - (gone.ready ? 1 : 0),
+            needs: counts.needs - (gone.needsReview ? 1 : 0),
+          },
+        };
+      }),
+      changeKept<{ value: { id: string }[] | null }>(
+        `home:${RECENT_PANEL}`,
+        (kept) => ({ ...kept, value: kept.value && others(kept.value) }),
+      ),
+    ]),
+    new Promise((done) => {
+      timer = setTimeout(done, FORGET_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
 }
 
 /** Forget everything (sign out, or a test between cases). */

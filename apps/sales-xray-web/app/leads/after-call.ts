@@ -59,6 +59,20 @@ function fromDialler(leadId: string, event: LeadEvent): NativeCall {
   };
 }
 
+/** Whether the call made then has its answer by now: a result saved since, or
+ *  it was taken back as a mistake. */
+export function isAnswered(
+  events: readonly LeadEvent[],
+  calledAt: string,
+): boolean {
+  const at = Date.parse(calledAt);
+  return events.some((event) =>
+    event.mistake
+      ? event.kind === "call" && time(event) === at
+      : event.kind === "result" && time(event) >= at,
+  );
+}
+
 export function afterCall({
   leadId,
   name,

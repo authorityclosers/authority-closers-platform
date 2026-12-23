@@ -9,10 +9,13 @@
  * Back, returns to the call.
  */
 
+import { inCompanyWorkspace } from "../capture-setup/company-call-log";
 import { fixRecording } from "../capture-setup/recording-check";
+import { useWorkspaceAccess } from "../workspace-access";
 import styles from "./capture-guard.module.css";
 
 export function RecordingFix({ label }: { label: string }) {
+  const company = inCompanyWorkspace(useWorkspaceAccess()) === true;
   return (
     <button
       data-sx-feature="capture_guard_recording_fix"
@@ -22,7 +25,7 @@ export function RecordingFix({ label }: { label: string }) {
         // Inside a call row: open the check, not the row.
         event.preventDefault();
         event.stopPropagation();
-        void fixRecording();
+        void fixRecording(company);
       }}
     >
       {label}

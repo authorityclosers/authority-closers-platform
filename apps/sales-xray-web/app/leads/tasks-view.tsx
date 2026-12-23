@@ -26,10 +26,11 @@ import { notify } from "../notice-center";
 import glass from "../dashboard/needs-now.module.css";
 import { SlideText } from "../report-library/call-parts";
 import { tick } from "../ui/haptics";
-import { Button, Empty, Skeleton } from "../ui/kit";
+import { Button, Empty } from "../ui/kit";
 import { late } from "../ui/late";
 import { ActionSheet } from "./action-sheet";
 import { InlineEmpty } from "./desk-view";
+import { TasksWait } from "./leads-skeleton";
 import { useListLoadWatch } from "./load-watch";
 import {
   LeadsError,
@@ -41,15 +42,18 @@ import {
   type ListedTask,
   type TaskSnoozeChoice,
 } from "./leads-client";
-import { BUCKETS, SNOOZES, dueWords, kindOf } from "./task-words";
+import { BUCKETS, SNOOZES, dueWords, forWhom, kindOf } from "./task-words";
 import {
   changedElsewhere,
   tasksChanged,
   useTasksChanged,
   useTasksFresh,
 } from "./tasks-changed";
+import { useKeepTasksRoom } from "./tasks-room";
 import styles from "./tasks-page.module.css";
 import sheet from "./tasks.module.css";
+
+export { forWhom };
 
 const AddTaskSheet = late(() =>
   import("./add-task-sheet").then((module) => module.AddTaskSheet),
@@ -69,17 +73,6 @@ const LEAVES = 420;
 /** A write the phone kept counts as made: it goes when Sales X-Ray answers. */
 function kept(reason: unknown): reason is LeadsError {
   return reason instanceof LeadsError && reason.kept === true;
-}
-
-/** Whose a task is when it isn't the viewer's own: "for Priya" (orchestrator, owner
- *  bugs 218-219, 15 Nov 2026: a task added on a seller's lead stays the seller's). */
-export function forWhom(
-  task: { owner_person_id: string | null; owner_name?: string | null },
-  me: string | null | undefined,
-): string {
-  if (!me || !task.owner_person_id || task.owner_person_id === me) return "";
-  const first = task.owner_name?.trim().split(/\s+/)[0];
-  return first ? `for ${first}` : "";
 }
 
 export function TasksView({
@@ -146,6 +139,11 @@ export function TasksView({
       (task) => !gone.has(task.task_id),
     ),
   })).filter((group) => group.tasks.length > 0);
+  const standing = useRef<HTMLDivElement>(null);
+  useKeepTasksRoom(
+    standing,
+    groups.map(({ key, tasks }) => `${key}${tasks.length}`).join(),
+  );
   const reload = () => setRound((value) => value + 1);
   // A task added from the header's + or a lead lists at once (218, 219).
   useTasksChanged(reload);
@@ -322,17 +320,9 @@ export function TasksView({
           action={<Button onClick={reload}>Try again</Button>}
         />
       ) : !lists ? (
-        <ol className={styles.list} aria-busy="true">
-          {Array.from({ length: 5 }, (_, index) => (
-            <li key={index} className={styles.waiting}>
-              <Skeleton width={26} height={26} radius="pill" />
-              <span>
-                <Skeleton width="62%" height={14} />
-                <Skeleton width="38%" height={12} />
-              </span>
-            </li>
-          ))}
-        </ol>
+        <div className={styles.groups} aria-busy="true" aria-label="Loading">
+          <TasksWait />
+        </div>
       ) : groups.length === 0 ? (
         <Empty
           icon={ListTodo}
@@ -340,7 +330,11 @@ export function TasksView({
           text="Add one and your phone reminds you in time."
         />
       ) : (
-        <div className={styles.groups} data-count={groups.length}>
+        <div
+          ref={standing}
+          className={styles.groups}
+          data-count={groups.length}
+        >
           {groups.map(({ key, label, tasks }) => {
             const shown =
               key === "upcoming" && !whole ? tasks.slice(0, COMING) : tasks;

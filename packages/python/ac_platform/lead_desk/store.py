@@ -12,14 +12,14 @@ import contextlib
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Final, Literal, NamedTuple
 from uuid import UUID, uuid4, uuid5
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, case, delete, false, func, or_, select, text, true
+from sqlalchemy import and_, case, delete, false, func, or_, select, text, true, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -860,6 +860,40 @@ def reached(kind: str, data: Any) -> bool:
     return not data.get("recording")
 
 
+class CountedCall(NamedTuple):
+    """What a period's numbers keep of one call, so that a team's month of them stays small."""
+
+    lead_id: UUID
+    actor: UUID | None
+    at: datetime
+    side: str
+    out: bool
+    missed: bool
+    contact: bool
+    answered: bool
+    known: bool
+    talk: int
+    away: int
+    on_phone: call_breaks.Span | None
+
+
+def counted_call(row: CallRow) -> CountedCall:
+    return CountedCall(
+        row.lead_id,
+        row.actor,
+        row.at,
+        row.side,
+        out=call_out(row.data),
+        missed=missed_call("call", row.data),
+        contact=reached("call", row.data),
+        answered=call_answered(row.data),
+        known=outcome_known(row.data),
+        talk=call_seconds(row.data),
+        away=away_seconds(row.data),
+        on_phone=call_breaks.span(row.at, row.data),
+    )
+
+
 def median(values: Sequence[int]) -> int | None:
     if not values:
         return None
@@ -1232,6 +1266,17 @@ class LeadDesk:
             raise DeskError(404, "This lead isn't on your desk.")
         return lead
 
+    async def hold(self, lead_ids: Iterable[UUID]) -> None:
+        """Takes these leads for one change to all of them, together and in one order, before
+        the first is changed: a lead someone is working on is waited for here, while this
+        request holds nothing they still need."""
+        await self.db.execute(
+            select(Lead.id)
+            .where(Lead.tenant_id == self.tenant_id, Lead.id.in_(list(lead_ids)))
+            .order_by(Lead.id)
+            .with_for_update()
+        )
+
     async def _joined(self, source: str, record: str, leads: Iterable[UUID]) -> bool:
         """Whether this source record already stands in one of these leads' history."""
         lines = [joined_id(source, record, lead_id) for lead_id in leads]
@@ -1255,6 +1300,39 @@ class LeadDesk:
             seen.add(survivor.id)
             lead = survivor
         return lead
+
+    async def number_leads(
+        self, phones: set[str], country: str, *, own: bool = False, lock: bool = False
+    ) -> dict[str, tuple[Lead, datetime]]:
+        """The one lead each of these numbers names, among those I may see (``own``: a
+        seller's own only), and since when it is here. A lead merged into another is read as
+        the lead it went into, so a call with either number is on the lead that stayed; the
+        pair is here since the first of the two. Where I may not see the lead that stayed,
+        the call is on mine, as before."""
+        mine = [self._visible()]
+        if own and not self.viewer.can_manage:
+            mine.append(Lead.owner_person_id == self.viewer.person_id)
+        query = (
+            select(Lead)
+            .where(*mine, number_candidates(phones, default_country=country))
+            .order_by(Lead.id)
+        )
+        found = (await self.db.scalars(query.with_for_update() if lock else query)).all()
+        into: dict[UUID, Lead] = {}
+        for lead in found:
+            if lead.merged_into_id is None:
+                continue
+            kept = await self._live(lead, lock=lock)
+            if await self.db.scalar(select(Lead.id).where(Lead.id == kept.id, *mine)) is not None:
+                into[lead.id] = kept
+        named = unique_number_leads(found, phones, default_country=country, into=into)
+        return {
+            number: (
+                kept,
+                min(lead.created_at for lead in found if into.get(lead.id, lead).id == kept.id),
+            )
+            for number, kept in named.items()
+        }
 
     async def _ever_reached(self, lead_id: UUID) -> bool:
         """Whether a lead was ever reached (bug 134): an answered call by the phone's own
@@ -1855,9 +1933,58 @@ class LeadDesk:
         see them. A call its seller made private (a personal call) stays out. The numbers
         (``counted``, the default) leave calls on test leads out (_counted_leads); a feed
         that lists the calls passes ``counted=False``."""
+        rows, _ = await self._calls_page(
+            start, end, person=person, team=team, counted=counted, limit=limit
+        )
+        return rows
+
+    async def _every_call(
+        self,
+        start: datetime,
+        end: datetime,
+        *,
+        person: UUID | None = None,
+        team: bool = False,
+        counted: bool = True,
+    ) -> AsyncIterator[CallRow]:
+        """The calls of ``_call_rows``, however many a period has, newest first: for a
+        total, which is of all of them. CALL_ROWS are read and held at a time."""
+        older: tuple[datetime, UUID] | None = None
+        while True:
+            rows, older = await self._calls_page(
+                start,
+                end,
+                person=person,
+                team=team,
+                counted=counted,
+                limit=CALL_ROWS,
+                older=older,
+            )
+            for row in rows:
+                yield row
+            if older is None:
+                return
+
+    async def _calls_page(
+        self,
+        start: datetime,
+        end: datetime,
+        *,
+        person: UUID | None,
+        team: bool,
+        counted: bool,
+        limit: int | None,
+        older: tuple[datetime, UUID] | None = None,
+    ) -> tuple[list[CallRow], tuple[datetime, UUID] | None]:
+        """At most ``limit`` calls of ``_call_rows``, those before ``older``; and where the
+        next page starts, None when these were the last."""
         from ac_platform.lead_desk.activity_summary import activity_window
 
         only = await self._counted_leads() if counted else ()
+        if older is not None:
+            last_at, last_id = older
+            end = min(end, last_at + timedelta(microseconds=1))
+            only = (*only, or_(LeadEvent.created_at < last_at, LeadEvent.id < last_id))
         joined = and_(Lead.id == LeadEvent.lead_id, Lead.tenant_id == LeadEvent.tenant_id)
         found = (
             await self.db.execute(
@@ -1875,10 +2002,11 @@ class LeadDesk:
                     LeadEvent.kind == "call",
                     *only,
                 )
-                .order_by(LeadEvent.created_at.desc())
+                .order_by(LeadEvent.created_at.desc(), LeadEvent.id.desc())
                 .limit(limit)
             )
         ).all()
+        last = found[-1] if limit is not None and len(found) == limit else None
         hidden = await self._private_calls(start)
         rows = [
             CallRow(
@@ -1892,6 +2020,11 @@ class LeadDesk:
             for event_id, actor, lead_id, at, data, pipeline in found
             if str(event_id) not in hidden
         ]
+        return await self._placed(rows), (last.created_at, last.id) if last else None
+
+    async def _placed(self, rows: list[CallRow]) -> list[CallRow]:
+        """These calls beside what came in later (their phone's call log, a recording, the
+        seller's answer), less the dials never placed."""
         from .call_evidence import project_rows
 
         rows = await project_rows(self.db, self.tenant_id, rows)
@@ -2870,7 +3003,7 @@ class LeadDesk:
 
         ``calls``: the calls alone (Calls opened from a number on Home or Team, owner,
         2 Nov 2026), each read as Home counts it."""
-        from ac_platform.lead_desk.activity_summary import activity_window
+        from ac_platform.lead_desk.activity_summary import activity_window, never_placed
 
         who = person or self.viewer.person_id
         limit = max(1, min(WORK_PAGE, limit))
@@ -2884,10 +3017,13 @@ class LeadDesk:
         else:
             after, upto = start, self.now + timedelta(minutes=1)
         window = activity_window(self, after, upto, person=person, team=team)
+        # A dial its phone's call log never showed was not placed (phone QA ph1-50, 1 Nov
+        # 2026: five "You called" rows that were back-outs from the dialler), and "Didn't
+        # call" is never a call, for its seller too: in no count and on no page.
+        alone = None if team and person is None else who
+        window.append(~await never_placed(self, after, who=alone))
         joined = and_(Lead.id == LeadEvent.lead_id, Lead.tenant_id == LeadEvent.tenant_id)
         hidden = await self._private_calls(after)
-        # "Didn't call" and "Called by mistake": never a call, for its seller too.
-        never = await self._private_calls(after, only=call_marks.NO_CALL)
         aggregate = (
             select(
                 LeadEvent.kind,
@@ -2903,51 +3039,24 @@ class LeadDesk:
         counts = {str(kind): int(total) for kind, total, _, _ in grouped}
         today_counts = {str(kind): int(today) for kind, _, today, _ in grouped}
         week_counts = {str(kind): int(week) for kind, _, _, week in grouped}
-        # Calls as Home counts them (_call_rows): a dial its phone's call log never showed
-        # was not placed, and connected is call_answered, never a dial's time away (phone
-        # QA ph1-50, 1 Nov 2026: five "You called" rows that were back-outs from the dialler).
-        # A feed: calls on test leads stay listed here (only the numbers leave them out).
-        placed = await self._call_rows(after, upto, person=person, team=team, counted=False)
-        placed_ids = {row.event_id for row in placed}
-        unplaced: dict[UUID, datetime] = {
-            event_id: at
-            for event_id, at, data in (
-                await self.db.execute(
-                    select(LeadEvent.id, LeadEvent.created_at, LeadEvent.data)
-                    .join(Lead, joined)
-                    .where(*window, LeadEvent.kind == "call")
-                )
-            ).all()
-            if isinstance(data, dict)
-            and (
-                str(event_id) in never
-                or (is_dial(data) and event_id not in placed_ids and str(event_id) not in hidden)
-            )
-        }
+        # The last week's calls as Home counts them (_call_rows): connected is call_answered,
+        # never a dial's time away; unknown is neither connected nor not, the phone never said
+        # (owner and Dipak, 2 Nov 2026). A feed: calls on test leads stay listed here (only
+        # the numbers leave them out).
         week_start = start - timedelta(days=6)
-        for at in unplaced.values():
-            counts["call"] = counts.get("call", 0) - 1
-            if at >= start:
-                today_counts["call"] = today_counts.get("call", 0) - 1
-            if at >= week_start:
-                week_counts["call"] = week_counts.get("call", 0) - 1
-        today_counts["connected"] = sum(
-            1 for row in placed if row.at >= start and call_answered(row.data)
-        )
-        week_counts["connected"] = sum(
-            1 for row in placed if row.at >= week_start and call_answered(row.data)
-        )
-        # Neither connected nor not: the phone never said (owner and Dipak, 2 Nov 2026).
-        today_counts["unknown"] = sum(
-            1
-            for row in placed
-            if row.at >= start and not call_answered(row.data) and not outcome_known(row.data)
-        )
-        week_counts["unknown"] = sum(
-            1
-            for row in placed
-            if row.at >= week_start and not call_answered(row.data) and not outcome_known(row.data)
-        )
+        for number in ("connected", "unknown"):
+            today_counts[number] = week_counts[number] = 0
+        async for call in self._every_call(
+            max(after, week_start), upto, person=person, team=team, counted=False
+        ):
+            if call_answered(call.data):
+                number = "connected"
+            elif not outcome_known(call.data):
+                number = "unknown"
+            else:
+                continue
+            today_counts[number] += call.at >= start
+            week_counts[number] += call.at >= week_start
         latest = (
             await self.db.execute(
                 select(
@@ -2959,8 +3068,6 @@ class LeadDesk:
             )
         ).one()
         page = [*window, LeadEvent.kind == "call"] if calls else [*window]
-        # Each call as Home counts it: beside its phone's call log and its seller's answer.
-        counted = {row.event_id: row.data for row in placed}
         if before is not None:
             page.append(LeadEvent.created_at < before)
         rows = (
@@ -2987,6 +3094,13 @@ class LeadDesk:
                 )
             ).all()
             rows = [row for row in rows if row[0].created_at != boundary] + list(ties)
+        # Each call as Home counts it: beside its phone's call log and its seller's answer.
+        listed = [
+            CallRow(event.id, event.actor_person_id, lead.id, event.created_at, event.data)
+            for event, lead in rows
+            if event.kind == "call" and str(event.id) not in hidden
+        ]
+        counted = {call.event_id: call.data for call in await self._placed(listed)}
         recordings = (
             await self.db.scalars(
                 select(LeadEvent)
@@ -3024,12 +3138,9 @@ class LeadDesk:
         labels: dict[str, journeys.Journey] = {}
         items: list[ActivityItem] = []
         for event, lead in rows:
-            if (
-                (str(event.id) in hidden and event.actor_person_id != self.viewer.person_id)
-                or str(event.id) in removed
-                # A dial never placed: a back-out from the dialler, never a call (ph1-50).
-                or event.id in unplaced
-            ):
+            if (str(event.id) in hidden and event.actor_person_id != self.viewer.person_id) or str(
+                event.id
+            ) in removed:
                 continue
             key = journeys.pipeline_of(lead)
             if key not in labels:
@@ -4518,7 +4629,7 @@ class LeadDesk:
         # calls out, the ones answered, and their talk time.
         since = reports.EPOCH if days == reports.ALL_TIME else self.now - timedelta(days=days)
         calls: dict[UUID | None, list[int]] = {}
-        for call in await self._call_rows(
+        async for call in self._every_call(
             since,
             self.now + timedelta(seconds=1),
             person=self.viewer.person_id if mine else None,
@@ -4836,6 +4947,7 @@ class LeadDesk:
         done = skipped = 0
         label = ""
         why: dict[str, int] = {}
+        await self.hold(command.lead_ids)
         for lead_id in dict.fromkeys(command.lead_ids):
             one = uuid5(command.command_id, str(lead_id))
             if await self._command_seen(one) is not None:
@@ -4962,6 +5074,7 @@ class LeadDesk:
         )
         if lead is None:
             return LeadMatch(found=False)
+        lead = await self._live(lead)  # Merged into another lead: Add lead joins that one.
         mine = lead.owner_person_id == self.viewer.person_id
         if not (self.viewer.can_manage or mine):
             return LeadMatch(found=True)
@@ -5700,6 +5813,7 @@ class LeadDesk:
                 taken = await self.number_taken(phone, lead.id)
                 if taken is not None:
                     raise DeskError(409, taken)
+                await self.number_from_merged(phone, lead.id)
                 updates["phone"] = phone
             else:
                 updates["phone"] = None
@@ -5748,13 +5862,14 @@ class LeadDesk:
     async def number_taken(self, phone: str, lead_id: UUID) -> str | None:
         """Why this number can't be this lead's main number (the edit screen, and an
         import's Fill blanks or Replace): another lead has it, as its main number or one of
-        its more numbers, the way a call finds its lead (number_candidates). That lead is
-        named only to someone who may see it. None: the number is free."""
+        its more numbers, the way a call finds its lead (number_candidates). A number of a
+        lead merged into another is that other lead's, and free for that lead itself. The
+        lead is named only to someone who may see it. None: the number is free."""
         _, config = await self.settings()
         country = str(config["default_country"])
         rows = (
-            await self.db.execute(
-                select(Lead.id, Lead.name, Lead.phone, Lead.payload)
+            await self.db.scalars(
+                select(Lead)
                 .where(
                     Lead.tenant_id == self.tenant_id,
                     Lead.id != lead_id,
@@ -5765,14 +5880,13 @@ class LeadDesk:
                 .limit(50)
             )
         ).all()
-        other = next(
-            (
-                row
-                for row in rows
-                if phone in contact_numbers(row.phone, row.payload, default_country=country)
-            ),
-            None,
-        )
+        other: Lead | None = None
+        for row in rows:
+            if phone in contact_numbers(row.phone, row.payload, default_country=country):
+                kept = await self._live(row)
+                if kept.id != lead_id:
+                    other = kept
+                    break
         if other is None:
             return None
         seen = self.viewer.can_see_team or (
@@ -5782,6 +5896,21 @@ class LeadDesk:
         if not seen:
             return "That number is already on another lead."
         return f"That number is already on another lead ({other.name})."
+
+    async def number_from_merged(self, phone: str, lead_id: UUID) -> None:
+        """A number that came with a lead merged into this one, about to be this lead's main
+        number (``number_taken`` found it free): the merged lead lets go of it, as a number is
+        the main one of one lead only. An unmerge gives it back (merging.py)."""
+        await self.db.execute(
+            update(Lead)
+            .where(
+                Lead.tenant_id == self.tenant_id,
+                Lead.phone == phone,
+                Lead.id != lead_id,
+                Lead.merged_into_id.is_not(None),
+            )
+            .values(phone=None)
+        )
 
     async def note(
         self, lead_id: UUID, command: NoteCommand, *, by_app: Mapping[str, Any] | None = None
@@ -6555,7 +6684,25 @@ class LeadDesk:
                 )
             )
             if call is None:
-                raise DeskError(404, "That call isn't on this lead.")
+                from . import merging
+
+                # The phone was told this lead while another was merged into it, and the merge
+                # was taken back since: the recording goes where its call went.
+                back = await self.db.scalar(
+                    select(LeadEvent).where(
+                        LeadEvent.tenant_id == self.tenant_id,
+                        LeadEvent.id == call_event_id,
+                        LeadEvent.kind == "call",
+                    )
+                )
+                if back is None or back.data.get(merging.MERGED_LEAD) != str(back.lead_id):
+                    raise DeskError(404, "That call isn't on this lead.")
+                return await self.attach_recording(
+                    back.lead_id,
+                    command_id=command_id,
+                    submission_id=submission_id,
+                    call_event_id=call_event_id,
+                )
             data["for_call"] = str(call_event_id)
         # One recording, one call (Oppo CPH2835, 20 Nov 2026): audio already on another call
         # is refused here (409, the phone looks again); the same call again changes nothing.
@@ -6675,31 +6822,13 @@ class LeadDesk:
         # 25 Nov 2026, SX-AUTOUPLOAD: "Calls to/from a LEAD upload at ANY hour. Work hours only
         # filter non-lead calls"); a 19:15 lead call was refused as outside work hours on launch
         # day. Non-lead numbers are refused below.
-        found = (
-            await self.db.scalars(
-                select(Lead)
-                .where(
-                    self._visible(),
-                    number_candidates({phone}, default_country=country),
-                    true()
-                    if self.viewer.can_manage
-                    else Lead.owner_person_id == self.viewer.person_id,
-                )
-                .order_by(Lead.id)
-                .with_for_update()
-            )
-        ).all()
-        found = [
-            lead
-            for lead in found
-            if phone in contact_numbers(lead.phone, lead.payload, default_country=country)
-        ]
-        if len(found) != 1:
+        named = (await self.number_leads({phone}, country, own=True, lock=True)).get(phone)
+        if named is None:
             raise DeskError(409, "This number must match exactly one of your leads.")
+        lead, since = named
         # Its own words: the phone tells the seller this one (simulation lab, 2 Nov 2026).
-        if start < found[0].created_at:
+        if start < since:
             raise DeskError(409, "This call was made before this lead was added.")
-        lead = found[0]
         private = await self._private_calls(lead_id=lead.id)
         seen = await self._command_seen(command.command_id)
         if seen is not None:
@@ -6752,9 +6881,12 @@ class LeadDesk:
         if calls:
             event = calls[0]
         else:
+            from . import merging
+
             lead.calls += 1
             lead.revision += 1
             lead.updated_at = self.now
+            came_with = await merging.came_with(self, {phone: lead})
             event = self._event(
                 lead,
                 "call",
@@ -6763,6 +6895,7 @@ class LeadDesk:
                     "duration_seconds": command.duration_seconds,
                     "connected": True,
                     CALL_REVISION: lead.revision,
+                    **merging.mark(came_with.get(phone)),
                 },
                 actor=self.viewer.person_id,
                 command_id=command.command_id,
@@ -6820,7 +6953,7 @@ class LeadDesk:
         with a lead counts at any hour (owner via the Mac orchestrator, 25 Nov 2026, SX-AUTOUPLOAD:
         "Calls to/from a LEAD upload at ANY hour"); only lead numbers ever reach here.
         """
-        from . import call_evidence
+        from . import call_evidence, merging
 
         tracked = [call for call in command.calls if call.app_call_id is not None]
         if tracked:
@@ -6896,8 +7029,13 @@ class LeadDesk:
             # Sent again (after a dropped answer): the phone still learns which call it is.
             if isinstance(data, dict) and data.get("via") == "phone":
                 # OEMs may first publish a zero-length row, then fill its talk duration.
-                # Replayed provider ids enrich that same call without rewriting it.
-                seen_lead = await self._lead(lead_id, lock=True)
+                # Replayed provider ids enrich that same call without rewriting it. One whose
+                # lead is a colleague's by now (given away, or merged into theirs) is logged
+                # already, and the rest of the batch goes on.
+                try:
+                    seen_lead = await self._lead(lead_id, lock=True)
+                except DeskError:
+                    continue
                 reading = call_evidence.values(wanted[key][0])
                 if any(data.get(name) != value for name, value in reading.items()):
                     await call_evidence.append_evidence(
@@ -6917,17 +7055,10 @@ class LeadDesk:
             key=lambda item: item[1].started_at,
         )
         phones = {phone for _, _, phone in fresh}
-        leads: dict[str, Lead] = {}
-        if phones:
-            found = (
-                await self.db.scalars(
-                    select(Lead)
-                    .where(self._visible(), number_candidates(phones, default_country=country))
-                    .order_by(Lead.id)
-                    .with_for_update()
-                )
-            ).all()
-            leads = unique_number_leads(found, phones, default_country=country)
+        named = await self.number_leads(phones, country, lock=True) if phones else {}
+        leads = {phone: lead for phone, (lead, _) in named.items()}
+        # A number its lead has from a merge: the call notes the merged lead (merging.py).
+        came_with = await merging.came_with(self, leads) if leads else {}
         in_app: dict[UUID, list[tuple[datetime, UUID, dict[str, Any]]]] = {}
         if leads:
             starts = [call.started_at for _, call, _ in fresh]
@@ -6988,7 +7119,7 @@ class LeadDesk:
             lead = leads.get(phone)
             start = call.started_at
             # No lead of mine has this number, or the call was long before they were a lead.
-            if lead is None or start < lead.created_at - timedelta(hours=1):
+            if lead is None or start < named[phone][1] - timedelta(hours=1):
                 skipped += 1
                 continue
             # A SAF-only scan may already have registered this conversation before call-log sync.
@@ -7075,6 +7206,7 @@ class LeadDesk:
                     "connected": talked,
                     **call_evidence.values(call),
                     "device_id": str(command.device_id),
+                    **merging.mark(came_with.get(phone)),
                 },
                 actor=self.viewer.person_id,
                 command_id=key,
@@ -7110,6 +7242,7 @@ class LeadDesk:
                         call_evidence.EVIDENCE: str(dial),
                         **call_evidence.values(call),
                         "device_id": str(command.device_id),
+                        **merging.mark(came_with.get(wanted[key][1])),
                     },
                     actor=self.viewer.person_id,
                     command_id=key,
@@ -7134,6 +7267,8 @@ class LeadDesk:
         adds nothing, and the dial itself never changes. Its seconds go beside it as the call
         log's do (TIMED_CALL), once per dial; a recording sent again is known by its key.
         """
+        from . import merging
+
         _, config = await self.settings()
         country = str(config.get("default_country") or "91")
         oldest = self.now - timedelta(days=OUTCOME_FILL_DAYS)
@@ -7168,17 +7303,10 @@ class LeadDesk:
             dial = self._uuid(data.get(TIMED_CALL)) if isinstance(data, dict) else None
             if dial is not None:
                 refs.append(FilledCall(key=call.key, lead_id=lead_id, event_id=dial))
-        leads: dict[str, Lead] = {}
         phones = {phone for _, phone in wanted.values()}
-        if phones:
-            found = (
-                await self.db.scalars(
-                    select(Lead).where(
-                        self._visible(), number_candidates(phones, default_country=country)
-                    )
-                )
-            ).all()
-            leads = unique_number_leads(found, phones, default_country=country)
+        named = await self.number_leads(phones, country) if phones else {}
+        leads = {phone: lead for phone, (lead, _) in named.items()}
+        came_with = await merging.came_with(self, leads) if leads else {}
         dials: dict[UUID, list[tuple[datetime, UUID, dict[str, Any]]]] = {}
         if leads and wanted:
             starts = [call.started_at for call, _ in wanted.values()]
@@ -7228,6 +7356,7 @@ class LeadDesk:
                     "duration_seconds": call.duration_seconds,
                     "device_id": str(command.device_id),
                     "source": command.source,
+                    **merging.mark(came_with.get(wanted[key][1])),
                 },
                 actor=self.viewer.person_id,
                 command_id=key,
@@ -7272,10 +7401,9 @@ class LeadDesk:
         since: datetime | None = None,
         *,
         lead_id: UUID | None = None,
-        only: frozenset[str] | None = None,
     ) -> frozenset[str]:
         """Ids of the calls their sellers took out of the counts (call_marks.py; the newest
-        marker wins): private, never placed or made by mistake. With ``only``, just those.
+        marker wins): private, never placed or made by mistake.
 
         A marker always comes after its call, so markers since ``since`` cover the
         calls since then.
@@ -7286,7 +7414,7 @@ class LeadDesk:
             since=since,
             lead_ids=None if lead_id is None else (lead_id,),
         )
-        return frozenset(call for call, what in said.items() if only is None or what in only)
+        return frozenset(said)
 
     async def set_call_privacy(self, event_id: UUID, command: CallPrivacy) -> LeadDetail:
         """The seller hides a call their phone logged from everyone else, or shows it again;
@@ -7697,18 +7825,30 @@ class LeadDesk:
             if last == this_day
             else datetime.combine(last + timedelta(days=1), time.min, tzinfo=IST).astimezone(UTC)
         )
-        rows = await self._call_rows(begin, until, team=team)
+        # Every call of the period, however many: only what is counted of each one stays,
+        # and today's whole, for their missing recordings below.
+        rows: list[CountedCall] = []
+        today_rows: list[CallRow] = []
+        async for call_row in self._every_call(begin, until, team=team):
+            rows.append(counted_call(call_row))
+            if call_row.at >= missing_recordings.day_start(self.now):
+                today_rows.append(call_row)
         acted = () if team else (LeadEvent.actor_person_id == me,)
         counted = await self._counted_leads()
         owned = (*(() if team else (Lead.owner_person_id == me,)), *counted)
+        wrote = LeadEvent.data
         moves = (
             await self.db.execute(
                 select(
                     LeadEvent.actor_person_id,
                     LeadEvent.lead_id,
                     LeadEvent.kind,
-                    LeadEvent.data,
                     LeadEvent.created_at,
+                    wrote["action"].as_string().label("action"),
+                    wrote["stage"].as_string().label("stage"),
+                    func.coalesce(
+                        wrote["from_stage"].as_string(), wrote["previous_stage"].as_string()
+                    ).label("before"),
                 )
                 .join(
                     Lead, and_(Lead.id == LeadEvent.lead_id, Lead.tenant_id == LeadEvent.tenant_id)
@@ -7721,10 +7861,10 @@ class LeadDesk:
                     LeadEvent.actor_person_id.is_not(None),
                     *acted,
                     *counted,
-                    # An answer its seller undid moved nobody (ph1-40).
+                    # An answer its seller undid moved nobody (ph1-40), nor did a merge's own move.
                     not_undone(),
+                    func.coalesce(wrote["source"].as_string(), "").not_in(transitions.BOOKKEEPING),
                 )
-                .limit(CALL_ROWS)
             )
         ).all()
         open_leads = (
@@ -7757,7 +7897,7 @@ class LeadDesk:
             )
         ).all()
         # Of the leads called, the ones still open, and with whom.
-        called = {row.lead_id for row in rows if row.actor is not None and call_out(row.data)}
+        called = {row.lead_id for row in rows if row.actor is not None and row.out}
         still_open = (
             (
                 await self.db.execute(
@@ -7771,17 +7911,19 @@ class LeadDesk:
         )
         arrivals = (
             await self.db.execute(
-                select(Lead.owner_person_id, Lead.pipeline, Lead.created_at, Lead.first_contact_at)
-                .where(
+                select(
+                    Lead.owner_person_id, Lead.pipeline, Lead.created_at, Lead.first_contact_at
+                ).where(
                     Lead.tenant_id == self.tenant_id,
                     begin <= ARRIVED,
                     Lead.owner_person_id.is_not(None),
+                    # Speeds only: a lead nobody called yet has none.
+                    Lead.first_contact_at.is_not(None),
                     *owned,
                 )
-                .limit(CALL_ROWS)
             )
         ).all()
-        sides = await self._sides({row.lead_id for row in rows} | {row[1] for row in moves})
+        sides = await self._sides({row.lead_id for row in rows} | {move.lead_id for move in moves})
 
         tally: dict[tuple[UUID, str], dict[str, Any]] = {}
 
@@ -7814,13 +7956,13 @@ class LeadDesk:
         # still waiting at the end was not called back.
         contacts: dict[UUID, list[tuple[datetime, UUID | None]]] = {}
         for row in rows:
-            if missed_call("call", row.data):
+            if row.missed:
                 contacts.setdefault(row.lead_id, []).append((row.at, row.actor))
-            elif reached("call", row.data):
+            elif row.contact:
                 contacts.setdefault(row.lead_id, []).append((row.at, None))
-        for _, lead_id, kind, _, at in moves:
-            if kind == "result":
-                contacts.setdefault(lead_id, []).append((at, None))
+        for move in moves:
+            if move.kind == "result":
+                contacts.setdefault(move.lead_id, []).append((move.created_at, None))
         for lead_id, seen_by in contacts.items():
             waiting: UUID | None = None
             for _, missed_by in sorted(seen_by, key=lambda item: item[0]):
@@ -7830,37 +7972,32 @@ class LeadDesk:
         for row in rows:
             if row.actor is None:
                 continue
-            on_phone = call_breaks.span(row.at, row.data)
-            if on_phone is not None:
+            if row.on_phone is not None:
                 spans.setdefault(row.actor, {}).setdefault(
                     row.at.astimezone(IST).date(), []
-                ).append(on_phone)
-            if missed_call("call", row.data):
+                ).append(row.on_phone)
+            if row.missed:
                 bucket(row.actor, sides.get(row.lead_id, "inbound"))["missed"] += 1
-            if not call_out(row.data):
+            if not row.out:
                 continue
             into = bucket(row.actor, sides.get(row.lead_id, "inbound"))
             into["attempted"] += 1
             into["tried"].add(row.lead_id)
             # Neither connected nor not: the phone never said (owner and Dipak, 2 Nov 2026).
-            if not call_answered(row.data) and not outcome_known(row.data):
+            if not row.answered and not row.known:
                 into["unknown"] += 1
-            if call_answered(row.data):
+            if row.answered:
                 into["connected"] += 1
-                into["talk"] += call_seconds(row.data)
-                into["away"] += away_seconds(row.data)
+                into["talk"] += row.talk
+                into["away"] += row.away
                 into["reached"].add(row.lead_id)
-        for actor, lead_id, kind, raw, _ in moves:
-            data = raw if isinstance(raw, dict) else {}
-            into = bucket(actor, sides.get(lead_id, "inbound"))
-            if kind == "meeting":
-                if data.get("action") == "scheduled":
-                    into["meetings"].add(lead_id)
-                continue
-            stage = data.get("stage")
-            before = data.get("from_stage") or data.get("previous_stage")
-            if stage in ("interested", "won") and stage != before:
-                into[stage].add(lead_id)
+        for move in moves:
+            into = bucket(move.actor_person_id, sides.get(move.lead_id, "inbound"))
+            if move.kind == "meeting":
+                if move.action == "scheduled":
+                    into["meetings"].add(move.lead_id)
+            elif move.stage in ("interested", "won") and move.stage != move.before:
+                into[move.stage].add(move.lead_id)
         for owner, pipeline, total, not_worked, late in open_now:
             into = bucket(owner, lead_side(pipeline))
             into["open"] += total
@@ -7927,7 +8064,6 @@ class LeadDesk:
         # the phone never confirmed is no connected call missing its recording (bug reports
         # #174 #175, 4 Nov 2026: 11 counted the looser way, all on Cold leads, beside
         # Inbound's 0 tried). Each on its lead's side; keyed by seller, and None for all.
-        today_rows = [row for row in rows if row.at >= missing_recordings.day_start(self.now)]
         today_calls = missing_recordings.tally(
             today_rows,
             await missing_recordings.recorded_calls(self.db, self.tenant_id, today_rows),
@@ -7985,7 +8121,7 @@ class LeadDesk:
         dialled = [
             (row.actor, row.lead_id, row.at)
             for row in rows
-            if row.actor is not None and call_out(row.data) and begin <= row.at < until
+            if row.actor is not None and row.out and begin <= row.at < until
         ]
         stages_then = await self._stages_then([(lead_id, at) for _, lead_id, at in dialled])
         follow_ups: dict[UUID, int] = {}
@@ -8198,14 +8334,12 @@ class LeadDesk:
         )
         speed_rows = (
             await self.db.execute(
-                select(Lead.owner_person_id, Lead.created_at, Lead.first_contact_at)
-                .where(
+                select(Lead.owner_person_id, Lead.created_at, Lead.first_contact_at).where(
                     Lead.tenant_id == self.tenant_id,
                     Lead.first_contact_at.is_not(None),
                     Lead.created_at >= self.now - timedelta(days=7),
                     *counted,
                 )
-                .limit(20000)
             )
         ).all()
         speeds: dict[UUID, list[int]] = {}
@@ -8376,13 +8510,10 @@ class LeadDesk:
                 )
             )
         ).all()
+
         # Calls are counted as Home and Growth count them (_call_rows: calls out, connected
         # by call_answered, a dial never placed left out; hardcore phone QA ph1-30, 1 Nov
         # 2026: Reports said 3 calls where Home said 2). An after-call answer is not a call.
-        calls = [
-            row for row in await self._call_rows(before, self.now, team=True) if call_out(row.data)
-        ]
-
         def blank() -> dict[str, Any]:
             return {
                 "calls": 0,
@@ -8405,7 +8536,9 @@ class LeadDesk:
                 found.append(by_day.setdefault(at.astimezone(IST).date(), blank()))
             return found
 
-        for row in calls:
+        async for row in self._every_call(before, self.now, team=True):
+            if not call_out(row.data):
+                continue
             for tally in tallies_at(row.actor, row.at):
                 tally["calls"] += 1
                 tally["called"].add(row.lead_id)
@@ -8416,6 +8549,8 @@ class LeadDesk:
         for _, actor, lead_id, _kind, data, at in rows:
             if not isinstance(data, dict):
                 continue
+            if transitions.stages_changed(data):
+                continue  # A merge's own move, or the stage list's: nobody's sale.
             tallies = tallies_at(actor, at)
             stage = data.get("stage")
             if stage in ("interested", "won") and stage != data.get("from_stage"):
@@ -8439,9 +8574,7 @@ class LeadDesk:
                 where.append(until > ARRIVED)
             leads = (
                 await self.db.execute(
-                    select(Lead.created_at, Lead.first_contact_at, ARRIVED)
-                    .where(*where)
-                    .limit(50000)
+                    select(Lead.created_at, Lead.first_contact_at, ARRIVED).where(*where)
                 )
             ).all()
             speeds = [

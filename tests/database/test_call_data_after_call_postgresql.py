@@ -24,7 +24,7 @@ from ac_platform.lead_desk.contracts import LeadEdit
 from ac_platform.lead_desk.models import Lead, LeadEvent
 from ac_platform.lead_desk.store import CALL_REVISION, UNDO_OF, LeadDesk, Viewer
 from tests.database.conversation_harness import conversation_harness
-from tests.database.test_call_data_postgresql import ROOT, FakeModel, _call, _process
+from tests.database.test_call_data_postgresql import ANSWER, ROOT, FakeModel, _call, _process
 from tests.database.test_conversation_postgresql import run
 
 
@@ -33,10 +33,10 @@ def postgres_harness() -> Iterator[Engine]:
     yield from conversation_harness(ROOT)
 
 
-def _filled(postgres_harness: Engine) -> dict[str, Any]:
+def _filled(postgres_harness: Engine, answer: dict[str, Any] = ANSWER) -> dict[str, Any]:
     """A fictional call that filled the lead's name and company by itself."""
     seeded = _call(postgres_harness)
-    assert _process(postgres_harness, seeded, FakeModel())["lead_written"] == 2
+    assert _process(postgres_harness, seeded, FakeModel(answer))["lead_written"] == 2
     with postgres_harness.connect() as connection:
         objects = dict(
             connection.execute(
@@ -193,10 +193,17 @@ def test_a_persons_later_change_is_never_undone(postgres_harness: Engine) -> Non
 
 
 def test_the_lead_gets_a_reply_in_the_calls_language(postgres_harness: Engine) -> None:
-    seeded = _filled(postgres_harness)
+    # The follow-up the call agreed gives its date itself, Friday 23 Oct 2026.
+    dated = [
+        {**fact, "value": {**fact["value"], "text": "Friday 23 October, 4 PM"}}
+        if fact["type"] == "commitment.follow_up"
+        else fact
+        for fact in ANSWER["facts"]
+    ]
+    seeded = _filled(postgres_harness, {**ANSWER, "facts": dated})
     draft = _view(postgres_harness, seeded)["reply"]
     assert (draft["language"], draft["template"]) == ("hinglish", "after_call")
-    # The follow-up the call agreed (Friday 23 Oct 2026) has passed: the door stays open.
+    # That day has passed: the door stays open.
     assert draft["follow_up"] is None
     assert draft["text"] == (
         "Namaste Amit ji, aaj call par baat karne ke liye dhanyavaad. Koi bhi sawaal ho to"

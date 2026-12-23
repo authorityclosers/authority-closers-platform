@@ -13,6 +13,7 @@ import {
 import type { Desk, LeadPage, LeadRow, ListMore } from "./leads-client";
 import { readLeads } from "./leads-client";
 import { LEADS_CACHE_SLOT as SLOT } from "./list-cache-slot";
+import { pulseMovedAt } from "./pulse";
 
 const MAX_AGE = 24 * 60 * 60_000;
 const MAX_ENTRIES = 6;
@@ -93,8 +94,12 @@ export const cachedLeadPage = (
   identity: string | null | undefined,
   ask: ListAsk,
 ) => cachedLeadData<LeadPage>(identity, `list:${listQuestion(ask)}`);
-const pending = new Map<string, Promise<LeadPage>>();
-const warming = new Map<string, { at: number; request: Promise<LeadPage> }>();
+type Read = { at: number; request: Promise<LeadPage> };
+const pending = new Map<string, Read>();
+const warming = new Map<string, Read>();
+/** Begun before the last word that something changed (pulse.ts): it may be
+ *  older than that change, so it is asked again. */
+const outdated = (read: Read) => read.at < pulseMovedAt();
 /** Warm-up and mounted list share their first read. Callers ignore aborted results;
  * the read itself can finish for the other reader. Never share across identities. */
 export function readFirstLeads(
@@ -105,7 +110,7 @@ export function readFirstLeads(
   if (!valid(identity)) return readLeads(ask, signal);
   const key = JSON.stringify([identity, listQuestion(ask)]);
   const warmed = warming.get(key);
-  if (warmed && Date.now() - warmed.at < 10_000) {
+  if (warmed && Date.now() - warmed.at < 10_000 && !outdated(warmed)) {
     const clear = () => {
       if (warming.get(key) === warmed) warming.delete(key);
     };
@@ -113,18 +118,18 @@ export function readFirstLeads(
     return warmed.request;
   }
   warming.delete(key);
-  let request = pending.get(key);
-  if (!request) {
-    request = readLeads(ask).then((page) => {
-      rememberLeadData(identity, `list:${listQuestion(ask)}`, page);
-      return page;
-    });
-    pending.set(key, request);
-    const clear = () => {
-      if (pending.get(key) === request) pending.delete(key);
-    };
-    void request.then(clear, clear);
-  }
+  const known = pending.get(key);
+  if (known && !outdated(known)) return known.request;
+  const request = readLeads(ask).then((page) => {
+    rememberLeadData(identity, `list:${listQuestion(ask)}`, page);
+    return page;
+  });
+  const entry = { at: Date.now(), request };
+  pending.set(key, entry);
+  const clear = () => {
+    if (pending.get(key) === entry) pending.delete(key);
+  };
+  void request.then(clear, clear);
   return request;
 }
 

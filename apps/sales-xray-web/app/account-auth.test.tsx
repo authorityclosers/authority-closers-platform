@@ -338,6 +338,141 @@ it("rechecks a verified code's session without reposting or losing the file", as
   expect(sessionReads).toBe(2);
 });
 
+describe("when an email's codes or tries are used up", () => {
+  const usedUp = () =>
+    Response.json({ code: "email_codes_used_up" }, { status: 429 });
+  const triesUsedUp = () =>
+    Response.json({ code: "email_code_tries_used_up" }, { status: 429 });
+  const busy = () => Response.json({ code: "rate_limited" }, { status: 429 });
+
+  async function askForCode(answers: {
+    request: () => Response;
+    verify?: () => Response;
+  }) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/config")) return Response.json(config);
+        if (url.endsWith("/request")) return answers.request();
+        if (url.endsWith("/verify") && answers.verify) return answers.verify();
+        if (url === "/v1/me/workspaces") return Response.json(session);
+        throw new Error(`Unexpected ${url}`);
+      }),
+    );
+    const onAuthenticated = vi.fn();
+    await act(async () =>
+      root.render(
+        <AccountAuth selectedFile={file} onAuthenticated={onAuthenticated} />,
+      ),
+    );
+    await flush();
+    await changeInput("#account-email", "first@example.test");
+    await act(async () =>
+      host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(),
+    );
+    await submit();
+    return onAuthenticated;
+  }
+  const said = () => host.querySelector('[role="alert"]')?.textContent;
+
+  it("asks for the newest code, which still signs in", async () => {
+    const onAuthenticated = await askForCode({
+      request: usedUp,
+      verify: () => Response.json(identity),
+    });
+    expect(said()).toContain(
+      "Too many codes for this email. Use the newest one. If it no longer works, choose another way to sign in or try again in an hour.",
+    );
+    await changeInput("#account-code", "123456");
+    await flush();
+    expect(onAuthenticated).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [
+      triesUsedUp,
+      "Too many wrong codes. Choose another way to sign in, or try again in an hour.",
+    ],
+    [busy, "Please wait a moment before requesting another code."],
+  ])("stays on the email step when no code helps", async (request, words) => {
+    await askForCode({ request });
+    expect(said()).toContain(words);
+    expect(host.querySelector("#account-code")).toBeNull();
+  });
+
+  it.each([
+    [
+      triesUsedUp,
+      "Too many wrong codes. Choose another way to sign in, or try again in an hour.",
+    ],
+    [busy, "Too many tries. Try again in a few minutes."],
+    [
+      () =>
+        Response.json({ code: "email_login_code_rejected" }, { status: 400 }),
+      "That code could not be verified. Check the latest email, or request a new code.",
+    ],
+  ])("says why a code was not taken", async (verify, words) => {
+    const onAuthenticated = await askForCode({
+      request: () =>
+        Response.json(
+          { accepted: true, expires_in_seconds: 600, resend_after_seconds: 60 },
+          { status: 202 },
+        ),
+      verify,
+    });
+    await changeInput("#account-code", "123456");
+    await flush();
+    expect(said()).toContain(words);
+    expect(onAuthenticated).not.toHaveBeenCalled();
+  });
+
+  // Its sign-in stays the one the App Store is looking at.
+  it("goes on to the code as before in the iPhone app", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 SalesXrayApp/0.3",
+    );
+    for (const request of [usedUp, triesUsedUp]) {
+      await askForCode({ request, verify: triesUsedUp });
+      expect(said()).toBeUndefined();
+      await changeInput("#account-code", "123456");
+      await flush();
+      expect(said()).toContain(
+        "That code could not be verified. Check the latest email, or request a new code.",
+      );
+      await act(async () => root.unmount());
+      root = createRoot(host);
+    }
+  });
+
+  it("points a used-up password to the email code", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/config")) return Response.json(config);
+        if (url.endsWith("/password/login")) return busy();
+        throw new Error(`Unexpected ${url}`);
+      }),
+    );
+    await act(async () =>
+      root.render(
+        <AccountAuth
+          selectedFile={file}
+          startWith="password"
+          onAuthenticated={vi.fn()}
+        />,
+      ),
+    );
+    await flush();
+    await changeInput("#account-password-email", "first@example.test");
+    host.querySelector<HTMLInputElement>("#account-password")!.value =
+      "synthetic-password";
+    await submit();
+    expect(said()).toContain(
+      "Too many tries. Sign in with an email code, or try again in 15 minutes.",
+    );
+  });
+});
+
 it("refreshes changed consent and returns to email without losing the file or sending a code", async () => {
   let configs = 0;
   const calls: string[] = [];

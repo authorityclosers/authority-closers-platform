@@ -21,16 +21,12 @@
     gap: 4px 14px;
   }
 
-  .heading h1,
   .settingsHeading h1 {
     margin: 0;
-    grid-column: 1 / -1;
   }
 
-  .heading h1 small {
-    margin-inline-start: 7px;
-    font: var(--sx-text-meta);
-    color: var(--lx-ink-3);
+  .heading b {
+    color: var(--lx-ink);
   }
 
   .heading p,
@@ -56,9 +52,8 @@
     font: var(--sx-text-meta);
   }
 
-  .threshold a,
-  .notice a,
-  .empty a {
+  .threshold,
+  .notice a {
     color: var(--sx-accent);
     font-weight: 650;
     text-underline-offset: 3px;
@@ -94,6 +89,10 @@
     margin-block: 0 10px;
   }
 
+  .filters[hidden] {
+    display: none;
+  }
+
   .filters input,
   .filters select,
   .picker select,
@@ -107,12 +106,33 @@
     padding: 5px 9px;
   }
 
+  /* Pills, as Leads' own filters are; the arrow is drawn, not the system's. */
+  .filters input,
+  .filters select {
+    min-height: 36px;
+    border-color: transparent;
+    border-radius: 999px;
+    padding: 0 14px;
+    box-shadow: var(--sx-shadow-1);
+  }
+
   .filters input {
-    width: min(100%, 170px);
+    width: min(100%, 190px);
   }
 
   .filters select {
     max-width: 185px;
+    padding-inline-end: 32px;
+    appearance: none;
+    background-image:
+      linear-gradient(45deg, transparent 50%, currentColor 50%),
+      linear-gradient(-45deg, transparent 50%, currentColor 50%);
+    background-position:
+      right 18px center,
+      right 13px center;
+    background-repeat: no-repeat;
+    background-size: 5px 5px;
+    cursor: pointer;
   }
 
   .ages {

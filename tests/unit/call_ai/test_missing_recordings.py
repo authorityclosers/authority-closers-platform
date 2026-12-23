@@ -45,6 +45,13 @@ def test_only_connected_lead_calls_expect_a_recording() -> None:
         {"via": "phone", "direction": "incoming", "duration_seconds": 40},
     ):
         assert not missing_recordings.is_missing(long_ago, data, NOW), data
+    # An answered call in expects a recording too: it is counted apart.
+    came_in = {"via": "phone", "direction": "incoming", "duration_seconds": 40}
+    assert missing_recordings.lacks_recording(long_ago, came_in, NOW)
+    assert not missing_recordings.lacks_recording(NOW, came_in, NOW)
+    assert not missing_recordings.lacks_recording(
+        long_ago, {"via": "phone", "direction": "missed", "duration_seconds": 40}, NOW
+    )
 
 
 def test_the_count_comes_from_homes_own_calls_and_never_beats_tried() -> None:
@@ -71,3 +78,30 @@ def test_the_count_comes_from_homes_own_calls_and_never_beats_tried() -> None:
     assert len(today.items) == 2
     nothing = missing_recordings.tally([], set(), NOW)
     assert nothing.tried == {} and nothing.missing.total == 0 and nothing.items == ()
+
+
+def test_answered_calls_in_are_counted_and_listed_apart() -> None:
+    seller, other, lead = uuid4(), uuid4(), uuid4()
+    earlier, later = NOW - timedelta(minutes=30), NOW - timedelta(minutes=20)
+    came_in = {"via": "phone", "direction": "incoming", "duration_seconds": 50}
+    rows = [
+        Row(first := uuid4(), seller, earlier, came_in, lead),
+        Row(second := uuid4(), seller, later, came_in, lead),
+        Row(recorded := uuid4(), seller, earlier, came_in),
+        Row(uuid4(), seller, NOW, came_in),  # its recording may still come
+        Row(uuid4(), seller, earlier, {"via": "phone", "direction": "missed"}),
+        Row(uuid4(), seller, earlier, {**came_in, "duration_seconds": 0}),  # never answered
+        Row(made := uuid4(), seller, earlier, {"via": "phone", "duration_seconds": 45}, lead),
+        Row(uuid4(), other, earlier, came_in),
+        Row(uuid4(), None, earlier, came_in),
+    ]
+    today = missing_recordings.tally(rows, {str(recorded)}, NOW)
+    assert today.missing.incoming_by_person == {seller: 2, other: 1}
+    assert today.missing.incoming == 3
+    assert [call.event_id for call in today.incoming if call.person_id == seller] == [second, first]
+    assert today.incoming[0] == missing_recordings.MissingCall(second, lead, seller, later, 50)
+    # The calls a seller makes keep their own numbers: Home's Tried, and never more missing.
+    assert today.tried == {seller: 1}
+    assert (today.missing.total, today.missing.by_person) == (1, {seller: 1})
+    assert [call.event_id for call in today.items] == [made]
+    assert today.missing.latest == {seller: earlier}

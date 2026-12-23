@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { MissingCall } from "../../capture-setup/capture-setup-client";
 import { readLead, readLeads } from "../../leads/leads-client";
-import { runRecordingUpload } from "../../leads/simulated-call";
+import { runRecordingUpload, SameRecording } from "../../leads/simulated-call";
+import { notify } from "../../notice-center";
 import { readAutoAnalysis } from "../../settings/auto-analysis-client";
 import { track } from "../../telemetry";
 import { resetBackCloseForTests } from "../../ui/back-close";
@@ -159,6 +160,10 @@ vi.mock("../../leads/leads-client", async (original) => ({
   readLeads: vi.fn(),
   readLead: vi.fn(),
 }));
+vi.mock("../../notice-center", async (original) => ({
+  ...(await original<typeof import("../../notice-center")>()),
+  notify: vi.fn(),
+}));
 vi.mock("../../telemetry", async (original) => ({
   ...(await original<typeof import("../../telemetry")>()),
   track: vi.fn(),
@@ -298,6 +303,33 @@ it("analyses sure and likely matches by itself under standing consent, never the
   );
 });
 
+it("goes on with the other calls when a recording is already on another one", async () => {
+  localStorage.setItem("sx:old-calls:agreed", "1");
+  vi.mocked(scanOldCalls).mockResolvedValue(scanned());
+  vi.mocked(readAutoAnalysis).mockResolvedValue({
+    schema: "sales-xray-auto-analysis/1",
+    state: "on",
+    can_start: true,
+  });
+  vi.mocked(runRecordingUpload).mockRejectedValueOnce(new SameRecording());
+  act(() =>
+    root.render(<OldCallsSheet open entry="card" onClose={() => undefined} />),
+  );
+  await settle();
+  expect(
+    vi.mocked(runRecordingUpload).mock.calls.map((call) => call[0].callEventId),
+  ).toEqual(["e1", "e2"]);
+  const rows = [
+    ...document.querySelectorAll('ol[aria-label="Old calls"] > li'),
+  ];
+  expect(rows.map((row) => row.getAttribute("data-state"))).toEqual([
+    "same",
+    "done",
+  ]);
+  expect(rows[0]!.textContent).toContain("Already on another call");
+  expect(document.body.textContent).toContain("1 of 2 done");
+});
+
 it("keeps the calls' voice at work while it looks and sends, then settles", async () => {
   localStorage.setItem("sx:old-calls:agreed", "1");
   const voice = () =>
@@ -422,4 +454,62 @@ it("offers a recording from before its lead was added, by the number in its name
   expect(host.ownerDocument.body.textContent).not.toContain(
     "Before you added them",
   );
+});
+
+it("says so when a recording sent by a tap is already on another call", async () => {
+  const saved = vi.mocked(runRecordingUpload);
+  saved.mockRejectedValueOnce(new SameRecording());
+  localStorage.setItem("sx:old-calls:agreed", "1");
+  const before = rec("Rohan Test(00919000000555)_20261125175246.mp3");
+  vi.mocked(scanOldCalls).mockResolvedValue({
+    scan: {
+      access: "ok",
+      scanned: 2,
+      missing: 0,
+      calls: [],
+      unplaced: [
+        {
+          startedMs: Date.parse("2026-11-25T12:22:46Z"),
+          seconds: 36,
+          recording: before,
+        },
+        { startedMs: 1, seconds: 30, recording: rec("e.m4a") },
+      ],
+    },
+    leads: {},
+  });
+  vi.mocked(readAutoAnalysis).mockResolvedValue({
+    schema: "sales-xray-auto-analysis/1",
+    state: "on",
+    can_start: true,
+  });
+  vi.mocked(readLeads).mockImplementation(
+    async (query) =>
+      (query.search === "9000000555"
+        ? {
+            leads: [
+              { lead_id: "l9", name: "rohan fictional", phone_last4: "0555" },
+            ],
+          }
+        : { leads: [] }) as never,
+  );
+  vi.mocked(readLead).mockResolvedValue({
+    lead: { lead_id: "l9", name: "rohan fictional" },
+    events: [],
+  } as never);
+  act(() =>
+    root.render(<OldCallsSheet open entry="calls" onClose={() => undefined} />),
+  );
+  await settle();
+  act(() => button(/^Analyse$/)!.click());
+  await settle();
+  expect(notify).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      title: "Already on another call",
+      message:
+        "This recording is already on another of your calls. Tap Analyse the call to analyse it again.",
+    }),
+  );
+  // It is on its lead now, so it is not offered again.
+  expect(host.ownerDocument.body.textContent).not.toContain("Rohan Fictional");
 });

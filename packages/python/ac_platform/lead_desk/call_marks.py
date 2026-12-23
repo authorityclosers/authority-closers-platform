@@ -65,10 +65,12 @@ async def read(
     tenant_id: UUID,
     *,
     since: datetime | None = None,
+    until: datetime | None = None,
     lead_ids: Collection[UUID] | None = None,
 ) -> dict[str, str]:
-    """Each marked call's id and what its seller said of it. A marker always comes after its
-    call, so the markers since ``since`` cover the calls since then."""
+    """Each marked call's id and what its seller said of it (``until``: had said by then). A
+    marker always comes after its call, so the markers since ``since`` cover the calls since
+    then."""
     query = select(LeadEvent.data).where(
         LeadEvent.tenant_id == tenant_id,
         LeadEvent.kind == "edited",
@@ -76,6 +78,8 @@ async def read(
     )
     if since is not None:
         query = query.where(LeadEvent.created_at >= since)
+    if until is not None:
+        query = query.where(LeadEvent.created_at <= until)
     if lead_ids is not None:
         query = query.where(LeadEvent.lead_id.in_(lead_ids))
     state: dict[str, str] = {}

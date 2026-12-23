@@ -16,8 +16,8 @@ Production configuration is injected from Infisical at process start. Git contai
 | `AC_LEARNER_CONSENT_VERSION`               | legal/product     | learner registration only | exact accepted invitation/consent document version      |
 | `AC_PUBLIC_LEARNER_TENANT_ID`              | tenancy operator  | learner registration only | exact active tenant receiving self-directed learners    |
 | `AC_OPERATIONS_TENANT_ID`                  | security/operator |    before effects release | exact control tenant for audited global job recovery    |
-| `AC_PRACTICE_PILOT_ENABLED`                | release/product   | optional; defaults false  | explicit earned-only editorial tenant pilot             |
-| `AC_PRACTICE_PILOT_TENANT_ID`              | release/tenancy   | only when pilot enabled   | exact configured public learner tenant; not authority   |
+| `AC_PRACTICE_PILOT_ENABLED`                | release/product   |  optional; defaults false | explicit earned-only editorial tenant pilot             |
+| `AC_PRACTICE_PILOT_TENANT_ID`              | release/tenancy   |   only when pilot enabled | exact configured public learner tenant; not authority   |
 | `AC_EXTERNAL_SIDE_EFFECTS_HOLD`            | recovery operator |                       yes | blocks provider effects after restore                   |
 | `AC_EMAIL_PROVIDER`                        | provider policy   |               worker only | `fake` until Resend is explicitly enabled               |
 | `AC_RESEND_API_KEY`                        | email provider    |        worker when Resend | worker-only Resend credential                           |
@@ -196,6 +196,8 @@ Activated staging and production also fix the cookie names to
 with `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, and no `Domain`, and rejects
 missing, malformed, or duplicate raw security-cookie fields before identity or
 OAuth callback resolution.
+A password registration also sets `__Host-ac_session_registered`, with the same
+attributes: a confirm link opened in that browser keeps the password chosen there.
 
 The three identity secrets must be mutually independent, non-default values of
 at least 32 bytes. Secrets such as database passwords, OAuth credentials,

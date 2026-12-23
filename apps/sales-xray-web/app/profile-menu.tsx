@@ -42,6 +42,7 @@ import { openSettings, opensInPlace } from "./settings-open";
 import { useWorkspaceAccess } from "./workspace-access";
 import { useCanHere } from "./workspace-role";
 import { AccountAvatarImage } from "./speaker-avatar";
+import { herePath } from "./plain-path";
 import styles from "./profile-menu.module.css";
 import { useBackClose } from "./ui/back-close";
 
@@ -354,10 +355,7 @@ export function ProfileMenu({
                 className={styles.item}
                 onClick={(event) => {
                   setOpen(false);
-                  if (
-                    window.location.pathname !== "/account" &&
-                    opensInPlace(event)
-                  ) {
+                  if (herePath() !== "/account" && opensInPlace(event)) {
                     event.preventDefault();
                     // Closing Settings must return focus to a mounted control.
                     trigger.current?.focus();
@@ -380,7 +378,7 @@ export function ProfileMenu({
                   // Settings float over the current screen, except on /account.
                   if (
                     accountHref === "/account" &&
-                    window.location.pathname !== "/account" &&
+                    herePath() !== "/account" &&
                     opensInPlace(event)
                   ) {
                     event.preventDefault();

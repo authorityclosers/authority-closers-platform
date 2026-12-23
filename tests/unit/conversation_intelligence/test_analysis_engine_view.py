@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -158,6 +159,24 @@ def test_plans_are_projected_on_the_windows_own_mix() -> None:
     expected = registry.project(registry.plan("today"), [(1, 10.0), (1, 5.0)])
     assert today == expected
     assert plans["v2-luna-flex-compact"]["window"]["per_minute"] < today["per_minute"]
+
+
+def test_a_call_is_expected_to_cost_the_prices_of_its_day() -> None:
+    later, export = timedelta(days=80), _export()  # the same calls in January 2027
+    moved = replace(
+        export,
+        generated_at=NOW + later,
+        calls=[replace(call, at=call.at + later) for call in export.calls],
+        steps=[replace(step, at=step.at + later) for step in export.steps],
+    )
+    view = engine_view([moved], environment=ENV, now=NOW + later, days=7)
+    assert _row(view, "c4.one-pass-v1")["expected_rupees"] == 4.8
+    assert _row(view, "c5.after-one-pass")["expected_rupees"] == 3.77
+    assert _row(view, "c2.flash-lite")["expected_rupees"] == 2.33
+    today = next(row for row in view["plans"] if row["id"] == "today")["window"]
+    mix = [(1, 10.0), (1, 5.0)]
+    assert today == registry.project(registry.plan("today"), mix, at=NOW + later)
+    assert today["rupees"] > registry.project(registry.plan("today"), mix)["rupees"] * 1.5
 
 
 def test_a_short_window_and_a_missing_export() -> None:

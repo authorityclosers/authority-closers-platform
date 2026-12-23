@@ -8,6 +8,7 @@ from uuid import UUID
 
 from sqlalchemy import select
 
+from ac_platform.conversation_intelligence.admission_lock import take_accounts
 from ac_platform.conversation_intelligence.application import (
     LOCAL_JOB,
     ConversationApplication,
@@ -194,8 +195,17 @@ async def prepare_analysis_retry(
     usage_id = await ownership.sessions.reserve_report_retry(
         submission_id, key=key, token=token, actor=actor, **start
     )
+
+    async def accounts_first(processing: ProcessingActor) -> None:
+        # The grant and what is prepared here write to the log before the retry reserves.
+        if local_retry:
+            await take_accounts(ownership.database, processing, runtime.policy.budget_scope_id)
+        elif runtime.authority is not None:
+            plans = ConversationProcessingPlans(app, runtime.authority, runtime.storage)
+            await plans.accounts_first(processing)
+
     grant = await ownership.ensure_processing_continuation(
-        submission_id, key=key, token=token, actor=actor, **start
+        submission_id, key=key, token=token, actor=actor, accounts_first=accounts_first, **start
     )
     processing = await ownership.resolve_processing_actor(
         submission_id, token=token, actor=actor, **start
@@ -216,6 +226,7 @@ async def prepare_analysis_retry(
     )
     if latest_plan_id != (None if plan is None else plan.id):
         raise ConversationConflict("Another retry was prepared. Refresh this call to review it.")
+    await accounts_first(processing)
     if local_retry:
         from ac_platform.conversation_intelligence.local_analysis_retry import retry_local_analysis
 

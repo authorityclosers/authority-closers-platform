@@ -18,7 +18,6 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { AddLeadDialog } from "../leads/capture-dialogs";
 import { handOverLead } from "../leads/lead-handoff";
 import { forgetUnknown } from "../leads/native-phone";
 import { PhoneLogCard } from "../leads/phone-log-card";
@@ -26,7 +25,6 @@ import { RecordedCallsCard } from "../leads/recorded-calls";
 import { UnknownCallsCard } from "../leads/unknown-calls-card";
 import { OldCallsCard } from "./old-calls/old-calls-card";
 import { CALLS_PATH } from "../analysis-routes";
-import { Skeleton } from "../ui/kit";
 import type { ActivityItem } from "../leads/leads-client";
 import { DayStrip } from "../report-library/call-parts";
 import list from "../report-library/report-library.module.css";
@@ -34,6 +32,7 @@ import { GhostRows } from "../report-library/reports-skeleton";
 import { useAppRouter } from "../shell/app-router";
 import { usePhoneHead } from "../shell/phone-head";
 import { stepBack } from "../shell/step-back";
+import { late } from "../ui/late";
 import {
   CallRows,
   dayLabel,
@@ -48,10 +47,18 @@ import {
   type CallsFilter,
 } from "./call-rows";
 import { useDesk } from "../ui/desk";
+import { CallRowsSkeleton } from "./call-rows-skeleton";
 import { DayCallRows, DeskDayRows } from "./day-calls";
 import styles from "./phone-calls.module.css";
 
 export { callLine, callsFilter, dayLabel, weekCalls } from "./call-rows";
+
+// What Save opens on a call from a new number: its code comes once there is
+// one, never with the page (23 Dec 2026).
+const AddLeadDialog = late(() =>
+  import("../leads/capture-dialogs").then((module) => module.AddLeadDialog),
+);
+const SAVE_OPENS = [AddLeadDialog];
 
 /** Calls on the Calls page; the rest are in My work, with notes and moves. */
 export const SHOWN_CALLS = 6;
@@ -67,29 +74,6 @@ function byDay(items: readonly ActivityItem[], now: Date) {
     else days.push({ label, items: [item] });
   }
   return days;
-}
-
-/** Three rows in the list's final shape while the calls load. */
-export function CallRowsSkeleton({
-  label,
-  rows = 3,
-}: {
-  label: string;
-  rows?: number;
-}) {
-  return (
-    <ol className={styles.list} aria-busy="true" aria-label={label}>
-      {Array.from({ length: rows }, (_, index) => (
-        <li key={index} className={styles.skeleton}>
-          <Skeleton width={36} height={36} radius="circle" />
-          <span>
-            <Skeleton width="55%" height={14} />
-            <Skeleton width="35%" height={12} />
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
 }
 
 export function PhoneCalls({
@@ -311,7 +295,9 @@ export function PhoneCalls({
               : "Show more calls"}
         </button>
       ) : null}
-      {narrowed ? null : <UnknownCallsCard onSave={setUnknown} />}
+      {narrowed ? null : (
+        <UnknownCallsCard onSave={setUnknown} opens={SAVE_OPENS} />
+      )}
       {unknown ? (
         <AddLeadDialog
           key={`unknown-${unknown}`}

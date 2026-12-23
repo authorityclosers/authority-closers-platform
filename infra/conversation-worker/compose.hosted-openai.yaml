@@ -61,6 +61,20 @@ services:
       - /run/ac-sales-xray/service.json
       - --sha256
       - ${AC_XRAY_SERVICE_SHA256:?pinned worker manifest required}
+      - --heartbeat
+      - /tmp/ac-worker-heartbeat
+    # The worker writes this file every 15 seconds, and stops when one of its steps takes
+    # over an hour (the slowest one ends by itself within 15 minutes) or when it hangs.
+    # Docker shows it as unhealthy then and restarts nothing: a long call is never cut off.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - test -n "$$(find /tmp/ac-worker-heartbeat -mmin -5)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+      start_interval: 1s
     environment:
       HOME: /tmp
       PYTHONUNBUFFERED: "1"
@@ -154,10 +168,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # As the application's own services: its lines outlive the container a release replaces.
     logging:
-      driver: local
+      driver: journald
       options:
-        max-size: "2m"
-        max-file: "2"
+        tag: "{{.Name}}"
     profiles:
       - sales-xray-hosted

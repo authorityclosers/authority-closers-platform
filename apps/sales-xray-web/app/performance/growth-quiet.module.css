@@ -1,4 +1,4 @@
-/* Growth before the first call: one line, and yesterday under it in grey. */
+/* Growth before the first call: one line, and the day to beat under it in grey. */
 .quiet {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -61,7 +61,7 @@
   box-shadow: var(--sx-focus-ring);
 }
 
-/* Yesterday: the same picture without its colour, so nobody reads it as today. */
+/* A day gone by: the same picture without its colour, so nobody reads it as today. */
 .before {
   --lx-home-emerald: var(--sx-ink-3);
   --lx-home-sky: var(--sx-ink-3);
@@ -81,11 +81,16 @@
   line-height: var(--sx-leading-20);
 }
 
-/* Yesterday's room while it is read, so what stands below doesn't move. */
+/* That day's room while it is read, as tall as it stood last on this device
+   (kept-rooms.ts), so what stands below doesn't move. */
 .room {
-  min-height: 306px;
+  min-height: var(--sx-room-growthquiet, 306px);
   border-radius: 24px;
   background: color-mix(in oklab, var(--sx-ink) 3%, transparent);
+}
+
+.none {
+  height: 1px;
 }
 
 @media (prefers-reduced-motion: no-preference) {

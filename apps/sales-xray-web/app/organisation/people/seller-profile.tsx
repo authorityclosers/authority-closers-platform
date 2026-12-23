@@ -65,6 +65,7 @@ import { notify } from "../../notice-center";
 import { PersonCapture } from "./person-capture";
 import family from "../family.module.css";
 import styles from "./seller-profile.module.css";
+import { useLeadLink } from "../../leads/use-lead-link";
 
 export type SellerTab = "overview" | "leads" | "settings";
 const TABS: SellerTab[] = ["overview", "leads", "settings"];
@@ -399,6 +400,7 @@ function SellerLeads({
   isYou: boolean;
   canManage: boolean;
 }) {
+  const leadLink = useLeadLink();
   const [page, setPage] = useState<{ leads: LeadRow[]; total: number } | null>(
     null,
   );
@@ -577,7 +579,7 @@ function SellerLeads({
             {filtered.slice(0, visible).map((lead) => (
               <ListRow
                 key={lead.lead_id}
-                href={`/leads#lead=${encodeURIComponent(lead.lead_id)}`}
+                {...leadLink(lead.lead_id)}
                 title={lead.name}
                 sub={
                   [lead.city, lead.interest].filter(Boolean).join(" · ") ||

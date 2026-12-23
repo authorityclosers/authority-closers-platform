@@ -19,9 +19,12 @@ import {
 } from "../acquisition-client";
 import { callTitle } from "../call-label";
 import { callTone, submissionState } from "../call-status";
+import { KEPT_REPORTS, onCallForgotten } from "../calls-cache";
 import { dayKey, type DisplayDates } from "../display-dates";
 import { displayName } from "../display-name";
 import { ReportContractError } from "../report-contract";
+import { keepData, readKept } from "../shell/kept-data";
+import { forDevice } from "../shell/kept-safe";
 import type { ReportRow, ReportSource } from "./report-filter";
 
 export const REPORTS_PAGE = 100;
@@ -232,12 +235,51 @@ export async function saveReport(
 
 /**
  * The last library read per identity (person, session, workspace), so coming
- * back from a report paints at once and reads again quietly. Memory only:
- * private rows never reach storage.
+ * back from a report paints at once and reads again quietly. Its newest page
+ * and the whole list's counts stay on this device too (kept-data.ts): the next
+ * start of the app opens on them.
  */
 type Shelf = { rows: ReportRow[]; complete: boolean };
 const shelves = new Map<string, Shelf>();
 const listeners = new Set<() => void>();
+
+/** What Calls counts over the whole list. */
+export type ListCounts = Readonly<{
+  calls: number;
+  ready: number;
+  needs: number;
+}>;
+
+export const countsOf = (rows: readonly ReportRow[]): ListCounts => ({
+  calls: rows.length,
+  ready: rows.filter((row) => row.ready).length,
+  needs: rows.filter((row) => row.needsReview).length,
+});
+
+/** The list on this device; `counts`: of the last whole one, when known. */
+export type KeptReports = Shelf & { counts: ListCounts | null };
+export { KEPT_REPORTS };
+
+function keepShelf(identity: string, shelf: Shelf) {
+  const { rows, complete } = shelf;
+  const keep = (counts: ListCounts | null) =>
+    keepData<KeptReports>(identity, KEPT_REPORTS, {
+      rows: forDevice(
+        rows.slice(0, REPORTS_PAGE).map((row) =>
+          // "Ready in 2 min" is true for a moment: the next start says Analysing.
+          row.report?.state === "reading" ? { ...row, report: null } : row,
+        ),
+      ),
+      complete: complete && rows.length <= REPORTS_PAGE,
+      counts,
+    });
+  if (complete) keep(countsOf(rows));
+  // Part of the list: how many it held in all stays as it was last.
+  else
+    void readKept<KeptReports>(identity, KEPT_REPORTS).then((last) => {
+      if (shelves.get(identity) === shelf) keep(last?.counts ?? null);
+    });
+}
 
 export function shelvedReports(identity: string): Shelf | null {
   return shelves.get(identity) ?? null;
@@ -245,21 +287,45 @@ export function shelvedReports(identity: string): Shelf | null {
 
 export function shelveReports(identity: string, shelf: Shelf) {
   shelves.set(identity, shelf);
+  // Its first page and its end; the pages between change nothing kept.
+  if (shelf.complete || shelf.rows.length <= REPORTS_PAGE)
+    keepShelf(identity, shelf);
+  for (const listener of listeners) listener();
+}
+
+/** The list is no longer this person's to see. */
+export function dropReports(identity: string) {
+  shelves.delete(identity);
+  keepData(identity, KEPT_REPORTS, null);
   for (const listener of listeners) listener();
 }
 
 /** One report's Save, applied to every shelf that holds it. */
 export function markSaved(id: string, saved: boolean) {
   for (const [identity, shelf] of shelves)
-    if (shelf.rows.some((row) => row.id === id))
-      shelves.set(identity, {
+    if (shelf.rows.some((row) => row.id === id)) {
+      const next = {
         ...shelf,
         rows: shelf.rows.map((row) =>
           row.id === id ? { ...row, saved } : row,
         ),
-      });
+      };
+      shelves.set(identity, next);
+      keepShelf(identity, next);
+    }
   for (const listener of listeners) listener();
 }
+
+/** A deleted call leaves every shelf (this device's copy: calls-cache.ts). */
+onCallForgotten((id) => {
+  for (const [identity, shelf] of shelves)
+    if (shelf.rows.some((row) => row.id === id))
+      shelves.set(identity, {
+        ...shelf,
+        rows: shelf.rows.filter((row) => row.id !== id),
+      });
+  for (const listener of listeners) listener();
+});
 
 export function watchShelves(listener: () => void): () => void {
   listeners.add(listener);

@@ -861,7 +861,7 @@ export function GrowthPhone({
           page, its last number is never under the round +. */}
       <Needs effort={effort} day={of.day} />
       {quiet ? (
-        <GrowthQuiet period={of.period} day={of.day}>
+        <GrowthQuiet period={of.period} day={of.day} team={effort.team}>
           {(yesterday, on) => <Funnel effort={yesterday} day={on} />}
         </GrowthQuiet>
       ) : (
@@ -1015,7 +1015,7 @@ export function GrowthDesk({
       </div>
       <div className={desk.card} data-at="funnel">
         {quiet ? (
-          <GrowthQuiet period={of}>
+          <GrowthQuiet period={of} team={effort.team}>
             {(yesterday, on) => <Funnel effort={yesterday} day={on} />}
           </GrowthQuiet>
         ) : (

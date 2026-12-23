@@ -265,6 +265,8 @@ describe("Lightbox token derivative", () => {
       "home-rose-soft",
       "home-sky",
       "home-sky-soft",
+      // Cold's fill under white words (23 Dec 2026).
+      "home-cold",
     ]);
     // Liquid Glass (owner, 22 Oct 2026): true black, Apple's grey ladder.
     const changedDark = new Map([

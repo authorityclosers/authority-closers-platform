@@ -102,6 +102,7 @@ import { useFileWave, waveForCall } from "./analysis-wave-file";
 import { planView } from "./plan-view";
 import { useProcessingReview } from "./processing-review-port";
 import { clearCallFacts } from "./call-facts";
+import { forgetCall } from "./calls-cache";
 import { clearSpeakerProfiles } from "./speaker-profiles";
 import { SpeakerServerProfiles } from "./speaker-server-profiles";
 import { latestStage, projectProcessing } from "./processing-state";
@@ -2407,6 +2408,7 @@ export function AcquisitionStudio({
         (submission !== null && deleted.id !== submission.recordingId)
       )
         throw new Error("delete_unconfirmed");
+      await forgetCall(deletionId);
       if (!signal.aborted) {
         inFlight.current = false;
         clearCallFacts(deletionId);

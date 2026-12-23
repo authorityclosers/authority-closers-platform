@@ -137,6 +137,8 @@ export type CalmPanelProps = {
   setupHref?: string | null;
   onAddLead?: () => void;
   older?: number;
+  /** Pairs of leads that wait in Manage's Duplicates. */
+  duplicates?: number;
   /** Home's panel: the leads, calls and pages opened last (recents.ts). */
   recents?: readonly Recent[] | null;
   /** The panel shows an area the pointer opened from the rail. */
@@ -203,13 +205,13 @@ function Row({
   item,
   here,
   onAddLead,
-  older,
+  waiting,
 }: {
   section: string;
   item: CalmItem;
   here: boolean;
   onAddLead?: () => void;
-  older?: number;
+  waiting?: number;
 }) {
   const Icon = item.sub ? null : ICONS[`${section}:${item.key}`];
   const body = (
@@ -217,10 +219,12 @@ function Row({
       {Icon ? <Icon size={16} strokeWidth={1.75} aria-hidden="true" /> : null}
       <span className={styles.rowLabel}>{item.label}</span>
       {/* How many wait there; nothing waiting says nothing. */}
-      {older ? (
-        <span className={styles.rowChip}>{older.toLocaleString("en-IN")}</span>
+      {waiting ? (
+        <span className={styles.rowChip}>
+          {waiting.toLocaleString("en-IN")}
+        </span>
       ) : null}
-      {item.readOnly && older === undefined ? (
+      {item.readOnly && waiting === undefined ? (
         <span className={styles.rowChip}>Read only</span>
       ) : null}
     </>
@@ -269,6 +273,7 @@ export function CalmPanel({
   setupHref = null,
   onAddLead,
   older,
+  duplicates,
   recents = null,
   peek = null,
   onPointerEnter,
@@ -276,6 +281,10 @@ export function CalmPanel({
 }: CalmPanelProps) {
   const panel = useRef<HTMLDivElement>(null);
   const lit = litItem(sections, pathname, search);
+  const waits: Record<string, number | undefined> = {
+    "leads:older": older,
+    "leads:duplicates": duplicates,
+  };
   // Hidden while focus is inside: focus goes to the lit area, never lost.
   useEffect(() => {
     const node = panel.current;
@@ -324,7 +333,7 @@ export function CalmPanel({
                 item={item}
                 here={lit === `${section.key}:${item.key}`}
                 onAddLead={onAddLead}
-                older={item.key === "older" ? older : undefined}
+                waiting={waits[`${section.key}:${item.key}`]}
               />
             </Fragment>
           ))}

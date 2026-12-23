@@ -77,6 +77,7 @@ import {
   PHONE_APP_HREF,
 } from "../leads/phone-app-flag";
 import { notify } from "../notice-center";
+import { plainPath } from "../plain-path";
 import { AccountAvatarImage } from "../speaker-avatar";
 import { sectionById } from "../settings/settings-sections";
 import {
@@ -300,7 +301,7 @@ export function SettingsMenu({
     [updates.notes],
   );
   const guide = useFirstCallGuideSwitch();
-  const pathname = usePathname();
+  const pathname = plainPath(usePathname() ?? "/");
   const inApp = useInApp();
   // Plan & usage only for whoever pays (persona QA, 31 Oct 2026: a seller saw
   // prices and Top up); hidden while your role is unknown.
@@ -452,7 +453,7 @@ export function SettingsMenu({
       : []),
   ];
   const under = (href: string) =>
-    pathname === href || Boolean(pathname?.startsWith(`${href}/`));
+    pathname === href || pathname.startsWith(`${href}/`);
   // The most exact row is the lit one: Revenue leakage, not Results over it.
   const here = (href: string) =>
     pathname === href ||

@@ -20,6 +20,7 @@ export function reportReadMessage(error: unknown): string {
 async function attempt<T>(
   read: (signal: AbortSignal) => Promise<T>,
   signal: AbortSignal,
+  wait: number,
 ): Promise<T> {
   const cancelled = () =>
     new DOMException("The report read was cancelled.", "AbortError");
@@ -36,7 +37,7 @@ async function attempt<T>(
   const timer = setTimeout(() => {
     stop(new DOMException("The report read timed out.", "TimeoutError"));
     controller.abort();
-  }, REPORT_READ_TIMEOUT_MS);
+  }, wait);
   signal.addEventListener("abort", cancel, { once: true });
   try {
     // Bound readers backed by a shared early read too, even if it ignores abort.
@@ -53,14 +54,21 @@ async function attempt<T>(
   }
 }
 
-/** One retry for a dropped connection, timeout or server failure; no auth retry. */
+/**
+ * One retry for a dropped connection, timeout or server failure; no auth retry.
+ * A report over a whole period may say that it takes longer (`wait`). When its
+ * first answer was slow to fail, it is not asked for again by itself: the
+ * server would count the same period twice.
+ */
 export async function readReport<T>(
   read: (signal: AbortSignal) => Promise<T>,
   signal: AbortSignal,
+  wait = REPORT_READ_TIMEOUT_MS,
 ): Promise<T> {
   for (let tries = 0; ; tries++) {
+    const began = Date.now();
     try {
-      return await attempt(read, signal);
+      return await attempt(read, signal, wait);
     } catch (error) {
       if (signal.aborted) throw error;
       const status = reportStatus(error);
@@ -70,7 +78,10 @@ export async function readReport<T>(
         status === 0 ||
         status === 408 ||
         (status !== null && status >= 500);
-      if (tries || !transient) throw error;
+      const slow =
+        wait > REPORT_READ_TIMEOUT_MS &&
+        Date.now() - began >= REPORT_READ_TIMEOUT_MS;
+      if (tries || slow || !transient) throw error;
     }
   }
 }

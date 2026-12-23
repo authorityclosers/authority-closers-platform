@@ -15,7 +15,7 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID, uuid5
 
-from sqlalchemy import case, cast, delete, func, or_, select, text
+from sqlalchemy import and_, case, cast, delete, func, or_, select, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -57,9 +57,22 @@ LIKELIEST: Final = (
 )
 
 
+def _out_of_the_bin(tenant_id: UUID) -> Any:
+    """Pairs of leads on the desk: one with a lead in the Bin waits until it is restored."""
+    binned = select(Lead.id).where(Lead.tenant_id == tenant_id, Lead.binned_at.is_not(None))
+    return and_(
+        LeadDuplicatePair.first_lead_id.not_in(binned),
+        LeadDuplicatePair.second_lead_id.not_in(binned),
+    )
+
+
 def reviewable(tenant_id: UUID) -> Any:
     """The leads in a pair worth review, as a subquery (the Leads "Duplicates" filter)."""
-    pairs = (LeadDuplicatePair.tenant_id == tenant_id, LeadDuplicatePair.band.in_(REVIEW))
+    pairs = (
+        LeadDuplicatePair.tenant_id == tenant_id,
+        LeadDuplicatePair.band.in_(REVIEW),
+        _out_of_the_bin(tenant_id),
+    )
     return (
         select(LeadDuplicatePair.first_lead_id)
         .where(*pairs)
@@ -129,7 +142,9 @@ async def queue(desk: LeadDesk, band: DuplicateBand | None = None) -> DuplicateQ
         for name, count in (
             await desk.db.execute(
                 select(LeadDuplicatePair.band, func.count())
-                .where(LeadDuplicatePair.tenant_id == desk.tenant_id)
+                .where(
+                    LeadDuplicatePair.tenant_id == desk.tenant_id, _out_of_the_bin(desk.tenant_id)
+                )
                 .group_by(LeadDuplicatePair.band)
             )
         ).all()
@@ -141,6 +156,7 @@ async def queue(desk: LeadDesk, band: DuplicateBand | None = None) -> DuplicateQ
             .where(
                 LeadDuplicatePair.tenant_id == desk.tenant_id,
                 LeadDuplicatePair.band.in_(bands),
+                _out_of_the_bin(desk.tenant_id),
             )
             .order_by(*LIKELIEST)
             .limit(QUEUE_LIMIT)
@@ -157,7 +173,9 @@ async def queue(desk: LeadDesk, band: DuplicateBand | None = None) -> DuplicateQ
 async def _row(desk: LeadDesk, pair_id: UUID) -> LeadDuplicatePair:
     row: LeadDuplicatePair | None = await desk.db.scalar(
         select(LeadDuplicatePair).where(
-            LeadDuplicatePair.tenant_id == desk.tenant_id, LeadDuplicatePair.id == pair_id
+            LeadDuplicatePair.tenant_id == desk.tenant_id,
+            LeadDuplicatePair.id == pair_id,
+            _out_of_the_bin(desk.tenant_id),
         )
     )
     if row is None:
@@ -262,6 +280,7 @@ async def hints(desk: LeadDesk, lead: Lead) -> tuple[DuplicateHint, ...]:
                     LeadDuplicatePair.first_lead_id == lead.id,
                     LeadDuplicatePair.second_lead_id == lead.id,
                 ),
+                _out_of_the_bin(desk.tenant_id),
             )
             .order_by(*LIKELIEST)
             .limit(HINTS)

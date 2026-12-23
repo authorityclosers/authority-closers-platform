@@ -1017,6 +1017,16 @@ sales_xray_hosted_enabled() {
   load_sales_xray_hosted_inputs "$1"
 }
 
+# The call worker only makes the reports: with it down every page still opens and
+# its calls wait. So its start never closes the site: it is asked to start, and
+# the release check (ac_release.py check_core) waits for its own health check and
+# fails the release when it stays down.
+start_hosted_sales_xray_worker() {
+  if ! compose_for "$1" up --detach --no-deps sales-xray-worker; then
+    printf 'WARNING: the hosted Sales Xray worker did not start; the site stays up and its calls wait.\n' >&2
+  fi
+}
+
 stop_hosted_sales_xray_worker() {
   local target_release="$1"
   local hosted_status=0
@@ -1972,13 +1982,12 @@ rollback_application_only() {
   rollback_link=''
   activate_edge_route "$edge_route_source"
   check_route "$api_host" /health/ready 200 "api-$target_environment"
-  local -a rollback_workers=(worker)
+  compose_for "$release_dir" up --detach --no-deps --wait --wait-timeout 180 worker
   if sales_xray_hosted_enabled "$release_dir"; then
-    rollback_workers+=(sales-xray-worker)
+    start_hosted_sales_xray_worker "$release_dir"
   else
     [[ "$?" -eq 1 ]] || return 1
   fi
-  compose_for "$release_dir" up --detach --no-deps --wait --wait-timeout 180 "${rollback_workers[@]}"
   local record_root="$application_root/deployments/$target_environment" record_tmp
   install -d -m 0750 -o root -g acops "$record_root"
   record_tmp="$(mktemp "$record_root/.core-rollback-${release_id}.XXXXXX")"
@@ -2121,9 +2130,9 @@ check_route "$admin_host" /login 200 "admin-$target_environment"
 check_route "$coach_host" / 307 "coach-$target_environment" /login
 check_route "$coach_host" /login 200 "coach-$target_environment"
 check_route "$api_host" /health/ready 200 "api-$target_environment"
-runtime_workers=(worker)
+compose_for "$release_dir" up --detach --no-deps --wait --wait-timeout 180 worker
 if sales_xray_hosted_enabled "$release_dir"; then
-  runtime_workers+=(sales-xray-worker)
+  start_hosted_sales_xray_worker "$release_dir"
 else
   hosted_status=$?
   [[ "$hosted_status" -eq 1 ]] || {
@@ -2131,7 +2140,6 @@ else
     exit 1
   }
 fi
-compose_for "$release_dir" up --detach --no-deps --wait --wait-timeout 180 "${runtime_workers[@]}"
 
 evidence_tmp="$(mktemp "$evidence_root/.deployment-${release_id}.XXXXXX")"
 evidence_file="$evidence_root/$(date -u +%Y%m%dT%H%M%SZ)-${release_id}-${evidence_tmp##*.}.env"

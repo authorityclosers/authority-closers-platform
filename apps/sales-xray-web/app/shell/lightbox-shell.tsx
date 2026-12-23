@@ -79,6 +79,7 @@ import {
 } from "../call-ownership";
 import { RecentCallItem } from "./recent-call-item";
 import { newCallHref } from "../new-call-navigation";
+import { plainPath } from "../plain-path";
 import { displayName as withCapitals } from "../display-name";
 import { ProfileMenu } from "../profile-menu";
 import { helloLine } from "../dashboard/hello-line";
@@ -157,6 +158,7 @@ import { GuestSwitcher, WorkspaceSwitcher } from "./workspace-switcher";
 import { WorkspacePicker, WorkspaceTile } from "./workspace-picker";
 import { Sheet } from "../ui/sheet";
 import { allowEarlyConversationReads, dropEarlyReads } from "../early-reads";
+import { movedAccess } from "../last-access";
 import { announceWorkspaceChange, justArrived } from "../workspace-change";
 import { dropInvite, refreshInvites, useInvites } from "./invites-store";
 import {
@@ -166,6 +168,7 @@ import {
 } from "../organisation/organisation-api";
 import { accountInitials } from "./account-initials";
 import { useCutWords } from "./cut-words";
+import { keepRoom } from "./kept-rooms";
 import { useQuiet } from "./quiet";
 import { LayoutSync } from "./layout-choice/layout-choice";
 import { useReportWaiting } from "../bug-report/open";
@@ -243,6 +246,12 @@ export type LightboxShellProps = {
    * route, e.g. "Report" while a call's report is open.
    */
   pageName?: string;
+  /**
+   * One step up, while a view inside a tab is on its way (Leads' Tasks): its
+   * name and Back stand in the bar from the first paint. The page then says
+   * its own (phone-head.ts).
+   */
+  pageUp?: string;
   /** Kept for API compatibility; the shell shows no greeting banner. */
   displayName?: string | null;
   /** Label the explicit local review fixture without implying a real job. */
@@ -305,6 +314,8 @@ const inSettings = (pathname: string | null) =>
   pathname === "/settings" || (pathname?.startsWith("/settings/") ?? false);
 
 const subscribeNothing = () => () => {};
+/** Recents on its way: a bar for each call, none as long as the next. */
+const RECENT_WAIT = [62, 44, 72, 54, 66];
 
 // A rail icon's name for text readers and tests. Hidden inline, so it stays
 // hidden even when the page draws before its stylesheet (dev recompiles);
@@ -384,6 +395,7 @@ function LightboxShellFrame({
   welcome = false,
   heroStage,
   pageName,
+  pageUp,
   previewHero = false,
   allowance = null,
   displayName = null,
@@ -1021,10 +1033,8 @@ function LightboxShellFrame({
         cache: "no-store",
         redirect: "error",
       });
-      if (!mounted.current) return false;
       if (res.ok) {
         const selected: unknown = await res.json();
-        if (!mounted.current) return false;
         if (
           typeof selected !== "object" ||
           selected === null ||
@@ -1032,6 +1042,9 @@ function LightboxShellFrame({
           selected.tenant_id !== tenantId
         )
           throw new Error("workspace_not_selected");
+        // The next start opens there too, also when this page is gone by now.
+        movedAccess(tenantId);
+        if (!mounted.current) return false;
         setSwitcherOpen(false);
         setRecentCalls([]);
         setRecentCallsContextKey(null);
@@ -1069,7 +1082,9 @@ function LightboxShellFrame({
     } catch {}
     if (!mounted.current) return false;
     // Nothing changed: the old workspace comes back, and the corner says so.
+    // Unless only its answer was lost: the account is read again.
     announceWorkspaceChange("stayed");
+    access?.retry();
     switching.current = null;
     setSwitchingTo(null);
     cancelSwitch();
@@ -1746,6 +1761,17 @@ function LightboxShellFrame({
     !visibleRecentCalls.some((call) => ownsCall(call.owner, viewerId))
       ? personalWorkspace
       : null;
+  // Recents waits as tall as it last stood (kept-rooms.ts).
+  const recentsWaits = recentsPending && visibleRecentCalls.length === 0;
+  const recentsRef = useRef<HTMLDivElement>(null);
+  const recentsStand =
+    recentsReady && !guest && workspacesSettled && recentsOpen
+      ? `${visibleRecentCalls.length}${recentsElsewhere ? "n" : ""}`
+      : null;
+  useEffect(() => {
+    if (recentsStand !== null && recentsRef.current)
+      keepRoom("recents", recentsRef.current.offsetHeight);
+  }, [recentsStand]);
 
   // Apply a rename or deletion to the sidebar list and its shared cache.
   function updateRecentCall(id: string, next: ShellRecentCall | null) {
@@ -1857,6 +1883,11 @@ function LightboxShellFrame({
       className={`${styles.shell} ${collapsed ? styles.collapsed : ""}`}
       data-lightbox-shell
       data-ui={calm ? "calm" : undefined}
+      // Chats has no side panel in the New layout (calm-areas.ts): its room is
+      // the page's from the first paint, before the app says which layout.
+      data-side-bare={
+        !calm && /^\/chats(\/|$)/.test(shownPath ?? "") ? "" : undefined
+      }
       data-calm-team-home={calmTeamHome || undefined}
       data-authenticated={authenticated}
       data-loading={chromePending || undefined}
@@ -2159,7 +2190,11 @@ function LightboxShellFrame({
               {/* Recent calls where calls belong; the organisation's own pages
               (Team) keep a calm panel (owner bug #26). */}
               {salesXrayEnabled && !guest && shownArea.key !== "team" && (
-                <div className={styles.recentsSection}>
+                <div
+                  ref={recentsRef}
+                  className={styles.recentsSection}
+                  data-waiting={recentsWaits && recentsOpen ? "" : undefined}
+                >
                   <div className={styles.recentsHeader}>
                     <button
                       data-sx-feature="shell_lightbox_recents"
@@ -2196,8 +2231,8 @@ function LightboxShellFrame({
                   {recentsOpen && (
                     <SectionBoundary name="Recents">
                       <div className={styles.recentsList}>
-                        {recentsPending && visibleRecentCalls.length === 0
-                          ? [62, 44, 72].map((width, index) => (
+                        {recentsWaits
+                          ? RECENT_WAIT.map((width, index) => (
                               <div
                                 key={width}
                                 className={styles.recentSkeleton}
@@ -2282,6 +2317,7 @@ function LightboxShellFrame({
               path={shownPath}
               settled={standIn === null}
               title={barTitle}
+              up={pageUp}
             >
               <div className={styles.homeLead}>
                 {/* A report: Back leads the bar, then the workspace's mark for
@@ -2548,7 +2584,11 @@ function LightboxShellFrame({
               : pageTitle && (
                   <div className={styles.titleWrap}>
                     {authenticated && !guest ? (
-                      <DeskBack path={shownPath} settled={standIn === null} />
+                      <DeskBack
+                        path={shownPath}
+                        settled={standIn === null}
+                        up={pageUp}
+                      />
                     ) : null}
                     <div className={styles.topBarTitle}>
                       <span className={styles.contextRow}>
@@ -3205,7 +3245,10 @@ function LiveSubPlace(props: SubPlaceProps) {
   return (
     <SubPlaceLink
       {...props}
-      here={pathname === props.path && params?.get("tab") === props.tab}
+      here={
+        plainPath(pathname ?? "") === props.path &&
+        params?.get("tab") === props.tab
+      }
     />
   );
 }

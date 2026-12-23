@@ -1,3 +1,5 @@
+import { herePath } from "../plain-path";
+
 /**
  * Back to the page that opened a lead (Redmi QA R2, 10 Nov 2026: a call opened
  * from Calls, and the lead's Back landed on Leads). That page handed the lead
@@ -14,7 +16,7 @@ export function backToOpener(
 ) {
   let done = false;
   const onLeads = () =>
-    window.location.pathname === leadsPath &&
+    herePath() === leadsPath &&
     !new URLSearchParams(window.location.search).has("lead");
   const finish = () => {
     if (done) return;

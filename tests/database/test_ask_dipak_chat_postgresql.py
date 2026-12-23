@@ -280,6 +280,97 @@ def test_generated_guidance_uses_existing_hub_and_is_labelled_and_saved(
     run(exercise())
 
 
+def test_server_processes_share_one_count_of_questions(postgres_harness, tmp_path, monkeypatch):
+    """Two apps over one database stop at one limit, and a slow AI answer is one question."""
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI
+    from sqlalchemy import select
+
+    from ac_platform.ask_dipak.models import AskDipakConversation
+    from ac_platform.http.question_limits import (
+        PERSON_MINUTE,
+        QuestionLimits,
+        kept_questions,
+        limited,
+    )
+    from ac_platform.provider_hub import features, mentor
+
+    monkeypatch.setattr(
+        features, "latest", lambda *args: SimpleNamespace(targets=["fictional-route"])
+    )
+    monkeypatch.setattr(features, "from_settings", lambda settings: object())
+    monkeypatch.setattr(
+        mentor, "prepare", lambda *args, **kwargs: ((object(), lambda *a: None), object())
+    )
+    monkeypatch.setattr(
+        mentor,
+        "reply",
+        lambda *args, **kwargs: {"answer": "What matters most to them?", "draft": True},
+    )
+
+    def process(item):
+        app = FastAPI()
+        counted = limited(item.require_actor, QuestionLimits(kept=kept_questions))
+        install_ask_dipak_chat_http(app, RouteContext(item.settings, counted, item.sessions))
+        client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN)
+        client.cookies.set(item.settings.session_cookie_name, item.token)
+        return client
+
+    async def ask(client):
+        return await client.post(
+            f"{BASE}/{uuid4()}/messages",
+            json={"request_id": str(uuid4()), "text": "Our competitor is cheaper. What now?"},
+            headers=WRITE,
+        )
+
+    async def exercise():
+        setup = await _setup(postgres_harness, tmp_path)
+        (tmp_path / "other").mkdir()
+        other = await _setup(postgres_harness, tmp_path / "other")
+        for item in (setup, other):
+            item.settings.external_side_effects_hold = False
+        try:
+            async with process(setup) as one, process(setup) as two, process(other) as company:
+                for number in range(PERSON_MINUTE.capacity):
+                    answer = await ask(two if number % 2 else one)
+                    assert answer.status_code == 200, answer.text
+                    assert answer.json()["messages"][-1]["source"] == "ai"
+                for client in (one, two):
+                    refused = await ask(client)
+                    assert refused.status_code == 429, refused.text
+                    assert 1 <= int(refused.headers["retry-after"]) <= 60
+                assert (await ask(company)).status_code == 200
+            async with setup.sessions() as db:
+                now = datetime.now(UTC)
+                tenant, person = setup.state.tenant_id, setup.state.person_id
+
+                async def kept(who, since=now - timedelta(hours=1)):
+                    return await kept_questions(db, tenant_id=tenant, person_id=who, since=since)
+
+                everybody = await kept(None)
+                assert len(everybody) == PERSON_MINUTE.capacity
+                assert {who for who, _ in everybody} == {person}
+                assert all(now - timedelta(hours=1) < when <= now for _, when in everybody)
+                assert sorted(await kept(person)) == sorted(everybody)
+                assert await kept(uuid4()) == []
+                assert await kept(None, since=now) == []
+                chats = list(
+                    await db.scalars(
+                        select(AskDipakConversation.id).where(
+                            AskDipakConversation.tenant_id == tenant
+                        )
+                    )
+                )
+                assert len(chats) == PERSON_MINUTE.capacity
+        finally:
+            await setup.engine.dispose()
+            await other.engine.dispose()
+
+    run(exercise())
+
+
 def test_empty_schema_roundtrip_rehearses_without_erasing_history(postgres_harness):
     from alembic.migration import MigrationContext
     from alembic.operations import Operations

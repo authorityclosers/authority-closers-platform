@@ -168,7 +168,7 @@ export default async function HealthPage({
                       key={`${item.kind}-${item.id}`}
                       title={
                         item.kind === "call"
-                          ? `Lead call with no recording · ${item.workspace}`
+                          ? `Lead call, ${item.state} · ${item.workspace}`
                           : item.kind === "plan"
                             ? "Processing plan past its window"
                             : "Run released but unfinished"

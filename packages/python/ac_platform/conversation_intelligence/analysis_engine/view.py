@@ -8,7 +8,8 @@ when each call was first transcribed; canary, QA and synthetic calls never count
   and the metrics store's list-price paise (every attempt, re-runs included) is what happened;
 - by module: calls, rupees expected against actual, tokens expected against actual, unpriced
   steps; steps no module covers are listed by stage and model, never guessed;
-- every plan projected on this window's own call mix, beside the window's actual all-in rate.
+- every plan projected on this window's own call mix at today's prices, beside the window's
+  actual all-in rate (what was expected of a call is at the prices of its own day).
 
 Nothing is stored: the expected figure is recomputed from the registry on every read and
 stamped with the registry's version and digest (the decision log is phase 2). Rupees are at
@@ -65,7 +66,7 @@ def engine_view(
     scale = float(FX_USD_TO_INR) / registry.PLANNING_FX
     base: dict[str, Any] = {
         "environment": environment,
-        "registry": registry.describe(),
+        "registry": registry.describe(at=now),
         "days": days,
         "since": since.isoformat(),
         "drift": DRIFT,
@@ -133,7 +134,7 @@ def engine_view(
         if key in unmodelled:
             continue
         fit = registry.module(key).fit
-        group["expected_paise"] += fit.cost(minutes[call_id]) * 100 * scale
+        group["expected_paise"] += fit.cost(minutes[call_id], window[call_id].at) * 100 * scale
         tokens = fit.tokens(minutes[call_id])
         if tokens is not None:
             group["fit_tokens"] = True
@@ -187,7 +188,7 @@ def engine_view(
             "id": item.id,
             "label": item.label,
             "status": item.status,
-            "window": registry.project(item, mix),
+            "window": registry.project(item, mix, at=now),
         }
         for item in registry.PLANS
     ]

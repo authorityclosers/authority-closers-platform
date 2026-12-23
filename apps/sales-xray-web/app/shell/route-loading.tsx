@@ -25,7 +25,8 @@ import { AcquisitionShell } from "../acquisition-shell";
 import { callIdFromPath } from "../analysis-routes";
 import { isShellRoute } from "../app-session";
 import { AskDipakOutline, opensAskHome } from "../ask-dipak/ask-dipak-outline";
-import { LeadsSkeleton } from "../leads/leads-skeleton";
+import { LeadsWaiting } from "../leads/leads-skeleton";
+import type { Shelf } from "../leads/shelf-client";
 import { late, type LatePart } from "../ui/late";
 import { useWorkspaceAccess } from "../workspace-access";
 import { CallOpeningSkeleton } from "./call-opening-skeleton";
@@ -107,6 +108,11 @@ export type RouteLoadingKind =
   | "reports"
   | "leakage"
   | "leads"
+  | "alerts"
+  | "notes"
+  | "older"
+  | "shelf"
+  | "summary"
   | "chats"
   | "calls"
   | "prospect"
@@ -136,6 +142,12 @@ export function routeLoadingKind(pathname: string | null): RouteLoadingKind {
   if (under(route, "/ask-dipak")) return "ask";
   if (under(route, "/reports/leakage")) return "leakage";
   if (under(route, "/reports")) return "reports";
+  // The pages under Leads are not its list: their own outlines and names.
+  if (under(route, "/leads/alerts")) return "alerts";
+  if (under(route, "/leads/notes")) return "notes";
+  if (under(route, "/leads/older")) return "older";
+  if (under(route, "/leads/shelf")) return "shelf";
+  if (under(route, "/leads/summary")) return "summary";
   if (under(route, "/leads")) return "leads";
   if (under(route, "/chats")) return "chats";
   if (under(route, "/analysis") || under(route, "/calls")) return "calls";
@@ -178,7 +190,13 @@ function OutlineLoading({
   pageName,
   variant = "list",
 }: {
-  active?: "dashboard" | "chats" | "insights" | "organisation" | "review";
+  active?:
+    | "dashboard"
+    | "leads"
+    | "chats"
+    | "insights"
+    | "organisation"
+    | "review";
   immersive?: boolean;
   /** The page's own name in the top bar while it loads. */
   pageName?: string;
@@ -206,6 +224,36 @@ function HomeWaiting() {
 }
 function ResultsWaiting() {
   return <OutlineLoading active="dashboard" />;
+}
+function UnderLeads({ name }: { name: string }) {
+  return <OutlineLoading active="leads" pageName={name} />;
+}
+function AlertsWaiting() {
+  return <UnderLeads name="Alerts" />;
+}
+function NotesWaiting() {
+  return <UnderLeads name="Notes" />;
+}
+function OlderWaiting() {
+  return <UnderLeads name="Older" />;
+}
+/** Archived or the Bin, as the address or the pressed link asks. */
+function askedShelf(): Shelf {
+  const search = /^\/leads\/shelf\/?$/.test(window.location.pathname)
+    ? window.location.search
+    : (lastAsked().split("#")[0].split("?")[1] ?? "");
+  return new URLSearchParams(search).get("shelf") === "bin"
+    ? "bin"
+    : "archived";
+}
+function useAskedShelf(): Shelf {
+  return useSyncExternalStore(subscribeNothing, askedShelf, () => "archived");
+}
+function ShelfWaiting() {
+  return <UnderLeads name={useAskedShelf() === "bin" ? "Bin" : "Archived"} />;
+}
+function SummaryWaiting() {
+  return <UnderLeads name="Today’s summary" />;
 }
 function GrowthWaiting() {
   return <OutlineLoading active="dashboard" pageName="Growth" />;
@@ -281,6 +329,37 @@ const TAPPED: Partial<Record<RouteLoadingKind, LatePart<object>>> = {
       ),
     GrowthWaiting,
   ),
+  alerts: late(
+    () =>
+      import("../leads/alerts/alerts-page").then(
+        (module) => module.AlertsSkeleton,
+      ),
+    AlertsWaiting,
+  ),
+  notes: late(
+    () =>
+      import("../leads/notes/notes-page").then(
+        (module) => module.NotesSkeleton,
+      ),
+    NotesWaiting,
+  ),
+  shelf: late(
+    () =>
+      import("../leads/shelf/shelf-page").then(({ ShelfSkeleton }) => {
+        function TappedShelf() {
+          return <ShelfSkeleton shelf={useAskedShelf()} />;
+        }
+        return TappedShelf;
+      }),
+    ShelfWaiting,
+  ),
+  summary: late(
+    () =>
+      import("../leads/summary/summary-page").then(
+        (module) => module.SummarySkeleton,
+      ),
+    SummaryWaiting,
+  ),
   organisation: late(
     () => import("../organisation/loading").then((module) => module.default),
     SharedWaiting,
@@ -345,7 +424,17 @@ export function RouteLoading({ pathname }: { pathname?: string }) {
     case "leakage":
       return <LeakageLoading />;
     case "leads":
-      return <LeadsSkeleton />;
+      return <LeadsWaiting />;
+    case "alerts":
+      return <AlertsWaiting />;
+    case "notes":
+      return <NotesWaiting />;
+    case "older":
+      return <OlderWaiting />;
+    case "shelf":
+      return <ShelfWaiting />;
+    case "summary":
+      return <SummaryWaiting />;
     case "chats":
       return <ChatsSkeleton />;
     case "calls":

@@ -337,6 +337,26 @@ export type LeadDetail = {
    * them. Null when none are set; absent on an older server.
    */
   work_hours?: WorkHours | null;
+  /** Leads that may be this same person, the likeliest first; for whoever runs
+   * the leads (duplicates.md). Absent on an older server. */
+  duplicates?: DuplicateHint[];
+  /** The lead this one was merged into, and whether this person may open it. */
+  merged_into?: MergedLead | null;
+};
+
+export type DuplicateHint = {
+  pair_id: string;
+  other_lead_id: string;
+  other_name: string;
+  band: "certain" | "probable" | "possible";
+  reasons: string[];
+};
+
+export type MergedLead = {
+  lead_id: string;
+  name: string;
+  merged_at: string | null;
+  can_open: boolean;
 };
 
 export type StageSuggestion = {
@@ -611,6 +631,8 @@ export type SourceView = {
   endpoint: string | null;
   sheet_url: string | null;
   token: string | null;
+  /** Why a connected sheet's new rows don't come in, in words. */
+  problem?: string | null;
 };
 
 export type Sources = {
@@ -767,9 +789,17 @@ const NO_ANSWER = "Sales XRay isn't answering. Try again.";
 
 /** How long a read waits for Sales XRay to answer, then for its words. */
 export const READ_WAIT_MS = 20_000;
+/** A report over a whole period: a team with tens of thousands of calls a
+ *  month needs half a minute. The server gives up just before (REPORT_SECONDS
+ *  in http/bounded_session.py), so a try again never runs beside it. */
+export const REPORT_WAIT_MS = 60_000;
 
 /** One step of a read, or "isn't answering" once it has waited long enough. */
-async function inTime<T>(step: Promise<T>, onLate: () => void): Promise<T> {
+async function inTime<T>(
+  step: Promise<T>,
+  onLate: () => void,
+  wait: number,
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -778,7 +808,7 @@ async function inTime<T>(step: Promise<T>, onLate: () => void): Promise<T> {
         timer = setTimeout(() => {
           onLate();
           reject(new LeadsError(NO_ANSWER, 0));
-        }, READ_WAIT_MS);
+        }, wait);
       }),
     ]);
   } finally {
@@ -792,6 +822,7 @@ async function request<T>(
   path: string,
   init: RequestInit = {},
   fresh = false,
+  wait = READ_WAIT_MS,
 ): Promise<T> {
   const write = (init.method ?? "GET").toUpperCase() !== "GET";
   // A write may change any lead: nothing read ahead or shared is shown after it.
@@ -834,6 +865,7 @@ async function request<T>(
       response = await inTime(
         earlyFetch(`${API}${path}`, options, !fresh),
         leave,
+        wait,
       );
     }
   } catch (error) {
@@ -843,7 +875,7 @@ async function request<T>(
       throw error;
     throw new LeadsError(NO_ANSWER, 0);
   }
-  const words = () => inTime(response.json() as Promise<unknown>, leave);
+  const words = () => inTime(response.json() as Promise<unknown>, leave, wait);
   try {
     if (!response.ok) {
       let detail: string | undefined;
@@ -873,6 +905,10 @@ const PEOPLE: ReadonlySet<string> = new Set([
   "owner_name",
   "actor_name",
   "previous_owner_name",
+  // Duplicates: the lead kept, the lead merged into it, the lead it may be.
+  "kept_name",
+  "merged_name",
+  "other_name",
 ]);
 
 function json(method: string, body: unknown): RequestInit {
@@ -1914,13 +1950,38 @@ export function undoResult(
   ).then(moved);
 }
 
-/** Move a lead to one of the business's stages without a call (Lead stages). */
+/** Where a move put a lead, in the move's own answer. */
+export type MadeMove = {
+  revision: number;
+  stage: string;
+  step: string;
+  stepLabel: string;
+  stageAt: string | null;
+};
+
+/** A moved lead that can't be read again yet: its new stage from the move's own
+ *  answer, which the lists and To call follow at once too. */
+export function leadAfterMove(lead: LeadRow, made: MadeMove): LeadRow {
+  const now: LeadRow = {
+    ...lead,
+    revision: made.revision,
+    stage: made.stage as Stage,
+    step: made.step,
+    stage_label: made.stepLabel,
+    stage_at: made.stageAt,
+  };
+  noteLeadMoved(now);
+  return now;
+}
+
+/** Move a lead to one of the business's stages without a call (Lead stages).
+ *  `detail` is null when it is moved but can't be read again yet. */
 export async function moveToStage(
-  lead: Pick<LeadRow, "lead_id" | "revision">,
+  lead: LeadRow,
   step: string,
   command = commandId(),
-): Promise<LeadDetail> {
-  await request<unknown>(
+): Promise<{ lead: LeadRow; detail: LeadDetail | null }> {
+  const made = await request<MadeMove>(
     `/leads/${encodeURIComponent(lead.lead_id)}/stage`,
     json("POST", {
       commandId: command,
@@ -1928,7 +1989,8 @@ export async function moveToStage(
       step,
     }),
   );
-  return moved(await readLead(lead.lead_id));
+  const detail = await readLead(lead.lead_id).then(moved, () => null);
+  return { lead: detail?.lead ?? leadAfterMove(lead, made), detail };
 }
 
 /** The lead a call's report belongs to, when this person may open it; else
@@ -2348,7 +2410,12 @@ export type Period = 1 | 7 | 30;
 
 /** How sales went today, or over 7 or 30 days, beside the period before. */
 export function readPerformance(days: Period, signal?: AbortSignal) {
-  return request<Performance>(`/reports/performance?days=${days}`, { signal });
+  return request<Performance>(
+    `/reports/performance?days=${days}`,
+    { signal },
+    false,
+    REPORT_WAIT_MS,
+  );
 }
 
 export function saveRep(
@@ -2702,6 +2769,11 @@ export function ago(iso: string, now: Date = new Date()): string {
   if (hours < 24) return `${hours} h ago`;
   const days = Math.round(hours / 24);
   return `${days} day${days === 1 ? "" : "s"} ago`;
+}
+
+/** The same where a line has little room: "12 d ago". */
+export function agoShort(iso: string, now: Date = new Date()): string {
+  return ago(iso, now).replace(/ days? ago$/, " d ago");
 }
 
 export function when(iso: string, now: Date = new Date()): string {

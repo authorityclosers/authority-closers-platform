@@ -59,8 +59,9 @@
   list-style: none;
 }
 
-/* What stands out: a figure and what it counts. Two a row on a phone, all of
-   them side by side on a computer; an odd last one takes its whole row. */
+/* What stands out: a figure and what it counts, side by side on a computer. On
+   a phone each is a row, as the reports below are (the media query at the
+   end). */
 .facts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
@@ -211,7 +212,7 @@
   grid-area: line;
   align-items: center;
   min-width: 0;
-  min-height: 20px;
+  min-height: calc(var(--sx-text-sm) * var(--sx-leading-20));
   color: var(--sx-ink-2);
   font-size: var(--sx-text-sm);
   font-variant-numeric: tabular-nums;
@@ -228,7 +229,7 @@
 .row[data-first] .figures {
   align-items: baseline;
   gap: 8px;
-  min-height: 28px;
+  min-height: calc(var(--sx-text-xl) * var(--sx-leading-28));
 }
 
 .figures b {
@@ -305,6 +306,61 @@
     grid-template-columns: 38px minmax(0, 230px) minmax(0, 1fr) 16px;
     min-height: 58px;
     padding: 9px 16px 9px 14px;
+  }
+}
+
+/* A phone: one slab, the figure on the left and its words beside it. One line
+   of words or two, the row is as tall, so nothing below moves when they come. */
+@media (max-width: 899.98px) {
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    overflow: hidden;
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+
+  .fact {
+    grid-template-columns: minmax(60px, max-content) minmax(0, 1fr) 16px;
+    align-items: center;
+    align-content: center;
+    gap: 0 12px;
+    box-sizing: border-box;
+    min-height: 66px;
+    padding: 10px 14px 10px 16px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .facts > li + li,
+  .facts[data-facts-loading] > .fact + .fact {
+    border-top: 1px solid color-mix(in oklab, var(--sx-ink) 7%, transparent);
+  }
+
+  .fact > b {
+    font-size: var(--sx-text-xl);
+  }
+
+  .fact > svg {
+    position: static;
+  }
+
+  .fact:focus-visible {
+    outline: 2px solid var(--sx-primary-ink);
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+
+  .facts[data-facts-loading] > .fact {
+    gap: 0 12px;
+  }
+
+  .facts[data-facts-loading] > .fact > * {
+    max-width: 100%;
   }
 }
 

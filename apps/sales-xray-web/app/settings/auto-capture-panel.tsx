@@ -16,21 +16,25 @@ import {
 
 import { CaptureHealth } from "../capture-guard/capture-health";
 import { openCaptureSetup } from "../capture-setup/capture-setup-gate";
+import type { AutoAnalysisState } from "./auto-analysis-client";
 import { PhoneLink } from "./phone-rows";
 import { uploadsWord } from "./uploads-word";
+import { usePhoneSetup } from "./use-phone-setup";
 import styles from "./auto-capture-panel.module.css";
 
 /**
- * This phone's uploads, as they are now: null in a browser. Uploads stop with
- * the agreement they rest on: without it, a phone still sending is switched off.
+ * This phone's uploads, as they are now: null in a browser. A seller who turned
+ * automatic analysis off has no uploads either: a phone still sending is
+ * switched off. New terms to agree to are no such choice: the phone keeps its
+ * switch, holds the calls by itself and sends them once the seller agrees.
  */
-function useUploads(consentOn: boolean) {
+function useUploads(choice: AutoAnalysisState) {
   const [status, setStatus] = useState<AutoCaptureStatus | null>(null);
   useEffect(() => {
     const refresh = () =>
       void autoCaptureStatus()
         .then(async (next) => {
-          if (next?.on && !consentOn)
+          if (next?.on && choice === "off")
             setStatus(await autoCaptureSetup(false, next.wifiOnly));
           else setStatus(next);
         })
@@ -39,7 +43,7 @@ function useUploads(consentOn: boolean) {
     return onPhoneSignal((signal) => {
       if (signal === "resume" || signal === "recordings") refresh();
     });
-  }, [consentOn]);
+  }, [choice]);
   return [status, setStatus] as const;
 }
 
@@ -49,9 +53,10 @@ const UPLOADS_ROW = "automatic-call-uploads";
  * On a phone, uploads are one row of the page: whether they run, amber when
  * calls wait, and one tap to Call uploads, which holds every switch and fix.
  */
-export function UploadsRow({ consentOn }: { consentOn: boolean }) {
-  const [status] = useUploads(consentOn);
-  const word = uploadsWord(status);
+export function UploadsRow({ choice }: { choice: AutoAnalysisState }) {
+  const [status] = useUploads(choice);
+  const setup = usePhoneSetup();
+  const word = setup === undefined ? null : uploadsWord(status, choice, setup);
   // A link about uploads lands on this row: it loads after the page, so the
   // browser's own jump missed it.
   useEffect(() => {
@@ -78,12 +83,16 @@ export function UploadsRow({ consentOn }: { consentOn: boolean }) {
 /** Seller: choose a folder and enable upload after the native disclosure. */
 export function AutoCapturePanel({
   consentOn,
-  consentGiven = consentOn,
+  choice = consentOn ? "on" : "ask",
 }: {
+  /** A call may start by itself: agreed to, and AI on calls is on for them. */
   consentOn: boolean;
-  consentGiven?: boolean;
+  /** What the seller chose about automatic analysis. */
+  choice?: AutoAnalysisState;
 }) {
-  const [status, setStatus] = useUploads(consentOn);
+  const consentGiven = choice === "on";
+  const [status, setStatus] = useUploads(choice);
+  const word = uploadsWord(status, choice, usePhoneSetup());
   const [needsProfile, setNeedsProfile] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!status?.supported)
@@ -129,7 +138,11 @@ export function AutoCapturePanel({
       </p>
       <p>
         {status.on && consentOn
-          ? "On: matched lead calls upload in the background after a 60-second Undo window."
+          ? word?.text === "By hand"
+            ? "This phone can't send calls by itself. Add each call's recording on its lead."
+            : word?.wants
+              ? "On, but lead calls wait on this phone. The check above says why."
+              : "On: matched lead calls upload in the background after a 60-second Undo window."
           : status.on
             ? "Agree to automatic analysis to resume uploads. You can still choose a recording to analyse."
             : status.offSinceMs

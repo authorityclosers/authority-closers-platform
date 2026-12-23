@@ -40,6 +40,7 @@ import { useInitialSession } from "./initial-session";
 import type { InitialSession } from "./server-reads";
 import { ConnectionNotice, retryDelay } from "./connection-notice";
 import {
+  LAST_ACCESS_KEY,
   forgetAccess,
   keptAccess,
   openingAccess,
@@ -62,7 +63,7 @@ import {
   type SalesXrayWorkspace,
 } from "./sales-xray-workspaces";
 import { WorkspaceNoAccess } from "./workspace-no-access";
-import { notify, type Notice } from "./notice-center";
+import { dismissNotice, notify, type Notice } from "./notice-center";
 import { announceWorkspaceChange } from "./workspace-change";
 import {
   leftWorkspace,
@@ -442,7 +443,8 @@ function StandaloneStudioView({
 }) {
   const embedded = variant === "embedded";
   const Main = embedded ? "div" : "main";
-  const pathname = usePathname();
+  // The phone apps' addresses end in a slash ("/dashboard/").
+  const pathname = (usePathname() ?? "/").replace(/(.)\/$/, "$1");
   // Sign-in, choosing a workspace: the app's theme, like every screen (24 Oct 2026).
   const theme = useTheme();
   const activeFor = (
@@ -535,9 +537,12 @@ function StandaloneStudioView({
   );
   // What the frame shows now, for a failed check to keep (read in its callback).
   const viewKind = useRef(view.kind);
+  // Who and which workspace it shows, for a later check to compare with.
+  const onScreen = useRef<WorkspaceChoices | null>(null);
   useEffect(() => {
     viewKind.current = view.kind;
-  }, [view.kind]);
+    onScreen.current = view.kind === "ready" ? view.choices : null;
+  }, [view]);
   const [authRequested, setAuthRequested] = useState(false);
   const [dismissedAuthIntentId, setDismissedAuthIntentId] = useState<
     string | null
@@ -570,8 +575,10 @@ function StandaloneStudioView({
           return;
         setFailures(0);
         quietRetry.current = 0;
-        // What the app opened on, if it did, now that the check has answered.
-        const opened = embedded ? null : openingAccess<WorkspaceChoices>();
+        // What the app opened on or shows, now that the check has answered.
+        const opened = embedded
+          ? null
+          : (openingAccess<WorkspaceChoices>() ?? onScreen.current);
         openingAnswered();
         if (read === null) {
           forgetAccess();
@@ -596,7 +603,9 @@ function StandaloneStudioView({
           notify(leftNotice(left, choices));
         } else if (opened && !sameAccess(opened, choices)) {
           // Another person, session or workspace than the app opened on:
-          // every screen starts again for the one confirmed.
+          // every screen starts again for the one confirmed. A switch that
+          // seemed to fail has only lost its answer.
+          dismissNotice("workspace-switch");
           announceWorkspaceChange("arrived");
           setFrameRound((round) => round + 1);
         }
@@ -738,18 +747,59 @@ function StandaloneStudioView({
     generation.current += 1;
     activeController.current?.abort();
     activeController.current = null;
-    setView((current) =>
-      current.kind === "ready" &&
-      current.choices.salesXrayWorkspaces?.some(
+    const listed = (choices: WorkspaceChoices) =>
+      choices.salesXrayWorkspaces?.some(
         (item) => item.tenant_id === tenantId,
-      )
+      ) === true;
+    setView((current) =>
+      current.kind === "ready" && listed(current.choices)
         ? {
             kind: "ready",
             choices: { ...current.choices, selected_tenant_id: tenantId },
           }
-        : current,
+        : { kind: "loading" },
     );
+    if (checked.kind === "ready" && listed(checked.choices)) return;
+    // The start's own check was still out, or this one is on no list yet (just
+    // joined): the account is read again, on the page's outline until then
+    // unless what the app opened on names it (movedAccess).
+    if (!opening || !listed(opening)) openingAnswered();
+    setAttempt((value) => value + 1);
   };
+  // One browser has one session: when another tab moves it to another company,
+  // or somebody else signs in there, this tab follows. It would show that
+  // company's leads under this one's name, and what is saved here would wait.
+  useEffect(() => {
+    if (embedded || view.kind !== "ready") return;
+    const { person_id: person, selected_tenant_id: here } = view.choices;
+    const moved = () => {
+      const now = keptAccess<WorkspaceChoices>();
+      if (!now?.selected_tenant_id) return;
+      if (now.person_id !== person) {
+        openingAnswered();
+        setView({ kind: "loading" });
+        setFrameRound((round) => round + 1);
+        setAttempt((value) => value + 1);
+      } else if (now.selected_tenant_id !== here) {
+        // The kept word may be an older one: the session says which.
+        dropEarlyReads();
+        setAttempt((value) => value + 1);
+      }
+    };
+    const stored = (event: StorageEvent) => {
+      if (event.key === LAST_ACCESS_KEY) moved();
+    };
+    // A tab that slept heard nothing.
+    const back = () => {
+      if (document.visibilityState === "visible") moved();
+    };
+    window.addEventListener("storage", stored);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.removeEventListener("storage", stored);
+      document.removeEventListener("visibilitychange", back);
+    };
+  });
   const selected = pending?.selection ?? null;
   const accountChoices =
     view.kind === "ready" ||
