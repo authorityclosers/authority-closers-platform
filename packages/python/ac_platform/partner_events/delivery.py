@@ -258,11 +258,16 @@ async def post(
     return Outcome(status, None if 200 <= status < 300 else "http_status", elapsed())
 
 
-def http_client() -> Any:
+async def http_client() -> Any:
     import httpx
 
+    from ac_platform.lead_desk import outbound
+
     return httpx.AsyncClient(
-        timeout=httpx.Timeout(TIMEOUT_SECONDS), follow_redirects=False, trust_env=False
+        timeout=httpx.Timeout(TIMEOUT_SECONDS),
+        follow_redirects=False,
+        trust_env=False,
+        verify=await outbound.trusted(),
     )
 
 

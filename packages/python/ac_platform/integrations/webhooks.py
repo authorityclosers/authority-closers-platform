@@ -302,7 +302,7 @@ async def test(
     body = partner.fictional_test_body(tenant_id, now)
     started = time.monotonic()
     if client is None:
-        async with http_client() as owned:
+        async with await http_client() as owned:
             outcome = await post(
                 owned,
                 url=current.url,
