@@ -314,8 +314,9 @@ Root profile `luna-one-pass-listening-flex` (`luna-one-pass-v2-listening-flex` w
   - A gap takes only the turns that were missing in it. Every other turn and every speaker stays as in
     the first answer, so such a call can still get its speaker names by itself. Music, a song or an
     announcement in a gap adds nothing.
-  - An extra that got no answer is not sent again. The receipt counts its audio as possibly charged, on
-    either rate.
+  - An extra that gets no answer follows the rules above for a second send, and is then left out. The
+    receipt counts audio that got no answer as possibly charged: at half price on Flex, in full on
+    standard.
 - **The background pointer review** stays on standard: it follows the report's steps, not the hearing.
 - **Cost.** Each receipt says how much audio went at which rate, so Admin prices each part correctly.
 
