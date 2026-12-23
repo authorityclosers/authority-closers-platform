@@ -447,6 +447,135 @@ def test_unanswered_cards_add_themselves_at_the_sellers_time_and_undo_in_one_tap
         run(_in_session(postgres_harness, tap))
 
 
+def _save_answer(
+    postgres_harness: Engine, seeded: dict[str, Any], at: datetime, **more: Any
+) -> Any:
+    """The after-call sheet's Save: they talked, the lead stays interested."""
+    lead_id = seeded["lead_id"]
+    return _desk(
+        postgres_harness,
+        seeded["viewer"],
+        lambda desk: desk.dispose(
+            lead_id,
+            Disposition(
+                command_id=uuid4(),
+                expected_revision=_lead(postgres_harness, lead_id).revision,
+                connected=True,
+                stage="interested",
+                follow_up_at=at,
+                **more,
+            ),
+        ),
+    )
+
+
+def test_the_day_agreed_in_the_call_beats_the_time_the_question_opened_with(
+    postgres_harness: Engine,
+) -> None:
+    """The seller saved "We talked" and left the next call as it stood. The call agreed a
+    day: that is the next call. One tap puts the question's time back."""
+    seeded = _owned_call(postgres_harness)
+    opened_with = FOLLOW_AT - timedelta(days=1, hours=6)
+    detail = _save_answer(
+        postgres_harness, seeded, opened_with, follow_up_chosen=False, remark="Liked the demo"
+    )
+    assert detail.takes_follow_up_chosen is True
+    assert detail.lead.next_action_at == opened_with
+    # Nobody typed it, so the card doesn't show it as the seller's own.
+    card = _items(_view(postgres_harness, seeded))["commitment.follow_up"]
+    assert card["seller_time"] is None
+
+    heard = _heard_at(postgres_harness, seeded)
+    assert _add(postgres_harness, heard + timedelta(minutes=16)) == 2
+    tasks = {task.kind: task for task in _tasks(postgres_harness, seeded["lead_id"])}
+    assert tasks["call_back"].starts_at == FOLLOW_AT
+    assert "The call said" not in tasks["call_back"].note
+    lead = _lead(postgres_harness, seeded["lead_id"])
+    assert (lead.next_action_at, lead.next_action_note) == (FOLLOW_AT, "Liked the demo")
+
+    _desk(
+        postgres_harness,
+        seeded["viewer"],
+        lambda desk: commitments.undo(desk, UUID(card["id"]), uuid4()),
+    )
+    lead = _lead(postgres_harness, seeded["lead_id"])
+    assert (lead.next_action_at, lead.next_action_note) == (opened_with, "Liked the demo")
+
+
+def test_a_time_the_seller_chose_still_beats_the_one_heard(postgres_harness: Engine) -> None:
+    seeded = _owned_call(postgres_harness)
+    chosen = FOLLOW_AT + timedelta(hours=2)
+    _save_answer(postgres_harness, seeded, chosen)
+    heard = _heard_at(postgres_harness, seeded)
+    assert _add(postgres_harness, heard + timedelta(minutes=16)) == 2
+    assert _lead(postgres_harness, seeded["lead_id"]).next_action_at == chosen
+
+
+def test_a_day_heard_unsurely_leaves_the_time_the_question_opened_with(
+    postgres_harness: Engine,
+) -> None:
+    seeded = _owned_call(postgres_harness)
+    with postgres_harness.begin() as connection:
+        connection.execute(
+            update(CallObject)
+            .where(
+                CallObject.recording_id == seeded["recording_id"],
+                CallObject.type_key == commitments.FOLLOW_UP,
+            )
+            .values(confidence=0.7)
+        )
+    opened_with = FOLLOW_AT - timedelta(days=1, hours=6)
+    _save_answer(postgres_harness, seeded, opened_with, follow_up_chosen=False)
+    heard = _heard_at(postgres_harness, seeded)
+    assert _add(postgres_harness, heard + timedelta(minutes=16)) == 2
+    tasks = {task.kind: task for task in _tasks(postgres_harness, seeded["lead_id"])}
+    assert tasks["call_back"].starts_at == opened_with
+    assert "The call said" in tasks["call_back"].note
+
+
+def test_an_answer_saved_late_keeps_the_day_the_call_agreed(postgres_harness: Engine) -> None:
+    """The day was added by itself first; the seller answers after it."""
+    seeded = _owned_call(postgres_harness)
+    heard = _heard_at(postgres_harness, seeded)
+    assert _add(postgres_harness, heard + timedelta(minutes=16)) == 2
+    opened_with = FOLLOW_AT - timedelta(days=1, hours=6)
+    detail = _save_answer(postgres_harness, seeded, opened_with, follow_up_chosen=False)
+    assert detail.lead.next_action_at == FOLLOW_AT
+    assert detail.next_action_note.startswith("Auto from call · Decision after partner talk")
+    chosen = _save_answer(postgres_harness, seeded, opened_with)
+    assert chosen.lead.next_action_at == opened_with
+
+
+def test_a_day_agreed_without_a_time_is_at_the_teams_opening(postgres_harness: Engine) -> None:
+    seeded = _owned_call(postgres_harness)
+    tenant = seeded["owner"].tenant_id
+    with postgres_harness.begin() as connection:
+        connection.execute(
+            update(CallObject)
+            .where(
+                CallObject.recording_id == seeded["recording_id"],
+                CallObject.type_key == commitments.FOLLOW_UP,
+            )
+            .values(value={"text": f"{AHEAD:%A}", "date": AHEAD.isoformat()})
+        )
+    due = _items(_view(postgres_harness, seeded))["commitment.follow_up"]["due_at"]
+    assert datetime.fromisoformat(due) == FOLLOW_AT.replace(hour=10)
+
+    _desk(postgres_harness, seeded["viewer"], lambda desk: commitments.save_auto_minutes(desk, 15))
+    hours = {"days": list(range(7)), "start": "09:30", "end": "19:00"}
+    with postgres_harness.begin() as connection:
+        config = connection.scalar(
+            select(LeadDeskSettings.config).where(LeadDeskSettings.tenant_id == tenant)
+        )
+        connection.execute(
+            update(LeadDeskSettings)
+            .where(LeadDeskSettings.tenant_id == tenant)
+            .values(config={**config, "work_hours": hours})
+        )
+    due = _items(_view(postgres_harness, seeded))["commitment.follow_up"]["due_at"]
+    assert datetime.fromisoformat(due) == FOLLOW_AT.replace(hour=9, minute=30)
+
+
 def test_auto_add_respects_the_workspace_setting_and_fresh_calls_only(
     postgres_harness: Engine,
 ) -> None:

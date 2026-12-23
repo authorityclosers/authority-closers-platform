@@ -59,7 +59,7 @@ WORDS_FOR: Final = timedelta(minutes=30)
 EVERY: Final = timedelta(seconds=30)
 FIRST_LOOK: Final = timedelta(minutes=10)
 KEEP: Final = 500
-SURE: Final = 0.8
+SURE: Final = call_commitments.SURE
 SENT: Final = "sent"
 # Held as these, a call pushes nothing (no conversation, or AI not run on it).
 SILENT_HOLDS: Final = frozenset({"ai_no_conversation", "ai_off", "ai_data_only"})
