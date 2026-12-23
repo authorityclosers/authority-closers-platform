@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addTask, dispose, LeadsError } from "../leads/leads-client";
+import {
+  addTask,
+  dispose,
+  LeadsError,
+  taskAction,
+} from "../leads/leads-client";
 import {
   confirmLogOutWithUnsent,
   discardWrite,
@@ -11,6 +16,7 @@ import {
   SAVE_WAIT_MS,
   sendWrite,
   loadWriteMirror,
+  ONE_WAIT_MS,
   retryStorage,
   setWriteMirror,
   writesMirrored,
@@ -412,6 +418,33 @@ describe("a weak connection", () => {
     await replayWrites({ force: true });
     expect(unsentWrites()).toEqual([]);
     expect(sentBodies(answers)[0].command_id).toBe("c-slow");
+  });
+
+  it("ends a change that doesn't wait here once it has had no answer", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const silent = vi.fn<typeof fetch>(() => new Promise(() => undefined));
+    vi.stubGlobal("fetch", silent);
+    let said: unknown = null;
+    void taskAction({ task_id: OTHER, revision: 2 }, "done").catch(
+      (error: unknown) => (said = error),
+    );
+    await vi.advanceTimersByTimeAsync(ONE_WAIT_MS - 100);
+    expect(said).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(said).toMatchObject({
+      message: "Sales XRay isn't answering. Try again.",
+      kept: false,
+    });
+    expect(unsentWrites()).toEqual([]);
+    // Many leads, or a file, may take their time: no limit on those.
+    for (const long of ["/leads/bulk", "/leads/archive", "/imports"])
+      void sendWrite(`/v1/lead-desk${long}`, post("c-long"));
+    expect(silent.mock.calls.map(([, init]) => Boolean(init?.signal))).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
   });
 
   it("never lets one silent send hold up the next round for good", async () => {

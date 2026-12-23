@@ -30,7 +30,8 @@
  * - Only a seller's own entries wait (results, notes, stages, follow-ups,
  *   logged calls, new or edited leads, meetings, new tasks). Settings, bulk
  *   changes, assigning and deleting fail visibly as before: sending them hours
- *   later could surprise someone.
+ *   later could surprise someone. A change of that kind to one lead, task or
+ *   call ends after ONE_WAIT_MS without an answer, and its screen says so.
  */
 
 import { useSyncExternalStore } from "react";
@@ -51,6 +52,8 @@ export const WRITE_BACKOFF_MS = [
 export const SAVE_WAIT_MS = 10_000;
 /** A quiet send again may take longer: nobody is waiting on it. */
 export const RESEND_WAIT_MS = 30_000;
+/** How long a change that doesn't wait here is asked for: as long as a read. */
+export const ONE_WAIT_MS = 20_000;
 
 export type WriteState = "waiting" | "check";
 
@@ -344,6 +347,10 @@ function essence(body: Record<string, unknown>): string {
 }
 
 const LEAD = /\/leads\/([0-9a-f-]{36})(?:\/|$)/i;
+/** One lead, task or call, or one of the like: the server answers such a change
+ *  at once. Many leads, a file or a source may take their time. */
+const ONE_THING =
+  /\/lead-desk\/(?:leads|tasks|calls|meetings|tags|views|availability|team)\/[0-9a-f-]{36}(?:\/|$)/i;
 const TASK = "A task";
 
 /** A seller's own entry, in words; null for a change that doesn't wait. */
@@ -519,7 +526,11 @@ export async function sendWrite(
   const command = parsed ? commandOf(parsed) : null;
   const who = identity;
   if (!label || !parsed || !command || !who) {
-    const response = await fetch(url, init);
+    // One that stalls ends as one that fails does, so "Saving…" never hangs.
+    const response =
+      ONE_THING.test(url) && !init.signal
+        ? (await ask(url, init, ONE_WAIT_MS)).response
+        : await fetch(url, init);
     return response.ok
       ? { kind: "sent", response }
       : { kind: "refused", response };
