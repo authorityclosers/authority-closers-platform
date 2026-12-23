@@ -1266,6 +1266,17 @@ class LeadDesk:
             raise DeskError(404, "This lead isn't on your desk.")
         return lead
 
+    async def hold(self, lead_ids: Iterable[UUID]) -> None:
+        """Takes these leads for one change to all of them, together and in one order, before
+        the first is changed: a lead someone is working on is waited for here, while this
+        request holds nothing they still need."""
+        await self.db.execute(
+            select(Lead.id)
+            .where(Lead.tenant_id == self.tenant_id, Lead.id.in_(list(lead_ids)))
+            .order_by(Lead.id)
+            .with_for_update()
+        )
+
     async def _joined(self, source: str, record: str, leads: Iterable[UUID]) -> bool:
         """Whether this source record already stands in one of these leads' history."""
         lines = [joined_id(source, record, lead_id) for lead_id in leads]
@@ -4903,6 +4914,7 @@ class LeadDesk:
         done = skipped = 0
         label = ""
         why: dict[str, int] = {}
+        await self.hold(command.lead_ids)
         for lead_id in dict.fromkeys(command.lead_ids):
             one = uuid5(command.command_id, str(lead_id))
             if await self._command_seen(one) is not None:

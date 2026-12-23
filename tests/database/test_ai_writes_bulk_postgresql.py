@@ -4,26 +4,35 @@
 The admin's key gives a lead to a teammate and back (Undo), a seller's can't; it moves seven
 leads at once only with the preview's ``preview_sha``, each lead its own change, and the
 whole request is undone in one call; it gives every open lead (a stage filter) to a teammate;
-and it closes a lead as Lost with the stage list's reason. Fictional rows only.
+and it closes a lead as Lost with the stage list's reason. Two changes that need the same
+leads at the same moment both go through, one after the other. Fictional rows only.
 """
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, cast
 from uuid import UUID
 
 import httpx
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
+from sqlalchemy.exc import DBAPIError
 
+from ac_platform.audit.service import AuditRepository
 from ac_platform.http.routes import RouteContext
+from ac_platform.integrations.ai_writes import AiWrites, Door
 from ac_platform.integrations.api_http import install_integrations_api
 from ac_platform.integrations.http import install_integrations_http
+from ac_platform.integrations.mcp_http import install_mcp_http
 from ac_platform.integrations.models import IntegrationWrite
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.journey import transitions
-from ac_platform.lead_desk.models import Lead
+from ac_platform.lead_desk.models import Lead, LeadEvent
+from ac_platform.lead_desk.store import LeadDesk, Viewer
 from ac_platform.tenancy.models import Membership
 from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
 from tests.database.test_conversation_postgresql import run, seed
@@ -271,5 +280,194 @@ def test_an_admins_key_assigns_and_changes_many_leads_with_preview_and_undo(
                 assert (await _leads(setup, ids[1:2]))[ids[1]][0] == "lost"
         finally:
             await setup.engine.dispose()
+
+    run(exercise())
+
+
+@asynccontextmanager
+async def _five_leads(harness: Any, tmp_path: Path) -> AsyncIterator[tuple[Any, Any, list[str]]]:
+    """An admin's key, five made-up leads of the admin's, and a request with that key."""
+    setup = await _setup(harness, tmp_path)
+    try:
+        await _organisation(setup)
+        await _admin_sells(setup)
+        context = RouteContext(setup.settings, setup.require_actor, setup.sessions)
+        install_integrations_http(setup.app, context)
+        install_integrations_api(setup.app, context)
+        install_mcp_http(setup.app, context)
+        transport = httpx.ASGITransport(app=setup.app)
+        async with (
+            httpx.AsyncClient(transport=transport, base_url=ORIGIN) as person,
+            httpx.AsyncClient(transport=transport, base_url=ORIGIN) as app,
+        ):
+            person.cookies.set(setup.settings.session_cookie_name, setup.token)
+            switch = (await person.get(f"{DESK}/ai-writes")).json()
+            on = await person.put(
+                f"{DESK}/ai-writes",
+                headers=WRITE,
+                json={"expected_revision": switch["revision"], **SWITCH, "stage": True},
+            )
+            assert on.status_code == 200, on.text
+            made = await person.post(
+                "/v1/sales-xray/integrations/keys",
+                headers=WRITE,
+                json={
+                    "name": "Fictional pipeline admin",
+                    "scopes": ["leads:read", "leads:write", "leads:stage", "leads:assign"],
+                },
+            )
+            assert made.status_code == 200, made.text
+            app.headers["Authorization"] = f"Bearer {made.json()['key']}"
+            ids = []
+            for n in range(5):
+                added = await app.post("/v1/api/leads", json={"name": f"Clash Lead {n} (test)"})
+                assert added.status_code == 201, added.text
+                ids.append(added.json()["id"])
+            yield setup, app, sorted(ids)
+    finally:
+        await setup.engine.dispose()
+
+
+def _give(ids: list[str], person: str, request: str) -> dict[str, Any]:
+    return {
+        "lead_ids": ids,
+        "change": {"assign": {"person_id": person}},
+        "request_id": request,
+    }
+
+
+async def _waiting(setup: Any, requests: int) -> None:
+    """Until this many requests wait for another one's rows."""
+    async with setup.sessions() as db:
+        for _ in range(100):
+            stopped = await db.scalar(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity"
+                    " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                )
+            )
+            if int(stopped or 0) >= requests:
+                return
+            await db.rollback()
+            await asyncio.sleep(0.05)
+    raise AssertionError("nobody waited")
+
+
+def test_an_apps_note_on_one_of_the_leads_and_the_bulk_change_both_go_through(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with _five_leads(postgres_harness, tmp_path) as (setup, app, ids):
+            tenant, admin = setup.state.tenant_id, setup.state.person_id
+            mate = str((await seed(setup.engine, tenant_id=tenant, role="member")).person_id)
+            async with setup.sessions() as db, db.begin():
+                desk = LeadDesk(db, Viewer(admin, tenant, "admin", "Fictional Admin"))
+                another = Door("app", None, "Fictional app", frozenset({"leads:notes"}))
+                # Another app is on the fourth lead when the bulk change comes in.
+                await desk._lead(UUID(ids[3]), lock=True)
+                bulk = asyncio.create_task(
+                    app.post("/v1/api/leads/bulk", json=_give(ids, mate, "req-clash-0001"))
+                )
+                await _waiting(setup, 1)
+                await AiWrites(desk, another).note(
+                    UUID(ids[3]), "Wants a call at six", request_id="req-clash-note"
+                )
+            done = await bulk
+            assert done.status_code == 200, done.text
+            assert (done.json()["applied"], done.json()["failed_count"]) == (5, 0)
+            assert {owner for _, owner in (await _leads(setup, ids)).values()} == {mate}
+            async with setup.sessions() as db:
+                notes = await db.scalar(
+                    select(func.count())
+                    .select_from(LeadEvent)
+                    .where(LeadEvent.lead_id == UUID(ids[3]), LeadEvent.kind == "note")
+                )
+            assert notes == 1
+
+    run(exercise())
+
+
+def test_two_bulk_changes_of_the_same_leads_go_one_after_the_other(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with _five_leads(postgres_harness, tmp_path) as (setup, app, ids):
+            tenant = setup.state.tenant_id
+            first, second = [
+                str((await seed(setup.engine, tenant_id=tenant, role="member")).person_id)
+                for _ in range(2)
+            ]
+            async with setup.sessions() as db, db.begin():
+                # Neither gets past its first line of history until both have begun.
+                await AuditRepository(db)._lock_tenant_chain(tenant)
+                one = asyncio.create_task(
+                    app.post("/v1/api/leads/bulk", json=_give(ids, first, "req-clash-0002"))
+                )
+                two = asyncio.create_task(
+                    app.post("/v1/api/leads/bulk", json=_give(ids[::-1], second, "req-clash-0003"))
+                )
+                await _waiting(setup, 2)
+            for answer in (await one, await two):
+                assert answer.status_code == 200, answer.text
+                assert (answer.json()["applied"], answer.json()["failed_count"]) == (5, 0)
+            owners = {owner for _, owner in (await _leads(setup, ids)).values()}
+            assert owners in ({first}, {second})
+
+    run(exercise())
+
+
+class _Clash(Exception):
+    sqlstate = "40P01"
+
+
+def test_a_bulk_change_the_database_ended_is_made_once_more(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def exercise() -> None:
+        async with _five_leads(postgres_harness, tmp_path) as (setup, app, ids):
+            tenant = setup.state.tenant_id
+            mate = str((await seed(setup.engine, tenant_id=tenant, role="member")).person_id)
+            real, left = AiWrites.bulk, [1]
+
+            async def ended(self: AiWrites, *rest: Any, **how: Any) -> Any:
+                """Every lead is changed, and then the database ends the request."""
+                answer = await real(self, *rest, **how)
+                if left[0]:
+                    left[0] -= 1
+                    raise DBAPIError("a bulk change", None, _Clash())
+                return answer
+
+            monkeypatch.setattr(AiWrites, "bulk", ended)
+            done = await app.post("/v1/api/leads/bulk", json=_give(ids, mate, "req-clash-0004"))
+            assert done.status_code == 200, done.text
+            assert done.json()["applied"] == 5 and left == [0]
+
+            # The same from an AI app's tool.
+            left[0] = 1
+            asked = {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                    "name": "update_leads",
+                    "arguments": _give(ids, str(setup.state.person_id), "req-clash-0005"),
+                },
+            }
+            answer = (await app.post("/v1/mcp", json=asked)).json()["result"]
+            assert answer["isError"] is False, answer
+            assert answer["structuredContent"]["applied"] == 5 and left == [0]
+            async with setup.sessions() as db:
+                kept = await db.scalar(
+                    select(func.count())
+                    .select_from(IntegrationWrite)
+                    .where(IntegrationWrite.action == "assign")
+                )
+            assert kept == 10  # each lead's change once per request
+
+            # Ended twice, it is said: nothing goes round and round.
+            left[0] = 2
+            with pytest.raises(DBAPIError):
+                await app.post("/v1/api/leads/bulk", json=_give(ids, mate, "req-clash-0006"))
+            assert left == [0]
 
     run(exercise())

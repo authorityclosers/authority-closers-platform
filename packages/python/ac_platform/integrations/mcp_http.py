@@ -58,6 +58,7 @@ from ac_platform.integrations.api_http import (
     UndoBody,
     UploadBody,
     make_opener,
+    once_more,
 )
 from ac_platform.integrations.oauth_http import connect_scopes
 from ac_platform.integrations.scopes import WORKSPACE_SETUP
@@ -1125,6 +1126,12 @@ def _fail(ident: Any, code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": ident, "error": {"code": code, "message": message}}
 
 
+def _to_many(message: Any) -> bool:
+    """Whether this call changes many leads at once (update_leads)."""
+    params = message.get("params") if isinstance(message, dict) else None
+    return isinstance(params, dict) and params.get("name") == "update_leads"
+
+
 async def handle(reader: Reader, message: dict[str, Any]) -> dict[str, Any] | None:
     """One JSON-RPC request in, its answer out (None for a notification)."""
     method, ident = message.get("method"), message.get("id")
@@ -1219,14 +1226,15 @@ def install_mcp_http(application: FastAPI, ctx: RouteContext) -> None:
             message = json.loads(raw) if 0 < len(raw) <= MAX_BODY else None
         except ValueError:
             message = None
-        try:
+
+        async def answered() -> dict[str, Any] | None:
             async with open_reader(request) as reader:
                 if not isinstance(message, dict):
-                    answer: dict[str, Any] | None = _fail(
-                        None, -32600, "Send one JSON-RPC message."
-                    )
-                else:
-                    answer = await handle(reader, message)
+                    return _fail(None, -32600, "Send one JSON-RPC message.")
+                return await handle(reader, message)
+
+        try:
+            answer = await (once_more(answered) if _to_many(message) else answered())
         except ApiError as error:
             return await refused(error, request)
         if answer is None:

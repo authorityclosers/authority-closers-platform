@@ -923,6 +923,7 @@ class AiWrites:
                 f"Above {policy.PREVIEW_ABOVE} leads, preview first and send its preview_sha.",
             )
         spec = change[kind]
+        await self.desk.hold(ids)
         applied, unchanged = 0, 0
         failed: list[dict[str, str]] = []
         changes: list[str] = []
@@ -1261,6 +1262,7 @@ class AiWrites:
                 mine.append(row)
         if not mine:
             raise AiWriteError(404, "change_missing", "No changes from that request to undo.")
+        await self.desk.hold(row.lead_id for row in mine)
         undone, kept = 0, []
         for row in mine:
             try:
