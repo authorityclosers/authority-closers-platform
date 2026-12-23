@@ -63,19 +63,26 @@ def postgres_harness() -> Any:
 
 
 class Stop:
-    """Holds the first call of one method until it may go on."""
+    """Holds the first call of one method until it may go on; ``after``: with its work done."""
 
     def __init__(
-        self, monkeypatch: pytest.MonkeyPatch, owner: type, name: str, *, armed: bool = True
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        owner: type,
+        name: str,
+        *,
+        armed: bool = True,
+        after: bool = False,
     ) -> None:
         self.armed, self.reached, self.go_on = armed, asyncio.Event(), asyncio.Event()
         real = getattr(owner, name)
 
         async def held(this: Any, *args: Any, **options: Any) -> Any:
+            done = await real(this, *args, **options) if after else None
             if self.armed and not self.reached.is_set():
                 self.reached.set()
                 await asyncio.wait_for(self.go_on.wait(), 60)
-            return await real(this, *args, **options)
+            return done if after else await real(this, *args, **options)
 
         monkeypatch.setattr(owner, name, held)
 

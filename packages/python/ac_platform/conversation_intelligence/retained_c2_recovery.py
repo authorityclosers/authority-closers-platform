@@ -294,7 +294,8 @@ class RetainedC2ReuseService:
                         ConversationInferenceTask.stage == "C2",
                         ConversationInferenceTask.erased_at.is_(None),
                     )
-                    .with_for_update()
+                    # A copy being transcribed right now keeps this row for the whole answer.
+                    .with_for_update(skip_locked=True)
                 )
             ).all()
             if not source_tasks:

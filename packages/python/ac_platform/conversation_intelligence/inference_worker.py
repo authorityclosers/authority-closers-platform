@@ -1065,6 +1065,17 @@ class ConversationInferenceWorker:
             )
             raise
 
+    async def _lock_owner(self, db: AsyncSession, job: Job) -> None:
+        """The call's owner before the call and its accounts, the order of the owner's own
+        requests: ``_scope`` checks the quote and so takes the accounts."""
+        task = await db.scalar(
+            select(ConversationInferenceTask).where(ConversationInferenceTask.job_id == job.id)
+        )
+        if task is not None and isinstance(actor_from_row(task), ProcessingActor):
+            recording = await db.get(ConversationRecording, task.recording_id)
+            if recording is not None:
+                await lock_recording_owner(db, recording, now=self.clock())
+
     async def _dispatch(self, work: Work) -> tuple[UUID, str] | None:
         """Run the job's provider stage; its run and stage, None for an acknowledgement."""
         # Both media erasure and inference hold this fence BEFORE locking DB rows.
@@ -1081,12 +1092,11 @@ class ConversationInferenceWorker:
                     return None
                 if job.dispatch_started_at is not None and not retry:
                     raise ConversationConflict("A previous provider dispatch needs reconciliation.")
+                await self._lock_owner(db, job)
                 scope = await self._scope(db, job)
                 if scope.task.stage == "C2":
                     scope.source_key = await resolve_source_key(db, scope.recording)
                 payload = await fenced.run(self._payload, scope)
-                if isinstance(actor_from_row(scope.task), ProcessingActor):
-                    await lock_recording_owner(db, scope.recording, now=self.clock())
                 service = ConversationInference(ConversationApplication(db, clock=self.clock))
                 minutes, budget = await service.accounts(scope.recording, scope.quoted)
                 before = MinuteAccount.from_dict(minutes.snapshot)
