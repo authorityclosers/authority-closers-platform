@@ -27,6 +27,8 @@ vi.mock("../shell/calm/desktop-ui", async (original) => ({
 import { SalesHome } from "./sales-home";
 import { indiaToday, shiftDay } from "./home-day";
 import { resetHomeReads } from "./home-load";
+import { setKeptStoreForTests, type KeptStore } from "../shell/kept-data";
+import { WorkspaceAccessContext } from "../workspace-access";
 import { NoticeCenter } from "../notice-center";
 import type { LibrarySubmission } from "../acquisition-client";
 
@@ -1574,3 +1576,152 @@ it("keeps Visits and bookings off a phone-width Home", async () => {
     window.matchMedia = original;
   }
 });
+
+// 23 Dec 2026: after a new start of the app Home was an outline until the desk
+// had answered, and its counts, money and tasks only a round after that.
+it.each([true, false])(
+  "draws Home as it was when the app starts again, and asks everything together (manager: %s)",
+  async (manager) => {
+    type Kept = Awaited<ReturnType<KeptStore["all"]>>[number];
+    const disk = new Map<string, Kept>();
+    const start = () => {
+      resetHomeReads();
+      setKeptStoreForTests({
+        all: async () => [...disk.values()],
+        put: async (entry) => {
+          disk.set(`${entry.owner} ${entry.name}`, entry);
+        },
+        drop: async (entries) => {
+          for (const { owner: who, name } of entries)
+            disk.delete(`${who} ${name}`);
+        },
+        clear: async () => disk.clear(),
+      });
+    };
+    const show = async () => {
+      host = document.createElement("div");
+      document.body.append(host);
+      root = createRoot(host);
+      await act(async () =>
+        root.render(
+          <WorkspaceAccessContext.Provider
+            value={{
+              status: "ready",
+              authenticated: true,
+              context: { personId: "p", sessionId: "s", tenantId: "demo" },
+              retry: () => undefined,
+            }}
+          >
+            <SalesHome manager={manager} />
+          </WorkspaceAccessContext.Provider>,
+        ),
+      );
+      for (let turn = 0; turn < 5; turn += 1)
+        await act(async () => Promise.resolve());
+    };
+    const own = {
+      counts: { new: 3, open_leads: 7, follow_ups_today: 1 },
+      numbers: desk([]).numbers,
+      numbers_week: desk([]).numbers,
+      numbers_month: desk([]).numbers,
+      to_call_today: { left: 4, called: 2 },
+      next_lead: row("umesh sample"),
+      upcoming: [],
+      new_key: "new",
+      open_key: "open_leads",
+    };
+    const mine = { ...desk([]), sides: { inbound: own, cold: own } };
+    const target = { won: 200_000, target: 500_000, month_gone: 0.5 };
+    window.localStorage.setItem("sx:home-sides", "10");
+    start();
+    answer({
+      "/v1/lead-desk": manager ? owner(mine) : mine,
+      "/v1/lead-desk/team": team({ new: 4 }),
+      "/v1/lead-desk/sides?scope=mine": { inbound: { leads: 3 } },
+      "/v1/lead-desk/performance/sellers*": effort(true),
+      "/v1/lead-desk/tasks?view=today": {
+        tasks: [
+          {
+            task_id: "t1",
+            revision: 1,
+            kind: "task",
+            status: "open",
+            title: "Send the floor plan",
+            starts_at: new Date().toISOString(),
+            lead_id: null,
+            lead_name: null,
+          },
+        ],
+        counts: {},
+      },
+      "/v1/lead-desk/revenue?scope=*": {
+        month: indiaToday().slice(0, 7),
+        needs: null,
+        amount_not_set: 0,
+        sellers: [],
+        ...target,
+      },
+      "/v1/lead-desk/revenue/targets": {
+        revision: 1,
+        can_manage: true,
+        typical_deal: 200_000,
+        targets: [],
+      },
+      "/v1/lead-desk/work-queue": {
+        fresh: [row("meera sample")],
+        stale: [],
+        hot: [],
+        overdue: [],
+        due: [],
+        upcoming: [],
+        visits: [],
+        counts: { priority: 1, fresh: 1 },
+        generated_at: new Date().toISOString(),
+      },
+      ...counts("all", 4, 18, 2, 9),
+      ...stages({ interested: 6, follow_up: 9 }, { follow_up: 9 }),
+    });
+    // The month's percent counts up each time its bar is drawn, and the queue's
+    // button says that it is being read.
+    const words = () =>
+      host.textContent
+        ?.replace(/(of ₹5 L · [A-Z][a-z]+)\d+%/, "$1")
+        .replace("Refreshing…", "Refresh");
+    await show();
+    const before = words();
+    expect(before).toContain("Send the floor plan");
+    expect(before).toContain("of ₹5 L");
+    if (manager)
+      expect(figures().slice(0, 4)).toEqual([
+        ["new", "4", true],
+        ["open", "18", false],
+        ["late", "9", true],
+        ["unowned", "2", true],
+      ]);
+    else
+      for (const name of ["Umesh Sample", "Meera Sample"])
+        expect(before).toContain(name);
+    await act(async () => root.unmount());
+    host.remove();
+
+    start();
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>((input) => {
+        asked.push(String(input));
+        return new Promise(() => undefined);
+      }),
+    );
+    await show();
+    expect(words()).toBe(before);
+    expect(asked).toEqual(
+      expect.arrayContaining([
+        "/v1/lead-desk",
+        "/v1/lead-desk/tasks?view=today",
+        ...(manager ? Object.keys(counts("all", 0, 0, 0)) : []),
+      ]),
+    );
+    setKeptStoreForTests(null);
+  },
+);

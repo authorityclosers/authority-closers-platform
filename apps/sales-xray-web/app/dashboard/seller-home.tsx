@@ -108,7 +108,7 @@ import { SIDE_WORD, type FloorSide } from "./home-side";
 import { ChooseFaceLine } from "../people/choose-face-once";
 import { SlotLayout } from "../ui/slots/slot-layout";
 import { SELLER_HOME } from "./home-slots/plans";
-import { homeKept, keepHome, retryHome, sharedRead } from "./home-load";
+import { keepHome, retryHome, sharedRead, useHomeKept } from "./home-load";
 import { LaterSheet, SwipeRow, type Later } from "./home-swipe";
 import { breakLength } from "./home-today";
 import { Count } from "./metric-pager";
@@ -137,13 +137,14 @@ import { talkOrDash } from "./talk-time";
 /** Which lead types this seller works: GET /sides (Leads session, 31 Oct). */
 type SidesAccess = { inbound: boolean; cold: boolean };
 const SIDES_KEY = "sides:mine";
+const INBOUND_ALONE: SidesAccess = { inbound: true, cold: false };
 
 /** Both types, until an owner access setting exists (handoff: owner decides). */
 export function useSidesAccess(enabled = true): SidesAccess | null {
   // What it was last time, at once; the read only refreshes it.
-  const [access, setAccess] = useState<SidesAccess | null>(() =>
-    homeKept<SidesAccess>(SIDES_KEY),
-  );
+  const last = useHomeKept<SidesAccess>(SIDES_KEY);
+  const [access, setAccess] = useState<SidesAccess | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
@@ -160,14 +161,13 @@ export function useSidesAccess(enabled = true): SidesAccess | null {
         setAccess(next);
       },
       () => {
-        // Not known: Inbound alone, the default, with no selector.
-        if (!controller.signal.aborted)
-          setAccess((known) => known ?? { inbound: true, cold: false });
+        if (!controller.signal.aborted) setFailed(true);
       },
     );
     return () => controller.abort();
   }, [enabled]);
-  return access;
+  // Not known: Inbound alone, the default, with no selector.
+  return access ?? last ?? (failed ? INBOUND_ALONE : null);
 }
 
 /** What a follow-up is for. The app's own "Call back Asha Rao" under Asha Rao
@@ -323,6 +323,7 @@ export function useTaskList(withLate = false) {
 
 const TODAY_KEY = "tasks:today";
 const LATE_KEY = "tasks:late";
+const NONE_LATE: ListedTask[] = [];
 type Today = { tasks: ListedTask[]; overdue: number };
 
 /** The Tasks page's Today, and how many are overdue: one truth with Tasks
@@ -339,17 +340,14 @@ export function useTodayTasks(withLate = false): {
   setLate: (next: ListedTask[]) => void;
   reload: () => void;
 } {
-  // What Today showed last in this workspace, so a return to Home draws the
-  // tasks at once and the read only refreshes them (QA robot 27a7dd88).
-  const [tasks, setShown] = useState<ListedTask[] | null>(
-    () => homeKept<Today>(TODAY_KEY)?.tasks ?? null,
-  );
-  const [overdue, setOverdue] = useState<number | null>(
-    () => homeKept<Today>(TODAY_KEY)?.overdue ?? null,
-  );
-  const [late, setLateShown] = useState<ListedTask[]>(() =>
-    withLate ? (homeKept<ListedTask[]>(LATE_KEY) ?? []) : [],
-  );
+  // What Today showed last in this workspace, so a return to Home (QA robot
+  // 27a7dd88) and a new start of the app draw the tasks at once, and the read
+  // only refreshes them.
+  const last = useHomeKept<Today>(TODAY_KEY);
+  const lastLate = useHomeKept<ListedTask[]>(LATE_KEY);
+  const [tasks, setShown] = useState<ListedTask[] | null>(null);
+  const [overdue, setOverdue] = useState<number | null>(null);
+  const [late, setLateShown] = useState<ListedTask[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -392,13 +390,14 @@ export function useTodayTasks(withLate = false): {
   // A task added anywhere (the header's +, a lead) shows at once (218, 219).
   useTasksChanged(reload);
   // A task ticked here is kept as ticked.
-  const setTasks = useCallback((next: ListedTask[]) => {
-    setShown(next);
-    keepHome<Today>(TODAY_KEY, {
-      tasks: next,
-      overdue: homeKept<Today>(TODAY_KEY)?.overdue ?? 0,
-    });
-  }, []);
+  const lastOverdue = last?.overdue ?? 0;
+  const setTasks = useCallback(
+    (next: ListedTask[]) => {
+      setShown(next);
+      keepHome<Today>(TODAY_KEY, { tasks: next, overdue: lastOverdue });
+    },
+    [lastOverdue],
+  );
   const setLate = useCallback(
     (next: ListedTask[]) => {
       setLateShown(next);
@@ -406,7 +405,15 @@ export function useTodayTasks(withLate = false): {
     },
     [withLate],
   );
-  return { tasks, late, overdue, failed, setTasks, setLate, reload };
+  return {
+    tasks: tasks ?? last?.tasks ?? null,
+    late: late ?? (withLate ? lastLate : null) ?? NONE_LATE,
+    overdue: overdue ?? last?.overdue ?? null,
+    failed,
+    setTasks,
+    setLate,
+    reload,
+  };
 }
 
 function Head({
@@ -1953,7 +1960,7 @@ export function RecentCalls({ side = null }: { side?: Side | null }) {
   useEffect(() => {
     if (read.status === "ready") keepHome<WeekActivity>(WEEK_KEY, read);
   }, [read]);
-  const shown = homeKept<WeekActivity>(WEEK_KEY);
+  const shown = useHomeKept<WeekActivity>(WEEK_KEY);
   const week = read.status === "loading" && shown ? shown : read;
   const [now] = useState(() => new Date());
   if (week.status === "off") return null;

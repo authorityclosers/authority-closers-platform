@@ -5,7 +5,10 @@
  * sat on grey boxes for ever, with no error and no Retry).
  *
  * - Each read keeps its last good answer for the workspace: a read that fails
- *   shows what was there before, not grey boxes.
+ *   shows what was there before, not grey boxes. The next start of the app
+ *   draws it too, from this device (kept-data.ts), and reads again behind it.
+ * - Home says "today": a number belongs to the India day it was read on, and
+ *   an earlier day's is no answer.
  * - After 8 s with a read still missing or failed, one calm corner card says
  *   so with Retry, which reads everything again; it goes once all is in.
  * - A workspace switch forgets every answer (workspace-change.ts).
@@ -16,12 +19,23 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 
+import { identityOf } from "../calls-cache";
 import { dismissNotice, notify } from "../notice-center";
+import { keepData, keptNow, useKept } from "../shell/kept-data";
+import { forDevice } from "../shell/kept-safe";
+import { useWorkspaceAccess } from "../workspace-access";
 import { onWorkspaceChange, workspaceGeneration } from "../workspace-change";
+import { indiaToday } from "./home-day";
 
 type Health = "pending" | "ok" | "failed";
 
-const kept = new Map<string, unknown>();
+/** An answer and the India day it was asked on. */
+type Answer = { day: string; value: unknown };
+
+const kept = new Map<string, Answer>();
+/** Whose they are, once the app knows, and those that came before it did. */
+let owner: string | null = null;
+const unsaved = new Set<string>();
 const health = new Map<string, Health>();
 const listeners = new Set<() => void>();
 let round = 0;
@@ -41,6 +55,7 @@ const subscribe = (listener: () => void) => {
 
 onWorkspaceChange((reread) => {
   kept.clear();
+  unsaved.clear();
   health.clear();
   flying.clear();
   // The workspace shown is known: what Home shows is read for it.
@@ -82,22 +97,79 @@ export function useHomeAutoRefresh(every = 120_000) {
 /** Tests: start from nothing. */
 export function resetHomeReads() {
   kept.clear();
+  unsaved.clear();
+  owner = null;
   health.clear();
   flying.clear();
   round = 0;
   emit();
 }
 
+/** What stays on this device for the next start: Home as it opens, never a
+ *  past day looked at. */
+const ON_DEVICE =
+  /^(?:(?:desk|queue)(?::fresh)?|effort:1|tasks:(?:today|late)|(?:counts|money|revenue|overdue|follow-ups|late|visits|panel|sides):.+)$/;
+const deviceName = (key: string) => `home:${key}`;
+
+function toDevice(key: string) {
+  const answer = kept.get(key);
+  if (!answer || !ON_DEVICE.test(key)) return;
+  if (!owner) {
+    unsaved.add(key);
+    return;
+  }
+  const name = deviceName(key);
+  // Nothing takes an older answer's place there, and no place of its own.
+  if (answer.value === null && keptNow(owner, name) === null) return;
+  keepData<Answer>(owner, name, {
+    day: answer.day,
+    value: forDevice(answer.value),
+  });
+}
+
+/** The app knows whose Home this is: another one's answers go, and those that
+ *  came before it knew are kept for them. */
+function openedFor(who: string | null) {
+  if (!who) return;
+  if (owner && owner !== who) {
+    kept.clear();
+    unsaved.clear();
+  }
+  owner = who;
+  for (const key of unsaved) toDevice(key);
+  unsaved.clear();
+}
+
+const ofToday = (answer: Answer | null | undefined): Answer | null =>
+  answer?.day === indiaToday() ? answer : null;
+
+/** What Home showed last today, for this person here alone: from this visit,
+ *  else from this device, a moment after the app starts. */
+function useLast(key: string): Answer | null {
+  const who = identityOf(useWorkspaceAccess()?.context);
+  useEffect(() => openedFor(who), [who]);
+  const device = useKept<Answer>(who, deviceName(key));
+  const visit = owner === null || owner === who ? kept.get(key) : null;
+  return ofToday(visit) ?? ofToday(device);
+}
+
 /** The answer a block that reads on its own showed last in this workspace,
  *  kept with Home's other reads and forgotten with them on a switch: a return
  *  to Home draws it at once, at its size, and its read only refreshes it (QA
  *  robot 27a7dd88, 9 Nov 2026). */
-export function homeKept<T>(key: string): T | null {
-  return (kept.get(key) as T | undefined) ?? null;
+export function useHomeKept<T>(key: string): T | null {
+  return (useLast(key)?.value as T | undefined) ?? null;
 }
 
-export function keepHome<T>(key: string, value: T) {
-  kept.set(key, value);
+/** `day`: the India day it was asked on, when the answer came later. */
+export function keepHome<T>(key: string, value: T, day = indiaToday()) {
+  kept.set(key, { day, value });
+  toDevice(key);
+}
+
+/** Tests: what is kept in this visit. */
+export function homeKept<T>(key: string): T | null {
+  return (ofToday(kept.get(key))?.value as T | undefined) ?? null;
 }
 
 /** Reads on their way, so two parts of Home that ask the same thing at the same
@@ -153,7 +225,7 @@ export function sharedRead<T>(
   return flight.answer;
 }
 
-type Got<T> = { key: string; value: T | null; failed: boolean };
+type Got = { key: string; answer: Answer | null; failed: boolean };
 
 /** One of Home's reads: its answer (or the last good one) and whether it failed. */
 export function useHomeRead<T>(
@@ -165,35 +237,29 @@ export function useHomeRead<T>(
     () => round,
     () => 0,
   );
-  const [got, setGot] = useState<Got<T>>(() => ({
-    key,
-    value: (kept.get(key) as T | undefined) ?? null,
-    failed: false,
-  }));
+  const last = useLast(key);
+  const [got, setGot] = useState<Got>({ key, answer: null, failed: false });
   useEffect(() => {
     let gone = false;
     // An answer that lands after a workspace switch is another workspace's.
     const world = workspaceGeneration();
     const stale = () => gone || world !== workspaceGeneration();
+    const day = indiaToday();
     health.set(key, "pending");
     emit();
     const flight = board(key, read);
     flight.answer.then(
       (value) => {
         if (stale()) return;
-        kept.set(key, value);
+        keepHome(key, value, day);
         health.set(key, "ok");
-        setGot({ key, value, failed: false });
+        setGot({ key, answer: { day, value }, failed: false });
         emit();
       },
       () => {
         if (stale()) return;
         health.set(key, "failed");
-        setGot({
-          key,
-          value: (kept.get(key) as T | undefined) ?? null,
-          failed: true,
-        });
+        setGot({ key, answer: null, failed: true });
         emit();
       },
     );
@@ -206,10 +272,14 @@ export function useHomeRead<T>(
     };
     // The read is the caller's inline function: the key says what it reads.
   }, [key, tick]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Another key (a side or a period): its last good answer at once.
-  return got.key === key
-    ? { value: got.value, failed: got.failed }
-    : { value: (kept.get(key) as T | undefined) ?? null, failed: false };
+  // Another key (a side or a period), a failed read or a new start of the app:
+  // the last good answer at once.
+  const mine = got.key === key ? got : null;
+  const answer = ofToday(mine?.answer) ?? last;
+  return {
+    value: (answer?.value as T | undefined) ?? null,
+    failed: mine?.failed ?? false,
+  };
 }
 
 const NOTICE = "home-load";

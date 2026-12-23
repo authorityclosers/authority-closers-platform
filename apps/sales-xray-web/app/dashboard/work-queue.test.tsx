@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { resetHomeReads } from "./home-load";
 import { WorkQueue } from "./work-queue";
 import {
   readWorkQueue,
@@ -48,6 +49,7 @@ const queue: Queue = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  resetHomeReads();
   window.history.replaceState(null, "", "/dashboard");
   host = document.createElement("div");
   document.body.append(host);

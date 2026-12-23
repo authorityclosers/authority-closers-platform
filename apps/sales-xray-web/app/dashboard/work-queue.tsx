@@ -22,6 +22,8 @@ import {
 import { LeadSignals } from "../leads/lead-signals";
 import { AppCard, AppCardSkeleton, AppLogo } from "../leads/app-card";
 import { notify } from "../notice-center";
+import { indiaToday } from "./home-day";
+import { keepHome, useHomeKept } from "./home-load";
 import { tellQueueOverdue } from "./queue-overdue";
 import styles from "./work-queue.module.css";
 import { useWideHome } from "./wide-home";
@@ -82,7 +84,12 @@ function QueueLead({ lead, note }: { lead: LeadRow; note?: string }) {
 }
 
 export function WorkQueue() {
-  const [queue, setQueue] = useState<Queue | null>(null);
+  const calm = useDesktopUi();
+  // The queue it showed last today, until the read below refreshes it.
+  const kept = calm ? "queue:fresh" : "queue";
+  const last = useHomeKept<Queue>(kept);
+  const [fresh, setQueue] = useState<Queue | null>(null);
+  const queue = fresh ?? last;
   const requestedTab = useSyncExternalStore(
     (change) => {
       window.addEventListener("popstate", change);
@@ -103,7 +110,6 @@ export function WorkQueue() {
   const [failed, setFailed] = useState(false);
   // Phone Home shows no Site visits tab (see wide-home.ts).
   const wide = useWideHome();
-  const calm = useDesktopUi();
   const sequence = useRef(0);
   const tabStrip = useRef<HTMLDivElement>(null);
   // Today's list above reads the same number, before the page is painted.
@@ -119,6 +125,7 @@ export function WorkQueue() {
     let fetched = 0;
     const refresh = async () => {
       const request = ++sequence.current;
+      const day = indiaToday();
       try {
         const next = await (calm
           ? readWorkQueue(controller.signal, true)
@@ -129,6 +136,7 @@ export function WorkQueue() {
           !next?.counts
         )
           return;
+        keepHome(kept, next, day);
         setQueue(next);
         setFailed(false);
         fetched = Date.now();
@@ -161,7 +169,7 @@ export function WorkQueue() {
       window.removeEventListener("focus", focus);
       document.removeEventListener("visibilitychange", focus);
     };
-  }, [attempt, calm]);
+  }, [attempt, calm, kept]);
   useEffect(() => {
     const strip = tabStrip.current;
     const selected = strip?.querySelector<HTMLElement>(

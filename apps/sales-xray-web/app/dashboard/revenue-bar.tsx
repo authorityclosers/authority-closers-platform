@@ -13,7 +13,7 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 import { Sheet } from "../ui/sheet";
-import { homeKept, keepHome, sharedRead } from "./home-load";
+import { keepHome, sharedRead, useHomeKept } from "./home-load";
 import {
   inr,
   monthName,
@@ -203,12 +203,12 @@ export function RevenueBar({
   scope: "mine" | "team";
   end?: ReactNode;
 }) {
-  // The last answer draws the bar at once on a return to Home, so it never
-  // pushes the page down a second time.
+  // The last answer draws the bar at once on a return to Home and on a new
+  // start of the app, so it never pushes the page down a second time.
   const kept = `revenue:${scope}`;
-  const [revenue, setRevenue] = useState<Revenue | null>(() =>
-    homeKept<Revenue>(kept),
-  );
+  const last = useHomeKept<Revenue>(kept);
+  const [fresh, setRevenue] = useState<Revenue | null>(null);
+  const revenue = fresh ?? last;
   const [open, setOpen] = useState(false);
   const percent = useCountUp(
     revenue && revenue.target

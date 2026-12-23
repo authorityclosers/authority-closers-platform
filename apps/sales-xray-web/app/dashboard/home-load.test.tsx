@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, Activity } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   notices: [] as Array<{
@@ -23,6 +23,9 @@ vi.mock("../notice-center", () => ({
 const { HomeLoadWatch, homeKept, resetHomeReads, retryHome, useHomeRead } =
   await import("./home-load");
 const { announceWorkspaceChange } = await import("../workspace-change");
+const { setKeptStoreForTests } = await import("../shell/kept-data");
+type KeptStore = import("../shell/kept-data").KeptStore;
+const { WorkspaceAccessContext } = await import("../workspace-access");
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -230,3 +233,145 @@ it.each(homes)(
     expect(mocks.dismissed).toEqual(["home-load"]);
   },
 );
+
+// 23 Dec 2026: every start of the app drew outlines until the server answered.
+type Kept = Awaited<ReturnType<KeptStore["all"]>>[number];
+const ASHA = { personId: "asha", sessionId: "s1", tenantId: "demo-homes" };
+/** What the device holds: it outlives a start of the app. */
+let disk: Map<string, Kept>;
+/** The app closed and opened again: memory gone, the device as it was. */
+function restart() {
+  resetHomeReads();
+  setKeptStoreForTests({
+    all: async () => [...disk.values()],
+    put: async (entry) => {
+      disk.set(`${entry.owner} ${entry.name}`, entry);
+    },
+    drop: async (entries) => {
+      for (const { owner, name } of entries) disk.delete(`${owner} ${name}`);
+    },
+    clear: async () => disk.clear(),
+  });
+}
+/** Overdue follow-ups, a number Home keeps. */
+function Overdue({ read }: { read: () => Promise<unknown> }) {
+  const { value, failed } = useHomeRead("overdue:team", read);
+  return (
+    <p data-failed={failed || undefined}>
+      {value === null ? "…" : JSON.stringify(value)}
+    </p>
+  );
+}
+const open = (who: typeof ASHA | null, read: () => Promise<unknown>) =>
+  act(async () =>
+    root.render(
+      <WorkspaceAccessContext.Provider
+        value={{
+          status: "ready",
+          authenticated: true,
+          context: who,
+          retry: () => undefined,
+        }}
+      >
+        <HomeLoadWatch />
+        <Overdue read={read} />
+      </WorkspaceAccessContext.Provider>,
+    ),
+  );
+const close = () => act(async () => root.render(null));
+const onItsWay = () => new Promise<never>(() => undefined);
+
+describe("a new start of the app", () => {
+  beforeEach(() => {
+    vi.setSystemTime(new Date("2026-12-23T18:00:00+05:30"));
+    disk = new Map();
+    restart();
+  });
+  afterEach(() => setKeptStoreForTests(null));
+
+  it("draws the last numbers before any answer, then the new ones", async () => {
+    await open(ASHA, async () => 12);
+    await close();
+    restart();
+    let land: (value: number) => void = () => undefined;
+    await open(ASHA, () => new Promise<number>((resolve) => (land = resolve)));
+    expect(host.textContent).toBe("12");
+    await act(async () => land(15));
+    expect(host.textContent).toBe("15");
+  });
+
+  it.each([
+    ["person", { ...ASHA, personId: "ravi" }],
+    ["session", { ...ASHA, sessionId: "s2" }],
+    ["company", { ...ASHA, tenantId: "demo-motors" }],
+  ])("never shows them to another %s", async (_, other) => {
+    await open(ASHA, async () => 12);
+    await close();
+    // Signed in again in place, then after a new start.
+    await open(other, onItsWay);
+    expect(host.textContent).toBe("…");
+    await close();
+    restart();
+    await open(other, onItsWay);
+    expect(host.textContent).toBe("…");
+    await act(async () => undefined);
+    expect(disk.size).toBe(0);
+  });
+
+  it("never shows an earlier India day's numbers", async () => {
+    vi.setSystemTime(new Date("2026-12-23T23:50:00+05:30"));
+    await open(ASHA, async () => 12);
+    // Left open past midnight in India: the next round waits for today's.
+    vi.setSystemTime(new Date("2026-12-24T00:05:00+05:30"));
+    await open(ASHA, onItsWay);
+    await act(async () => retryHome());
+    expect(host.textContent).toBe("…");
+    await close();
+    // Closed and opened again: the same.
+    restart();
+    await open(ASHA, onItsWay);
+    expect(host.textContent).toBe("…");
+  });
+
+  it("says when the numbers behind them didn't load", async () => {
+    await open(ASHA, async () => 12);
+    await close();
+    restart();
+    await open(ASHA, () => Promise.reject(new Error("offline")));
+    expect(host.textContent).toBe("12");
+    expect(host.querySelector("[data-failed]")).not.toBeNull();
+    await act(async () => vi.advanceTimersByTime(8_000));
+    expect(mocks.notices.at(-1)?.title).toBe("Some numbers didn\u2019t load");
+  });
+
+  it("keeps an answer that came before the app knew who is here", async () => {
+    const read = async () => 12;
+    await open(null, read);
+    expect(disk.size).toBe(0);
+    await open(ASHA, read);
+    await close();
+    restart();
+    await open(ASHA, onItsWay);
+    expect(host.textContent).toBe("12");
+  });
+
+  it("lets an answer of nothing replace the number before it", async () => {
+    await open(ASHA, async () => 12);
+    await close();
+    await open(ASHA, async () => null);
+    expect(host.textContent).toBe("…");
+    await close();
+    restart();
+    await open(ASHA, onItsWay);
+    expect(host.textContent).toBe("…");
+  });
+
+  it("writes no full phone number on the device", async () => {
+    await open(ASHA, async () => ({
+      name: "98000 12345",
+      phone: "+919800012345",
+    }));
+    expect(disk.size).toBe(1);
+    expect(JSON.stringify([...disk.values()])).not.toMatch(/98000 ?12345/);
+  });
+});
