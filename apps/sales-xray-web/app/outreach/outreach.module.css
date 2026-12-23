@@ -908,6 +908,17 @@
 /* The lead's own lines are two there, so the rest may take two as well: the
    day over the time, a third channel, "+1" after a long first name. The lead
    gets the room, and nothing runs into the next column. */
+@container outreach (min-width: 620px) {
+  .leadBy {
+    white-space: normal;
+  }
+
+  .leadByName {
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+}
+
 @container outreach (min-width: 620px) and (max-width: 739.98px) {
   .leadHead {
     padding-block: 6px;
@@ -918,13 +929,19 @@
     row-gap: 2px;
   }
 
-  .leadBy {
-    white-space: normal;
+  /* The day, and its time under it as Leads writes a next step's. */
+  .leadWhen {
+    display: grid;
   }
 
-  .leadByName {
-    min-width: 0;
-    overflow-wrap: anywhere;
+  .leadClock {
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    line-height: var(--sx-leading-16);
+  }
+
+  .leadComma {
+    display: none;
   }
 }
 
@@ -934,7 +951,7 @@
   .leadDetails summary[data-replied] {
     grid-template-columns:
       36px minmax(0, 1.7fr) minmax(0, 1fr) 156px
-      minmax(0, 0.9fr) 88px 16px;
+      minmax(7.75rem, 0.9fr) 88px 16px;
     column-gap: 14px;
     padding-inline: 20px;
   }
@@ -1024,6 +1041,20 @@
 
   .ghostRow > * {
     animation: none;
+  }
+}
+
+/* A tablet's larger words: a seller's first name whole beside its face, and
+   the lead what the date and the reply leave. */
+@media (max-width: 899.98px) {
+  @container outreach (min-width: 740px) {
+    .leadHead,
+    .leadDetails summary,
+    .leadDetails summary[data-replied] {
+      grid-template-columns:
+        36px minmax(0, 1.7fr) minmax(0, 1fr) 8.5rem
+        minmax(7.75rem, 0.9fr) 5.25rem 16px;
+    }
   }
 }
 
