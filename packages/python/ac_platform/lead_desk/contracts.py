@@ -1357,6 +1357,9 @@ class LeadDetail(Model):
     worked_before: bool = False
     # The after-call answer this person saved a moment ago and may still undo.
     undo_result: UndoResultView | None = None
+    # The answer may say its next call is the time the question opened with
+    # (``Disposition.follow_up_chosen``). A page sends it only where it reads this.
+    takes_follow_up_chosen: bool = True
     # A Won lead: what the deal was worth, the newest amount (a correction stands), whole
     # rupees; None while it is not Won or no amount was given (ph1-13, 1 Nov 2026).
     won_amount: int | None = None
@@ -1922,6 +1925,9 @@ class Disposition(Command):
     suggestion_ref: str | None = Field(default=None, max_length=120)
     # What the person wants ("Interested in"), picked after the call; left out, it stays.
     interest: str | None = Field(default=None, max_length=200)
+    # False: ``follow_up_at`` is the time the question opened with, which the seller left as
+    # it was. A day agreed in the call then sets the next call. Left out: they chose it.
+    follow_up_chosen: bool | None = None
 
     @field_validator("deal_value")
     @classmethod

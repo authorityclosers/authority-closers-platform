@@ -74,6 +74,7 @@ import {
 import type { ReportEvidence } from "./report-contract";
 import type { ContextualSourcePlayback } from "./source-playback-context";
 import { OperationalPanel } from "./ui/operational-panel";
+import { reportOpened } from "./shell/updates-store";
 import { trackOnce } from "./telemetry";
 import { useWorkspaceAccess } from "./workspace-access";
 
@@ -936,6 +937,7 @@ export function ReportModes({
         : view === "document"
           ? "document"
           : "report";
+    reportOpened(boundCallId);
     trackOnce(`report:${boundCallId}:${shown}`, "sx.report_opened", {
       call_id: boundCallId,
       view: shown,

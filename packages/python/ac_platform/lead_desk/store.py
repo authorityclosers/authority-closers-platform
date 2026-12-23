@@ -5533,6 +5533,15 @@ class LeadDesk:
         lead.attempts += 1
         follow = command.follow_up_at
         self._check_follow_up(follow)
+        # Heard and booked already when the answer came late: a time nobody chose never
+        # takes the place of the day this call agreed.
+        agreed = (
+            await self._agreed_call(lead)
+            if command.connected and command.follow_up_chosen is False
+            else None
+        )
+        if agreed is not None:
+            follow = agreed.starts_at
         move: transitions.Move | None = None
         worth = deal_amount(command.deal_value)
         if command.connected:
@@ -5576,7 +5585,14 @@ class LeadDesk:
             lead.step = chosen.key if chosen else None
             lead.last_result = stage
             lead.next_action_at = follow if stage in NEEDS_FOLLOW_UP else None
-            lead.next_action_note = command.remark if stage in NEEDS_FOLLOW_UP else None
+            lead.next_action_note = (
+                (
+                    command.remark
+                    or ((agreed.note or "")[:500] or None if agreed is not None else None)
+                )
+                if stage in NEEDS_FOLLOW_UP
+                else None
+            )
         else:
             if command.reason is None:
                 raise DeskError(422, "Choose why the call didn't connect.")
@@ -5621,6 +5637,16 @@ class LeadDesk:
             "follow_up_at": lead.next_action_at.isoformat() if lead.next_action_at else None,
             "remark": command.remark,
             "deal_value": command.deal_value,
+            # Only said when the seller left the time the question opened with.
+            **(
+                {"follow_up_chosen": False}
+                if command.follow_up_chosen is False
+                and command.connected
+                and follow is not None
+                and lead.next_action_at == follow
+                and command.meeting is None
+                else {}
+            ),
             "was_due": was_due,
             "before": before,
             **({"interest": lead.interest} if "interest" in before else {}),
@@ -5668,6 +5694,25 @@ class LeadDesk:
             )
         await self.db.flush()
         return await self.detail(lead.id)
+
+    async def _agreed_call(self, lead: Lead) -> Any:
+        """The open call back a call on this lead agreed in the last day, still ahead."""
+        from ac_platform.lead_desk.models import LeadTask
+
+        return await self.db.scalar(
+            select(LeadTask)
+            .where(
+                LeadTask.tenant_id == self.tenant_id,
+                LeadTask.lead_id == lead.id,
+                LeadTask.status == "open",
+                LeadTask.kind == "call_back",
+                LeadTask.source == "commitment",
+                LeadTask.created_at > self.now - timedelta(days=1),
+                LeadTask.starts_at > self.now,
+            )
+            .order_by(LeadTask.starts_at, LeadTask.id)
+            .limit(1)
+        )
 
     async def _answer_undone(self, event_id: UUID) -> bool:
         return (

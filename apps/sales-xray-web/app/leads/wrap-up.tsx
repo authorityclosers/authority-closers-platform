@@ -3,10 +3,10 @@
 /**
  * The wrap-up screen after a call (round-2 board 1, the owner's pick B, 20 Nov 2026):
  * a focused screen of its own instead of a card loose on the lead page, so nothing
- * floats over it and the page's own buttons don't peek above it. Step 1 is "How did
- * the call go?" (four big answers and a real "I didn't call"), step 2 "What happens
- * next?" (CallOutcome, wrapUp), then "Saved" with the report on its way and "Call next
- * lead". The 19 Nov rules stay: while a call this phone placed waits for its answer
+ * floats over it and the page's own buttons don't peek above it. First "How did the
+ * call go?" (We talked, or Not connected, which saves in its own tap), then after a talk
+ * "What happens next?" (CallOutcome, wrapUp), then "Saved" with the report on its way,
+ * or the next try, and "Call next lead". The 19 Nov rules stay: while a call this phone placed waits for its answer
  * there is no way out but answering, and no "I didn't call" (lead-sheet.tsx); a call
  * placed by accident is one of the answers, "Called by mistake" (19 Dec 2026).
  *
@@ -15,6 +15,7 @@
  * step 1 (WrapBack), on step 1 back to the lead (absent while it must be answered).
  */
 import { CheckCircle2, ChevronLeft, PhoneCall } from "lucide-react";
+import Link from "next/link";
 import {
   createContext,
   useCallback,
@@ -24,6 +25,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { callPath } from "../analysis-routes";
 import { Avatar } from "../ui/kit";
 import { CombinedCheckin } from "../ask-dipak/combined-checkin";
 import { readyInWords } from "../calls/ready-state";
@@ -31,10 +33,12 @@ import { PROCESSING_STEPS } from "../processing-steps";
 import { VoiceMark, type VoiceMarkState } from "../voice-stage/voice-mark";
 import {
   CaptureRepair,
+  knownReason,
   trackFor,
   watchCapture,
   type Track,
 } from "./auto-capture-state";
+import { ChangeNextTry } from "./not-connected";
 import { when, type LeadDetail } from "./leads-client";
 import type { KeptAnswer } from "./lead-sheet";
 import styles from "./wrap-up.module.css";
@@ -167,8 +171,8 @@ export function WrapUpFrame({
  * Where the report of the call just saved is, in one line and what goes with
  * it (22 Dec 2026): the recording found, sent, heard, then the report. Said
  * only as far as this screen knows it: the phone and the server name the
- * recording's way, and the server the step and the time left. Nothing known
- * yet (a computer, or the phone not asked yet) or no recording: said so.
+ * recording's way, and the server the step and the time left. No recording
+ * coming: the reason the phone gives, its one button beside it (CaptureRepair).
  */
 export function reportSaid(
   track: Track | null,
@@ -190,13 +194,10 @@ export function reportSaid(
   if (track?.manualPick)
     return rest(
       "Choose the recording for this call",
-      `More than one file matched. Add the right recording on ${first}'s page to get a report.`,
+      "More than one file matched. Add the right one to get a report.",
     );
-  if (!track || track.done < 0 || track.recording === "waiting")
-    return rest(
-      "Tap Analyse to get the report",
-      `Open the recording on ${first}'s page to start analysis.`,
-    );
+  if (!track || track.done < 0) return rest("Checking for the recording");
+  if (track.recording === "waiting") return rest("Looking for the recording");
   if (track.done >= 6 || step?.state === "ready")
     return {
       title: "Your call report is ready",
@@ -209,7 +210,10 @@ export function reportSaid(
       line: "A short call gets its transcript and lead details, not a report.",
       voice: "done",
     };
-  if (track.recording === "not found" || (track.done === 0 && track.fix))
+  // The phone says why none is coming: in its words, its button beside them.
+  if (track.done === 0 && track.fix && track.recording !== "not found")
+    return rest(track.label);
+  if (track.recording === "not found" || track.done === 0)
     return rest(
       "No recording for this call",
       `So there is no report yet. You can add the recording on ${first}'s page.`,
@@ -255,24 +259,32 @@ function ReportOnItsWay({
     identity: string | null;
     track: Track | null;
     submission: string | null;
+    /** The server expects no recording of this call. */
+    none: boolean;
   } | null>(null);
   useEffect(() => {
     if (!eventId) return;
     return watchCapture(
       eventId,
-      (evidence) =>
+      (evidence) => {
+        const track = trackFor(
+          evidence.native,
+          evidence.server,
+          evidence.unavailable,
+          evidence.recorder,
+          evidence.folder,
+        );
         setShown({
           eventId,
           identity,
-          track: trackFor(
-            evidence.native,
-            evidence.server,
-            evidence.unavailable,
-            evidence.recorder,
-            evidence.folder,
-          ),
+          track:
+            (track?.recording === "waiting" && !evidence.native
+              ? knownReason(evidence.folder, evidence.server)
+              : null) ?? track,
           submission: evidence.server?.submission_id ?? null,
-        }),
+          none: !track && evidence.server?.recording_expected === false,
+        });
+      },
       identity,
     );
   }, [eventId, identity]);
@@ -281,7 +293,16 @@ function ReportOnItsWay({
   // Its step is asked only while the server is making the report.
   const making = track?.done === 4 && !track.stuck;
   const step = useReportStep(making && mine ? shown.submission : null);
-  return <CallReportProgress track={track} first={first} step={step} />;
+  // Nothing to say of a report that was never coming.
+  if (mine && shown.none) return null;
+  return (
+    <CallReportProgress
+      track={track}
+      first={first}
+      step={step}
+      submission={mine ? shown.submission : null}
+    />
+  );
 }
 
 /** Read-only presenter, also used by synthetic review fixtures. The words
@@ -290,12 +311,16 @@ export function CallReportProgress({
   track,
   first,
   step = null,
+  submission = null,
 }: {
   track: Track | null;
   first: string;
   step?: ReportStep | null;
+  /** The call's own id: its report opens from here once it is ready. */
+  submission?: string | null;
 }) {
   const said = reportSaid(track, first, step);
+  const ready = track?.done === 6 || step?.state === "ready";
   return (
     <div className={styles.report} role="status" data-voice={said.voice}>
       <VoiceMark state={said.voice} className={styles.reportVoice} />
@@ -303,9 +328,25 @@ export function CallReportProgress({
         <strong key={said.title}>{said.title}</strong>
         {said.line ? <small key={said.line}>{said.line}</small> : null}
         <CaptureRepair
-          fix={track?.noRecorder ? track.fix : undefined}
+          fix={
+            ready || track?.cancelled
+              ? undefined
+              : track?.manualPick && track.target
+                ? { label: "Attach a recording", attach: track.target }
+                : track?.fix
+          }
           target={track?.target}
+          analyse={track?.analyse}
         />
+        {ready && submission ? (
+          <Link
+            className={styles.openReport}
+            data-sx-feature="wrap_up_open_report"
+            href={callPath(submission)}
+          >
+            Open report
+          </Link>
+        ) : null}
       </span>
     </div>
   );
@@ -321,12 +362,16 @@ export function WrapUpDone({
   reportExpected,
   appCallId,
   onCallNext,
+  onNextTry,
   onUndo,
   onBack,
 }: {
   saved: LeadDetail;
   /** The answer waits on this phone: `saved` is the lead as it was. */
   kept?: KeptAnswer;
+  /** Another time for a missed call's next try, saved on its own; what went
+   *  wrong, or null. */
+  onNextTry?: (at: Date) => Promise<string | null>;
   /** Take the answer back, while the server allows it (the corner card's Undo, here). */
   onUndo?: () => void;
   talked: boolean;
@@ -337,6 +382,7 @@ export function WrapUpDone({
   onBack: () => void;
 }) {
   const first = saved.lead.name.split(" ")[0] ?? saved.lead.name;
+  const [changing, setChanging] = useState(false);
   // The call just saved: the newest call on the lead's history.
   const callId =
     saved.events.find(
@@ -356,9 +402,19 @@ export function WrapUpDone({
           ? `${kept.what}${kept.next ? ` · next call ${when(kept.next)}` : ""}`
           : `${saved.lead.stage_label}${
               saved.lead.next_action_at
-                ? ` · next call ${when(saved.lead.next_action_at)}`
+                ? ` · next ${talked ? "call" : "try"} ${when(saved.lead.next_action_at)}`
                 : ""
             }`}
+        {onNextTry && !changing ? (
+          <button
+            type="button"
+            className={styles.undo}
+            data-sx-feature="wrap_up_change_next_try"
+            onClick={() => setChanging(true)}
+          >
+            Change
+          </button>
+        ) : null}
         {onUndo ? (
           <button
             type="button"
@@ -370,6 +426,16 @@ export function WrapUpDone({
           </button>
         ) : null}
       </p>
+      {onNextTry && changing ? (
+        <ChangeNextTry
+          hours={saved.work_hours ?? null}
+          onSet={async (at) => {
+            const said = await onNextTry(at);
+            if (said === null) setChanging(false);
+            return said;
+          }}
+        />
+      ) : null}
       {kept ? (
         <p className={styles.doneNote}>
           It goes to Sales XRay as soon as there is internet.

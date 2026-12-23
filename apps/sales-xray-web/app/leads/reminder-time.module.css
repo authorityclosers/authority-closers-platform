@@ -53,6 +53,11 @@
   flex-basis: calc(50% - 4px);
 }
 
+/* Three across: This evening, In 2 days, Next week. */
+.chip[data-later] {
+  flex-basis: calc(33.33% - 6px);
+}
+
 .chip[data-full] {
   flex-basis: 100%;
 }

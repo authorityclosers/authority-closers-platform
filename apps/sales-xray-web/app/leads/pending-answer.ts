@@ -38,7 +38,18 @@ type Store = {
   account: string;
   pending: PendingAnswer | null;
   answered: string[];
+  /** The last answer saved here, for a call the phone reports after it. */
+  last?: { leadId: string; at: number };
 };
+
+/** A little room for the phone's clock on when the call ended. */
+const REPORT_SLACK_MS = 5_000;
+
+/** Whether a call was over when its answer was saved: the question is drawn at
+ *  once on coming back, so the answer can be in before the phone's report. */
+export function endedBefore(endedMs: number | null, savedAt: number): boolean {
+  return endedMs !== null && endedMs <= savedAt + REPORT_SLACK_MS;
+}
 
 /** This phone's signed-in seller in this workspace: whose answer is held. */
 export function answerAccount(
@@ -70,6 +81,11 @@ function read(account: string): Store {
         answered: Array.isArray(raw.answered)
           ? raw.answered.filter((item) => typeof item === "string")
           : [],
+        ...(raw.last &&
+        typeof raw.last.leadId === "string" &&
+        typeof raw.last.at === "number"
+          ? { last: raw.last }
+          : {}),
       };
     }
   } catch {
@@ -111,6 +127,11 @@ export function rememberCallToAnswer(
   };
   if (store.answered.includes(stamp(next))) return false;
   if (
+    store.last?.leadId === call.leadId &&
+    endedBefore(call.endedMs, store.last.at)
+  )
+    return false;
+  if (
     store.pending?.leadId === next.leadId &&
     store.pending.startedMs === next.startedMs
   )
@@ -133,12 +154,21 @@ export function callToAnswer(
 }
 
 /** The lead's answer is saved: nothing holds the seller for it any more. */
-export function answeredCallFor(account: string | null, leadId: string) {
+export function answeredCallFor(
+  account: string | null,
+  leadId: string,
+  now = Date.now(),
+) {
   if (!account) return;
   const store = read(account);
-  if (store.pending?.leadId !== leadId) return;
+  const last = { leadId, at: now };
+  if (store.pending?.leadId !== leadId) {
+    write({ ...store, last });
+    return;
+  }
   write({
     account,
+    last,
     pending: null,
     answered: [stamp(store.pending), ...store.answered].slice(0, KEEP_ANSWERED),
   });

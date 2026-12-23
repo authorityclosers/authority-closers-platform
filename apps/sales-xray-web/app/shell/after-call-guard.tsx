@@ -19,7 +19,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { restoreAnswerStates } from "../leads/after-call-draft";
 import { handOverAnswer } from "../leads/lead-handoff";
-import { LeadsError, readLead } from "../leads/leads-client";
+import { LeadsError, readLead, readLeadAhead } from "../leads/leads-client";
 import {
   inPhoneApp,
   onPhoneCall,
@@ -140,6 +140,8 @@ export function AfterCallGuard({
       });
       const leadId = dialledLead();
       if (!leadId) return hold();
+      // Its question is drawn on the lead: read beside the phone, not after it.
+      if (!showingLead(window.location, leadId)) readLeadAhead(leadId);
       void readLastCall(leadId).then((call) => {
         if (live && call) take(call);
         if (live) hold();
