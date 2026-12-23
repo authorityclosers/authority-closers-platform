@@ -139,12 +139,8 @@ import {
   type WorkView,
 } from "./leads-client";
 import { MessageSetup } from "./message-context";
-import {
-  forgetPushLinks,
-  markPushLink,
-  pushLinkDone,
-  useReportLink,
-} from "./push-links";
+import { markPushLink, pushLinkDone, useReportLink } from "./push-links";
+import { linkWords, onLinkWords } from "./lead-link";
 import { forgetUnknown, onPhoneSignal } from "./native-phone";
 import { INSIDE_LEADS, insideWait, LeadsSkeleton } from "./leads-skeleton";
 import { useServerSeedAllowed } from "../initial-session";
@@ -264,21 +260,6 @@ type Manage = "team" | "sources" | "stages" | "numbers";
 // in the fifth quiet minute (QUIET_MINUTES).
 const REFRESH_GAP_MS = 15 * 1000;
 const subscribeHydrated = () => () => undefined;
-
-// The handed-over lead is read once, then wiped from the address at once, so it
-// never sits in the address bar or the browser's history.
-let handedOver: string | null = null;
-const readHash = () => (handedOver ??= window.location.hash);
-const onHashChange = (change: () => void) => {
-  const listener = () => {
-    handedOver = null;
-    // A new address: a push's report or after-call link may act again.
-    forgetPushLinks();
-    change();
-  };
-  window.addEventListener("hashchange", listener);
-  return () => window.removeEventListener("hashchange", listener);
-};
 
 /** The address of a view on this page: the desk, a stage (in one pipeline, when
  * picked; whose leads and a search, when set), or a settings page. A stage's
@@ -536,7 +517,9 @@ export function LeadsRoute({
   }, [legacySettings, router]);
   // A lead handed over by the Chrome extension opens Add lead, filled in. It
   // travels after "#", so the lead's details never reach a server or its logs.
-  const hash = useSyncExternalStore(onHashChange, readHash, () => "");
+  // Read once per link (lead-link.ts), then wiped from the address at once, so
+  // it never sits in the address bar or the browser's history.
+  const hash = useSyncExternalStore(onLinkWords, linkWords, () => "");
   const shared = sharedLead(new URLSearchParams(hash.replace(/^#/, "")));
   const linked = linkedLead(hash);
   const [linkDone, setLinkDone] = useState<string | null>(null);
@@ -702,6 +685,19 @@ export function LeadsRoute({
   // Kept as state, never refs: the round's handlers pass these on, and a ref
   // passed on during render is a lint error (react-hooks/refs).
   const [book, setBook] = useState<RoundBook>(NO_ROUND);
+  // A link that comes while a lead is open takes that lead's place, as a lead
+  // handed over does.
+  const [linkSeen, setLinkSeen] = useState(hash);
+  if (linkSeen !== hash) {
+    setLinkSeen(hash);
+    if (linked && openLead) {
+      setOpenLead(null);
+      setIntent(null);
+      setFocusAt(null);
+      setReturnTo(null);
+      setOpener(null);
+    }
+  }
   const [tried, setTried] = useState<readonly string[]>([]);
   // A settings page opened from the menu is a step of its own: Leads goes back.
   const pushedSettings = useRef(false);
@@ -813,7 +809,9 @@ export function LeadsRoute({
       // A call handed over from Home starts a round: Save & Next Lead goes on
       // through this list (Dipak's handoff, items 16-17). Home's Start cold
       // calling starts one at its card, which dials only on Call (ph2-33).
-      if (handed.call || handed.round) setQueue(new Set([handed.leadId]));
+      // One whose Back returns to its page (a chat's Call) is that call alone.
+      if ((handed.call && !handed.back) || handed.round)
+        setQueue(new Set([handed.leadId]));
       if (handed.round) {
         setBook({ ...NO_ROUND, on: true });
       }

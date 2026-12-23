@@ -34,6 +34,7 @@ import {
   type Merge,
 } from "./duplicates-client";
 import styles from "./duplicates.module.css";
+import { useLeadLink } from "../../leads/use-lead-link";
 
 export type PairSheetProps = {
   pairId: string;
@@ -63,12 +64,13 @@ function Person({
   ready: boolean;
   onKeep: () => void;
 }) {
+  const leadLink = useLeadLink();
   return (
     <div className={styles.person} data-stays={stays || undefined}>
       <Link
         data-sx-feature="settings_duplicates_lead_open"
         className={styles.who}
-        href={`/leads#lead=${encodeURIComponent(lead.lead_id)}`}
+        {...leadLink(lead.lead_id)}
         aria-label={`Open ${lead.name}`}
       >
         <span className={styles.face}>

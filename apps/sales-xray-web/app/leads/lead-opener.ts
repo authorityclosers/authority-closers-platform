@@ -21,6 +21,9 @@ const NAMES: readonly (readonly [string, string])[] = [
   ["/leads/notes", "Notes"],
   ["/leads/alerts", "Alerts"],
   ["/chats", "Chats"],
+  ["/organisation/people", "Profile"],
+  ["/organisation", "Analytics"],
+  ["/settings/duplicates", "Duplicates"],
   ["/reports/leakage", "Revenue leakage"],
 ];
 

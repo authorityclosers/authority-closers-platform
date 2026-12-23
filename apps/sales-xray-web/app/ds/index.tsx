@@ -11,6 +11,7 @@ import {
   type AnchorHTMLAttributes,
   type ButtonHTMLAttributes,
   type ComponentType,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import css from "./ds.module.css";
@@ -390,7 +391,7 @@ export function ListRow({
   sub?: ReactNode;
   meta?: ReactNode;
   href?: string;
-  onClick?: () => void;
+  onClick?: (event: MouseEvent<HTMLElement>) => void;
   chevron?: boolean;
 }) {
   const body = (
@@ -424,6 +425,7 @@ export function ListRow({
           data-sx-feature="review_design_list_row_anchor"
           href={href}
           className={css.row}
+          onClick={onClick}
         >
           {body}
         </Anchor>

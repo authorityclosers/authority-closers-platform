@@ -42,6 +42,7 @@ import {
   type Merge,
 } from "./duplicates-client";
 import styles from "./duplicates.module.css";
+import { useLeadLink } from "../../leads/use-lead-link";
 
 const PairSheet = late(() =>
   import("./pair-sheet").then((module) => module.PairSheet),
@@ -166,6 +167,7 @@ function MergeRow({
   busy: boolean;
   onBack: () => void;
 }) {
+  const leadLink = useLeadLink();
   return (
     <li className={styles.fold} data-leaving={leaving || undefined}>
       <div>
@@ -174,7 +176,7 @@ function MergeRow({
           <Link
             data-sx-feature="settings_duplicates_lead_open"
             className={`${family.rowText} ${styles.kept}`}
-            href={`/leads#lead=${encodeURIComponent(merge.kept_lead_id)}`}
+            {...leadLink(merge.kept_lead_id)}
           >
             <span className={styles.name}>
               <SlideText>{mergeName(merge)}</SlideText>

@@ -13,7 +13,7 @@ import {
 import { LeadPanel } from "./lead-panel";
 
 const push = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("../shell/app-router", () => ({ useAppRouter: () => ({ push }) }));
 const said = vi.hoisted(() => [] as { title: string }[]);
 vi.mock("../notice-center", async (original) => ({
   ...(await original<typeof import("../notice-center")>()),
