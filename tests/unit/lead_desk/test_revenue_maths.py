@@ -88,3 +88,12 @@ def test_a_won_stage_always_needs_the_amount_and_a_file_never_does() -> None:
     assert transitions.NEED_WORDS[transitions.AMOUNT] == "Add the deal amount."
     interested = Stage(key="keen", label="Interested", kind="interested", milestone="qualified")
     assert transitions.AMOUNT not in transitions.needs_of(interested)[0]
+
+
+@pytest.mark.parametrize(
+    ("kept", "wins"),
+    [(None, None), (8, 8), (100, 100), (0, None), (101, None), (True, None), ("8", None)],
+)
+def test_only_a_whole_share_of_a_hundred_counts_as_the_wins(kept: object, wins: int | None):
+    assert revenue.wins_of({"revenue": {"wins_in_100": kept}}) == wins
+    assert revenue.wins_of({}) is None and revenue.wins_of({"revenue": "odd"}) is None

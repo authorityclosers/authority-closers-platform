@@ -2729,6 +2729,8 @@ class RevenueSettingsCommand(Command):
     sellers_set_own: bool
     # Used for "what it takes" until the workspace has enough deals of its own.
     typical_deal: int | None = Field(default=None, ge=1, le=DEAL_AMOUNT_MAX)
+    # Home's money card: how many of 100 leads buy. Left out, what is set stays.
+    wins_in_100: int | None = Field(default=None, ge=1, le=100)
 
 
 class RevenueNeedsView(Model):
@@ -2791,6 +2793,8 @@ class RevenueTargetsView(Model):
     sellers: tuple[RevenueTargetLine, ...]
     sellers_set_own: bool
     typical_deal: int | None
+    # What the workspace set for Home's money card, or None: the usual 5 in 100.
+    wins_in_100: int | None = None
     revision: int
     can_manage: bool
 
