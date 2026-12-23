@@ -26,6 +26,7 @@ from ac_platform.providers.ports import PermanentProviderError
 from ac_platform.providers.resend_email import render_email
 from ac_platform.tenancy.models import (
     Membership,
+    Organisation,
     OrganisationDomainSetting,
     OrganisationInvite,
     Tenant,
@@ -38,6 +39,7 @@ from tests.unit.http.test_workspaces import (  # noqa: F401
     HttpDatabase,
     workspace_state,
 )
+from tests.unit.organisations.test_service import seed_paid_seats
 
 ORIGIN = "https://learner.authorityclosers.test"
 
@@ -180,6 +182,45 @@ async def test_existing_person_must_choose_invite_even_when_domain_auto_join_is_
             == 1
         )
         assert verify_audit_chain_sync(db, state.tenant).valid
+
+
+@pytest.mark.parametrize("role", ["viewer", "finance"])
+async def test_a_viewer_or_finance_person_joins_another_company_from_their_own(state, role):
+    """Their answer to an invitation is their own, whichever workspace is open."""
+    second = state.tenants["Suspended"]
+    invite_id = uuid4()
+    with Session(state.engine) as db, db.begin():
+        db.get(Tenant, second).status = "active"
+        db.add(
+            Organisation(
+                tenant_id=second, creation_command_id=uuid4(), domain_verification_token="s" * 43
+            )
+        )
+        db.get(Membership, (state.tenant, state.other)).role = role
+        db.flush()
+        db.get(Membership, (second, state.person)).role = "owner"
+        await seed_paid_seats(HttpDatabase(db), second, state.person)
+        db.add(
+            OrganisationInvite(
+                id=invite_id,
+                tenant_id=second,
+                email_normalized="synthetic-other@example.test",
+                role="member",
+                command_id=uuid4(),
+                invited_by_person_id=state.person,
+            )
+        )
+    path = f"/invites/{invite_id}"
+    assert (await person_call(state, path, method="DELETE", key=uuid4())).status_code == 403
+    assert (
+        await person_call(state, path + "/resend", method="POST", key=uuid4())
+    ).status_code == 403
+    accepted = await person_call(state, path + "/accept", method="POST", key=uuid4())
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["tenant_id"] == str(second)
+    with Session(state.engine) as db:
+        assert db.get(Membership, (second, state.other)).role == "member"
+        assert db.get(Membership, (state.tenant, state.other)).role == role
 
 
 @pytest.mark.parametrize("replay_confirmation", [False, True])

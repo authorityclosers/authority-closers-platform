@@ -20,6 +20,7 @@ operations team keep their own checks.
 
 from __future__ import annotations
 
+import re
 from typing import Final, Literal
 
 Capability = Literal[
@@ -111,6 +112,11 @@ _OWN_WRITES: Final[tuple[str, ...]] = (
     "/v1/feedback",
     "/v1/telemetry",
 )
+# Their own yes to another company's invitation, whichever workspace is open. The whole path:
+# withdrawing an invitation and sending it again belong to those who manage members.
+_OWN_JOIN: Final = re.compile(
+    r"/v1/organisation/invites/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/accept"
+)
 # Finance pays: checkout, verifying its own order, and a subscription's cancellation.
 _BILLING_WRITES: Final[tuple[str, ...]] = ("/v1/checkout", "/v1/orders", "/v1/subscriptions")
 
@@ -118,6 +124,8 @@ _BILLING_WRITES: Final[tuple[str, ...]] = ("/v1/checkout", "/v1/orders", "/v1/su
 def read_only_refusal(role: str | None, method: str, path: str) -> bool:
     """Whether a request is a change that this role may not make (Viewer, Finance)."""
     if role not in READ_ONLY_ROLES or method.upper() in _READS:
+        return False
+    if method.upper() == "POST" and _OWN_JOIN.fullmatch(path):
         return False
     allowed = _OWN_WRITES + (_BILLING_WRITES if role == "finance" else ())
     return not any(path == prefix or path.startswith(prefix + "/") for prefix in allowed)
