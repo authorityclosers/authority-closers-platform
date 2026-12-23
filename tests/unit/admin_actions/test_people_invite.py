@@ -117,3 +117,17 @@ async def test_an_operator_adds_a_verified_account_at_once(state):
     )
     assert added.after["status"] == "active"
     assert state.session.get(Membership, (tenant, state.worker_id)).role == "manager"
+
+
+@pytest.mark.asyncio
+async def test_removing_a_member_says_what_undo_does(state):
+    """With a company's key Undo invites again; an operator's Undo has them back at once."""
+    tenant = (await create_org(state)).tenant_id
+    for tier, said in (("org_admin", "sends an invitation"), ("superadmin", "")):
+        await state.service.add_member(tenant, state.worker_id, "member", uuid4())
+        removed = await people.people_remove(
+            _ctx(state, tenant, state.owner_id, tier),
+            people.PersonInput(tenant_id=tenant, person_id=state.worker_id),
+        )
+        assert removed.undo is not None and removed.undo["action"] == "people.invite"
+        assert (said in removed.undo_note) and bool(said) == bool(removed.undo_note)

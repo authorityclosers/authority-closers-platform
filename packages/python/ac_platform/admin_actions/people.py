@@ -537,6 +537,8 @@ async def people_remove(ctx: Ctx, data: PersonInput) -> Outcome:
             "action": "people.invite",
             "input": {"tenant_id": str(ctx.tenant_id), "email": person.email, "role": target.role},
         }
+        if _asks_first(ctx):
+            note = "Undo sends an invitation; they are a member again once they accept it."
     else:
         note = "The account has no e-mail to invite back."
     return Outcome(

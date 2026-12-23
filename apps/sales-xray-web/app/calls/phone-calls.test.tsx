@@ -456,6 +456,20 @@ it("opened from Missed calls, lists what that number counts: not picked up, or c
   expect(inFilter(item("o1", "asha fictional", call()), filter)).toBe(false);
 });
 
+it("opened from Calls missing a recording, lists the calls made, as that number counts them", () => {
+  const filter = callsFilter(
+    new URLSearchParams("day=today&outcome=no_recording"),
+  );
+  if (!filter) throw new Error("no filter");
+  const without = (direction: "incoming" | "outgoing") => ({
+    ...item("n1", "asha fictional", call({ direction })),
+    report: { id: null, state: "no_recording" as const, eta_s: null },
+  });
+  expect(inFilter(without("outgoing"), filter)).toBe(true);
+  expect(inFilter(without("incoming"), filter)).toBe(false);
+  expect(inFilter(item("o1", "asha fictional", call()), filter)).toBe(false);
+});
+
 it("opened from a number, counts calls out only, as the number does", () => {
   // The orchestrator, 3 Nov 2026: Attempted counts calls out, so the list it opens does.
   const filter = callsFilter(new URLSearchParams("day=today"));

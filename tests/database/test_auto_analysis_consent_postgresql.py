@@ -758,6 +758,67 @@ def test_one_recording_is_analysed_once_by_itself(
     run(exercise())
 
 
+def test_an_older_copy_tried_again_waits_too(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An upload with no room for its start, and a newer copy of the same recording that got
+    its report meanwhile: the older one's next try waits for a tap as well."""
+
+    async def exercise() -> None:
+        setup = await _setup(
+            postgres_harness,
+            tmp_path,
+            gemini=True,
+            asr_provider="gemini",
+            funded=True,
+            asr_cost_paise=10,
+        )
+        setup.native.validate_source = ValidationFixtureRuntime().validate_source
+        ready: set[UUID] = set()
+        room = [False]
+        read = processing_plan.budget_limits
+
+        async def limits(*args: Any, **kwargs: Any) -> Any:
+            found = await read(*args, **kwargs)
+            return found if room[0] else _NoRoom(found)
+
+        async def report(_service: Any, recording: Any) -> ConversationRetainedC5Version | None:
+            if recording.id not in ready:
+                return None
+            return ConversationRetainedC5Version(created_at=setup.clock[0])
+
+        monkeypatch.setattr(processing_plan, "budget_limits", limits)
+        monkeypatch.setattr(RetainedC5RecoveryService, "latest_for_recording", report)
+        try:
+            await _organisation(setup)
+            _install(setup)
+            starter = _starter(setup)
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                await _seller_with_consent(setup, client)
+                start = setup.clock[0]
+                await _standing_call(setup, client)
+                assert await starter.tick(now=start) == ["waiting:ConversationConflict"]
+                room[0] = True
+                setup.clock[0] += timedelta(seconds=20)
+                _, newer = await _standing_call(setup, client)
+                assert await starter.tick(now=setup.clock[0]) == ["started"]
+                async with setup.sessions() as db, db.begin():
+                    await db.execute(
+                        update(ConversationProcessingPlan)
+                        .where(ConversationProcessingPlan.recording_id == newer)
+                        .values(state="completed")
+                    )
+                ready.add(newer)
+                later = start + timedelta(minutes=2)
+                assert await starter.tick(now=later) == ["waiting:same_recording"]
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
 def test_out_of_minutes_nothing_is_uploaded_or_started(
     postgres_harness: Any, tmp_path: Path
 ) -> None:

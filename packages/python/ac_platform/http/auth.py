@@ -2372,8 +2372,8 @@ def install_identity_http(
             raise EmailCodeTriesUsedUp
         if codes is not None and codes.used_up == "sent":
             raise EmailCodesUsedUp(
-                "Too many codes for this email. Use the newest one, or choose another way to "
-                "sign in."
+                "Too many codes for this email. Use the newest one. If it no longer works, "
+                "choose another way to sign in or try again in an hour."
             )
         response.headers["cache-control"] = "no-store"
         response.headers["pragma"] = "no-cache"

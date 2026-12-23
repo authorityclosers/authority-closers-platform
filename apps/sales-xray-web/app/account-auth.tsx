@@ -669,7 +669,7 @@ export function AccountAuth({
         if (asBefore) return;
         setError(
           why === CODES_USED_UP
-            ? "Too many codes for this email. Use the newest one, or choose another way to sign in."
+            ? "Too many codes for this email. Use the newest one. If it no longer works, choose another way to sign in or try again in an hour."
             : why === CODE_TRIES_USED_UP
               ? CODE_TRIES_MESSAGE
               : why === RATE_LIMITED

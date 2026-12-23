@@ -381,7 +381,7 @@ describe("when an email's codes or tries are used up", () => {
       verify: () => Response.json(identity),
     });
     expect(said()).toContain(
-      "Too many codes for this email. Use the newest one, or choose another way to sign in.",
+      "Too many codes for this email. Use the newest one. If it no longer works, choose another way to sign in or try again in an hour.",
     );
     await changeInput("#account-code", "123456");
     await flush();
