@@ -249,6 +249,7 @@ describe("Manage's groups (IA §1.5, last paragraph)", () => {
     "Lead sources",
     "Lead stages",
     "Keep lists fresh",
+    "Duplicates",
     "AI replies",
   ];
   const CALLS = ["Sellers' phones", "AI on calls"];
@@ -311,8 +312,20 @@ describe("Manage's groups (IA §1.5, last paragraph)", () => {
     expect(manageNav(GUEST)).toEqual([]);
   });
 
-  it("keeps Duplicates hidden until it has a page (S7b)", () => {
-    expect(rows("manage", OWNER)).not.toContain("Duplicates");
+  it("opens Duplicates on its own page, for whoever runs the leads", () => {
+    for (const viewer of [OWNER, ADMIN, MANAGER])
+      expect(
+        manageNav(viewer)
+          .flatMap((group) => group.items)
+          .find((item) => item.key === "duplicates"),
+      ).toEqual({
+        key: "duplicates",
+        label: "Duplicates",
+        href: "/settings/duplicates",
+      });
+    for (const viewer of [VIEWER, FINANCE, SELLER, PERSONAL])
+      expect(rows("manage", viewer)).not.toContain("Duplicates");
+    expect(areaFor("/settings/duplicates", "")).toBe("manage");
   });
 });
 

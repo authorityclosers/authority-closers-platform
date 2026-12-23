@@ -10,7 +10,13 @@ import {
   type ReactNode,
 } from "react";
 
+import { identityOf } from "../../calls-cache";
 import { readSides } from "../../leads/leads-client";
+import {
+  readDuplicates,
+  sayWaiting,
+  useWaitingPairs,
+} from "../../settings/duplicates/duplicates-client";
 import { useWorkspaceAccess } from "../../workspace-access";
 import { OLDER_CHANGED } from "./older/older-client";
 import { can } from "../../organisation/roles";
@@ -188,6 +194,27 @@ function Sidebar({
       window.removeEventListener(OLDER_CHANGED, read);
     };
   }, [key, scope]);
+  // Manage: how many pairs of leads wait in Duplicates. The page says it anew
+  // after each decision, and this row with it.
+  const me = identityOf(access?.context);
+  const checks =
+    listed === "manage" &&
+    viewer.kind === "organisation" &&
+    can(viewer.role, "leads.manage")
+      ? me
+      : null;
+  useEffect(() => {
+    if (!checks) return;
+    const controller = new AbortController();
+    readDuplicates(controller.signal).then(
+      ({ total }) => {
+        if (!controller.signal.aborted) sayWaiting(checks, total);
+      },
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [checks]);
+  const duplicates = useWaitingPairs(checks);
   return (
     <>
       <CalmRail
@@ -236,6 +263,7 @@ function Sidebar({
         setupHref={null}
         onAddLead={onAddLead}
         older={older?.key === key ? older.count : undefined}
+        duplicates={duplicates}
       />
     </>
   );

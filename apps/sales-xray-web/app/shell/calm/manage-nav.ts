@@ -7,8 +7,8 @@
  * (organisation/hub-tabs.ts): every row opens an address that works now.
  * Sections without a page of their own stay hidden (later) so no row is a dead
  * click (owner, 11 Dec): Targets & nudges and Notification defaults live in
- * Home › Team controls, Tags in Leads › Manage tags, Duplicates later. The
- * three rows that all opened Lead sources are one row, Lead sources.
+ * Home › Team controls, Tags in Leads › Manage tags. The three rows that all
+ * opened Lead sources are one row, Lead sources.
  *
  * Who sees what (IA §1.5, last paragraph): owners and admins every group;
  * managers all but Plan & billing and Developers; viewers Company › Team &
@@ -98,6 +98,13 @@ export const MANAGE_SECTIONS: readonly Section[] = [
   },
   {
     group: "leads",
+    key: "duplicates",
+    label: "Duplicates",
+    href: "/settings/duplicates",
+    edit: ["leads.manage"],
+  },
+  {
+    group: "leads",
     key: "sources",
     label: "Other lead sources",
     href: "/settings/sources",
@@ -119,14 +126,6 @@ export const MANAGE_SECTIONS: readonly Section[] = [
     // Leads › Manage tags until S7b gives Tags its page.
     href: "/leads",
     also: ["/settings/tags"],
-    edit: ["leads.manage"],
-    later: true,
-  },
-  {
-    group: "leads",
-    key: "duplicates",
-    label: "Duplicates",
-    href: "/settings/duplicates",
     edit: ["leads.manage"],
     later: true,
   },
