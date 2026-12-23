@@ -515,8 +515,10 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
   const steps = stepsFor(path);
   const step = steps[Math.min(index, steps.length - 1)];
   // The faces on offer, for the photo step (a review picture shows the choice).
+  // Read on the step before, so their button is there when the step opens.
   const faces =
-    useCharacters(step === "photo" && !preview).length > 0 || !!preview;
+    useCharacters((step === "role" || step === "photo") && !preview).length >
+      0 || !!preview;
 
   // Where people stop in setup (the weekly friction report); review fixtures
   // record nothing.

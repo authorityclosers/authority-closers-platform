@@ -23,6 +23,7 @@ import { displayName } from "../display-name";
 import { handOverLead } from "../leads/lead-handoff";
 import { keepOnEntry, leaveAtRow, onEntry } from "../leads/notes/left-at";
 import { SlideText } from "../report-library/call-parts";
+import { savingData } from "../shell/route-prefetch";
 import { DidntLoad } from "../ui/didnt-load";
 import { tick } from "../ui/haptics";
 import { Avatar, Skeleton } from "../ui/kit";
@@ -330,7 +331,9 @@ export function LeadProof({
   useSamePlace(list, read);
   const { leads, total, more, busy, failed } = read;
   // The rows bring what was said: its player's code comes along with them.
-  useEffect(() => void EvidencePlayer.load(), []);
+  useEffect(() => {
+    if (!savingData()) void EvidencePlayer.load();
+  }, []);
   const tell = useRef(onTotal);
   useEffect(() => {
     tell.current = onTotal;

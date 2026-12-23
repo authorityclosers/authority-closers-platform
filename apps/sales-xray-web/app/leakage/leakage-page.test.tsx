@@ -34,7 +34,7 @@ vi.mock("../ui/late", async () => {
   return {
     late: (load: () => unknown) => {
       const from = String(load);
-      return function StandIn(props: Record<string, unknown>) {
+      function StandIn(props: Record<string, unknown>) {
         if (from.includes("leakage-basis") && !props.open) return null;
         const part =
           from.match(/module\.(\w+)/)?.[1] ??
@@ -45,7 +45,8 @@ vi.mock("../ui/late", async () => {
           "data-of": String(props.reason ?? props.person ?? ""),
           "data-now": String(props.now ?? ""),
         });
-      };
+      }
+      return Object.assign(StandIn, { load: async () => undefined });
     },
   };
 });

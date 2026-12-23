@@ -106,8 +106,14 @@ const PersonSkeleton = late(
 const BasisSheet = late(() =>
   import("./leakage-basis").then((module) => module.BasisSheet),
 );
-/** What a tap on the report opens. */
-const NEXT = [ReasonPage, PersonPage, BasisSheet];
+/** What a tap on the report opens, and what stands there while it is read. */
+const NEXT = [
+  ReasonSkeleton,
+  PersonSkeleton,
+  ReasonPage,
+  PersonPage,
+  BasisSheet,
+];
 
 const turn = (index: number) =>
   ({ "--in": `${index * 55}ms` }) as CSSProperties;
@@ -981,6 +987,11 @@ function Report() {
   const now = params.get("now") === "1";
   const person = params.get("seller") === "1" ? filters.person : null;
   const read = useLeakage(filters);
+  // A link straight to one: its page is here by the time the report is read.
+  useEffect(() => {
+    if (reason) void ReasonPage.load();
+    else if (person) void PersonPage.load();
+  }, [reason, person]);
   // A reason and a person are pages of their own on this address: each is a
   // step for the app's own Back, as another address would be (step-back.ts).
   // The same page for everyone again takes its own place.
