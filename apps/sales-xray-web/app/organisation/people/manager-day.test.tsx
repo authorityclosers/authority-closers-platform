@@ -25,6 +25,8 @@ let late: number;
 let away: number[];
 let targets: unknown[];
 let refuse: string | null;
+let answered: unknown[] | null;
+let noTeam: boolean;
 let sent: { url: string; method: string; body: Record<string, unknown> }[];
 let asked: string[];
 let host: HTMLDivElement;
@@ -72,6 +74,7 @@ function answer(url: string): unknown {
       missing_recordings: 0,
     };
   if (url === "/v1/lead-desk/targets/team") return { sellers: targets };
+  if (url === "/v1/lead-desk/team" && noTeam) return null;
   if (url === "/v1/lead-desk/team")
     return {
       reps: NAMES.map((name, index) => ({
@@ -112,6 +115,8 @@ beforeEach(() => {
   away = [];
   targets = [];
   refuse = null;
+  answered = null;
+  noTeam = false;
   sent = [];
   asked = [];
   notices.notify.mockClear();
@@ -145,7 +150,7 @@ beforeEach(() => {
           });
         if (url.endsWith("/targets/team"))
           return json({
-            sellers: [
+            sellers: answered ?? [
               {
                 person_id: id(0),
                 targets: body.targets,
@@ -194,9 +199,7 @@ const draw = async (person = 0) => {
 };
 const press = async (feature: string, text?: string) => {
   const found = [
-    ...document.querySelectorAll<HTMLElement>(
-      `[data-sx-feature="${feature}"]`,
-    ),
+    ...document.querySelectorAll<HTMLElement>(`[data-sx-feature="${feature}"]`),
   ].find((item) => !text || item.textContent?.includes(text));
   expect(found, `${feature} ${text ?? ""}`).toBeTruthy();
   await act(async () => found!.click());
@@ -393,4 +396,36 @@ it("praises first where the day is good, and never invents calls", () => {
   expect(
     messageChoices({ ...row, late: 1, needs: ["late"] }, "Asha")[0].text,
   ).toBe("Hi Asha, 1 follow-up is late. Please call it first.");
+});
+
+it("shows a target that was taken away as gone", async () => {
+  targets = [
+    {
+      person_id: id(0),
+      targets: [{ metric: "calls", period: "day", value: 5 }],
+      progress: [
+        { metric: "calls", period: "day", target: 5, done: 12, behind: false },
+      ],
+    },
+  ];
+  // The server names everyone who has a target; this seller has none now.
+  answered = [];
+  await draw();
+  expect(host.textContent).toContain("12 of 5 calls today");
+  await press("person_targets_open");
+  await press("team_targets_less");
+  await press("team_targets_save");
+  expect(sent[0].body.targets).toEqual([
+    { metric: "calls", period: "day", value: 0 },
+  ]);
+  expect(host.textContent).toContain("No daily target");
+});
+
+it("offers no hand over while the team's list didn't load", async () => {
+  noTeam = true;
+  await draw();
+  expect(host.textContent).toContain("5 late follow-ups");
+  expect(
+    document.querySelector('[data-sx-feature="person_hand_over_open"]'),
+  ).toBeNull();
 });

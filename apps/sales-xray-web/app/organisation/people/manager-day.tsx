@@ -142,7 +142,12 @@ function HandOverSheet({
       setBusy(false);
     }
   };
-  const choice = (key: string, name: string, sub: string, face: RepView | null) => (
+  const choice = (
+    key: string,
+    name: string,
+    sub: string,
+    face: RepView | null,
+  ) => (
     <li key={key}>
       <button
         data-sx-feature="person_hand_over_to"
@@ -591,14 +596,17 @@ export function ManagerDay({
               {count(row.late, "late follow-up")}
             </span>
           </span>
-          <button
-            data-sx-feature="person_hand_over_open"
-            type="button"
-            className={`${family.outline} ${styles.act}`}
-            onClick={() => setOpen("hand-over")}
-          >
-            Hand over
-          </button>
+          {/* Without the team's list nobody can be chosen. */}
+          {reps.value ? (
+            <button
+              data-sx-feature="person_hand_over_open"
+              type="button"
+              className={`${family.outline} ${styles.act}`}
+              onClick={() => setOpen("hand-over")}
+            >
+              Hand over
+            </button>
+          ) : null}
         </div>
       ) : null}
       <div className={styles.two}>
@@ -627,19 +635,8 @@ export function ManagerDay({
         people={[row]}
         who={firstName}
         current={targets}
-        onSaved={(sellers) =>
-          // One seller's answer: the others' targets stay as they were.
-          setSaved({
-            over: aims.value,
-            sellers: [
-              ...targets.filter(
-                (item) =>
-                  !sellers.some((one) => one.person_id === item.person_id),
-              ),
-              ...sellers,
-            ],
-          })
-        }
+        // The answer is the whole team's; whoever has no target is not in it.
+        onSaved={(sellers) => setSaved({ over: aims.value, sellers })}
       />
       <HandOverSheet
         open={open === "hand-over"}
