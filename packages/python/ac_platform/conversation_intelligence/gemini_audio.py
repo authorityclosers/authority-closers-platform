@@ -37,7 +37,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Literal
@@ -627,7 +627,7 @@ def readable(response: Mapping[str, Any]) -> bool:
 
 
 def unheard_ends(
-    plan: list[tuple[int, int]], responses: list[Mapping[str, Any]]
+    plan: list[tuple[int, int]], responses: Sequence[Mapping[str, Any]]
 ) -> list[tuple[int, int, int]]:
     """(part, from_ms, to_ms) on the call's clock for every part whose words stop well
     before the audio it alone answers for: its own up to the middle of the next overlap.
@@ -651,7 +651,7 @@ def unheard_ends(
 
 
 def unheard_middles(
-    plan: list[tuple[int, int]], responses: list[Mapping[str, Any]]
+    plan: list[tuple[int, int]], responses: Sequence[Mapping[str, Any]]
 ) -> list[tuple[int, int, int]]:
     """(part, from_ms, to_ms) on the call's clock for every minute or more without words
     before a turn, in the audio the part alone answers for."""
@@ -693,7 +693,7 @@ def again_parts(part: tuple[int, int], start_ms: int, *, room: bool) -> list[tup
 
 def adds_words(
     before: Mapping[str, Any],
-    again: list[tuple[int, Mapping[str, Any]]],
+    again: Sequence[tuple[int, Mapping[str, Any]]],
     *,
     start_ms: int,
     until_ms: int | None = None,

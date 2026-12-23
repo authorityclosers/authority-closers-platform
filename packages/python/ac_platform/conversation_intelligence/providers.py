@@ -1000,6 +1000,9 @@ class BoundedProviders:
                 deadline=min(deadline, self._monotonic() + timeout),
             )
 
+        flex = goes_on_flex()
+        no_answer = False
+
         def first() -> ProviderResult:
             nonlocal flex
             for wait in REFUSAL_WAITS_SECONDS:
@@ -1012,8 +1015,6 @@ class BoundedProviders:
                 flex = goes_on_flex()
             return post(flex=flex)
 
-        flex = goes_on_flex()
-        no_answer = False
         try:
             result = first()
         except ProviderError as error:
