@@ -13,6 +13,7 @@ import {
   SCREEN_READY_WAIT_MS,
   takePress,
   useGlide,
+  useScreenHeld,
   useScreenMotion,
   useTappedPlace,
 } from "./screen-transition";
@@ -296,6 +297,45 @@ it("shows the outline on the press, and the click only navigates", async () => {
   await frame.render("/leads");
   expect(frame.host.textContent).toBe("page");
   await frame.unmount();
+});
+
+function Held({ pathname }: { pathname: string }) {
+  const ref = useRef<HTMLElement | null>(null);
+  const standing = useScreenMotion(ref, pathname);
+  const held = useScreenHeld();
+  return (
+    <main ref={ref}>{`${standing ?? "page"} ${held ? "held" : "free"}`}</main>
+  );
+}
+
+it.each([
+  ["on a computer, until its click", true, "held"],
+  ["never on a phone", false, "free"],
+])("says a link is held down %s", async (_, wide, during) => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: wide && query === "(min-width: 900px)",
+  }));
+  window.history.replaceState(null, "", "/dashboard");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const press = () =>
+    act(async () => {
+      pressScreen("/dashboard", "/growth");
+    });
+  await act(async () => root.render(<Held pathname="/dashboard" />));
+  expect(host.textContent).toBe("page free");
+  // Already so in the frame the press itself draws.
+  await press();
+  expect(host.textContent).toBe(`/growth ${during}`);
+  await act(async () => releasePress("/growth"));
+  expect(host.textContent).toBe("page free");
+  await press();
+  await act(async () => {
+    takePress("/growth");
+  });
+  expect(host.textContent).toBe("/growth free");
+  await act(async () => root.unmount());
+  vi.unstubAllGlobals();
 });
 
 it("gives the page back when a press ends without a click", async () => {

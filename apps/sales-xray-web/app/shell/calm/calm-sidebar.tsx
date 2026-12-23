@@ -13,6 +13,7 @@ import { readSides } from "../../leads/leads-client";
 import { useWorkspaceAccess } from "../../workspace-access";
 import { OLDER_CHANGED } from "./older/older-client";
 import { can } from "../../organisation/roles";
+import { useScreenHeld } from "../screen-transition";
 import { ReviewRailLink } from "../../review/review-badge";
 import {
   areaFor,
@@ -35,6 +36,8 @@ export type CalmSidebarProps = Omit<
   viewer: CalmViewer;
   /** The address shown (a tapped place's while it loads). */
   pathname: string | null;
+  /** The page on screen. */
+  onScreen: string | null;
   homeHref: string;
   uploadHref: string;
   /** Show or hide the side panel (the shell's "[" toggle). */
@@ -86,6 +89,7 @@ function Sidebar({
   search,
   viewer,
   pathname,
+  onScreen,
   homeHref,
   uploadHref,
   toggle,
@@ -97,12 +101,17 @@ function Sidebar({
 }: CalmSidebarProps & { search: string }) {
   const options = { homeHref, uploadHref };
   const areas = calmAreas(viewer, options);
-  const area = areaFor(pathname, search);
   // An area this role has no place in (a seller on a Manage address) lights
   // nothing; the panel keeps Home's shortcuts.
-  const lit: CalmAreaKey | null = areas.some((item) => item.key === area)
-    ? area
-    : null;
+  const areaAt = (path: string | null): CalmAreaKey | null => {
+    const area = areaFor(path, search);
+    return areas.some((item) => item.key === area) ? area : null;
+  };
+  const lit = areaAt(pathname);
+  // The rail lights with the press; the panel's list changes with the click,
+  // so a pressed row is still there for it.
+  const held = useScreenHeld();
+  const listed = held ? areaAt(onScreen) : lit;
   // The rail's hover (rail-hover.ts, from Vitals): resting on an icon shows
   // that area's pages in the panel; leaving puts the lit area back.
   const canHover = useCanHover();
@@ -114,9 +123,11 @@ function Sidebar({
     }),
   );
   useEffect(() => () => intent.dispose(), [intent]);
-  useEffect(() => intent.clear(), [pathname, search, intent]);
-  const peeked = canHover && peek && peek !== lit ? peek : null;
-  const shown = peeked ?? lit;
+  useEffect(() => {
+    if (!held) intent.clear();
+  }, [pathname, search, intent, held]);
+  const peeked = canHover && peek && peek !== listed ? peek : null;
+  const shown = peeked ?? listed;
   const recents = useRecents();
   useRecordVisit(pathname, search);
   const hover = (key: CalmAreaKey) => ({
@@ -131,9 +142,9 @@ function Sidebar({
   // Chats has no pages of its own: the column stood there empty beside the
   // list. The page takes that room; an icon you rest on still opens its card.
   const bare =
-    lit !== null &&
-    lit !== "home" &&
-    calmPanel(lit, viewer, options).length === 0;
+    listed !== null &&
+    listed !== "home" &&
+    calmPanel(listed, viewer, options).length === 0;
   const access = useWorkspaceAccess();
   const tenant = access?.context?.tenantId;
   const person = access?.context?.personId;
@@ -142,7 +153,9 @@ function Sidebar({
       ? "team"
       : "mine";
   const key =
-    lit === "leads" && tenant && person ? `${tenant}:${person}:${scope}` : null;
+    listed === "leads" && tenant && person
+      ? `${tenant}:${person}:${scope}`
+      : null;
   const [older, setOlder] = useState<{
     key: string;
     count: number | undefined;

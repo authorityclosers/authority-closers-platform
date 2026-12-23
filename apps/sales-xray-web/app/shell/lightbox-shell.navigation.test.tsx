@@ -1,3 +1,4 @@
+import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -20,6 +21,7 @@ vi.mock("next/link", () => ({
 
 import { AcquisitionShell } from "../acquisition-shell";
 import { LiveDataBanner } from "../live-data-banner";
+import { pressScreen, releasePress, takePress } from "./screen-transition";
 import { recentCallsForContext } from "./shell-store";
 import { CALLS_PAGE_NAME } from "../calls-page-name";
 import {
@@ -683,7 +685,11 @@ function stubWidth(width: number) {
 }
 
 const mounted: Array<{ root: Root; host: HTMLElement }> = [];
-function clientShell(width: number, ui: "calm" | null) {
+function clientShell(
+  width: number,
+  ui: "calm" | null,
+  path: string | null = null,
+) {
   stubWidth(width);
   document.cookie = ui ? `sx-ui=${ui}; Path=/` : "sx-ui=; Max-Age=0; Path=/";
   const host = document.createElement("div");
@@ -692,11 +698,13 @@ function clientShell(width: number, ui: "calm" | null) {
   mounted.push({ root, host });
   act(() =>
     root.render(
-      <WorkspaceAccessProvider value={ORG_OWNER}>
-        <AcquisitionShell authenticated active="dashboard">
-          <p>Home</p>
-        </AcquisitionShell>
-      </WorkspaceAccessProvider>,
+      <PathnameContext.Provider value={path}>
+        <WorkspaceAccessProvider value={ORG_OWNER}>
+          <AcquisitionShell authenticated active="dashboard">
+            <p>Home</p>
+          </AcquisitionShell>
+        </WorkspaceAccessProvider>
+      </PathnameContext.Provider>,
     ),
   );
   return host;
@@ -713,6 +721,7 @@ describe("the calm desktop switch (BUILD-PLAN S1a)", () => {
       act(() => root.unmount());
       host.remove();
     }
+    window.history.replaceState(null, "", "/");
     document.cookie = "sx-ui=; Max-Age=0; Path=/";
     document.cookie = "sx-ui-off=; Max-Age=0; Path=/";
     document.documentElement.removeAttribute("data-ui");
@@ -769,6 +778,47 @@ describe("the calm desktop switch (BUILD-PLAN S1a)", () => {
         ids(off.querySelector(selector)?.outerHTML ?? "off"),
       );
   });
+
+  // The list used to change on the press: the row was gone before the button
+  // came up, its click went nowhere and the page never opened.
+  it.each([
+    ["classic", null, 'a[data-place="growth"]', "[data-area-panel]"],
+    ["calm", "calm", 'a[data-calm-row="home:growth"]', "[data-calm-section]"],
+  ] as const)(
+    "keeps a pressed row in the %s list until its click",
+    (_, ui, row, list) => {
+      window.history.replaceState(null, "", "/dashboard");
+      const host = clientShell(1440, ui, "/dashboard");
+      const aside = host.querySelector(
+        'aside[aria-label="Sales XRay navigation"]',
+      )!;
+      const lists = () =>
+        Array.from(aside.querySelectorAll(list), (item) =>
+          item.getAttribute("aria-label"),
+        );
+      const home = lists();
+      const growth = aside.querySelector(row)!;
+      expect(growth.getAttribute("aria-current")).toBeNull();
+      act(() => {
+        pressScreen("/dashboard", "/growth");
+      });
+      // Lit at once, and still there for the click.
+      expect(growth.isConnected).toBe(true);
+      expect(growth.getAttribute("aria-current")).toBe("page");
+      expect(lists()).toEqual(home);
+      // Let go beside it: Home's list as it was.
+      act(() => releasePress("/growth"));
+      expect(growth.isConnected).toBe(true);
+      expect(growth.getAttribute("aria-current")).toBeNull();
+      act(() => {
+        pressScreen("/dashboard", "/growth");
+      });
+      act(() => {
+        takePress("/growth");
+      });
+      expect(lists()).toEqual(["Results"]);
+    },
+  );
 
   it("hides and shows the calm panel with [ and keeps focus where it was", () => {
     const on = clientShell(1440, "calm");

@@ -102,7 +102,12 @@ import { ScreenLink } from "./screen-link";
 import { warmKept } from "./kept-data";
 import { useComputerWindow } from "./computer-window";
 import { KeptTabs } from "./kept-tabs";
-import { useGlide, useScreenMotion, useTappedPlace } from "./screen-transition";
+import {
+  useGlide,
+  useScreenHeld,
+  useScreenMotion,
+  useTappedPlace,
+} from "./screen-transition";
 import {
   ALL_LEADS_HREF,
   areaFor,
@@ -288,6 +293,8 @@ function resolvePageTitle(
   return null;
 }
 
+const inReports = (pathname: string | null) =>
+  pathname === "/reports" || Boolean(pathname?.startsWith("/reports/"));
 const inSettings = (pathname: string | null) =>
   pathname === "/settings" || (pathname?.startsWith("/settings/") ?? false);
 
@@ -581,11 +588,14 @@ function LightboxShellFrame({
   const place = shellActiveFor(shownPath, active);
   const rowPlace = rowPlaceFor(place, shownPath);
   // Reports has its own row in the sidebar; elsewhere it belongs to Home.
-  const reportsHere =
-    shownPath === "/reports" || Boolean(shownPath?.startsWith("/reports/"));
+  const reportsHere = inReports(shownPath);
   // The sidebar's ribbon lights the area this place belongs to (none for
-  // Account), and the panel lists that area's pages.
+  // Account), and the panel lists that area's pages: with the click, not the
+  // press, so a pressed row is still there for its click.
   const litArea = areaFor(place, reportsHere);
+  const listArea = useScreenHeld()
+    ? areaFor(shellActiveFor(pathname, active), inReports(pathname))
+    : litArea;
   // Every Settings page says Settings, even while its section loads.
   const pageTitle = resolvePageTitle(
     place,
@@ -1176,7 +1186,7 @@ function LightboxShellFrame({
     billing: can(roleHere, "billing.view"),
   });
   // Account belongs to no area: the panel keeps Home's pages there.
-  const shownArea = areas.find((item) => item.key === litArea) ?? areas[0];
+  const shownArea = areas.find((item) => item.key === listArea) ?? areas[0];
   // One page and nothing under it (Home): the ribbon already names it, so the
   // column holds the pages people go to from there instead of standing empty.
   const listed =
@@ -1891,6 +1901,7 @@ function LightboxShellFrame({
           <CalmSidebar
             viewer={calmViewer}
             pathname={shownPath}
+            onScreen={pathname}
             homeHref={homeHref}
             uploadHref={newAnalysisHref}
             collapsed={collapsed}
