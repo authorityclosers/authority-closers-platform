@@ -83,6 +83,15 @@ LOG_CREDENTIAL_QUERY_KEYS = {
     "id_token",
     "client_secret",
     "token",
+    "key",
+    "hub.verify_token",
+}
+# Caddy names a header in its canonical spelling.
+LOG_DELETED_REQUEST_HEADERS = {
+    "X-Lead-Desk-Key",
+    "X-Playback-Token",
+    "X-Call-Title",
+    "X-File-Name",
 }
 
 
@@ -438,6 +447,14 @@ def test_edge_and_application_logs_redact_oauth_and_media_credentials() -> None:
     assert CADDYFILE.count("import credential_uri_redaction") == 2
     assert "log default {" in CADDYFILE.split("(base_security_headers)", maxsplit=1)[0]
     assert "wrap json" in CADDYFILE
+    # The same proof on the text, for a machine without Caddy.
+    snippet = CADDYFILE.split("(credential_uri_redaction) {\n", 1)[1].split("\n}\n", 1)[0]
+    pattern = re.search(r"request>uri regexp `([^`]+)` `\$\{1\}REDACTED`", snippet)
+    assert pattern is not None
+    _require_credentials_hidden(re.compile(pattern[1]))
+    assert set(re.findall(r"^\trequest>headers>(\S+) delete$", snippet, re.MULTILINE)) == (
+        LOG_DELETED_REQUEST_HEADERS
+    )
 
 
 @pytest.fixture(scope="module")
@@ -534,7 +551,12 @@ def _require_credential_filter(logger: dict) -> None:
     assert encoder["wrap"]["format"] == "json"
     uri = encoder["fields"]["request>uri"]
     assert uri["filter"] == "regexp" and uri["value"] == "${1}REDACTED"
-    pattern = re.compile(uri["regexp"])
+    _require_credentials_hidden(re.compile(uri["regexp"]))
+    for header in LOG_DELETED_REQUEST_HEADERS:
+        assert encoder["fields"][f"request>headers>{header}"] == {"filter": "delete"}
+
+
+def _require_credentials_hidden(pattern: re.Pattern[str]) -> None:
     capability = "fictional-sensitive-value"
     for key in LOG_CREDENTIAL_QUERY_KEYS:
         encoded = "".join(f"%{ord(char):02X}" for char in key)
@@ -576,7 +598,7 @@ def test_real_caddy_adaptation_redacts_access_and_runtime_error_destinations(
 
 
 @pytest.mark.parametrize(
-    "mutation", ["runtime-unfiltered", "access-token-missing", "error-excluded"]
+    "mutation", ["runtime-unfiltered", "access-token-missing", "header-kept", "error-excluded"]
 )
 def test_adapted_log_assertions_reject_incomplete_redaction(
     adapted_foundation_caddy_config: dict,
@@ -590,6 +612,8 @@ def test_adapted_log_assertions_reject_incomplete_redaction(
         access = next(log for name, log in logs.items() if name != "default")
         uri = access["encoder"]["fields"]["request>uri"]
         uri["regexp"] = "only-an-unrelated-field"
+    elif mutation == "header-kept":
+        del logs["default"]["encoder"]["fields"]["request>headers>X-Lead-Desk-Key"]
     else:
         logs["default"]["exclude"].append("http.log.error")
     with pytest.raises((AssertionError, KeyError)):
