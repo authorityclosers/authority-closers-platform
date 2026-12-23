@@ -80,6 +80,7 @@ async def _rows(db: AsyncSession, tenant_id: UUID, *where: Any) -> Sequence[Any]
                 Lead.tenant_id == tenant_id,
                 Lead.test_data.is_(False),
                 Lead.merged_into_id.is_(None),
+                Lead.binned_at.is_(None),
                 Lead.name.not_like(META_TEST_LEAD),
                 *where,
             )
