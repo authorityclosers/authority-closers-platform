@@ -328,6 +328,16 @@ def test_a_person_who_asked_again_stays_in_to_call(
                 assert await standing(here, lead) == was[lead]
             assert await to_call() == {new}
 
+            # A call planned since keeps the old one on the desk, where it is worked.
+            merged = await merge(here, old, new)
+            friday = datetime.now(UTC) + timedelta(days=4)
+            await change(here, old, next_action_at=friday, next_action_note="Fictional: Friday")
+            assert (await undo(here, merged)).status_code == 200
+            assert await standing(here, new) == was[new]
+            now = await here.stored(old)
+            assert (now.next_action_at, now.next_action_note) == (friday, "Fictional: Friday")
+            assert now.archived_at is None and now.pipeline not in ("cold", "history")
+
     run(exercise())
 
 
