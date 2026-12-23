@@ -346,16 +346,20 @@ export function MyLeave({
       ) : value ? (
         <>
           {value.state === "on_leave" ? (
-            <p>You are on leave. New leads go to your teammates.</p>
+            <p className={styles.said}>
+              You are on leave. New leads go to your teammates.
+            </p>
           ) : null}
           {value.reason &&
           (value.state === "scheduled" || value.state === "on_leave") ? (
-            <p>{value.reason}</p>
+            <p className={styles.said}>{value.reason}</p>
           ) : null}
           <LeaveControl value={value} self onChanged={took} />
         </>
       ) : (
-        <p role="status">Loading your availability…</p>
+        <p role="status" className={styles.said}>
+          Loading your availability…
+        </p>
       )}
     </Panel>
   );

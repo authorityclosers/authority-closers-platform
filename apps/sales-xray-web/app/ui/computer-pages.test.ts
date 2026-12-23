@@ -65,3 +65,18 @@ it("keeps Insights' period in place when Filter opens", () => {
     /\.filters:has\(> \.filterDetails\[open\]\) \{\s*align-items: flex-start;/,
   );
 });
+
+it("writes MCP and API in the green made for the dark card", () => {
+  expect(css("settings/developers.module.css")).toMatch(
+    /\.tag \{[^}]*color: var\(--lx-strength-on-film\);/,
+  );
+});
+
+it("keeps your leave off the card's edge and the switch free of a dot", () => {
+  expect(css("leads/leave-control.module.css")).toMatch(
+    /:global\(\[data-panel\]\) > \.control \{[^}]*padding: 10px 14px;/,
+  );
+  expect(css("ui/state-switch.module.css")).toMatch(
+    /@media \(min-width: 900px\) \{\s*\.row \.dot \{\s*display: none;/,
+  );
+});
