@@ -38,6 +38,7 @@ import { drainPhoneTelemetry, tellPhoneTelemetry } from "./leads/native-phone";
 import { trackControlClick, watchNamedControls } from "./telemetry-controls";
 import { afterFirstPaint } from "./shell/after-first-paint";
 import { isResizeNote } from "./ui/on-resize";
+import { requestBegan } from "./working-button";
 import { isPassedCardClick } from "./ui/whole-card";
 import {
   deviceModel,
@@ -321,7 +322,10 @@ function watchFetch(
   const wrapped: typeof fetch = (input, init) => {
     const start = performance.now();
     const screen = here();
+    // The tapped button shows it is working until then (working-button.ts).
+    const answered = requestBegan();
     const report = (code: number) => {
+      answered();
       try {
         if (!telemetry.active()) return;
         const raw =

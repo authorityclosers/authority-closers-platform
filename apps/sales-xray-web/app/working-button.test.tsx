@@ -1,0 +1,108 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { requestBegan, watchWorking, WORKING } from "./working-button";
+
+let stop: () => void;
+let host: HTMLDivElement;
+
+beforeEach(() => {
+  window.history.replaceState(null, "", "/leads");
+  host = document.createElement("div");
+  host.innerHTML = `
+    <button type="button" class="save">Save</button>
+    <button type="button" class="other">Cancel</button>
+    <button type="button" class="tick" aria-label="Done"><i></i></button>
+    <button type="button" class="more" aria-label="More">+</button>
+    <button type="button" role="switch" class="switch">Taking leads</button>
+    <button type="button" class="enter" data-sx-feature="signin_email_send_code">Send code</button>`;
+  document.body.append(host);
+  stop = watchWorking(document);
+});
+
+afterEach(() => {
+  stop();
+  host.remove();
+  vi.useRealTimers();
+});
+
+const at = (name: string) => host.querySelector<HTMLButtonElement>(`.${name}`)!;
+const works = (name: string) => at(name).getAttribute(WORKING);
+/** The page's own answer to a tap, as React would write it. */
+const busy = async (name: string, words?: string) => {
+  at(name).disabled = true;
+  if (words) at(name).firstChild!.textContent = words;
+  await Promise.resolve();
+};
+const free = async (name: string, words?: string) => {
+  at(name).disabled = false;
+  if (words) at(name).firstChild!.textContent = words;
+  await Promise.resolve();
+};
+
+it("shows the tapped button at work until it is done, and only that one", async () => {
+  at("save").click();
+  expect(works("save")).toBeNull();
+  await busy("save", "Saving…");
+  await busy("other");
+  expect(works("save")).toBe("light");
+  expect(works("other")).toBeNull();
+  await free("save", "Save");
+  expect(works("save")).toBeNull();
+});
+
+it("shows it for a button without words while its request runs", async () => {
+  at("tick").click();
+  const answered = requestBegan();
+  await busy("tick");
+  expect(works("tick")).toBe("light");
+  answered();
+  await free("tick");
+  expect(works("tick")).toBeNull();
+});
+
+it("says nothing for a button that only reached its end", async () => {
+  vi.useFakeTimers();
+  // A request of something else, on its way before the tap.
+  const other = requestBegan();
+  at("more").click();
+  await busy("more");
+  expect(works("more")).toBeNull();
+  other();
+});
+
+it("lets go when the request ended and the button stays shut", async () => {
+  vi.useFakeTimers();
+  at("tick").click();
+  const answered = requestBegan();
+  await busy("tick");
+  expect(works("tick")).toBe("light");
+  answered();
+  vi.advanceTimersByTime(1000);
+  expect(works("tick")).toBeNull();
+});
+
+it("leaves switches, signing in and the call report alone", async () => {
+  for (const name of ["switch", "enter"]) {
+    at(name).click();
+    await busy(name, "Saving…");
+    expect(works(name)).toBeNull();
+  }
+  window.history.replaceState(
+    null,
+    "",
+    "/analysis/calls/11111111-2222-4333-8444-555555555555",
+  );
+  at("save").click();
+  await busy("save", "Saving…");
+  expect(works("save")).toBeNull();
+});
+
+it("only fades a button that draws its own layer", async () => {
+  at("save").innerHTML = 'Save<span style="position: absolute"></span>';
+  at("save").click();
+  await busy("save");
+  at("save").setAttribute("aria-busy", "true");
+  await Promise.resolve();
+  expect(works("save")).toBe("breathe");
+});
