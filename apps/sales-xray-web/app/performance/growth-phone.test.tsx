@@ -425,7 +425,7 @@ it("opens every number, the export and each seller on a phone's Performance", as
   expect(named("From calls to meetings")).not.toBeNull();
   expect(host.querySelector("table")).toBeNull();
   expect(words(host)).toContain("Not called back");
-  expect(words(host)).toContain("Not called yet");
+  expect(words(host)).toContain("Still new");
   expect(
     [...host.querySelectorAll("button")].some(
       (button) => words(button) === "Export",

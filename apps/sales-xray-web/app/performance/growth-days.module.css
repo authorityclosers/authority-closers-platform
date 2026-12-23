@@ -193,7 +193,7 @@
   color: var(--sx-gloss-ink);
   background: color-mix(
     in oklab,
-    var(--lx-home-emerald) 62%,
+    var(--lx-home-primary) 92%,
     var(--sx-elevated)
   );
   box-shadow:

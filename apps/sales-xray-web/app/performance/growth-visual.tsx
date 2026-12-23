@@ -229,7 +229,7 @@ export type NeedKey = "late" | "backlog" | "missed" | "recordings";
 /** Each need's own mark and words. */
 export const NEEDS: Record<NeedKey, { words: string; Icon: LucideIcon }> = {
   late: { words: "Overdue", Icon: AlarmClock },
-  backlog: { words: "Not called yet", Icon: PhoneOff },
+  backlog: { words: "Still new", Icon: PhoneOff },
   missed: { words: "Missed calls", Icon: PhoneMissed },
   recordings: { words: "No recording", Icon: MicOff },
 };

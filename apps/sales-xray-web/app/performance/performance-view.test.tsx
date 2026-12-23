@@ -192,7 +192,7 @@ it("keeps every number of the old tables, Inbound and Cold apart", async () => {
     "Not called back": ["1", "0"],
     // A Cold list has no promised time, so its one late lead still counts.
     Overdue: ["2", "1"],
-    "Not called yet": ["3", "900"],
+    "Still new": ["3", "900"],
   });
   // Each number that has a list opens it, on its own side.
   const open = [...host.querySelectorAll("dd a")].map((link) =>
@@ -223,7 +223,7 @@ it("names what is still zero once, and leaves out how leads stand now on a past 
     true,
   );
   expect(Object.keys(numbers())).not.toContain("Won");
-  expect(Object.keys(numbers())).not.toContain("Not called yet");
+  expect(Object.keys(numbers())).not.toContain("Still new");
   expect(host.textContent).toContain("0 Won · Missed calls");
   expect(Object.keys(numbers())).not.toContain("Overdue");
 });
@@ -299,7 +299,7 @@ it("shows an owner Growth's pictures, every number, then each seller", async () 
     ]),
   );
   // Every number, two sides; the one table left is the sellers', to sort.
-  expect(numbers()["Not called yet"]).toEqual(["3", "900"]);
+  expect(numbers()["Still new"]).toEqual(["3", "900"]);
   expect(host.querySelectorAll("table")).toHaveLength(1);
   // What needs someone opens the list it counts.
   expect(

@@ -66,3 +66,11 @@ it("never says a message that failed was sent", () => {
   expect(message("expired")).toBe("Sales XRay tried to send a WhatsApp");
   expect(message("delivered")).toBe("Sales XRay sent a WhatsApp");
 });
+
+it("says a lead was added by hand, and where every other one came in from", () => {
+  const came = (source_label: string | null) =>
+    eventText(changed({ kind: "captured", source_label, changed: [] })).title;
+  expect(came("Added by hand")).toBe("Added by hand");
+  expect(came("Website form")).toBe("Came in from Website form");
+  expect(came(null)).toBe("Came in from a source");
+});

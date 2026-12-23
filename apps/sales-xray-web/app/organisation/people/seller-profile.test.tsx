@@ -153,7 +153,7 @@ it("shows a manager the seller's day, their AI level and five tabs at most", asy
   expect(host.textContent).not.toContain("AI on calls");
   expect(host.textContent).not.toContain("Over limit");
   expect(host.textContent).toContain("31 open leads");
-  expect(host.textContent).toContain("4Follow-ups");
+  expect(host.textContent).toContain("4Overdue");
   expect(host.textContent).toContain("Calls and charts");
   // Outreach lists calls and messages, and its row says both.
   expect(

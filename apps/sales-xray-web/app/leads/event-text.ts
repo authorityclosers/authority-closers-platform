@@ -29,7 +29,13 @@ export function eventText(event: LeadEvent): {
     event.actor_name ?? (event.actor_person_id ? "A teammate" : "Sales XRay");
   switch (event.kind) {
     case "captured":
-      return { title: `Came in from ${event.source_label ?? "a source"}` };
+      // "Added by hand" says it all; every other source is a place.
+      return {
+        title:
+          event.source_label === "Added by hand"
+            ? event.source_label
+            : `Came in from ${event.source_label ?? "a source"}`,
+      };
     case "repeat":
       // A Cold lead who enquires is back on Inbound (competitor teardown 23).
       return {
