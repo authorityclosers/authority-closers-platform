@@ -788,6 +788,10 @@ async def merge(desk: LeadDesk, command: MergeLeads) -> MergeView:
         kept.last_contact_at = max(
             kept.last_contact_at or gone.last_contact_at, gone.last_contact_at
         )
+    # One person's tries and calls, counted together.
+    moved["counts"] = {name: getattr(gone, name) for name in ("attempts", "calls")}
+    for name, count in moved["counts"].items():
+        setattr(kept, name, getattr(kept, name) + count)
     if kept.stage not in CLOSED_STAGES:
         at, note = min(next_calls, key=lambda one: one[0], default=(None, None))
         if waiting and (kept.stage != "new" if at is None else asked and at > desk.now):
@@ -1128,6 +1132,8 @@ async def unmerge(desk: LeadDesk, merge_id: UUID, command: UndoMerge) -> MergeVi
             )
     await desk.db.flush()
     await _since(desk, kept, gone, moved)
+    for name, count in dict(moved.get("counts", {})).items():
+        setattr(kept, name, max(0, getattr(kept, name) - int(count)))
     for task_id in moved.get("tasks_cancelled", []):
         task = await desk.db.get(LeadTask, UUID(task_id))
         if task is not None and task.status == "cancelled":

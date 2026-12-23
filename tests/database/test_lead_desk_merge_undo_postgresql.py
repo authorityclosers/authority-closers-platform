@@ -130,11 +130,14 @@ def test_each_lead_has_its_own_next_call_again(postgres_harness: Any, tmp_path: 
                 )
                 assert moved.is_success, moved.text
                 await change(here, lead, next_action_note=words)
+            await change(here, kept, attempts=1, calls=2)
+            await change(here, other, attempts=2, calls=3)
             was = {lead: await standing(here, lead) for lead in (kept, other)}
 
             merged = await merge(here, kept, other)
             now = await here.stored(kept)
             assert now.stage == "interested"
+            assert (now.attempts, now.calls) == (3, 5)
             assert now.next_action_at == was[other]["next_action_at"]
             assert now.next_action_note == "Fictional: 3 BHK"
 
