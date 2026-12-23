@@ -566,3 +566,54 @@ it("shows when the lead was generated, and sorts Came in by it", async () => {
   const title = host.querySelector<HTMLElement>("[title^='Came in']");
   expect(title?.title).toContain("Added to Sales XRay");
 });
+
+// 23 Dec 2026: on a laptop five new leads said "None" and "Not called", and
+// nothing told which had waited five minutes and which five hours.
+it("says how long a new lead has waited, and when it came where that column has no room", async () => {
+  const ago = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000).toISOString();
+  await atWidth(1030, async () => {
+    await act(async () =>
+      root.render(
+        <LeadsTable
+          rows={[
+            row(1, { created_at: ago(12), side: "inbound" }),
+            row(2, { created_at: ago(185), side: "inbound" }),
+            row(3, { created_at: ago(12), side: "cold" }),
+          ]}
+          onOpen={() => undefined}
+          showOwner
+        />,
+      ),
+    );
+    expect(headers()).not.toContain("Came in");
+    const lines = [...host.querySelectorAll("tbody tr")].map(
+      (line) => line.textContent,
+    );
+    expect(lines[0]).toContain("Waiting 12 min");
+    expect(lines[0]).toMatch(/Not called Came (today|yesterday), \d/);
+    expect(lines[1]).toContain("Waiting 3 h");
+    // A cold list never waits on anyone.
+    expect(lines[2]).not.toContain("Waiting");
+  });
+});
+
+it("shows the owner's photo beside their name", async () => {
+  await act(async () =>
+    root.render(
+      <LeadsTable
+        rows={[
+          row(1, { owner_photo_url: "/v1/people/fictional/photo" }),
+          row(2),
+        ]}
+        onOpen={() => undefined}
+        showOwner
+      />,
+    ),
+  );
+  expect(
+    [...host.querySelectorAll("tbody img")].map((face) =>
+      face.getAttribute("src"),
+    ),
+  ).toEqual(["/v1/people/fictional/photo"]);
+});

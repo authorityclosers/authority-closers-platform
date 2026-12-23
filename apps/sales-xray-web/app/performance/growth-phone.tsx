@@ -1108,6 +1108,7 @@ export function GrowthDesk({
             <SellerRows
               sellers={effort.sellers}
               past={over}
+              recorded={of === "1"}
               face={(seller) => <Face seller={seller} />}
               onOpen={onOpen}
             />

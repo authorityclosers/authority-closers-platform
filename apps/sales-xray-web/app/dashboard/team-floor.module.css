@@ -5949,6 +5949,18 @@ button.chip {
     font-weight: 600;
   }
 
+  /* The last day's numbers before today's first call: quiet, like the card
+     above, so nobody reads them as today's. */
+  :global(html[data-ui="calm"]) .calmTable[data-before] td {
+    color: var(--sx-muted);
+  }
+
+  :global(html[data-ui="calm"])
+    .calmTable[data-before]
+    [data-part="connected"] {
+    --part: var(--sx-muted);
+  }
+
   :global(html[data-ui="calm"]) .calmWho {
     display: flex;
     align-items: center;

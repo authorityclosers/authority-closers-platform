@@ -63,7 +63,8 @@ it.each([false, true])(
             days: 1,
             start: "2026-12-04T00:00:00Z",
             end: "2026-12-04T12:00:00Z",
-            team: true,
+            // A manager's Growth says it beside each seller instead (below).
+            team: !visual,
             sellers: [],
             inbound: side,
             cold: side,

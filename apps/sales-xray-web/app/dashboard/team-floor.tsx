@@ -2040,6 +2040,7 @@ function QuietDay({
   past,
   at,
   calm,
+  last,
   onSide,
 }: {
   effort: Effort;
@@ -2048,12 +2049,13 @@ function QuietDay({
   at: number | undefined;
   /** The New layout on a computer. */
   calm: boolean;
+  /** The last day with calls, read once for this card and the table under it. */
+  last: LastDay | "wait" | null;
   onSide: (side: FloorSide) => void;
 }) {
   const away = elsewhere(side, effort).replace(/^ · /, "");
   const other: Side = side === "cold" ? "inbound" : "cold";
   const morning = calm && !past && !away;
-  const last = useLastDay(side, morning);
   return (
     <section
       className={styles.quietDay}
@@ -2654,6 +2656,20 @@ function CalmSellersWait() {
   );
 }
 
+/** "3 of 6 started"; before the first call "None of 6 started today". */
+function startedWords(
+  sellers: SellerEffort[],
+  side: FloorSide,
+  today: boolean,
+): string {
+  const started = sellers.filter(
+    (seller) => sellerDay(seller, side).attempted > 0,
+  ).length;
+  return started
+    ? `${started} of ${sellers.length} started`
+    : `None of ${sellers.length} started${today ? " today" : ""}`;
+}
+
 const SELLER_NUMBERS = ["mix", "tried", "connected", "share", "talk"];
 
 /** Each seller on a computer, the New layout (owner's pick A): one plain
@@ -2664,16 +2680,24 @@ function CalmSellers({
   side,
   me,
   chosenDay = null,
+  last = null,
 }: {
   effort: Effort | null;
   side: FloorSide;
   me: string | null;
   chosenDay?: string | null;
+  /** Before today's first call: the last day with calls, in quiet ink. */
+  last?: LastDay | null;
 }) {
   if (!effort) return <CalmSellersWait />;
-  const sellers = [...effort.sellers].sort(
-    (a, b) => sellerDay(b, side).attempted - sellerDay(a, side).attempted,
+  const before = new Map(
+    last?.effort.sellers.map((seller) => [seller.person_id, seller]),
   );
+  const tried = (seller: SellerEffort) => {
+    const that = last ? before.get(seller.person_id) : seller;
+    return that ? sellerDay(that, side).attempted : 0;
+  };
+  const sellers = [...effort.sellers].sort((a, b) => tried(b) - tried(a));
   if (!sellers.length)
     return (
       <p className={styles.quiet}>
@@ -2688,8 +2712,8 @@ function CalmSellers({
     (seller) => sellerDay(seller, side).attempted > 0,
   );
   const idle = sellers.filter((seller) => !sellerDay(seller, side).attempted);
-  // Nobody has called yet: every seller still gets their row, at nought, so
-  // the card is the same table it becomes once calls start, never a few
+  // Nobody has called yet: every seller still gets their row, with how their
+  // last day went where there is one and never a nought, so the card is the same table it becomes once calls start, never a few
   // chips over empty space (owner, 15 Dec 2026: "What exactly will we do
   // with it?").
   const rows = working.length ? working : sellers;
@@ -2698,12 +2722,13 @@ function CalmSellers({
   return (
     <div className={styles.calmSellers}>
       {rows.length ? (
-        <table className={styles.calmTable}>
+        <table className={styles.calmTable} data-before={last ? "" : undefined}>
           {SELLER_HEADS}
           <tbody>
             {rows.map((seller) => {
-              const day = sellerDay(seller, side);
-              const last =
+              const that = last ? before.get(seller.person_id) : seller;
+              const day = sellerDay(that ?? seller, side);
+              const called =
                 !chosenDay && seller.last_call_at
                   ? `Last call ${CLOCK.format(new Date(seller.last_call_at))}`
                   : undefined;
@@ -2718,7 +2743,7 @@ function CalmSellers({
                       data-sx-feature="home_team_floor_growth_open"
                       href="/growth"
                       className={styles.calmWho}
-                      title={last}
+                      title={called}
                     >
                       <span className={styles.rowFace} aria-hidden="true">
                         <Face
@@ -2734,7 +2759,7 @@ function CalmSellers({
                   <td>
                     {day.attempted ? null : (
                       <small className={styles.calmNotStarted}>
-                        Not started
+                        {last ? "No calls" : "Not started"}
                       </small>
                     )}
                     <span
@@ -2755,10 +2780,17 @@ function CalmSellers({
                       ) : null}
                     </span>
                   </td>
-                  <td>{day.attempted}</td>
-                  <td>{day.connected}</td>
-                  <td>{share(day.connected, day.attempted)}</td>
-                  <td>{minutes(day.talk_seconds)}</td>
+                  {/* No calls: the words say it, the numbers stay empty. */}
+                  {day.attempted ? (
+                    <>
+                      <td>{day.attempted}</td>
+                      <td>{day.connected}</td>
+                      <td>{share(day.connected, day.attempted)}</td>
+                      <td>{minutes(day.talk_seconds)}</td>
+                    </>
+                  ) : (
+                    <td colSpan={4} />
+                  )}
                 </tr>
               );
             })}
@@ -2837,6 +2869,17 @@ function FloorBody({
   const [allNeeds, setAllNeeds] = useState(false);
   // The New layout on a computer draws its own calm Home (pick A).
   const calm = useDesktopUi();
+  // Before today's first call the last day with calls stands in, quietly.
+  const fresh =
+    calm &&
+    !chosenDay &&
+    !stale &&
+    Boolean(effort && day && !day.attempted && !elsewhere(side, effort));
+  const lastDay = useLastDay(side, fresh);
+  const lastSellers =
+    fresh && lastDay && lastDay !== "wait" && effort?.sellers.length
+      ? lastDay
+      : null;
   // The next opening's outline: a day without calls is one line.
   const calls = day && !chosenDay && !stale && side === "all" ? day : null;
   const quiet = calls ? !calls.attempted : null;
@@ -2891,6 +2934,7 @@ function FloorBody({
                 past={Boolean(chosenDay)}
                 at={calm ? undefined : at}
                 calm={calm}
+                last={lastDay}
                 onSide={onSide}
               />
             ) : calm ? (
@@ -2943,18 +2987,14 @@ function FloorBody({
                 </span>
               ) : null}
               <h2 id="sellers-title">
-                {chosenDay
-                  ? `Each seller · ${dayName(chosenDay)}`
+                {chosenDay || lastSellers
+                  ? `Each seller · ${dayName(chosenDay ?? lastSellers!.day)}`
                   : "Each seller today"}
                 {calm ? (
                   <span className={styles.scope}>
                     {SIDE_WORD[side]}
                     {effort?.sellers.length
-                      ? ` · ${
-                          effort.sellers.filter(
-                            (seller) => sellerDay(seller, side).attempted > 0,
-                          ).length
-                        } of ${effort.sellers.length} started`
+                      ? ` · ${startedWords(effort.sellers, side, !chosenDay)}`
                       : ""}
                   </span>
                 ) : null}
@@ -2974,6 +3014,7 @@ function FloorBody({
                 side={side}
                 me={me}
                 chosenDay={chosenDay}
+                last={lastSellers}
               />
             ) : (
               <Sellers

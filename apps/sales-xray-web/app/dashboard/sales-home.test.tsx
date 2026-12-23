@@ -582,6 +582,18 @@ it("shows a computer how the last day went until today's first call, and opens i
       ["Calls tried", "17"],
       ["Not connected", "10"],
     ]);
+    // Each seller's row says how that day went for them, never a row of noughts.
+    const sellers = host.querySelector('[aria-labelledby="sellers-title"]')!;
+    expect(sellers.querySelector("h2")!.textContent).toMatch(
+      /^Each seller · 2 days ago.*None of \d+ started today$/,
+    );
+    const cells = Array.from(
+      sellers.querySelectorAll("tbody tr:first-child td"),
+      (cell) => cell.textContent,
+    );
+    expect(Number(cells[1])).toBeGreaterThan(0);
+    for (const cell of sellers.querySelectorAll("tbody td"))
+      expect(cell.textContent).not.toMatch(/^0/);
     const day = Array.from(card.querySelectorAll("button")).find(
       (button) => button.textContent === "2 days ago",
     )!;
