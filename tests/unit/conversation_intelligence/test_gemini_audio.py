@@ -1244,6 +1244,44 @@ def test_a_flex_hearing_without_an_answer_stops_where_the_ceiling_ends(five_minu
         assert sent == tiers
 
 
+@pytest.mark.parametrize(("model", "tier"), [(MODEL, None), (MODEL + ":flex", "flex")])
+def test_a_hearing_whose_connection_never_opened_goes_again_as_it_was(
+    five_minutes, model, tier
+) -> None:
+    sent: list[str | None] = []
+    closed = [httpx.ConnectError("synthetic"), httpx.ConnectTimeout("synthetic")]
+
+    def handler(request):
+        sent.append(json.loads(request.read()).get("service_tier"))
+        if closed:
+            raise closed.pop(0)
+        return httpx.Response(200, json=_response())
+
+    result = client(handler).transcribe(_funded(4_000, model), AUDIO)
+    assert result.data == _response()
+    assert (sent, five_minutes) == ([tier] * 3, [2, 10])
+    # Nothing was heard before the one that was answered, so only that one counts.
+    assert gemini_audio.UNANSWERED_AUDIO_MS not in result.usage
+    assert result.usage["promptTokenCount"] == 640
+
+
+def test_a_hearing_that_can_never_connect_stops_and_says_nothing_was_sent(five_minutes) -> None:
+    sent: list[str | None] = []
+    handler = _tiers(sent, None, httpx.ConnectError("synthetic refusal to connect"))
+    with pytest.raises(ProviderError, match="^provider_connection_failed_before_send$"):
+        client(handler).transcribe(_grant(), AUDIO)
+    assert (sent, five_minutes) == ([None] * 3, [2, 10])
+
+
+def test_a_hearing_goes_again_only_while_its_step_has_time(five_minutes, monkeypatch) -> None:
+    sent: list[str | None] = []
+    adapter = client(_tiers(sent, None, httpx.ConnectError("synthetic refusal to connect")))
+    monkeypatch.setattr(adapter, "_monotonic", lambda: 1_000.0)
+    with pytest.raises(ProviderError, match="^provider_connection_failed_before_send$"):
+        adapter.transcribe(_grant(), AUDIO, broker_deadline=1_010.0)
+    assert (sent, five_minutes) == ([None] * 2, [2])
+
+
 @pytest.mark.parametrize("model", [MODEL, MODEL + ":flex"])
 def test_a_standard_hearing_without_an_answer_is_never_sent_again(five_minutes, model) -> None:
     sent: list[str | None] = []

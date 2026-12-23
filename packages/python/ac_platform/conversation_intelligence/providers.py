@@ -48,9 +48,13 @@ OPENAI_FLEX_WINDOW_SECONDS = 600
 MAX_STREAM_SECONDS = 180
 # A text request the provider plainly refuses (busy, overloaded, its own error) is sent
 # again after these waits, or after the provider's own Retry-After when that is longer.
+# Any request whose connection never opened is sent again after them too.
 REFUSED_STATUSES = frozenset({429, 500, 503})
 REFUSAL_WAITS_SECONDS = (2, 10)
 MAX_REFUSAL_WAIT_SECONDS = 60
+# The longest a text request may take with everything sent again: the whole Flex window and
+# then standard's own time, inside the broker's limit for one provider call (800 seconds).
+TEXT_REQUEST_SECONDS = OPENAI_FLEX_WINDOW_SECONDS + MAX_STREAM_SECONDS
 _CONNECTION_FAILED_BEFORE_SEND = "provider_connection_failed_before_send"
 # The request left and no whole answer came back: the provider may have done the work.
 _NO_ANSWER = frozenset({"provider_execution_deadline", "provider_transport_or_response_failed"})
@@ -322,7 +326,7 @@ class BoundedProviders:
                         if marker.encode("ascii") in lowered
                     )
                     diagnostic_text = lowered
-                    if gemini_audio_request and status_code == 429:
+                    if provider == "gemini" and status_code == 429:
                         # Quota errors include generic billing help beside the actual error.
                         diagnostic_text = lowered.replace(
                             b"check your plan and billing details", b""
@@ -346,7 +350,7 @@ class BoundedProviders:
                             break
                     retry_after = _safe_retry_after(response.headers)
                     if (
-                        gemini_audio_request
+                        provider == "gemini"
                         and response_body_complete
                         and status_code in RETRYABLE_HTTP_STATUSES
                     ):
@@ -445,13 +449,18 @@ class BoundedProviders:
             raise ProviderError("provider_transport_or_response_failed") from None
 
     def _refusal_wait(
-        self, error: ProviderError, reservation: Reservation, least: int
+        self,
+        error: ProviderError,
+        reservation: Reservation,
+        least: int,
+        latest: float = math.inf,
     ) -> int | None:
         """Seconds to wait before sending a request that did no work again, or None.
 
         Only two outcomes prove that: the connection never opened, or the provider's own
         complete error answer. A lost connection, a cut answer or a gateway's timeout may
         hide finished work, so those are never sent again here: one request is paid once.
+        Nothing is sent again after ``latest`` or once the grant has run out.
         """
         observed = error.failure_observation
         if observed is None:
@@ -465,7 +474,7 @@ class BoundedProviders:
         else:
             wait = None
         expires_at = min(
-            reservation.quote.expires_at_epoch, reservation.permission.expires_at_epoch
+            reservation.quote.expires_at_epoch, reservation.permission.expires_at_epoch, latest
         )
         if wait is None or wait > MAX_REFUSAL_WAIT_SECONDS or self._clock() + wait >= expires_at:
             return None
@@ -482,6 +491,7 @@ class BoundedProviders:
         json_body: dict[str, Any],
         input_sha256: str,
         deadline_seconds: int = MAX_STREAM_SECONDS,
+        latest: float = math.inf,
     ) -> ProviderResult:
         """Send one text request; a request that was refused or never left is sent again."""
         for least in (*REFUSAL_WAITS_SECONDS, None):
@@ -497,7 +507,9 @@ class BoundedProviders:
                     deadline_seconds=deadline_seconds,
                 )
             except ProviderError as error:
-                wait = None if least is None else self._refusal_wait(error, reservation, least)
+                wait = (
+                    None if least is None else self._refusal_wait(error, reservation, least, latest)
+                )
                 if wait is None:
                     raise
                 time.sleep(wait)
@@ -851,7 +863,6 @@ class BoundedProviders:
                 ),
                 deadline_seconds=gemini_audio.DEADLINE_SECONDS,
                 deadline=deadline,
-                retry_part=True,
                 worth_flex=on_flex
                 and gemini_audio.speech_ms(speech) >= gemini_tiers.FLEX_MIN_AUDIO_MS,
                 resend_audio_ms=resend_audio_ms,
@@ -869,22 +880,36 @@ class BoundedProviders:
         body: dict[str, Any],
         *,
         deadline_seconds: int,
-        deadline: float | None = None,
-        retry_part: bool = False,
+        deadline: float,
         worth_flex: bool = True,
         resend_audio_ms: int = 0,
     ) -> ProviderResult:
-        """Send Gemini once and allow one bounded retry of a refused audio part, or of one that
-        got no answer on Flex where the caller allows it (``resend_audio_ms``, its length)."""
-        # Both sends of such a part end by the same deadline: standard keeps its own time.
-        window: int = gemini_tiers.FLEX_WINDOW_SECONDS
-        if resend_audio_ms and deadline is not None:
+        """Send one piece of audio to Gemini and allow one bounded retry of a refused piece, or
+        of one that got no answer on Flex where the caller allows it (``resend_audio_ms``, its
+        length). A piece whose connection never opened was not sent yet: it goes again first."""
+        expires_at = min(
+            reservation.quote.expires_at_epoch, reservation.permission.expires_at_epoch
+        )
+
+        def flex_window() -> int:
+            # Both sends of such a piece end by the same deadline: standard keeps its own time.
+            if not resend_audio_ms:
+                return gemini_tiers.FLEX_WINDOW_SECONDS
             left = deadline - self._monotonic() - gemini_audio.WAVE_SECONDS
-            window = min(window, int(left))
-            worth_flex = worth_flex and window >= gemini_tiers.FLEX_LEAST_SECONDS
+            return min(gemini_tiers.FLEX_WINDOW_SECONDS, int(left))
+
+        def goes_on_flex() -> bool:
+            return (
+                gemini_tiers.is_flex(model)
+                and worth_flex
+                and flex_window() >= gemini_tiers.FLEX_LEAST_SECONDS
+            )
+
+        def time_after(delay: int) -> bool:
+            return self._monotonic() + delay < deadline - 1 and self._clock() + delay < expires_at
 
         def post(*, flex: bool) -> ProviderResult:
-            timeout = window if flex else deadline_seconds
+            timeout = flex_window() if flex else deadline_seconds
             return self._post(
                 "gemini",
                 model,
@@ -894,44 +919,50 @@ class BoundedProviders:
                 json_body={**body, "service_tier": "flex"} if flex else body,
                 input_sha256=reservation.quote.input_sha256,
                 deadline_seconds=timeout,
-                deadline=None if deadline is None else min(deadline, self._monotonic() + timeout),
+                deadline=min(deadline, self._monotonic() + timeout),
             )
 
-        flex = gemini_tiers.is_flex(model) and worth_flex
+        def first() -> ProviderResult:
+            nonlocal flex
+            for wait in REFUSAL_WAITS_SECONDS:
+                try:
+                    return post(flex=flex)
+                except ProviderError as error:
+                    if str(error) != _CONNECTION_FAILED_BEFORE_SEND or not time_after(wait):
+                        raise
+                time.sleep(wait)
+                flex = goes_on_flex()
+            return post(flex=flex)
+
+        flex = goes_on_flex()
         no_answer = False
         try:
-            result = post(flex=flex)
+            result = first()
         except ProviderError as error:
-            if retry_part:
-                observed = error.failure_observation
-                no_answer = flex and resend_audio_ms > 0 and str(error) in _NO_ANSWER
-                if deadline is None or not (
-                    no_answer
-                    or (
-                        observed is not None
-                        and observed.http_status in RETRYABLE_HTTP_STATUSES
-                        and observed.diagnostic_category is None
-                    )
-                ):
-                    raise
-                delay = max(
-                    gemini_audio.PART_RETRY_BACKOFF_SECONDS,
-                    0 if observed is None else observed.retry_after_seconds or 0,
+            observed = error.failure_observation
+            no_answer = flex and resend_audio_ms > 0 and str(error) in _NO_ANSWER
+            if not (
+                no_answer
+                or (
+                    observed is not None
+                    and observed.http_status in RETRYABLE_HTTP_STATUSES
+                    and observed.diagnostic_category is None
                 )
-                expires_at = min(
-                    reservation.quote.expires_at_epoch, reservation.permission.expires_at_epoch
-                )
-                if self._monotonic() + delay >= deadline - 1 or self._clock() + delay >= expires_at:
-                    raise
-                time.sleep(delay)
-                if self._monotonic() >= deadline - 1 or self._clock() >= expires_at:
-                    raise
-            elif not flex or not _flex_retryable(str(error)):
+            ):
+                raise
+            delay = max(
+                gemini_audio.PART_RETRY_BACKOFF_SECONDS,
+                0 if observed is None else observed.retry_after_seconds or 0,
+            )
+            if not time_after(delay):
+                raise
+            time.sleep(delay)
+            if not time_after(0):
                 raise
             try:
                 result = post(flex=False)
             except ProviderError as retry_error:
-                if no_answer or (retry_part and str(retry_error) == _CONNECTION_FAILED_BEFORE_SEND):
+                if no_answer or str(retry_error) == _CONNECTION_FAILED_BEFORE_SEND:
                     # What became of a request without an answer stays unknown, whatever
                     # became of this one; and where this one never reached Gemini, the
                     # first refusal still applies.
@@ -1071,12 +1102,12 @@ class BoundedProviders:
         else:
             raise ProviderError("provider_model_not_supported")
         self._admit(reservation, provider, "extract_context_evidence", encoded)
-        if provider == "gemini":
-            return self._gemini_post(
-                reservation, model, url, headers, body, deadline_seconds=MAX_STREAM_SECONDS
-            )
+        if provider == "gemini" and gemini_tiers.is_flex(model):
+            window: int = gemini_tiers.FLEX_WINDOW_SECONDS
+            return self._flex_text(reservation, provider, model, url, headers, body, window)
         if provider == "openai" and openai_is_flex(model):
-            return self._openai_flex_post(reservation, model, url, headers, body)
+            window = OPENAI_FLEX_WINDOW_SECONDS
+            return self._flex_text(reservation, provider, model, url, headers, body, window)
         return self._post_text(
             provider,
             model,
@@ -1087,41 +1118,47 @@ class BoundedProviders:
             input_sha256=reservation.quote.input_sha256,
         )
 
-    def _openai_flex_post(
+    def _flex_text(
         self,
         reservation: Reservation,
+        provider: str,
         model: str,
         url: str,
         headers: dict[str, str],
         body: dict[str, Any],
+        window: int,
     ) -> ProviderResult:
-        """An OpenAI Flex route: the same request with ``service_tier: flex`` for up to
-        ten minutes (luna-route-spec, 21 Oct 2026), then, after a busy, lost or too-slow
-        answer, once on the default tier. The receipt says Flex was asked and whether it
-        fell back (billed at the default rate)."""
+        """A text request on a Flex route: the same request with ``service_tier: flex`` for up
+        to ``window`` seconds (OpenAI's is ten minutes, luna-route-spec, 21 Oct 2026), then,
+        after a busy, lost or too-slow answer or a connection that never opened, on the
+        default tier like any other text request. The receipt says Flex was asked and
+        whether it fell back (billed at the default rate)."""
+        latest = self._clock() + TEXT_REQUEST_SECONDS - MAX_STREAM_SECONDS
         try:
             result = self._post(
-                "openai",
+                provider,
                 model,
                 url,
                 reservation=reservation,
                 headers=headers,
                 json_body={**body, "service_tier": "flex"},
                 input_sha256=reservation.quote.input_sha256,
-                deadline_seconds=OPENAI_FLEX_WINDOW_SECONDS,
+                deadline_seconds=window,
             )
             return replace(result, usage={**result.usage, gemini_tiers.FLEX_USAGE: 1})
         except ProviderError as error:
-            if not _flex_retryable(str(error)):
+            code = str(error)
+            if code != _CONNECTION_FAILED_BEFORE_SEND and not _flex_retryable(code):
                 raise
-        result = self._post(
-            "openai",
+        result = self._post_text(
+            provider,
             model,
             url,
             reservation=reservation,
             headers=headers,
             json_body=body,
             input_sha256=reservation.quote.input_sha256,
+            latest=latest,
         )
         return replace(
             result,

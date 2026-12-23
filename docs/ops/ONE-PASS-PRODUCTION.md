@@ -301,6 +301,9 @@ Root profile `luna-one-pass-listening-flex` (`luna-one-pass-v2-listening-flex` w
     of up to about 84 minutes. Without that room, or when the second send fails too, the call shows
     **Try again** as before, and that one is heard on standard. Nothing is ever sent a third time.
   - A request that got no answer on standard is still never sent again.
+  - A request whose connection never opened was not sent: it goes again by itself after 2 and then 10
+    seconds, at the same speed, while the step has time. Text requests do the same, and so does a text
+    request the provider plainly refused.
 - **The background pointer review** stays on standard: it follows the report's steps, not the hearing.
 - **Cost.** Each receipt says how much audio went at which rate, so Admin prices each part correctly.
 
