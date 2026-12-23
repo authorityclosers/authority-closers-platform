@@ -456,6 +456,9 @@ function timeOf(
   if (pick === null) return null;
   if (pick === "custom" || isReminderPreset(pick))
     return reminderAt(pick, custom, now, hours);
+  // "This evening", picked before six and saved after it: still ahead.
+  if (pick === "evening" && laterTime(pick, now) <= now)
+    return nextCallTime(pick, now);
   if (isLaterPreset(pick)) return laterTime(pick, now, hours);
   return nextCallTime(pick, now);
 }
@@ -2155,6 +2158,8 @@ export function CallOutcome({
     setReason(null);
     setRetry(null);
     if (!wrapUp) {
+      // The next try wrote its own date over the picked one: start afresh.
+      if (talk === "missed" && next === "custom") talkedInHours();
       setStage((current) => current ?? lastStage);
       return;
     }
