@@ -18,6 +18,25 @@ it("ends the board with the window and keeps each stage's name in sight", () => 
   expect(board).toMatch(/\.columnHead \{\s*position: sticky;/);
 });
 
+it("stops a card reached by the keyboard under its stage's name", () => {
+  expect(css("leads/pipeline/pipeline.module.css")).toMatch(
+    /\.column \{\s*flex: 0 0 248px;\s*scroll-padding-top: 68px;/,
+  );
+});
+
+it("draws the waiting board's first cards where the real ones land", () => {
+  // 60 px of head over the column's own 12 px: 48 px in the outline.
+  expect(css("leads/pipeline/pipeline.module.css")).toMatch(
+    /\.columnHead \{\s*position: sticky;[^}]*min-height: 60px;/,
+  );
+  expect(
+    block(
+      css("leads/leads-skeleton.module.css"),
+      "@media (min-width: 900px) {\n  .stages",
+    ),
+  ).toMatch(/\.column > span \{\s*min-height: 48px;/);
+});
+
 it("stands Upcoming under Overdue where the tasks have two columns", () => {
   expect(
     block(

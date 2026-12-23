@@ -536,8 +536,10 @@
     --fade-right: 32px;
   }
 
+  /* A card reached by the keyboard stops under the name, not behind it. */
   .column {
     flex: 0 0 248px;
+    scroll-padding-top: 68px;
   }
 
   /* Two lines of name fit, so every stage's first card starts level; the name
