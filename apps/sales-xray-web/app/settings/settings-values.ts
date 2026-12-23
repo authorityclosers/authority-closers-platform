@@ -545,12 +545,9 @@ export function useSettingValues(
       now.devices =
         state?.kind === "on" && state.app ? { text: state.app } : null;
     }
-    // Without your yes this phone's uploads stop, as Phone & alerts does it.
+    // Turned off in Privacy, this phone's uploads stop; asked again, its calls wait for your yes.
     if (uploads !== undefined)
-      now["call-uploads"] =
-        uploads?.on && recording?.agreed === false
-          ? { text: "Off" }
-          : uploadsWord(uploads);
+      now["call-uploads"] = uploadsWord(uploads, recording?.consent);
     return { ...now, ...(facts ? setupValues(facts) : {}) };
   }, [ai, facts, read, recording, role, split, uploads]);
   const values = useMemo(() => {

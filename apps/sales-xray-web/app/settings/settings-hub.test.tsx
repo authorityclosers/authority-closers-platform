@@ -546,6 +546,12 @@ it("stops saying a phone is ready once recording is turned off, for someone who 
     expect(phoneValue("notifications")).toBeNull();
     expect(phoneValue("call-uploads")).toEqual(["Off", false]);
     expect(phoneValue("devices")).toBeNull();
+    // New terms to agree to: the switch stays on, and its calls wait for you.
+    reads.setup.mockResolvedValue(
+      captureSetup({ required: false, consent: "ask" }),
+    );
+    await again("owner");
+    expect(phoneValue("call-uploads")).toEqual(["Look", true]);
   } finally {
     vi.unstubAllGlobals();
   }
