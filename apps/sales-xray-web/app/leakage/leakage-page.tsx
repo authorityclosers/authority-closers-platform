@@ -200,7 +200,7 @@ function UntilMoney({
   const noValue = report.basis.value === null && report.can_manage;
   if (!missing && !noValue) return null;
   const words = missing
-    ? `₹ can show after ${wholeNumber(missing.more)} more ${missing.more === 1 ? "result" : "results"}`
+    ? `Your own ₹ can show after ${wholeNumber(missing.more)} more ${missing.more === 1 ? "result" : "results"}`
     : "₹ can show once a sale has a value";
   return (
     <div className={styles.until}>

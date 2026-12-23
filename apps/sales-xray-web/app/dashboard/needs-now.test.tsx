@@ -92,7 +92,7 @@ it("puts the worst job on the strip and every other job beside it, each with its
   expect(
     host.querySelector('a[href="/leads?view=all&step=open_leads"]')
       ?.textContent,
-  ).toBe("31 open leads");
+  ).toBe("31 in discussion");
 });
 
 it("holds its place while the counts are read, with nothing to tap and no number claimed", async () => {

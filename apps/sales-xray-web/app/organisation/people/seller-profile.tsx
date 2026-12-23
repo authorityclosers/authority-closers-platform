@@ -197,7 +197,7 @@ export function SellerSections({
     [figure(today ? (today.call ?? 0) : undefined), "Calls", "calls"],
     [figure(today ? (today.connected ?? 0) : undefined), "Connected", "good"],
     rep
-      ? [String(rep.due_now), "Follow-ups", "action"]
+      ? [String(rep.due_now), "Overdue", "action"]
       : [figure(today ? (today.note ?? 0) : undefined), "Notes", "info"],
   ];
 

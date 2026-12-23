@@ -425,7 +425,7 @@ it("opens every number, the export and each seller on a phone's Performance", as
   expect(named("From calls to meetings")).not.toBeNull();
   expect(host.querySelector("table")).toBeNull();
   expect(words(host)).toContain("Not called back");
-  expect(words(host)).toContain("Not called yet");
+  expect(words(host)).toContain("Still new");
   expect(
     [...host.querySelectorAll("button")].some(
       (button) => words(button) === "Export",
@@ -433,7 +433,8 @@ it("opens every number, the export and each seller on a phone's Performance", as
   ).toBe(true);
   // One tap opens a number's list.
   expect(
-    host.querySelector('dd[data-side="cold"] a[href*="to_call"]')?.textContent,
+    host.querySelector('dd[data-side="cold"] a[href*="stage=new"]')
+      ?.textContent,
   ).toBe("900");
 });
 
