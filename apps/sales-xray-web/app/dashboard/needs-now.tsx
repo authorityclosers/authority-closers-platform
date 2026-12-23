@@ -193,7 +193,7 @@ export function NeedsNow({
             href={open.href ?? "/leads"}
             data-sx-feature="home_needs_open_leads"
           >
-            <b>{open.value}</b> open leads
+            <b>{open.value}</b> in discussion
             <ChevronRight size={16} strokeWidth={2.4} aria-hidden="true" />
           </Link>
         ) : null}

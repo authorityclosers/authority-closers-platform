@@ -3870,8 +3870,12 @@ export function History({
                       <span className={pipe.badge}>via {event.app_label}</span>
                     ) : null}
                   </span>
+                  {/* The time keeps a line of its own: long words are cut
+                      after two lines, and it went with them. */}
+                  {words ? (
+                    <span className={page.tlDetail}>{words}</span>
+                  ) : null}
                   <span className={page.tlDetail}>
-                    {words ? `${words} · ` : null}
                     <time dateTime={event.at}>{stamp(event.at)}</time>
                   </span>
                   {event.touch ? (

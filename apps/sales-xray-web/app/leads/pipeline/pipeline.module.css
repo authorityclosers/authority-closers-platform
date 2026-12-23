@@ -38,7 +38,14 @@
   gap: 12px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  padding: 2px 2px 6px;
+  padding: 2px 24px 6px 2px;
+  /* The next stage fades out beside the filter button, not cut through. */
+  -webkit-mask-image: linear-gradient(
+    to right,
+    black calc(100% - 24px),
+    transparent
+  );
+  mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
   scroll-snap-type: x proximity;
   scrollbar-width: none;
 }

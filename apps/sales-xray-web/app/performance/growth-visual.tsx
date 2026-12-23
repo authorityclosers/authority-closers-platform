@@ -229,7 +229,7 @@ export type NeedKey = "late" | "backlog" | "missed" | "recordings";
 /** Each need's own mark and words. */
 export const NEEDS: Record<NeedKey, { words: string; Icon: LucideIcon }> = {
   late: { words: "Overdue", Icon: AlarmClock },
-  backlog: { words: "Not called yet", Icon: PhoneOff },
+  backlog: { words: "Still new", Icon: PhoneOff },
   missed: { words: "Missed calls", Icon: PhoneMissed },
   recordings: { words: "No recording", Icon: MicOff },
 };
@@ -261,7 +261,9 @@ export function needHref(
     return overdue === null || !effort.team
       ? leads("late", { tab: "all", due: "late" })
       : OVERDUE_HREF;
-  if (key === "backlog") return leads("backlog", { view: "to_call" });
+  // The leads still in the first stage, as the number counts them: To Call also
+  // holds follow-ups that are due.
+  if (key === "backlog") return leads("backlog", { tab: "all", stage: "new" });
   const links = tileLinks(effort, person, day);
   if (key === "recordings") return links.recordings;
   return links.missed ?? leadsHref("inbound", { view: "to_call" });

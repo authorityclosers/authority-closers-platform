@@ -1360,8 +1360,9 @@ a.nextName:active::after,
 @media (max-width: 899.98px) {
   .homeBand[class] {
     left: auto;
-    right: 16px;
-    padding: 0 0 12px;
+    /* Above the round +, on its middle line: the + keeps the corner. */
+    right: 14px;
+    padding: 0 0 58px;
     background: transparent;
     pointer-events: none;
     transition:

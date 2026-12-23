@@ -262,7 +262,6 @@ export function TeamDay({
   const totals = teamTotals(rows);
   const facts = [
     totals.talked ? `${totals.talked.toLocaleString("en-IN")} talked` : null,
-    totals.late ? count(totals.late, "late follow-up") : null,
   ].filter(Boolean);
   const aimed = totals.target > 0;
   return (

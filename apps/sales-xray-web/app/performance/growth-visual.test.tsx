@@ -186,12 +186,12 @@ it("draws G1's four tiles from the real totals, with no table", async () => {
   const needs = [...host.querySelectorAll("[data-need]")];
   expect(needs.map((row) => row.textContent)).toEqual([
     "Overdue61",
-    "Not called yet1,027",
+    "Still new1,027",
     "Missed calls3",
   ]);
   expect(needs.map((row) => row.getAttribute("href"))).toEqual([
     "/leads?tab=all&due=late&side=all",
-    "/leads?view=to_call&side=all",
+    "/leads?tab=all&stage=new&side=all",
     "/analysis/calls?day=today&team=1&outcome=missed",
   ]);
   // Sellers by calls, names with capitals; a tap opens their day.

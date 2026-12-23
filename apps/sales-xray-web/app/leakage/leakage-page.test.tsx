@@ -260,7 +260,7 @@ it("is useful before any amount: who waits now, and how far ₹ is", async () =>
   const hero = host.querySelector("section")!;
   expect(hero.getAttribute("aria-label")).toBe("Leads that need someone now");
   expect(heard(hero)).toContain("57leads need someone now");
-  expect(heard(hero)).toContain("₹ can show after 26 more results");
+  expect(heard(hero)).toContain("Your own ₹ can show after 26 more results");
   expect(heard(hero)).toContain("34 of 60 leads have bought or said no");
   // Its list comes right under it, before where it leaks.
   const order = [...host.querySelectorAll("[data-at]")].map((node) =>
