@@ -907,6 +907,7 @@ const FOLLOW_UPS =
 async function mountMyDesk(
   inbound: Record<string, unknown>,
   planned: number | null = 0,
+  tasks: unknown[] = [],
 ) {
   const mine = {
     ...desk([]),
@@ -916,7 +917,7 @@ async function mountMyDesk(
     "/v1/lead-desk": mine,
     "/v1/lead-desk?fresh=1": mine,
     "/v1/lead-desk/sides?scope=mine": { inbound: true, cold: false },
-    "/v1/lead-desk/tasks?view=today": { tasks: [], counts: {} },
+    "/v1/lead-desk/tasks?view=today": { tasks, counts: {} },
     "/v1/lead-desk/tasks?view=overdue": { tasks: [], counts: {} },
     ...(planned === null ? {} : { [FOLLOW_UPS]: page(planned) }),
   });
@@ -1041,6 +1042,35 @@ it("leaves tomorrow's follow-up out of Needs attention and draws no empty plan",
     expect(line.match(/:\d\d/g)).toHaveLength(1);
     expect(host.textContent).not.toContain("Today's plan");
     expect(host.textContent).toContain("No tasks today");
+  } finally {
+    desktopUi.calm = false;
+  }
+});
+
+it("tells a task still to come once, under My tasks", async () => {
+  desktopUi.calm = true;
+  try {
+    await mountMyDesk({ next_lead: row("umesh sample") }, 0, [
+      {
+        task_id: "30000000-0000-4000-8000-000000000001",
+        lead_id: null,
+        lead_name: null,
+        kind: "other",
+        title: "Print the brochure",
+        status: "open",
+        revision: 1,
+        overdue: false,
+        starts_at: new Date(Date.now() + 60_000).toISOString(),
+      },
+    ]);
+    // Needs attention holds the call; the task stands in My tasks alone.
+    expect(inboxNames()).toEqual(["umesh sample"]);
+    expect(host.textContent).not.toContain("Today's plan");
+    expect(host.textContent!.split("Print the brochure")).toHaveLength(2);
+    await act(async () => inboxTab("Tasks").click());
+    expect(host.querySelector("#me-inbox-panel")!.textContent).toContain(
+      "Print the brochure",
+    );
   } finally {
     desktopUi.calm = false;
   }
