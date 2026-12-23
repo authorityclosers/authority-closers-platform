@@ -1,6 +1,7 @@
 "use client";
 
 import { AccountAuth } from "../account-auth";
+import { pageAfterSignIn } from "../welcome/first-run";
 import { mayOpenFirstRun, settleFreshSignIn } from "../welcome/setup-state";
 
 /** Return to a same-origin app path after sign-in; anything else goes home. */
@@ -31,8 +32,7 @@ export function LoginScreen({
         const path = safeNextPath(window.location.search);
         settleFreshSignIn(path);
         if (!mayOpenFirstRun()) return window.location.assign(path);
-        void import("../welcome/first-run")
-          .then((first) => first.pageAfterSignIn(path))
+        void pageAfterSignIn(path)
           .catch(() => path)
           .then((page) => window.location.assign(page));
       }}

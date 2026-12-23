@@ -38,13 +38,13 @@ export function HomeOutline({ manager }: { manager: boolean }) {
         className={first.role}
         data-guess={started ? undefined : name}
       >
-        <Outline manager={role} />
+        <Outline manager={role} started={started} />
       </div>
     );
   });
 }
 
-function Outline({ manager }: { manager: boolean }) {
+function Outline({ manager, started }: { manager: boolean; started: boolean }) {
   const sides = useKeptSides(null);
   return (
     <div
@@ -55,7 +55,7 @@ function Outline({ manager }: { manager: boolean }) {
     >
       {manager ? (
         <>
-          <ScopeRow value="team" onChange={nothing} />
+          <ScopeRow value="team" onChange={nothing} undated={!started} />
           <FoundersBrainOutline />
           <div className={styles.mode} data-mode="team" data-still="">
             <FloorOutline

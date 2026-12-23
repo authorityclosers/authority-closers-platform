@@ -442,7 +442,8 @@ function StandaloneStudioView({
 }) {
   const embedded = variant === "embedded";
   const Main = embedded ? "div" : "main";
-  const pathname = usePathname();
+  // The phone apps' addresses end in a slash ("/dashboard/").
+  const pathname = (usePathname() ?? "/").replace(/(.)\/$/, "$1");
   // Sign-in, choosing a workspace: the app's theme, like every screen (24 Oct 2026).
   const theme = useTheme();
   const activeFor = (

@@ -165,6 +165,32 @@ it("sends both outlines while nobody has said who is looking", () => {
   ]);
 });
 
+// The phone apps' first screen is drawn when the app is built and opened for
+// weeks: with a date in it the app could not take it over from the next day on
+// and drew everything again.
+it("is the same on whatever day it is drawn, and says the day once the app has started", async () => {
+  const drawn = (day: string) => {
+    vi.setSystemTime(new Date(day));
+    return renderToString(
+      <WorkspaceAccessContext.Provider value={listing}>
+        <DashboardSkeleton />
+      </WorkspaceAccessContext.Provider>,
+    );
+  };
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const built = drawn("2026-12-23T06:30:00Z");
+    expect(drawn("2027-01-05T19:00:00Z")).toBe(built);
+    expect(built).not.toContain("23 Dec");
+    window.localStorage.setItem("sx:home-role", "manager");
+    await draw(listing);
+    // 00:30 on the 6th in India.
+    expect(host.textContent).toContain("Wed, 6 Jan");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("shows the one this device had last, by the mark the first script sets", () => {
   for (const sheet of ["home-first.module.css", "desk-wait.module.css"]) {
     const css = readFileSync(join(__dirname, sheet), "utf8");
