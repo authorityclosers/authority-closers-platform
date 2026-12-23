@@ -139,7 +139,3 @@
   outline: none;
   box-shadow: var(--sx-focus-ring);
 }
-
-.send[aria-disabled="true"] {
-  opacity: 0.5;
-}

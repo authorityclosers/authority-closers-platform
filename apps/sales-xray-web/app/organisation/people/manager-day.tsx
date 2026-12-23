@@ -447,7 +447,8 @@ function MessageSheet({
       footer={
         <a
           data-sx-feature="person_message_open"
-          className={`${family.primary} ${team.wide} ${styles.send}`}
+          className={`${family.primary} ${team.wide}`}
+          style={text.trim() ? undefined : { opacity: 0.5 }}
           href={whatsappHref("", text.trim())}
           target="_blank"
           rel="noreferrer"
