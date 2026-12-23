@@ -27,6 +27,7 @@ import {
   remainingAllowanceLabel,
 } from "./acquisition-studio";
 import { AcquisitionError } from "./acquisition-client";
+import { keepData, keptNow } from "./shell/kept-data";
 import { IN_APP_ATTRIBUTE } from "./in-app";
 import { NoticeCenter } from "./notice-center";
 import {
@@ -4295,10 +4296,22 @@ it("requires explicit deletion and waits for server acceptance", async () => {
     `ac.xray.promises-done.v1:${submissionId}`,
     '["s1:I will send the fictional brochure."]',
   );
+  // What this device keeps of Calls for the next start of the app.
+  const row = (id: string) => ({ id, ready: true, needsReview: false });
+  keepData("me", "calls:reports", {
+    rows: [row(submissionId), row("another-call")],
+    complete: true,
+    counts: { calls: 2, ready: 2, needs: 0 },
+  });
   await mount();
   await click("Delete call");
   expect(calls.some((call) => call.init.method === "DELETE")).toBe(false);
   await click("Delete recording and report");
+  expect(keptNow("me", "calls:reports")).toEqual({
+    rows: [row("another-call")],
+    complete: true,
+    counts: { calls: 1, ready: 1, needs: 0 },
+  });
   expect(localStorage.getItem("ac.xray.submission.v1")).toBeNull();
   expect(localStorage.getItem(`ac.xray.facts.v1:${submissionId}`)).toBeNull();
   expect(
