@@ -3462,12 +3462,12 @@ span.homeName {
 /* On Leads, Chats takes the bell's place in the bar, with its unread mark,
    and the row's own Chats goes (owner, 16 Dec 2026: "Chats replaces the bell
    on Leads; remove the old Chats icon"). The bell stays on every other
-   page. */
+   page, and in a view of Leads with its own Back. */
 @media (max-width: 599.98px) {
   body:has([data-leads-chats-here])
-    .mobileBar
+    .mobileBar:not(:has([data-phone-head]))
     .barActions
-    > [aria-label="Notifications"] {
+    > :is([aria-label="Notifications"], .barSlot) {
     display: none;
   }
 

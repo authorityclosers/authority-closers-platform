@@ -121,6 +121,14 @@ export const SCREEN_PRESS_HOLD_MS = 1_200;
 
 type Going = { to: string; move: ScreenMove };
 
+let asked = "";
+/** The whole address of the link pressed last, its query included: a page with
+ *  several screens (Ask Dipak) draws the outline of the one that opens. */
+export const lastAsked = () => asked;
+export function noteAsked(href: string) {
+  asked = href;
+}
+
 const reducedMotion = () =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 const wide = () => window.matchMedia?.("(min-width: 900px)").matches === true;

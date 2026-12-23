@@ -118,9 +118,56 @@ it.each([false, true])(
       previous.compareDocumentPosition(coverage) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(host.querySelector("main")?.lastElementChild).toBe(
+    // Nothing stands under it.
+    expect(host.querySelector("main")?.lastElementChild?.lastElementChild).toBe(
       coverage.closest("[data-panel]"),
     );
     expect(host.textContent).toContain("Recording found · 7 days 0% (0 of 4)");
   },
 );
+
+// 23 Dec 2026: Growth's outline is taller than its page, so the recordings
+// panel under it stood below the screen and jumped up with the numbers.
+it("reads the recordings at once, and shows them with the page's numbers", async () => {
+  let numbers: (value: Response) => void = () => {};
+  const asked: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input) => {
+      asked.push(String(input));
+      if (String(input).includes("/performance/sellers"))
+        return new Promise<Response>((done) => {
+          numbers = done;
+        });
+      return new Response("{}", { status: 404 });
+    }),
+  );
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <WorkspaceAccessContext.Provider
+        value={{
+          status: "ready",
+          authenticated: true,
+          context: {
+            personId: "fictional-member",
+            tenantId: "fictional-workspace-2",
+            sessionId: "fictional-session-2",
+          },
+          retry: () => {},
+        }}
+      >
+        <PerformanceRoute />
+      </WorkspaceAccessContext.Provider>,
+    ),
+  );
+  const foot = () => host.querySelector("[data-growth-foot]")!;
+  expect(asked.some((address) => address.endsWith("/coverage"))).toBe(true);
+  expect(foot().getAttribute("data-growth-foot")).toBe("waits");
+  await act(async () => numbers(new Response("{}", { status: 503 })));
+  await vi.waitFor(() =>
+    expect(foot().getAttribute("data-growth-foot")).toBe(""),
+  );
+});

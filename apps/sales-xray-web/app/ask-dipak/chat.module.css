@@ -2464,6 +2464,14 @@
   margin: 0;
 }
 
+/* The sentence's own place while the pins are being read. */
+.mentorPinWait {
+  display: grid;
+  min-height: calc(2 * var(--sx-leading-16));
+  align-content: center;
+  gap: 8px;
+}
+
 /* Mentor's Ask Dipak now rows: the Pinned skills look, full width, so each
    line sits whole on one row (owner, live bench 13 Dec 2026). */
 .mentorAsk {

@@ -621,6 +621,18 @@ function AlertsDetail({
   );
 }
 
+/** The button's place until it is known who manages the team, so the lead
+ *  types beside it never give way a moment later. */
+export function ControlsRoom() {
+  return (
+    <span
+      className={styles.gearRoom}
+      aria-hidden="true"
+      data-controls-room=""
+    />
+  );
+}
+
 export function TeamControls() {
   const [open, setOpen] = useState(false);
   const [card, setCard] = useState<Card | null>(null);

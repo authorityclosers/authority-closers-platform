@@ -2,11 +2,14 @@
 
 /** Ask Dipak, /ask-dipak: the phone's middle tab (Dipak's spec, 13 Nov 2026). */
 
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 import { AcquisitionShell } from "../acquisition-shell";
+import { identityOf } from "../calls-cache";
+import { useKeptReady } from "../shell/kept-data";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
 import { useWorkspaceAccess } from "../workspace-access";
+import { AskDipakOutline, opensAskHome } from "./ask-dipak-outline";
 import { AskDipakView } from "./ask-dipak-view";
 import styles from "./ask-dipak.module.css";
 import { COPY } from "./copy";
@@ -20,23 +23,6 @@ export function AskDipakName() {
   return <h1 className={styles.srOnly}>{COPY.title}</h1>;
 }
 
-/** The page's own shape while the session settles: a quiet card. */
-export function AskDipakSkeleton() {
-  return (
-    <AcquisitionShell
-      authenticated={false}
-      loading
-      active="coaching"
-      pageName={COPY.title}
-    >
-      <AskDipakName />
-      <div className={styles.root} aria-busy="true">
-        <div className={styles.hero} style={{ minHeight: 140 }} />
-      </div>
-    </AcquisitionShell>
-  );
-}
-
 function Signed({ personId }: { personId: string }) {
   useEffect(() => progressFor(personId), [personId]);
   return (
@@ -47,16 +33,30 @@ function Signed({ personId }: { personId: string }) {
   );
 }
 
+const subscribeNothing = () => () => {};
+
 export function AskDipakRoute() {
   const access = useWorkspaceAccess();
+  // The server does not know which of its screens opens: the home, until here.
+  const query = useSyncExternalStore(
+    subscribeNothing,
+    () => window.location.search,
+    () => "",
+  );
   const personId =
     access?.authenticated === true && access.status === "ready"
       ? (access.context?.personId ?? null)
       : null;
-  if (personId) return <Signed personId={personId} />;
+  // It opens with the last conversation and the pinned skills this device
+  // keeps, so nothing pushes his topics down a moment later.
+  const kept = useKeptReady(identityOf(access?.context));
+  if (personId && kept) return <Signed personId={personId} />;
   const loading =
-    !access || access.authenticated === null || access.status === "loading";
-  if (loading) return <AskDipakSkeleton />;
+    personId !== null ||
+    !access ||
+    access.authenticated === null ||
+    access.status === "loading";
+  if (loading) return <AskDipakOutline home={opensAskHome(query)} />;
   return (
     <AcquisitionShell
       authenticated={access?.authenticated === true}

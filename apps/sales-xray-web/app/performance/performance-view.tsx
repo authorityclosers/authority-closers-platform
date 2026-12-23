@@ -10,7 +10,12 @@
  * what needs an eye first; a seller sees their own.
  */
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import { dayName, useHomeDay } from "../dashboard/home-day";
 import { BreakRow, breakLength } from "../dashboard/home-today";
@@ -318,11 +323,15 @@ export function PerformanceLoading({
 
 export function PerformanceView({
   visual = false,
+  foot = null,
 }: {
   /** Growth. Performance is the same page with every number open, the sellers
    *  side by side and their export (owner, 10 Nov 2026: "In 2026 we don't work
    *  with tables"). */
   visual?: boolean;
+  /** What closes the page. It reads at once and shows with the numbers: under
+   *  their outline it would stand somewhere else a moment later. */
+  foot?: ReactNode;
 } = {}) {
   const [period, setPeriod] = usePeriod();
   const [answer, setState] = useState<State>({ status: "loading" });
@@ -404,191 +413,199 @@ export function PerformanceView({
     seller.breaks.some((gap) => gap.approximate),
   );
   return (
-    <div className={styles.page} data-growth-page="">
-      {phone ? (
-        <GrowthDays
-          period={period}
-          day={day}
-          team={last?.effort.team ?? null}
-          // A chosen day stays in the address under 7 days or the month: a
-          // second tap on those goes back to it.
-          onPeriod={change}
-          onDay={(next) => {
-            if (next !== day) setState({ status: "loading" });
-            // The period first: the day's own step starts from Today.
-            change("1");
-            if (next !== pickedDay) pickDay(next);
-          }}
-        />
-      ) : (
-        <Segmented
-          data-sx-feature="performance_main_performance_for"
-          telemetryValues={{ "1": "days_1", "7": "days_7", month: "month" }}
-          label="Performance for"
-          value={period}
-          onChange={(key) => change(key as Period)}
-          items={PERIODS.map(({ key, label }) => ({ key, label }))}
-        />
-      )}
-      {state.status === "loading" && !effort ? (
-        <PerformanceLoading visual={visual} />
-      ) : state.status === "error" || !effort ? (
-        <p className={styles.quiet} role="alert">
-          {visual ? "Growth" : "Performance"} didn&apos;t load.{" "}
-          <button
-            data-sx-feature="performance_main_try_again"
-            type="button"
-            className={styles.retry}
-            onClick={() => {
-              setState({ status: "loading" });
-              setAttempt((value) => value + 1);
+    <>
+      <div className={styles.page} data-growth-page="">
+        {phone ? (
+          <GrowthDays
+            period={period}
+            day={day}
+            team={last?.effort.team ?? null}
+            // A chosen day stays in the address under 7 days or the month: a
+            // second tap on those goes back to it.
+            onPeriod={change}
+            onDay={(next) => {
+              if (next !== day) setState({ status: "loading" });
+              // The period first: the day's own step starts from Today.
+              change("1");
+              if (next !== pickedDay) pickDay(next);
             }}
+          />
+        ) : (
+          <Segmented
+            data-sx-feature="performance_main_performance_for"
+            telemetryValues={{ "1": "days_1", "7": "days_7", month: "month" }}
+            label="Performance for"
+            value={period}
+            onChange={(key) => change(key as Period)}
+            items={PERIODS.map(({ key, label }) => ({ key, label }))}
+          />
+        )}
+        {state.status === "loading" && !effort ? (
+          <PerformanceLoading visual={visual} />
+        ) : state.status === "error" || !effort ? (
+          <p className={styles.quiet} role="alert">
+            {visual ? "Growth" : "Performance"} didn&apos;t load.{" "}
+            <button
+              data-sx-feature="performance_main_try_again"
+              type="button"
+              className={styles.retry}
+              onClick={() => {
+                setState({ status: "loading" });
+                setAttempt((value) => value + 1);
+              }}
+            >
+              Try again
+            </button>
+          </p>
+        ) : (
+          <div
+            className={styles.kept}
+            aria-busy={state.status === "loading" || undefined}
           >
-            Try again
-          </button>
-        </p>
-      ) : (
-        <div
-          className={styles.kept}
-          aria-busy={state.status === "loading" || undefined}
-        >
-          {phone ? (
-            <div className={styles.phone}>
-              <GrowthPhone
+            {phone ? (
+              <div className={styles.phone}>
+                <GrowthPhone
+                  effort={effort}
+                  period={period}
+                  day={day}
+                  of={shown}
+                  every={!visual}
+                  sellersAction={
+                    visual ? null : (
+                      <ExportSellers
+                        sellers={effort.sellers}
+                        file={`performance-${shown.day ?? counted.file}.csv`}
+                      />
+                    )
+                  }
+                  onOpen={setOpened}
+                />
+                {/* Sales are kept by period, not by one past day, and for the
+                  team: one seller's own are in the funnel above. Before the
+                  first call, today against all of yesterday reads as a loss. */}
+                {day ||
+                !effort.team ||
+                (period === "1" && !both(effort, "attempted")) ? null : (
+                  <GrowthOutcomes days={chosen.days} waves />
+                )}
+              </div>
+            ) : visual ? (
+              <GrowthDesk
                 effort={effort}
                 period={period}
-                day={day}
-                of={shown}
-                every={!visual}
-                sellersAction={
-                  visual ? null : (
-                    <ExportSellers
-                      sellers={effort.sellers}
-                      file={`performance-${shown.day ?? counted.file}.csv`}
-                    />
-                  )
+                of={shown.period}
+                // Before the first call, today against all of yesterday reads as
+                // a loss.
+                outcomes={
+                  effort.team &&
+                  !(period === "1" && !both(effort, "attempted")) ? (
+                    <GrowthOutcomes days={chosen.days} waves />
+                  ) : null
                 }
                 onOpen={setOpened}
               />
-              {/* Sales are kept by period, not by one past day, and for the
-                  team: one seller's own are in the funnel above. Before the
-                  first call, today against all of yesterday reads as a loss. */}
-              {day ||
-              !effort.team ||
-              (period === "1" && !both(effort, "attempted")) ? null : (
-                <GrowthOutcomes days={chosen.days} waves />
-              )}
-            </div>
-          ) : visual ? (
-            <GrowthDesk
-              effort={effort}
-              period={period}
-              of={shown.period}
-              // Before the first call, today against all of yesterday reads as
-              // a loss.
-              outcomes={
-                effort.team &&
-                !(period === "1" && !both(effort, "attempted")) ? (
-                  <GrowthOutcomes days={chosen.days} waves />
-                ) : null
-              }
-              onOpen={setOpened}
-            />
-          ) : (
-            <>
-              <SpeedTile effort={effort} />
-              <GrowthReach effort={effort} label={counted.label} />
-              {GROWTH_VIEWS.map((view) =>
-                view === "tiles" ? (
-                  <PulseTiles key={view} effort={effort} onOpen={setOpened} />
-                ) : (
-                  <DayRhythm key={view} effort={effort} period={period} />
-                ),
-              )}
-              <section className={styles.card}>
-                <SideGlass effort={effort} open />
-              </section>
-              {effort.team ? <GrowthOutcomes days={chosen.days} /> : null}
-            </>
-          )}
-          {!visual && effort.team && effort.sellers.length && !phone ? (
-            // One row a seller, for owners and managers (teardown #18).
-            <SellerTable
-              sellers={effort.sellers}
-              file={`performance-${counted.file}.csv`}
-              onOpen={setOpened}
-            />
-          ) : null}
-          {/* A seller's own: the flags, follow-ups and breaks an owner finds in
-              their sheet. */}
-          {!visual && !effort.team
-            ? effort.sellers.map((seller) => (
-                <section
-                  key={seller.person_id}
-                  className={styles.card}
-                  aria-label="Your breaks"
-                >
-                  <h2>Breaks</h2>
-                  <Breaks seller={seller} day={shown.day} />
-                  <dl className={styles.pairs}>
-                    <div>
-                      <dt>Follow-ups done</dt>
-                      <dd>{seller.follow_ups_done ?? 0}</dd>
-                    </div>
-                    <div>
-                      <dt>Overdue tasks</dt>
-                      <dd data-red={seller.tasks_late > 0 || undefined}>
-                        {seller.tasks_late}
-                      </dd>
-                    </div>
-                  </dl>
-                </section>
-              ))
-            : null}
-          {effort.team ? (
-            effort.sellers.length ? (
-              <SellerDay
-                key={opened?.person_id ?? "none"}
-                seller={opened}
-                day={shown.day}
-                when={
-                  shown.period === "7"
-                    ? "Last 7 days"
-                    : shown.period === "month"
-                      ? "This month"
-                      : shown.day
-                        ? dayName(shown.day)
-                        : null
-                }
-                onClose={() => setOpened(null)}
-              >
-                {opened ? (
-                  <SellerCard
-                    seller={opened}
-                    days={effort.days}
-                    day={shown.day}
-                    every={!visual}
-                  />
-                ) : null}
-              </SellerDay>
             ) : (
-              <p className={styles.quiet}>No sellers yet.</p>
-            )
-          ) : null}
-          {/* Revenue by side and by seller, once a deal is won (7 days). */}
-          {period === "7" ? (
-            <SectionBoundary name="Revenue" resetKey={period}>
-              <RevenueSplit days={7} sellers={effort.sellers} />
-            </SectionBoundary>
-          ) : null}
-          {approximate ? (
-            <p className={styles.quiet}>
-              ≈ Next to a call from the app&apos;s Call button: its time is when
-              the seller came back to the app.
-            </p>
-          ) : null}
-        </div>
-      )}
-    </div>
+              <>
+                <SpeedTile effort={effort} />
+                <GrowthReach effort={effort} label={counted.label} />
+                {GROWTH_VIEWS.map((view) =>
+                  view === "tiles" ? (
+                    <PulseTiles key={view} effort={effort} onOpen={setOpened} />
+                  ) : (
+                    <DayRhythm key={view} effort={effort} period={period} />
+                  ),
+                )}
+                <section className={styles.card}>
+                  <SideGlass effort={effort} open />
+                </section>
+                {effort.team ? <GrowthOutcomes days={chosen.days} /> : null}
+              </>
+            )}
+            {!visual && effort.team && effort.sellers.length && !phone ? (
+              // One row a seller, for owners and managers (teardown #18).
+              <SellerTable
+                sellers={effort.sellers}
+                file={`performance-${counted.file}.csv`}
+                onOpen={setOpened}
+              />
+            ) : null}
+            {/* A seller's own: the flags, follow-ups and breaks an owner finds in
+              their sheet. */}
+            {!visual && !effort.team
+              ? effort.sellers.map((seller) => (
+                  <section
+                    key={seller.person_id}
+                    className={styles.card}
+                    aria-label="Your breaks"
+                  >
+                    <h2>Breaks</h2>
+                    <Breaks seller={seller} day={shown.day} />
+                    <dl className={styles.pairs}>
+                      <div>
+                        <dt>Follow-ups done</dt>
+                        <dd>{seller.follow_ups_done ?? 0}</dd>
+                      </div>
+                      <div>
+                        <dt>Overdue tasks</dt>
+                        <dd data-red={seller.tasks_late > 0 || undefined}>
+                          {seller.tasks_late}
+                        </dd>
+                      </div>
+                    </dl>
+                  </section>
+                ))
+              : null}
+            {effort.team ? (
+              effort.sellers.length ? (
+                <SellerDay
+                  key={opened?.person_id ?? "none"}
+                  seller={opened}
+                  day={shown.day}
+                  when={
+                    shown.period === "7"
+                      ? "Last 7 days"
+                      : shown.period === "month"
+                        ? "This month"
+                        : shown.day
+                          ? dayName(shown.day)
+                          : null
+                  }
+                  onClose={() => setOpened(null)}
+                >
+                  {opened ? (
+                    <SellerCard
+                      seller={opened}
+                      days={effort.days}
+                      day={shown.day}
+                      every={!visual}
+                    />
+                  ) : null}
+                </SellerDay>
+              ) : (
+                <p className={styles.quiet}>No sellers yet.</p>
+              )
+            ) : null}
+            {/* Revenue by side and by seller, once a deal is won (7 days). */}
+            {period === "7" ? (
+              <SectionBoundary name="Revenue" resetKey={period}>
+                <RevenueSplit days={7} sellers={effort.sellers} />
+              </SectionBoundary>
+            ) : null}
+            {approximate ? (
+              <p className={styles.quiet}>
+                ≈ Next to a call from the app&apos;s Call button: its time is
+                when the seller came back to the app.
+              </p>
+            ) : null}
+          </div>
+        )}
+      </div>
+      <div
+        className={styles.foot}
+        data-growth-foot={state.status === "loading" && !last ? "waits" : ""}
+      >
+        {foot}
+      </div>
+    </>
   );
 }

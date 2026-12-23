@@ -58,7 +58,7 @@ import { PullMark, usePullToRefresh } from "../shell/pull-refresh";
 import { FoundersBrainLink } from "./founders-brain-link";
 import { RevenueBar } from "./revenue-bar";
 import { MoneyCard, MoneyOutline } from "./money-card";
-import { TeamControls } from "./team-controls";
+import { ControlsRoom, TeamControls } from "./team-controls";
 import { readDesk, readTeam, type Desk } from "../leads/leads-client";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderNotice } from "../shell/calm/older/older-notice";
@@ -223,7 +223,7 @@ function TeamHome({
     <TeamFloor
       side={side}
       onSide={setSide}
-      controls={manages ? <TeamControls /> : null}
+      controls={manages ? <TeamControls /> : asking ? <ControlsRoom /> : null}
       revenue={revenue}
       manages={manages}
       mine={

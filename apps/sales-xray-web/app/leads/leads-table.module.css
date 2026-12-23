@@ -671,18 +671,6 @@
   white-space: nowrap;
 }
 
-.table td[data-slide] .text {
-  overflow: visible;
-  text-overflow: clip;
-  animation: cell-slide var(--slide-ms, 900ms) ease-in-out 200ms both;
-}
-
-@keyframes cell-slide {
-  to {
-    transform: translateX(var(--slide, 0));
-  }
-}
-
 /* A computer's table: the whole name, on up to two lines. */
 .wrap:not([data-fit]) .table td[data-column="name"] {
   white-space: normal;
@@ -697,14 +685,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .table td[data-slide] .text {
-    animation: none;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
 }
 
 /* A computer's table: the city or company under the name, not beside it
@@ -1095,4 +1075,42 @@
 
 .wrap .name small .nameTags > span {
   padding-inline: 6px;
+}
+
+/* A computer's cut cell ends in a soft edge, not in "…". The edge follows the
+   cell's own sideways room, so words that fit stay whole to their last letter;
+   under the pointer cut ones slide to their end (shell/cut-words.ts). A browser
+   without this keeps the "…". */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .wrap[data-wide-table][data-wide-table] .nameCell .name > strong,
+    .wrap[data-wide-table][data-wide-table]
+      .nameCell
+      .name
+      small:not([data-tagged]),
+    .wrap[data-wide-table]
+      :is(
+        .text:not(:has(> .cell)),
+        .cell,
+        .stage,
+        .stageWord,
+        .ownerWord,
+        .nameWhere,
+        .source,
+        .lines > *
+      ) {
+      --cut-end: soft;
+
+      animation: cut-end linear both;
+      animation-timeline: scroll(self inline);
+      text-overflow: clip;
+    }
+  }
+}
+
+@keyframes cut-end {
+  from,
+  to {
+    mask-image: linear-gradient(to right, black calc(100% - 14px), transparent);
+  }
 }

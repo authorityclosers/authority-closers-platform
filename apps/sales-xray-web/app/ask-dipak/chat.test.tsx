@@ -24,7 +24,7 @@ const { accessMock, callsMock, growthMock } = vi.hoisted(() => ({
 }));
 vi.mock("../workspace-access", () => ({ useWorkspaceAccess: accessMock }));
 vi.mock("../calls-cache", () => ({
-  identityOf: () => ({}),
+  identityOf: () => '["chat-test","session","workspace"]',
   readCallsList: callsMock,
 }));
 vi.mock("../notice-center", () => ({ notify: vi.fn() }));

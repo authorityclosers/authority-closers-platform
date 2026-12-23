@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { Skeleton } from "../ui/kit";
 import type { Mission } from "./coaching-client";
 import { yesLine } from "./copy";
 import { go } from "./nav";
@@ -78,7 +79,7 @@ const PRACTICE_FORMATS = [
 
 export function LearningHome({
   busy,
-  pinned = [],
+  pinned,
   maxPinned,
   report,
   recent,
@@ -90,7 +91,8 @@ export function LearningHome({
   onAbout,
 }: {
   busy: boolean;
-  /** The seller's pinned skills (active missions) and how many may be pinned. */
+  /** The seller's pinned skills (active missions), undefined until they are
+   *  known, and how many may be pinned. */
   pinned?: readonly Mission[];
   maxPinned?: number;
   report: string | null;
@@ -180,11 +182,16 @@ export function LearningHome({
             aria-label="All pinned skills"
             onClick={() => go({ kind: "missions" })}
           >
-            {maxPinned ? `${pinned.length} of ${maxPinned}` : "All"}
+            {pinned && maxPinned ? `${pinned.length} of ${maxPinned}` : "All"}
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         </div>
-        {pinned.length ? (
+        {!pinned ? (
+          <div className={css.mentorPinWait} aria-hidden="true">
+            <Skeleton width="92%" height={10} radius="pill" />
+            <Skeleton width="48%" height={10} radius="pill" />
+          </div>
+        ) : pinned.length ? (
           <ul className={css.mentorPinList}>
             {pinned.map((skill) => (
               <li key={skill.question_id}>
