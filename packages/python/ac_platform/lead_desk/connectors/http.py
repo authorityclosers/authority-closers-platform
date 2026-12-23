@@ -1253,7 +1253,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                     **{
                         k: v
                         for k, v in config.items()
-                        if k not in {"last_error", meta_backfill.KEY, "removed"}
+                        if k not in {"last_error", meta_pull.TRIED, meta_backfill.KEY, "removed"}
                     },
                     meta_backfill.CONNECTED: now,
                     "last_pulled_at": now,
@@ -1689,7 +1689,9 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                         await duplicate_intake.after_intake(desk, made)
                         filed += outcome in {"created", "repeat"}
             except (meta.MetaError, DeskError) as error:
-                # Meta retries a delivery that fails; one bad lead must not block the rest.
+                # One bad lead must not block the rest, so Meta is told it arrived and does not
+                # send it again: the scheduled pull reads it (``meta_pull``), after a refusal
+                # of days too.
                 log.warning("meta lead %s not filed: %s", event.leadgen_id, error)
         return {"received": len(events), "filed": filed}
 
