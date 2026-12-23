@@ -7400,10 +7400,10 @@ export function LeadSheet({
   }, [goneLead, holdAccount]);
   // It doesn't open now (no internet): its question can't be drawn, so the
   // seller may go on meanwhile; the call keeps waiting for its answer.
-  const shutLead = mustAnswer && failure && !failure.gone ? leadId : null;
+  const shutCall = mustAnswer && failure && !failure.gone ? heldCall : null;
   useEffect(() => {
-    if (shutLead) leadDidntOpen(shutLead);
-  }, [shutLead]);
+    if (shutCall) leadDidntOpen(shutCall);
+  }, [shutCall]);
   const questionOpen = asking || logIntent || logging === leadId || mustAnswer;
   // The wrap-up screen (round-2 board 1, option B): the question on a screen
   // of its own; Back keeps it on the lead instead, unless it must be answered.

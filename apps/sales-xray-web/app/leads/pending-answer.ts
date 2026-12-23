@@ -12,8 +12,8 @@
  *
  * The question is drawn on its lead. While that lead doesn't open (no
  * internet, a line that stalls) there is nothing to answer, so the seller may
- * go on with the app; the call keeps waiting, and its question comes back with
- * the connection (23 Dec 2026).
+ * go on with the app; the call keeps waiting, and its question comes back once
+ * its lead can be read (23 Dec 2026).
  */
 
 import { useEffect, useState } from "react";
@@ -158,49 +158,74 @@ export function releaseCallToAnswer(account: string | null, leadId: string) {
 
 /** How long the held call's lead may take to open before the seller may leave. */
 export const OPEN_WAIT_MS = 6_000;
-/** With a connection, it is asked for again this long after. */
-export const ASK_AGAIN_MS = 2 * 60_000;
+/** The held call whose lead hasn't opened since it was asked for, and from when
+ *  the seller may be elsewhere. Kept while the app runs, also over a page that
+ *  loads anew; nothing here answers the call. */
+const SHUT_KEY = "sx-after-call-shut";
+type Shut = { leadId: string; startedMs: number; from: number };
+let shut: Shut | null | undefined;
 
-/** The held call's lead that hasn't opened since it was asked for, and from
- *  when the seller may be elsewhere. In this page's memory only: nothing here
- *  answers the call. */
-let shut: { leadId: string; from: number } | null = null;
+function readShut(): Shut | null {
+  if (shut !== undefined) return shut;
+  try {
+    const raw = JSON.parse(
+      sessionStorage.getItem(SHUT_KEY) ?? "null",
+    ) as Shut | null;
+    shut =
+      raw && typeof raw.leadId === "string" && typeof raw.from === "number"
+        ? raw
+        : null;
+  } catch {
+    shut = null;
+  }
+  return shut;
+}
 
-/** The seller is brought to this lead: it has OPEN_WAIT_MS to open. */
-export function leadAskedFor(leadId: string, now = Date.now()) {
-  if (shut?.leadId !== leadId) shut = { leadId, from: now + OPEN_WAIT_MS };
+function writeShut(next: Shut | null) {
+  shut = next;
+  try {
+    if (next) sessionStorage.setItem(SHUT_KEY, JSON.stringify(next));
+    else sessionStorage.removeItem(SHUT_KEY);
+  } catch {
+    // Storage blocked: this page still knows.
+  }
+}
+
+/** Since when this call's lead stays shut, or null. */
+function shutFrom(call: PendingAnswer): number | null {
+  const known = readShut();
+  return known?.leadId === call.leadId && known.startedMs === call.startedMs
+    ? known.from
+    : null;
+}
+
+const shutAt = (call: PendingAnswer, from: number) =>
+  writeShut({ leadId: call.leadId, startedMs: call.startedMs, from });
+
+/** The seller is brought to this call's lead: it has OPEN_WAIT_MS to open. */
+export function leadAskedFor(call: PendingAnswer, now = Date.now()) {
+  if (shutFrom(call) === null) shutAt(call, now + OPEN_WAIT_MS);
 }
 
 /** It didn't open: the seller may leave it at once. */
-export function leadDidntOpen(leadId: string, now = Date.now()) {
-  const from = shut?.leadId === leadId ? Math.min(shut.from, now) : now;
-  shut = { leadId, from };
+export function leadDidntOpen(call: PendingAnswer, now = Date.now()) {
+  shutAt(call, Math.min(shutFrom(call) ?? now, now));
 }
 
-/** It is open: its question holds the seller again, also after they leave it
- *  (what this gives back runs then). */
+/** It opens: its question holds the seller again. What this gives back says the
+ *  same when they leave it. */
 export function leadOpened(leadId: string): () => void {
-  const open = () => {
-    if (shut?.leadId === leadId) shut = null;
+  const opened = () => {
+    if (readShut()?.leadId === leadId) writeShut(null);
   };
-  open();
-  return open;
+  opened();
+  return opened;
 }
 
-/** Back online, or back in the app: the lead may open now. */
-export function askForLeadAgain() {
-  shut = null;
-}
-
-/** Whether the seller may be elsewhere, as the held call's lead doesn't open. */
-export function leadStaysShut(leadId: string, now = Date.now()): boolean {
-  if (shut?.leadId !== leadId || now < shut.from) return false;
-  // Offline it can't open; "online" asks for it again.
-  if (navigator.onLine !== false && now - shut.from >= ASK_AGAIN_MS) {
-    shut = null;
-    return false;
-  }
-  return true;
+/** Whether the seller may be elsewhere, as this call's lead doesn't open. */
+export function leadStaysShut(call: PendingAnswer, now = Date.now()): boolean {
+  const from = shutFrom(call);
+  return from !== null && now >= from;
 }
 
 /** The held call, kept current as calls end and answers are saved. */

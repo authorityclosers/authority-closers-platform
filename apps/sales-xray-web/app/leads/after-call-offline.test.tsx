@@ -33,8 +33,8 @@ import { LeadSheet, NoteBox } from "./lead-sheet";
 import { KEPT_MESSAGE, type LeadDetail } from "./leads-client";
 import type { NativeCall } from "./native-phone";
 import {
-  askForLeadAgain,
   callToAnswer,
+  leadOpened,
   leadStaysShut,
   rememberCallToAnswer,
 } from "./pending-answer";
@@ -91,7 +91,7 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   localStorage.clear();
-  askForLeadAgain();
+  leadOpened(LEAD);
   resetWrites();
   setWriteIdentity("person-1:tenant-1");
   notices.shown.length = 0;
@@ -202,16 +202,17 @@ it("lets the seller go while the called lead doesn't open, and asks by itself on
   rememberCallToAnswer(ACCOUNT, ended());
   await open();
   expect(document.body.textContent).toContain("This lead didn't open");
-  expect(leadStaysShut(LEAD)).toBe(true);
-  // Nothing is answered by it.
-  expect(callToAnswer(ACCOUNT)?.leadId).toBe(LEAD);
+  // Nothing is answered by it: the call still waits.
+  const call = callToAnswer(ACCOUNT)!;
+  expect(call.leadId).toBe(LEAD);
+  expect(leadStaysShut(call)).toBe(true);
 
   vi.mocked(fetch).mockImplementation(answer);
   await act(async () => window.dispatchEvent(new Event("online")));
   await flush();
   expect(document.body.textContent).toContain("How did the call with");
   // On screen, it holds the seller as always.
-  expect(leadStaysShut(LEAD, Date.now() + 60_000)).toBe(false);
+  expect(leadStaysShut(call, Date.now() + 60_000)).toBe(false);
 });
 
 it("opens the question after a call at its top, with the lead's name in view", async () => {
