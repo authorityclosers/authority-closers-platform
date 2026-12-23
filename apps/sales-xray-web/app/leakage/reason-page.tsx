@@ -500,7 +500,7 @@ function People({
         : minutes === "days"
           ? `usually ${count(Math.round(figure))} days`
           : minutes === "score"
-            ? `usually ${upToOne(figure)} of 5`
+            ? `usually scored ${upToOne(figure)} of 5`
             : `usually ${upToOne(figure)} tries`,
     );
   // One more row is shorter than a button for it.

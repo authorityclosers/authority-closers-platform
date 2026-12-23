@@ -196,6 +196,23 @@ describe("a reason's page", () => {
     expect(text()).toContain("=₹80,000more a month");
   });
 
+  it("says a person's figure is a score, as the rest of the page does", async () => {
+    await show("skill_17", {
+      reasons: [
+        {
+          ...late,
+          key: "skill_17",
+          category: "skill",
+          figure: 2,
+          figure_kind: "score",
+          target: null,
+          people: [{ person_id: "p1", leads: 9, amount: null, figure: 2 }],
+        } as LeakageReason,
+      ],
+    });
+    expect(text()).toContain("9 leads, usually scored 2 of 5");
+  });
+
   it("says where a tapped part comes from", async () => {
     await show("late_first_call");
     const part = control("₹20,000");
