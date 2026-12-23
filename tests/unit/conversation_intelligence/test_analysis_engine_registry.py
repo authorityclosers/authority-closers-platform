@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -111,6 +112,29 @@ def test_token_rates_and_the_planning_rate_are_the_price_sheets() -> None:
     assert registry.module("c2.scribe").fit.cost(60) == pytest.approx(
         float(scribe.usd_per_hour) * registry.PLANNING_FX
     )
+
+
+def test_a_read_costs_its_models_price_on_the_india_day() -> None:
+    new_year = datetime(2026, 12, 31, 18, 30, tzinfo=UTC)  # midnight in India
+    flash = ("c4.one-pass-v1", "c4.one-pass-v2.flex", "c5.after-one-pass", "c5.classic")
+    others = ("c2.flash-lite", "c2.scribe", "c4.one-pass-v1.luna-flex", "cdf.fast")
+    for at, times in ((new_year - timedelta(seconds=1), 1), (new_year, 2)):
+        for module_id in (*flash, "pr.classic", "c4.classic", "b4.shadow", "b4.shadow.flex"):
+            fit = registry.module(module_id).fit
+            assert fit.cost(5.0, at) == pytest.approx(fit.cost(5.0) * times), module_id
+        for module_id in others:
+            fit = registry.module(module_id).fit
+            assert fit.cost(5.0, at) == fit.cost(5.0), module_id
+    plan, mix = registry.plan("today"), registry.REFERENCE_MIX
+    before, after = (
+        registry.project(plan, mix, at=at)["modules"]
+        for at in (new_year - timedelta(seconds=1), new_year)
+    )
+    assert before == registry.project(plan, mix)["modules"]
+    for module_id, times in (("c4.one-pass-v1", 2), ("c5.after-one-pass", 2), ("c2.flash-lite", 1)):
+        assert after[module_id] == pytest.approx(before[module_id] * times, abs=0.0002)
+    shown = {row["id"]: row for row in registry.describe(at=new_year)["modules"]}
+    assert shown["c4.one-pass-v1"]["examples"][0]["rupees"] == pytest.approx(3.417, abs=0.001)
 
 
 def test_recorded_steps_find_their_module() -> None:

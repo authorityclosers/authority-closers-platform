@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -240,7 +240,14 @@ def test_an_organisation_key_sends_a_sellers_call_and_the_server_starts_it(
                     factory=setup.factory,
                     environment="test",
                 )
-                assert await starter.tick(now=setup.clock[0]) == ["started"]
+                # Refused for the moment: still queued, and started by itself a minute later.
+                (waiting,) = await starter.candidates(setup.clock[0])
+                await starter._wait(waiting, "ConversationConflict", setup.clock[0])
+                assert await starter.tick(now=setup.clock[0]) == []
+                queued = (await client.get(f"{API}/{upload_id}", headers=bearer)).json()
+                assert (queued["state"], queued["reason"]) == ("queued", None)
+                soon = setup.clock[0] + timedelta(minutes=1)
+                assert await starter.tick(now=soon) == ["started"]
                 async with setup.sessions() as db:
                     (plan,) = (
                         await db.scalars(
@@ -292,6 +299,21 @@ def test_an_organisation_key_sends_a_sellers_call_and_the_server_starts_it(
                 result = called.json()["result"]
                 shown = result.get("structuredContent") or json.loads(result["content"][0]["text"])
                 assert shown["state"] == expected
+
+                # The same recording sent as another call: heard once, and it says why.
+                setup.clock[0] += timedelta(seconds=1)
+                repeat = (await client.post(API, json=body, headers=bearer)).json()
+                sent = await client.put(
+                    repeat["upload_url"], content=data, headers=_file_headers(data)
+                )
+                assert sent.status_code == 202, sent.text
+                await _audio_checked(setup, UUID(repeat["id"]), data)
+                assert await starter.tick(now=setup.clock[0]) == ["waiting:same_recording"]
+                held = (await client.get(f"{API}/{repeat['id']}", headers=bearer)).json()
+                assert (held["state"], held["reason"]) == (
+                    "held",
+                    "This recording is already on another of the seller's calls.",
+                )
         finally:
             await setup.engine.dispose()
 

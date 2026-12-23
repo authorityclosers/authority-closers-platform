@@ -225,6 +225,11 @@ def test_measured_route_billed_ratio_and_test_spend_from_the_store() -> None:
     assert body["registry"]["digest"] == registry.digest()
     today = next(row for row in body["routes"] if row["id"] == "today-brain4-read")
     assert today["per_audio_minute"] == pytest.approx(0.8545, abs=0.0005)
+    # From 2027 the same plan is projected at Gemini 3.8 Flash's new price.
+    (january,) = service.routes_for(
+        ["today-brain4-read"], found, now=datetime(2027, 1, 2, tzinfo=UTC)
+    )
+    assert january.per_audio_minute == pytest.approx(1.4714, abs=0.001)
 
 
 def test_settings_defaults_and_refusals() -> None:

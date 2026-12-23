@@ -48,7 +48,7 @@ CALL = {
         {
             "type": "commitment.follow_up",
             "value": {
-                "text": "Friday 4 PM",
+                "text": f"{AHEAD:%A} 4 PM",
                 "date": AHEAD.isoformat(),
                 "time": "16:00",
                 "purpose": "Decision after partner talk",
@@ -174,6 +174,76 @@ def _answer(
         lambda desk: commitments.answer(desk, UUID(item_id), answer),
     )
     return result
+
+
+def test_tomorrow_is_the_day_after_the_call_however_late_it_was_uploaded(
+    postgres_harness: Engine,
+) -> None:
+    """A phone that was offline sends the recording two days after the call. "Tomorrow at
+    11", dated by the upload, is saved and shown as the day after the call."""
+    seeded = _call(postgres_harness, lead_name="Amit Sharma")
+    owner, phone_call = seeded["owner"], uuid4()
+    uploaded = datetime.now(UTC)
+    made = uploaded - timedelta(days=2)
+    with postgres_harness.begin() as connection:
+        connection.execute(
+            update(Lead)
+            .where(Lead.id == seeded["lead_id"])
+            .values(owner_person_id=owner.person_id, assigned_at=made, stage="interested")
+        )
+        connection.execute(
+            insert(LeadEvent).values(
+                id=phone_call,
+                tenant_id=owner.tenant_id,
+                lead_id=seeded["lead_id"],
+                kind="call",
+                data={"direction": "out", "seconds": 90},
+                created_at=made,
+            )
+        )
+        connection.execute(
+            update(LeadEvent)
+            .where(LeadEvent.data["submission_id"].as_string() == str(seeded["submission_id"]))
+            .values(
+                data={
+                    "submission_id": str(seeded["submission_id"]),
+                    "recording": True,
+                    "for_call": str(phone_call),
+                }
+            )
+        )
+    heard = {
+        "text": "Tomorrow at 11 AM",
+        "date": f"{uploaded.astimezone(IST) + timedelta(days=1):%Y-%m-%d}",
+        "time": "11:00",
+    }
+    answer = {
+        **CALL,
+        "facts": [
+            {**fact, "value": heard} if fact["type"] == "commitment.follow_up" else fact
+            for fact in CALL["facts"]
+        ],
+    }
+    assert _process(postgres_harness, seeded, FakeModel(answer))["outcome"] == "succeeded"
+    day = (made.astimezone(IST) + timedelta(days=1)).date()
+    with postgres_harness.connect() as connection:
+        saved = connection.scalar(
+            select(CallObject.value).where(
+                CallObject.recording_id == seeded["recording_id"],
+                CallObject.type_key == commitments.FOLLOW_UP,
+            )
+        )
+        assert saved == {**heard, "date": day.isoformat()}
+        # A fact saved before is read by the same rule.
+        cards = commitments._load(
+            connection,
+            owner.tenant_id,
+            CallObject.recording_id == seeded["recording_id"],
+            uploaded,
+        )
+    follow = next(card for card in cards if card.item.row.type_key == commitments.FOLLOW_UP)
+    assert follow.due_at == datetime.combine(day, datetime.min.time().replace(hour=11), tzinfo=IST)
+    assert follow.root_at >= uploaded  # the card itself is as new as the reading of it
 
 
 def test_the_seller_confirms_a_call_back_once_and_says_no_to_a_file(

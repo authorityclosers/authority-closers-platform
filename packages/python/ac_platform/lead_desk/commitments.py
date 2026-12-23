@@ -13,10 +13,10 @@ are read in India time (no daylight saving), and a promise is never in the past.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from typing import Final, Literal
+from typing import Any, Final, Literal
 from zoneinfo import ZoneInfo
 
 IST: Final = ZoneInfo("Asia/Kolkata")
@@ -314,11 +314,16 @@ def resolve(when: _When, kind: TaskKind, at: datetime) -> tuple[datetime, bool]:
         ahead = (when.weekday - local.weekday()) % 7 or 7
         if when.day_offset == 0 and when.weekday == local.weekday():
             ahead = 0
+        elif when.next_week and ahead < 7 - local.weekday():
+            ahead += 7  # "Friday next week", said on a Wednesday: not this Friday
         moment = _on(local.date() + timedelta(days=ahead), clock)
     elif when.next_week:
         moment = _on(local.date() + timedelta(days=7), clock)
     elif when.day_offset is not None:
         moment = _on(local.date() + timedelta(days=when.day_offset), clock)
+        if moment <= local and when.clock is None and when.part_hour is None:
+            # "Today" with no time, said after ten: still today, in an hour as a call back.
+            moment = min(local + timedelta(hours=1), _on(local.date(), time(23, 59)))
         if moment <= local:
             # "Today 4pm" said at 5pm: the next day at that time, never the past.
             moment = moment + timedelta(days=1)
@@ -337,6 +342,119 @@ def when_said(text: str, at: datetime) -> datetime | None:
     when = _read_when(normalise(text))
     moment, said = resolve(when, "call_back", at)
     return moment if said else None
+
+
+# ----- a time somebody else read ----------------------------------------------------------
+
+_MONTHS: Final = (
+    r"\b(?:january|february|march|april|june|july|august|september|october|november|december"
+    r"|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\b|\b\d{1,2}\s*may\b|\bmay\s+\d{1,2}\b"
+    r"|जानेवारी|जनवरी|फेब्रुवारी|फरवरी|मार्च|एप्रिल|अप्रैल|जून|जुलै|जुलाई|ऑगस्ट|अगस्त"
+    r"|सप्टेंबर|सितंबर|ऑक्टोबर|अक्टूबर|नोव्हेंबर|नवंबर|डिसेंबर|दिसंबर"
+)
+# Words that give the date itself ("27 December", "the 27th", "27/12", "27 tarikh").
+_DATE_ITSELF: Final = re.compile(
+    _MONTHS + r"|\b\d{1,2}(?:st|nd|rd|th)\b|\b\d{1,2}/\d{1,2}\b|\b\d{1,4}-\d{1,2}-\d{1,4}\b"
+    r"|tarikh|tareekh|तारीख"
+)
+# "2-3 days": no one day.
+_SPAN: Final = re.compile(r"\d\s*(?:-|–|to|or|ya|se)\s*\d{1,3}\s*(?:days?|din|दिन|दिवस)")
+_BEFORE: Final = re.compile(r"\bbefore\s+(?:the\s+|this\s+|next\s+|coming\s+)?$")
+_BEFORE_IT: Final = re.compile(r"\s*(?:(?:ke|se)\s+)?(?:pehle|pahle)\b|\s*(?:से\s*)?(?:पहले|आधी)")
+_AFTER: Final = re.compile(r"\bafter\s+(?:the\s+|this\s+|next\s+|coming\s+)?$")
+_AFTER_IT: Final = re.compile(r"\s*(?:ke\s+)?(?:baad|bad|nantar)\b|\s*(?:के\s*)?(?:बाद|नंतर)")
+
+
+def _spoken(latin: tuple[str, ...], devanagari: tuple[str, ...]) -> re.Pattern[str]:
+    words = "|".join(re.escape(word) for word in sorted(latin, key=len, reverse=True))
+    return re.compile(rf"(?<![a-z0-9])(?:{words})(?![a-z0-9])|{'|'.join(devanagari)}")
+
+
+# "Day after tomorrow" is read before "tomorrow", and only once.
+_DAY_SPOKEN: Final = (
+    *((_spoken(latin, deva), days) for latin, deva, days in _DAY_WORDS[:1]),
+    (re.compile(r"\bday after\b"), 2),
+    *((_spoken(latin, deva), days) for latin, deva, days in _DAY_WORDS[1:]),
+)
+_WEEKDAY_SPOKEN: Final = tuple(
+    (_spoken(latin, deva), index) for index, (latin, deva) in enumerate(_WEEKDAYS)
+)
+
+
+def _days_meant(words: str, when: _When, local: datetime) -> set[int]:
+    """How many days after ``local`` the phrase may mean, every reading of it; empty when it
+    names no day. "Friday" is the coming one or the next, "before Friday" the day before too."""
+    week = 7 - local.weekday()  # days to next Monday
+    found: set[int] = set()
+    if when.relative is not None:
+        found.add(((local + when.relative).date() - local.date()).days)
+
+    def add(days: int, start: int, end: int) -> None:
+        found.add(days)
+        if _BEFORE.search(words[:start]) or _BEFORE_IT.match(words, end):
+            found.add(days - 1)
+        if _AFTER.search(words[:start]) or _AFTER_IT.match(words, end):
+            found.update((days + 1, days + 2, days + 3))
+
+    rest = words
+    for spoken, days in _DAY_SPOKEN:
+        for one in spoken.finditer(rest):
+            add(days, one.start(), one.end())
+        rest = spoken.sub(lambda one: " " * len(one.group()), rest)
+    for spoken, weekday in _WEEKDAY_SPOKEN:
+        for one in spoken.finditer(rest):
+            ahead = (weekday - local.weekday()) % 7
+            for days in (ahead, ahead + 7):
+                if days >= week or not when.next_week:
+                    add(days, one.start(), one.end())
+    if not found and when.next_week:
+        found.update(range(week, week + 7), (7,))
+    return {days for days in found if days >= 0}
+
+
+def settle(when: Mapping[str, Any], at: datetime) -> dict[str, Any]:
+    """A time the AI read in a call (the words it heard as ``text``, its ``date`` and
+    ``time``), on the day those words mean when they are said at ``at``.
+
+    "Tomorrow" is the day after the call and "Friday" a Friday: a date that is none of the
+    days the words may mean becomes the one they name, at the same clock time. A date the
+    words allow stays, and so does one for words that give the date itself ("27 December")
+    or name no day. With no date, the moment the words mean; with no clock time, theirs."""
+    settled = dict(when)
+    text = settled.get("text")
+    if not isinstance(text, str) or not text.strip():
+        return settled
+    words, local = normalise(text), at.astimezone(IST)
+    said, today = _read_when(words), local.date()
+    moment, known = resolve(said, "call_back", at)
+    itself = _DATE_ITSELF.search(words) is not None
+    given, clock = settled.get("date"), settled.get("time")
+    if given is None:
+        if known and not itself:
+            settled.update(date=moment.date().isoformat(), time=moment.strftime("%H:%M"))
+        return settled
+    try:
+        day = date.fromisoformat(given)
+        hour = time.fromisoformat(clock) if clock is not None else None
+    except (TypeError, ValueError):
+        return settled
+    if hour is None:
+        hour = said.clock or (time(said.part_hour, 0) if said.part_hour is not None else None)
+    meant: set[int] = set()
+    if not itself and _SPAN.search(words) is None:
+        meant = _days_meant(words, said, local)
+    if meant:
+        # Friday, said on a Friday: today only while that time is still to come.
+        gone = day == today and said.weekday == local.weekday() and said.day_offset != 0
+        gone = gone and _on(day, hour or time(10, 0)) <= local
+        if gone or (day - today).days not in meant:
+            day = moment.date()
+    if clock is None and day == today == moment.date():
+        hour = moment.time()
+    settled["date"] = day.isoformat()
+    if hour is not None:
+        settled["time"] = hour.strftime("%H:%M")
+    return settled
 
 
 # ----- proposals --------------------------------------------------------------------------

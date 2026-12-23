@@ -1,8 +1,9 @@
-"""The "Report ready" push on PostgreSQL (11 Dec 2026): when a call on a lead gets its first full
+"""The report pushes on PostgreSQL (11 and 23 Dec 2026): when a call on a lead gets its first full
 report, its seller's phone hears it once, ids only, and the words read on the seller's own
 session say "Report ready: Mandeep Sharma, 1 min call" and open the lead. Never a held call,
 a voicemail, a call on no lead, an old report or a re-run; a workspace's first look floods
-nobody; a seller with every alert off hears nothing. Made-up people only."""
+nobody; a seller with every alert off hears nothing. A call whose analysis stopped on an
+error is told once too, "Report didn't finish: Mandeep Sharma". Made-up people only."""
 
 from __future__ import annotations
 
@@ -14,12 +15,22 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, select, update
 
+from ac_platform.audit.service import AuditRepository
 from ac_platform.conversation_intelligence.acquisition_library import report_state
+from ac_platform.conversation_intelligence.guest_models import ConversationGuestSubmission
+from ac_platform.conversation_intelligence.models import (
+    ConversationCommand,
+    ConversationProcessingPlan,
+    ConversationReportDraft,
+    ConversationRun,
+)
 from ac_platform.lead_desk import report_push
 from ac_platform.lead_desk.hours import IST
 from ac_platform.lead_desk.models import LeadDeskSettings, LeadEvent
+from ac_platform.lead_desk.store import LeadDesk, Viewer
+from ac_platform.outbox.models import Job
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE, World, world
@@ -61,6 +72,249 @@ async def on_lead(here: World, lead: str, submission: UUID, at: datetime, **data
                 created_at=at,
             )
         )
+
+
+async def stopped(
+    here: World, at: datetime, code: str, *, accepted: bool = True, **options: Any
+) -> UUID:
+    """A call the seller made whose analysis stopped at ``at`` with this code."""
+    submission = await report(here, at, plan_state="held", **options)
+    async with here.setup.sessions() as db, db.begin():
+        link = await db.scalar(
+            select(ConversationGuestSubmission).where(
+                ConversationGuestSubmission.submission_id == submission
+            )
+        )
+        assert link is not None
+        values: dict[str, Any] = {"progress": {"failure_code": code}}
+        if accepted:
+            event = await AuditRepository(db).append(
+                tenant_id=link.tenant_id,
+                actor_person_id=None,
+                actor_type="operator",
+                action="fictional.plan_accepted",
+                resource_type="conversation_processing_plan",
+                now=at,
+            )
+            command = ConversationCommand(
+                id=uuid4(),
+                tenant_id=link.tenant_id,
+                person_id=link.person_id,
+                key=str(uuid4()),
+                action="fictional_accept",
+                intent_sha256="7" * 64,
+                audit_event_id=event.id,
+                created_at=at,
+            )
+            db.add(command)
+            await db.flush()
+            values["acceptance_command_id"] = command.id
+        await db.execute(
+            update(ConversationProcessingPlan)
+            .where(ConversationProcessingPlan.recording_id == link.recording_id)
+            .values(**values)
+        )
+    return submission
+
+
+async def tried_again(here: World, submission: UUID, at: datetime, *, report: bool) -> None:
+    """A newer try of the call: still waiting, or finished with its report."""
+    async with here.setup.sessions() as db, db.begin():
+        link = await db.scalar(
+            select(ConversationGuestSubmission).where(
+                ConversationGuestSubmission.submission_id == submission
+            )
+        )
+        assert link is not None
+        binding = {
+            "tenant_id": link.tenant_id,
+            "person_id": link.person_id,
+            "recording_id": link.recording_id,
+        }
+        db.add(
+            ConversationProcessingPlan(
+                id=uuid4(),
+                **binding,
+                processing_lease_id=link.processing_lease_id,
+                generation=1,
+                plan_sha256="a" * 64,
+                manifest={},
+                state="completed" if report else "quoted",
+                progress={},
+                next_check_at=at,
+                created_at=at,
+                expires_at=at + timedelta(hours=1),
+            )
+        )
+        if not report:
+            return
+        job, run_id = uuid4(), uuid4()
+        db.add(
+            Job(
+                id=job,
+                tenant_id=link.tenant_id,
+                kind="fictional",
+                dedupe_key=str(job),
+                payload={},
+            )
+        )
+        await db.flush()
+        db.add(
+            ConversationRun(
+                id=run_id,
+                **binding,
+                request_key=str(run_id),
+                intent_sha256="2" * 64,
+                recipe_revision="fictional",
+                generation=1,
+                state="completed",
+                job_id=job,
+                created_at=at,
+            )
+        )
+        await db.flush()
+        db.add(
+            ConversationReportDraft(
+                id=uuid4(),
+                **binding,
+                run_id=run_id,
+                source_revision=1,
+                source_sha256=link.source_sha256,
+                report_sha256="3" * 64,
+                transcript_sha256="4" * 64,
+                profile_sha256="5" * 64,
+                evidence_receipt_sha256="6" * 64,
+                payload={},
+                transcript={},
+                evidence_receipt={},
+                created_at=at,
+            )
+        )
+
+
+def test_a_report_that_did_not_finish_is_told_once(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def unreadable(*_: Any, **__: Any) -> bool:
+        raise ValueError("fictional")
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            here.as_seller()
+            token = "fictional-phone-" + uuid4().hex
+            registered = await here.client.post(
+                f"{BASE}/devices", json={"token": token}, headers=WRITE
+            )
+            assert registered.status_code == 200, registered.text
+            seller = Viewer(
+                person_id=here.seller.person_id, tenant_id=here.tenant_id, role="member", name=""
+            )
+            mandeep = await here.add("mandeep sharma", "98760 84201")
+            other = await here.add("Fictional Swaroop", "98760 84202")
+            now = datetime.now(UTC)
+            async with here.setup.sessions() as db, db.begin():
+                if await db.get(LeadDeskSettings, here.tenant_id) is None:
+                    db.add(
+                        LeadDeskSettings(
+                            tenant_id=here.tenant_id, config={}, revision=1, updated_at=now
+                        )
+                    )
+
+            async def call(at: datetime, code: str, lead: str = other, **options: Any) -> UUID:
+                submission = await stopped(here, at, code, **options)
+                await on_lead(here, lead, submission, at - timedelta(minutes=1))
+                return submission
+
+            five = now - timedelta(minutes=5)
+            failed = await call(five, "stage_failed", mandeep, seconds=61)
+            # Stopped a minute ago: a new try may start by itself, so not yet.
+            fresh = await call(now - timedelta(minutes=1), "processing_coordinator_timeout")
+            # Held on purpose or waiting for its person, never started, or tried again.
+            quiet = [
+                await call(five, code)
+                for code in (
+                    "ai_off",
+                    "ai_data_only",
+                    "ai_short_call",
+                    "ai_no_conversation",
+                    "account_profile_required",
+                    "needs_new_acceptance",
+                )
+            ]
+            quiet.append(await call(five, "processing_budget_expired", accepted=False))
+            quiet.append(await call(five, "stage_failed"))
+            await tried_again(here, quiet[-1], now - timedelta(minutes=4), report=False)
+            quiet.append(await call(now - timedelta(hours=3), "stage_failed"))
+            nowhere = await stopped(here, five, "stage_failed")  # on no lead
+
+            alerts = await pushed(here, now)
+            assert [(a.person_id, a.lead_id, a.submission_id, a.tokens) for a in alerts] == [
+                (here.seller.person_id, UUID(mandeep), failed, [token])
+            ]
+            # The phone's own kind for a report: every installed app knows it.
+            assert (alerts[0].data()["kind"], alerts[0].data()["lead"]) == ("report", mandeep)
+            assert await pushed(here, now + timedelta(seconds=40)) == []  # once
+
+            said = await here.client.get(f"{BASE}/leads/{mandeep}/alert")
+            assert said.status_code == 200, said.text
+            assert said.json()["title"] == "Report didn't finish: Mandeep Sharma"
+            assert said.json()["body"] == "Tap to try again."
+            assert said.json()["url"] == f"/leads#lead={mandeep}&report={failed}"
+
+            # Three minutes after it stopped, with no newer try, the other one is told. A call
+            # whose tries cannot be read is told too: the pass carries everyone's alerts.
+            monkeypatch.setattr(report_push, "retry_open", unreadable)
+            told = now + timedelta(minutes=2, seconds=30)
+            later = await pushed(here, told)
+            assert [a.submission_id for a in later] == [fresh]
+            async with here.setup.sessions() as db:
+                words = await report_push.latest_words(LeadDesk(db, seller), UUID(other), now=told)
+                assert words is not None
+                assert (words[1].title, words[1].body) == (
+                    "Report didn't finish: Fictional Swaroop",
+                    "Tap to open the call.",
+                )
+            async with here.setup.sessions() as db:
+                row = await db.get(LeadDeskSettings, here.tenant_id)
+                assert row is not None
+                entries = report_push.read(row.config, key=report_push.FAILED_KEY).entries
+                assert {e["submission"]: e["outcome"] for e in entries} == {
+                    str(failed): "sent",
+                    str(fresh): "sent",
+                    str(nowhere): "no_lead",
+                }
+
+            # The next try works: "Report ready" is still told, and speaks for the lead.
+            done = now + timedelta(minutes=3)
+            await tried_again(here, failed, done, report=True)
+            ready = await pushed(here, done + timedelta(seconds=30))
+            assert [a.submission_id for a in ready] == [failed]
+            async with here.setup.sessions() as db:
+                words = await report_push.latest_words(
+                    LeadDesk(db, seller), UUID(mandeep), now=done + timedelta(minutes=1)
+                )
+                assert words is not None
+                assert words[1].title == "Report ready: Mandeep Sharma, 1 min call"
+
+            # Outside working hours a seller who keeps them quiet hears nothing.
+            async with here.setup.sessions() as db, db.begin():
+                row = await db.get(LeadDeskSettings, here.tenant_id, with_for_update=True)
+                assert row is not None
+                tomorrow = (now.astimezone(IST).weekday() + 2) % 7
+                row.config = {
+                    **row.config,
+                    "notify": {str(here.seller.person_id): {"quiet": True}},
+                    "work_hours": {"days": [tomorrow], "start": "10:00", "end": "19:00"},
+                }
+            night = await call(now + timedelta(minutes=10), "stage_failed")
+            assert await pushed(here, now + timedelta(minutes=14)) == []
+            async with here.setup.sessions() as db:
+                row = await db.get(LeadDeskSettings, here.tenant_id)
+                assert row is not None
+                entries = report_push.read(row.config, key=report_push.FAILED_KEY).entries
+                assert [e["outcome"] for e in entries if e["submission"] == str(night)] == ["quiet"]
+
+    run(exercise())
 
 
 def test_report_ready_reaches_the_seller_once(postgres_harness: Any, tmp_path: Path) -> None:
@@ -349,3 +603,12 @@ def test_words_and_lengths() -> None:
         "Tap to open the report.",
     )
     assert report_push.report_words("", None)[0] == "Report ready: call"
+    assert report_push.stopped_words("asha patil", again=True) == (
+        "Report didn't finish: Asha Patil",
+        "Tap to try again.",
+    )
+    # No "Try again" on the call (the tries are used up): only what is there.
+    assert report_push.stopped_words("", again=False) == (
+        "Report didn't finish",
+        "Tap to open the call.",
+    )

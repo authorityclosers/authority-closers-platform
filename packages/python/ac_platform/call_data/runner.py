@@ -330,6 +330,7 @@ def process_call(
                     auto_filled=lead.auto_filled if lead else {},
                     rejected=lead.rejected if lead else frozenset(),
                     team=engine.team_names(connection, call.tenant_id, {call.person_id}),
+                    workspace=engine.workspace_name(connection, call.tenant_id),
                     roles=roles,
                 )
                 finished = engine.finish_run(

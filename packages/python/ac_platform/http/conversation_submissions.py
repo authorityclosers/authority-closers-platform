@@ -50,6 +50,7 @@ from ac_platform.conversation_intelligence.acquisition_library import (
     account_library_summary,
     call_leads,
     earlier_report_submission_id,
+    heard_already,
 )
 from ac_platform.conversation_intelligence.acquisition_models import ConversationAcquisitionUsage
 from ac_platform.conversation_intelligence.acquisition_processing import (
@@ -1505,6 +1506,13 @@ def install_submission_http(
             standing_consent = await _standing_consent(
                 owner, upload_policy(runtime.policy)["policy_sha256"]
             )
+            if await heard_already(owner.ownership, scope, actor=owner.actor):
+                # As the server's own start (auto_start): once by itself, again by a tap.
+                raise fail(
+                    409,
+                    "This recording is already on another of your calls. Tap Analyse the call "
+                    "to analyse it again.",
+                )
         await owner.ownership.ensure_processing_continuation(
             submission_id, key=key, **owner.arguments, allow_organisation_start=True
         )

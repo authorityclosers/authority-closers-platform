@@ -32,15 +32,16 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ac_platform.conversation_intelligence.admin_pricing import tokens_inr
+
 INNER = "--inner"
 GEMINI_HOST = "generativelanguage.googleapis.com"
 ELEVENLABS_HOST = "api.elevenlabs.io"
 PROMPT = "Reply with the single word OK."
 MAX_OUTPUT_TOKENS = 16
 CHILD_SECONDS = 60
-# Gemini 3.8 Flash list price (admin_pricing), ₹100 per dollar: paise per token.
-_PAISE_IN = 0.75 * 100 * 100 / 1_000_000
-_PAISE_OUT = 3.75 * 100 * 100 / 1_000_000
+# What the probe costs is priced as this model, on the day it runs (admin_pricing).
+PRICED_AS = "gemini-3.8-flash"
 
 
 def _arguments(argv: list[str]) -> argparse.Namespace:
@@ -92,7 +93,8 @@ def probe_gemini(model: str, key: str) -> dict[str, Any]:
                 usage.get("thoughtsTokenCount") or 0
             )
             record["tokens"] = [tokens_in, tokens_out]
-            record["cost_paise"] = math.ceil(tokens_in * _PAISE_IN + tokens_out * _PAISE_OUT)
+            rupees = tokens_inr("gemini", PRICED_AS, tokens_in, tokens_out)
+            record["cost_paise"] = math.ceil(rupees * 100)
     except (OSError, ValueError, http.client.HTTPException):
         record["error"] = "network"
     finally:

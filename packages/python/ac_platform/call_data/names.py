@@ -1,4 +1,4 @@
-"""Whose name a call says: our own people's, or the prospect's.
+"""Whose name a call says: our own people's, or the prospect's; and whose company and city.
 
 Pure. A model sometimes takes the salesperson's own introduction, or the prospect asking
 "what is your name?", for the prospect's name. Names are compared by how they sound, so
@@ -117,12 +117,12 @@ _SOMEONE_ELSE = _TITLES | frozenset(_keys("se ko ka ke ki शी"))
 _SPEAKING = _keys("bol")  # but "main Rohan Acme se bol raha hoon" is an introduction
 _PAUSE = ","
 _QUOTE = re.compile(r"[?,.।]|[^\s?,.।/()\-]+")
+_STOPS = {"?": "?", ",": _PAUSE, ".": _PAUSE, "।": _PAUSE}
 
 
 def _words(quote: str) -> list[str]:
     """The line's words by sound, with "?" and "," (any other stop) where they are said."""
-    stops = {"?": "?", ",": _PAUSE, ".": _PAUSE, "।": _PAUSE}
-    return [word for part in _QUOTE.findall(quote) if (word := stops.get(part) or _key(part))]
+    return [word for part in _QUOTE.findall(quote) if (word := _STOPS.get(part) or _key(part))]
 
 
 def _somebody_elses(after: Sequence[str], reach: int) -> bool:
@@ -168,6 +168,105 @@ def own_introduction(
         and all(
             roles.get(str(line.get("speaker"))) == "salesperson"
             and introduces(str(line.get("quote") or ""), name)
+            for line in evidence
+        )
+    )
+
+
+# ----- our own company and city -----------------------------------------------------------
+
+_FORMS = re.compile(r"\b(?:the|pvt|private|ltd|limited|llp|inc|company)\b\.?", re.IGNORECASE)
+
+
+def _said(words: str) -> frozenset[str]:
+    return frozenset(words.split())
+
+
+# The words that say whose a company or place is, as they are written in a line.
+_US = _said(
+    "i i'm im we we're our my myself this here calling"
+    " main mera meri mere hum humara humari humare hamara hamari hamare hoon hu hun"
+    " mi amhi aamhi amcha amchi amche aamcha aamchi aamche boltoy boltey"
+    " मैं मेरा मेरी मेरे हम हमारा हमारी हमारे हूँ हूं"
+    " मी आम्ही आमचा आमची आमचे आमच्या बोलतोय बोलतेय"
+)
+_THEM = _said(
+    "you you're your yours aap aapka aapki aapke aapne tum tumhara tumhari tumhare tumne"
+    " tumhi tumcha tumchi tumche tumchya"
+    " आप आपका आपकी आपके आपने तुम तुम्हारा तुम्हारी तुम्हारे तुमने"
+    " तुम्ही तुमचा तुमची तुमचे तुमच्या"
+)
+_ASKING = _said("kya kaay क्या काय")  # "kya main Sharma Traders se baat kar raha hoon"
+_TOWARDS = _said("with to about regarding")  # "am I speaking with Sharma Traders"
+_CALLING = _said("call calling called")  # "I am calling you from Acme"
+
+
+def same_company(heard: str | None, own: str | None) -> bool:
+    """The heard company is ours, with or without "Pvt Ltd", compared as people's names are."""
+    return same_person(_FORMS.sub(" ", heard or ""), _FORMS.sub(" ", own or ""))
+
+
+def _frame(word: str) -> str:
+    """A word's consonants: enough to find "Nagpur" in a line that writes "नागपुर"."""
+    return re.sub("[aeiouyh]", "", _key(word)).replace("c", "k").replace("m", "n")
+
+
+def _whose(clause: Sequence[str]) -> bool | None:
+    """True for ours, False for the customer's, None when these words don't say."""
+    theirs = any(
+        word in _THEM and (at == 0 or clause[at - 1] not in _CALLING)
+        for at, word in enumerate(clause)
+    )
+    return False if theirs else True if _US & set(clause) else None
+
+
+def _says_ours(quote: str, value: str | None) -> bool:
+    """Our salesperson's line gives this company or place as our own ("I am calling from Acme,
+    Pune"), not as the customer's ("aap Nagpur se hain", "Sharma Traders, right?")."""
+    line = [
+        part.strip("'\"!:;\u201c\u201d\u2026")
+        for part in _QUOTE.findall(quote.casefold().replace("\u2019", "'"))
+    ]
+    named = _keys(value or "") or [""]
+    first = named[0]
+    at = next((n for n, word in enumerate(line) if first and _key(word) == first), None)
+    if at is None:
+        frame = _frame(first)
+        at = next((n for n, word in enumerate(line) if frame and _frame(word) == frame), len(line))
+    after = line[at + 1 :]
+    stop = next((n for n, word in enumerate(after) if word in _STOPS), len(after))
+    if "?" in after[: max(stop + 1, len(named) + 2)] or _TOWARDS & set(line[max(at - 1, 0) : at]):
+        return False
+    # Back from the value, a clause at a time, to the first that says whose it is.
+    clause: list[str] = []
+    for word in [*reversed(line[:at]), _PAUSE]:
+        if word not in _STOPS:
+            clause.insert(0, word)
+            continue
+        whose = _whose(clause)
+        if whose is not None:
+            return whose and not _ASKING & set(clause)
+        if word == "?":
+            break
+        clause = []
+    return _whose(after[:stop]) is True
+
+
+def own_place(
+    value: str | None,
+    evidence: Sequence[Mapping[str, Any]],
+    mentions: int,
+    roles: Mapping[str, str],
+) -> bool:
+    """Every line cited for this company or place is the salesperson giving it as our own;
+    known only as in :func:`own_introduction`."""
+    return (
+        bool(evidence)
+        and mentions <= len(evidence)
+        and "prospect" in roles.values()
+        and all(
+            roles.get(str(line.get("speaker"))) == "salesperson"
+            and _says_ours(str(line.get("quote") or ""), value)
             for line in evidence
         )
     )
