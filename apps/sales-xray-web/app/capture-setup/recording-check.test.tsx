@@ -193,10 +193,8 @@ it("says which recordings were found and not attached, and keeps Fix for a phone
   });
   await act(async () => button("2 calls today have no recording")!.click());
   const rows = [...host.querySelectorAll("li")].map((item) => item.textContent);
-  expect(rows[0]).toContain(
-    "Recording found, not attached: add it on the lead",
-  );
-  expect(rows[1]).not.toContain("found");
+  expect(rows[0]).toContain("Found, not attached: add it on the lead");
+  expect(rows[1]).not.toContain("Found");
   expect(button("Fix")).toBeTruthy();
   // Every recording was found: this phone records, so there is nothing to fix on it.
   await reopen();

@@ -212,6 +212,11 @@ export function MissingLine({
   if (allOf(missing, day) === 0) return null;
   // Every recording was found: this phone records, so nothing on it needs a fix.
   const found = missing.refused >= allOf(missing, day);
+  const [first, part] = missingWords(
+    madeOf(missing, day),
+    day,
+    missing.incoming,
+  ).split(", ");
   return (
     <section className={own.missingLine} aria-label="Calls without a recording">
       <p>
@@ -221,7 +226,12 @@ export function MissingLine({
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
         >
-          {missingWords(madeOf(missing, day), day, missing.incoming)}
+          {first}
+          {part ? (
+            <>
+              , <span data-part="">{part}</span>
+            </>
+          ) : null}
         </button>
         {found ? null : (
           <>
@@ -253,7 +263,7 @@ export function MissingLine({
               </small>
               {item.refused ? (
                 <small data-why="">
-                  Recording found, not attached: add it on the lead
+                  Found, not attached: add it on the lead
                 </small>
               ) : null}
             </li>

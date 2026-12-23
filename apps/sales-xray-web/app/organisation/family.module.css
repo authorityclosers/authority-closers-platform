@@ -97,6 +97,7 @@
   color: var(--sx-muted);
   font-size: var(--sx-text-sm);
   line-height: var(--sx-leading-20);
+  text-wrap: pretty;
 }
 
 .heroActions {
@@ -529,6 +530,7 @@ a.row {
 }
 
 .rowSub[data-wrap] {
+  text-wrap: pretty;
   white-space: normal;
 }
 
