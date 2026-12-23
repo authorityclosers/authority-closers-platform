@@ -20,6 +20,7 @@ import { useEffect, useRef } from "react";
 import type { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 
 import { startEarlyReads } from "../early-reads";
+import { herePath, plainPath } from "../plain-path";
 import { useAppRouter } from "./app-router";
 import { markPlaceAsked } from "./tab-places";
 
@@ -54,7 +55,7 @@ type Router = {
 function samePage(href: string) {
   return (
     typeof window !== "undefined" &&
-    href.split(/[?#]/)[0] === window.location.pathname
+    plainPath(href.split(/[?#]/)[0]) === herePath()
   );
 }
 

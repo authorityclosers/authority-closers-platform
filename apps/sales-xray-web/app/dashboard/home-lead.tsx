@@ -37,6 +37,7 @@ import { late } from "../ui/late";
 import { ReadyParts } from "../ui/ready-parts";
 import { Sheet } from "../ui/sheet";
 import { onWorkspaceChange } from "../workspace-change";
+import { plainPath } from "../plain-path";
 import styles from "./home-lead.module.css";
 
 // The lead's own sheet comes after Home, once Home is on screen and quiet
@@ -61,6 +62,10 @@ const HomeLead = createContext<Opener | null>(null);
 export function useHomeLead(): Opener | null {
   return useContext(HomeLead);
 }
+
+/** An address of the Leads page, as Home's sheets ask for it; null for any other page. */
+const leadsAddress = (url: URL) =>
+  plainPath(url.pathname) === "/leads" ? `/leads${url.search}` : null;
 
 /** The list a Leads address stands for: its side, view and stage. */
 function moreFrom(href: string): ListMore | "tasks" {
@@ -114,12 +119,13 @@ export function HomeLeadHost({
     const anchor = (event.target as Element).closest?.("a[href]");
     if (!(anchor instanceof HTMLAnchorElement)) return;
     const url = new URL(anchor.href, location.href);
-    if (url.pathname !== "/leads") return;
+    const list = leadsAddress(url);
+    if (list === null) return;
     if (anchor.hasAttribute("data-card")) {
       event.preventDefault();
       const label =
         anchor.querySelector(":scope > span:nth-child(2)")?.textContent ?? "";
-      opener.list(label.trim() || "Leads", url.pathname + url.search);
+      opener.list(label.trim() || "Leads", list);
       return;
     }
     const id = url.searchParams.get("lead");
@@ -147,11 +153,8 @@ export function HomeLeadHost({
       for (const tile of area.current?.querySelectorAll<HTMLAnchorElement>(
         "a[data-card]",
       ) ?? []) {
-        const url = new URL(tile.href, location.href);
-        if (url.pathname === "/leads")
-          void readTileList(url.pathname + url.search, calm).catch(
-            () => undefined,
-          );
+        const list = leadsAddress(new URL(tile.href, location.href));
+        if (list !== null) void readTileList(list, calm).catch(() => undefined);
       }
       const seen = new Set<string>();
       for (const anchor of area.current?.querySelectorAll<HTMLAnchorElement>(

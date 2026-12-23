@@ -20,6 +20,7 @@ import {
 import { useWorkspaceAccess } from "../../workspace-access";
 import { OLDER_CHANGED } from "./older/older-client";
 import { can } from "../../organisation/roles";
+import { plainPath } from "../../plain-path";
 import { useScreenHeld } from "../screen-transition";
 import { ReviewRailLink } from "../../review/review-badge";
 import {
@@ -72,7 +73,7 @@ function useCanHover() {
  *  lead's name, a call's title) once it has drawn; Home itself does not. */
 function useRecordVisit(pathname: string | null, search: string) {
   useEffect(() => {
-    if (!pathname || pathname === "/" || pathname === "/dashboard") return;
+    if (!pathname || ["/", "/dashboard"].includes(plainPath(pathname))) return;
     const href = `${pathname}${search ? `?${search}` : ""}`;
     const timer = window.setTimeout(() => {
       const title = (

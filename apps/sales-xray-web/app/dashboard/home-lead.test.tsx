@@ -104,6 +104,64 @@ it("asks for the lead's sheet as a finger lands on a lead, and opens it over Hom
   expect(asked).toHaveLength(1);
 });
 
+it("opens a lead and a tile's list over Home in the phone app too, where links end with a slash", async () => {
+  const asked: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      asked.push(path);
+      return Response.json({
+        leads: [{ lead_id: "lead-9", name: "Fictional Nine" }],
+        total: 1,
+        next_offset: null,
+      });
+    }),
+  );
+  act(() =>
+    root.render(
+      <HomeLeadHost me={null} onChanged={() => undefined}>
+        <a href="/leads/?lead=lead-2">Bela</a>
+        <a href="/leads/?view=follow_ups&step=new" data-card="due">
+          <span>4</span>
+          <span>Due today</span>
+        </a>
+        <a href="/leads/older/?lead=lead-3">Older</a>
+      </HomeLeadHost>,
+    ),
+  );
+  const [lead, tile, older] = host.querySelectorAll("a");
+  const tap = async (link: Element) => {
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    // The link's own move, which Home takes over.
+    host.addEventListener("click", (event) => event.preventDefault(), {
+      once: true,
+    });
+    let taken = false;
+    link.addEventListener("click", () => (taken = click.defaultPrevented), {
+      once: true,
+    });
+    await act(async () => {
+      link.dispatchEvent(click);
+      await new Promise((done) => setTimeout(done));
+    });
+    return taken;
+  };
+  expect(await tap(older)).toBe(false);
+  expect(host.querySelector("button")).toBeNull();
+  expect(await tap(lead)).toBe(true);
+  await vi.waitFor(() =>
+    expect(host.querySelector("button")?.textContent).toBe("lead-2 open sheet"),
+  );
+  act(() => host.querySelector("button")?.click());
+  expect(await tap(tile)).toBe(true);
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain("Fictional Nine"),
+  );
+  expect(document.body.textContent).toContain("Due today");
+  expect(asked.some((path) => path.includes("view=follow_ups"))).toBe(true);
+  vi.unstubAllGlobals();
+});
+
 it("reads a tile's list again in the workspace the person moved to", async () => {
   let company = "Cedar";
   vi.stubGlobal(

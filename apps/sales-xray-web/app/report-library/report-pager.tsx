@@ -38,6 +38,7 @@ import {
   watchShelves,
 } from "./report-rows";
 import { useIdentity } from "./use-identity";
+import { herePath, plainPath } from "../plain-path";
 import styles from "./report-pager.module.css";
 
 /** A report opened from outside the list reads the list once it has settled. */
@@ -79,7 +80,10 @@ function listIsBehind(): boolean {
   if (!before) return false;
   try {
     const url = new URL(before);
-    return url.origin === window.location.origin && url.pathname === CALLS_PATH;
+    return (
+      url.origin === window.location.origin &&
+      plainPath(url.pathname) === CALLS_PATH
+    );
   } catch {
     return false;
   }
@@ -145,7 +149,7 @@ function PagerRow({ id }: { id: string }) {
   // The browser's own Back leads to the same place in the list.
   useEffect(() => {
     const back = () => {
-      if (window.location.pathname === CALLS_PATH) leaveForList(id);
+      if (herePath() === CALLS_PATH) leaveForList(id);
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);

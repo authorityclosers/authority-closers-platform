@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { herePath } from "../plain-path";
 import { OVERLAY_DEPTH_KEY } from "../ui/back-close";
 import {
   filtersFrom,
@@ -38,9 +39,9 @@ export function useLeakageFilters(): [
       )?.[OVERLAY_DEPTH_KEY];
       if (typeof depth === "number" && depth > 0) return;
       // Only on the page it was chosen on, never on the one Back went to.
-      const { pathname, search } = window.location;
+      const { search } = window.location;
       if (
-        pathname === LEAKAGE_PATH &&
+        herePath() === LEAKAGE_PATH &&
         new URLSearchParams(search).toString() === picked.at
       )
         putFilters(picked.filters);

@@ -3,6 +3,7 @@ import {
   isAppHome,
   NEW_ANALYSIS_PATH,
 } from "./analysis-routes";
+import { herePath, plainPath } from "./plain-path";
 
 /** Navigation intent only; never deletes or cancels the saved submission. */
 export function newCallHref(homeHref = "/") {
@@ -16,7 +17,7 @@ export function newCallHref(homeHref = "/") {
 
 export function isNewCallRequested() {
   return (
-    window.location.pathname === NEW_ANALYSIS_PATH ||
+    herePath() === NEW_ANALYSIS_PATH ||
     new URLSearchParams(window.location.search).get("new") === "1"
   );
 }
@@ -34,7 +35,7 @@ export function linksToThisNewCall(
 ) {
   const here = new URL(window.location.href);
   const to = new URL(href, here);
-  const path = (url: URL) => url.pathname.replace(/\/+$/, "") || "/";
+  const path = (url: URL) => plainPath(url.pathname);
   if (to.origin !== here.origin) return false;
   if (path(to) !== NEW_ANALYSIS_PATH && to.searchParams.get("new") !== "1")
     return false;
@@ -49,7 +50,7 @@ export function setNewCallRequested(requested: boolean) {
   if (requested) {
     url.searchParams.delete("call");
     if (callIdFromPath(url.pathname) !== null) url.pathname = NEW_ANALYSIS_PATH;
-    else if (url.pathname !== NEW_ANALYSIS_PATH)
+    else if (plainPath(url.pathname) !== NEW_ANALYSIS_PATH)
       url.searchParams.set("new", "1");
   } else {
     url.searchParams.delete("new");

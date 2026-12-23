@@ -1,4 +1,5 @@
 import { earlyFetch, forgetSharedReads } from "./early-reads";
+import { herePath } from "./plain-path";
 import { isReleaseHold } from "./release-hold";
 import {
   callIdFromPath,
@@ -995,7 +996,7 @@ export function rememberSubmission(id: string | null) {
     id &&
     UUID.test(id) &&
     typeof window !== "undefined" &&
-    window.location.pathname === NEW_ANALYSIS_PATH
+    herePath() === NEW_ANALYSIS_PATH
   )
     window.history.replaceState(window.history.state, "", callPath(id));
 }

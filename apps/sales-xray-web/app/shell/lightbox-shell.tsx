@@ -79,6 +79,7 @@ import {
 } from "../call-ownership";
 import { RecentCallItem } from "./recent-call-item";
 import { newCallHref } from "../new-call-navigation";
+import { plainPath } from "../plain-path";
 import { displayName as withCapitals } from "../display-name";
 import { ProfileMenu } from "../profile-menu";
 import { helloLine } from "../dashboard/hello-line";
@@ -3242,7 +3243,10 @@ function LiveSubPlace(props: SubPlaceProps) {
   return (
     <SubPlaceLink
       {...props}
-      here={pathname === props.path && params?.get("tab") === props.tab}
+      here={
+        plainPath(pathname ?? "") === props.path &&
+        params?.get("tab") === props.tab
+      }
     />
   );
 }
