@@ -21,7 +21,7 @@ from ac_platform.conversation_intelligence.acquisition_models import (
     ConversationVisitorClaim,
 )
 from ac_platform.conversation_intelligence.canary import recording_is_canary
-from ac_platform.conversation_intelligence.entitlements import MinuteAccount
+from ac_platform.conversation_intelligence.entitlements import read_minutes
 from ac_platform.conversation_intelligence.guest_models import ConversationGuestSubmission
 from ac_platform.conversation_intelligence.limits import CALL_LIMIT_SECONDS, TRIAL_SECONDS
 from ac_platform.conversation_intelligence.minute_account_admin import audited_admin_grant_seconds
@@ -235,10 +235,10 @@ async def existing_account_usage(
     )
     if row is None:
         return 0, 0
-    account = MinuteAccount.from_dict(row.snapshot)
+    account = read_minutes(row.snapshot)
     if (account.tenant_id, account.account_id) != (str(tenant_id), str(person_id)):
         raise ValueError("The processing account does not match its owner.")
-    committed_seconds = sum(reservation.committed_seconds for reservation in account.reservations)
+    committed_seconds = sum(use.seconds for use in account.uses)
     if operations_tenant_id is None:
         return committed_seconds, 0
     additional_seconds = await audited_admin_grant_seconds(

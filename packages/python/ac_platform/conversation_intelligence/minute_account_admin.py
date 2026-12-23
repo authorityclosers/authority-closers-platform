@@ -13,6 +13,7 @@ from ac_platform.audit.models import AuditEvent
 from ac_platform.conversation_intelligence.entitlements import (
     MinuteAccount,
     MinuteGrant,
+    MinuteReading,
     grant_minutes,
 )
 from ac_platform.conversation_intelligence.models import ConversationMinuteAccount
@@ -144,7 +145,7 @@ async def load_minute_account(
 async def audited_admin_grant_seconds(
     database: AsyncSession,
     *,
-    account: MinuteAccount,
+    account: MinuteAccount | MinuteReading,
     tenant_id: UUID,
     person_id: UUID,
     operations_tenant_id: UUID,
@@ -169,7 +170,7 @@ async def audited_admin_grant_seconds(
 async def audited_admin_grants(
     database: AsyncSession,
     *,
-    account: MinuteAccount,
+    account: MinuteAccount | MinuteReading,
     tenant_id: UUID,
     person_id: UUID,
     operations_tenant_id: UUID,
