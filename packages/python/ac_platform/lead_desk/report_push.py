@@ -481,6 +481,9 @@ async def _decide(
             out.append(
                 ReportAlert(tenant_id, ready.person_id, lead.id, ready.submission_id, tokens)
             )
+        # A call the ledger no longer remembers is never looked at again.
+        cut = {str(entry.get("submission")) for entry in kept[:-KEEP]}
+        since = max([since, *(one.at for one in found if str(one.submission_id) in cut)])
         _write(row, Ledger(since=since, entries=kept), key=key)
     return out
 

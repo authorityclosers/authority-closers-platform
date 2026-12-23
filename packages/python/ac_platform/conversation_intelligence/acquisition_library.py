@@ -89,8 +89,10 @@ async def earlier_report_submission_id(
     token: str | None = None,
     actor: ActorContext | None = None,
     shared_identity_locks: bool = False,
+    any_order: bool = False,
 ) -> str | None:
-    """Find the latest earlier retained report owned by this account or guest session."""
+    """Find the latest earlier retained report owned by this account or guest session;
+    ``any_order``: on any other upload, a later one too."""
     now = await ownership.sessions._admit()
     visitor_id, person_id = await ownership.sessions._owner(
         None if actor is not None else token,
@@ -118,7 +120,9 @@ async def earlier_report_submission_id(
             usage.tenant_id == ownership.tenant_id,
             usage.source_sha256 == source_sha256,
             _submission_owner_filter(usage, claim, person_id=person_id, visitor_id=visitor_id),
-            tuple_(usage.created_at, usage.submission_id)
+            usage.submission_id != submission_id
+            if any_order
+            else tuple_(usage.created_at, usage.submission_id)
             < (current.created_at, current.submission_id),
         )
     )
@@ -183,6 +187,7 @@ async def heard_already(
         source_sha256=scope.source_sha256,
         actor=actor,
         shared_identity_locks=True,
+        any_order=True,
     )
     return earlier is not None
 

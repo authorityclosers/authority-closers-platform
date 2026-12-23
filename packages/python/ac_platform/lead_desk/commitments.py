@@ -357,11 +357,28 @@ _DATE_ITSELF: Final = re.compile(
     _MONTHS + r"|\b\d{1,2}(?:st|nd|rd|th)\b|\b\d{1,2}/\d{1,2}\b|\b\d{1,4}-\d{1,2}-\d{1,4}\b"
     r"|tarikh|tareekh|तारीख"
 )
+# A day counted from something else ("10 days from today", "the day after the visit", "Monday
+# after two weeks", "third Saturday"): the AI, which heard the whole call, keeps its date.
+_COUNTED: Final = re.compile(
+    r"\bday\s+after\s+(?!tomorrow)\w|\bdays\s+after\b|\bdays?\s+(?:from|before|later)\b"
+    r"|\bnext to next\b|\bafter next\b|\bnext month\b"
+    r"|(?<!next )(?<!this )(?<!last )(?<!agle )"
+    r"\b(?:weeks?|months?|fortnights?|haft[ae]|mahin[ae])\b"
+    r"|\b(?:first|second|third|fourth|last|alternate)\s+(?:mon|tue|wed|thu|fri|sat|sun)"
+    r"|,[^,]*\bafter\s+[a-z]"
+)
+# "Monday after Sankranti": that weekday in any later week.
+_AFTER_WHAT: Final = re.compile(r"\s+after\s+(?!\d{1,2}(?::\d\d)?\s*(?:am|pm|baje|o'clock|$))\w")
+# "Not today", "kal nahi": a day they rule out.
+_NOT: Final = re.compile(r"\bnot\s+(?:on\s+)?$")
+_NOT_IT: Final = re.compile(r"\s*(?:nahin?|nako|नहीं|नाही|नको)(?![a-z])")
 # "2-3 days": no one day.
 _SPAN: Final = re.compile(r"\d\s*(?:-|–|to|or|ya|se)\s*\d{1,3}\s*(?:days?|din|दिन|दिवस)")
 _BEFORE: Final = re.compile(r"\bbefore\s+(?:the\s+|this\s+|next\s+|coming\s+)?$")
 _BEFORE_IT: Final = re.compile(r"\s*(?:(?:ke|se)\s+)?(?:pehle|pahle)\b|\s*(?:से\s*)?(?:पहले|आधी)")
-_AFTER: Final = re.compile(r"\bafter\s+(?:the\s+|this\s+|next\s+|coming\s+)?$")
+_AFTER: Final = re.compile(
+    r"\bafter\s+(?!lunch|noon|work|office|breakfast|dinner)(?:[a-z']+\s+){0,3}$"
+)
 _AFTER_IT: Final = re.compile(r"\s*(?:ke\s+)?(?:baad|bad|nantar)\b|\s*(?:के\s*)?(?:बाद|नंतर)")
 
 
@@ -390,6 +407,8 @@ def _days_meant(words: str, when: _When, local: datetime) -> set[int]:
         found.add(((local + when.relative).date() - local.date()).days)
 
     def add(days: int, start: int, end: int) -> None:
+        if _NOT.search(words[:start]) or _NOT_IT.match(words, end):
+            return
         found.add(days)
         if _BEFORE.search(words[:start]) or _BEFORE_IT.match(words, end):
             found.add(days - 1)
@@ -404,7 +423,8 @@ def _days_meant(words: str, when: _When, local: datetime) -> set[int]:
     for spoken, weekday in _WEEKDAY_SPOKEN:
         for one in spoken.finditer(rest):
             ahead = (weekday - local.weekday()) % 7
-            for days in (ahead, ahead + 7):
+            weeks = 52 if _AFTER_WHAT.match(words, one.end()) else 2
+            for days in range(ahead, ahead + 7 * weeks, 7):
                 if days >= week or not when.next_week:
                     add(days, one.start(), one.end())
     if not found and when.next_week:
@@ -427,7 +447,8 @@ def settle(when: Mapping[str, Any], at: datetime) -> dict[str, Any]:
     words, local = normalise(text), at.astimezone(IST)
     said, today = _read_when(words), local.date()
     moment, known = resolve(said, "call_back", at)
-    itself = _DATE_ITSELF.search(words) is not None
+    itself = _DATE_ITSELF.search(words) is not None or _COUNTED.search(words) is not None
+    itself = itself or (said.weekday is not None and said.relative is not None)
     given, clock = settled.get("date"), settled.get("time")
     if given is None:
         if known and not itself:

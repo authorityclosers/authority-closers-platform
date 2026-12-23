@@ -317,6 +317,38 @@ def test_a_report_that_did_not_finish_is_told_once(
     run(exercise())
 
 
+def test_more_stopped_calls_than_the_ledger_keeps_are_told_once(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(report_push, "KEEP", 4)
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            here.as_seller()
+            registered = await here.client.post(
+                f"{BASE}/devices", json={"token": "fictional-" + uuid4().hex}, headers=WRITE
+            )
+            assert registered.status_code == 200, registered.text
+            lead = await here.add("Fictional Swaroop", "98760 84202")
+            now = datetime.now(UTC)
+            async with here.setup.sessions() as db, db.begin():
+                if await db.get(LeadDeskSettings, here.tenant_id) is None:
+                    db.add(
+                        LeadDeskSettings(
+                            tenant_id=here.tenant_id, config={}, revision=1, updated_at=now
+                        )
+                    )
+            for index in range(6):
+                at = now - timedelta(minutes=5, seconds=index)
+                await on_lead(here, lead, await stopped(here, at, "stage_failed"), at)
+            told = [
+                len(await pushed(here, now + timedelta(seconds=40 * look))) for look in range(4)
+            ]
+            assert told == [6, 0, 0, 0]
+
+    run(exercise())
+
+
 def test_report_ready_reaches_the_seller_once(postgres_harness: Any, tmp_path: Path) -> None:
     async def exercise() -> None:
         async with world(postgres_harness, tmp_path) as here:

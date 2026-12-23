@@ -185,6 +185,67 @@ def test_a_day_the_words_allow_stays(words: str, given: int) -> None:
     assert settle(heard, at(13, 0)) == heard
 
 
+# A day counted from something else, or one they rule out: the AI heard the whole call, so a
+# date its words allow stays. The call was on Wednesday 23 Dec 2026 at 17:05.
+@pytest.mark.parametrize(
+    ("words", "day"),
+    [
+        ("10 days from today", "2027-01-02"),
+        ("within 10 days from today", "2027-01-02"),
+        ("5 days after today", "2026-12-28"),
+        ("3 days from tomorrow", "2026-12-27"),
+        ("a week from today", "2026-12-30"),
+        ("a week from tomorrow", "2026-12-31"),
+        ("one month from today", "2027-01-23"),
+        ("two weeks from Monday", "2027-01-11"),
+        ("today is busy, call after a week", "2026-12-30"),
+        ("the week after next week", "2027-01-07"),
+        ("next month, on a Monday", "2027-01-04"),
+        ("after a month, on a Monday", "2027-01-25"),
+        ("Monday after two weeks", "2027-01-11"),
+        ("Monday after 15 days", "2027-01-11"),
+        ("third Saturday", "2027-01-16"),
+        ("next to next Friday", "2027-01-08"),
+        ("two days before Monday", "2026-12-26"),
+        ("day after Christmas", "2026-12-26"),
+        ("the day after the site visit", "2026-12-28"),
+        ("one day after the demo", "2026-12-26"),
+        ("Sankranti ke baad", "2027-01-15"),
+        ("agle mahine", "2027-01-22"),
+        ("do hafte baad", "2027-01-06"),
+        ("after Friday", "2026-12-26"),
+        ("Monday or Tuesday", "2026-12-29"),
+        ("end of next week", "2027-01-01"),
+        ("not today, next week", "2026-12-29"),
+        ("aaj nahi, Friday", "2026-12-25"),
+        ("kal nahi, Somvar ko", "2026-12-28"),
+        ("आज नहीं, सोमवार को", "2026-12-28"),
+    ],
+)
+def test_a_day_counted_from_something_else_stays(words: str, day: str) -> None:
+    said = datetime(2026, 12, 23, 17, 5, tzinfo=IST)
+    heard = {"text": words, "date": day, "time": "11:30"}
+    assert settle(heard, said) == heard
+
+
+@pytest.mark.parametrize(
+    ("words", "given", "meant"),
+    [
+        ("tomorrow after his meeting", 0, 1),
+        ("kal office ke baad", 3, 1),
+        ("Friday after namaz", 1, 7),
+        ("tomorrow after 5", 0, 1),
+        ("kal nahi parso", 1, 2),
+        ("aaj nahi, kal", 0, 1),
+        ("not tomorrow, Monday", 1, 3),
+    ],
+)
+def test_a_wrong_day_is_still_put_right(words: str, given: int, meant: int) -> None:
+    heard = {"text": words, "date": f"{at(0, days=given):%Y-%m-%d}", "time": "11:30"}
+    right = {**heard, "date": f"{at(0, days=meant):%Y-%m-%d}"}
+    assert settle(heard, at(13, 0)) == right
+
+
 def test_a_day_without_a_clock_time_takes_the_one_its_words_say() -> None:
     said = at(13, 0)
     monday = f"{at(0, days=3):%Y-%m-%d}"
