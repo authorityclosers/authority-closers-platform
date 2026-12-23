@@ -1,14 +1,15 @@
 /**
- * How tall a part of the frame stood last on this computer, so it waits as
- * tall as that from the first paint. Recents sits at the side panel's foot:
+ * How tall a part of the page stood last on this device, so it waits as tall as
+ * that from the first paint. Recents sits at a computer's side panel's foot:
  * with three waiting rows it grew up over the panel on every opening (23 Dec
- * 2026). The root layout puts the sizes on <html> before anything is drawn.
+ * 2026); on Growth's quiet morning the page below moved when nobody had called
+ * lately. The root layout puts the sizes on <html> before anything is drawn.
  * Sizes only: never a call or a name.
  */
 const KEY = "sx:rooms";
 const PROPERTY = "--sx-room-";
 
-export type Room = "recents";
+export type Room = "recents" | "growthquiet";
 
 /** For the root layout, before the page paints. */
 export function roomsInitScript(): string {

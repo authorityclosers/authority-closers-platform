@@ -3,19 +3,26 @@
 /**
  * Growth before the first call. A row of noughts says nothing, so the page says
  * it in one line with the one thing to do about it, and shows what yesterday came
- * to, in grey, as the day to beat. A past day, a week or a month without a call
- * has only the line.
+ * to, in grey, as the day to beat; after a day off, the last day someone called.
+ * A past day, a week or a month without a call has only the line.
  */
 
 import { Phone } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
-import { indiaToday, shiftDay } from "../dashboard/home-day";
+import { dayName, indiaToday, shiftDay } from "../dashboard/home-day";
 import { leadsHref } from "../dashboard/seller-home";
+import { keepRoom } from "../shell/kept-rooms";
 import { tick } from "../ui/haptics";
 import styles from "./growth-quiet.module.css";
-import { both, type GrowthPeriod } from "./growth-visual";
+import { both, readDailyCalls, type GrowthPeriod } from "./growth-visual";
 import { readEffort, type Effort } from "./performance-client";
 
 const WORDS: Record<GrowthPeriod, string> = {
@@ -24,29 +31,60 @@ const WORDS: Record<GrowthPeriod, string> = {
   month: "No calls yet this month",
 };
 
+type Before = { day: string; effort: Effort };
+
+/** Yesterday, or before a day off the last of these seven days with a call. */
+async function lastCalledDay(
+  yesterday: string,
+  team: boolean,
+  signal: AbortSignal,
+): Promise<Before | null> {
+  const effort = await readEffort(1, signal, false, yesterday);
+  if (both(effort, "attempted") > 0) return { day: yesterday, effort };
+  const days = await readDailyCalls(7, team, signal);
+  const day = days
+    .filter((slot) => slot.calls > 0 && slot.key < yesterday)
+    .at(-1)?.key;
+  return day ? { day, effort: await readEffort(1, signal, false, day) } : null;
+}
+
 export function GrowthQuiet({
   period,
   day = null,
+  team,
   children,
 }: {
   period: GrowthPeriod;
   /** The chosen past day, or null for today. */
   day?: string | null;
-  /** The page's own picture of a day, drawn here for yesterday. */
-  children: (yesterday: Effort, day: string) => ReactNode;
+  /** The numbers are the team's, not one seller's own. */
+  team: boolean;
+  /** The page's own picture of a day, drawn here for the day to beat. */
+  children: (effort: Effort, day: string) => ReactNode;
 }) {
   const today = period === "1" && !day;
-  const last = shiftDay(indiaToday(), -1);
-  const [before, setBefore] = useState<Effort | null | "wait">("wait");
+  const yesterday = shiftDay(indiaToday(), -1);
+  // "none": nobody called these seven days. "failed": the line stands alone.
+  const [before, setBefore] = useState<Before | "wait" | "none" | "failed">(
+    "wait",
+  );
   useEffect(() => {
     if (!today) return;
     const controller = new AbortController();
-    readEffort(1, controller.signal, false, last).then(setBefore, () => {
-      // The line stands without yesterday.
-      if (!controller.signal.aborted) setBefore(null);
-    });
+    lastCalledDay(yesterday, team, controller.signal).then(
+      (found) => setBefore(found ?? "none"),
+      () => {
+        if (!controller.signal.aborted) setBefore("failed");
+      },
+    );
     return () => controller.abort();
-  }, [today, last]);
+  }, [today, yesterday, team]);
+  // What stands below keeps its place on the next opening too.
+  const room = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (before === "wait" || before === "failed" || !room.current) return;
+    keepRoom("growthquiet", Math.max(1, room.current.offsetHeight));
+  }, [before]);
   return (
     <section className={styles.quiet} aria-label="From calls to meetings">
       <div className={styles.line}>
@@ -64,14 +102,16 @@ export function GrowthQuiet({
           </Link>
         )}
       </div>
-      {!today || before === null ? null : before === "wait" ? (
+      {!today || before === "failed" ? null : before === "wait" ? (
         <div className={styles.room} aria-hidden="true" />
-      ) : both(before, "attempted") > 0 ? (
-        <div className={styles.before}>
-          <h3>Yesterday</h3>
-          {children(before, last)}
+      ) : before === "none" ? (
+        <div ref={room} className={styles.none} aria-hidden="true" />
+      ) : (
+        <div ref={room} className={styles.before}>
+          <h3>{dayName(before.day)}</h3>
+          {children(before.effort, before.day)}
         </div>
-      ) : null}
+      )}
     </section>
   );
 }
