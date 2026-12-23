@@ -426,6 +426,24 @@ describe("when an email's codes or tries are used up", () => {
     expect(onAuthenticated).not.toHaveBeenCalled();
   });
 
+  // Its sign-in stays the one the App Store is looking at.
+  it("goes on to the code as before in the iPhone app", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 SalesXrayApp/0.3",
+    );
+    for (const request of [usedUp, triesUsedUp]) {
+      await askForCode({ request, verify: triesUsedUp });
+      expect(said()).toBeUndefined();
+      await changeInput("#account-code", "123456");
+      await flush();
+      expect(said()).toContain(
+        "That code could not be verified. Check the latest email, or request a new code.",
+      );
+      await act(async () => root.unmount());
+      root = createRoot(host);
+    }
+  });
+
   it("points a used-up password to the email code", async () => {
     vi.stubGlobal(
       "fetch",

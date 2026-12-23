@@ -40,8 +40,22 @@ export function holdFirstRun(on: boolean) {
   else document.documentElement.removeAttribute(FIRST_RUN_ATTRIBUTE);
 }
 
+const SETUP_KEY = "sx-setup:";
+
 export function setupKey(personId: string) {
-  return `sx-setup:${personId}`;
+  return `${SETUP_KEY}${personId}`;
+}
+
+/** Somebody's first run on this device is behind them. */
+function anySetupMark(): boolean {
+  try {
+    for (let at = 0; at < window.localStorage.length; at += 1)
+      if (window.localStorage.key(at)?.startsWith(SETUP_KEY)) return true;
+    return false;
+  } catch {
+    // Without storage the flow is never forced on anyone.
+    return true;
+  }
 }
 
 /** What this device remembers for this person; null when never set or unreadable. */
@@ -242,4 +256,16 @@ export function settleFreshSignIn(path: string) {
   if (/^\/(?:dashboard\/?)?(?:[?#]|$)/.test(path)) return;
   if (looksLikeApp(window.navigator.userAgent, window)) return;
   forgetFreshSignIn();
+}
+
+/**
+ * A sign-in on the website that lands on Home and may have a first run to
+ * open: nobody's is behind them on this device yet.
+ */
+export function mayOpenFirstRun() {
+  return (
+    freshSignIn() &&
+    !anySetupMark() &&
+    !looksLikeApp(window.navigator.userAgent, window)
+  );
 }

@@ -385,6 +385,7 @@ export function AccountAuth({
   const preview = process.env.NODE_ENV !== "production" && !!previewState;
   const reviewSignIn =
     process.env.NODE_ENV !== "production" ? reviewProvider : undefined;
+  const iPhoneApp = useIPhoneApp();
   const [config, setConfig] = useState<EmailCodeConfig | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [email, setEmail] = useState(
@@ -651,7 +652,11 @@ export function AccountAuth({
         !(await refreshConsentAfterFailure(request.signal))
       ) {
         const why = failure instanceof Error ? failure.message : "";
-        if (why === CODES_USED_UP) {
+        // The iPhone app goes on to the code without a word, as it always has:
+        // its sign-in stays the one the App Store is looking at.
+        const asBefore =
+          iPhoneApp && (why === CODES_USED_UP || why === CODE_TRIES_USED_UP);
+        if (why === CODES_USED_UP || asBefore) {
           // No new email goes out for now; the newest code this email got still works.
           const time = Date.now();
           setEmail(address);
@@ -661,6 +666,7 @@ export function AccountAuth({
           setSessionCheckNeeded(false);
           setStep("code");
         }
+        if (asBefore) return;
         setError(
           why === CODES_USED_UP
             ? "Too many codes for this email. Use the newest one, or choose another way to sign in."
@@ -735,7 +741,8 @@ export function AccountAuth({
             "Your code was accepted, but your account session could not be confirmed. Check again below.",
           );
         } else if (!(await refreshConsentAfterFailure(request.signal))) {
-          const why = failure instanceof Error ? failure.message : "";
+          const why =
+            failure instanceof Error && !iPhoneApp ? failure.message : "";
           setError(
             why === CODE_TRIES_USED_UP
               ? CODE_TRIES_MESSAGE
@@ -792,7 +799,9 @@ export function AccountAuth({
         setError(
           failure instanceof Error && failure.message === ACCOUNT_CLOSED
             ? ACCOUNT_CLOSED_MESSAGE
-            : failure instanceof Error && failure.message === RATE_LIMITED
+            : failure instanceof Error &&
+                failure.message === RATE_LIMITED &&
+                !iPhoneApp
               ? "Too many tries. Sign in with an email code, or try again in 15 minutes."
               : "We couldn’t complete password sign-in. Check your details or try again later.",
         );
@@ -1169,7 +1178,6 @@ export function AccountAuth({
     (preview && previewState === "auth.error");
   const available =
     activeConfig?.enabled && !!activeConfig.consent_version && !unavailable;
-  const iPhoneApp = useIPhoneApp();
   const googleBlocked = useSyncExternalStore(
     noHostSubscription,
     readGoogleBlocked,
