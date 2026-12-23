@@ -170,6 +170,14 @@ it("draws both outlines of the day, the round Controls button's place, and one o
     ":global(html[data-home-quiet]) .quietWait { display: flex; } :global(html[data-home-quiet]) .quietWait + .topDeck { display: none; }",
   );
   expect(css).toContain("[data-still] .block { animation: none; }");
+  // A seller's blocks, cards and next lead stand still too.
+  const seller = readFileSync(
+    join(process.cwd(), "app/dashboard/seller-home.module.css"),
+    "utf8",
+  ).replace(/\s+/g, " ");
+  expect(seller).toContain(
+    "[data-still] .me > [data-area], .me:not(.turned) .cards > li, .me:not(.turned) .next { animation: none; }",
+  );
 });
 
 it("knows who looked last before anything paints, and only by a word it knows", () => {

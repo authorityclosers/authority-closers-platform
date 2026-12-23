@@ -2165,12 +2165,19 @@ export function SellerBlocks({
   const own = desk?.sides?.[shown] ?? null;
   const go = useGo();
   const ready = desk !== null && state === "ready";
+  // The other lead type slides in from its side; Home's first drawing takes
+  // its outline's place and stands still.
+  const [turned, setTurned] = useState(false);
+  const turnTo = (next: Side) => {
+    setTurned(true);
+    onSide(next);
+  };
   return (
     <HomeLeadHost me={desk?.me ?? null} onChanged={retryHome}>
       <>
         <SlotLayout
           plan={SELLER_HOME}
-          className={styles.me}
+          className={turned ? `${styles.me} ${styles.turned}` : styles.me}
           blocks={{
             // A call still waiting for its answer comes first, as on Leads
             // (teardown 3: an answer is never lost); Finish opens it at its
@@ -2190,7 +2197,7 @@ export function SellerBlocks({
                 access={access}
                 own={own}
                 inbound={desk?.sides?.inbound ?? null}
-                onSide={onSide}
+                onSide={turnTo}
               />
             ) : given === null ? (
               <SideWait side={shown} />
@@ -2230,7 +2237,7 @@ export function SellerBlocks({
                       null)
                     : null
                 }
-                onSide={onSide}
+                onSide={turnTo}
               />
             ),
             list: ready ? (

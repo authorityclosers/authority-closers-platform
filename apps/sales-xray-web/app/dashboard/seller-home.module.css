@@ -662,6 +662,15 @@ a.nextName:active::after,
   animation-delay: 48ms;
 }
 
+/* As Home first draws, and in its outline, the blocks stand still, as the
+   team's do: the page takes its outline's place. The cards and the next lead
+   slide in once the person turns to the other lead type (.turned). */
+[data-still] .me > [data-area],
+.me:not(.turned) .cards > li,
+.me:not(.turned) .next {
+  animation: none;
+}
+
 @keyframes area-in {
   from {
     opacity: 0;

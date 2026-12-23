@@ -489,7 +489,11 @@ it("switches to Cold at once, with no second read", async () => {
   answer({ inbound: { leads: 40 }, cold: { imported: 200 } });
   await mount();
   const reads = calls.length;
+  // The cards stand still as Home opens, and slide in for a turn to Cold.
+  const turned = () => !!host.querySelector('[class*="turned"]');
+  expect(turned()).toBe(false);
   await act(async () => radios()[1].click());
+  expect(turned()).toBe(true);
   expect(calls.length).toBe(reads);
   expect(window.location.search).toBe("?side=cold");
   expect(card("new")?.textContent).toBe("Unworked leads180Never attempted");
