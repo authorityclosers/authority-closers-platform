@@ -33,14 +33,25 @@ const body = {
 };
 it("reconciles nested counts and draws seven exact, directly labelled outcomes on one scale", () => {
   act(() =>
-    root.render(<OutcomeStory data={parseInsights(body)} onCalls={() => {}} />),
+    root.render(
+      <OutcomeStory
+        data={parseInsights(body)}
+        onCalls={() => {}}
+        range="90d"
+      />,
+    ),
   );
-  expect(host.textContent).toContain("2 more won calls");
+  // One sentence says the wins and how they moved, in the period's own words.
+  expect(host.querySelector("h2")?.textContent).toBe(
+    "10 calls won, 2 more than the 90 days before",
+  );
+  // What the ring says is not drawn a second time.
+  expect(host.querySelector('[aria-label="Counted call funnel"]')).toBeNull();
   expect(
     host
-      .querySelector('[aria-label="Counted call funnel"] svg')
+      .querySelector('[aria-label="Next steps and outcomes"] button')
       ?.getAttribute("aria-label"),
-  ).toContain("75 agreed a next step, including 10 won. 25 other endings");
+  ).toContain("75 of 100 analysed calls agreed a next step");
   const rows = host.querySelectorAll('[aria-label="Calls by outcome"] button');
   expect(rows).toHaveLength(7);
   // Owner bug #78: a storage-style strip and a legend, grouped by next step.
@@ -60,7 +71,7 @@ it("reconciles nested counts and draws seven exact, directly labelled outcomes o
   expect(host.textContent).toContain("3 calls pending");
   expect(rows[6].textContent).toBe("No clear next step00%");
 });
-it("keeps missing fields as dashes rather than creating zero outcomes or a funnel", () => {
+it("keeps missing fields as dashes rather than creating zero outcomes or shares", () => {
   act(() =>
     root.render(
       <OutcomeStory
@@ -73,7 +84,6 @@ it("keeps missing fields as dashes rather than creating zero outcomes or a funne
     ),
   );
   expect(host.textContent).toContain("Next-step share unavailable");
-  expect(host.textContent).toContain("Funnel counts unavailable");
   expect(host.textContent).toContain("Lost00%");
   expect(host.textContent).toContain("How every call ended");
   expect(host.textContent).toContain("Won—");
@@ -99,9 +109,9 @@ it("opens the exact outcome, and treats a real zero as zero", () => {
       />,
     ),
   );
-  // Zero is a real number, and below five calls there is no funnel to draw.
+  // Below five calls the ring's card claims nothing.
   expect(
-    host.querySelector('[aria-label="Counted call funnel"]')?.textContent,
+    host.querySelector('[aria-label="Next steps and outcomes"]')?.textContent,
   ).toContain("Needs 5 more calls");
 });
 
@@ -124,10 +134,9 @@ it("makes no claims below five analysed calls, and counts wins from Won leads", 
     ),
   );
   expect(host.textContent).toContain("Needs 4 more calls");
-  expect(host.textContent).not.toContain("held steady");
+  expect(host.textContent).not.toContain("calls won");
   expect(host.textContent).not.toContain("100%");
-  expect(host.textContent).toContain("1lead won this month");
-  expect(host.textContent).toContain("₹2.5 L won this month");
+  expect(host.textContent).toContain("₹2.5 L from 1 lead this month");
 });
 
 // Competitor teardown 14 (1 Nov 2026): no insight from one seller's calls, and
@@ -139,14 +148,14 @@ it("needs two sellers, unless one person is picked, and says what each insight r
     root.render(<OutcomeStory data={parseInsights(solo)} onCalls={onCalls} />),
   );
   expect(host.textContent).toContain("Needs calls from 1 more seller");
-  expect(host.textContent).not.toContain("more won calls");
+  expect(host.textContent).not.toContain("calls won");
   expect(host.textContent).not.toContain("40%");
   act(() =>
     root.render(
       <OutcomeStory data={parseInsights(solo)} onCalls={onCalls} onePerson />,
     ),
   );
-  expect(host.textContent).toContain("2 more won calls");
+  expect(host.textContent).toContain("10 calls won, 2 more than");
   const team = { ...body, totals: { ...body.totals, people: 3 } };
   act(() =>
     root.render(<OutcomeStory data={parseInsights(team)} onCalls={onCalls} />),
@@ -154,8 +163,8 @@ it("needs two sellers, unless one person is picked, and says what each insight r
   const lines = [...host.querySelectorAll("button")].filter(
     (button) => button.textContent === "Based on 100 calls · 3 sellers",
   );
-  // The story, the next-step ring, the funnel and every ending.
-  expect(lines).toHaveLength(4);
+  // Said once, on the first card: the page rests on the same calls.
+  expect(lines).toHaveLength(1);
   onCalls.mockClear();
   act(() => lines[0].click());
   expect(onCalls).toHaveBeenCalledTimes(1);

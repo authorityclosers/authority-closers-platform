@@ -17,36 +17,16 @@
   line-height: var(--sx-leading-28);
   letter-spacing: var(--sx-tracking-title);
 }
-.story .eyebrow {
-  margin: 0 0 8px;
-  color: var(--sx-ink);
-  font-size: var(--sx-text-xs);
-  font-weight: 650;
-}
-.storyNumbers {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  margin: 16px 0;
-}
-.storyNumbers > strong {
-  font-family: var(--lx-font-display);
-  font-size: var(--sx-text-3xl);
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.storyNumbers small {
-  display: block;
-  margin-top: 6px;
-  font: 500 var(--sx-text-xs) var(--lx-font-ui);
-}
-.storyNumbers p {
+.storyLine {
+  margin: 6px 0 0;
   color: var(--sx-ink-2);
-  font-size: var(--sx-text-xs);
-  line-height: var(--sx-leading-16);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
 }
-.caption,
-.coverage {
+.storyLine b {
+  color: var(--sx-ink);
+}
+.caption {
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   line-height: var(--sx-leading-16);
@@ -55,9 +35,10 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--sx-gap);
-  align-items: start;
+  align-items: stretch;
 }
 .card {
+  align-content: start;
   display: grid;
   gap: 14px;
 }
@@ -70,14 +51,15 @@
   gap: 24px;
 }
 .ring {
-  width: 128px;
-  height: 128px;
+  width: 8rem;
+  height: 8rem;
   position: relative;
   flex: none;
   padding: 0;
   border: 0;
   background: none;
   color: var(--sx-ink);
+  font: inherit;
   cursor: pointer;
 }
 .ring svg {
@@ -129,85 +111,7 @@
 .key dt {
   color: var(--sx-muted);
 }
-.outcomes {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-.outcomes button {
-  display: grid;
-  gap: 7px;
-  width: 100%;
-  min-height: 44px;
-  padding: 4px 0;
-  border: 0;
-  background: none;
-  color: var(--sx-ink);
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-}
-.outcomeLabel {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: var(--sx-text-xs);
-}
-.outcomeLabel b {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.bar {
-  display: block;
-  height: 6px;
-  border-radius: 4px;
-  overflow: hidden;
-  background: var(--sx-sunken);
-}
-.bar i {
-  display: block;
-  height: 100%;
-  background: var(--sx-accent);
-  border-radius: inherit;
-}
-.funnel {
-  width: 100%;
-  max-width: 520px;
-  margin: 12px 0;
-  overflow: visible;
-  fill: var(--sx-accent);
-}
-.funnel text {
-  fill: var(--sx-ink);
-  font: var(--sx-text-xs) var(--lx-font-ui);
-}
-.funnel .svgCount {
-  font-weight: 750;
-}
-.ribbon,
-.otherRibbon {
-  fill: var(--sx-accent-soft);
-  stroke: var(--sx-accent);
-  stroke-width: 1;
-}
-.otherRibbon {
-  fill: var(--sx-sunken);
-  stroke: var(--sx-muted);
-}
-.coverage {
-  border-top: 1px solid var(--sx-line);
-  padding-top: 12px;
-}
-.unavailable {
-  min-height: 170px;
-  display: grid;
-  place-items: center;
-  color: var(--sx-muted);
-}
-.ring:focus-visible,
-.outcomes button:focus-visible {
+.ring:focus-visible {
   outline: 2px solid var(--sx-accent);
   outline-offset: 4px;
   border-radius: 8px;
@@ -223,36 +127,14 @@
   .story h2 {
     font-size: var(--sx-text-xl);
   }
-  .storyNumbers {
-    gap: 16px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ring,
-  .bar i {
+  .ring {
     animation: none;
     transition: none;
   }
 }
 
-/* With large text the figures' notes go under them, never into a thin column. */
-.storyNumbers {
-  flex-wrap: wrap;
-  margin: 10px 0;
-}
-.storyNumbers > strong {
-  font-size: var(--sx-text-2xl);
-  white-space: nowrap;
-}
-.storyNumbers small {
-  display: inline;
-  margin-left: 6px;
-}
-.storyNumbers p {
-  flex: 1 1 8.5rem;
-  font-size: var(--sx-text-xs);
-  line-height: var(--sx-leading-16);
-}
 .key {
   display: grid;
   gap: 8px;
@@ -278,10 +160,6 @@
 .key > p {
   color: var(--sx-muted);
   border-top: 1px solid var(--sx-hairline);
-}
-
-.card > button[data-variant="primary"] {
-  background: var(--sx-accent);
 }
 
 /* ---------- How every call ended (owner bug #78, 29 Oct 2026) ----------
@@ -441,22 +319,19 @@
     var(--sx-surface);
 }
 
-.story .eyebrow {
-  color: var(--sx-muted);
-}
-
 /* Grey notes at 14 px (sx-redesign judge, 21 Nov 2026). */
-.caption,
-.coverage {
+.caption {
   font-size: var(--sx-text-sm);
 }
 
-/* The page's one solid button in the family's deep green, not teal
-   (sx-redesign judge, 21 Nov 2026). */
-.matching.matching[data-variant],
-.matching.matching[data-variant]:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--sx-gloss);
-  box-shadow: var(--sx-gloss-depth);
-  color: var(--sx-gloss-ink);
+/* Beside the longer list the ring takes the room its card has: no empty half. */
+@media (min-width: 701px) {
+  .grid > .card:has(> .ringBody) {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .grid .ring {
+    width: clamp(8rem, 15vw, 13rem);
+    height: clamp(8rem, 15vw, 13rem);
+  }
 }

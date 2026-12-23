@@ -1609,3 +1609,83 @@ a.callTitle:hover {
     white-space: nowrap;
   }
 }
+
+/* The number beside "Filter" while something is picked. */
+.filterCount {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Phones: one row for the view, one for the period with the filter as a round
+   button at its end, then the page. How many calls it rests on is the first
+   card's own last line. */
+@media (max-width: 760px) {
+  .page p:has(> span:only-child > .context),
+  .page span:has(> .context) {
+    display: none;
+  }
+
+  .page div:has(> [role="group"][aria-label="View"]) {
+    width: 100%;
+  }
+
+  .page [role="group"][aria-label="View"] {
+    display: grid;
+    box-sizing: border-box;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .filters {
+    position: relative;
+    display: block;
+  }
+
+  .filters > [role="group"][aria-label="Period"] {
+    grid-template-columns: repeat(4, auto);
+    width: calc(100% - 52px);
+    scrollbar-width: none;
+  }
+
+  .filters > [role="group"][aria-label="Period"] > button {
+    padding-inline: 3px;
+    font-size: var(--sx-text-xs);
+    letter-spacing: -0.02em;
+  }
+
+  .filterDetails summary {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
+    min-height: 0;
+    justify-content: center;
+    padding: 0;
+    border-radius: 50%;
+  }
+
+  .filterWord {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .filterCount {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    display: grid;
+    min-width: 18px;
+    height: 18px;
+    box-sizing: border-box;
+    place-items: center;
+    padding: 0 4px;
+    border-radius: 9px;
+    background: var(--sx-gloss);
+    color: var(--sx-gloss-ink);
+    font-size: var(--sx-text-2xs);
+    line-height: 1;
+  }
+}
