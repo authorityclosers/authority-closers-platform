@@ -1781,3 +1781,26 @@ it("asks an owner of three sellers once for a manager, and never where there is 
   expect(needsManager([...sellers, person("manager")])).toBe(false);
   expect(needsManager([...sellers, person("manager", "invited")])).toBe(false);
 });
+
+it.each([
+  ["owner", true],
+  ["admin", true],
+  ["manager", true],
+  ["viewer", false],
+  ["finance", false],
+  ["member", false],
+])("has the way to Team today for whoever leads: %s", async (role, there) => {
+  routes["/v1/organisation"] = {
+    ...(routes["/v1/organisation"] as object),
+    role,
+  };
+  const spaces = routes["/v1/me/sales-xray-workspaces"] as {
+    workspaces: { tenant_id: string; role: string | null }[];
+  };
+  spaces.workspaces[1].role = role;
+  await render();
+  await click("Members");
+  expect(host.querySelectorAll('a[href="/organisation/team"]')).toHaveLength(
+    there ? 1 : 0,
+  );
+});

@@ -447,7 +447,8 @@ function MessageSheet({
       footer={
         <a
           data-sx-feature="person_message_open"
-          className={`${family.primary} ${team.wide} ${styles.send}`}
+          className={`${family.primary} ${team.wide}`}
+          style={text.trim() ? undefined : { opacity: 0.5 }}
           href={whatsappHref("", text.trim())}
           target="_blank"
           rel="noreferrer"
@@ -560,7 +561,7 @@ export function ManagerDay({
             <Target aria-hidden="true" />
           </span>
           <span className={family.rowText}>
-            <span className={`${family.rowTitle} ${styles.title}`}>
+            <span className={styles.title}>
               {row.target
                 ? `${row.calls} of ${count(row.target, "call")} today`
                 : "No daily target"}
@@ -587,7 +588,7 @@ export function ManagerDay({
             <AlarmClock aria-hidden="true" />
           </span>
           <span className={family.rowText}>
-            <span className={`${family.rowTitle} ${styles.title}`}>
+            <span className={styles.title}>
               {count(row.late, "late follow-up")}
             </span>
           </span>

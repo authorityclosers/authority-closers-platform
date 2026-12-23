@@ -23,6 +23,7 @@ import {
   Plus,
   RefreshCw,
   Send,
+  Target,
   Trash2,
   UserPlus,
   UserCog,
@@ -631,6 +632,26 @@ export function OrganisationView({
                 }
               />
             )}
+
+            {/* The team's day, for whoever leads it. */}
+            {shows("members") && seesPhones ? (
+              <div className={family.card}>
+                <Link
+                  data-sx-feature="org_team_day_open"
+                  className={family.row}
+                  href="/organisation/team"
+                >
+                  <span className={family.tile}>
+                    <Target aria-hidden="true" />
+                  </span>
+                  <span className={family.rowTitle}>Team today</span>
+                  <ChevronRight
+                    className={family.chevron}
+                    aria-hidden="true"
+                  />
+                </Link>
+              </div>
+            ) : null}
 
             {/* Its place is kept while the phones are read, so the people
                 under it don't move down when they answer. */}

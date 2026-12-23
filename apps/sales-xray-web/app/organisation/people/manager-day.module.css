@@ -19,9 +19,11 @@
 }
 
 /* A narrow phone with large text wraps the words, it never cuts them. */
-.title.title {
-  overflow: visible;
-  white-space: normal;
+.title {
+  min-width: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
   text-wrap: balance;
 }
 
@@ -136,12 +138,4 @@
 .when button:focus-visible {
   outline: none;
   box-shadow: var(--sx-focus-ring);
-}
-
-.send {
-  text-decoration: none;
-}
-
-.send[aria-disabled="true"] {
-  opacity: 0.5;
 }

@@ -63,8 +63,13 @@ function Loading() {
 }
 
 export function TeamSkeleton() {
+  const access = useWorkspaceAccess();
   return (
-    <AcquisitionShell authenticated={false} loading active="organisation">
+    <AcquisitionShell
+      authenticated={access?.authenticated === true}
+      loading={!access}
+      active="organisation"
+    >
       <PageHeader title="Team today" back={BACK} />
       <Loading />
     </AcquisitionShell>
