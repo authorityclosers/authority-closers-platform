@@ -558,25 +558,29 @@
 }
 
 .missingLine li {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 0 12px;
   min-height: 36px;
 }
 
+/* A long name slides in the room the time leaves it. */
 .missingLine li a {
   overflow: hidden;
   color: var(--sx-ink);
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .missingLine li small {
-  flex: none;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   font-variant-numeric: tabular-nums;
+}
+
+.missingLine li small[data-why] {
+  grid-column: 1 / -1;
 }
 
 @media (pointer: coarse) {

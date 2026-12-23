@@ -57,7 +57,7 @@ const TEAM = [
 
 /** Today's calls without a recording: the ones they made, and the ones they answered. */
 const UNRECORDED: Readonly<Record<string, object>> = {
-  "305": { missing_today: 1, incoming_today: 2 },
+  "305": { missing_today: 1, incoming_today: 2, refused_today: 2 },
   "306": { missing_today: 3, incoming_today: 1 },
 };
 
@@ -599,6 +599,7 @@ function MissingFixture({ day }: { day: string | null }) {
         missing={{
           calls: 2,
           incoming: 1,
+          refused: 1,
           tried: 9,
           latest_at: new Date(NOW - 40 * 60_000).toISOString(),
           items: [
@@ -616,6 +617,7 @@ function MissingFixture({ day }: { day: string | null }) {
               at: new Date(NOW - 95 * 60_000).toISOString(),
               seconds: 61,
               incoming: true,
+              refused: true,
             },
             {
               event_id: "00000000-0000-4000-8000-000000000502",

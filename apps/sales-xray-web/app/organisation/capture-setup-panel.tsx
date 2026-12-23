@@ -73,6 +73,13 @@ function withoutRecording(row: CaptureTeamRow): string | null {
   return said && `${said.calls} without a recording today${said.part}`;
 }
 
+/** Of those, the recordings their phone found that weren't attached: that phone records. */
+function foundNotAttached(row: CaptureTeamRow): string | null {
+  const found = row.refused_today ?? 0;
+  if (found <= 0) return null;
+  return `${found} ${found === 1 ? "recording" : "recordings"} found, not attached`;
+}
+
 const RECORDING_FIX: Record<NonNullable<CaptureRecording["fix"]>, string> = {
   folder: "Allow folder",
   recorder: "Turn on call recording",
@@ -219,6 +226,7 @@ function RecordingFixButton({
 export function captureLine(row: CaptureTeamRow): string {
   return [
     withoutRecording(row),
+    foundNotAttached(row),
     row.call_log_off
       ? `Call logging off on ${row.call_log_off}: on that phone, Settings, Selling, Log work calls`
       : null,
@@ -592,6 +600,7 @@ export function CaptureSetupPanel() {
     const confirmation = row.call_confirmation;
     const facts = [
       withoutRecording(row),
+      foundNotAttached(row),
       ...phones,
       row.at && (row.state === "set_up" || row.state === "recording_off")
         ? `since ${day(row.at)}`

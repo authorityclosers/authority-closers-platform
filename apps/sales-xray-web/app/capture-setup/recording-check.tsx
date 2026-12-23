@@ -11,8 +11,9 @@
  * from the same calls Home counts as Tried (call_ai/missing_recordings.py), so
  * the calls made never show beside "Tried 0"; the lead calls the seller
  * answered are counted beside them, and the line says how many came in. The
- * count opens the calls themselves; Fix opens the setup at the step that fails
- * on this phone (capture-setup-rules.ts failingStep).
+ * count opens the calls themselves, and a call whose recording the phone found
+ * says so; Fix opens the setup at the step that fails on this phone
+ * (capture-setup-rules.ts failingStep), unless every recording was found.
  *
  * The bell's reminder opens Calls at its own day, ?no-recording=2026-10-30
  * (phone personas ph1-27, 1 Nov 2026: its See why did nothing): the line then
@@ -48,6 +49,7 @@ import {
   setupStatus,
 } from "../leads/native-phone";
 import { readAutoAnalysis } from "../settings/auto-analysis-client";
+import { SlideText } from "../report-library/call-parts";
 import { useWorkspaceAccess } from "../workspace-access";
 import {
   readMissingRecordings,
@@ -208,6 +210,8 @@ export function MissingLine({
       </section>
     );
   if (allOf(missing, day) === 0) return null;
+  // Every recording was found: this phone records, so nothing on it needs a fix.
+  const found = missing.refused >= allOf(missing, day);
   return (
     <section className={own.missingLine} aria-label="Calls without a recording">
       <p>
@@ -219,15 +223,19 @@ export function MissingLine({
         >
           {missingWords(madeOf(missing, day), day, missing.incoming)}
         </button>
-        <span aria-hidden="true">·</span>
-        <button
-          data-sx-feature="capture_setup_recording_check_fix"
-          type="button"
-          data-fix=""
-          onClick={() => void onFix()}
-        >
-          Fix
-        </button>
+        {found ? null : (
+          <>
+            <span aria-hidden="true">·</span>
+            <button
+              data-sx-feature="capture_setup_recording_check_fix"
+              type="button"
+              data-fix=""
+              onClick={() => void onFix()}
+            >
+              Fix
+            </button>
+          </>
+        )}
       </p>
       {open && missing.items.length ? (
         <ul>
@@ -237,12 +245,17 @@ export function MissingLine({
                 data-sx-feature="capture_setup_recording_check_leads_open"
                 href={`/leads?lead=${encodeURIComponent(item.lead_id)}`}
               >
-                {item.lead_name ?? "A lead"}
+                <SlideText>{item.lead_name ?? "A lead"}</SlideText>
               </Link>
               <small>
                 {item.incoming ? "Incoming · " : ""}
                 {clock(item.at)} · {talk(item.seconds)}
               </small>
+              {item.refused ? (
+                <small data-why="">
+                  Recording found, not attached: add it on the lead
+                </small>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -274,10 +287,8 @@ function saidToday(who: string): Said | null {
   try {
     const last: unknown = JSON.parse(localStorage.getItem(LAST_KEY) ?? "null");
     if (typeof last !== "object" || last === null) return null;
-    const { calls, incoming, tried, ask, day, person } = last as Record<
-      string,
-      unknown
-    >;
+    const { calls, incoming, refused, tried, ask, day, person } =
+      last as Record<string, unknown>;
     if (person !== who || day !== today()) return null;
     if (!Number.isInteger(calls) || !Number.isInteger(tried)) return null;
     return {
@@ -285,6 +296,7 @@ function saidToday(who: string): Said | null {
         calls: calls as number,
         // Not kept before answered calls were counted.
         incoming: Number.isInteger(incoming) ? (incoming as number) : 0,
+        refused: Number.isInteger(refused) ? (refused as number) : 0,
         tried: tried as number,
         latest_at: null,
         items: [],
@@ -306,6 +318,7 @@ function keepToday(who: string, { missing, ask, on }: Said) {
         day: on,
         calls: missing.calls,
         incoming: missing.incoming,
+        refused: missing.refused,
         tried: missing.tried,
         ask,
       }),

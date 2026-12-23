@@ -78,6 +78,8 @@ const signedIn = (children: ReactNode, personId = "p") => (
   </WorkspaceAccessContext.Provider>
 );
 
+type Item = (typeof ITEMS)[number] & { refused?: boolean };
+
 /** A lead called and the seller answered: listed apart by the server. */
 const CAME_IN = {
   event_id: "00000000-0000-4000-8000-000000000503",
@@ -91,7 +93,7 @@ const CAME_IN = {
 function serve(
   calls: number,
   tried: number,
-  items = ITEMS,
+  items: Item[] = ITEMS,
   consent: string | null = null,
   held?: Promise<void>,
   /** More of the answer: a server that also counts the calls answered. */
@@ -133,7 +135,7 @@ async function settle() {
 async function mount(
   calls: number,
   tried: number,
-  items = ITEMS,
+  items: Item[] = ITEMS,
   consent: string | null = null,
   more: Record<string, unknown> = {},
 ) {
@@ -182,6 +184,34 @@ it("counts the calls answered with the ones made, and lists them by time", async
   expect(rows[1]).toContain("Incoming · 1:40 pm · 1:01");
   expect(rows[2]).toContain("A lead");
   expect(rows[0]).not.toContain("Incoming");
+});
+
+it("says which recordings were found and not attached, and keeps Fix for a phone that finds none", async () => {
+  const [first, second] = ITEMS;
+  await mount(2, 9, [{ ...first, refused: true }, second], null, {
+    refused: 1,
+  });
+  await act(async () => button("2 calls today have no recording")!.click());
+  const rows = [...host.querySelectorAll("li")].map((item) => item.textContent);
+  expect(rows[0]).toContain(
+    "Recording found, not attached: add it on the lead",
+  );
+  expect(rows[1]).not.toContain("found");
+  expect(button("Fix")).toBeTruthy();
+  // Every recording was found: this phone records, so there is nothing to fix on it.
+  await reopen();
+  serve(
+    2,
+    9,
+    ITEMS.map((item) => ({ ...item, refused: true })),
+    null,
+    undefined,
+    { refused: 2 },
+  );
+  await act(async () => root.render(signedIn(<RecordingLine />)));
+  for (let i = 0; i < 6; i++) await act(async () => await Promise.resolve());
+  expect(words()).toBe("2 calls today have no recording");
+  expect(button("Fix")).toBeUndefined();
 });
 
 it("speaks for someone who only answers calls, beside Home's Tried 0", async () => {

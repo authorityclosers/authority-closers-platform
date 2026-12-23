@@ -64,6 +64,8 @@ export type CaptureTeamRow = Readonly<{
   missing_today?: number;
   /** The lead calls they answered today with no recording, beside those. */
   incoming_today?: number;
+  /** Of all these, the ones whose recording their phone found and the server did not attach. */
+  refused_today?: number;
   capture_coverage?: CaptureCoverage;
   call_confirmation?: {
     calls: number;
@@ -140,6 +142,8 @@ export type MissingCall = Readonly<{
   seconds: number;
   /** The lead called, and the seller answered. */
   incoming?: boolean;
+  /** The phone found its recording and the server did not attach it. */
+  refused?: boolean;
 }>;
 
 /** The seller's own connected lead calls today with no recording after two minutes. */
@@ -148,6 +152,8 @@ export type MissingRecordings = Readonly<{
   calls: number;
   /** Of the calls the seller answered. */
   incoming: number;
+  /** Of all these, the ones whose recording was found and not attached. */
+  refused: number;
   /** Calls the seller tried today, as Home counts them (its Tried). */
   tried: number;
   latest_at: string | null;
@@ -265,6 +271,7 @@ function missingCalls(value: unknown, incoming: boolean): MissingCall[] {
             at: item.at,
             seconds: count(item.seconds),
             incoming,
+            refused: item.refused === true,
           },
         ]
       : [],
@@ -277,6 +284,7 @@ export function parseMissing(body: unknown): MissingRecordings {
   return {
     calls: count(body.calls),
     incoming: count(body.incoming),
+    refused: count(body.refused),
     tried: count(body.tried),
     latest_at: typeof body.latest_at === "string" ? body.latest_at : null,
     items: [
