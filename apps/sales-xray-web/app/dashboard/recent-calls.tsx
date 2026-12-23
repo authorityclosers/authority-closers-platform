@@ -27,6 +27,7 @@ import {
 } from "../call-status";
 import { formatClock } from "../lightbox/time";
 import { VoiceMark } from "../voice-stage/voice-mark";
+import { SlideText } from "../report-library/call-parts";
 import styles from "./recent-calls.module.css";
 
 /** Row height and gap in px; the stylesheet reads them from --row and --gap. */
@@ -160,7 +161,9 @@ export function RecentCallsList({
                   data-untitled={name ? undefined : ""}
                   title={name ?? undefined}
                 >
-                  {name ?? unnamedCallName(call.createdAt)}
+                  <SlideText>
+                    {name ?? unnamedCallName(call.createdAt)}
+                  </SlideText>
                 </span>
                 {owner ? (
                   <span

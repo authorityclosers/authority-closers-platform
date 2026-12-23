@@ -2200,7 +2200,7 @@ it("says minutes ran out in New analysis's dock on a phone, never a corner card 
     id: "analysis-minutes-out",
     dock: true,
     timeout: 0,
-    title: "Get more analysis minutes",
+    title: "Analysis minutes used up",
   });
   // Issue 243: one clear step to more minutes.
   expect(web.action?.label).toBe("Get more minutes");
