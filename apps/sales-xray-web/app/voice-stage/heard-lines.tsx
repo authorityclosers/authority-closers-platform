@@ -78,8 +78,11 @@ export function HeardLines({
   words,
   children,
   className,
+  onLine,
 }: {
   words: EarlyWords | null;
+  /** The line now on show, or null: the picture above lights its place. */
+  onLine?: (line: SaidLine | null) => void;
   /** The step's own line: stands here until there are words. */
   children?: ReactNode;
   className?: string;
@@ -114,6 +117,7 @@ export function HeardLines({
   }, [moving]);
 
   const line = lines.length ? lines[turn % lines.length] : null;
+  useEffect(() => onLine?.(line), [line, onLine]);
   const before =
     moving && turn > 0 ? lines[(turn - 1) % lines.length] : undefined;
   const side = (said: SaidLine) =>

@@ -1,8 +1,8 @@
 /*
  * Draws the grains of voice-shapes.ts with the graphics chip: one shader, one
  * buffer, no library, so the first picture is there at once on a small phone.
- * The grains move from the voice to the moments to the page and, when the
- * report is here, outward and away.
+ * The grains move from the voice to its two voices, to the moments, to the page
+ * and, when the report is here, outward and away.
  */
 import { fewerGrains, GRAIN } from "./voice-shapes";
 
@@ -14,6 +14,12 @@ export const SPILL = 0.45;
 export type VoiceFrame = {
   /** Seconds; the same clock for every stage on the page. */
   time: number;
+  /** 0-1: from one voice to the two rows of who speaks. */
+  split: number;
+  /** Where in the call the light listens (0-1), and to which row: -1 the first
+   *  voice, 1 the others. Below 0: it passes along the whole call. */
+  spot: number;
+  row: number;
   /** 0-1: from the voice to its moments, from the moments to the page. */
   gather: number;
   page: number;
@@ -43,8 +49,9 @@ attribute vec4 a_voice;
 attribute vec4 a_moment;
 attribute vec4 a_page;
 attribute vec4 a_seed;
+attribute float a_said;
 uniform vec2 u_size;
-uniform float u_ratio, u_time, u_gather, u_page, u_open, u_lit, u_hear, u_rest, u_tall, u_dark;
+uniform float u_ratio, u_time, u_split, u_spot, u_row, u_gather, u_page, u_open, u_lit, u_hear, u_rest, u_tall, u_dark;
 uniform vec3 u_touch;
 uniform vec3 u_tone[5];
 varying vec4 v_color;
@@ -78,6 +85,8 @@ void main() {
   float part = x / u_size.x;
   float t = u_time;
 
+  float side = strand < 0. ? -1. : 1.;
+
   /* The voice: threads that weave inside the call's own loudness. */
   float pace = mix(1., .4, u_rest);
   float s = strand * 3.2;
@@ -86,14 +95,22 @@ void main() {
               + sin(part * 5.2 + s + t * .33 * pace) * .32;
   float ear = 0.;
   if (u_hear > .001) {
-    float at = .5 + .56 * sin(t * .62);
-    float d = (part - at) / .13;
-    ear = exp(-d * d) * u_hear;
+    float told = step(0., u_spot);
+    float d = (part - mix(.5 + .56 * sin(t * .62), u_spot, told)) / mix(.13, .07, told);
+    ear = exp(-d * d) * u_hear * mix(1., step(0., side * u_row), told);
   }
   float tall = u_size.y * .43 * u_tall * mix(1., .4, u_rest) * (1. + ear * .2);
   float wide = strand * .5 + weave * .62;
   float y = u_size.y * .5 + level * tall * mix(wide, strand * .95 + weave * .12, dust);
   vec2 voice = vec2(x + dust * sin(t * .35 + r0 * 6.283) * 7., y);
+
+  /* The two voices: each its own threads, loud where that person speaks and
+     nearly still where the other does. */
+  float apart = own(u_split, r2);
+  float mine = strand * 2. - side;
+  float row = u_size.y * (.5 + side * .23 + a_said * .19 * (1. + ear * .25)
+            * mix(mine * .5 + weave * .62, mine * .95 + weave * .12, dust));
+  voice.y = mix(voice.y, row, apart);
 
   /* A moment: a round body that turns; or the thread between two. */
   float turn = t * (.34 + .2 * fract(a_moment.w * .37)) + a_moment.w;
@@ -133,6 +150,7 @@ void main() {
   float front = clamp(dot(ball, vec3(-.42, -.58, .7)) * .62 + .42, 0., 1.);
 
   vec3 voiced = along(part + strand * .09 + .06 * sin(t * .21));
+  voiced = mix(voiced, side < 0. ? u_tone[2] : u_tone[0], apart);
   vec3 color = mix(voiced, tone(a_moment.w), g);
   color = mix(color, tone(a_page.w), p);
   color = mix(color, u_tone[4], max(u_rest * .7, (1. - shown) * .8) * (1. - p));
@@ -144,6 +162,7 @@ void main() {
   float write = fract(t * .24) * 1.5 - .2;
   float wet = 1. - smoothstep(0., .2, abs(a_page.z - write));
   power = mix(power, .5 + .5 * wet, p);
+  power *= mix(1., .4 + .6 * smoothstep(.03, .3, a_said), apart * (1. - max(g, p)));
   power *= mix(.24, 1., max(shown, max(g, p)));
   power *= 1. + ear * .5 + edge * .5;
   power *= mix(1., .62, u_rest);
@@ -191,6 +210,9 @@ void main() {
 const FLOATS = [
   "u_ratio",
   "u_time",
+  "u_split",
+  "u_spot",
+  "u_row",
   "u_gather",
   "u_page",
   "u_open",
@@ -237,7 +259,7 @@ export function voiceField(
   if (!vertex || !fragment || !program || !buffer) return null;
   gl.attachShader(program, vertex);
   gl.attachShader(program, fragment);
-  ["a_voice", "a_moment", "a_page", "a_seed"].forEach((name, index) =>
+  ["a_voice", "a_moment", "a_page", "a_seed", "a_said"].forEach((name, index) =>
     gl.bindAttribLocation(program, index, name),
   );
   gl.linkProgram(program);
@@ -248,6 +270,8 @@ export function voiceField(
     gl.enableVertexAttribArray(index);
     gl.vertexAttribPointer(index, 4, gl.FLOAT, false, GRAIN * 4, index * 16);
   }
+  gl.enableVertexAttribArray(4);
+  gl.vertexAttribPointer(4, 1, gl.FLOAT, false, GRAIN * 4, 64);
   gl.enable(gl.BLEND);
   const at = Object.fromEntries(
     FLOATS.map((name) => [name, gl.getUniformLocation(program, name)]),
@@ -273,6 +297,9 @@ export function voiceField(
       gl.uniform2f(size, box[0], box[1]);
       gl.uniform1f(at.u_ratio, ratio);
       gl.uniform1f(at.u_time, frame.time);
+      gl.uniform1f(at.u_split, frame.split);
+      gl.uniform1f(at.u_spot, frame.spot);
+      gl.uniform1f(at.u_row, frame.row);
       gl.uniform1f(at.u_gather, frame.gather);
       gl.uniform1f(at.u_page, frame.page);
       gl.uniform1f(at.u_open, frame.open);
