@@ -990,6 +990,8 @@ class TaskView(Model):
     # Whose task it is, by name: "for Priya" on a row that isn't the viewer's own
     # (owner bugs 218-219, 15 Nov 2026).
     owner_name: str | None = None
+    # Who gave it, by name: "from Asha" on a task somebody else wrote for its owner.
+    created_by_name: str | None = None
     # Its lead's side, Inbound or Cold (migration 0146), for Home's type tag; None for a
     # task of your own.
     lead_side: Literal["inbound", "cold"] | None = None
@@ -1045,6 +1047,15 @@ class TargetsCommand(Command):
     command_id: UUID
     person_id: UUID
     effective_from: date | None = None
+    targets: tuple[TargetLine, ...] = Field(min_length=1, max_length=8)
+
+
+class TeamTargetsCommand(Command):
+    """An owner or manager sets the same targets for several sellers, from today; a value
+    of 0 removes that target."""
+
+    command_id: UUID
+    person_ids: tuple[UUID, ...] = Field(min_length=1, max_length=200)
     targets: tuple[TargetLine, ...] = Field(min_length=1, max_length=8)
 
 
@@ -1943,6 +1954,12 @@ class TaskCommand(Command):
     remind_before_minutes: int | None = Field(default=None, ge=0, le=1440)
     # When it was made on the device (offline: the later change wins).
     client_at: AwareDatetime | None = None
+
+
+class OwnTaskCommand(TaskCommand):
+    """A task on no lead: your own, or one a manager gives a seller."""
+
+    owner_person_id: UUID | None = None
 
 
 class TaskAction(Command):
