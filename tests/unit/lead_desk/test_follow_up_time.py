@@ -82,6 +82,7 @@ async def test_many_leads_moved_at_once_take_the_same_times(
         given.append(next_action_at)
 
     many.db = SimpleNamespace(flush=nothing)  # type: ignore[assignment]
+    monkeypatch.setattr(many, "hold", nothing)
     monkeypatch.setattr(many, "_command_seen", nothing)
     monkeypatch.setattr(many, "_lead", a_lead)
     monkeypatch.setattr(many, "_labels", the_stages)

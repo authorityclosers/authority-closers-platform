@@ -1676,6 +1676,7 @@ def install_integrations_api(application: FastAPI, ctx: RouteContext) -> None:
     async def bulk_leads(body: BulkBody, request: Request) -> JSONResponse:
         async def change() -> dict[str, Any]:
             async with open_reader(request) as reader:
+                answer: dict[str, Any]
                 answer, _ = await reader.bulk(body)
                 return answer
 
@@ -1685,7 +1686,8 @@ def install_integrations_api(application: FastAPI, ctx: RouteContext) -> None:
     async def undo_request(body: UndoRequestBody, request: Request) -> JSONResponse:
         async def change() -> dict[str, Any]:
             async with open_reader(request) as reader:
-                return await reader.undo_request(body)
+                answer: dict[str, Any] = await reader.undo_request(body)
+                return answer
 
         return done(await once_more(change))
 
