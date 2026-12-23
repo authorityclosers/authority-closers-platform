@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -324,4 +326,14 @@ it("draws Growth's phone tiles on the wave of their days, two by two", async () 
     host.querySelector<HTMLButtonElement>("button[data-look]")!.click(),
   );
   expect(document.querySelector("dialog")).not.toBeNull();
+});
+
+it("leaves the period switch of Classic's Home as it was", () => {
+  const css = readFileSync("app/dashboard/outcome-tiles.module.css", "utf8");
+  expect(css).toMatch(
+    /\.periods\[data-classic\] > \[role="group"\] > span \{\s*top: 2px;\s*bottom: 2px;/,
+  );
+  expect(
+    readFileSync("app/dashboard/classic/outcome-tiles.tsx", "utf8"),
+  ).toContain('className={styles.periods} data-classic=""');
 });

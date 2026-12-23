@@ -219,7 +219,12 @@
   .rail[data-months] {
     margin-inline: 0;
     padding-inline: 2px;
-    justify-content: flex-end;
+  }
+
+  /* Few months stand at the left. A margin, not justify-content: that put the
+     newest months out of reach once there were more than fit. */
+  .rail[data-months] .tube:first-child {
+    margin-right: auto;
   }
 
   .rail[data-months] .tube {
