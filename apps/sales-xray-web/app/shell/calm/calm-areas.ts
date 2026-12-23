@@ -187,6 +187,11 @@ export function calmPanel(
           also: ["/leads?view=follow_ups"],
         },
         {
+          key: "interested",
+          label: "Interested",
+          href: "/leads?view=interested",
+        },
+        {
           key: "all",
           label: "All leads",
           href: ALL_LEADS_HREF,

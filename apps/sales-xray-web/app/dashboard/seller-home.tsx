@@ -7,7 +7,8 @@
  *  0. Pending action: a call still waiting for its answer, only while one is.
  *  1. Inbound Leads | Cold Leads, only for someone with both; on Cold, one row
  *     when fresh inbound leads wait.
- *  2. Today's overview: New leads (Inbound) or Unworked leads (Cold), Open
+ *  2. Today's overview: Interested and Demo done by the company's own names,
+ *     the leads nearest a sale first; then New leads (Inbound) or Unworked leads (Cold), Open
  *     leads, Follow-ups (the side's own) and Tasks (shared, never a call),
  *     each a coloured icon, its number, a label and one caption (the owner's
  *     pick, 10 Nov 2026: H5 Smart lists); Tasks shows a box per task due
@@ -41,6 +42,7 @@ import {
   RotateCw,
   Sparkles,
   SquareCheck,
+  ThumbsUp,
   UserPlus,
   UserRound,
   X,
@@ -626,7 +628,7 @@ export function SellerOutline({ access }: { access: SidesAccess | null }) {
   );
 }
 
-/** 2. Four tiles, each opening the exact list it counts (items 08-12), as
+/** 2. The tiles, the leads nearest a sale first, each opening the exact list it counts (items 08-12), as
  *  H5 draws them (owner's pick, 10 Nov 2026). */
 export function TodayCards({
   side,
@@ -667,6 +669,29 @@ export function TodayCards({
     icon: ReactNode;
     tone: CounterTone;
   }[] = [
+    // While the day is read their places wait without words: the names are
+    // the company's own.
+    {
+      key: "interested",
+      label: own?.interested_label ?? "\u00a0",
+      note: own ? "Keen to buy" : "\u00a0",
+      value: counts?.interested,
+      href: leadsHref(side, {
+        view: "all",
+        step: own?.interested_key ?? "interested",
+      }),
+      icon: <ThumbsUp />,
+      tone: "teal",
+    },
+    {
+      key: "held",
+      label: own?.held_label ?? "\u00a0",
+      note: own ? "Ask for the sale" : "\u00a0",
+      value: counts?.meetings_held,
+      href: leadsHref(side, { view: "all", step: own?.held_key ?? "all" }),
+      icon: <CalendarCheck />,
+      tone: "indigo",
+    },
     {
       key: "new",
       label: cold ? "Unworked leads" : "New leads",
@@ -735,6 +760,12 @@ export function TodayCards({
           // out, never a raw "open_leads" (phone personas, 31 Oct 2026).
           .filter(
             (card) =>
+              !(
+                (own || failed) &&
+                card.key === "interested" &&
+                !own?.interested_key
+              ) &&
+              !((own || failed) && card.key === "held" && !own?.held_key) &&
               !(own && card.key === "new" && own.new_key === null) &&
               !(own && card.key === "open" && own.open_key === null),
           )

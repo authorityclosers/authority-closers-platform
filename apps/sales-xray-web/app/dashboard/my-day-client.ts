@@ -81,7 +81,14 @@ export type HomeDesk = Desk & {
 /** One side of my day (Dipak's Home + Leads handoff, 31 Oct 2026). */
 export type HomeSide = {
   /** Home's three side cards, each the count of the Leads list it opens. */
-  counts: { new: number; open_leads: number; follow_ups_today: number };
+  counts: {
+    new: number;
+    open_leads: number;
+    follow_ups_today: number;
+    /** Absent from an older server. */
+    interested?: number;
+    meetings_held?: number;
+  };
   numbers: Desk["numbers"];
   numbers_week: Desk["numbers"];
   numbers_month: Desk["numbers"];
@@ -93,6 +100,12 @@ export type HomeSide = {
   /** The stage keys the cards open: the first stage, and Open Leads. */
   new_key: string | null;
   open_key: string | null;
+  /** The company's Interested stage and the one after its demo or meeting, by its
+   *  own names; null where it has none, absent from an older server. */
+  interested_key?: string | null;
+  interested_label?: string | null;
+  held_key?: string | null;
+  held_label?: string | null;
 };
 
 export const METRIC_WORDS: Record<Metric, string> = {

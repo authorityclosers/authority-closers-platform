@@ -1748,7 +1748,7 @@ class LeadDesk:
         journey = await self._labels(
             (await self._pipeline(pipeline)).key if pipeline is not None else journeys.MAIN_PIPELINE
         )
-        cards, new_key, open_key = await self._side_cards(mine, journey, day_start)
+        cards, card_keys = await self._side_cards(mine, journey, day_start)
         sides: dict[str, SideDay] = {}
         for side in SIDES:
             first = await self._next_on(mine, side, day_start, waiting)
@@ -1773,8 +1773,7 @@ class LeadDesk:
                 to_call_today=to_call[side],
                 next_lead=await self._next_row(first, waiting),
                 upcoming=await self._rows(next_up),
-                new_key=new_key,
-                open_key=open_key,
+                **card_keys,
             )
         file_sources = tuple(
             (
@@ -2280,10 +2279,11 @@ class LeadDesk:
 
     async def _side_cards(
         self, mine: Any, journey: Any, day_start: datetime
-    ) -> tuple[dict[str, SideCounts], str | None, str | None]:
-        """Each side's three Home cards, counted exactly as the Leads lists they open
-        (work_views): To Call in the first stage, the Open Leads stage, and follow-ups due
-        today. Also the stage keys those lists filter by."""
+    ) -> tuple[dict[str, SideCounts], dict[str, str | None]]:
+        """Each side's Home cards, counted exactly as the Leads lists they open
+        (work_views): To Call in the first stage, the Open Leads stage, follow-ups due
+        today, and the owner's Interested and meeting-done stages. Also the stage keys
+        those lists filter by, and the last two stages' own names."""
         day_end = day_start + timedelta(days=1)
 
         def key_for(preferred: str, kind: str) -> str | None:
@@ -2294,11 +2294,22 @@ class LeadDesk:
 
         new_key = key_for("new", "new")
         open_key = key_for("open_leads", "follow_up")
+        # Found by what each stage means, never by its name: every company names its own.
+        held = next((s for s in journey.live if s.milestone == "appointment_done"), None)
+        keen = next(
+            (
+                s
+                for s in journey.live
+                if s.kind == "interested"
+                and s.milestone not in ("appointment_booked", "appointment_done")
+            ),
+            None,
+        )
         side_of = case((Lead.pipeline == "cold", "cold"), else_="inbound")
         found: dict[str, SideCounts] = {
             side: SideCounts(new=0, open_leads=0, follow_ups_today=0) for side in SIDES
         }
-        for side, new, open_leads, today in (
+        for side, new, open_leads, today, interested, meetings_held in (
             await self.db.execute(
                 select(
                     side_of,
@@ -2312,18 +2323,31 @@ class LeadDesk:
                     func.count().filter(
                         and_(in_view("follow_ups", day_end), in_when("today", day_start))
                     ),
+                    func.count().filter(in_step(journey, keen.key) if keen else false()),
+                    func.count().filter(in_step(journey, held.key) if held else false()),
                 )
                 .where(mine)
                 .group_by(side_of)
             )
         ).all():
             found[str(side)] = SideCounts(
-                new=int(new), open_leads=int(open_leads), follow_ups_today=int(today)
+                new=int(new),
+                open_leads=int(open_leads),
+                follow_ups_today=int(today),
+                interested=int(interested),
+                meetings_held=int(meetings_held),
             )
         # The Open Leads card opens All Leads at that stage on its own side, so it counts
         # that side (orchestrator, 15 Nov 2026, Leads part 05; until then All Leads listed
         # both sides and each side's card counted both).
-        return found, new_key, open_key
+        return found, {
+            "new_key": new_key,
+            "open_key": open_key,
+            "interested_key": keen.key if keen else None,
+            "interested_label": keen.label if keen else None,
+            "held_key": held.key if held else None,
+            "held_label": held.label if held else None,
+        }
 
     async def _stages_then(self, moments: Sequence[tuple[UUID, datetime]]) -> list[str | None]:
         """Each lead's stage at each moment, from its append-only history: what the last
@@ -2625,7 +2649,7 @@ class LeadDesk:
             # A work view (Dipak's mockup, 31 Oct 2026): what to call today, the follow-ups.
             view_clause = in_view(view, day_end, waiting)
             if not test_only:
-                # Test leads are in no one's To Call or Follow-ups, as on the badge and
+                # Test leads are in no one's To Call, Follow-ups or Interested, as on the badge and
                 # Home (Redmi tester, 17 Nov 2026); All Leads and Test data still list them.
                 view_clause = and_(view_clause, *await self._counted_leads())
             where.append(view_clause)
@@ -2765,7 +2789,7 @@ class LeadDesk:
             # The follow-up filter counts as the list applies it (robot J181, 2 Nov 2026: To
             # Call said 3 over an empty list); only inside Follow-ups is it the tab's own split.
             split = when_clause if view == "follow_ups" else None
-            # All three on the side picked (orchestrator, 15 Nov 2026).
+            # All of them on the side picked (orchestrator, 15 Nov 2026).
             rest = [
                 item
                 for item in where
@@ -2773,17 +2797,20 @@ class LeadDesk:
             ]
             to_call = in_view("to_call", day_end, waiting)
             follow_ups = in_view("follow_ups", day_end)
+            interested = in_view("interested", day_end)
             if not test_only:
                 # The tabs count their lists: no test leads ("To Call 7" over a Meta test
                 # lead, Redmi tester, 17 Nov 2026).
                 counted = await self._counted_leads()
                 to_call = and_(to_call, *counted)
                 follow_ups = and_(follow_ups, *counted)
+                interested = and_(interested, *counted)
             found = (
                 await self.db.execute(
                     select(
                         func.count().filter(to_call),
                         func.count().filter(follow_ups),
+                        func.count().filter(interested),
                         func.count(),
                     ).where(*rest)
                 )
@@ -2791,7 +2818,8 @@ class LeadDesk:
             view_counts = {
                 "to_call": int(found[0]),
                 "follow_ups": int(found[1]),
-                "all": int(found[2]),
+                "interested": int(found[2]),
+                "all": int(found[3]),
             }
         if stage == "open":
             where.append(Lead.stage.in_(OPEN_STAGES))

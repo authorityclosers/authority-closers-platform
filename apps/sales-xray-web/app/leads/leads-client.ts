@@ -1027,7 +1027,7 @@ export type ListMade =
 /** Inbound Leads or Cold Leads (Dipak's Home + Leads handoff, 31 Oct 2026). */
 export type LeadSide = "inbound" | "cold";
 /** A work view, not a stage: To Call, Follow-ups or All Leads. */
-export type WorkView = "to_call" | "follow_ups" | "all";
+export type WorkView = "to_call" | "follow_ups" | "interested" | "all";
 /** Follow-ups due today, overdue or upcoming. */
 export type FollowUpWhen = "today" | "overdue" | "upcoming";
 export type ListMore = {
@@ -1439,7 +1439,7 @@ export type LeadFilter = {
   import_batch?: string | null;
   scope?: "mine" | "team" | "unassigned";
   side?: "inbound" | "cold" | null;
-  view?: "to_call" | "follow_ups" | "all" | null;
+  view?: WorkView | null;
   stage?: string | null;
   step?: string | null;
   search?: string | null;

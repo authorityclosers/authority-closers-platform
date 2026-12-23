@@ -173,7 +173,18 @@ def test_work_views_and_the_stage_filter(
             page = every.json()
             assert len(page["leads"]) == page["total"] == 7
             assert {row["side"] for row in page["leads"]} == {"inbound"}
-            assert page["view_counts"] == {"to_call": len(to_call), "follow_ups": 4, "all": 7}
+            assert page["view_counts"] == {
+                "to_call": len(to_call),
+                "follow_ups": 4,
+                "interested": 3,
+                "all": 7,
+            }
+            # Interested: by the stage's kind, planned or not, and its tab counts its rows.
+            assert await names(scope="mine", side="inbound", view="interested") == [
+                "Fictional follow-up due",
+                "Fictional follow-up old",
+                "Fictional follow-up later",
+            ]
             assert sum(page["step_counts"].values()) == 7
             calling = await here.client.get(
                 f"{BASE}/leads", params={"scope": "mine", "side": "inbound", "view": "to_call"}

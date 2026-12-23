@@ -341,13 +341,15 @@ class Effort(Model):
 
 
 class SideCounts(Model):
-    """A side's three Home cards (handoff items 08-11), each the count of the Leads list
-    it opens: To Call in the first stage (New Lead or Unworked), the Open Leads stage, and
-    follow-ups due today."""
+    """A side's Home cards (handoff items 08-11), each the count of the Leads list it
+    opens: To Call in the first stage (New Lead or Unworked), the Open Leads stage,
+    follow-ups due today, and the owner's Interested and meeting-done stages."""
 
     new: int
     open_leads: int
     follow_ups_today: int
+    interested: int = 0
+    meetings_held: int = 0
 
 
 class SideDay(Model):
@@ -367,6 +369,12 @@ class SideDay(Model):
     # follow-up kind's stage on a list not yet on the nine).
     new_key: str | None = None
     open_key: str | None = None
+    # The stage for keen leads and the one after the demo or meeting, by the company's own
+    # names; None where its list has no such stage.
+    interested_key: str | None = None
+    interested_label: str | None = None
+    held_key: str | None = None
+    held_label: str | None = None
 
 
 class Badge(Model):
@@ -485,8 +493,8 @@ class LeadPage(Model):
     # Owners and admins on the team's list: leads per seller ("none": nobody's) for the
     # same filters, without the seller picked, for the per-seller chips (25 Oct 2026).
     owner_counts: dict[str, int] = Field(default_factory=dict)
-    # Each work view's count ("to_call", "follow_ups", "all") for the same filters, on a
-    # side's first page: the work views' tabs (competitor teardown #9).
+    # Each work view's count ("to_call", "follow_ups", "interested", "all") for the same
+    # filters, on a side's first page: the work views' tabs (competitor teardown #9).
     view_counts: dict[str, int] = Field(default_factory=dict)
     older: int | None = Field(default=None, exclude_if=lambda v: v is None)
     age_counts: dict[str, int] | None = Field(default=None, exclude_if=lambda v: v is None)
