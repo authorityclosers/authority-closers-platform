@@ -97,6 +97,9 @@ export function AutoCapturePanel({
   const [busy, setBusy] = useState(false);
   if (!status?.supported)
     return <CaptureHealth status={status} consentOn={consentGiven} />;
+  // After a sign-out the phone holds its calls until uploads are turned on
+  // again: the check above names this very button.
+  const turnsOff = status.on && status.health !== "signed_out";
   const save = async (on: boolean, wifi: boolean) => {
     setBusy(true);
     try {
@@ -192,11 +195,11 @@ export function AutoCapturePanel({
       <p>
         <Button
           data-sx-feature="settings_auto_capture_save"
-          variant={status.on ? "ghost" : "primary"}
-          disabled={busy || (!status.on && !consentOn)}
-          onClick={() => void save(!status.on, status.wifiOnly)}
+          variant={turnsOff ? "ghost" : "primary"}
+          disabled={busy || (!turnsOff && !consentOn)}
+          onClick={() => void save(!turnsOff, status.wifiOnly)}
         >
-          {status.on ? "Turn uploads off" : "Turn uploads on"}
+          {turnsOff ? "Turn uploads off" : "Turn uploads on"}
         </Button>
       </p>
       {!consentOn ? (
