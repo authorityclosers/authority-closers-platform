@@ -167,7 +167,7 @@ export function standouts(data: ReportsData, manager = true): Standout[] {
       fact(
         "lost",
         lost.count,
-        `${lost.count === 1 ? "lead" : "leads"} lost in 30 days: ${lost.label}`,
+        `lost in 30 days: ${lost.label}`,
         "/leads?tab=numbers",
       ),
     );
