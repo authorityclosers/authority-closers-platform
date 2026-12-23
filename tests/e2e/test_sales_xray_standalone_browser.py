@@ -27,6 +27,7 @@ from uuid import UUID, uuid4
 import pytest
 import uvicorn
 from fastapi import FastAPI
+from playwright.sync_api import TimeoutError as BrowserTimeoutError
 from playwright.sync_api import expect, sync_playwright
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -432,6 +433,28 @@ def _verify_cancelled_chunk(
         response.dispose()
 
 
+def _at_rest(page: Any, rests: list[dict[str, Any]]) -> None:
+    """Let a page end its reads before the next step.
+
+    Every step checks its own screen, and a read that a navigation ends is
+    judged at the end of the journey. So one page whose reads the browser never
+    reports as ended goes into the receipt; the journey goes on.
+    """
+    started = time.monotonic()
+    try:
+        page.wait_for_load_state("networkidle", timeout=10_000)
+        rest = True
+    except BrowserTimeoutError:
+        rest = False
+    rests.append(
+        {
+            "path": urlsplit(page.url).path,
+            "at_rest": rest,
+            "seconds": round(time.monotonic() - started, 2),
+        }
+    )
+
+
 def _workspace_selected(response: Any) -> bool:
     """The server's answer that a workspace switch took effect."""
     return (
@@ -442,7 +465,9 @@ def _workspace_selected(response: Any) -> bool:
 
 
 @contextmanager
-def _workspace_switch(page: Any, switches: list[dict[str, Any]]) -> Iterator[None]:
+def _workspace_switch(
+    page: Any, switches: list[dict[str, Any]], rests: list[dict[str, Any]]
+) -> Iterator[None]:
     """A switch that lands in place (owner bug #17, 29 Oct 2026).
 
     The page must not reload: a marker set on the window before the tap is
@@ -457,7 +482,7 @@ def _workspace_switch(page: Any, switches: list[dict[str, Any]]) -> Iterator[Non
     switches.append({"at": time.monotonic(), "path": urlsplit(page.url).path, "kind": "selected"})
     # The new workspace's frame replaces the old one: its page outline is gone.
     expect(page.locator("[data-standing-in]")).to_have_count(0)
-    page.wait_for_load_state("networkidle")
+    _at_rest(page, rests)
     switches.append({"at": time.monotonic(), "path": urlsplit(page.url).path, "kind": "landed"})
     assert page.evaluate("window.__sxBeforeSwitch === true"), (
         "The workspace switch reloaded the page."
@@ -524,6 +549,7 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
     navigation_windows: list[dict[str, Any]] = []
     navigations: list[dict[str, Any]] = []
     workspace_switches: list[dict[str, Any]] = []
+    rests: list[dict[str, Any]] = []
     checks: list[str] = []
     proof: dict[str, Any] = {
         "transport": "Chromium real TCP HTTP -> AC password cookie -> disposable PostgreSQL",
@@ -541,6 +567,7 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
         "completed_navigation_windows": navigation_windows,
         "main_frame_navigations": navigations,
         "workspace_switches_in_place": workspace_switches,
+        "pages_at_rest": rests,
         "passed": False,
     }
     with sync_playwright() as playwright, ExitStack() as cleanup:
@@ -680,7 +707,7 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
                 expect(
                     page.get_by_role("heading", name=re.compile(r"^What.s your role"))
                 ).to_be_visible()
-                page.wait_for_load_state("networkidle")
+                _at_rest(page, rests)
             assert "/dashboard/" in [item["path"] for item in navigations]
             page.screenshot(path=str(evidence / "about-you.png"), full_page=True)
             checks.append(
@@ -690,7 +717,7 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
             with _navigation_window(page, navigation_windows):
                 page.get_by_role("button", name="Skip setup", exact=True).click()
                 expect(page).to_have_url(f"{backend.origin}/dashboard/")
-                page.wait_for_load_state("networkidle")
+                _at_rest(page, rests)
             checks.append("Both can be skipped; Home opens and asks nothing more.")
 
             # Personal is open, the workspace with the account's call; the Sales
@@ -717,7 +744,7 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
             # The header names the tapped workspace at once (Admin #17, 26 Oct
             # 2026), and the switch lands in place once the server confirms it
             # (owner bug #17, 29 Oct 2026): wait for that before reading data.
-            with _workspace_switch(page, workspace_switches):
+            with _workspace_switch(page, workspace_switches, rests):
                 _pick_workspace(
                     workspace_menu,
                     re.compile(r"Synthetic second Sales XRay workspace.*Organisation"),
@@ -770,7 +797,7 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
             ).click()
             expect(page).to_have_url(f"{backend.origin}/analysis/new/")
             expect(page.get_by_text("Start with your sales call", exact=True)).to_be_visible()
-            page.wait_for_load_state("networkidle")
+            _at_rest(page, rests)
             expect(page.locator(".recording-history-item")).to_have_count(0)
             checks.append(
                 "The switch lands in place (no reload) and the organisation's New "
@@ -785,7 +812,7 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
             # Back to Personal, in place as well: wait for it to land before
             # tapping New analysis (builder, 26 Oct 2026: a tap during the
             # switch was lost).
-            with _workspace_switch(page, workspace_switches):
+            with _workspace_switch(page, workspace_switches, rests):
                 _pick_workspace(workspace_menu, re.compile(r"Personal.*Just you"))
             expect(switcher).to_be_visible()
             checks.append(
@@ -1193,6 +1220,8 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
                 else:
                     verified_chunks.append(verified)
             proof["unexpected_request_failures"] = unexpected_failures
+            # More than one page that never comes to rest is a page that keeps asking.
+            assert sum(not item["at_rest"] for item in rests) <= 1, json.dumps(rests)
             # A string: pytest shortens every other message in its middle.
             assert not unexpected_failures, json.dumps(
                 [
