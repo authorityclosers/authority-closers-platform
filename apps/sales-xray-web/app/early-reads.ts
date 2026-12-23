@@ -62,9 +62,11 @@ export const EARLY_READS: Readonly<Record<string, readonly string[]>> = {
     ...SESSION,
     `${ACQUISITION}/submissions?include_owners=true&order=reports_first&include_summary=true&include_leads=true`,
   ],
+  // The list's newest page (report-rows.ts reportsListPath; the test keeps
+  // them equal).
   "/analysis/calls": [
     ...SESSION,
-    `${ACQUISITION}/submissions?include_owners=true&order=reports_first&include_summary=true&include_leads=true`,
+    `${ACQUISITION}/submissions?order=newest&limit=100&include_summary=true&include_leads=true&include_owners=true&include_kind=true&include_saved=true&include_report=true`,
   ],
   "/analysis/new": [...SESSION, ...STUDIO],
   "/organisation": [
@@ -81,6 +83,16 @@ export const EARLY_READS: Readonly<Record<string, readonly string[]>> = {
 
 const DIRECTORY = SESSION[1];
 const LEAD_DESK = "/v1/lead-desk";
+
+/**
+ * An organisation's Home reads the desk first and most of its numbers after it
+ * (dashboard/sales-home.tsx). The inline script starts it at once where the
+ * access this device kept names an organisation (last-access.ts: this key, for
+ * a day; the test keeps them equal), else as soon as the directory names one.
+ * A personal account has no desk, so none is asked for it.
+ */
+const KEPT_ACCESS = "sx.last-access";
+const KEPT_ACCESS_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The opening stage's first page as the list asks for it on a plain /leads entry
@@ -217,6 +229,7 @@ export function earlyReadsScript(): string {
   const desk = JSON.stringify(LEAD_DESK);
   const viewers = JSON.stringify(TEAM_VIEWERS);
   const calmDesk = JSON.stringify(CALM_DESK);
+  const keptAccess = JSON.stringify(KEPT_ACCESS);
   // Leads, even on this device's first visit: once the directory says Sales
   // Xray is on for the selected workspace, the desk and, on a plain entry (no
   // filter but All leads' own), All leads' first page (earlyLeadsList), unless
@@ -227,7 +240,9 @@ export function earlyReadsScript(): string {
   // the desk and the list with fresh=1, as the page does (earlyDesk).
   // The sides' numbers too, on any Leads entry (earlySides): the first rows
   // wait a moment for them.
-  return `(function(){try{if(typeof fetch!=="function")return;var t=${table},r=location.pathname.replace(/\\/$/,"")||"/",c=document.documentElement.getAttribute("data-ui")==="calm",k=c?${calmDesk}:${desk},m=new RegExp(${call},"i").exec(r),p,l=m?${callReadsJson}.concat(["","/transcript","/report"].map(function(x){return ${acquisition}+"/submissions/"+m[1].toLowerCase()+x})):(p=new RegExp(${person},"i").exec(r))?${personReadsJson}:t[r];if(!l||!l.length)return;l=l.map(function(u){return u===${desk}?k:u});var ok=false;try{ok=localStorage.getItem(${key})==="1"}catch(e){}if(!ok)l=l.filter(function(u){return u.indexOf("/v1/me/")===0});var s=window.__sxEarly={},a=Date.now(),g=function(u,at){s[u]={at:at,p:fetch(u,{method:"GET",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{accept:"application/json"}}).then(function(r){return r.text().then(function(b){var h=[];r.headers.forEach(function(v,k){h.push([k,v])});return{status:r.status,statusText:r.statusText,headers:h,body:b}})}).catch(function(){return null})}};l.forEach(function(u){if(!s[u])g(u,a)});var q=true,d=s[${directory}];new URLSearchParams(location.search).forEach(function(v,k){if(k!=="theme"&&!(k==="tab"&&v==="all")&&${JSON.stringify(OPENING_WORK)}[k]!==v)q=false});if(r==="/leads"&&d)d.p.then(function(x){var j=x&&x.status===200?JSON.parse(x.body):null,w=j&&j.workspaces&&j.workspaces.filter(function(i){return i.tenant_id===j.selected_tenant_id})[0],u;if(!w||w.sales_xray_enabled!==true||s[${directory}]!==d)return;if(!s[k])g(k,Date.now());u="/v1/lead-desk/leads?scope="+(${viewers}.indexOf(w.role)<0?"mine":"team")+"&"+(c?${JSON.stringify(CALM_OPENING_QUERY)}:${JSON.stringify(OPENING_QUERY)});if(q&&!s[u])g(u,Date.now());u="/v1/lead-desk/sides?scope="+(${viewers}.indexOf(w.role)<0?"mine":"team")+(c?"&fresh=1":"");if(!s[u])g(u,Date.now())}).catch(function(){});if(p&&d&&ok)d.p.then(function(x){var j=x&&x.status===200?JSON.parse(x.body):null,w=j&&j.workspaces&&j.workspaces.filter(function(i){return i.tenant_id===j.selected_tenant_id})[0],u;if(!w||${viewers}.indexOf(w.role)<0||s[${directory}]!==d)return;u="/v1/organisation/members/"+p[1].toLowerCase()+"/activity?weeks=12";if(!s[u])g(u,Date.now())}).catch(function(){})}catch(e){}})();`;
+  // Home, for an organisation: the desk, from the kept access or the directory
+  // (KEPT_ACCESS). A desk already started here is never started again.
+  return `(function(){try{if(typeof fetch!=="function")return;var t=${table},r=location.pathname.replace(/\\/$/,"")||"/",c=document.documentElement.getAttribute("data-ui")==="calm",k=c?${calmDesk}:${desk},m=new RegExp(${call},"i").exec(r),p,l=m?${callReadsJson}.concat(["","/transcript","/report"].map(function(x){return ${acquisition}+"/submissions/"+m[1].toLowerCase()+x})):(p=new RegExp(${person},"i").exec(r))?${personReadsJson}:t[r];if(!l||!l.length)return;l=l.map(function(u){return u===${desk}?k:u});var ok=false;try{ok=localStorage.getItem(${key})==="1"}catch(e){}if(!ok)l=l.filter(function(u){return u.indexOf("/v1/me/")===0});var s=window.__sxEarly={},a=Date.now(),g=function(u,at){s[u]={at:at,p:fetch(u,{method:"GET",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{accept:"application/json"}}).then(function(r){return r.text().then(function(b){var h=[];r.headers.forEach(function(v,k){h.push([k,v])});return{status:r.status,statusText:r.statusText,headers:h,body:b}})}).catch(function(){return null})}};l.forEach(function(u){if(!s[u])g(u,a)});var h=r==="/dashboard",n=function(j){return j&&j.workspaces&&j.workspaces.filter(function(i){return i.tenant_id===j.selected_tenant_id&&i.sales_xray_enabled===true&&(!h||i.kind==="organisation")})[0]};if(h&&ok)try{var e=JSON.parse(localStorage.getItem(${keptAccess}));if(a-e.at<${KEPT_ACCESS_MS}&&n(e.choices))g(k,a)}catch(e){}var b=!!s[k],q=true,d=s[${directory}];new URLSearchParams(location.search).forEach(function(v,k){if(k!=="theme"&&!(k==="tab"&&v==="all")&&${JSON.stringify(OPENING_WORK)}[k]!==v)q=false});if((h||r==="/leads")&&d)d.p.then(function(x){var w=n(x&&x.status===200?JSON.parse(x.body):null),u;if(!w||s[${directory}]!==d)return;if(!b)g(k,Date.now());if(h)return;u="/v1/lead-desk/leads?scope="+(${viewers}.indexOf(w.role)<0?"mine":"team")+"&"+(c?${JSON.stringify(CALM_OPENING_QUERY)}:${JSON.stringify(OPENING_QUERY)});if(q&&!s[u])g(u,Date.now());u="/v1/lead-desk/sides?scope="+(${viewers}.indexOf(w.role)<0?"mine":"team")+(c?"&fresh=1":"");if(!s[u])g(u,Date.now())}).catch(function(){});if(p&&d&&ok)d.p.then(function(x){var j=x&&x.status===200?JSON.parse(x.body):null,w=j&&j.workspaces&&j.workspaces.filter(function(i){return i.tenant_id===j.selected_tenant_id})[0],u;if(!w||${viewers}.indexOf(w.role)<0||s[${directory}]!==d)return;u="/v1/organisation/members/"+p[1].toLowerCase()+"/activity?weeks=12";if(!s[u])g(u,Date.now())}).catch(function(){})}catch(e){}})();`;
 }
 
 function store(): EarlyStore | null {
