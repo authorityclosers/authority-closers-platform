@@ -873,6 +873,7 @@ async def _last_first(desk: LeadDesk, row: LeadMerge, kept: Lead, gone: Lead) ->
     before it left. Says which to take back before this one."""
     if gone.merged_into_id != kept.id:
         raise DeskError(409, f"{gone.name} isn't merged into {kept.name} any more.")
+    first: tuple[Lead | None, Lead | None]
     if kept.merged_into_id is not None:
         first = kept, await desk.db.get(Lead, kept.merged_into_id)
     else:
@@ -990,7 +991,10 @@ async def _since(desk: LeadDesk, kept: Lead, gone: Lead, moved: Mapping[str, Any
         objects = select(CallObject.id).where(
             CallObject.tenant_id == desk.tenant_id, CallObject.submission_id.in_(audio)
         )
-        found_in = ((CallObjectDecision, CallObjectDecision.object_id), (CallObject, CallObject.id))
+        found_in: tuple[tuple[Any, Any], ...] = (
+            (CallObjectDecision, CallObjectDecision.object_id),
+            (CallObject, CallObject.id),
+        )
         for model, this in found_in:
             await desk.db.execute(
                 update(model)
