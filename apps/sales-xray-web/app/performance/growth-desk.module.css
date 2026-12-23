@@ -48,6 +48,11 @@
   box-shadow: none;
 }
 
+/* A month without leads has no card for them. */
+.card[data-at="came"]:empty {
+  display: none;
+}
+
 /* A card taller than what it shows keeps it in the middle. */
 .card:is([data-at="talk"], [data-at="hours"]) > section {
   grid-template-rows: auto minmax(0, 1fr);

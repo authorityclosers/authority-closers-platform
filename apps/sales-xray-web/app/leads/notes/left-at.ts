@@ -37,6 +37,11 @@ const ROW = "sxRow";
 /** Tapped: the row to stand at when Back returns. */
 export const leaveAtRow = (key: string) => keepOnEntry(ROW, key);
 
+/** The row this page was left from, or "": read before the first drawing, by a
+ *  list that shows only its first lines and may have to show more. */
+export const leftAtRow = () =>
+  typeof window === "undefined" ? "" : onEntry(ROW);
+
 /** Once the rows are here (`data-left-row` on each), the one that was opened is
  *  in view again. */
 export function useBackAtRow(

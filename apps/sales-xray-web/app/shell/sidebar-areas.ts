@@ -82,6 +82,8 @@ function hubPages(
 ): SidebarPage[] {
   return HUB_TABS.filter(
     (tab) =>
+      // Classic's panel stays as it is: Team & roles has the way there.
+      tab.id !== "team-day" &&
       (organisation || tab.id === "overview") &&
       (manager || !tab.managers) &&
       (manages || !SETUP_TABS.has(tab.id)) &&
@@ -264,7 +266,8 @@ export const rowPlaceFor = (
   place: string | undefined,
   pathname: string | null | undefined,
 ) =>
-  pathname?.startsWith("/organisation/people/")
+  pathname?.startsWith("/organisation/people/") ||
+  pathname === "/organisation/team"
     ? "team"
     : pathname && `${pathname}/`.startsWith(`${LEAKAGE_HREF}/`)
       ? "leakage"

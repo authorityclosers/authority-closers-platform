@@ -525,7 +525,11 @@
   overflow: visible;
   font-size: var(--sx-text-2xs);
   letter-spacing: -0.01em;
+  line-height: var(--sx-leading-16);
+  text-align: center;
   text-overflow: clip;
+  text-wrap: balance;
+  white-space: normal;
 }
 
 .items[data-look="grid"] {
@@ -533,7 +537,16 @@
 }
 
 .option[data-look="grid"] {
+  align-content: start;
   padding-inline: 0;
+}
+
+/* The row of quick actions runs to the sheet's own edge on a phone. */
+@media (max-width: 899.98px) {
+  .results {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
 }
 
 /* Quick actions as a row you swipe (owner, live bench, 11 Dec 2026: "a
@@ -667,5 +680,28 @@
   .none,
   .searching {
     animation: none;
+  }
+}
+
+/* With what was open last above them, a computer's actions are one line each,
+   so all of them stand in the sheet whole. */
+@media (min-width: 900px) {
+  .results:has(> [aria-label="Recent"]) .option[data-look="actions"] {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: center;
+    align-items: center;
+    min-height: 56px;
+    padding: 8px 10px;
+    border-radius: 16px;
+  }
+
+  .results:has(> [aria-label="Recent"]) .option[data-look="actions"] .icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+
+  .results:has(> [aria-label="Recent"]) .option[data-look="actions"] .hint {
+    display: none;
   }
 }

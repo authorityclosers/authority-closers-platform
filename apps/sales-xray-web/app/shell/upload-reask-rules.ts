@@ -8,7 +8,8 @@
  */
 
 import type { MissingCall } from "../capture-setup/capture-setup-client";
-import type { AutoCaptureStatus } from "../leads/native-phone";
+import type { AutoCaptureStatus, SetupStatus } from "../leads/native-phone";
+import { withoutCallHistory } from "../settings/call-uploads/call-uploads-rules";
 import { clockText } from "./missed-alert-rules";
 
 /** No upload this long after the call ended: it isn't coming by itself. */
@@ -36,6 +37,20 @@ export function uploadsOffHere(status: AutoCaptureStatus | null): boolean {
     status.supported === true &&
     status.on === false &&
     status.unanswered !== true
+  );
+}
+
+/**
+ * Turning uploads on would bring this phone's calls: its Phone app doesn't keep
+ * the recordings to itself, and this app build can tell which call one is.
+ */
+export function uploadsCanWork(
+  status: AutoCaptureStatus | null,
+  setup: Pick<SetupStatus, "recorder"> | null,
+): boolean {
+  return (
+    setup?.recorder?.kind !== "private" &&
+    !(status !== null && withoutCallHistory(status))
   );
 }
 

@@ -18,6 +18,7 @@ import { createPortal } from "react-dom";
 import { useBackClose } from "../ui/back-close";
 import { Avatar } from "../ui/kit";
 import { useLeadOpener } from "./lead-opener";
+import { SlideText } from "../report-library/call-parts";
 import styles from "./lead-page.module.css";
 
 /** The row the lead was opened from, lit for a second once the page has
@@ -200,7 +201,9 @@ export function LeadPageFrame({
             card's own heading stays for readers and a computer. */}
         <span className={styles.barTitle} aria-hidden="true">
           <Avatar name={label} size={32} />
-          <span className={styles.barName}>{label}</span>
+          <span className={styles.barName}>
+            <SlideText>{label}</SlideText>
+          </span>
         </span>
         <span ref={menuSlot} className={styles.barEnd} />
       </div>

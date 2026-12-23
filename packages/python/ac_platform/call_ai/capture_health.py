@@ -9,6 +9,7 @@ from uuid import UUID, uuid5
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
 
+from ac_platform.call_ai import capture_stopped
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent
 
 KEY = "capture_health"
@@ -88,6 +89,7 @@ async def report(db: Any, tenant: UUID, person: UUID, command: StateReport, now:
             db.add(row)
     config = row.config or {}
     people = dict(config.get(PHONE_DEVICES_KEY) or {})
+    before = ((people.get(str(person)) or {}).get(str(command.device)) or {}).get(KEY)
     people[str(person)] = keep_device(
         people.get(str(person)),
         {
@@ -102,7 +104,16 @@ async def report(db: Any, tenant: UUID, person: UUID, command: StateReport, now:
         },
         now,
     )
-    row.config = {**config, PHONE_DEVICES_KEY: people}
+    # A phone that worked and lost a permission: its seller is told, once (capture_stopped).
+    row.config = capture_stopped.noted(
+        {**config, PHONE_DEVICES_KEY: people},
+        str(person),
+        before,
+        device=str(command.device),
+        state=command.state,
+        cause=command.cause,
+        now=now,
+    )
     await db.flush()
 
 

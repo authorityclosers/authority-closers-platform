@@ -6,7 +6,8 @@ import type { SalesXrayWorkspace } from "../sales-xray-workspaces";
 import { resetInvitesForTests } from "../shell/invites-store";
 import { CREATE_ORGANISATION_EVENT } from "../shell/shell-store";
 import { WorkspaceAccessContext } from "../workspace-access";
-import { OrganisationView } from "./organisation-view";
+import type { OrgMember } from "./organisation-api";
+import { needsManager, OrganisationView } from "./organisation-view";
 import { receiptFixture } from "./receipt-activity.fixture";
 
 vi.mock("../acquisition-shell", () => ({
@@ -242,11 +243,17 @@ const picker = (label: string) =>
       'button[aria-haspopup="listbox"]',
     ),
   ].find((item) => item.textContent?.startsWith(`${label} `)) ?? null;
+/** The roles offered in a choice of roles, by name, in their order. */
+const roleNames = (label: string) =>
+  [
+    ...host.querySelectorAll(`[role="group"][aria-label="${label}"] strong`),
+  ].map((item) => item.textContent);
 async function select(label: string, value: string) {
-  await act(async () => picker(label)!.click());
   await act(async () =>
     host
-      .querySelector<HTMLElement>(`[role="option"][data-key="${value}"]`)!
+      .querySelector<HTMLElement>(
+        `[role="group"][aria-label="${label}"] [data-role="${value}"]`,
+      )!
       .click(),
   );
 }
@@ -443,7 +450,7 @@ it("refreshes ownership permissions and uses member additions after a transfer",
     "Your role: Admin",
   );
   // An admin now: Dipak can be removed, never made owner from here.
-  expect(await moreItems("Dipak")).toEqual(["Remove"]);
+  expect(await moreItems("Dipak")).toEqual(["Change role", "Remove"]);
   expect(picker("Role for Dipak")).toBeNull();
   // The invite sheet's Invite sends; no second sheet asks again (bug 185).
   await add();
@@ -458,20 +465,18 @@ it("allows admins to add/remove members and revoke pending invites", async () =>
   await render();
   await click("Members");
   await openInvite();
-  await act(async () => picker("Role for the new person")!.click());
   // Finance pays, which an admin cannot: the owner gives it (roles.ts).
-  expect(
-    [...host.querySelectorAll('[role="option"]')].map(
-      (item) => item.textContent,
-    ),
-  ).toEqual(["Sales manager", "Seller", "Viewer"]);
-  await act(async () => picker("Role for the new person")!.click());
+  expect(roleNames("Role for the new person")).toEqual([
+    "Seller",
+    "Sales manager",
+    "Viewer",
+  ]);
   await closeInvite();
   expect(picker("Role for Dipak")).toBeNull();
   expect(button("More actions for Admin")).toBeUndefined();
   expect(button("More actions for Dipak").disabled).toBe(false);
   // An admin removes a seller but never hands over ownership.
-  expect(await moreItems("Dipak")).toEqual(["Remove"]);
+  expect(await moreItems("Dipak")).toEqual(["Change role", "Remove"]);
   // Every row opens that person's profile (an invitation by its id).
   const links = () =>
     [...host.querySelectorAll('a[href^="/organisation/people/"]')].map((link) =>
@@ -1738,4 +1743,64 @@ it.each([
     host.querySelector<HTMLInputElement>('input[aria-label="Email to invite"]')!
       .disabled,
   ).toBe(false);
+});
+
+it("changes a role from the person's own row, with what the role may do", async () => {
+  await render();
+  await click("Members");
+  await pick("Dipak", "Change role");
+  expect(roleNames("Role for Dipak")).toEqual([
+    "Seller",
+    "Sales manager",
+    "Admin",
+    "Viewer",
+    "Finance",
+  ]);
+  const sheet = host.querySelector('[aria-label="Role for Dipak"]')!;
+  expect(sheet.textContent).toContain("Sees the whole team's leads");
+  expect(
+    sheet.querySelector<HTMLButtonElement>('[data-role="member"]')!.disabled,
+  ).toBe(true);
+  await select("Role for Dipak", "manager");
+  expect(writes()).toHaveLength(0);
+  await confirm();
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0][1].method).toBe("PATCH");
+  expect(JSON.parse(String(writes()[0][1].body))).toEqual({ role: "manager" });
+});
+
+it("asks an owner of three sellers once for a manager, and never where there is one", () => {
+  const person = (role: OrgMember["role"], status = "active") =>
+    ({ role, status, email: null }) as unknown as OrgMember;
+  const sellers = [person("member"), person("member"), person("member")];
+  expect(needsManager([person("owner"), ...sellers])).toBe(true);
+  expect(needsManager([person("owner"), ...sellers.slice(1)])).toBe(false);
+  expect(needsManager([...sellers.slice(1), person("member", "invited")])).toBe(
+    false,
+  );
+  expect(needsManager([...sellers, person("manager")])).toBe(false);
+  expect(needsManager([...sellers, person("manager", "invited")])).toBe(false);
+});
+
+it.each([
+  ["owner", true],
+  ["admin", true],
+  ["manager", true],
+  ["viewer", false],
+  ["finance", false],
+  ["member", false],
+])("has the way to Team today for whoever leads: %s", async (role, there) => {
+  routes["/v1/organisation"] = {
+    ...(routes["/v1/organisation"] as object),
+    role,
+  };
+  const spaces = routes["/v1/me/sales-xray-workspaces"] as {
+    workspaces: { tenant_id: string; role: string | null }[];
+  };
+  spaces.workspaces[1].role = role;
+  await render();
+  await click("Members");
+  expect(host.querySelectorAll('a[href="/organisation/team"]')).toHaveLength(
+    there ? 1 : 0,
+  );
 });

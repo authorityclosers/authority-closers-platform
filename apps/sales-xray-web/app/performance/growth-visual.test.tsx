@@ -1,5 +1,6 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import {
@@ -10,6 +11,7 @@ import {
   hourSlots,
   needHref,
   PulseTiles,
+  SellerRows,
   sellerEffort,
   SpeedTile,
   tileLinks,
@@ -202,6 +204,17 @@ it("draws G1's four tiles from the real totals, with no table", async () => {
   expect(rows[0].textContent).toContain("52 attempted · 18 connected");
   // Each bar is the seller's share of the team's calls, said in words too.
   expect(rows[0].textContent).toMatch(/\d+% of the team's calls$/);
+  // Today on a computer it says how many of those calls have a recording.
+  const line = (missing: number) =>
+    renderToStaticMarkup(
+      <SellerRows
+        recorded
+        sellers={[{ ...effort.sellers[0], missing_recordings: missing }]}
+      />,
+    );
+  expect(line(3)).toMatch(/connected · \d+ recorded/);
+  expect(line(3)).not.toContain("of the team");
+  expect(line(9_999)).toContain("none recorded");
   // Who made the calls the tiles count (owner's review, 17 Nov 2026).
   expect(host.querySelector("[data-who-called]")?.textContent).toMatch(
     /^Called by Priya Kulkarni 52 · Rohan Deshmukh \d+$/,

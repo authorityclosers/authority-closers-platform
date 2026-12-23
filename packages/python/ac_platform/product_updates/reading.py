@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.ask_dipak.founders_brain_notice import DEDUPE as BRAIN_KEY
 from ac_platform.ask_dipak.founders_brain_notice import KIND as BRAIN_KIND
+from ac_platform.call_ai.capture_stopped import DEDUPE as STOPPED_KEY
 from ac_platform.conversation_intelligence.internal_tester import InternalTesterPolicy
 from ac_platform.kernel.authz import ActorContext
 from ac_platform.lead_desk import bell
@@ -78,6 +79,16 @@ def shown_here(tenant_id: UUID | None) -> Any:
             Notification.tenant_id == tenant_id,
         ),
         or_(Notification.kind.not_in(bell.KINDS), Notification.tenant_id == tenant_id),
+        # A call's "Report ready" opens its lead, or its report, only there.
+        or_(
+            ~Notification.dedupe_key.startswith(bell.REPORT_KEY),
+            Notification.tenant_id == tenant_id,
+        ),
+        # A phone that stopped recording is told in the workspace it recorded for.
+        or_(
+            ~Notification.dedupe_key.startswith(STOPPED_KEY),
+            Notification.tenant_id == tenant_id,
+        ),
         # The Founders Brain's news is its own workspace's (ask_dipak.founders_brain_notice).
         or_(
             ~Notification.dedupe_key.startswith(BRAIN_KEY),

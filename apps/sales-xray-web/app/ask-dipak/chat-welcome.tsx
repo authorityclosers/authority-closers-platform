@@ -14,10 +14,24 @@ import styles from "./places.module.css";
  * live chats in one place, the ready lessons in the other). It leaves as soon
  * as a conversation starts.
  */
-export const STARTERS = [
+export const STARTERS: readonly {
+  label: string;
+  /** What is asked. */
+  text: string;
+  /** What the card says, where the label holds the rest already. */
+  shown?: string;
+}[] = [
+  // The two objections every seller hears first: answered at once, in the
+  // lesson's own words (server: ask_dipak/objections.py).
   {
-    label: "Price objection",
-    text: "The buyer says my price is too high. What do I say?",
+    label: "“I will get back to you”",
+    text: "The buyer says “I will get back to you”. What do I say?",
+    shown: "What do I say when a buyer tells me this?",
+  },
+  {
+    label: "“Your price is too high”",
+    text: "The buyer says “Your price is too high”. What do I say?",
+    shown: "What do I say when a buyer tells me this?",
   },
   {
     label: "First call",
@@ -27,11 +41,7 @@ export const STARTERS = [
     label: "Follow-up",
     text: "A lead stopped replying after my proposal. What now?",
   },
-  {
-    label: "Closing",
-    text: "The buyer says “let me think about it”. How do I close?",
-  },
-] as const;
+];
 
 /** The question under his hello, a new one every few seconds (owner, live
     bench, 12 Dec 2026: "changing questions ... naye naye questions ek achhe
@@ -142,7 +152,7 @@ export function ChatWelcome({
               aria-hidden={copy || undefined}
               inert={copy || undefined}
             >
-              {STARTERS.map(({ label, text }) => (
+              {STARTERS.map(({ label, text, shown }) => (
                 <button
                   data-sx-feature="askdipak_chat_welcome_ask"
                   key={label}
@@ -151,7 +161,7 @@ export function ChatWelcome({
                   onClick={() => onAsk(text)}
                 >
                   <strong>{label}</strong>
-                  <span>{text}</span>
+                  <span>{shown ?? text}</span>
                 </button>
               ))}
               {report && (

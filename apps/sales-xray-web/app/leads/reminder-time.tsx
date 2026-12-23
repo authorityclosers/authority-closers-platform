@@ -17,11 +17,13 @@ import { useEffect, useId, useState } from "react";
 import {
   REMINDER_PRESETS,
   isReminderPreset,
+  laterPresets,
   lastReminderDay,
   presetTime,
   readLocal,
   reminderWords,
   splitLocal,
+  type LaterPreset,
   type OpeningHours,
   type ReminderPreset,
 } from "./reminder-times";
@@ -48,6 +50,7 @@ export function ReminderTime({
   custom,
   onPick,
   onCustom,
+  onLater,
   hours = null,
   other = null,
   now = () => new Date(),
@@ -61,6 +64,9 @@ export function ReminderTime({
   custom: string;
   onPick: (pick: ReminderPick) => void;
   onCustom: (value: string) => void;
+  /** After a talk: This evening, In 2 days and Next week too (then ``other``
+   *  says when the chosen one is). */
+  onLater?: (pick: LaterPreset) => void;
   /** The team's hours: Tomorrow morning is their opening. */
   hours?: OpeningHours;
   /** When the parent's own choice reminds (a pick that is not a preset). */
@@ -114,6 +120,20 @@ export function ReminderTime({
             {item.label}
           </button>
         ))}
+        {onLater
+          ? laterPresets(current).map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className={styles.chip}
+                data-later=""
+                aria-pressed={pick === item.key}
+                onClick={() => onLater(item.key)}
+              >
+                {item.label}
+              </button>
+            ))
+          : null}
         <button
           type="button"
           className={styles.chip}

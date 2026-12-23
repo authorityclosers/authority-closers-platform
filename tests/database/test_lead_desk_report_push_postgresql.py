@@ -26,11 +26,12 @@ from ac_platform.conversation_intelligence.models import (
     ConversationReportDraft,
     ConversationRun,
 )
-from ac_platform.lead_desk import report_push
+from ac_platform.lead_desk import bell, report_push
 from ac_platform.lead_desk.hours import IST
 from ac_platform.lead_desk.models import LeadDeskSettings, LeadEvent
 from ac_platform.lead_desk.store import LeadDesk, Viewer
 from ac_platform.outbox.models import Job
+from ac_platform.product_updates.reading import listed
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE, World, world
@@ -462,6 +463,76 @@ def test_report_ready_reaches_the_seller_once(postgres_harness: Any, tmp_path: P
                 assert row is not None
                 entries = report_push.read(row.config).entries
                 assert [e["outcome"] for e in entries if e["submission"] == str(muted)] == ["quiet"]
+
+    run(exercise())
+
+
+def test_report_ready_is_in_the_bell_whatever_the_phone_does(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """The bell says it once for each call, with no phone registered, in quiet hours and for a
+    call on no lead; never for a held call or a voicemail."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            here.as_seller()
+            mandeep = await here.add("mandeep sharma", "98760 84011")
+            chand = await here.add("Fictional Chand", "98760 84012")
+            async with here.setup.sessions() as db, db.begin():
+                row = await db.get(LeadDeskSettings, here.tenant_id, with_for_update=True)
+                if row is None:
+                    row = LeadDeskSettings(
+                        tenant_id=here.tenant_id,
+                        config={},
+                        revision=1,
+                        updated_at=datetime.now(UTC),
+                    )
+                    db.add(row)
+                # Every alert off: the phone stays quiet.
+                row.config = {
+                    **(row.config or {}),
+                    "notify": {
+                        str(here.seller.person_id): {
+                            "new_enquiry": False,
+                            "follow_up_due": False,
+                            "missed_follow_up": False,
+                            "team_alerts": False,
+                        }
+                    },
+                }
+            now = datetime.now(UTC)
+            ready = await report(here, now - timedelta(minutes=1), report=True, seconds=61)
+            await on_lead(here, mandeep, ready, now - timedelta(minutes=3), duration_seconds=61)
+            alone = await report(here, now - timedelta(minutes=2), report=True, seconds=90)
+            held = await report(
+                here, now - timedelta(minutes=1), report=True, seconds=40, plan_state="held"
+            )
+            await on_lead(here, mandeep, held, now - timedelta(minutes=2))
+            voicemail = await report(here, now - timedelta(minutes=1), report=True, seconds=3)
+            await on_lead(here, chand, voicemail, now - timedelta(minutes=2), connected=False)
+
+            assert await pushed(here, now) == []
+            assert await pushed(here, now + timedelta(seconds=40)) == []
+
+            async def lines(tenant_id: UUID) -> dict[str, tuple[str, str]]:
+                async with here.setup.sessions() as db:
+                    found = await listed(db, here.seller.person_id, tenant_id)
+                    assert not any(line.urgent for line in found if line.kind == "report_ready")
+                    return {
+                        line.dedupe_key.removeprefix(bell.REPORT_KEY): (line.title, line.href)
+                        for line in found
+                        if line.kind == "report_ready"
+                    }
+
+            assert await lines(here.tenant_id) == {
+                str(ready): (
+                    "Report ready: Mandeep Sharma, 1 min call",
+                    f"/leads#lead={mandeep}&report={ready}",
+                ),
+                str(alone): ("Report ready: 2 min call", f"/analysis/calls/{alone}"),
+            }
+            # It opens only there, so another workspace's bell doesn't show it.
+            assert await lines(uuid4()) == {}
 
     run(exercise())
 

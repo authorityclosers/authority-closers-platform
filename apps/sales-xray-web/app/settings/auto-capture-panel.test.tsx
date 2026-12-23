@@ -239,3 +239,17 @@ it("agreeing to the new terms leaves uploads on and sends the waiting calls at o
   expect(phone.retries).toBe(1);
   expect(phone.status?.on).toBe(true);
 });
+
+it("after a sign-out, the button the check names is there and turns uploads on", async () => {
+  width(true);
+  phone.status = { ...phone.status!, health: "signed_out", healthCalls: 2 };
+  await open(view({}));
+  expect(host.textContent).toContain("Turn uploads on below");
+  const button = host.querySelector<HTMLElement>(
+    '[data-sx-feature="settings_auto_capture_save"]',
+  )!;
+  expect(button.textContent).toBe("Turn uploads on");
+  await press(button);
+  expect(phone.setups).toEqual([[true, true]]);
+  expect(button.textContent).toBe("Turn uploads off");
+});

@@ -66,9 +66,12 @@ export function activityDay(at: string, timeZone: string, now = new Date()) {
 export function PersonWork({
   personId,
   saved = [],
+  opens = true,
   onToday,
 }: {
   personId: string;
+  /** Whether this viewer may open the reports; else a call opens its lead. */
+  opens?: boolean;
   saved?: readonly PersonCall[];
   /** Today's counts go up to the person's Today card, which shows them
       instead of this strip (sx-redesign board, pick 04 A). */
@@ -178,9 +181,11 @@ export function PersonWork({
         )}
       </section>
     );
-  const work = page.items.map(rowFromWork);
+  const work = page.items
+    .map(rowFromWork)
+    .map((row) => (opens ? row : { ...row, report: null }));
   const linked = new Set(work.map((row) => row.report).filter(Boolean));
-  const uploads = saved
+  const uploads = (opens ? saved : [])
     .filter((call) => !linked.has(call.id))
     .map((call) => {
       const row = rowFromReport({ ...call, owner: { name: call.ownerName } });

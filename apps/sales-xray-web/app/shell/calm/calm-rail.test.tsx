@@ -125,16 +125,10 @@ describe("the calm rail", () => {
     expect(host.querySelector("[data-calm-area][aria-current]")).toBeNull();
   });
 
-  it("keeps the foot to You; its menu holds Alerts, What's new, Help, Account", () => {
+  it("keeps the foot to You; its menu holds What's new, Help, Account", () => {
     const open = vi.fn();
-    const ring = vi.fn();
     render({
       news: { unseen: 3, open },
-      bell: (
-        <button type="button" aria-label="Notifications" onClick={ring}>
-          bell
-        </button>
-      ),
       account: {
         label: "Account",
         href: "/account",
@@ -154,20 +148,14 @@ describe("the calm rail", () => {
       Array.from(host.querySelectorAll('[role="menuitem"]'), (row) =>
         row.textContent?.replace("3", ""),
       );
-    expect(rows()).toEqual(["Alerts", "What's new", "Help", "Account"]);
+    expect(rows()).toEqual(["What's new", "Help", "Account"]);
     expect(
       host.querySelector('[data-calm-foot="help"]')?.getAttribute("href"),
     ).toBe("/settings/help");
     const news =
-      host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[1];
+      host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[0];
     act(() => news.click());
     expect(open).toHaveBeenCalledWith(news);
-    act(() => you.click());
-    act(() =>
-      host.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click(),
-    );
-    // The hidden bell's own button opens its panel.
-    expect(ring).toHaveBeenCalledTimes(1);
     expect(host.querySelector('[role="menu"]')).toBeNull();
   });
 

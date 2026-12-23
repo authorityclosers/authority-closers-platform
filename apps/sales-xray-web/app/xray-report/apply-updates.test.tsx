@@ -58,8 +58,17 @@ it("matches a chip to the move its lead's list allows", () => {
   ).toBeNull();
 });
 
-it("reads the call's date as a time to call, 11 AM when it names no time", () => {
-  expect(callTimeOf("2026-11-04")?.getHours()).toBe(11);
+it("reads the call's date as a time to call, the team's opening when it names no time", () => {
+  // A day without a time is at the team's opening, as everywhere else.
+  expect(callTimeOf("2026-11-04")?.getHours()).toBe(10);
+  expect(
+    callTimeOf("2026-11-04", {
+      start: "09:30",
+      end: "18:30",
+      days: [0, 1, 2, 3, 4],
+      timezone: "Asia/Kolkata",
+    } as never)?.toISOString(),
+  ).toBe("2026-11-04T04:00:00.000Z");
   expect(callTimeOf("2026-11-04T16:30:00")?.getHours()).toBe(16);
   expect(callTimeOf("someday")).toBeNull();
 });

@@ -1,3 +1,4 @@
+import { handOverFix } from "../capture-setup/fix-recording-link";
 import { handOverLink } from "../leads/lead-link";
 import { leavingOverlay } from "../ui/back-close";
 
@@ -12,7 +13,7 @@ export function leaveTo(
   href: string,
   router: { push: (href: string) => void } | null | undefined,
 ) {
-  const leads = router ? handOverLink(href) : null;
+  const leads = router ? (handOverLink(href) ?? handOverFix(href)) : null;
   if (leads && window.location.pathname.replace(/\/$/, "") === leads) return;
   leavingOverlay();
   if (router) router.push(leads ?? href);

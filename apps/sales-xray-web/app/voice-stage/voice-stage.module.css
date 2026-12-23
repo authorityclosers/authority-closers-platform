@@ -98,7 +98,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .stage::before {
+  .stage:not([data-light])::before {
     animation: voice-haze 14s ease-in-out infinite alternate;
   }
 }

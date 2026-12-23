@@ -24,6 +24,9 @@ export type SideEffort = {
   /** Different leads moved to Interested, given a meeting, won. */
   interested: number;
   meetings: number;
+  /** Different leads whose demo or meeting took place; absent from an older
+   *  server. */
+  held?: number;
   won: number;
   /** Of the leads called, those moved to Interested or Won. */
   worked_interested: number;
@@ -77,6 +80,8 @@ export type Effort = {
   inbound: SideEffort;
   cold: SideEffort;
   missing_recordings: number;
+  /** The company's own name for the stage after the demo ("Demo Done"). */
+  held_label?: string | null;
 };
 
 export type EffortDays = 1 | 7 | 30;
@@ -88,9 +93,13 @@ export function readEffort(
   month = false,
   /** One chosen past day for Home's date, India time ("2026-11-13"). */
   on?: string,
+  /** One month from end to end, however long ago ("2026-10"). */
+  of?: string | null,
 ) {
   return deskRequest<Effort>(
-    `/performance/sellers?days=${days}${month ? "&month=true" : ""}${on ? `&on=${on}` : ""}`,
+    of
+      ? `/performance/sellers?of=${of}`
+      : `/performance/sellers?days=${days}${month ? "&month=true" : ""}${on ? `&on=${on}` : ""}`,
     { signal },
     false,
     REPORT_WAIT_MS,

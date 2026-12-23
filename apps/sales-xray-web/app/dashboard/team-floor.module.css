@@ -5428,6 +5428,50 @@ button.chip {
     align-items: stretch;
     gap: 20px;
   }
+
+  /* Two cards as tall as the taller: the rows at the top, the links in a slim
+     foot at the bottom, as on a seller's own Home (me-desk.module.css). */
+  :global(html[data-ui="calm"]) .mineBlock > section:not([data-quiet]) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  :global(html[data-ui="calm"]) .mineBlock [class*="cardFoot"] {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 16px;
+    margin-top: auto;
+    padding: 10px 4px 12px;
+    border-top: 1px solid var(--lx-line);
+  }
+
+  :global(html[data-ui="calm"]) .mineBlock [class*="cardAction"] {
+    display: inline-flex;
+    width: auto;
+    min-height: 32px;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    box-shadow: none;
+    color: var(--sx-accent);
+    font: var(--sx-text-label);
+    font-weight: 650;
+  }
+
+  :global(html[data-ui="calm"]) .mineBlock [class*="cardAction"]:hover {
+    background: var(--sx-fill);
+  }
+
+  :global(html[data-ui="calm"])
+    .mineBlock
+    [class*="cardAction"]:first-child:not(:only-child) {
+    margin-right: auto;
+  }
 }
 
 @container home-floor (min-width: 640px) {
@@ -5903,6 +5947,18 @@ button.chip {
     color: var(--sx-muted);
     font-style: normal;
     font-weight: 600;
+  }
+
+  /* The last day's numbers before today's first call: quiet, like the card
+     above, so nobody reads them as today's. */
+  :global(html[data-ui="calm"]) .calmTable[data-before] td {
+    color: var(--sx-muted);
+  }
+
+  :global(html[data-ui="calm"])
+    .calmTable[data-before]
+    [data-part="connected"] {
+    --part: var(--sx-muted);
   }
 
   :global(html[data-ui="calm"]) .calmWho {

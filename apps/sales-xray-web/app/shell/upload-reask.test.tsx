@@ -19,18 +19,26 @@ const phone = vi.hoisted(() => ({
   setupOpened: [] as (string | undefined)[],
   tracked: [] as string[],
   setupDuringRead: false,
+  says: {} as Record<string, unknown>,
+  recorder: null as { kind: string } | null,
 }));
 
 vi.mock("../leads/native-phone", () => ({
   inPhoneApp: () => phone.inApp,
   autoCaptureStatus: async () =>
     phone.inApp
-      ? { supported: true, on: phone.uploadsOn, wifiOnly: false }
+      ? {
+          supported: true,
+          on: phone.uploadsOn,
+          wifiOnly: false,
+          ...phone.says,
+        }
       : null,
   setupStatus: async () => ({
     checks: { notifications: phone.notifications },
     blocked: { notifications: false },
     folderPicked: phone.folderPicked,
+    recorder: phone.recorder,
   }),
   askNotifications: async () => {
     phone.asked.push("notices");
@@ -99,6 +107,8 @@ beforeEach(() => {
     setupOpened: [],
     tracked: [],
     setupDuringRead: false,
+    says: {},
+    recorder: null,
   });
   opened.length = 0;
   host = document.createElement("div");
@@ -185,6 +195,33 @@ it("never agrees for the seller: without their agreement the setup asks afresh",
   expect(phone.uploadsOn).toBe(false);
   expect(phone.setupOpened).toEqual(["uploads"]);
   expect(host.querySelector("[data-upload-reask]")).toBeNull();
+});
+
+it("promises nothing where nothing can upload", async () => {
+  phone.recorder = { kind: "private" };
+  await show();
+  expect(host.querySelector("[data-upload-reask]")).toBeNull();
+  phone.recorder = null;
+  phone.says = { callLogSupported: false };
+  await remount();
+  expect(host.querySelector("[data-upload-reask]")).toBeNull();
+  // The call wasn't used up: a phone that can upload is asked about it.
+  phone.says = {};
+  await remount();
+  expect(host.querySelector("[data-upload-reask]")).not.toBeNull();
+});
+
+it("uploads on with something still missing says so, with its way", async () => {
+  phone.notifications = true;
+  phone.folderPicked = true;
+  phone.says = { callLogMatch: false };
+  await show();
+  await tap("Turn uploads on");
+  await tap("Turn uploads on");
+  expect(host.textContent).toContain("One thing is left");
+  expect(host.textContent).not.toContain("upload by themselves");
+  await tap("See what’s left");
+  expect(opened).toEqual(["/settings/call-uploads"]);
 });
 
 it("skipping leaves uploads off and says so", async () => {

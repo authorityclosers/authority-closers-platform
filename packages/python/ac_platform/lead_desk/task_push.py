@@ -318,12 +318,12 @@ async def words(desk: LeadDesk) -> tuple[AlertText, datetime] | None:
     task, sent_at = found
     if await newer_lead(desk, sent_at):
         return None
+    given = task.created_by_person_id not in (None, task.owner_person_id)
+    whose = "From your manager" if given else "Your own task"
     return (
         AlertText(
             title=f"{task.title} at {clock_text(task.starts_at)}"[:120],
-            body=" · ".join(part for part in (task.note, task.location, "Your own task") if part)[
-                :240
-            ],
+            body=" · ".join(part for part in (task.note, task.location, whose) if part)[:240],
             lead_id=None,
             url=TASKS_URL,
         ),

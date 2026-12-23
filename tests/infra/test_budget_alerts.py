@@ -219,6 +219,7 @@ def test_the_line_goes_out_once_also_while_pulse_is_away(tmp_path: Path, monkeyp
         "waiting": 0,
         "trouble": dict.fromkeys(alerts.TROUBLE, 0),
         "changes": [],
+        "generated_at": dt.datetime.now(dt.UTC).isoformat(),
     }
     sent: list[str] = []
 
@@ -297,6 +298,7 @@ class Host:
             "waiting": 0,
             "trouble": dict.fromkeys(self.alerts.TROUBLE, 0),
             "changes": [],
+            "generated_at": dt.datetime.now(dt.UTC).isoformat(),
         }
         self.figures = {**calm, **figures}
         self.ends = ends_in and dt.datetime.now(dt.UTC) + dt.timedelta(days=ends_in)
@@ -562,3 +564,50 @@ def test_a_dry_run_says_what_is_due_and_does_nothing(
     assert len(json.loads(plan)["telegram"]) == 1 and words == "Dry run only. Add --apply."
     assert host.asked == 1 and len(host.tried) == 1
     assert host.state.read_text(encoding="utf-8") == before
+
+
+# ----- numbers that stand still ---------------------------------------------------------
+
+
+def test_numbers_that_stand_still_are_told_once_and_decide_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host = Host(tmp_path, monkeypatch)
+    old = (dt.datetime.now(dt.UTC) - dt.timedelta(minutes=31)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    line = (
+        "Sales X-Ray's numbers have stood still for over 30 minutes (production). "
+        "Until then no alert on budget or calls can come."
+    )
+    host.next(**FAILED)
+    told = len(host.heard)
+    # Telegram is away at first: the line stays due, its task opens once.
+    host.telegram = NOT_SENT
+    host.next(generated_at=old)
+    host.telegram = SENT
+    host.next(generated_at=old)
+    host.next(generated_at=old)
+    assert host.heard[told:] == [line]
+    # Old counts of calls neither close nor open anything.
+    assert host.moves == [("opened", "calls"), ("opened", "stale")]
+    host.next()
+    assert sorted(host.moves[2:]) == [("closed", "calls"), ("closed", "stale")]
+    assert host.heard[told:] == [line]
+
+
+def test_missing_numbers_are_told_and_the_approval_still_warns(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host = Host(tmp_path, monkeypatch)
+    monkeypatch.setattr(host.alerts, "read_env", lambda _env: None)
+    host.next(ends_in=2)
+    assert len(host.heard) == 2
+    assert host.heard[0].startswith("Sales X-Ray's AI approval ends ")
+    assert host.heard[1].startswith("Sales X-Ray's numbers have stood still")
+
+
+def test_the_alerts_run_also_when_one_export_fails() -> None:
+    """systemd skips ExecStartPost after a failed ExecStart unless that failure is allowed; and
+    the collector's own hold (an empty ExecStartPost) must keep working."""
+    unit = (SCRIPT.parent / "ac-metrics-collect.service").read_text(encoding="utf-8")
+    assert "\nExecStart=-/usr/local/sbin/ac-metrics-collect\n" in unit
+    assert "\nExecStartPost=-/usr/local/sbin/ac-budget-alerts --apply\n" in unit

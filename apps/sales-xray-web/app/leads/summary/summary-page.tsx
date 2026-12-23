@@ -203,7 +203,7 @@ export function SummaryView() {
   if (read.state === "denied")
     return (
       <p className={listStyles.empty}>
-        Only owners and admins see the summary.
+        The summary is for whoever leads the team.
       </p>
     );
   if (read.state === "failed")

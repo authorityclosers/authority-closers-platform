@@ -201,7 +201,8 @@ export function waiting(row: LeadRow, now: Date = new Date()): number | null {
   return minutes >= 0 && minutes < 24 * 60 ? minutes : null;
 }
 
-const waitWords = (minutes: number) =>
+/** "12 min", "3 h". */
+export const waitWords = (minutes: number) =>
   minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h`;
 
 /** The waiting line's colour: amber from 5 minutes, red from 15. */
@@ -892,7 +893,7 @@ export function LeadLine({
                     disabled={!reachable}
                     onClick={() => press(row, "whatsapp")}
                   >
-                    <ChannelMark channel="whatsapp" size={18} />
+                    <WhatsAppLogo size={32} />
                   </button>
                   {row.has_email ? (
                     <button

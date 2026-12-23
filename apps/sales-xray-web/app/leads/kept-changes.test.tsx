@@ -145,6 +145,18 @@ it("books the last call's next step without internet, with its time", async () =
   expect(unsentWrites()).toHaveLength(1);
 });
 
+it("doesn't offer the last call's day when that is the next call already", async () => {
+  // The team opens at 9:30 in India: the day named without a time is then.
+  const booked = {
+    ...detail,
+    lead: { ...row, next_action_at: "2099-01-15T04:00:00Z" },
+    work_hours: { days: [0, 1], start: "09:30", timezone: "Asia/Kolkata" },
+  } as unknown as LeadDetail;
+  await show(<LeadBrief detail={booked} onChanged={() => {}} />);
+  expect(host.textContent).toContain("Call about the plan");
+  expect(host.textContent).not.toContain("Use as follow-up");
+});
+
 it("takes the last call's stage without internet, and offers it no more", async () => {
   await show(<SuggestedStage detail={detail} onChanged={() => {}} />);
   await tap("Move to Meeting Scheduled");

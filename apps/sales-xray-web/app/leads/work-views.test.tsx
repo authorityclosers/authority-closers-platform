@@ -92,6 +92,7 @@ it("shows To Call, Follow-ups and All Leads as views, and switches once per tap"
   expect(tabs()).toEqual([
     ["To Call —", "true"],
     ["Follow-ups —", "false"],
+    ["Interested —", "false"],
     ["All Leads —", "false"],
   ]);
   const [toCall, followUps] =
@@ -108,13 +109,14 @@ it("puts each view's count on its tab once the list has counted (one count rule,
       <ViewTabs
         value="to_call"
         onChange={vi.fn()}
-        counts={{ to_call: 7, follow_ups: 0, all: 1178 }}
+        counts={{ to_call: 7, follow_ups: 0, interested: 34, all: 1178 }}
       />,
     ),
   );
   expect(tabs()).toEqual([
     ["To Call 7", "true"],
     ["Follow-ups 0", "false"],
+    ["Interested 34", "false"],
     ["All Leads 1.2K", "false"],
   ]);
   expect([999, 117800].map(tabCount)).toEqual(["999", "1.2L"]);
@@ -128,7 +130,7 @@ it("keeps the views as text tabs on one line that scroll rather than wrap", asyn
       <ViewTabs
         value="follow_ups"
         onChange={vi.fn()}
-        counts={{ to_call: 233, follow_ups: 4, all: 294 }}
+        counts={{ to_call: 233, follow_ups: 4, interested: 12, all: 294 }}
       />,
     ),
   );
@@ -139,8 +141,47 @@ it("keeps the views as text tabs on one line that scroll rather than wrap", asyn
   expect(tabs()).toEqual([
     ["To Call 233", "false"],
     ["Follow-ups 4", "true"],
+    ["Interested 12", "false"],
     ["All Leads 294", "false"],
   ]);
+});
+
+it("brings the chosen tab back into view when the counts widen the row, once", async () => {
+  // The row is 360 px; with their counts the four tabs are 430, All Leads last.
+  const box = (left: number, right: number) =>
+    ({ left, right, width: right - left }) as DOMRect;
+  const measured = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute("aria-selected") !== "true") return box(0, 360);
+      const row = this.closest('[role="tablist"]')!.parentElement!;
+      const end = this.textContent?.includes("—") ? 350 : 430;
+      return box(end - 100 - row.scrollLeft, end - row.scrollLeft);
+    });
+  const draw = async (all: number | null) =>
+    act(async () =>
+      root.render(
+        <ViewTabs
+          value="all"
+          onChange={vi.fn()}
+          counts={
+            all === null
+              ? null
+              : { to_call: 233, follow_ups: 40, interested: 12, all }
+          }
+        />,
+      ),
+    );
+  await draw(null);
+  const row = host.querySelector('[role="tablist"]')!.parentElement!;
+  expect(row.scrollLeft).toBe(0);
+  await draw(1178);
+  expect(row.scrollLeft).toBe(82);
+  // A finger moved it: newer counts leave it there.
+  row.scrollLeft = 0;
+  await draw(1179);
+  expect(row.scrollLeft).toBe(0);
+  measured.mockRestore();
 });
 
 it("splits Follow-ups into Due Today, Overdue and Upcoming", async () => {
@@ -552,7 +593,7 @@ it("calls the side's To Call from All Leads, and each work view's own list elsew
   expect(callNextView("all")).toBe("to_call");
   expect(callNextView("to_call")).toBe("to_call");
   expect(callNextView("follow_ups")).toBe("follow_ups");
-  const counts = { to_call: 4, follow_ups: 3, all: 913 };
+  const counts = { to_call: 4, follow_ups: 3, interested: 2, all: 913 };
   await act(async () =>
     root.render(
       <CallNext

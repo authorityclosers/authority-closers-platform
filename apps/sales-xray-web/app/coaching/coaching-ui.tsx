@@ -103,10 +103,12 @@ export function FocusHero({
 }: {
   label: string;
   chips: Chip[];
-  explanation: string;
+  /** Null when the box below says it. */
+  explanation: string | null;
   /** Null when it would only repeat the explanation. */
   why: string | null;
-  reason: string;
+  /** Null while one call is all there is: its chip says so. */
+  reason: string | null;
   /** Simple detail (report settings): the focus and the mission, no why. */
   brief?: boolean;
   /** Existing source moments behind this focus, when available. */
@@ -136,7 +138,7 @@ export function FocusHero({
         </p>
       ) : null}
       <p className={styles.focusTitle}>{label}</p>
-      <p className={styles.lead}>{explanation}</p>
+      {explanation ? <p className={styles.lead}>{explanation}</p> : null}
       {take ? (
         <button
           data-sx-feature="coaching_ui_request_clip"
@@ -149,7 +151,7 @@ export function FocusHero({
         </button>
       ) : null}
       {children}
-      {brief ? null : (
+      {brief || (!why && !reason) ? null : (
         <div className={styles.pair}>
           {why ? (
             <div className={styles.fact}>
@@ -157,21 +159,23 @@ export function FocusHero({
               <p>{why}</p>
             </div>
           ) : null}
-          <div className={styles.fact}>
-            <CardLabel>{FOCUS.whyFocus}</CardLabel>
-            <p>{reason}</p>
-            {evidenceAnchor ? (
-              <a
-                data-sx-feature="coaching_focus_jump"
-                data-sx-value="evidence"
-                className={styles.jump}
-                href={`#${evidenceAnchor}`}
-                aria-controls={evidenceAnchor}
-              >
-                {FOCUS.seeMoments} <ArrowDown size={13} aria-hidden="true" />
-              </a>
-            ) : null}
-          </div>
+          {reason ? (
+            <div className={styles.fact}>
+              <CardLabel>{FOCUS.whyFocus}</CardLabel>
+              <p>{reason}</p>
+              {evidenceAnchor ? (
+                <a
+                  data-sx-feature="coaching_focus_jump"
+                  data-sx-value="evidence"
+                  className={styles.jump}
+                  href={`#${evidenceAnchor}`}
+                  aria-controls={evidenceAnchor}
+                >
+                  {FOCUS.seeMoments} <ArrowDown size={13} aria-hidden="true" />
+                </a>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       )}
       <div className={styles.nextCall}>
@@ -218,6 +222,20 @@ export function missionUnder(mission: string, explanation: string) {
     .slice(0, -told.length)
     .replace(/[\s:]+$/u, "");
   return adds ? `${adds}.` : mission;
+}
+
+/** The box "On your next call" holds the advice itself: a mission that only
+ *  points at the line above it ("Try the report's suggested change") takes
+ *  that line's place, and the line is said once. */
+export function nextCallWords(
+  mission: string,
+  explanation: string,
+): { explanation: string | null; mission: string } {
+  const left = missionUnder(mission, explanation);
+  return left !== mission &&
+    /^try the report.s suggested change\.$/iu.test(left)
+    ? { explanation: null, mission: explanation.trim() }
+    : { explanation, mission: left };
 }
 
 /** The same words, whatever the case, spacing or closing full stop. */

@@ -44,7 +44,7 @@ export function Ring({
   return (
     <span
       className={styles.ring}
-      style={{ ["--ring" as string]: `${size}px` }}
+      style={{ ["--ring" as string]: `${size / 16}rem` }}
       data-tone={tone}
       role="img"
       aria-label={label}

@@ -121,7 +121,12 @@ def test_each_side_lists_counts_and_numbers_its_own_leads(
             # Cold (orchestrator, 15 Nov 2026, Leads part 05: "All Leads 1.8K" on both sides).
             listed = await page(scope="mine", side="inbound", view="to_call")
             assert listed["total"] == badge["to_call"] == listed["view_counts"]["to_call"]
-            assert listed["view_counts"] == {"to_call": 2, "follow_ups": 1, "all": 3}
+            assert listed["view_counts"] == {
+                "to_call": 2,
+                "follow_ups": 1,
+                "interested": 1,
+                "all": 3,
+            }
             every = await page(scope="mine", side="cold", view="all")
             assert every["total"] == every["view_counts"]["all"] == len(every["leads"]) == 3
             assert {row["side"] for row in every["leads"]} == {"cold"}
@@ -134,13 +139,17 @@ def test_each_side_lists_counts_and_numbers_its_own_leads(
             # each tab as its own list does; the plain list and later pages carry none.
             both = await page(scope="mine", view="to_call")
             follow = await page(scope="mine", view="follow_ups")
+            interested = await page(scope="mine", view="interested")
             everyone = await page(scope="mine", view="all")
             assert both["view_counts"] == follow["view_counts"] == everyone["view_counts"]
             assert both["view_counts"] == {
                 "to_call": both["total"],
                 "follow_ups": follow["total"],
+                "interested": interested["total"],
                 "all": everyone["total"],
             }
+            # Interested is by the stage's kind: open leads only, on either side.
+            assert {row["stage"] for row in interested["leads"]} == {"interested"}
             assert everyone["total"] == 6
             assert (await page(scope="mine", view="all", offset="2"))["view_counts"] == {}
             assert (await page(scope="mine", stage="open"))["view_counts"] == {}
@@ -151,7 +160,12 @@ def test_each_side_lists_counts_and_numbers_its_own_leads(
             assert upcoming["total"] == upcoming["view_counts"]["to_call"] == 0
             # Inside Follow-ups it is the tab's own split: every tab keeps its whole count.
             split = await page(scope="mine", side="inbound", view="follow_ups", when="today")
-            assert split["view_counts"] == {"to_call": 2, "follow_ups": 1, "all": 3}
+            assert split["view_counts"] == {
+                "to_call": 2,
+                "follow_ups": 1,
+                "interested": 1,
+                "all": 3,
+            }
 
             # Home's "Follow-ups late" is the Late list it opens, on Inbound (phone personas,
             # 1 Nov 2026: "2 late" over a list of 0).

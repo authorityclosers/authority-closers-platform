@@ -36,7 +36,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { arrivedAt, cameInAt, fullTime } from "./arrival";
-import { stageMilestone } from "./desk-view";
+import { cameWords, stageMilestone, waiting, waitWords } from "./desk-view";
 import { StageGlyph } from "./journey/stage-glyph";
 import { LeadSignals } from "./lead-signals";
 import { displayName } from "../display-name";
@@ -974,7 +974,12 @@ export function LeadsTable({
       case "owner":
         return row.owner_name ? (
           <span className={styles.owner} title={displayName(row.owner_name)}>
-            <Avatar name={row.owner_name} size={20} />
+            <Avatar
+              key={row.owner_photo_url ?? row.owner_name}
+              name={row.owner_name}
+              photoUrl={row.owner_photo_url ?? undefined}
+              size={20}
+            />
             <span className={styles.ownerWord}>
               {displayName(row.owner_name).split(" ")[0]}
             </span>
@@ -996,8 +1001,17 @@ export function LeadsTable({
       case "next":
         // A wide table: the day ("1 Nov") over its time; "Today" alone never
         // said which of two to call first.
-        if (!row.next_action_at)
-          return <span className={styles.quiet}>None</span>;
+        if (!row.next_action_at) {
+          // A new lead nobody has called says how long it has waited.
+          const minutes = waiting(row, now);
+          if (minutes === null)
+            return <span className={styles.quiet}>None</span>;
+          return wide ? (
+            <TwoLines first="Waiting" second={waitWords(minutes)} />
+          ) : (
+            `Waiting ${waitWords(minutes)}`
+          );
+        }
         return wide ? (
           <TwoLines
             first={stepDay(row.next_action_at, now)}
@@ -1027,6 +1041,12 @@ export function LeadsTable({
           );
         return row.calls || row.last_result_label ? (
           <span title={lastCall(row)}>{lastCall(row)}</span>
+        ) : wide && !rowColumns.includes("created") ? (
+          // Without room for "Came in", an uncalled lead still says when.
+          <TwoLines
+            first="Not called"
+            second={`Came ${cameWords(arrivedAt(row), now)}`}
+          />
         ) : (
           <span className={styles.quiet}>Not called</span>
         );

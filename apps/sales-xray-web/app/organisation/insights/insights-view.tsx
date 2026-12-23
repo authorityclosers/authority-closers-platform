@@ -356,7 +356,12 @@ export function InsightsView({
           empty
             ? null
             : data.coverage.calls
-              ? `${count(data.totals.calls)} calls · ${count(data.totals.people)} people`
+              ? // A phone reads it on the first card ("Based on ...").
+                [
+                  <span key="count" className={styles.context}>
+                    {`${count(data.totals.calls)} calls · ${count(data.totals.people)} people`}
+                  </span>,
+                ]
               : "Call count unavailable",
           synthetic && !empty ? (
             <span key="synthetic" className={styles.fixtureBadge}>
@@ -416,6 +421,7 @@ export function InsightsView({
           section={section}
           data={data}
           onePerson={Boolean(filters.person)}
+          range={filters.range}
           go={go}
           linkFor={linkFor}
           calls={calls}
@@ -468,9 +474,13 @@ function FilterBar({
         onChange={(range) => onChange({ range })}
       />
       <details className={styles.filterDetails}>
-        <summary data-sx-feature="org_insights_filter">
+        <summary
+          data-sx-feature="org_insights_filter"
+          aria-label={active ? `Filter, ${active} on` : "Filter"}
+        >
           <SlidersHorizontal size={16} aria-hidden="true" />
-          Filter{active ? ` · ${active}` : ""}
+          <span className={styles.filterWord}>Filter</span>
+          {active ? <b className={styles.filterCount}>{active}</b> : null}
         </summary>
         <div className={styles.filterFields}>
           <Picker
@@ -597,6 +607,7 @@ function Sections({
   section,
   data,
   onePerson,
+  range,
   go,
   linkFor,
   calls,
@@ -609,6 +620,7 @@ function Sections({
   data: Insights;
   /** The person filter is on (the sellers' floor is off). */
   onePerson: boolean;
+  range: Filters["range"];
   go: (next: Partial<Filters>) => void;
   linkFor: ((key: string) => string) | null;
   calls: CallPage | null;
@@ -700,7 +712,12 @@ function Sections({
 
       {section === "overview" ? (
         <>
-          <OutcomeStory data={data} onCalls={onCalls} onePerson={onePerson} />
+          <OutcomeStory
+            data={data}
+            onCalls={onCalls}
+            onePerson={onePerson}
+            range={range}
+          />
           <Panel
             title="Calls over time"
             sub={`By ${data.window.unit}`}

@@ -346,7 +346,11 @@ export type TileData = {
   /** Open leads by stage, right now. */
   pipeline: Record<string, number>;
   period: Period;
+  words?: PeriodWords;
 };
+
+/** A month's own words where the period is one: "October" and "September". */
+export type PeriodWords = { window: string; before: string };
 
 /**
  * One tile, as configuration (orchestrator, 28 Oct 2026: the set must switch
@@ -552,8 +556,15 @@ export function OutcomeTiles({
   tiles = TILE_SETS.outcomes,
   layout = "grid",
   shape,
+  words,
+  links,
 }: {
   period: Period;
+  /** Where the period is a month: how it and the one before are named. */
+  words?: PeriodWords;
+  /** The lists that hold exactly what a tile counts, where the page knows its
+   *  days. */
+  links?: Partial<Record<TileKey, string>>;
   /** Left out where the page has its own period switch (Growth). */
   onPeriod?: (next: Period) => void;
   performance: Performance | null;
@@ -577,9 +588,12 @@ export function OutcomeTiles({
           sellers: performance.sellers,
           pipeline: performance.pipeline,
           period,
+          words,
         }
       : null;
   const opened: TileSpec | undefined = open ? TILES[open] : undefined;
+  const named = words?.window ?? windowWords(period);
+  const compareTo = words?.before ?? beforeWords(period);
   const compared = tiles.some((key) => "compare" in TILES[key]);
   return (
     <>
@@ -600,8 +614,8 @@ export function OutcomeTiles({
       {data && compared ? (
         <p className={styles.window}>
           {layout === "waves"
-            ? `${windowWords(period)} vs ${beforeWords(period)}`
-            : `${windowWords(period)} · All leads · vs ${beforeWords(period)}`}
+            ? `${named} vs ${compareTo}`
+            : `${named} · All leads · vs ${compareTo}`}
         </p>
       ) : null}
       {data && layout === "waves" ? (
@@ -702,14 +716,18 @@ export function OutcomeTiles({
         onClose={() => setOpen(null)}
         title={opened?.label ?? "Outcome"}
         description={
-          period === 1 ? "Today" : `The last ${period} days, India time`
+          words
+            ? words.window
+            : period === 1
+              ? "Today"
+              : `The last ${period} days, India time`
         }
         footer={
           opened ? (
             <Link
               data-sx-feature="home_outcomes_detail_open"
               className={styles.sheetAction}
-              href={opened.link.href}
+              href={(open && links?.[open]) || opened.link.href}
             >
               {opened.link.label}
               <ChevronRight size={16} aria-hidden="true" />
@@ -745,7 +763,7 @@ function TileDetail({ tile, data }: { tile: TileSpec; data: TileData }) {
             previous={was}
             before={false}
           />
-          {` than ${beforeWords(data.period)} (${was})`}
+          {` than ${data.words?.before ?? beforeWords(data.period)} (${was})`}
         </p>
       ) : null}
       {tile.day ? (

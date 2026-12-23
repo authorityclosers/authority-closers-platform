@@ -8,7 +8,9 @@ Two pushes per call at most, each once:
   or amounts, because it shows on the lock screen. Items without a time, or heard below
   0.8 confidence, are not counted; a call with none of the rest sends nothing.
 - "Added: call Sunil tomorrow 10:00 AM": nobody answered in the workspace's minutes, so
-  Sales XRay added them (``call_data.commitments``); one tap opens them, with Undo.
+  Sales XRay added them (``call_data.commitments``); one tap opens them, with Undo. Only
+  what changed the plan: never a next call that stays when it was, and after "3 things
+  from your call" only a next call that moved, not the promises said there already.
 
 Both open the after-call sheet for that call: ``/leads#lead={lead}&after_call={call}``
 (the phone app opens only ``/leads`` addresses; a page that does not know ``after_call``
@@ -59,8 +61,9 @@ WORDS_FOR: Final = timedelta(minutes=30)
 EVERY: Final = timedelta(seconds=30)
 FIRST_LOOK: Final = timedelta(minutes=10)
 KEEP: Final = 500
-SURE: Final = 0.8
+SURE: Final = call_commitments.SURE
 SENT: Final = "sent"
+AS_PLANNED: Final = "as_planned"
 # Held as these, a call pushes nothing (no conversation, or AI not run on it).
 SILENT_HOLDS: Final = frozenset({"ai_no_conversation", "ai_off", "ai_data_only"})
 _looked: datetime | None = None
@@ -266,6 +269,13 @@ def _counted(card: Any) -> bool:
     )
 
 
+def _news(card: Any, *, told: bool) -> bool:
+    """Something added by itself that changed the plan, and that the seller hasn't heard."""
+    if isinstance(card.answer.value, Mapping) and card.answer.value.get("as_planned"):
+        return False
+    return not told or card.kind in ("call_back", "meeting")
+
+
 async def collect(
     db: AsyncSession, now: datetime, *, every: timedelta = EVERY
 ) -> list[CommitmentAlert]:
@@ -291,7 +301,13 @@ async def collect(
             if (at := report_push._when(entry.get("at"))) is not None and now - at <= WINDOW
         ]
         since = ledger.since or now - FIRST_LOOK
-        decided = {str(entry.get("key")) for entry in kept}
+        decided = {str(entry.get("key")) for entry in kept if entry.get("outcome") != AS_PLANNED}
+        # Nothing to tell is no last word: what a deeper reading adds after it may be new.
+        planned = {
+            str(entry.get("key")): report_push._when(entry.get("at"))
+            for entry in kept
+            if entry.get("outcome") == AS_PLANNED
+        }
         for heard in sorted(calls, key=lambda item: item.first_at):
             things_key, added_key = f"things:{heard.recording_id}", f"added:{heard.recording_id}"
             if things_key in decided and added_key in decided:
@@ -324,16 +340,22 @@ async def collect(
                 for card in cards
                 if card.state == "auto"
                 and card.answer is not None
-                and card.answer.created_at > since
+                and card.answer.created_at > (planned.get(added_key) or since)
                 and now - card.answer.created_at <= WINDOW
             ]
-            if added_key not in decided and added:
-                first = min(added, key=lambda card: card.answer.created_at)
+            told = any(
+                entry.get("key") == things_key and entry.get("outcome") == SENT for entry in kept
+            )
+            news = [card for card in added if _news(card, told=told)]
+            if added_key not in decided and added and not news:
+                due.append((added_key, 0, {"outcome": AS_PLANNED}))
+            elif added_key not in decided and news:
+                first = min(news, key=lambda card: card.answer.created_at)
                 task = first.task
                 due.append(
                     (
                         added_key,
-                        len(added),
+                        len(news),
                         {
                             "outcome": SENT,
                             "kind": first.kind,

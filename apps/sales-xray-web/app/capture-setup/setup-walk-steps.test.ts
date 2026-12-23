@@ -12,11 +12,13 @@ import {
   type AskStep,
   type WalkFacts,
 } from "./setup-walk-steps";
+import type { RecorderProfile } from "../leads/native-phone";
 import {
   batteryLines,
   folderPath,
   phoneWord,
   welcomeLine,
+  allSet,
 } from "./setup-walk-words";
 
 // Owner, 20 Nov 2026 (style C, "See what to tap"): one ask per screen in the
@@ -240,6 +242,33 @@ describe("captureReady", () => {
 });
 
 describe("setup-walk-words", () => {
+  it("promises the next call only where its recording comes by itself", () => {
+    const recorder = (extra: Partial<RecorderProfile>): RecorderProfile => ({
+      kind: "folder",
+      maker: "xiaomi",
+      dialerLabel: "Phone",
+      recording: "on",
+      folders: [],
+      switchTo: null,
+      ...extra,
+    });
+    const promise = "Your next sales call will be checked automatically.";
+    expect(allSet(recorder({})).line).toBe(promise);
+    expect(allSet(null).line).toBe(promise);
+    // Google's Phone app keeps its recordings: the seller shares or uploads.
+    const own = { kind: "private", recording: "private" } as const;
+    expect(allSet(recorder({ ...own, shareTarget: true })).line).toContain(
+      "share its recording",
+    );
+    expect(allSet(recorder(own)).line).toContain("upload its recording");
+    expect(allSet(recorder({ recording: "off" })).line).toContain(
+      "Turn on call recording",
+    );
+    expect(allSet(recorder(own), false).line).toBe(
+      "Sales XRay is ready on this phone.",
+    );
+  });
+
   it("names the phone and its recordings folder, the real one first", () => {
     const status = phone(ALL, {
       recorderProfile: {

@@ -34,6 +34,9 @@ export function useSideScroll<T extends HTMLElement>(
     if (item && item.offsetLeft + item.offsetWidth > row.clientWidth)
       row.scrollLeft =
         item.offsetLeft + item.offsetWidth - row.clientWidth + 32;
+    // Before the edge, half out of view when it was tapped: back in the same way.
+    else if (item && item.offsetLeft < row.scrollLeft)
+      row.scrollLeft = Math.max(0, item.offsetLeft - 32);
     const measure = () => {
       const less = row.scrollLeft > 1;
       const more = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;

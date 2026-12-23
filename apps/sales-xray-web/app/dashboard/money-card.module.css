@@ -73,44 +73,15 @@
   color: var(--lx-home-emerald);
 }
 
-/* The rule under the title; a person who may change the deal taps it: 44 px
-   around a 20 px line. */
+/* The rule under the title. */
 .rule {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
   color: var(--sx-muted);
-  font: inherit;
   font-size: var(--sx-text-xs);
   font-weight: 550;
   line-height: var(--sx-leading-20);
   text-align: left;
-  -webkit-tap-highlight-color: transparent;
-}
-
-button.rule {
-  cursor: pointer;
-}
-
-a.rule {
-  text-decoration: none;
-}
-
-button.rule::after,
-a.rule::after {
-  position: absolute;
-  inset: 0 -8px -24px;
-  content: "";
-}
-
-.rule svg {
-  flex: none;
-  color: var(--lx-home-emerald);
+  text-wrap: balance;
 }
 
 /* ---------- One glass, two panes ---------- */
@@ -174,20 +145,41 @@ a.rule::after {
   box-shadow: inset 0 1px 0 color-mix(in oklab, white 22%, transparent);
 }
 
-.sum {
+/* A half is a button over its pane: the amount, and under it the name with the
+   mark that says it opens. */
+.figureHalf {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: grid;
   justify-items: center;
   align-content: center;
   gap: 2px;
   min-width: 0;
   margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.sum strong {
-  color: var(--sx-ink);
-  font-size: var(--sx-text-3xl);
+.figureHalf:disabled {
+  cursor: default;
+}
+
+.figureHalf > * {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.figureHalf:active:not(:disabled) > * {
+  transform: scale(0.96);
+}
+
+.figureHalf strong {
+  /* Never past the curve, whatever the text size. */
+  font-size: min(var(--sx-text-3xl), 11cqi);
   font-weight: 850;
   letter-spacing: -0.035em;
   line-height: var(--sx-leading-36);
@@ -195,20 +187,119 @@ a.rule::after {
   font-variant-numeric: tabular-nums;
 }
 
-.sum strong[data-size="mid"] {
-  font-size: var(--sx-text-2xl);
+.figureHalf strong[data-size="mid"] {
+  font-size: min(var(--sx-text-2xl), 9.4cqi);
 }
 
-.sum strong[data-size="long"] {
-  font-size: var(--sx-text-xl);
+.figureHalf strong[data-size="long"] {
+  font-size: min(var(--sx-text-xl), 8cqi);
 }
 
-.sum > span {
+.figureHalf > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--sx-ink-2);
   font-size: var(--sx-text-sm);
   font-weight: 700;
   line-height: var(--sx-leading-20);
   white-space: nowrap;
+}
+
+.figureHalf svg {
+  flex: none;
+  color: var(--tone);
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.figureHalf[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* The open half is lit, the other one steps back. */
+.pane {
+  transition: opacity 360ms linear;
+}
+
+.card[data-open] .pane:not([data-on]) {
+  opacity: 0.45;
+}
+
+/* Until a figure was opened once on this device: a soft light goes over the
+   glass a few times, so the two are seen to be buttons. */
+.glass[data-hint]::before {
+  position: absolute;
+  z-index: 1;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 34%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklab, white 72%, transparent) 50%,
+    transparent
+  );
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  animation: money-light 4.4s cubic-bezier(0.4, 0, 0.3, 1) 1.2s 4;
+}
+
+:global(:root[data-theme="dark"]) .glass[data-hint]::before {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklab, white 26%, transparent) 50%,
+    transparent
+  );
+}
+
+@keyframes money-light {
+  0% {
+    opacity: 1;
+    transform: translateX(-110%) skewX(-18deg);
+  }
+
+  34%,
+  100% {
+    opacity: 1;
+    transform: translateX(320%) skewX(-18deg);
+  }
+}
+
+/* ---------- Under the glass: the four counts, or the open half's sum ---------- */
+.under {
+  display: grid;
+  min-width: 0;
+}
+
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  min-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms linear,
+    visibility 0s linear 360ms;
+}
+
+.fold[data-shown] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 300ms linear 60ms,
+    visibility 0s;
+}
+
+.fold > div {
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
 }
 
 /* ---------- What each pane is made of ---------- */
@@ -291,14 +382,14 @@ a.rule::after {
 }
 
 .card a:focus-visible,
-.rule:focus-visible {
+.figureHalf:focus-visible {
   outline: none;
   border-radius: 14px;
   box-shadow: var(--sx-focus-ring);
 }
 
 /* Still counting: a figure's place, breathing. */
-.sum i,
+.figureHalf i,
 .figure i {
   display: block;
   width: 3.4em;
@@ -323,6 +414,14 @@ a.rule::after {
   display: grid;
   gap: 16px;
   padding: 4px 0 8px;
+}
+
+.ask {
+  margin: 0 0 -8px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
 }
 
 .amount {
@@ -355,6 +454,10 @@ a.rule::after {
   letter-spacing: inherit;
   outline: none;
   font-variant-numeric: tabular-nums;
+}
+
+.amount[data-short] input {
+  text-align: center;
 }
 
 .amount input[aria-invalid="true"] {
@@ -441,23 +544,14 @@ a.rule::after {
   font-variant-numeric: tabular-nums;
 }
 
-/* How both figures are counted. */
-.counted {
-  margin: 0;
-  color: var(--sx-ink-2);
-  font-size: var(--sx-text-xs);
-  line-height: var(--sx-leading-16);
-  text-align: center;
-  text-wrap: balance;
-}
-
 .save {
   width: 100%;
 }
 
 /* Large text on a narrow phone: a pane's words end before the curve. */
 @container (max-width: 17rem) {
-  .sum > span {
+  .figureHalf > span {
+    gap: 2px;
     font-size: min(var(--sx-text-sm), 4.6cqi);
   }
 }
@@ -483,10 +577,6 @@ a.rule::after {
 }
 
 @media (min-width: 900px) {
-  .rule:hover {
-    color: var(--sx-ink-2);
-  }
-
   .cells li > a:hover {
     background: color-mix(in oklab, var(--tone) 9%, transparent);
   }
@@ -502,13 +592,57 @@ a.rule::after {
 
 @media (prefers-reduced-motion: reduce) {
   .cells li > a,
-  a.glass,
+  .fold,
+  .fold[data-shown],
+  .pane,
+  .figureHalf > *,
+  .figureHalf svg,
   .quick button {
     transition: none;
   }
 
-  .sum i,
+  .glass[data-hint]::before {
+    animation: none;
+  }
+
+  .figureHalf i,
   .figure i {
     animation: none;
+  }
+}
+
+/* Beside the team's numbers on a computer both cards are one height: there the
+   sum lies over what is below, as the card's own lower part, and nothing moves. */
+@container home-floor (min-width: 940px) {
+  :global(html[data-ui="calm"]) .card[data-open] {
+    z-index: 5;
+    border-color: var(--sx-glass-rim-lo);
+    background: var(--sx-elevated);
+  }
+
+  :global(html[data-ui="calm"]) .under {
+    position: relative;
+  }
+
+  :global(html[data-ui="calm"]) .counts {
+    grid-template-rows: 1fr;
+  }
+
+  :global(html[data-ui="calm"]) .worked {
+    position: absolute;
+    top: 0;
+    right: -15px;
+    left: -15px;
+    box-sizing: border-box;
+    border: 1px solid var(--sx-glass-rim-lo);
+    border-top: 0;
+    border-radius: 0 0 24px 24px;
+    background: var(--sx-elevated);
+    box-shadow: 0 28px 40px -20px
+      color-mix(in oklab, var(--lx-film) 50%, transparent);
+  }
+
+  :global(html[data-ui="calm"]) .worked > div > * {
+    padding: 0 16px 14px;
   }
 }

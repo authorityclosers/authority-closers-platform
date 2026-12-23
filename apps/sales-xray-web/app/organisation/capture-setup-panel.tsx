@@ -37,6 +37,7 @@ import { useWorkspaceAccess } from "../workspace-access";
 import { PersonDisplayName } from "./people/person-display-name";
 import { MemberFace } from "../people/member-photos";
 import { PhoneCapture } from "./people/phone-capture";
+import { faultMessage, phoneFault, whosePhone } from "./phone-fault";
 import family from "./family.module.css";
 import { Ring } from "./family";
 
@@ -390,9 +391,11 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 /** The one button for whoever still has it to do. How many is the ring's to say. */
 export const helpWords = (rows: readonly CaptureTeamRow[]) =>
-  rows.length === 1
-    ? `Help ${firstName(rows[0].name)} set up`
-    : "Help them set up";
+  rows.length !== 1
+    ? "Help them set up"
+    : phoneFault(rows[0])
+      ? `Fix ${firstName(rows[0].name)}'s phone`
+      : `Help ${firstName(rows[0].name)} set up`;
 
 /** The button's place while the phones are read: the card is as tall then as after. */
 export function KeptHelp() {
@@ -427,10 +430,10 @@ export function SetupStepsSheet({
   open: boolean;
   onClose: () => void;
 }) {
+  // One phone that worked before: what is wrong with it, and only that.
+  const fault = rows.length === 1 ? phoneFault(rows[0]) : null;
   const title =
-    rows.length === 1
-      ? `Help ${firstName(rows[0].name)} set up`
-      : `Help ${rows.length} people set up`;
+    rows.length === 1 ? helpWords(rows) : `Help ${rows.length} people set up`;
   return (
     <Sheet
       data-sx-feature="org_capture_setup_steps_sheet"
@@ -446,22 +449,37 @@ export function SetupStepsSheet({
             their own phone.
           </p>
         ) : null}
-        <ol className={family.steps}>
-          <li>
-            On {rows.length === 1 ? `${firstName(rows[0].name)}'s` : "their"}{" "}
-            phone, open Sales XRay.
-          </li>
-          <li>Settings, Selling, Phone setup, then Set up.</li>
-          <li>Allow call recording and place the 10-second test call.</li>
-        </ol>
+        {fault ? <p className={family.note}>{fault.what}</p> : null}
+        {fault ? (
+          <ol className={family.steps}>
+            <li>
+              On {whosePhone(firstName(rows[0].name), fault.phone)}, open Sales
+              XRay.
+            </li>
+            {fault.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        ) : (
+          <ol className={family.steps}>
+            <li>
+              On {rows.length === 1 ? `${firstName(rows[0].name)}'s` : "their"}{" "}
+              phone, open Sales XRay.
+            </li>
+            <li>Settings, Selling, Phone setup, then Set up.</li>
+            <li>Allow call recording and place the 10-second test call.</li>
+          </ol>
+        )}
         <CopyButton
-          text={STEPS_MESSAGE}
+          text={fault ? faultMessage(fault) : STEPS_MESSAGE}
           label="Copy the steps to send"
           words="Copy the steps to send"
           variant="primary"
         />
         <p className={family.hint}>
-          Their line here reads Ready once a call&apos;s recording arrives.
+          {fault
+            ? "Their line here clears once this phone reports that it works."
+            : "Their line here reads Ready once a call's recording arrives."}
         </p>
       </div>
     </Sheet>
@@ -665,7 +683,11 @@ export function CaptureSetupPanel() {
                 : setHelping([row])
             }
           >
-            {isMe ? "Set up my phone" : "Set up phone"}
+            {isMe
+              ? "Set up my phone"
+              : phoneFault(row)
+                ? "Fix phone"
+                : "Set up phone"}
           </button>
         );
       return null;

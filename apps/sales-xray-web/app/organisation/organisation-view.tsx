@@ -23,8 +23,10 @@ import {
   Plus,
   RefreshCw,
   Send,
+  Target,
   Trash2,
   UserPlus,
+  UserCog,
   Users,
   X,
 } from "lucide-react";
@@ -66,7 +68,6 @@ import { SlideText } from "../report-library/call-parts";
 import { Address, NameOrAddress } from "../ui/address";
 import { useDesk } from "../ui/desk";
 import { OnOff } from "./setup/on-off";
-import { Picker } from "../ui/picker";
 import { Sheet } from "../ui/sheet";
 import { SectionBoundary } from "../ui/section-boundary";
 import { useWorkspaceAccess } from "../workspace-access";
@@ -86,6 +87,7 @@ import { PersonDisplayName } from "./people/person-display-name";
 import { PhoneMember } from "./people/phone-member";
 import {
   addMember,
+  changeRole,
   noOrganisationSelected,
   notLive,
   OrgApiError,
@@ -108,6 +110,7 @@ import {
   type OrgSeats,
   type Organisation,
 } from "./organisation-api";
+import { RoleChoices, RoleGuide } from "./role-choices";
 import { can, mayManage, ROLE_HINT, ROLE_LABEL, rolesToGive } from "./roles";
 import styles from "./organisation.module.css";
 import { ReceiptActivitySection } from "./receipt-activity";
@@ -629,6 +632,23 @@ export function OrganisationView({
                 }
               />
             )}
+
+            {/* The team's day, for whoever leads it. */}
+            {shows("members") && seesPhones ? (
+              <div className={family.card}>
+                <Link
+                  data-sx-feature="org_team_day_open"
+                  className={family.row}
+                  href="/organisation/team"
+                >
+                  <span className={family.tile}>
+                    <Target aria-hidden="true" />
+                  </span>
+                  <span className={family.rowTitle}>Team today</span>
+                  <ChevronRight className={family.chevron} aria-hidden="true" />
+                </Link>
+              </div>
+            ) : null}
 
             {/* Its place is kept while the phones are read, so the people
                 under it don't move down when they answer. */}
@@ -1617,6 +1637,17 @@ type MemberAction = {
   href?: string;
 };
 
+/** Three sellers or more, and nobody who is, or is invited as, their manager. */
+export const needsManager = (
+  rows: readonly Pick<OrgMember, "role" | "status" | "email">[],
+): boolean => {
+  const real = rows.filter((row) => !isTestEmail(row.email));
+  return (
+    real.filter((row) => row.role === "member" && row.status === "active")
+      .length >= 3 && !real.some((row) => row.role === "manager")
+  );
+};
+
 function MembersPanel({
   members,
   reload,
@@ -1699,6 +1730,14 @@ function MembersPanel({
     actions: MemberAction[];
   } | null>(null);
   const [shownMore, setShownMore] = useState(more);
+  // Whose role is being changed, from their row.
+  const [roleFor, setRoleFor] = useState<{
+    personId: string;
+    name: string;
+    role: OrgRole;
+  } | null>(null);
+  const [shownRoleFor, setShownRoleFor] = useState(roleFor);
+  if (roleFor && roleFor !== shownRoleFor) setShownRoleFor(roleFor);
   const desk = useDesk();
   // Leave from a phone's ⋯, on the revision it was opened with.
   const [leaveFor, setLeaveFor] = useState<{
@@ -1957,28 +1996,15 @@ function MembersPanel({
                 }
               />
             </label>
-            <label className={styles.inviteLabel} htmlFor="org-invite-role">
-              Role
-            </label>
-            <Picker
-              data-sx-feature="org_organisation_role_for_the_new"
-              sxKeys={["owner", "admin", "manager", "member", "rep", "seller"]}
-              id="org-invite-role"
-              className={styles.select}
-              mode="inline"
-              title="Role for the new person"
+            <span className={styles.inviteLabel}>What they will do</span>
+            <RoleChoices
+              feature="org_organisation_role_for_the_new"
+              label="Role for the new person"
+              roles={giveable}
               value={additionRole}
-              options={giveable.map((item) => ({
-                key: item,
-                label: ROLE_LABEL[item],
-              }))}
-              onChange={(key) => setNewRole(key as OrgRole)}
               disabled={addDisabled}
-              ariaLabel="Role for the new person"
+              onChoose={setNewRole}
             />
-            <p className={styles.inviteHint}>
-              {ROLE_HINT[additionRole]} They join once they accept.
-            </p>
             {inviteBlocked && !invalid ? (
               <small
                 id="org-add-blocked"
@@ -2044,6 +2070,44 @@ function MembersPanel({
                 />
               ))}
             </ActionList>
+          ) : null}
+        </Sheet>
+
+        <Sheet
+          data-sx-feature="org_organisation_change_role_sheet"
+          open={roleFor !== null}
+          onClose={() => setRoleFor(null)}
+          title="Change role"
+          description={shownRoleFor?.name}
+          wide="center"
+        >
+          {shownRoleFor ? (
+            <RoleChoices
+              feature="org_organisation_change_role"
+              label={`Role for ${shownRoleFor.name}`}
+              roles={giveable}
+              value={shownRoleFor.role}
+              current={shownRoleFor.role}
+              disabled={busy}
+              onChoose={(role) => {
+                const { personId, name } = shownRoleFor;
+                setRoleFor(null);
+                setConfirming({
+                  message: `Make ${name} ${ROLE_LABEL[role].toLowerCase()}?`,
+                  points: [ROLE_HINT[role]],
+                  verb: "Change role",
+                  action: async () => {
+                    await changeRole(personId, role);
+                    notify({
+                      id: ACTION_NOTICE,
+                      tone: "success",
+                      title: `${name} is now ${ROLE_LABEL[role]}`,
+                      timeout: 4000,
+                    });
+                  },
+                });
+              }}
+            />
           ) : null}
         </Sheet>
 
@@ -2155,6 +2219,19 @@ function MembersPanel({
             // The same actions, checks and confirmations as before; only
             // where they sit changed (owner bugs #182, #185).
             const actions: MemberAction[] = [];
+            if (manageable && member.status === "active")
+              actions.push({
+                key: "role",
+                label: "Change role",
+                icon: <UserCog size={20} />,
+                tone: "accent",
+                run: () =>
+                  setRoleFor({
+                    personId: member.personId,
+                    name,
+                    role: member.role,
+                  }),
+              });
             if (manageable && isOwner && member.status === "active")
               actions.push({
                 key: "owner",
@@ -2589,6 +2666,27 @@ function MembersPanel({
       {awayNames.length && list === "people" ? (
         <p className={family.note}>Not taking leads: {awayNames.join(", ")}</p>
       ) : null}
+      {/* An owner who leads three sellers or more alone: once, quietly. */}
+      {isOwner && list === "people" && needsManager(rows) ? (
+        <div className={styles.managerHint}>
+          <p className={family.note}>
+            A sales manager can run the team for you, without billing or
+            settings.
+          </p>
+          <button
+            data-sx-feature="org_organisation_invite_manager"
+            type="button"
+            className={family.link}
+            disabled={disabled}
+            onClick={() => {
+              setNewRole("manager");
+              setInviting(true);
+            }}
+          >
+            Invite a sales manager
+          </button>
+        </div>
+      ) : null}
       {leaveFailed ? (
         <p role="status" className={family.note}>
           Availability could not be loaded.{" "}
@@ -2618,14 +2716,7 @@ function MembersPanel({
         title="Who can do what"
         wide="center"
       >
-        <dl className={styles.roleList}>
-          {ORG_ROLES.map((role) => (
-            <div key={role}>
-              <dt>{ROLE_LABEL[role]}</dt>
-              <dd>{ROLE_HINT[role]}</dd>
-            </div>
-          ))}
-        </dl>
+        <RoleGuide />
       </Sheet>
     </section>
   );

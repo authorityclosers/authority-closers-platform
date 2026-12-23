@@ -3,12 +3,15 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const phone = vi.hoisted(() => ({ app: true }));
+const phone = vi.hoisted(() => ({
+  app: true,
+  last: async (): Promise<unknown> => null,
+}));
 vi.mock("./native-phone", async (original) => ({
   ...(await original<typeof import("./native-phone")>()),
   inPhoneApp: () => phone.app,
   // The phone couldn't say how the call ended (call history off).
-  readLastCall: async () => null,
+  readLastCall: () => phone.last(),
   onPhoneCall: () => () => undefined,
 }));
 
@@ -72,4 +75,38 @@ it("follows a call when the phone app says it is back in front", async () => {
   await act(async () => resume());
   expect(onReturn).toHaveBeenCalledTimes(1);
   expect(onBack).toHaveBeenCalledTimes(1);
+});
+
+// The phone may take seconds to say how the call ended (its call history, or
+// no answer at all): the question doesn't wait for it.
+it("asks at once on coming back, before the phone has said how the call ended", async () => {
+  const answered = phone.last;
+  phone.last = () => new Promise(() => undefined);
+  try {
+    const onBack = vi.fn();
+    await act(async () =>
+      root.render(<Watch onReturn={() => undefined} onBack={onBack} />),
+    );
+    rememberAppCall("lead-1", Date.now() - 10_000);
+    await act(async () => resume());
+    expect(onBack).toHaveBeenCalledTimes(1);
+  } finally {
+    phone.last = answered;
+  }
+});
+
+// Opening a lead later isn't coming back from its call.
+it("doesn't ask on opening the lead before the phone has answered", async () => {
+  const answered = phone.last;
+  phone.last = () => new Promise(() => undefined);
+  try {
+    const onBack = vi.fn();
+    rememberAppCall("lead-1", Date.now() - 10_000);
+    await act(async () =>
+      root.render(<Watch onReturn={() => undefined} onBack={onBack} />),
+    );
+    expect(onBack).not.toHaveBeenCalled();
+  } finally {
+    phone.last = answered;
+  }
 });

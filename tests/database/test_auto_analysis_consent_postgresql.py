@@ -642,6 +642,70 @@ def test_a_start_refused_for_the_moment_is_tried_again_by_itself(
     run(exercise())
 
 
+def test_a_start_that_breaks_is_marked_and_tried_again(
+    postgres_harness: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An error nobody expected: not every three seconds and then forgotten, but tried after 1,
+    5, 15 and 30 minutes more, then left as a mark the owner's count sees. The log names the
+    call and the kind of error, never its text."""
+
+    async def exercise() -> None:
+        setup = await _setup(
+            postgres_harness,
+            tmp_path,
+            gemini=True,
+            asr_provider="gemini",
+            funded=True,
+            asr_cost_paise=10,
+        )
+        setup.native.validate_source = ValidationFixtureRuntime().validate_source
+        broken = [True]
+        accept = auto_start.AutoStart._accept
+
+        async def breaks(*args: Any) -> Any:
+            if broken[0]:
+                raise RuntimeError("words from inside")
+            return await accept(*args)
+
+        monkeypatch.setattr(auto_start.AutoStart, "_accept", breaks)
+        try:
+            await _organisation(setup)
+            _install(setup)
+            starter = _starter(setup)
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                seller = await _seller_with_consent(setup, client)
+                _, recording_id = await _standing_call(setup, client)
+                start, minute = setup.clock[0], timedelta(minutes=1)
+                assert await starter.tick(now=start) == ["error"]
+                assert await starter.tick(now=start + timedelta(seconds=3)) == []
+                assert f"recording={recording_id} error=RuntimeError" in caplog.text
+                assert "words from inside" not in caplog.text
+                broken[0] = False
+                assert await starter.tick(now=start + minute) == ["started"]
+
+                broken[0] = True
+                _, lost = await _standing_call(setup, client, audio=_another_recording())
+                tried = [
+                    after
+                    for after in range(120)
+                    if await starter.tick(now=start + after * minute) == ["error"]
+                ]
+                assert tried == [0, 1, 6, 21, 51]
+                waits = await _events(setup, seller.person_id, auto_start.WAITING)
+                marks = [e.payload for e in waits if e.resource_id == str(lost)]
+                assert {mark["reason"] for mark in marks} == {auto_start.UNEXPECTED}
+                assert ["again_at" in mark for mark in marks] == [True] * 4 + [False]
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
 class _NoRoom:
     """The budget's own limits, with nothing left to spend."""
 

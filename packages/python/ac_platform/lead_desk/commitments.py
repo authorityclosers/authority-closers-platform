@@ -441,7 +441,8 @@ def settle(when: Mapping[str, Any], at: datetime) -> dict[str, Any]:
     "Tomorrow" is the day after the call and "Friday" a Friday: a date that is none of the
     days the words may mean becomes the one they name, at the same clock time. A date the
     words allow stays, and so does one for words that give the date itself ("27 December")
-    or name no day. With no date, the moment the words mean; with no clock time, theirs."""
+    or name no day. With no date, the moment the words mean; with no clock time, theirs.
+    Words that name only a day ("Friday") give the day alone."""
     settled = dict(when)
     text = settled.get("text")
     if not isinstance(text, str) or not text.strip():
@@ -454,7 +455,10 @@ def settle(when: Mapping[str, Any], at: datetime) -> dict[str, Any]:
     given, clock = settled.get("date"), settled.get("time")
     if given is None:
         if known and not itself:
-            settled.update(date=moment.date().isoformat(), time=moment.strftime("%H:%M"))
+            settled["date"] = moment.date().isoformat()
+            # A day with no time of day keeps none: who reads it knows when the team opens.
+            if said.clock or said.part_hour is not None or moment.time() != time(10, 0):
+                settled["time"] = moment.strftime("%H:%M")
         return settled
     try:
         day = date.fromisoformat(given)
