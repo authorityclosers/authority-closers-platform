@@ -124,6 +124,7 @@ from ac_platform.lead_desk.contracts import (
     MeetingInput,
     MessageSent,
     MessageTemplate,
+    Moved,
     MoveOption,
     NewLead,
     NoteCommand,
@@ -1562,6 +1563,7 @@ class LeadDesk:
         for key in {journeys.pipeline_of(lead) for lead in leads}:
             await self._labels(key)
         names = await self._names(lead.owner_person_id for lead in leads)
+        photos = await person_photos.photo_urls(self.db, (lead.owner_person_id for lead in leads))
         day_end = self._day_start() + timedelta(days=1)
         full = bool((await self.settings())[1].get("show_full_phones"))
         kinds = await self._next_task_kinds(leads)
@@ -1581,6 +1583,9 @@ class LeadDesk:
                 update={
                     **summaries[lead.id].model_dump(exclude={"sla"}),
                     "sla": summaries[lead.id].sla,
+                    "owner_photo_url": photos.get(lead.owner_person_id)
+                    if lead.owner_person_id
+                    else None,
                 }
             )
             for lead in leads
@@ -2570,7 +2575,7 @@ class LeadDesk:
         import_batch: UUID | None = None,
         interest: str | None = None,
         freeze: int | None = None,
-        moved: months.Moved | None = None,
+        moved: Moved | None = None,
         moved_from: date | None = None,
         moved_to: date | None = None,
     ) -> LeadPage:
@@ -2622,7 +2627,8 @@ class LeadDesk:
                     where.append(Lead.owner_person_id.is_(None))
                 elif owner_state == "left":
                     where.extend((Lead.owner_person_id.is_not(None), ~older_leads.active_owner()))
-            else:
+            elif since is None and until is None:
+                # Asked for by the days they came in, they all show, however quiet since.
                 where.append(~kept_out)
         if shelf is not None:
             # The Archived list and the Bin (shelf.py): every side, no work view; the Bin
@@ -8027,6 +8033,8 @@ class LeadDesk:
                 ).where(
                     Lead.tenant_id == self.tenant_id,
                     begin <= ARRIVED,
+                    # A past day or month: not the leads that came in since.
+                    until > ARRIVED,
                     Lead.owner_person_id.is_not(None),
                     # Speeds only: a lead nobody called yet has none.
                     Lead.first_contact_at.is_not(None),

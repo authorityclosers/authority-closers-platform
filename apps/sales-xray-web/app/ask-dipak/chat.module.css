@@ -1253,11 +1253,6 @@
 .chat .header .modeSwitch button[aria-pressed="true"] {
   color: var(--sx-ink);
 }
-.header .modeSwitch [class*="segmentPill"] {
-  top: 3px;
-  bottom: 3px;
-  border-radius: var(--sx-radius-pill);
-}
 
 /* The empty chat: mark and one question in the middle, starters above the box. */
 .welcome {

@@ -12,7 +12,7 @@ from uuid import UUID
 from pydantic import Field
 from sqlalchemy import Date, and_, cast, exists, func, or_, select
 
-from ac_platform.lead_desk.contracts import SCHEMA, Model
+from ac_platform.lead_desk.contracts import SCHEMA, Model, Moved
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.history import worked
 from ac_platform.lead_desk.hours import IST
@@ -23,8 +23,6 @@ from ac_platform.lead_desk.models import Lead, LeadEvent
 if TYPE_CHECKING:
     from ac_platform.lead_desk.store import LeadDesk
 
-# What a lead can have reached in a period: the numbers of Growth's funnel.
-Moved = Literal["interested", "meetings", "held", "won"]
 # When a lead came in, as the person sent it (store.ARRIVED).
 ARRIVED: Final = func.coalesce(Lead.received_at, Lead.created_at)
 # As far back as the picker goes: three years, newest first.

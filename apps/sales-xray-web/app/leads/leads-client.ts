@@ -1033,6 +1033,8 @@ export type LeadSide = "inbound" | "cold";
 export type WorkView = "to_call" | "follow_ups" | "interested" | "all";
 /** Follow-ups due today, overdue or upcoming. */
 export type FollowUpWhen = "today" | "overdue" | "upcoming";
+export type ListMoved = "interested" | "meetings" | "held" | "won";
+
 export type ListMore = {
   fresh?: "1";
   /** "Interested in", as matching reads it (SX-AFTERCALL, 19 Dec 2026). */
@@ -1057,6 +1059,11 @@ export type ListMore = {
   /** A range of days by when each lead came in, both days in ("2026-11-02"). */
   since?: string | null;
   until?: string | null;
+  /** The leads that reached a stage between two days, both in, as Growth's
+   *  numbers count them; by whoever moved them. */
+  moved?: ListMoved | null;
+  moved_from?: string | null;
+  moved_to?: string | null;
   sort?: ListSort | null;
   order?: "asc" | "desc" | null;
   /** The leads carrying one of the workspace's tags (its id). */
@@ -1091,6 +1098,9 @@ export function moreParams(
       ["created", more.created],
       ["since", more.since],
       ["until", more.until],
+      ["moved", more.moved],
+      ["moved_from", more.moved ? more.moved_from : null],
+      ["moved_to", more.moved ? more.moved_to : null],
       ["tag", more.tag],
       ["sort", more.sort],
       ["order", more.sort ? more.order : null],
@@ -1478,6 +1488,9 @@ export type LeadFilter = {
   when?: "today" | "overdue" | "upcoming" | null;
   since?: string | null;
   until?: string | null;
+  moved?: ListMoved | null;
+  moved_from?: string | null;
+  moved_to?: string | null;
   test?: boolean;
   older?: boolean;
   duplicates?: boolean;
@@ -2430,9 +2443,14 @@ export type Performance = {
 export type Period = 1 | 7 | 30;
 
 /** How sales went today, or over 7 or 30 days, beside the period before. */
-export function readPerformance(days: Period, signal?: AbortSignal) {
+export function readPerformance(
+  days: Period,
+  signal?: AbortSignal,
+  /** One month from end to end, or so far while it runs ("2026-10"). */
+  of?: string | null,
+) {
   return request<Performance>(
-    `/reports/performance?days=${days}`,
+    `/reports/performance?${of ? `of=${of}` : `days=${days}`}`,
     { signal },
     false,
     REPORT_WAIT_MS,

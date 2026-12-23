@@ -552,7 +552,10 @@ export function SideBlock({
   own,
   inbound,
   onSide,
+  short = false,
 }: {
+  /** "Inbound" and "Cold" alone, on a computer's small pair. */
+  short?: boolean;
   side: Side;
   access: SidesAccess;
   own: HomeSide | null;
@@ -568,6 +571,7 @@ export function SideBlock({
           data-sx-feature="home_seller_side"
           value={side}
           onChange={onSide}
+          short={short}
           tone="home"
         />
         {waiting > 0 && own ? (

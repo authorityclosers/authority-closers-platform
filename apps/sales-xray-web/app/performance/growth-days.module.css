@@ -112,6 +112,10 @@
   scrollbar-width: none;
 }
 
+.rail[hidden] {
+  display: none;
+}
+
 .rail::-webkit-scrollbar {
   display: none;
 }
@@ -204,6 +208,23 @@
 
 .tube[data-lit]::before {
   background: var(--sx-gloss);
+}
+
+/* A month's name is wider than a day's date. */
+.rail[data-months] .tube {
+  flex-basis: calc((100% - 24px) / 5);
+}
+
+@media (min-width: 900px) {
+  .rail[data-months] {
+    margin-inline: 0;
+    padding-inline: 2px;
+    justify-content: flex-end;
+  }
+
+  .rail[data-months] .tube {
+    flex-basis: 76px;
+  }
 }
 
 .tube:active {
