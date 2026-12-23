@@ -27,6 +27,10 @@ vi.mock("../leads/work-views", () => {
   asked.push("the Leads page's views");
   return { CallBand: () => null };
 });
+vi.mock("../leads/pipeline/blocks", () => {
+  asked.push("a stage sheet's parts");
+  return { amountOf: () => null };
+});
 vi.mock("../leads/tasks-view", () => {
   asked.push("the Tasks page");
   return { forWhom: () => "" };
@@ -54,7 +58,7 @@ afterEach(() => {
   host.remove();
 });
 
-it("opens Home with its own code: the lead's sheet, the Calls page, the Tasks page and Leads' views are not in it", async () => {
+it("opens Home with its own code: a lead's and a stage's sheet, the Calls page, the Tasks page and Leads' views are not in it", async () => {
   await import("./dashboard-view");
   expect(asked).toEqual([]);
 });
