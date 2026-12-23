@@ -22,7 +22,6 @@ import {
   ThumbsUp,
   type LucideIcon,
 } from "lucide-react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useId, useState } from "react";
 
@@ -32,6 +31,8 @@ import { deskRequest, type LeadPage } from "../leads/leads-client";
 import { shortCount } from "../performance/short-count";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { useDesk } from "../ui/desk";
+import { late } from "../ui/late";
+import { ReadyParts } from "../ui/ready-parts";
 import { useHomeRead } from "./home-load";
 import { sideParam, type FloorSide } from "./home-side";
 import styles from "./money-card.module.css";
@@ -40,9 +41,11 @@ import { inr, readRevenueTargets, type RevenueTargets } from "./revenue-client";
 import { RiskFire } from "./risk-fire";
 import { leadsHref } from "./seller-home";
 
-const DealSheet = dynamic(() =>
+const DealSheet = late(() =>
   import("./money-deal-sheet").then((module) => module.DealSheet),
 );
+/** What a tap on the card opens. */
+const DEAL = [DealSheet];
 
 /** 5 wins in every 100 leads, until the owner gives another rule. */
 export const CLOSE_RATE = 5 / 100;
@@ -365,6 +368,7 @@ export function MoneyCard({ side }: { side: FloorSide }) {
         report={report}
         onDeal={known?.can_manage ? () => setChanging(true) : undefined}
       />
+      {known?.can_manage ? <ReadyParts parts={DEAL} /> : null}
       {known?.can_manage && changing !== null ? (
         <DealSheet
           open={changing}

@@ -641,7 +641,7 @@ it("explains the fictional AC Sandbox to its owner, with links to its views", as
   expect(views).toEqual([
     "/organisation/insights?range=all",
     "/coaching?view=team",
-    "/organisation?tab=members",
+    "/settings/team",
     "/analysis/calls",
   ]);
 });

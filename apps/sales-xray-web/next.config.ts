@@ -150,6 +150,12 @@ const config: NextConfig = {
               }),
             ),
             { source: "/download", destination: "/apps", permanent: true },
+            // A few buttons named this until 23 Dec 2026.
+            {
+              source: "/new-analysis",
+              destination: "/analysis/new",
+              permanent: false,
+            },
             {
               source: "/calls",
               destination: "/analysis/calls",

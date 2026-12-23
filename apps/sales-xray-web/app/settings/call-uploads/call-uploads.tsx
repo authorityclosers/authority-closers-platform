@@ -222,7 +222,7 @@ export function CallUploads() {
           <Link
             data-sx-feature="settings_call_uploads_upload_a_call"
             className={styles.primaryLink}
-            href="/new-analysis"
+            href="/analysis/new"
           >
             Upload a call
           </Link>
@@ -422,7 +422,7 @@ export function CallUploads() {
           <Link
             data-sx-feature="settings_call_uploads_find_older_calls"
             className={styles.setting}
-            href="/calls#old-calls"
+            href="/analysis/calls#old-calls"
           >
             <span className={styles.rowText}>
               <strong>Find older calls</strong>

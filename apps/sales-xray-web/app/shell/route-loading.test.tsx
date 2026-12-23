@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import Loading from "../loading";
-import { routeLoadingKind } from "./route-loading";
+import { readyOutline, RouteLoading, routeLoadingKind } from "./route-loading";
 
 /**
  * What the root loading screen shows, after waiting (briefly) until `settled`:
@@ -107,4 +107,34 @@ it("draws the opened page's outline at the root while it loads", async () => {
   const plain = await html(<Loading />);
   expect(plain).toContain('aria-busy="true"');
   expect(plain).not.toContain("data-lightbox-shell");
+});
+
+it("shows a pressed place's own outline with the press, once its code is here", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise<Response>(() => {})),
+  );
+  place.pathname = "/dashboard";
+  const first = async (pathname: string) => {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    // One frame, nothing waited for: what the finger sees.
+    act(() => root.render(<RouteLoading pathname={pathname} />));
+    const seen = host.textContent ?? "";
+    await act(async () => root.unmount());
+    return seen;
+  };
+  const own = "Drop your call recording here";
+  // Not fetched yet: the shared outline holds its place, and the page's own
+  // comes as soon as its code does, without React's 0.3 s.
+  expect(await first("/analysis/new")).not.toContain(own);
+  readyOutline("/analysis/new?from=home");
+  for (let tries = 0; tries < 100; tries++) {
+    if ((await first("/analysis/new")).includes(own)) break;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  expect(await first("/analysis/new")).toContain(own);
+  // A place without an outline of its own to fetch is left alone.
+  expect(() => readyOutline("/leads")).not.toThrow();
+  vi.unstubAllGlobals();
 });

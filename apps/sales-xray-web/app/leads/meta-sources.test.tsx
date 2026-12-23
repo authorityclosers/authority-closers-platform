@@ -144,9 +144,7 @@ it("says what is connected and sends Page changes to Leads setup", async () => {
   const manage = [...tile().querySelectorAll("a")].find(
     (link) => link.textContent === "Manage Pages",
   );
-  expect(manage?.getAttribute("href")).toBe(
-    "/organisation?tab=leads&part=sources",
-  );
+  expect(manage?.getAttribute("href")).toBe("/settings/sources");
   // No Page or form rows, switches or older-leads buttons here any more.
   expect(tile().querySelector('[role="switch"]')).toBeNull();
   expect(tile().textContent).not.toContain("Bring old leads");

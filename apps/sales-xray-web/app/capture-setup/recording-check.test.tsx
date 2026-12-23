@@ -232,7 +232,7 @@ it("once a day says what still choosing costs, in the line's place", async () =>
   );
   // On the web, Turn on is Settings' one-tap switch.
   expect(host.querySelector("a")?.getAttribute("href")).toBe(
-    "/settings?section=privacy",
+    "/settings/privacy",
   );
   // The same day, the next visit has the usual line.
   await act(async () => root.unmount());

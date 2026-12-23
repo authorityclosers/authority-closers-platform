@@ -97,13 +97,14 @@
   box-shadow: var(--sx-focus-ring);
 }
 
-/* Large text or a narrow phone: the words keep their room, the pictures go. */
+/* Large text or a narrow phone: the words keep their room, the pictures go
+   (measured in the words' own size). */
 .option svg {
   display: none;
   flex: none;
 }
 
-@container (min-width: 16rem) {
+@container (min-width: 16em) {
   .option svg {
     display: block;
   }

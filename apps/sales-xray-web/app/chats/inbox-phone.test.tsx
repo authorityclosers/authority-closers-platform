@@ -13,6 +13,9 @@ import {
   NO_INBOX_FILTER,
   type InboxFilter,
 } from "./inbox-phone";
+import { ChatListSkeleton } from "./chats-skeleton";
+import { noteChats } from "./none-yet";
+import { WorkspaceAccessContext } from "../workspace-access";
 
 const ASHA = "00000000-0000-4000-8000-000000000001";
 const RAVI = "00000000-0000-4000-8000-000000000002";
@@ -174,4 +177,49 @@ it("goes back to the page of the app before it, and to Leads when there is none"
   expect(back).toHaveBeenCalledOnce();
   expect(router.replace).not.toHaveBeenCalled();
   back.mockRestore();
+});
+
+it("shows no row of zeros and no search before the first chat", async () => {
+  await act(async () =>
+    root.render(
+      <InboxBar
+        filter={NO_INBOX_FILTER}
+        onChange={() => undefined}
+        threads={[]}
+        views={inboxOf([], NO_INBOX_FILTER, {}).views}
+        manages
+      />,
+    ),
+  );
+  expect(host.querySelector('[aria-label="Show"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Find a chat"]')).toBeNull();
+  expect(host.textContent).toBe("Chats");
+});
+
+it("draws the outline's views only where the last look found a chat", async () => {
+  const outline = async (tenantId: string) => {
+    await act(async () =>
+      root.render(
+        <WorkspaceAccessContext.Provider
+          value={{
+            status: "ready",
+            authenticated: true,
+            context: { personId: ASHA, sessionId: "s", tenantId },
+            retry: () => undefined,
+          }}
+        >
+          <ChatListSkeleton key={Math.random()} manages />
+        </WorkspaceAccessContext.Provider>,
+      ),
+    );
+    return host.querySelectorAll("small").length;
+  };
+  window.localStorage.clear();
+  expect(await outline("one")).toBeGreaterThan(3);
+  noteChats(`${ASHA}:one`, true);
+  expect(await outline("one")).toBe(0);
+  // Another company's outline is its own; and a first chat brings them back.
+  expect(await outline("two")).toBeGreaterThan(3);
+  noteChats(`${ASHA}:one`, false);
+  expect(await outline("one")).toBeGreaterThan(3);
 });

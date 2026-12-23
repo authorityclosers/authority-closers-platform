@@ -29,12 +29,12 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(calls.search),
 }));
 // Parts that load on demand say which one opened and with what.
-vi.mock("next/dynamic", async () => {
+vi.mock("../ui/late", async () => {
   const { createElement } = await import("react");
   return {
-    default: (load: () => unknown) => {
+    late: (load: () => unknown) => {
       const from = String(load);
-      return function StandIn(props: Record<string, unknown>) {
+      function StandIn(props: Record<string, unknown>) {
         if (from.includes("leakage-basis") && !props.open) return null;
         const part =
           from.match(/module\.(\w+)/)?.[1] ??
@@ -45,7 +45,8 @@ vi.mock("next/dynamic", async () => {
           "data-of": String(props.reason ?? props.person ?? ""),
           "data-now": String(props.now ?? ""),
         });
-      };
+      }
+      return Object.assign(StandIn, { load: async () => undefined });
     },
   };
 });

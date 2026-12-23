@@ -252,7 +252,7 @@ it("opens a past day from its tube, and steps the old numbers back meanwhile", a
   const tube = host.querySelector<HTMLButtonElement>(
     `[data-day="${yesterday}"]`,
   )!;
-  expect(tube.getAttribute("aria-label")).toMatch(/: 12 calls$/);
+  expect(tube.getAttribute("aria-label")).toMatch(/, 12 calls$/);
   let go = () => {};
   held = new Promise<void>((done) => (go = done));
   await act(async () => tube.click());

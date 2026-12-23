@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { learnerAuthLinksForHost } from "../account-auth";
+import { freshSignIn } from "../welcome/setup-state";
 import LoginPage from "./page";
 
 (
@@ -47,6 +48,7 @@ async function click(text: string) {
 }
 
 beforeEach(() => {
+  window.sessionStorage.clear();
   window.history.replaceState(null, "", "/login");
   host = document.createElement("div");
   document.body.append(host);
@@ -114,6 +116,8 @@ it.each([
   );
   await flush();
   expect(assign).toHaveBeenCalledExactlyOnceWith(expected);
+  // Only a sign-in that lands on Home offers the set-up.
+  expect(freshSignIn()).toBe(expected === "/dashboard");
 });
 
 it("opens the versioned code-first flow without initiating sign-in before consent", async () => {

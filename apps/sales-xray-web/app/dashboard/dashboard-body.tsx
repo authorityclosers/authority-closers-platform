@@ -268,7 +268,7 @@ export function DashboardBody({
               summary === null ? (
                 <Quiet
                   text="Your call analysis shows here once a call is analysed."
-                  action={{ href: "/new-analysis", label: "Analyse a call" }}
+                  action={{ href: "/analysis/new", label: "Analyse a call" }}
                 />
               ) : (
                 // Calls analysed and Reports ready, one at a time on a phone
@@ -622,7 +622,7 @@ function SandboxCard({ facts, team }: { facts: SandboxFacts; team: boolean }) {
           <>
             <Link
               data-sx-feature="home_dashboard_body_people"
-              href="/organisation?tab=members"
+              href="/settings/team"
             >
               People
             </Link>

@@ -26,7 +26,7 @@ export const NOT_NOW_MS = 7 * 24 * 60 * 60 * 1000;
 export const ASKED_ON_KEY = "sx.autoAnalysis.askedOn";
 
 /** Where the person turns it off again. */
-export const AUTO_ANALYSIS_SETTINGS_HREF = "/settings?section=privacy";
+export const AUTO_ANALYSIS_SETTINGS_HREF = "/settings/privacy";
 
 export function afterCallStart(
   view: AutoAnalysis | null,

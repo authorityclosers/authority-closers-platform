@@ -327,6 +327,10 @@ export function cameWords(iso: string, now: Date = new Date()): string {
  */
 export const DrawnAt = createContext<string | null>(null);
 
+/** A source's words up to "Added by hand" keep their room on a phone's row; a
+ *  longer one (a file's own list name) gives way to the time and the owner. */
+const LONG_SOURCE = 13;
+
 export function LeadLine({
   row,
   onOpen,
@@ -419,6 +423,8 @@ export function LeadLine({
   const seenAt = useSeenAt();
   const arrived = arrivedAt(row);
   const isNew = isNewSince(row, seenAt);
+  // The source's kind only; the programme is the lead page's (part 01).
+  const from = shortSource(row).split(" · ")[0];
   const sub = compact ? (
     <>
       {/* The stage's own drawn mark, not a dot (owner, live bench, 12 Dec
@@ -436,7 +442,10 @@ export function LeadLine({
       {/* The source and what follows it ("Meta Ads · Sneha"), as one line
           on a phone (v1.96 device polish: "· Venkatesh" and "· Meta Ads"
           wrapped onto lines of their own at 360). */}
-      <span className={styles.leadMeta}>
+      <span
+        className={styles.leadMeta}
+        data-long={from.length > LONG_SOURCE || undefined}
+      >
         <span
           className={`${styles.leadPart} ${styles.leadSourcePart}`}
           data-peek="source"
@@ -449,8 +458,7 @@ export function LeadLine({
             className={styles.leadSource}
             title={row.source_label || undefined}
           >
-            {/* The source's kind only; the programme is the lead page's (part 01). */}
-            {shortSource(row).split(" · ")[0]}
+            {from}
           </span>
         </span>
         {showOwner && row.owner_name ? (

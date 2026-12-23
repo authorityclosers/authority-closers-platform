@@ -81,7 +81,9 @@
 }
 
 /* On a phone the word alone: the question needs the room. */
-.answer {
+/* Named twice: it must win over the glass's own button, whichever sheet
+   loads last. */
+.answer.answer {
   padding: 0 14px;
 }
 
@@ -118,7 +120,7 @@
     height: 34px;
   }
 
-  .answer {
+  .answer.answer {
     padding: 0 10px;
   }
 }
@@ -142,7 +144,7 @@
     line-height: var(--sx-leading-20);
   }
 
-  .answer {
+  .answer.answer {
     min-height: 38px;
     cursor: pointer;
   }

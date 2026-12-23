@@ -184,7 +184,7 @@ export function TeamMore({ sellers }: { sellers: number }) {
       note: sellers
         ? `${sellers} ${sellers === 1 ? "seller" : "sellers"} and how each one does`
         : "Sellers and how each one does",
-      href: "/organisation?tab=team",
+      href: "/settings/team",
     },
     {
       key: "reports",

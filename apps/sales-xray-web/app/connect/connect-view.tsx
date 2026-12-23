@@ -249,7 +249,7 @@ export function ConnectView() {
               <Link
                 data-sx-feature="connect_main_open_sales_x_ray"
                 className={styles.primary}
-                href="/"
+                href="/dashboard"
               >
                 Open Sales XRay
               </Link>

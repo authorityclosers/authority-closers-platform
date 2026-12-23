@@ -3168,7 +3168,8 @@ span.homeName {
 /* Phones: the company's name in the bar is never cut (owner, 13 Nov 2026).
    Each of its two lines gets smaller only when its letters, about 0.72 em
    each in these capitals, would not fit the room that its mark, the switch
-   and the buttons leave. A report's bar keeps its own rule. */
+   and the buttons leave, and never smaller than one can read (23 Dec 2026): a
+   line still too long slides below. A report's bar keeps its own rule. */
 @media (max-width: 899.98px) {
   .mobileBar:not([data-report-bar]) .homeLead {
     container-type: inline-size;
@@ -3176,6 +3177,7 @@ span.homeName {
 
   .mobileBar:not([data-report-bar]) .homeName {
     --sx-home-room: calc(100cqi - 60px);
+    --sx-home-least: var(--sx-text-2xs);
   }
 
   .mobileBar:not([data-report-bar]) button.homeName {
@@ -3187,17 +3189,84 @@ span.homeName {
   }
 
   .mobileBar:not([data-report-bar]) .homeName small {
-    font-size: min(var(--sx-text-xs), var(--sx-home-fit));
+    font-size: max(
+      var(--sx-home-least),
+      min(var(--sx-text-xs), var(--sx-home-fit))
+    );
   }
 
   .mobileBar:not([data-report-bar]) .homeName b {
-    font-size: min(var(--sx-text-xl), 19px, var(--sx-home-fit));
+    font-size: max(
+      var(--sx-home-least),
+      min(var(--sx-text-xl), 19px, var(--sx-home-fit))
+    );
   }
 }
 
 @media (max-width: 375px) {
   .mobileBar:not([data-report-bar]) .homeName b {
-    font-size: min(var(--sx-text-xl), 17px, var(--sx-home-fit));
+    font-size: max(
+      var(--sx-home-least),
+      min(var(--sx-text-xl), 17px, var(--sx-home-fit))
+    );
+  }
+}
+
+/* Too long at its smallest: the name rests at its start, then both its lines
+   go to their end and back together. The box keeps room over and under the
+   letters for signs above and below them. */
+@media (max-width: 899.98px) {
+  .mobileBar:not([data-report-bar]) .homeName > span[data-sliding] {
+    overflow: hidden;
+    margin: -4px 0 -4px -4px;
+    padding: 4px 0 4px 4px;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black 4px,
+      black calc(100% - 12px),
+      transparent
+    );
+  }
+
+  .mobileBar:not([data-report-bar])
+    .homeName
+    > span[data-sliding]
+    > :is(small, b) {
+    overflow: visible;
+    animation: company-name var(--slide-time, 8s) ease-in-out infinite;
+  }
+}
+
+@keyframes company-name {
+  0%,
+  55% {
+    transform: translateX(0);
+  }
+
+  70%,
+  78% {
+    transform: translateX(var(--slide-by, 0));
+  }
+
+  93%,
+  100% {
+    transform: translateX(0);
+  }
+}
+
+/* Nothing slides without motion: there the whole name gets as small as it
+   must to stand in its room. */
+@media (max-width: 899.98px) and (prefers-reduced-motion: reduce) {
+  .mobileBar:not([data-report-bar]) .homeName {
+    --sx-home-least: 0px;
+  }
+
+  .mobileBar:not([data-report-bar])
+    .homeName
+    > span[data-sliding]
+    > :is(small, b) {
+    animation: none;
   }
 }
 

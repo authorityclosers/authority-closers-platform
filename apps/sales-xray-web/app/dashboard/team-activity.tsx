@@ -440,7 +440,7 @@ export function TeamActivity({
         <Link
           data-sx-feature="home_team_activity_open_the_team"
           className={timeline.sheetLink}
-          href="/organisation?tab=team"
+          href="/settings/team"
         >
           Open the team
           <ChevronRight size={16} aria-hidden="true" />
@@ -507,7 +507,7 @@ export function TeamActivity({
           <Link
             data-sx-feature="home_team_activity_team"
             className={styles.more}
-            href="/organisation?tab=team"
+            href="/settings/team"
           >
             Team
             <ChevronRight size={16} aria-hidden="true" />

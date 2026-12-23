@@ -36,11 +36,14 @@ vi.mock("next/navigation", async () => {
     },
   };
 });
-vi.mock("next/dynamic", () => ({
-  default: () =>
-    function Part({ person }: { person?: string }) {
-      return person ? <div data-person={person} /> : null;
-    },
+vi.mock("../ui/late", () => ({
+  late: () =>
+    Object.assign(
+      function Part({ person }: { person?: string }) {
+        return person ? <div data-person={person} /> : null;
+      },
+      { load: async () => undefined },
+    ),
 }));
 vi.mock("../acquisition-shell", () => ({
   AcquisitionShell: ({ children }: { children: React.ReactNode }) => (

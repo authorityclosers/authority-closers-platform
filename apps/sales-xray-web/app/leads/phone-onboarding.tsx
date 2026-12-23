@@ -11,7 +11,6 @@
  * phone before.
  */
 
-import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 
 import { CAPTURE_SETUP_ATTRIBUTE } from "../capture-setup/capture-setup-rules";
@@ -23,11 +22,11 @@ import { FIRST_RUN_ATTRIBUTE } from "../welcome/setup-state";
 import { useWorkspaceAccess } from "../workspace-access";
 import { callRecorderStatus, inPhoneApp, setupStatus } from "./native-phone";
 import { flowSteps } from "./phone-setup-steps";
+import { late } from "../ui/late";
 
 // "Set up this phone" loads when it opens: most starts never show it.
-const PhoneSetupFlow = dynamic(
-  () => import("./phone-setup-flow").then((module) => module.PhoneSetupFlow),
-  { ssr: false },
+const PhoneSetupFlow = late(() =>
+  import("./phone-setup-flow").then((module) => module.PhoneSetupFlow),
 );
 
 export const ONBOARDED_KEY = "sx-phone-onboarded";

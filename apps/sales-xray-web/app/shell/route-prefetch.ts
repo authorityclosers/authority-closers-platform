@@ -146,8 +146,14 @@ export function usePlacePrefetch(enabled: boolean, warm?: () => void) {
   }, [enabled, router]);
 }
 
-/** A mouse resting on any app link prefetches it (touch: Next.js does it). */
-export function useHoverPrefetch(enabled: boolean) {
+/**
+ * A mouse resting on any app link prefetches it (touch: Next.js does it);
+ * then `also`, for what the press shows first (its outline).
+ */
+export function useHoverPrefetch(
+  enabled: boolean,
+  also?: (href: string) => void,
+) {
   const router = useAppRouter();
   useEffect(() => {
     if (!router || !enabled || process.env.NODE_ENV === "test") return;
@@ -162,10 +168,10 @@ export function useHoverPrefetch(enabled: boolean) {
       if (url.origin !== window.location.origin) return;
       if (timer !== null) window.clearTimeout(timer);
       // A short rest, so sweeping across a list prefetches nothing.
-      timer = window.setTimeout(
-        () => prefetchPlace(router, url.pathname + url.search),
-        80,
-      );
+      timer = window.setTimeout(() => {
+        prefetchPlace(router, url.pathname + url.search);
+        also?.(url.pathname);
+      }, 80);
     };
     const onOut = () => {
       if (timer !== null) window.clearTimeout(timer);
@@ -178,5 +184,5 @@ export function useHoverPrefetch(enabled: boolean) {
       document.removeEventListener("pointerover", onOver);
       document.removeEventListener("pointerout", onOut);
     };
-  }, [enabled, router]);
+  }, [enabled, router, also]);
 }

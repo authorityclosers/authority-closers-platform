@@ -9,6 +9,8 @@
  * person; an account that already has an organisation or a call never sees it.
  */
 
+import { looksLikeApp } from "../in-app";
+
 export type SetupPath = "business" | "solo" | "join" | "pick" | "about";
 export type SetupStep =
   | "workspace"
@@ -201,11 +203,13 @@ export function firstName(name: string | null | undefined) {
 
 // Set when the sign-in screen finishes without a call file waiting, so Home
 // checks for a first run once, right after that sign-in, and never mid-upload.
+// It holds the time: someone who went to work first is not taken out of it.
 const FRESH_SIGN_IN_KEY = "sx-fresh-sign-in";
+const FRESH_SIGN_IN_MS = 2 * 60_000;
 
 export function noteFreshSignIn() {
   try {
-    window.sessionStorage.setItem(FRESH_SIGN_IN_KEY, "1");
+    window.sessionStorage.setItem(FRESH_SIGN_IN_KEY, String(Date.now()));
   } catch {
     // Without storage no first run is offered; the app still opens.
   }
@@ -213,7 +217,8 @@ export function noteFreshSignIn() {
 
 export function freshSignIn() {
   try {
-    return window.sessionStorage.getItem(FRESH_SIGN_IN_KEY) === "1";
+    const at = Number(window.sessionStorage.getItem(FRESH_SIGN_IN_KEY));
+    return at > 0 && Math.abs(Date.now() - at) < FRESH_SIGN_IN_MS;
   } catch {
     return false;
   }
@@ -225,4 +230,16 @@ export function forgetFreshSignIn() {
   } catch {
     // Nothing kept.
   }
+}
+
+/**
+ * Where a sign-in on the website leads. Only one that lands on Home offers the
+ * first run; one that leads to a call, a lead or New analysis lets the person
+ * work there, and Home stays Home when they come to it later. The phone apps
+ * keep their own way for now.
+ */
+export function settleFreshSignIn(path: string) {
+  if (/^\/(?:dashboard\/?)?(?:[?#]|$)/.test(path)) return;
+  if (looksLikeApp(window.navigator.userAgent, window)) return;
+  forgetFreshSignIn();
 }

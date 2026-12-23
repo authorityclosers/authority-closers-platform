@@ -393,7 +393,12 @@ export function hubTabSetting(
     case "overview":
       return "/settings";
     case "team":
+    // Two older names. A server sends them on by itself (next.config.ts); the
+    // phone app's own copy of the pages has no server in between.
+    case "members":
       return "/settings/team";
+    case "integrations":
+      return "/settings/developers";
     case "leads":
       return part === "stages"
         ? "/settings/stages"

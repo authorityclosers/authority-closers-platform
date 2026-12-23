@@ -15,13 +15,13 @@ import {
   Landmark,
   LoaderCircle,
   MonitorSmartphone,
-  PawPrint,
   PenLine,
   Phone,
   Plane,
   Plug,
   ShieldCheck,
   ShoppingBag,
+  Smile,
   Sparkles,
   UserPlus,
   Users,
@@ -181,7 +181,7 @@ export function joinedWith(role: string): {
     return {
       line: "You see the team’s leads, calls and results.",
       label: "See the team’s day",
-      href: "/",
+      href: HOME_HREF,
       works: false,
     };
   return {
@@ -392,6 +392,9 @@ async function readPerson(
   };
 }
 
+/** Home by its own name: "/" is New analysis in the phone apps' web copy. */
+const HOME_HREF = "/dashboard";
+
 function leave(
   personId: string | undefined,
   mark: "done" | "skipped",
@@ -474,7 +477,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
       .then((found) => {
         if (controller.signal.aborted) return;
         if (found === "signed-out") return window.location.replace("/");
-        if (found === "set-up") return window.location.replace("/");
+        if (found === "set-up") return window.location.replace(HOME_HREF);
         setPerson(found);
         setProfile(found.profile ?? null);
         const saved = roleChoiceOf(
@@ -511,8 +514,11 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
 
   const steps = stepsFor(path);
   const step = steps[Math.min(index, steps.length - 1)];
-  // The character shown without a photo, for the photo step.
-  const characters = useCharacters(step === "photo" && !preview);
+  // The faces on offer, for the photo step (a review picture shows the choice).
+  // Read on the step before, so their button is there when the step opens.
+  const faces =
+    useCharacters((step === "role" || step === "photo") && !preview).length >
+      0 || !!preview;
 
   // Where people stop in setup (the weekly friction report); review fixtures
   // record nothing.
@@ -550,7 +556,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
     const list = stepsFor(nextPath);
     const next = list[list.indexOf(from) + 1];
     if (next) go(next, nextPath);
-    else exit("done", "/");
+    else exit("done", HOME_HREF);
   }
 
   async function refreshProfile() {
@@ -722,7 +728,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
         go("role", "about");
         return;
       }
-      exit("done", "/");
+      exit("done", HOME_HREF);
     } catch (error) {
       failure("That workspace didn’t open", error);
       setBusy(false);
@@ -844,7 +850,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                 <Link
                   data-sx-feature="welcome_setup_flow_go_to_home"
                   className={styles.secondary}
-                  href="/"
+                  href={HOME_HREF}
                 >
                   Go to Home
                 </Link>
@@ -880,11 +886,9 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
     displayName(profile?.name?.trim() ?? person.name?.trim() ?? "") ||
     person.email ||
     "You";
-  // Your photo, else your character (the face your team sees for you).
-  const face =
-    me?.avatarUrl ??
-    characters.find((item) => item.key === me?.defaultCharacter)?.url ??
-    null;
+  // Without a photo your team sees your initials: a face is only ever your own
+  // pick, and it arrives as your photo.
+  const photo = me?.avatarUrl ?? null;
   const appliedName = templates?.find((item) => item.id === applied)?.name;
   // Someone who joined has the team's leads waiting; an owner starts theirs.
   const joinedRole = person.invite?.role ?? "member";
@@ -921,7 +925,9 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
             type="button"
             className={styles.skip}
             disabled={busy}
-            onClick={() => exit(step === "first" ? "done" : "skipped", "/")}
+            onClick={() =>
+              exit(step === "first" ? "done" : "skipped", HOME_HREF)
+            }
           >
             {step === "first"
               ? "Go to Home"
@@ -943,10 +949,13 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               aria-valuemax={steps.length}
               aria-valuenow={index + 1}
             >
-              <span
-                className={styles.fill}
-                style={{ width: `${((index + 1) / steps.length) * 100}%` }}
-              />
+              {steps.map((each, at) => (
+                <span
+                  key={each}
+                  className={styles.part}
+                  data-done={at <= index || undefined}
+                />
+              ))}
             </span>
           </div>
         ) : null}
@@ -1257,11 +1266,11 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               data-sx-feature="welcome_setup_flow_photo"
               type="button"
               className={styles.photoButton}
-              aria-label={me?.avatarUrl ? "Change your photo" : "Add a photo"}
+              aria-label={photo ? "Change your photo" : "Add a photo"}
               disabled={busy}
               onClick={() => photoPicker.current?.click()}
             >
-              <Avatar name={myName} photoUrl={face} size={96} />
+              <Avatar name={myName} photoUrl={photo} size={96} />
               <span className={styles.photoBadge} aria-hidden="true">
                 <Camera size={16} />
               </span>
@@ -1270,36 +1279,6 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               <strong>{myName}</strong>
               {me?.title ? <small>{me.title}</small> : null}
             </span>
-          </div>
-          <div className={styles.inlineActions}>
-            <button
-              data-sx-feature="welcome_photo_picker_open"
-              type="button"
-              className={styles.secondary}
-              disabled={busy}
-              onClick={() => photoPicker.current?.click()}
-            >
-              {busy ? (
-                <LoaderCircle
-                  className={styles.spin}
-                  size={16}
-                  aria-hidden="true"
-                />
-              ) : (
-                <Camera size={16} aria-hidden="true" />
-              )}
-              {me?.avatarUrl ? "Change photo" : "Choose a photo"}
-            </button>
-            <button
-              data-sx-feature="welcome_setup_flow_choose_a_character"
-              type="button"
-              className={styles.secondary}
-              disabled={busy}
-              onClick={() => setChoosing(true)}
-            >
-              <PawPrint size={16} aria-hidden="true" />
-              Choose a character
-            </button>
           </div>
           <input
             data-sx-feature="welcome_photo_file_choose"
@@ -1318,11 +1297,8 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
           {preview ? null : (
             <CharacterSheet
               open={choosing}
-              current={
-                me?.character ??
-                (me?.avatarUrl ? null : (me?.defaultCharacter ?? null))
-              }
-              replacesPhoto={!!me?.avatarUrl && !me?.character}
+              current={me?.character ?? null}
+              replacesPhoto={!!photo && !me?.character}
               onClose={() => setChoosing(false)}
               onChosen={() => {
                 setChoosing(false);
@@ -1331,15 +1307,58 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
             />
           )}
           <footer className={styles.actions}>
+            {photo ? (
+              <button
+                data-sx-feature="welcome_setup_flow_advance"
+                type="button"
+                className={styles.primary}
+                disabled={busy}
+                onClick={() => advance("photo")}
+              >
+                Continue
+              </button>
+            ) : null}
             <button
-              data-sx-feature="welcome_setup_flow_advance"
+              data-sx-feature="welcome_photo_picker_open"
               type="button"
-              className={me?.avatarUrl ? styles.primary : styles.secondary}
+              className={photo ? styles.secondary : styles.primary}
               disabled={busy}
-              onClick={() => advance("photo")}
+              onClick={() => photoPicker.current?.click()}
             >
-              {me?.avatarUrl ? "Continue" : "Skip for now"}
+              {busy ? (
+                <LoaderCircle
+                  className={styles.spin}
+                  size={18}
+                  aria-hidden="true"
+                />
+              ) : (
+                <Camera size={18} aria-hidden="true" />
+              )}
+              {photo ? "Change photo" : "Choose a photo"}
             </button>
+            {faces ? (
+              <button
+                data-sx-feature="welcome_setup_flow_choose_a_character"
+                type="button"
+                className={styles.secondary}
+                disabled={busy}
+                onClick={() => setChoosing(true)}
+              >
+                <Smile size={18} aria-hidden="true" />
+                Choose a face
+              </button>
+            ) : null}
+            {photo ? null : (
+              <button
+                data-sx-feature="welcome_setup_flow_advance"
+                type="button"
+                className={styles.quiet}
+                disabled={busy}
+                onClick={() => advance("photo")}
+              >
+                Skip for now
+              </button>
+            )}
           </footer>
         </section>
       ) : step === "team" ? (
@@ -1496,7 +1515,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                 onClick={() => exit("done", "/settings/apps")}
               >
                 <Plug size={16} aria-hidden="true" />
-                Connect Facebook or WhatsApp
+                Connect ads or WhatsApp
               </button>
             ) : null}
             {path === "solo" || (path === "join" && !joined.works) ? null : (
@@ -1506,7 +1525,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                 className={styles.quiet}
                 onClick={() => exit("done", newCallHref("/"))}
               >
-                Analyse a recorded call instead
+                Analyse a call
               </button>
             )}
           </footer>

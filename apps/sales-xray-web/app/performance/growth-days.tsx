@@ -154,7 +154,7 @@ export function GrowthDays({
               data-day={key}
               data-lit={lit(key) ? "" : undefined}
               aria-pressed={period === "1" && key === chosen}
-              aria-label={`${FULL.format(at)}: ${made} ${made === 1 ? "call" : "calls"}`}
+              aria-label={`${FULL.format(at)}${made ? `, ${made} ${made === 1 ? "call" : "calls"}` : ""}`}
               onClick={() => {
                 tick();
                 onDay(key === today ? null : key);

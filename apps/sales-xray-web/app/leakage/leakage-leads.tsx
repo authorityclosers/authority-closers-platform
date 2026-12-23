@@ -8,7 +8,6 @@
  * the same height on the screen.
  */
 import { AudioLines, ChevronRight, Clock3 } from "lucide-react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -24,9 +23,11 @@ import { displayName } from "../display-name";
 import { handOverLead } from "../leads/lead-handoff";
 import { keepOnEntry, leaveAtRow, onEntry } from "../leads/notes/left-at";
 import { SlideText } from "../report-library/call-parts";
+import { savingData } from "../shell/route-prefetch";
 import { DidntLoad } from "../ui/didnt-load";
 import { tick } from "../ui/haptics";
 import { Avatar, Skeleton } from "../ui/kit";
+import { late } from "../ui/late";
 import {
   useLeakageLeads,
   type LeakageFilterValues,
@@ -47,7 +48,7 @@ import {
 } from "./reason-words";
 
 // Loaded when a list has something to hear.
-const EvidencePlayer = dynamic(() =>
+const EvidencePlayer = late(() =>
   import("../coaching/evidence-player").then((module) => module.EvidencePlayer),
 );
 
@@ -329,6 +330,10 @@ export function LeadProof({
   const list = useRef<HTMLUListElement>(null);
   useSamePlace(list, read);
   const { leads, total, more, busy, failed } = read;
+  // The rows bring what was said: its player's code comes along with them.
+  useEffect(() => {
+    if (!savingData()) void EvidencePlayer.load();
+  }, []);
   const tell = useRef(onTotal);
   useEffect(() => {
     tell.current = onTotal;

@@ -216,7 +216,8 @@ function Row({
     <>
       {Icon ? <Icon size={16} strokeWidth={1.75} aria-hidden="true" /> : null}
       <span className={styles.rowLabel}>{item.label}</span>
-      {older !== undefined ? (
+      {/* How many wait there; nothing waiting says nothing. */}
+      {older ? (
         <span className={styles.rowChip}>{older.toLocaleString("en-IN")}</span>
       ) : null}
       {item.readOnly && older === undefined ? (

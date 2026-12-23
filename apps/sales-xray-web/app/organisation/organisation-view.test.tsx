@@ -733,7 +733,9 @@ it("counts Team's phones once, and its button helps whoever isn't ready", async 
   await vi.waitFor(() =>
     expect(host.textContent).toContain("3 phones need you"),
   );
-  expect(host.textContent).toContain("1 of 4");
+  expect(
+    host.querySelector('[aria-label="1 of 4 phones ready"]')?.textContent,
+  ).toBe("1of 4");
   // The ring and the title say how many; the button only says what it does.
   expect(button("Help them set up")).toBeTruthy();
   // Each row agrees: Meera's phone is not "Phone ready" while calls aren't logged.

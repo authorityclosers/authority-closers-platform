@@ -59,6 +59,13 @@ it("works out the Settings address from the hub's query", () => {
   expect(hubQueryTarget(new URLSearchParams("tab=team&x=1"))).toBe(
     "/settings/team?x=1",
   );
+  // The older names a server sends on by itself: the phone app has none.
+  expect(hubQueryTarget(new URLSearchParams("tab=members&invite=1"))).toBe(
+    "/settings/team?invite=1",
+  );
+  expect(hubQueryTarget(new URLSearchParams("tab=integrations"))).toBe(
+    "/settings/developers",
+  );
   expect(hubQueryTarget(new URLSearchParams("tab=analytics"))).toBeNull();
   expect(hubQueryTarget(new URLSearchParams("tab=nonsense"))).toBe("/settings");
 });

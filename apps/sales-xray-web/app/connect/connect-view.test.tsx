@@ -188,7 +188,7 @@ it("sends a person without a workspace to open one", async () => {
   await act(async () => root.render(<ConnectView />));
   await flush();
   expect(host.textContent).toContain("Choose a workspace");
-  expect(host.querySelector('a[href="/"]')?.textContent).toBe(
+  expect(host.querySelector('a[href="/dashboard"]')?.textContent).toBe(
     "Open Sales XRay",
   );
 });

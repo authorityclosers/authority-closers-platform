@@ -742,7 +742,7 @@
     transition: none;
   }
 
-  .callNextButton:active {
+  .callNextButton.callNextButton:active {
     transform: none;
   }
 }

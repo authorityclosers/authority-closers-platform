@@ -1,3 +1,4 @@
+import { FirstRunGate } from "../welcome/first-run-gate";
 import { serverDashboard } from "./dashboard-server";
 import { HomePick } from "./home-pick";
 
@@ -7,5 +8,11 @@ import { HomePick } from "./home-pick";
  * "server-side data like Pulse"); elsewhere the browser reads it.
  */
 export default async function DashboardPage() {
-  return <HomePick initial={await serverDashboard()} />;
+  return (
+    <>
+      {/* A first sign-in lands here: who, where and what first (welcome/). */}
+      <FirstRunGate website />
+      <HomePick initial={await serverDashboard()} />
+    </>
+  );
 }

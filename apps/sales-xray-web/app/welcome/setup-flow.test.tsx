@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { takeBlankLeadAsk } from "../leads/leads-client";
+import { CHARACTERS_PATH, resetCharactersForTests } from "../people/characters";
 import { joinedWith, SetupFlow } from "./setup-flow";
 import {
   inviteEmails,
@@ -57,6 +58,8 @@ let sent: { method: string; path: string; body?: unknown }[];
 let organisations: unknown[];
 let invites: unknown[];
 let profileExtra: Record<string, unknown>;
+/** The faces the server offers for a photo. */
+let faces: unknown[];
 /** What the server says to an invite it does not send. */
 let refusal: (email: string) => Response | null;
 
@@ -71,6 +74,15 @@ beforeEach(() => {
   organisations = [];
   invites = [];
   profileExtra = {};
+  faces = [
+    {
+      key: "face-1",
+      label: "Face 1",
+      kind: "person",
+      url: `${CHARACTERS_PATH}/face-1`,
+    },
+  ];
+  resetCharactersForTests();
   refusal = () => null;
   window.localStorage.clear();
   host = document.createElement("div");
@@ -140,6 +152,7 @@ beforeEach(() => {
         });
       if (path === "/v1/organisation/members")
         return refusal(JSON.parse(String(init?.body)).email) ?? json({});
+      if (path === CHARACTERS_PATH) return json({ characters: faces });
       if (path === "/v1/context")
         return json({ tenant_id: JSON.parse(String(init?.body)).tenant_id });
       if (path === "/v1/lead-desk/journey/templates")
@@ -298,7 +311,7 @@ it("sets up a business one question at a time, then adds the first lead", async 
   await press("Sales manager");
 
   expect(heading()).toBe("Add a photo");
-  expect(host.textContent).toContain("Choose a character");
+  expect(host.textContent).toContain("Choose a face");
   await press("Skip for now");
 
   expect(heading()).toBe("Who sells with you?");
@@ -315,7 +328,7 @@ it("sets up a business one question at a time, then adds the first lead", async 
   expect(host.textContent).toContain("Lead stages for real estate");
   expect(host.textContent).toContain("2 invites sent");
   // Leads from ads: the apps are one tap away too.
-  expect(host.textContent).toContain("Connect Facebook or WhatsApp");
+  expect(host.textContent).toContain("Connect ads or WhatsApp");
   await press("Add your first lead");
 
   expect(writes()).toEqual([
@@ -467,7 +480,7 @@ it("lets every step be skipped, and Skip setup leaves at once", async () => {
   await act(async () => root.render(<SetupFlow />));
   await settle();
   await press("Skip setup");
-  expect(assign).toHaveBeenCalledWith("/");
+  expect(assign).toHaveBeenCalledWith("/dashboard");
   expect(readSetupMark(PERSON)).toBe("skipped");
   expect(writes()).toEqual([]);
 });
@@ -509,7 +522,7 @@ it("joins an organisation that invited the person, without the owner's steps", a
 it("leads someone who joined only to what their role may open", async () => {
   // Finance looks after the plan, a viewer reads: neither has leads to work.
   expect(joinedWith("finance").href).toBe("/settings/plan");
-  expect(joinedWith("viewer").href).toBe("/");
+  expect(joinedWith("viewer").href).toBe("/dashboard");
   for (const role of ["admin", "manager", "member"])
     expect(joinedWith(role)).toMatchObject({ href: "/leads", works: true });
   invites = [
@@ -562,7 +575,7 @@ it("sends someone who already has a business straight home", async () => {
     .mockImplementation(() => undefined);
   await act(async () => root.render(<SetupFlow />));
   await settle();
-  expect(replace).toHaveBeenCalledWith("/");
+  expect(replace).toHaveBeenCalledWith("/dashboard");
   expect(readSetupMark(PERSON)).toBe("not-needed");
 });
 
@@ -612,7 +625,7 @@ it("asks where to work right after a sign-in, and opens the one picked", async (
   expect(assign).not.toHaveBeenCalled();
   await press("Skip for now");
   await press("Skip for now");
-  expect(assign).toHaveBeenCalledWith("/");
+  expect(assign).toHaveBeenCalledWith("/dashboard");
   expect(readSetupMark(PERSON)).toBe("done");
   window.history.replaceState(null, "", "/");
 });
@@ -659,7 +672,7 @@ it("asks a member in a business only their role and photo", async () => {
       },
     ],
   ]);
-  expect(assign).toHaveBeenCalledWith("/");
+  expect(assign).toHaveBeenCalledWith("/dashboard");
   expect(readSetupMark(PERSON)).toBe("done");
   window.history.replaceState(null, "", "/");
 });
@@ -681,7 +694,39 @@ it("leaves a member with a role or photo alone, even when sent to ask", async ()
     .mockImplementation(() => undefined);
   await act(async () => root.render(<SetupFlow />));
   await settle();
-  expect(replace).toHaveBeenCalledWith("/");
+  expect(replace).toHaveBeenCalledWith("/dashboard");
   expect(readSetupMark(PERSON)).toBe("not-needed");
   window.history.replaceState(null, "", "/");
+});
+
+// The photo step has one clear action, and names a face as Profile does.
+it("offers a photo first, a face when there are some, and goes on with a photo", async () => {
+  const actions = () =>
+    Array.from(host.querySelectorAll("footer button")).map((item) =>
+      item.textContent?.trim(),
+    );
+  await act(async () => root.render(<SetupFlow />));
+  await settle();
+  await press("Just my own calls");
+  await press("Skip for now");
+  expect(heading()).toBe("Add a photo");
+  expect(actions()).toEqual([
+    "Choose a photo",
+    "Choose a face",
+    "Skip for now",
+  ]);
+
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  window.history.replaceState(null, "");
+  resetCharactersForTests();
+  faces = [];
+  profileExtra = { avatar_url: `/v1/people/${PERSON}/photo?v=12345678` };
+  await act(async () => root.render(<SetupFlow />));
+  await settle();
+  await press("Just my own calls");
+  await press("Skip for now");
+  expect(actions()).toEqual(["Continue", "Change photo"]);
+  await press("Continue");
+  expect(heading()).toBe("Analyse your first call");
 });
