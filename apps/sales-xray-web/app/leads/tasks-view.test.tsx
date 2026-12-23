@@ -213,6 +213,29 @@ it("shows the late, today's and coming tasks on one page, late ones first", asyn
   expect(today).toContain("Ravi Sample");
 });
 
+it("calls a call task's lead from its phone; other tasks keep a plain mark", async () => {
+  const called: string[] = [];
+  await act(async () => {
+    root.render(
+      <TasksView
+        onOpen={(leadId) => opened.push(leadId)}
+        onCall={(leadId) => called.push(leadId)}
+        now={() => NOW}
+      />,
+    );
+  });
+  const phones = container.querySelectorAll<HTMLButtonElement>(
+    '[data-sx-feature="tasks_call"]',
+  );
+  expect([...phones].map((phone) => phone.getAttribute("aria-label"))).toEqual([
+    "Call Asha Fictional",
+  ]);
+  await act(async () => phones[0].click());
+  expect(called).toEqual(["lead-t1"]);
+  expect(opened).toEqual([]);
+  expect(container.querySelector('[role="img"][title="Meeting"]')).toBeTruthy();
+});
+
 it("shows the first few of a long list of coming tasks and all on a tap", async () => {
   answer({
     upcoming: {
