@@ -1449,7 +1449,10 @@ function CallRow({
             <SlideText>{name}</SlideText>
           </Link>
         </h3>
-        <span className={styles.rowMeta}>
+        <span
+          className={styles.rowMeta}
+          data-owned={row.owner ? "" : undefined}
+        >
           <span className={styles.metaLength}>
             {lengthWords(row.durationSeconds)} ·{" "}
           </span>
