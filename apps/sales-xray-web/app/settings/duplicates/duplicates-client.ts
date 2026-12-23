@@ -92,9 +92,7 @@ async function answered<T>(
       new Promise<never>((_, refuse) => {
         timer = setTimeout(
           () =>
-            refuse(
-              new LeadsError("Sales XRay isn't answering. Try again.", 0),
-            ),
+            refuse(new LeadsError("Sales XRay isn't answering. Try again.", 0)),
           ms,
         );
       }),
@@ -192,7 +190,8 @@ export function useWaitingPairs(owner: string | null): number | undefined {
 /** One reason in plain words; the server's own for any it adds later. */
 export function reasonWords(reason: string): string {
   const alike = reason.match(/^names (\d+)% alike$/);
-  if (alike) return Number(alike[1]) >= 90 ? "almost the same name" : "similar names";
+  if (alike)
+    return Number(alike[1]) >= 90 ? "almost the same name" : "similar names";
   const work = reason.match(/^same work email domain \((.+)\)$/);
   if (work) return `both write from ${work[1]}`;
   switch (reason) {

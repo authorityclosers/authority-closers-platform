@@ -296,7 +296,9 @@ it("lists the pairs that wait, each with its reason in plain words", async () =>
   await show();
   expect(text()).toContain("3 to check");
   expect(rows()).toEqual([
-    expect.stringContaining("Asha Verma and Asha VSame phone number, similar names"),
+    expect.stringContaining(
+      "Asha Verma and Asha VSame phone number, similar names",
+    ),
     expect.stringContaining("Kabir MalhotraSame email, but different phones"),
     expect.stringContaining("Asha V and Asha VarmaSimilar names"),
   ]);
@@ -391,9 +393,9 @@ it("sets the two people side by side: what is the same, what differs", async () 
     ["Worked on", 2],
   ]);
   expect(text()).toContain("6 times");
-  expect(
-    feature("lead_open").map((link) => link.getAttribute("href")),
-  ).toEqual(["/leads#lead=asha", "/leads#lead=asha-v"]);
+  expect(feature("lead_open").map((link) => link.getAttribute("href"))).toEqual(
+    ["/leads#lead=asha", "/leads#lead=asha-v"],
+  );
 });
 
 it("merges with one tap: the row leaves, and the merge can be taken back", async () => {
@@ -556,11 +558,7 @@ it("takes a pair somebody else decided off the list, and says so", async () => {
 });
 
 it("opens the pair a lead's page names in the address", async () => {
-  window.history.replaceState(
-    null,
-    "",
-    `/settings/duplicates?pair=${uuid(2)}`,
-  );
+  window.history.replaceState(null, "", `/settings/duplicates?pair=${uuid(2)}`);
   await show();
   expect(text()).toContain("Same person?");
   expect(text()).toContain("Same email, same name, but different phones");

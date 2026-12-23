@@ -141,26 +141,28 @@ function sideBySide(fact: Fact): Fact {
 function Facts({ pair, ready }: { pair: DuplicatePair; ready: boolean }) {
   return (
     <dl className={styles.facts}>
-      {pairFacts(pair).map(sideBySide).map((fact) => (
-        <div key={fact.key} className={styles.fact} data-fact={fact.key}>
-          <dt>{fact.label}</dt>
-          {fact.same ? (
-            <dd className={styles.both}>
-              <Value fact={fact} words={fact.first} lead={pair.first} />
-              <Check size={15} strokeWidth={2.75} aria-label="The same" />
-            </dd>
-          ) : (
-            <>
-              <dd>
+      {pairFacts(pair)
+        .map(sideBySide)
+        .map((fact) => (
+          <div key={fact.key} className={styles.fact} data-fact={fact.key}>
+            <dt>{fact.label}</dt>
+            {fact.same ? (
+              <dd className={styles.both}>
                 <Value fact={fact} words={fact.first} lead={pair.first} />
+                <Check size={15} strokeWidth={2.75} aria-label="The same" />
               </dd>
-              <dd>
-                <Value fact={fact} words={fact.second} lead={pair.second} />
-              </dd>
-            </>
-          )}
-        </div>
-      ))}
+            ) : (
+              <>
+                <dd>
+                  <Value fact={fact} words={fact.first} lead={pair.first} />
+                </dd>
+                <dd>
+                  <Value fact={fact} words={fact.second} lead={pair.second} />
+                </dd>
+              </>
+            )}
+          </div>
+        ))}
       {/* How much each was worked on comes with the comparison itself. */}
       {ready ? null : (
         <div className={styles.fact} aria-hidden="true">
@@ -334,8 +336,7 @@ export function PairSheet({
   };
 
   let body: ReactNode;
-  if (!pair)
-    body = failed ? null : <Outline />;
+  if (!pair) body = failed ? null : <Outline />;
   else
     body = (
       <>

@@ -230,8 +230,7 @@ const MERGES: readonly Merge[] = [
 
 const compared = (one: DuplicatePair): DuplicateCompare => {
   const [first, second] = [one.first, one.second];
-  const keep =
-    (second.activity ?? 0) > (first.activity ?? 0) ? second : first;
+  const keep = (second.activity ?? 0) > (first.activity ?? 0) ? second : first;
   const sellers = [first, second].filter((side) => side.owner_person_id);
   const two =
     sellers.length === 2 &&
@@ -239,7 +238,8 @@ const compared = (one: DuplicatePair): DuplicateCompare => {
   return {
     pair: one,
     keep_lead_id: keep.lead_id,
-    owner_person_id: keep.owner_person_id ?? sellers[0]?.owner_person_id ?? null,
+    owner_person_id:
+      keep.owner_person_id ?? sellers[0]?.owner_person_id ?? null,
     owner_name: keep.owner_name ?? sellers[0]?.owner_name ?? null,
     owner_why: two ? "asked" : sellers.length ? "active" : "nobody",
     choose_owner: two,

@@ -179,7 +179,9 @@ function MergeRow({
             <span className={styles.name}>
               <SlideText>{mergeName(merge)}</SlideText>
             </span>
-            <span className={styles.why}>Until {lastDay(merge.undo_until)}</span>
+            <span className={styles.why}>
+              Until {lastDay(merge.undo_until)}
+            </span>
           </Link>
           <button
             data-sx-feature="settings_duplicates_take_back"
@@ -308,6 +310,8 @@ function Duplicates() {
   const commands = useRef(new Map<string, string>());
   const timers = useRef(new Set<number>());
   const list = useRef<HTMLUListElement>(null);
+  // The row that held the focus is gone: the list keeps the place.
+  const placeLost = useRef(false);
 
   useEffect(() => {
     const all = timers.current;
@@ -404,8 +408,6 @@ function Duplicates() {
     },
     [after],
   );
-  // The row that held the focus is gone: the list keeps the place.
-  const placeLost = useRef(false);
   useEffect(() => {
     if (!placeLost.current) return;
     placeLost.current = false;
@@ -574,8 +576,7 @@ function Duplicates() {
   };
 
   const known = useMemo(
-    () =>
-      queue?.pairs.find((pair) => pair.pair_id === opened?.pairId) ?? null,
+    () => queue?.pairs.find((pair) => pair.pair_id === opened?.pairId) ?? null,
     [opened?.pairId, queue],
   );
 
