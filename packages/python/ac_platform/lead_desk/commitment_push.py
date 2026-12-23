@@ -303,7 +303,7 @@ async def collect(
         since = ledger.since or now - FIRST_LOOK
         decided = {str(entry.get("key")) for entry in kept if entry.get("outcome") != AS_PLANNED}
         # Nothing to tell is no last word: what a deeper reading adds after it may be new.
-        silent = {
+        planned = {
             str(entry.get("key")): report_push._when(entry.get("at"))
             for entry in kept
             if entry.get("outcome") == AS_PLANNED
@@ -340,7 +340,7 @@ async def collect(
                 for card in cards
                 if card.state == "auto"
                 and card.answer is not None
-                and card.answer.created_at > (silent.get(added_key) or since)
+                and card.answer.created_at > (planned.get(added_key) or since)
                 and now - card.answer.created_at <= WINDOW
             ]
             told = any(
