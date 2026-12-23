@@ -2,6 +2,8 @@
 
 import asyncio
 import base64
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -90,6 +92,16 @@ class Db:
         asked = next(value for key, value in params.items() if key.startswith(("phone", "email")))
         return self.leads.get(asked)
 
+    async def flush(self) -> None:
+        pass
+
+    async def refresh(self, lead: Any, *, with_for_update: bool = False) -> None:
+        pass
+
+    @asynccontextmanager
+    async def begin_nested(self) -> AsyncIterator[None]:
+        yield
+
 
 @dataclass
 class Desk:
@@ -101,12 +113,19 @@ class Desk:
     db: Db = field(default_factory=Db)
     tenant_id: UUID = field(default_factory=uuid4)
     notes: list[tuple[Any, dict[str, Any]]] = field(default_factory=list)
+    taken: set[str] = field(default_factory=set)
 
     async def settings(self) -> tuple[int, dict[str, Any]]:
         return 1, {"default_country": "91"}
 
     async def _live(self, lead: Any) -> Any:
         return getattr(lead, "kept", None) or lead
+
+    async def number_taken(self, phone: str, lead_id: UUID) -> str | None:
+        return "That number is already on another lead." if phone in self.taken else None
+
+    async def number_from_merged(self, phone: str, lead_id: UUID) -> None:
+        pass
 
     def _event(
         self, lead: Any, kind: str, data: dict[str, Any], *, actor: Any, command_id: UUID
@@ -300,14 +319,19 @@ def phone(n: int) -> str:
 def imported(made: datetime, **fields: Any) -> SimpleNamespace:
     """A lead brought in from a sheet or a file before the Page was connected."""
     return SimpleNamespace(
-        created_at=made,
-        source="csv",
-        source_ref="h:row",
-        stage="lost",
-        next_action_at=None,
-        repeats=0,
-        revision=3,
-        **fields,
+        **{
+            "id": uuid4(),
+            "created_at": made,
+            "source": "csv",
+            "source_ref": "h:row",
+            "stage": "lost",
+            "next_action_at": None,
+            "repeats": 0,
+            "revision": 3,
+            "phone": None,
+            "payload": {},
+            **fields,
+        }
     )
 
 
@@ -321,7 +345,7 @@ def test_a_form_sent_before_or_as_its_lead_was_made_is_linked_and_the_lead_left_
     # before connecting the Page; the backfill finds them again and must not make them
     # repeats (follow-up reset to now, Lost reopened, "asked again").
     desk, src = Desk(), source()
-    lead = imported(made)
+    lead = imported(made, phone=phone(0))
     desk.db.leads[phone(0)] = lead
     before = dict(vars(lead))
     outcome = asyncio.run(meta_backfill.file_lead(desk, src, phoned(0, SENT), page_name="P"))
@@ -342,8 +366,8 @@ def test_a_form_sent_before_or_as_its_lead_was_made_is_linked_and_the_lead_left_
 
 def test_a_link_to_a_merged_lead_goes_to_the_lead_it_went_into() -> None:
     desk = Desk()
-    kept = imported(datetime(2027, 1, 5, tzinfo=UTC))
-    desk.db.leads[phone(0)] = imported(datetime(2027, 1, 10, tzinfo=UTC), kept=kept)
+    kept = imported(datetime(2027, 1, 5, tzinfo=UTC), phone=phone(8))
+    desk.db.leads[phone(0)] = imported(datetime(2027, 1, 10, tzinfo=UTC), phone=phone(0), kept=kept)
     asyncio.run(meta_backfill.file_lead(desk, source(), phoned(0, SENT), page_name="P"))
     assert [noted for noted, _ in desk.notes] == [kept]
 
@@ -357,8 +381,8 @@ def test_a_form_sent_after_its_lead_was_made_is_still_a_repeat() -> None:
 
 def test_a_meta_lead_filed_as_its_own_lead_is_left_to_intake() -> None:
     desk = Desk(known={"p-2"})
-    desk.db.leads[phone(2)] = SimpleNamespace(
-        created_at=datetime(2027, 1, 1, 9, 0, 5, tzinfo=UTC), source="meta", source_ref="p-2"
+    desk.db.leads[phone(2)] = imported(
+        datetime(2027, 1, 1, 9, 0, 5, tzinfo=UTC), source="meta", source_ref="p-2", phone=phone(2)
     )
     outcome = asyncio.run(meta_backfill.file_lead(desk, source(), phoned(2, SENT), page_name="P"))
     assert outcome == "known" and desk.filed == ["p-2"] and desk.notes == []
@@ -383,10 +407,61 @@ def test_test_leads_and_unknown_send_times_go_through_intake_and_email_matches()
     assert meta_backfill.submitted_at({"created_time": "yesterday"}) is None
 
 
+def with_email(n: int) -> dict[str, Any]:
+    form = phoned(n, SENT)
+    form["field_data"].append({"name": "email", "values": ["office@example.com"]})
+    return form
+
+
+def test_one_email_with_another_number_is_a_lead_of_its_own() -> None:
+    desk, made = Desk(), datetime(2027, 1, 10, tzinfo=UTC)
+    first = imported(made, phone=phone(1))
+    desk.db.leads["office@example.com"] = first
+    outcome = asyncio.run(meta_backfill.file_lead(desk, source(), with_email(2), page_name="P"))
+    assert outcome == "created" and desk.filed == ["p-2"] and desk.notes == []
+    # The number is among that lead's more numbers, or on the lead it was merged into:
+    # the same person, linked.
+    first.payload = {"phone_numbers": [phone(3)]}
+    first.kept = imported(made, phone=phone(4))
+    for n in (3, 4):
+        assert (
+            asyncio.run(meta_backfill.file_lead(desk, source(), with_email(n), page_name="P"))
+            == "linked"
+        )
+    assert [noted for noted, _ in desk.notes] == [first.kept] * 2 and desk.filed == ["p-2"]
+    assert first.kept.phone == phone(4) and first.kept.revision == 3
+
+
+def test_a_linked_lead_with_no_number_gets_the_forms() -> None:
+    desk, made = Desk(), datetime(2027, 1, 10, tzinfo=UTC)
+    lead = imported(made)
+    desk.db.leads["office@example.com"] = lead
+    form = with_email(5)
+    assert asyncio.run(meta_backfill.file_lead(desk, source(), form, page_name="P")) == "linked"
+    # Its stage and follow-up stay: only the number is new, and the note says so.
+    assert (lead.phone, lead.revision, lead.stage) == (phone(5), 4, "lost")
+    assert lead.next_action_at is None and desk.filed == []
+    assert desk.notes[0][1]["note"].endswith("Linked; their number was added.")
+    assert asyncio.run(meta_backfill.file_lead(desk, source(), form, page_name="P")) == "known"
+    assert lead.revision == 4 and len(desk.notes) == 1
+    # A seller corrected the number since: the form read again is still this lead's.
+    lead.phone = phone(7)
+    assert asyncio.run(meta_backfill.file_lead(desk, source(), form, page_name="P")) == "known"
+    assert desk.filed == [] and len(desk.notes) == 1
+
+    # Another lead's number stays that lead's.
+    desk = Desk(taken={phone(6)})
+    lead = imported(made)
+    desk.db.leads["office@example.com"] = lead
+    asyncio.run(meta_backfill.file_lead(desk, source(), with_email(6), page_name="P"))
+    assert lead.phone is None and lead.revision == 3
+    assert desk.notes[0][1]["note"].endswith("Linked; nothing else changed.")
+
+
 def test_bringing_in_older_leads_counts_what_it_linked() -> None:
     desk = Desk()
-    desk.db.leads[phone(0)] = imported(datetime(2027, 1, 10, tzinfo=UTC))
-    desk.db.leads[phone(2)] = imported(datetime(2027, 1, 10, tzinfo=UTC))
+    for n in (0, 2):
+        desk.db.leads[phone(n)] = imported(datetime(2027, 1, 10, tzinfo=UTC), phone=phone(n))
     graph = Graph(pages={"f1": [[phoned(0, SENT), phoned(1, SENT)]], "f2": [[phoned(2, SENT)]]})
     src = source()
     created = asyncio.run(meta_backfill.step(desk, src, graph, cfg(), now=NOW + 60))

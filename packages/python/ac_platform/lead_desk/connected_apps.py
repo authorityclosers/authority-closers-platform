@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Final, Literal
 from uuid import UUID, uuid4
@@ -873,17 +873,30 @@ async def _phones(db: AsyncSession, tenant_id: UUID) -> AppHealth:
 
 
 async def _webhook_sources(db: AsyncSession, tenant_id: UUID) -> AppHealth:
-    sources = [
-        s for s in await _sources(db, tenant_id, "webhook", "sheet") if not gads.is_connector(s)
-    ]
+    return webhook_sources_card(
+        [s for s in await _sources(db, tenant_id, "webhook", "sheet") if not gads.is_connector(s)]
+    )
+
+
+def _sheet_problem(source: LeadSource) -> str | None:
+    """Why a connected sheet's new rows don't come in, as its last read said (sheet_sync.py)."""
+    if source.kind != "sheet" or not source.active:
+        return None
+    said = (source.config or {}).get("problem")
+    return said if isinstance(said, str) and said else None
+
+
+def webhook_sources_card(sources: Sequence[LeadSource]) -> AppHealth:
+    """The website forms and sheets leads come in from, and a sheet that can't be read."""
+    problems = {s.id: said for s in sources if (said := _sheet_problem(s)) is not None}
     connections = [
         Connection(
             id=str(s.id),
             label=s.label,
             detail=f"{s.kind} · {_count(int(s.received or 0), 'lead', 'leads')}"
             + (f" · last {_clock(s.last_received_at)}" if s.last_received_at else ""),
-            state="ready" if s.active else "off",
-            words=None if s.active else "Switched off.",
+            state="problem" if s.id in problems else "ready" if s.active else "off",
+            words=problems.get(s.id) if s.active else "Switched off.",
         )
         for s in sources
     ]
@@ -892,9 +905,13 @@ async def _webhook_sources(db: AsyncSession, tenant_id: UUID) -> AppHealth:
     return AppHealth(
         app="webhook_sources",
         name=NAMES["webhook_sources"],
-        state=_state(True, bool(active), False),
+        state=_state(True, bool(active), bool(problems)),
         words="Send leads in from your website, your other tools or a Google Sheet."
         if not active
+        else next(iter(problems.values()))
+        if len(problems) == 1
+        else f"{len(problems)} sheets need a look."
+        if problems
         else f"{_count(len(active), 'source', 'sources')} on.",
         configured=True,
         connections=connections,

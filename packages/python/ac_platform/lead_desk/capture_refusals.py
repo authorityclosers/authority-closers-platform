@@ -20,10 +20,9 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID, uuid5
 
-from sqlalchemy import func, select, true
+from sqlalchemy import func, select
 
 from .capture import normalise_phone
-from .list_tools import contact_numbers, number_candidates
 from .models import Lead, LeadEvent
 
 if TYPE_CHECKING:
@@ -66,24 +65,8 @@ async def _lead(desk: LeadDesk, number: str) -> Lead | None:
     phone = normalise_phone(number, default_country=country)
     if phone is None:
         return None
-    found = [
-        lead
-        for lead in (
-            await desk.db.scalars(
-                select(Lead)
-                .where(
-                    desk._visible(),
-                    number_candidates({phone}, default_country=country),
-                    true()
-                    if desk.viewer.can_manage
-                    else Lead.owner_person_id == desk.viewer.person_id,
-                )
-                .order_by(Lead.id)
-            )
-        ).all()
-        if phone in contact_numbers(lead.phone, lead.payload, default_country=country)
-    ]
-    return found[0] if len(found) == 1 else None
+    named = (await desk.number_leads({phone}, country, own=True)).get(phone)
+    return named[0] if named is not None else None
 
 
 async def record(desk: LeadDesk, command: RecordingCall, error: DeskError) -> Refusal:

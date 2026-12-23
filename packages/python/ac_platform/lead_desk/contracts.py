@@ -2418,7 +2418,7 @@ class ImportCommand(Command):
     # its rows start in the whole, so each row's own ids stay apart from the other parts'.
     start_row: int = Field(default=0, ge=0, le=100_000)
     # The caller's own id for each row (none, or one per row; None for a row without):
-    # the same id again is the same lead, whatever else the row says.
+    # the same id again is the same lead, unless the row is someone else's (caller_ref).
     refs: tuple[str | None, ...] = Field(default=(), max_length=2000)
 
     @field_validator("refs")

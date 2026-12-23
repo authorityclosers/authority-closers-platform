@@ -10,7 +10,8 @@ pairs with the organisation's leads are found at once, not at the next six-hourl
   admin can undo for 30 days);
 - a Certain pair whose leads have different phone numbers waits for a person (22 Dec 2026):
   two people can share an email, and each number is to be called;
-- a Probable or Possible pair waits in the review queue for a person, as before.
+- a Probable or Possible pair waits in the review queue for a person, as before; one alike in
+  name or company alone comes there with the next full scan (``duplicate_scan``).
 A merge that can't go ahead (a lead was merged meanwhile) leaves its pair in the queue. While
 another scan of the organisation runs, nothing happens here: that scan, or the next, finds the
 pairs. The caller's transaction holds the scan's lock until it commits.

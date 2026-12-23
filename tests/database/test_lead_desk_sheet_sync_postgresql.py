@@ -1,6 +1,6 @@
 """Connected Google Sheets sync by themselves every 10 minutes (leads setup audit, 27 Oct
-2026), on PostgreSQL with Google faked: new rows come in, rows seen before don't double, and
-a sheet that can't be read says why on its card."""
+2026), on PostgreSQL with Google faked: new rows come in, rows seen before don't double, a
+sheet that can't be read says why on its card, and the sheets after it are read all the same."""
 
 from __future__ import annotations
 
@@ -13,7 +13,8 @@ import pytest
 from sqlalchemy import Engine, select
 
 from ac_platform.lead_desk import sheet_sync
-from ac_platform.lead_desk.models import Lead
+from ac_platform.lead_desk.intake import Intake
+from ac_platform.lead_desk.models import Lead, LeadSource
 from ac_platform.lead_desk.store import DeskError
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
@@ -99,5 +100,68 @@ def test_a_connected_sheet_brings_its_new_rows_in_by_itself(
             before = len(asked)
             assert await sync(now + timedelta(minutes=44)) == 0
             assert len(asked) == before
+
+    run(exercise())
+
+
+def test_a_sheet_that_goes_wrong_leaves_the_next_one_to_come_in(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            here.as_admin()
+            for label, sheet in (("Fictional Odd", "1Odd"), ("Fictional Next", "1Next")):
+                made = await here.client.post(
+                    f"{BASE}/sources",
+                    json={
+                        "kind": "sheet",
+                        "label": label,
+                        "sheet_url": SHEET.replace("1Fictional", sheet),
+                    },
+                    headers=WRITE,
+                )
+                assert made.status_code == 201, made.text
+            odd = [True]
+
+            async def fetch(url: str) -> bytes:
+                name, last = ("Odd", 1) if "1Odd" in url else ("Next", 2)
+                return f"name,phone\nFictional {name},98760 8210{last}".encode()
+
+            filed = Intake.file_sheet
+
+            async def file_sheet(self: Intake, source: LeadSource, data: bytes) -> Any:
+                result = await filed(self, source, data)
+                if odd[0] and source.label == "Fictional Odd":
+                    raise RuntimeError("made up")
+                return result
+
+            monkeypatch.setattr(Intake, "file_sheet", file_sheet)
+
+            async def seen() -> tuple[set[str], dict[str, str | None]]:
+                async with here.setup.sessions() as db:
+                    names = await db.scalars(
+                        select(Lead.name).where(
+                            Lead.tenant_id == here.tenant_id, Lead.source == "sheet"
+                        )
+                    )
+                    listed = (await here.client.get(f"{BASE}/sources")).json()["sources"]
+                    return set(names.all()), {item["label"]: item["problem"] for item in listed}
+
+            now = datetime.now(UTC)
+            assert await sheet_sync.sync_due(here.setup.sessions, now, fetch=fetch) == 1
+            assert await seen() == (
+                {"Fictional Next"},
+                {"Fictional Odd": sheet_sync.NOT_ADDED, "Fictional Next": None},
+            )
+            # Not asked again a minute later; ten minutes on it is, and its row comes in.
+            later = now + timedelta(minutes=1)
+            assert await sheet_sync.sync_due(here.setup.sessions, later, fetch=fetch) == 0
+            odd[0] = False
+            later = now + timedelta(minutes=11)
+            assert await sheet_sync.sync_due(here.setup.sessions, later, fetch=fetch) == 1
+            assert await seen() == (
+                {"Fictional Odd", "Fictional Next"},
+                {"Fictional Odd": None, "Fictional Next": None},
+            )
 
     run(exercise())

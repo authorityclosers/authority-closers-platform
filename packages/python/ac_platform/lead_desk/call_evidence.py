@@ -207,10 +207,16 @@ async def ingest(desk: LeadDesk, device: UUID, call: PhoneLogCall) -> tuple[Phon
     if not (desk.viewer.can_manage or lead.owner_person_id == desk.viewer.person_id):
         raise DeskError(403, "Only the lead's owner or a manager can log this call.")
     _, config = await desk.settings()
-    phone = normalise_phone(call.number, default_country=str(config.get("default_country") or "91"))
-    if phone is None or phone not in contact_numbers(
-        lead.phone, lead.payload, default_country=str(config.get("default_country") or "91")
-    ):
+    country = str(config.get("default_country") or "91")
+    phone = normalise_phone(call.number, default_country=country)
+    numbers = contact_numbers(lead.phone, lead.payload, default_country=country)
+    if lead.merged_into_id is not None:
+        # Dialled before its lead was merged into another: the call goes where its dial went.
+        kept = await desk._live(lead, lock=True)
+        if desk.viewer.can_manage or kept.owner_person_id == desk.viewer.person_id:
+            lead = kept
+            numbers += contact_numbers(lead.phone, lead.payload, default_country=country)
+    if phone is None or phone not in numbers:
         raise DeskError(409, "This number no longer belongs to that lead.")
     event = await desk._command_seen(call.app_call_id)
     created = event is None
