@@ -682,3 +682,26 @@
     animation: none;
   }
 }
+
+/* With what was open last above them, a computer's actions are one line each,
+   so all of them stand in the sheet whole. */
+@media (min-width: 900px) {
+  .results:has(> [aria-label="Recent"]) .option[data-look="actions"] {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: center;
+    align-items: center;
+    min-height: 56px;
+    padding: 8px 10px;
+    border-radius: 16px;
+  }
+
+  .results:has(> [aria-label="Recent"]) .option[data-look="actions"] .icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+
+  .results:has(> [aria-label="Recent"]) .option[data-look="actions"] .hint {
+    display: none;
+  }
+}
