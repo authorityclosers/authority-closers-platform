@@ -96,7 +96,11 @@ import {
   ReportsGlyph,
 } from "./nav-glyphs";
 import { RailTip } from "./rail-tip";
-import { usePlacePrefetch, useHoverPrefetch } from "./route-prefetch";
+import {
+  PREFETCH_PLACES,
+  usePlacePrefetch,
+  useHoverPrefetch,
+} from "./route-prefetch";
 import { ScreenLink } from "./screen-link";
 import { warmKept } from "./kept-data";
 import { useComputerWindow } from "./computer-window";
@@ -117,7 +121,7 @@ import {
 import { LEAKAGE_HREF, LeakyPipe } from "../leakage/leaky-pipe";
 import { can } from "../organisation/roles";
 import { warmCallsList } from "../calls-cache";
-import { RouteLoading } from "./route-loading";
+import { readyOutline, RouteLoading } from "./route-loading";
 import {
   claimShell,
   releaseShell,
@@ -709,11 +713,13 @@ function LightboxShellFrame({
   }, []);
   useGlide(railRef, `.${styles.areaActive} .${styles.railPill}`, litArea);
   useGlide(tabBarRef, `[aria-current="page"] .${styles.tabPill}`, litTab);
-  // ...and, once quiet, the calls list Home and Calls open with.
+  // ...and, once quiet, those places' outlines, and the calls list Home and
+  // Calls open with.
   usePlacePrefetch(authenticated && !loading, () => {
+    PREFETCH_PLACES.forEach(readyOutline);
     void warmCallsList(recentContextKey);
   });
-  useHoverPrefetch(authenticated);
+  useHoverPrefetch(authenticated, readyOutline);
 
   const toggleCollapsed = () => {
     const next = !collapsed;

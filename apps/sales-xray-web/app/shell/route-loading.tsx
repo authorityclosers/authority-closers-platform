@@ -19,11 +19,13 @@
  */
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
+import type { ComponentType } from "react";
 
 import { AcquisitionShell } from "../acquisition-shell";
 import { callIdFromPath } from "../analysis-routes";
 import { isShellRoute } from "../app-session";
 import { LeadsSkeleton } from "../leads/leads-skeleton";
+import { late, type LatePart } from "../ui/late";
 import { useWorkspaceAccess } from "../workspace-access";
 import { CallOpeningSkeleton } from "./call-opening-skeleton";
 import { PageSkeleton, type SkeletonVariant } from "./page-skeleton";
@@ -31,91 +33,73 @@ import { PageSkeleton, type SkeletonVariant } from "./page-skeleton";
 // Each page's own outline loads with that page's code, not with every page
 // (its styles were in front of every first paint: Leads cold load, owner
 // bug #67). Until it arrives, the shared outline holds its place.
+//
+// The root loading screen is drawn on the server too, so its outlines take
+// next/dynamic; the frame's own, on a press, are TAPPED below.
 const AccountLoading = dynamic(() => import("../account/loading"), {
-  loading: () => <OutlineLoading />,
+  loading: SharedWaiting,
 });
 const NewAnalysisSkeleton = dynamic(
   () =>
     import("../analysis/new/new-analysis-skeleton").then(
       (module) => module.NewAnalysisSkeleton,
     ),
-  {
-    loading: () => <OutlineLoading />,
-  },
+  { loading: SharedWaiting },
 );
 const AskDipakLoading = dynamic(
   () =>
     import("../ask-dipak/ask-dipak-page").then(
       (module) => module.AskDipakSkeleton,
     ),
-  {
-    loading: () => <OutlineLoading pageName="Ask Dipak" />,
-  },
+  { loading: AskDipakWaiting },
 );
 const ReportsLoading = dynamic(() => import("../reports/loading"), {
-  loading: () => <OutlineLoading active="dashboard" />,
+  loading: ResultsWaiting,
 });
 const LeakageLoading = dynamic(() => import("../reports/leakage/loading"), {
-  loading: () => <OutlineLoading active="dashboard" />,
+  loading: ResultsWaiting,
 });
 const CallsLoading = dynamic(() => import("../calls/loading"), {
-  loading: () => <OutlineLoading />,
+  loading: SharedWaiting,
 });
 const ChatsSkeleton = dynamic(
   () =>
     import("../chats/chats-skeleton").then((module) => module.ChatsSkeleton),
-  {
-    // Full screen on a phone, as Chats itself: no bars that then vanish.
-    loading: () => <OutlineLoading active="chats" immersive />,
-  },
+  { loading: ChatsWaiting },
 );
 const CoachingLoading = dynamic(() => import("../coaching/loading"), {
-  loading: () => <OutlineLoading />,
+  loading: SharedWaiting,
 });
 const DashboardLoading = dynamic(() => import("../dashboard/loading"), {
-  loading: () => <OutlineLoading variant="dashboard" />,
+  loading: HomeWaiting,
 });
-// Growth opens on its own outline under its own name, never another page's
-// title (robot 2ac64000, 3 Nov 2026: "New analysis" on two lines, then
-// "Growth" on one, moved the page).
-const GrowthLoading = dynamic(
+const GrowthSkeleton = dynamic(
   () =>
-    import("../performance/performance-page").then((module) => {
-      function GrowthSkeleton() {
-        return <module.PerformanceSkeleton title="Growth" visual />;
-      }
-      return GrowthSkeleton;
-    }),
-  {
-    loading: () => <OutlineLoading active="dashboard" pageName="Growth" />,
-  },
+    import("../performance/growth-skeleton").then(
+      (module) => module.GrowthSkeleton,
+    ),
+  { loading: GrowthWaiting },
 );
 const OrganisationLoading = dynamic(() => import("../organisation/loading"), {
-  loading: () => <OutlineLoading />,
+  loading: SharedWaiting,
 });
 const PersonLoading = dynamic(
   () => import("../organisation/people/[personId]/loading"),
-  {
-    loading: () => <OutlineLoading />,
-  },
+  { loading: SharedWaiting },
 );
 const ProspectDetailLoading = dynamic(
   () => import("../prospects/[prospectId]/loading"),
-  {
-    loading: () => <OutlineLoading />,
-  },
+  { loading: SharedWaiting },
 );
 const ProspectsLoading = dynamic(() => import("../prospects/loading"), {
-  loading: () => <OutlineLoading />,
+  loading: SharedWaiting,
 });
 const SettingsSkeleton = dynamic(
   () =>
     import("../settings/settings-skeleton").then(
       (module) => module.SettingsSkeleton,
     ),
-  {
-    loading: () => <OutlineLoading />,
-  },
+  { loading: SharedWaiting },
 );
 
 export type RouteLoadingKind =
@@ -173,7 +157,11 @@ export function routeLoadingKind(pathname: string | null): RouteLoadingKind {
 }
 
 /** Settings while its section loads: the frame, side list and panels. */
-function SettingsLoading() {
+function SettingsLoading({
+  Outline = SettingsSkeleton,
+}: {
+  Outline?: ComponentType;
+}) {
   const access = useWorkspaceAccess();
   return (
     <AcquisitionShell
@@ -183,7 +171,7 @@ function SettingsLoading() {
       active="account"
       mobileFit={false}
     >
-      <SettingsSkeleton />
+      <Outline />
     </AcquisitionShell>
   );
 }
@@ -215,13 +203,132 @@ function OutlineLoading({
   );
 }
 
+function SharedWaiting() {
+  return <OutlineLoading />;
+}
+function HomeWaiting() {
+  return <OutlineLoading variant="dashboard" />;
+}
+function ResultsWaiting() {
+  return <OutlineLoading active="dashboard" />;
+}
+function GrowthWaiting() {
+  return <OutlineLoading active="dashboard" pageName="Growth" />;
+}
+function AskDipakWaiting() {
+  return <OutlineLoading pageName="Ask Dipak" />;
+}
+/** Full screen on a phone, as Chats itself: no bars that then vanish. */
+function ChatsWaiting() {
+  return <OutlineLoading active="chats" immersive />;
+}
+
+/**
+ * The frame's own outlines, for a press: a page's outline whose code is here
+ * shows with the press itself. React would keep the shared one up for 0.3 s
+ * first (late.tsx), often longer than the page takes to come, so a tab opened
+ * on two outlines in a row.
+ */
+const TAPPED: Partial<Record<RouteLoadingKind, LatePart<object>>> = {
+  account: late(
+    () => import("../account/loading").then((module) => module.default),
+    SharedWaiting,
+  ),
+  new: late(
+    () =>
+      import("../analysis/new/new-analysis-skeleton").then(
+        (module) => module.NewAnalysisSkeleton,
+      ),
+    SharedWaiting,
+  ),
+  ask: late(
+    () =>
+      import("../ask-dipak/ask-dipak-page").then(
+        (module) => module.AskDipakSkeleton,
+      ),
+    AskDipakWaiting,
+  ),
+  reports: late(
+    () => import("../reports/loading").then((module) => module.default),
+    ResultsWaiting,
+  ),
+  leakage: late(
+    () => import("../reports/leakage/loading").then((module) => module.default),
+    ResultsWaiting,
+  ),
+  calls: late(
+    () => import("../calls/loading").then((module) => module.default),
+    SharedWaiting,
+  ),
+  chats: late(
+    () =>
+      import("../chats/chats-skeleton").then((module) => module.ChatsSkeleton),
+    ChatsWaiting,
+  ),
+  coaching: late(
+    () => import("../coaching/loading").then((module) => module.default),
+    SharedWaiting,
+  ),
+  dashboard: late(
+    () => import("../dashboard/loading").then((module) => module.default),
+    HomeWaiting,
+  ),
+  growth: late(
+    () =>
+      import("../performance/growth-skeleton").then(
+        (module) => module.GrowthSkeleton,
+      ),
+    GrowthWaiting,
+  ),
+  organisation: late(
+    () => import("../organisation/loading").then((module) => module.default),
+    SharedWaiting,
+  ),
+  person: late(
+    () =>
+      import("../organisation/people/[personId]/loading").then(
+        (module) => module.default,
+      ),
+    SharedWaiting,
+  ),
+  prospect: late(
+    () =>
+      import("../prospects/[prospectId]/loading").then(
+        (module) => module.default,
+      ),
+    SharedWaiting,
+  ),
+  prospects: late(
+    () => import("../prospects/loading").then((module) => module.default),
+    SharedWaiting,
+  ),
+  settings: late(
+    () =>
+      import("../settings/settings-skeleton").then((module) => {
+        function TappedSettings() {
+          return <SettingsLoading Outline={module.SettingsSkeleton} />;
+        }
+        return TappedSettings;
+      }),
+    SharedWaiting,
+  ),
+};
+
+/** Fetches the outline an address opens with, before it is pressed. */
+export function readyOutline(href: string) {
+  void TAPPED[routeLoadingKind(href.split(/[?#]/)[0])]?.load();
+}
+
 /**
  * The outline for the address being loaded, or for `pathname` when the
  * frame shows it before the router has moved (screen-transition.ts).
  */
 export function RouteLoading({ pathname }: { pathname?: string }) {
   const current = usePathname();
-  switch (routeLoadingKind(pathname ?? current)) {
+  const kind = routeLoadingKind(pathname ?? current);
+  const Tapped = pathname ? TAPPED[kind] : undefined;
+  if (Tapped) return <Tapped />;
+  switch (kind) {
     case "new":
       return <NewAnalysisSkeleton />;
     case "call":
@@ -229,7 +336,7 @@ export function RouteLoading({ pathname }: { pathname?: string }) {
     case "dashboard":
       return <DashboardLoading />;
     case "growth":
-      return <GrowthLoading />;
+      return <GrowthSkeleton />;
     case "ask":
       return <AskDipakLoading />;
     case "reports":
