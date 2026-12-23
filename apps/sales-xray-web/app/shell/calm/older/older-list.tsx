@@ -1,7 +1,7 @@
 "use client";
 
 import { controlChoiceValue } from "../../../ui/kit";
-import { Archive, RotateCcw, UsersRound } from "lucide-react";
+import { Archive, Clock, RotateCcw, Search, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -26,7 +26,7 @@ import { LoadAssignSheet } from "../../../leads/load-assign-sheet";
 import { ShelfSheet } from "../../../leads/manage-bar";
 import { notify } from "../../../notice-center";
 import { can } from "../../../organisation/roles";
-import { Button, SkeletonRow } from "../../../ui/kit";
+import { Button, Empty, SkeletonRow } from "../../../ui/kit";
 import { useWorkspaceAccess } from "../../../workspace-access";
 import { useBringBack } from "./bring-back";
 import {
@@ -39,7 +39,6 @@ import {
   touchAge,
 } from "./older-client";
 import styles from "./older.module.css";
-import typeStyles from "../calm-type.module.css";
 
 type Me = Desk["me"];
 type StageGroup = { key: string; name: string; stages: StageView[] };
@@ -292,6 +291,17 @@ function OlderList({ me }: { me: Me }) {
   const all = rows.length > 0 && checked.length === rows.length;
   const threshold = page?.older_after_days;
   const filtered = !!(search || owner || source || step || age);
+  // Nothing here at all: no filters over an empty page.
+  const none = page !== null && !rows.length && !filtered;
+  const setting = canSeeSettings ? (
+    <Link
+      className={styles.threshold}
+      data-sx-feature="shell_calm_older_view_setting"
+      href={KEEP_FRESH_PATH}
+    >
+      {canChoose ? "Change" : "View setting"}
+    </Link>
+  ) : null;
   const mayBring = (row: LeadRow) =>
     canWork &&
     (me.can_manage || row.owner_person_id === me.person_id) &&
@@ -302,32 +312,28 @@ function OlderList({ me }: { me: Me }) {
   };
   return (
     <section className={styles.screen}>
-      <header className={styles.heading}>
-        <h1 className={typeStyles.title}>
-          Older{" "}
-          {page?.older !== undefined ? (
-            <small>{page.older.toLocaleString("en-IN")}</small>
-          ) : null}
-        </h1>
-        <p>
-          Older leads come back when someone calls, sets a follow-up or the
-          person enquires again.
-        </p>
-        <div className={styles.threshold}>
-          {typeof threshold === "number" ? (
-            <span>Nothing new for {threshold} days</span>
-          ) : null}
-          {canSeeSettings ? (
-            <Link
-              data-sx-feature="shell_calm_older_view_setting"
-              href={KEEP_FRESH_PATH}
-            >
-              {canChoose ? "Change" : "View setting"}
-            </Link>
-          ) : null}
-        </div>
-      </header>
-      <div className={styles.filters} aria-label="Filter Older leads">
+      {/* The top bar says the page's name. */}
+      <h1 className={styles.srOnly}>Older</h1>
+      {none ? null : (
+        <header className={styles.heading}>
+          <p>
+            {page?.older ? (
+              <b>{page.older.toLocaleString("en-IN")}</b>
+            ) : (
+              "Leads"
+            )}{" "}
+            nobody has touched
+            {typeof threshold === "number" ? ` for ${threshold} days` : ""}.
+            They come back with a call, a follow-up or a new enquiry.
+          </p>
+          {setting}
+        </header>
+      )}
+      <div
+        className={styles.filters}
+        aria-label="Filter Older leads"
+        hidden={none}
+      >
         <input
           data-sx-feature="shell_calm_older_search"
           data-sx-search=""
@@ -606,30 +612,44 @@ function OlderList({ me }: { me: Me }) {
             ) : null}
           </div>
         ) : (
-          <div className={styles.empty}>
-            <h2>
-              {filtered
+          <Empty
+            icon={filtered ? Search : Clock}
+            title={
+              filtered
                 ? "No older leads match"
                 : threshold === "never"
                   ? "Older is off"
-                  : "No older leads"}
-            </h2>
-            {filtered ? (
-              <Link
-                data-sx-feature="shell_calm_older_clear_filters"
-                href="/leads/older"
-              >
-                Clear filters
-              </Link>
-            ) : (
-              <Link
-                data-sx-feature="shell_calm_older_back_to_leads"
-                href="/leads"
-              >
-                Back to Leads
-              </Link>
-            )}
-          </div>
+                  : "No older leads"
+            }
+            text={
+              filtered
+                ? "Change a filter, or look at all of them."
+                : threshold === "never"
+                  ? "Every lead stays in your lists, however old it gets."
+                  : `Leads nobody touches${
+                      typeof threshold === "number"
+                        ? ` for ${threshold} days`
+                        : ""
+                    } move here.`
+            }
+            action={
+              filtered
+                ? { href: "/leads/older", label: "Clear filters" }
+                : canSeeSettings
+                  ? {
+                      href: KEEP_FRESH_PATH,
+                      label: canChoose ? "Change the days" : "View setting",
+                    }
+                  : { href: "/leads", label: "Back to Leads" }
+            }
+            data-sx-feature={
+              filtered
+                ? "shell_calm_older_clear_filters"
+                : canSeeSettings
+                  ? "shell_calm_older_view_setting"
+                  : "shell_calm_older_back_to_leads"
+            }
+          />
         )
       ) : failed === key ? (
         <div className={styles.empty}>
