@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import verify_audit_chain_sync
 from ac_platform.billing.order_models import BillingPeriod
-from ac_platform.identity.models import Person, ProviderIdentity
+from ac_platform.identity.models import Person, PersonEmail, ProviderIdentity
 from ac_platform.identity.models import Session as IdentitySession
 from ac_platform.identity.person_emails import UNCHECKED_ISSUER
 from ac_platform.organisations.invite_email import (
@@ -250,6 +250,26 @@ async def test_an_address_from_a_facebook_sign_up_is_confirmed_before_it_joins(s
         # What a right code does (identity/email_login.py).
         db.get(Person, state.other).email_verified_at = datetime.now(UTC) + timedelta(minutes=1)
     accepted = await person_call(state, path, method="POST", key=uuid4())
+    assert accepted.status_code == 200, accepted.text
+
+
+async def test_an_invitation_to_a_linked_address_is_listed_and_accepted(state):
+    remove_other_membership(state)
+    with Session(state.engine) as db, db.begin():
+        for email, verified in (("work@example.test", True), ("waiting@example.test", False)):
+            db.add(
+                PersonEmail(
+                    person_id=state.other,
+                    email=email,
+                    source="added",
+                    verified_at=datetime.now(UTC) if verified else None,
+                )
+            )
+    linked = UUID((await invite(state, email="work@example.test")).json()["invite_id"])
+    await invite(state, email="waiting@example.test")
+    listed = (await person_call(state, "/invites")).json()["invites"]
+    assert [row["invite_id"] for row in listed] == [str(linked)]
+    accepted = await person_call(state, f"/invites/{linked}/accept", method="POST", key=uuid4())
     assert accepted.status_code == 200, accepted.text
 
 
