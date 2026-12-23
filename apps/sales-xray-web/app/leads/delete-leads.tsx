@@ -29,6 +29,7 @@ import {
   type LeadsDeleted,
   when,
 } from "./leads-client";
+import { forgetLeadData } from "./list-cache-slot";
 import { arrivedAt } from "./arrival";
 import { cameWords } from "./desk-view";
 import styles from "./delete-leads.module.css";
@@ -117,8 +118,9 @@ export function DeleteLeadsSheet({
         lead_ids: moved.lead_ids,
         not_found: moved.not_found,
       };
-      // Home's next start reads its leads and tasks afresh, without these.
+      // The next start reads Home and the Leads list afresh, without these.
       void dropKept("home:");
+      forgetLeadData();
       notify({
         id: "lead-delete",
         tone: "success",
