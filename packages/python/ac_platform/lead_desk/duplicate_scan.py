@@ -117,7 +117,8 @@ async def _near(db: AsyncSession, tenant_id: UUID, only: Collection[UUID]) -> Se
             # A form may write it with spaces: "98760 78001" keeps its last five together.
             on_forms.add(f"%{phone[-5:]}%")
         for email in card.emails:
-            on_forms.add(f"%{email}%")
+            # A form keeps it as it was typed: "Asha@example.com", "ASHA@EXAMPLE.COM".
+            on_forms |= {f"%{email[1:]}%", f"%{email.upper()}%"}
             folded = dupes.fold_email(email)
             emails |= _spellings(folded) if folded else set()
     pair = LeadDuplicatePair

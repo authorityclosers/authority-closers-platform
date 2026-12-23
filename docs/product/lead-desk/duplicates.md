@@ -41,9 +41,10 @@ otherwise: never above Possible.
 email, a name key (the first word and the last word's first three letters), company, work domain and
 source record. A key shared by more than 60 leads is skipped as saying little.
 
-A lead that just came in is compared only with the leads that have its phone or email, however they
-are written, in their own fields or on their form; the database picks them. A likeness in name or
-company alone shows after the next full scan (every six hours, or when a manager asks for one).
+A lead that just came in is compared only with the leads that have its phone or email, in their own
+fields or on their form; the database picks them. A likeness in name or company alone, or a number
+or address that a form writes in an unusual way, shows after the next full scan (every six hours, or
+when a manager asks for one).
 
 The thresholds are tuned on AC's own leads (section 7) before the queue is switched on.
 

@@ -232,7 +232,7 @@ def test_a_new_lead_is_compared_with_the_leads_it_could_be(
     async def exercise() -> None:
         async with world(postgres_harness, tmp_path) as here:
             mine = here.tenant_id
-            who = ("new", "number", "form", "typo", "mail", "name", "other")
+            who = ("new", "number", "form", "typo", "mail", "capitals", "name", "other")
             ids = {key: uuid4() for key in who}
             async with here.setup.sessions() as db, db.begin():
                 db.add_all(
@@ -257,7 +257,14 @@ def test_a_new_lead_is_compared_with_the_leads_it_could_be(
                             "Ravi Sample",
                             "+919876079004",
                             id=ids["mail"],
-                            payload={"Email 2": "asha@gmail.com", "Budget": 40},
+                            payload={"Email 2": "Asha@gmail.com", "Budget": 40},
+                        ),
+                        lead(
+                            mine,
+                            "Meera Sample",
+                            "+919876079006",
+                            id=ids["capitals"],
+                            payload={"Email 2": "ASHA@GMAIL.COM"},
                         ),
                         lead(mine, "Asha Example", id=ids["name"]),
                         lead(
@@ -297,7 +304,7 @@ def test_a_new_lead_is_compared_with_the_leads_it_could_be(
                 }
 
             await scan({ids["new"]})
-            alike = {"number", "form", "typo", "mail"}
+            alike = {"number", "form", "typo", "mail", "capitals"}
             assert {names[one] for one in read[-1]} == {"new", *alike}
             at_once = await pairs()
             assert set(at_once) == alike
