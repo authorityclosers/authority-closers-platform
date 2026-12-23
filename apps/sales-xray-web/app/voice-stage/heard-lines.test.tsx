@@ -15,6 +15,7 @@ const words = (
   lines: readonly (readonly [number, string])[],
   voices = 2,
 ): EarlyWords => ({
+  turns: [],
   lines: lines.map(([voice, text], index) => ({
     id: `s${index}:0`,
     voice,

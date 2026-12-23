@@ -207,6 +207,14 @@ def settings_of(config: dict[str, Any]) -> tuple[bool, int | None]:
     )
 
 
+def wins_of(config: dict[str, Any]) -> int | None:
+    """How many of 100 leads the workspace says will buy; None until it says so."""
+    raw = config.get("revenue")
+    wins = raw.get("wins_in_100") if isinstance(raw, dict) else None
+    whole = isinstance(wins, int) and not isinstance(wins, bool)
+    return wins if whole and 1 <= wins <= 100 else None
+
+
 # ----- reads ---------------------------------------------------------------------------
 
 
@@ -492,6 +500,7 @@ async def targets_view(desk: LeadDesk, month: date | None = None) -> RevenueTarg
         ),
         sellers_set_own=set_own,
         typical_deal=typical,
+        wins_in_100=wins_of(config),
         revision=revision,
         can_manage=desk.viewer.can_manage,
     )
@@ -560,6 +569,12 @@ async def save_settings(desk: LeadDesk, command: RevenueSettingsCommand) -> Reve
         **dict(config.get("revenue") or {}),
         "sellers_set_own": command.sellers_set_own,
         "typical_deal": command.typical_deal,
+        # An app that does not know this one sends none: it stays as it was.
+        **(
+            {"wins_in_100": command.wins_in_100}
+            if "wins_in_100" in command.model_fields_set
+            else {}
+        ),
     }
     if row is None:
         row = LeadDeskSettings(tenant_id=desk.tenant_id, revision=0, config={})

@@ -7,7 +7,8 @@
  * when the phone logs calls, and shows a notice card on Home, Leads and
  * Settings only (never over a call report). "Update the app" opens Google
  * Play, and is asked only in a company's workspace, where calls are logged;
- * "Try again" asks the phone to look again at once. The X keeps it away
+ * "Turn uploads on" opens Call uploads, where that switch is; "Try again"
+ * asks the phone to look again at once. The X keeps it away
  * for this app open. In a browser, or an app too old to say, it does nothing:
  * there the server's minimum-version card (app-compatibility-provider.tsx)
  * asks for the update.
@@ -30,6 +31,7 @@ import { useWorkspaceAccess } from "../workspace-access";
 import {
   bannerPage,
   blockedWords,
+  TURN_ON_PAGE,
   uploadsBlocked,
   type UploadsBlocked,
 } from "./uploads-blocked-rules";
@@ -52,7 +54,7 @@ export function UploadsBlockedBanner() {
         !blocked ||
         !kind ||
         closed.current.has(kind) ||
-        !bannerPage(window.location.pathname)
+        !bannerPage(window.location.pathname, kind)
       ) {
         if (shown.current) dismissNotice(UPLOADS_BLOCKED_ID);
         shown.current = null;
@@ -78,16 +80,23 @@ export function UploadsBlockedBanner() {
                   window.location.href = PLAY_LISTING;
                 },
               }
-            : {
-                label: words.action,
-                icon: "retry",
-                run: () => {
-                  shown.current = null;
-                  void Promise.all([callLogSyncNow(), autoCaptureRetry()])
-                    .catch(() => null)
-                    .then(() => read());
+            : kind === "turn_on"
+              ? {
+                  label: words.action,
+                  icon: "open",
+                  href: TURN_ON_PAGE,
+                  run: () => undefined,
+                }
+              : {
+                  label: words.action,
+                  icon: "retry",
+                  run: () => {
+                    shown.current = null;
+                    void Promise.all([callLogSyncNow(), autoCaptureRetry()])
+                      .catch(() => null)
+                      .then(() => read());
+                  },
                 },
-              },
         onDismiss: async () => {
           closed.current.add(kind);
           shown.current = null;

@@ -5,6 +5,7 @@ import {
   CallTrack,
   HEALTH_MAX_AGE_MS,
   forgetRecorder,
+  knownReason,
   trackFor,
   watchCapture,
 } from "./auto-capture-state";
@@ -143,6 +144,52 @@ it("gives folder loss, no recorder, unsupported dialer and paused uploads their 
       now,
     )?.noRecorder,
   ).toBe(true);
+});
+
+it("names what the phone knows is wrong right after the call, with its one button", async () => {
+  const fresh = { ...call, at: new Date(now - 10_000).toISOString() };
+  const known = (value: RecordingHealth | null) =>
+    knownReason({ pick: false, health: value }, fresh, now);
+  // Nothing certain, or an old reading: the recording may still come.
+  for (const value of [
+    null,
+    health({ cause: "no_recordings", fix: "check" as never }),
+    health({ checkedAt: now - HEALTH_MAX_AGE_MS - 1 }),
+    health({ state: "ready", cause: null as never, fix: null as never }),
+  ])
+    expect(known(value)).toBeNull();
+  const off = known(health())!;
+  expect(off.label).toContain("Auto record is off");
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(<CallReportProgress track={off} first="Taylor" />),
+    );
+    expect(host.querySelector("strong")?.textContent).toBe(off.label);
+    expect(
+      [...host.querySelectorAll("a,button")].map((item) => item.textContent),
+    ).toEqual(["Turn on Auto record"]);
+    // Ready: the report itself is one tap away, and no fix stays beside it.
+    await act(async () =>
+      root.render(
+        <CallReportProgress
+          track={{ done: 6, label: "Report ready", stuck: false }}
+          first="Taylor"
+          submission="00000000-0000-4000-8000-000000000001"
+        />,
+      ),
+    );
+    const links = [...host.querySelectorAll("a,button")];
+    expect(links.map((item) => item.textContent)).toEqual(["Open report"]);
+    expect(links[0].getAttribute("href")).toMatch(
+      /\/calls\/00000000-0000-4000-8000-000000000001$/,
+    );
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
 });
 
 it("keeps no-recorder wrap-up guidance separate from ambiguous file matches", async () => {

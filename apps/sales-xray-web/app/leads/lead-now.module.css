@@ -1,0 +1,392 @@
+/* The lead's page before a call (lead-now-parts.tsx, lead-fold.tsx). */
+
+.readerOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- What they want ---------- */
+
+.wants {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wants strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+}
+
+.wants > span:not(.readerOnly) {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 600px) {
+  .wants {
+    margin-top: 6px;
+  }
+}
+
+/* The seller's own small face beside their name. */
+.face {
+  display: inline-grid;
+  flex: none;
+  vertical-align: middle;
+}
+
+@media (min-width: 600px) {
+  .face {
+    margin-inline-end: 6px;
+  }
+}
+
+/* ---------- The stage's path ---------- */
+
+.track,
+.path {
+  display: contents;
+}
+
+.track {
+  display: none;
+}
+
+@media (max-width: 599.98px) {
+  .track {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    /* 44 px to the thumb, 6 px to the eye. */
+    height: 44px;
+    margin-block: -14px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .track > span {
+    height: 6px;
+    border-radius: var(--sx-radius-pill);
+    background: color-mix(
+      in oklab,
+      var(--stage-tone, var(--sx-accent)) 16%,
+      var(--sx-sunken)
+    );
+  }
+
+  .track > span[data-state="done"] {
+    background: color-mix(
+      in oklab,
+      var(--stage-tone, var(--sx-accent)) 52%,
+      var(--sx-surface)
+    );
+  }
+
+  .track > span[data-state="now"] {
+    background: var(--stage-tone, var(--sx-accent));
+  }
+
+  .track:focus-visible {
+    outline: 2px solid var(--sx-accent);
+    outline-offset: -8px;
+    border-radius: var(--sx-radius-sm);
+  }
+
+  .path {
+    display: none;
+    min-width: 0;
+  }
+
+  .path[data-open] {
+    display: grid;
+    animation: now-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+/* ---------- The lead over Home ---------- */
+
+.overBar {
+  display: none;
+}
+
+@media (max-width: 599.98px) {
+  .overBar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: 56px;
+    /* Clear of the lead's menu and the X. */
+    padding-inline: 4px 104px;
+  }
+
+  .overBar strong {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--sx-ink);
+    font-size: var(--sx-text-md);
+    font-weight: 600;
+    line-height: var(--sx-leading-24);
+  }
+}
+
+/* Log a call beside Call, one height, as on the lead's own page; what just
+   happened (data-news) keeps a line of its own. */
+.overFoot {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.overFoot [data-dock-holds="log"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.overFoot [data-dock-holds="log"] > :first-child {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+.overFoot [data-dock-holds="log"] > [data-news] {
+  flex-basis: 100%;
+}
+
+.overFoot [data-dock-holds="log"] > :first-child:not([data-news]) > p {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+.overFoot
+  [data-dock-holds="log"]
+  > :first-child:not([data-news])
+  > p
+  > span:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.overFoot [data-dock-holds="log"] > :first-child:not([data-news]) button {
+  justify-content: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 12px;
+  background: var(--sx-surface);
+  white-space: nowrap;
+}
+
+.overFoot [data-dock-holds="log"] > :last-child {
+  flex: 999 1 0%;
+  width: auto;
+  min-width: max-content;
+  padding-inline: 12px;
+}
+
+/* ---------- The folded groups ---------- */
+
+.group {
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-lg);
+  background: var(--sx-surface);
+}
+
+.fold {
+  min-width: 0;
+}
+
+.fold + .fold {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.foldHead {
+  margin: 0;
+  font: inherit;
+}
+
+.foldButton {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 16px;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.foldButton:active {
+  background: var(--sx-fill-soft, var(--sx-sunken));
+}
+
+.foldButton:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: -3px;
+  border-radius: var(--sx-radius-lg);
+}
+
+/* The page's other rows wear the same tile (Email). */
+.foldIcon {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--sx-fill-soft, var(--sx-sunken));
+  color: var(--sx-ink-2);
+}
+
+.foldWords {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.foldTitle {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.foldCount {
+  color: var(--sx-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.foldHint {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  overflow-wrap: anywhere;
+}
+
+.foldArrow {
+  flex: none;
+  color: var(--sx-muted);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fold[data-open] .foldArrow {
+  transform: rotate(180deg);
+}
+
+.foldBody {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 16px 16px;
+  animation: now-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.foldBody[hidden] {
+  display: none;
+}
+
+/* What was a card of its own is a part of the group's: no box in a box. */
+.foldBody > :is(section, dl):not(.note) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.foldBody > section + section,
+.foldBody > .link + section {
+  padding-top: 12px;
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.link {
+  margin: 0;
+}
+
+/* The latest note, a row that closes the conversation and opens Notes. */
+button.note {
+  display: grid;
+  margin: 0;
+  min-height: 48px;
+  align-content: center;
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--sx-hairline);
+  border-radius: 0;
+  background: none;
+}
+
+.allNotes {
+  color: var(--sx-primary-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  line-height: var(--sx-leading-20);
+}
+
+/* What was promised, beside its day on a wide screen, under it on a phone. */
+.promised {
+  min-width: 0;
+  color: var(--sx-ink-2);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 599.98px) {
+  .promised {
+    grid-column: 2;
+  }
+}
+
+@keyframes now-in {
+  from {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .path[data-open],
+  .foldBody {
+    animation: none;
+  }
+
+  .foldArrow {
+    transition: none;
+  }
+}

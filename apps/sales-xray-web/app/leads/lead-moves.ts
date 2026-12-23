@@ -39,7 +39,8 @@ export function inStageList(
 
 /** Whether a lead still fits a work view, its follow-up split and its stage
  *  pick (Dipak's handoff, items 56-73): To Call is open and due before today
- *  ends, or new and never called; Follow-ups has a planned contact. */
+ *  ends, or new and never called; Follow-ups has a planned contact; Interested
+ *  is that kind of stage, a demo booked or done too. */
 export function inWorkView(
   row: Pick<LeadRow, "stage" | "step" | "next_action_at">,
   more: ListMore | null | undefined,
@@ -59,6 +60,7 @@ export function inWorkView(
     (at === null || (row.stage !== "follow_up" && row.stage !== "interested"))
   )
     return false;
+  if (more.view === "interested" && row.stage !== "interested") return false;
   if (!more.when) return true;
   if (at === null) return false;
   if (more.when === "overdue") return at < start;

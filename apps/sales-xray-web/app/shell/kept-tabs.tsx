@@ -5,11 +5,11 @@
  * you typed and your place on the page are there the moment you come back,
  * while the page reads what is new.
  *
- * Each of the five tabs opened inside the app is drawn into a box of its own
- * and stays mounted when you leave. The box leaves the document, so nothing
- * on another screen (its styles, its measuring, a screen reader) meets it,
- * and React stops its effects, so nothing polls behind your back. Coming
- * back puts the box in place and starts the effects again.
+ * Each of the five tabs is drawn into a box of its own and stays mounted when
+ * you leave. The box leaves the document, so nothing on another screen (its
+ * styles, its measuring, a screen reader) meets it, and React stops its
+ * effects, so nothing polls behind your back. Coming back puts the box in
+ * place and starts the effects again.
  *
  * - The same address, or the tab's own link: the tab as it was left. Any
  *   other address (a tile that opens a filtered list, a link with a lead)
@@ -19,8 +19,8 @@
  *   open over it for another tab, starts afresh: none is a place to come back
  *   to.
  * - Another person, another session or another company: every kept tab goes.
- * - The page the app was opened on is drawn in place, as the server sent it;
- *   it is kept from the second visit on.
+ * - The page the app was opened on is drawn in place, as the server sent it,
+ *   and kept like the others once React has taken it over.
  */
 import { LayoutRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import {
@@ -31,6 +31,7 @@ import {
 } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import {
   Activity,
+  useCallback,
   useContext,
   useEffect,
   useInsertionEffect,
@@ -51,7 +52,13 @@ import {
   type TabPlace,
 } from "./tab-places";
 
-export type KeptSlot = { id: number; place: TabPlace; url: string };
+export type KeptSlot = {
+  id: number;
+  place: TabPlace;
+  url: string;
+  /** The page the app was opened on. */
+  first?: boolean;
+};
 
 export type KeptState = {
   pathname: string | null;
@@ -143,11 +150,15 @@ const boxes = new Map<number, HTMLElement>();
  *  again draws it anew). */
 const AFRESH = "dialog[open], [data-screen-failed], [data-section-error]";
 
-/** The tab being left. */
-const leaving = (id: number | null) => ({
-  url: id === null ? null : (addresses.get(id) ?? null),
-  whole: id === null || !boxes.get(id)?.querySelector(AFRESH),
-});
+/** The tab being left. The first page has no box until React has taken over
+ *  the server's HTML: left before that, there is nothing to keep. */
+const leaving = (id: number | null) => {
+  const box = id === null ? null : boxes.get(id);
+  return {
+    url: id === null ? null : (addresses.get(id) ?? null),
+    whole: box === null || (!!box && !box.querySelector(AFRESH)),
+  };
+};
 
 // The address bar as each kept page last left it. Pages may change it without
 // the router (a search typed, a view picked), which then never hears of it.
@@ -196,14 +207,17 @@ export function KeptTabs({
   const pathname = useContext(PathnameContext);
   const search = useContext(SearchParamsContext);
   const url = addressOf(pathname, search);
-  const [state, setState] = useState<KeptState>(() => ({
-    pathname,
-    url,
-    owner,
-    slots: [],
-    showing: null,
-    count: 0,
-  }));
+  const [state, setState] = useState<KeptState>(() => {
+    const place = layout === null ? null : tabPlaceOf(pathname);
+    return {
+      pathname,
+      url,
+      owner,
+      slots: place ? [{ id: 1, place, url, first: true }] : [],
+      showing: place ? 1 : null,
+      count: place ? 1 : 0,
+    };
+  });
   let now = state;
   if (
     state.pathname !== pathname ||
@@ -248,18 +262,21 @@ export function KeptTabs({
   return (
     <>
       {showing === null ? children : null}
-      {slots.map((kept) => (
-        <KeptTab
-          key={kept.id}
-          id={kept.id}
-          place={kept.place}
-          slot={slot}
-          shown={kept.id === showing}
-          settled={kept.url === url}
-        >
-          {children}
-        </KeptTab>
-      ))}
+      {slots.map((kept) => {
+        const Tab = kept.first ? FirstTab : KeptTab;
+        return (
+          <Tab
+            key={kept.id}
+            id={kept.id}
+            place={kept.place}
+            slot={slot}
+            shown={kept.id === showing}
+            settled={kept.url === url}
+          >
+            {children}
+          </Tab>
+        );
+      })}
     </>
   );
 }
@@ -282,16 +299,7 @@ function closeHiddenModals() {
     if (dialog.closest('[style*="display: none"]')) dialog.close?.();
 }
 
-type Spot = readonly [left: number, top: number];
-
-function KeptTab({
-  id,
-  place,
-  slot,
-  shown,
-  settled,
-  children,
-}: {
+type TabProps = {
   id: number;
   place: TabPlace;
   slot: RefObject<HTMLElement | null>;
@@ -299,8 +307,11 @@ function KeptTab({
   /** The router's address is this tab's own again. */
   settled: boolean;
   children: ReactNode;
-}) {
-  const [box] = useState(newBox);
+};
+
+/** The router as a page sees it: away, or until its address is back, it stays
+ *  on the address it had. */
+function useRouterOf(follows: boolean) {
   const layout = useContext(LayoutRouterContext);
   const pathname = useContext(PathnameContext);
   const search = useContext(SearchParamsContext);
@@ -310,31 +321,48 @@ function KeptTab({
     () => ({ layout, pathname, search, params, promises }),
     [layout, pathname, search, params, promises],
   );
-  // Away, or until its address is back: the page stays on the address it had.
   const [held, setHeld] = useState(live);
-  const follows = shown && settled;
   if (follows && held !== live) setHeld(live);
-  const at = follows ? live : held;
+  return follows ? live : held;
+}
 
-  // With the other changes to the page, before anything measures it.
-  useInsertionEffect(() => {
-    if (!shown) return;
-    slot.current?.appendChild(box);
-    boxes.set(id, box);
-    return () => {
-      boxes.delete(id);
-      box.remove();
-    };
-  }, [shown, slot, box, id]);
+function AtRouter({
+  at,
+  children,
+}: {
+  at: ReturnType<typeof useRouterOf>;
+  children: ReactNode;
+}) {
+  return (
+    <LayoutRouterContext.Provider value={at.layout}>
+      <PathnameContext.Provider value={at.pathname}>
+        <SearchParamsContext.Provider value={at.search}>
+          <PathParamsContext.Provider value={at.params}>
+            <NavigationPromisesContext.Provider value={at.promises}>
+              {children}
+            </NavigationPromisesContext.Provider>
+          </PathParamsContext.Provider>
+        </SearchParamsContext.Provider>
+      </PathnameContext.Provider>
+    </LayoutRouterContext.Provider>
+  );
+}
 
-  // Where the page and its own lists were scrolled to.
+type Spot = readonly [left: number, top: number];
+
+/** Where the page and its own lists were scrolled to, given back on return. */
+function useItsPlace(
+  box: RefObject<HTMLElement | null>,
+  { shown, slot, place }: Pick<TabProps, "shown" | "slot" | "place">,
+) {
   const spots = useRef(new Map<Element | Document, Spot>());
   useEffect(() => {
     if (!shown) return;
     const onScroll = ({ target }: Event) => {
+      const page = box.current;
       // The next screen's outline stands in and hides this page: the jump to
       // the top that comes with it is not where the person was.
-      if (!box.isConnected || slot.current?.hasAttribute("data-standing-in"))
+      if (!page?.isConnected || slot.current?.hasAttribute("data-standing-in"))
         return;
       // Nor is a jump made for another address: with Back the browser scrolls
       // to the place it kept for the page before, while this one still shows.
@@ -343,7 +371,7 @@ function KeptTab({
         spots.current.set(document, [window.scrollX, window.scrollY]);
       else if (
         target instanceof Element &&
-        (box.contains(target) || target.contains(box))
+        (page.contains(target) || target.contains(page))
       )
         spots.current.set(target, [target.scrollLeft, target.scrollTop]);
     };
@@ -366,7 +394,7 @@ function KeptTab({
       // As it was when it was left, whatever scrolls while it is put back.
       const left = new Map(spots.current);
       offerScroll(() => {
-        if (!box.isConnected) return;
+        if (!box.current?.isConnected) return;
         for (const [target, [x, y]] of left)
           if (target instanceof Element && target.isConnected)
             target.scrollTo({ left: x, top: y, behavior: "instant" });
@@ -376,23 +404,71 @@ function KeptTab({
     }
     away.current = false;
   }, [shown, box]);
+}
 
+function KeptTab({ id, place, slot, shown, settled, children }: TabProps) {
+  const [made] = useState(newBox);
+  const box = useRef<HTMLElement | null>(null);
+  const at = useRouterOf(shown && settled);
+  // With the other changes to the page, before anything measures it.
+  useInsertionEffect(() => {
+    if (!shown) return;
+    box.current = made;
+    slot.current?.appendChild(made);
+    boxes.set(id, made);
+    return () => {
+      boxes.delete(id);
+      made.remove();
+    };
+  }, [shown, slot, made, id]);
+  useItsPlace(box, { shown, slot, place });
   return (
     <Activity mode={shown ? "visible" : "hidden"}>
-      {createPortal(
-        <LayoutRouterContext.Provider value={at.layout}>
-          <PathnameContext.Provider value={at.pathname}>
-            <SearchParamsContext.Provider value={at.search}>
-              <PathParamsContext.Provider value={at.params}>
-                <NavigationPromisesContext.Provider value={at.promises}>
-                  {children}
-                </NavigationPromisesContext.Provider>
-              </PathParamsContext.Provider>
-            </SearchParamsContext.Provider>
-          </PathnameContext.Provider>
-        </LayoutRouterContext.Provider>,
-        box,
-      )}
+      {createPortal(<AtRouter at={at}>{children}</AtRouter>, made)}
     </Activity>
+  );
+}
+
+/** No box of its own in the layout: the page is the page area's child. */
+const NO_BOX = { display: "contents" } as const;
+
+/**
+ * The page the app was opened on. Its HTML came from the server, so its box is
+ * drawn where it stands. React put it there and must find everything it put
+ * where it left it: that is the outer element, which stays; the box in it is
+ * taken out and put back by hand, as the other tabs' boxes are.
+ */
+function FirstTab({ id, place, slot, shown, settled, children }: TabProps) {
+  const holder = useRef<HTMLDivElement | null>(null);
+  const box = useRef<HTMLElement | null>(null);
+  const at = useRouterOf(shown && settled);
+  const known = useCallback(
+    (node: HTMLDivElement | null) => {
+      // React lets go of it while it is hidden; it is still this page's box.
+      if (!node) return;
+      box.current = node;
+      boxes.set(id, node);
+    },
+    [id],
+  );
+  useInsertionEffect(() => {
+    if (!shown) return;
+    const page = box.current;
+    if (page && page.parentNode !== holder.current)
+      holder.current?.appendChild(page);
+    return () => {
+      boxes.delete(id);
+      box.current?.remove();
+    };
+  }, [shown, id]);
+  useItsPlace(box, { shown, slot, place });
+  return (
+    <div ref={holder} style={NO_BOX}>
+      <Activity mode={shown ? "visible" : "hidden"}>
+        <div ref={known} data-kept-tab="" style={NO_BOX}>
+          <AtRouter at={at}>{children}</AtRouter>
+        </div>
+      </Activity>
+    </div>
   );
 }

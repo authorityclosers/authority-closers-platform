@@ -3,13 +3,14 @@
 /*
  * The call's own voice while it is chosen, sent and analysed (owner, 22 Dec
  * 2026: the wait for a report made anew). One picture from the chosen file to
- * the opened report: the voice, then its moments, then the report's page, and
- * at the end the light opens outward. It moves only as the server moves: the
+ * the opened report: the voice, then who of the two speaks when, then the
+ * call's moments, then the report's page, and at the end the light opens outward. It moves only as the server moves: the
  * steps and the share that has arrived come from outside, nothing here runs
  * ahead of them.
  */
 import { useEffect, useRef } from "react";
 
+import type { SpokenTurn } from "../early-words";
 import type { WaveformEnvelope } from "../source-waveform";
 import {
   voiceField,
@@ -17,7 +18,7 @@ import {
   type VoiceFrame,
   type VoicePalette,
 } from "./voice-field";
-import { voiceGrains, voiceLevels } from "./voice-shapes";
+import { GRAIN, voiceGrains, voiceLevels } from "./voice-shapes";
 import { drawStill, type VoicePicture } from "./voice-still";
 import styles from "./voice-stage.module.css";
 
@@ -28,6 +29,8 @@ export type VoicePhase =
   | "sending"
   /** The three steps, as the server reports them. */
   | "listening"
+  /** Its words are in: the two voices part, each in its own row. */
+  | "voices"
   | "finding"
   | "writing"
   /** The report is here: the light opens outward and is gone. */
@@ -41,11 +44,16 @@ export type VoiceStageProps = {
   phase: VoicePhase;
   /** 0-1: how much of the file has arrived, while it is sent. */
   arrived?: number;
+  /** Who speaks when, once the call's words are in. */
+  turns?: readonly SpokenTurn[] | null;
+  /** The line on show below: where it was said (0-1) and by which voice. */
+  said?: { at: number; voice: number } | null;
   /** Said to a screen reader in place of the picture. */
   label?: string;
 };
 
 type Values = {
+  split: number;
   gather: number;
   page: number;
   open: number;
@@ -58,6 +66,7 @@ type Values = {
 /** Where each number is going in a phase. */
 export function voiceAim(phase: VoicePhase, arrived?: number): Values {
   const still = {
+    split: 0,
     gather: 0,
     page: 0,
     open: 0,
@@ -71,6 +80,7 @@ export function voiceAim(phase: VoicePhase, arrived?: number): Values {
       ? { ...still, hear: 0.7, tall: 0.92 }
       : { ...still, lit: Math.min(1, Math.max(0, arrived)), tall: 0.92 };
   if (phase === "listening") return { ...still, hear: 1, tall: 1 };
+  if (phase === "voices") return { ...still, split: 1, hear: 1, tall: 1 };
   if (phase === "finding") return { ...still, gather: 1, tall: 1 };
   if (phase === "writing") return { ...still, gather: 1, page: 1, tall: 1 };
   if (phase === "ready")
@@ -88,6 +98,11 @@ export function voiceStep(from: Values, to: Values, seconds: number): Values {
   const near = (a: number, b: number, pull: number) =>
     b + (a - b) * Math.exp(-seconds * pull);
   return {
+    // The rows stay as they are while the grains leave them for the moments.
+    split:
+      to.gather && from.gather < 1
+        ? from.split
+        : even(from.split, to.split, 1.2),
     gather: even(from.gather, to.gather, 1.5),
     page: even(from.page, to.page, 1.5),
     open: to.open ? even(from.open, 1, 0.9) : 0,
@@ -125,14 +140,29 @@ function readPalette(probe: HTMLElement): VoicePalette {
 }
 
 const pictureOf = (phase: VoicePhase): VoicePicture =>
-  phase === "finding"
-    ? "moments"
-    : phase === "writing" || phase === "ready"
-      ? "page"
-      : "voice";
+  phase === "voices"
+    ? "voices"
+    : phase === "finding"
+      ? "moments"
+      : phase === "writing" || phase === "ready"
+        ? "page"
+        : "voice";
 
 const stillWanted = () =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
+/**
+ * A phone with little memory or few cores gets the lighter film from the start:
+ * fewer grains on a coarser sheet, and a haze that stands still. The pictures
+ * and their pace are the same.
+ */
+export function lightDevice(
+  device: { hardwareConcurrency?: number; deviceMemory?: number } = navigator,
+): boolean {
+  return (
+    (device.hardwareConcurrency ?? 8) <= 4 || (device.deviceMemory ?? 8) <= 3
+  );
+}
 
 /** What the last voice on this page looked like when it left: the next one
  *  (the chosen file's, then the sending one's) carries on from there. */
@@ -143,18 +173,21 @@ export function VoiceStage({
   envelope,
   phase,
   arrived,
+  turns = null,
+  said = null,
   label = "Your call",
 }: VoiceStageProps) {
   const host = useRef<HTMLDivElement>(null);
-  const aim = useRef({ phase, arrived, envelope });
+  const aim = useRef({ phase, arrived, envelope, turns, said });
   /** Set by the drawing below: the phase, the share or the call changed. */
   const changed = useRef<((measured: boolean) => void) | null>(null);
 
   useEffect(() => {
-    const measured = aim.current.envelope !== envelope;
-    aim.current = { phase, arrived, envelope };
+    const measured =
+      aim.current.envelope !== envelope || aim.current.turns !== turns;
+    aim.current = { phase, arrived, envelope, turns, said };
     changed.current?.(measured);
-  }, [phase, arrived, envelope]);
+  }, [phase, arrived, envelope, turns, said]);
 
   useEffect(() => {
     const box = host.current;
@@ -164,7 +197,9 @@ export function VoiceStage({
     sheet.dataset.sheet = "";
     /** Drawn on plainly, once, where the graphics chip cannot be used. */
     let paper: HTMLCanvasElement | null = null;
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    const light = lightDevice();
+    box.toggleAttribute("data-light", light);
+    const ratio = Math.min(light ? 1.5 : 2, window.devicePixelRatio || 1);
     let field: VoiceField | null =
       typeof window.WebGLRenderingContext === "undefined"
         ? null
@@ -188,6 +223,8 @@ export function VoiceStage({
     let frame = 0;
     let last = 0;
     let shown = true;
+    /** The place the light listens to; it glides from line to line. */
+    const spot = { at: -1, row: 1 };
     let slow = 0;
     let share = 1;
     const calm = stillWanted();
@@ -197,12 +234,13 @@ export function VoiceStage({
       width = Math.round(rect.width);
       height = Math.round(rect.height);
       if (!width || !height) return;
-      const count = width < 520 ? 7_600 : 12_000;
+      const count = light ? 4_600 : width < 520 ? 7_600 : 12_000;
       grains = voiceGrains(
         voiceLevels(aim.current.envelope),
         width,
         height,
         count,
+        aim.current.turns,
       );
       turning = null;
       field?.fill(grains, width, height);
@@ -211,6 +249,8 @@ export function VoiceStage({
     const picture = (time: number): VoiceFrame => ({
       time,
       ...values,
+      spot: spot.at,
+      row: spot.row,
       touch: finger,
     });
 
@@ -252,6 +292,17 @@ export function VoiceStage({
         voiceAim(aim.current.phase, aim.current.arrived),
         passed,
       );
+      const line = aim.current.phase === "voices" ? aim.current.said : null;
+      if (!line) spot.at = -1;
+      else {
+        const row = line.voice === 0 ? -1 : 1;
+        // Another voice, or the first line: the light is there at once.
+        spot.at =
+          spot.at < 0 || spot.row !== row
+            ? line.at
+            : line.at + (spot.at - line.at) * Math.exp(-passed * 5);
+        spot.row = row;
+      }
       finger[2] += (pressed - finger[2]) * (1 - Math.exp(-passed * 9));
       if (turning) {
         const t = Math.min(1, (now - turning.at) / 620);
@@ -279,7 +330,8 @@ export function VoiceStage({
           voiceLevels(aim.current.envelope),
           width,
           height,
-          grains.length / 16,
+          grains.length / GRAIN,
+          aim.current.turns,
         );
         if (calm || !field) {
           grains = to;

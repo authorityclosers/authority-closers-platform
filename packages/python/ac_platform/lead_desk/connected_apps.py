@@ -508,7 +508,7 @@ async def _meta_leads(db: AsyncSession, tenant_id: UUID) -> AppHealth:
         )
     problems = [p for p in (_source_problem(s) for s in active) if p is not None]
     last = _newest(*(source.last_received_at for source in sources))
-    pulls = [_epoch((s.config or {}).get("last_pulled_at")) for s in active]
+    pulls = [_epoch(meta_pull.asked_at(s.config or {})) for s in active]
     next_pull = min(
         (at + timedelta(seconds=meta_pull.PULL_EVERY) for at in pulls if at is not None),
         default=None,

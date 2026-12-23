@@ -178,6 +178,7 @@ import {
   keepsView,
   notLoadedText,
   stagesPipeline,
+  viewName,
   tabCount,
   useWide,
 } from "./work-views";
@@ -331,7 +332,7 @@ const SORTS = new Set(["next_action", "last_contact", "name", "created"]);
 // What a work tab shares with the others; every other filter is the tab's own.
 const TAB_WIDE = new Set(["side", "view", "when", "sort", "order"]);
 const SIDE_KEYS = new Set(["inbound", "cold", "all"]);
-const VIEW_KEYS = new Set(["to_call", "follow_ups", "all"]);
+const VIEW_KEYS = new Set(["to_call", "follow_ups", "interested", "all"]);
 const WHEN_KEYS = new Set(["today", "overdue", "upcoming"]);
 
 /** The list's sort and filters from the address (a saved view, a shared link). */
@@ -2341,12 +2342,7 @@ export function LeadsRoute({
     viewCounts?.key === viewCountsKey
       ? (viewCounts.value[workView] ?? null)
       : null;
-  const tabWords =
-    workView === "to_call"
-      ? "To Call"
-      : workView === "follow_ups"
-        ? "Follow-ups"
-        : "leads";
+  const tabWords = workView === "all" ? "leads" : viewName(workView);
   // The lead the Call band opens, in words: "Rahul Joshi · New Lead" (Leads
   // part 04). All Leads calls the side's To Call, which this list isn't.
   const upNext =
@@ -2375,7 +2371,7 @@ export function LeadsRoute({
           text:
             workView === "all"
               ? "None of your leads are at this stage."
-              : `None of your ${workView === "to_call" ? "To Call" : "Follow-ups"} leads are at this stage.`,
+              : `None of your ${viewName(workView)} leads are at this stage.`,
           onShowAll: () => pickWork({ step: null }),
         }
       : null;

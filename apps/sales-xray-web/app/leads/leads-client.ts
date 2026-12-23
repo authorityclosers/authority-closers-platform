@@ -287,6 +287,9 @@ export type LeadEvent = {
 };
 
 export type LeadDetail = {
+  /** The server reads `follow_up_chosen` on an after-call answer (an older one
+   *  refuses a field it doesn't know, so it is sent only when this says so). */
+  takes_follow_up_chosen?: boolean;
   lead: LeadRow;
   phone: string | null;
   email: string | null;
@@ -1027,7 +1030,7 @@ export type ListMade =
 /** Inbound Leads or Cold Leads (Dipak's Home + Leads handoff, 31 Oct 2026). */
 export type LeadSide = "inbound" | "cold";
 /** A work view, not a stage: To Call, Follow-ups or All Leads. */
-export type WorkView = "to_call" | "follow_ups" | "all";
+export type WorkView = "to_call" | "follow_ups" | "interested" | "all";
 /** Follow-ups due today, overdue or upcoming. */
 export type FollowUpWhen = "today" | "overdue" | "upcoming";
 export type ListMore = {
@@ -1310,7 +1313,10 @@ export function readTasks(view: TaskBucket, signal?: AbortSignal) {
   return request<TaskList>(`/tasks?view=${view}`, { signal });
 }
 
-function newTask(task: NewTask, command: string) {
+function newTask(
+  task: NewTask & { owner_person_id?: string },
+  command: string,
+) {
   const body = Object.fromEntries(
     Object.entries(task).filter(([, value]) => value !== "" && value != null),
   );
@@ -1331,6 +1337,18 @@ export function addTask(leadId: string, task: NewTask, command = commandId()) {
 /** A task of your own, on no lead: on your list, and it reminds you. */
 export function addOwnTask(task: NewTask, command = commandId()) {
   return request<ListedTask>("/tasks", newTask(task, command));
+}
+
+/** A task a manager gives a seller, on no lead: on the seller's list. */
+export function giveTask(
+  personId: string,
+  task: NewTask,
+  command = commandId(),
+) {
+  return request<ListedTask>(
+    "/tasks",
+    newTask({ ...task, owner_person_id: personId }, command),
+  );
 }
 
 /** Notes: what people wrote on your leads, newest first; with words, what says
@@ -1439,7 +1457,7 @@ export type LeadFilter = {
   import_batch?: string | null;
   scope?: "mine" | "team" | "unassigned";
   side?: "inbound" | "cold" | null;
-  view?: "to_call" | "follow_ups" | "all" | null;
+  view?: WorkView | null;
   stage?: string | null;
   step?: string | null;
   search?: string | null;
@@ -1893,6 +1911,9 @@ export type Disposition = {
   /** One of the business's own stages (Lead stages); its kind goes as `stage`. */
   step?: string;
   follow_up_at?: string;
+  /** False: the time the question opened with, left as it stood, so a day the
+   *  customer named on the call may set the next call instead. */
+  follow_up_chosen?: boolean;
   remark?: string;
   deal_value?: string;
   /** Why an open lead is still open (Open Leads: Discussion Incomplete, Call Later),

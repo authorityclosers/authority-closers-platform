@@ -139,7 +139,7 @@ it.each([false, true])(
     await act(async () => tile("Log a call").click());
     expect(document.querySelector("[data-wrap-up]")).not.toBeNull();
     expect(tile("I didn't call")).toBeDefined();
-    await act(async () => tile("No answer").click());
+    await act(async () => tile("Not connected").click());
     await flush();
     expect(document.body.textContent).not.toContain("Step 2 of 2");
     expect(onClose).not.toHaveBeenCalled();
@@ -173,7 +173,7 @@ it("asks once when opened to log a call, then stays on the lead", async () => {
   );
   await flush();
   expect(document.body.textContent).toContain("How did the call with Ravi go?");
-  await act(async () => tile("No answer").click());
+  await act(async () => tile("Not connected").click());
   await flush();
   await act(async () => tile("Back to Ravi").click());
   expect(onClose).not.toHaveBeenCalled();
@@ -341,43 +341,26 @@ it("says a lead that moved off your desk has, with Close and no Try again", asyn
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-// Round-2 board 1 (option B, 20 Nov 2026): after a call the wrap-up screen
-// has four big answers; Busy sets the next try in the same tap, and a call
-// that connected ends on Saved, the report on its way and Call next lead.
-it("wraps up a call: busy sets the next try, a talk ends with Call next lead", async () => {
-  const onCallNext = vi.fn();
-  await act(async () =>
-    root.render(
-      <LeadSheet
-        leadId={ONE}
-        me={null}
-        intent="log"
-        onClose={() => undefined}
-        onChanged={() => undefined}
-        onCallNext={onCallNext}
-      />,
-    ),
-  );
-  await flush();
-  for (const label of [
-    "We talked",
-    "No answer",
-    "Busy, call back",
-    "Wrong number",
-  ])
+// After a call: two big answers. Not connected asks no date and no next step;
+// why it didn't connect is in reach, each reason one tap.
+it("asks two things after a call, the reasons one tap away", async () => {
+  await openQuestion();
+  const group = document.querySelector('[aria-label="How did the call go?"]')!;
+  expect(
+    [...group.querySelectorAll("button")].map((b) => b.textContent),
+  ).toEqual(["We talked", "Not connected"]);
+  for (const label of ["Busy", "Switched off", "Wrong number", "Other reason"])
     expect(tile(label), label).toBeDefined();
-  await act(async () => tile("Busy, call back").click());
-  expect(document.body.textContent).toContain("When to try again?");
-  expect(document.body.textContent).toContain("In 1 hour");
-  // Back to the four answers, nothing saved.
-  await act(async () =>
-    (
-      document.querySelector(
-        'button[aria-label="Change how it went"]',
-      ) as HTMLButtonElement
-    ).click(),
-  );
-  expect(tile("Wrong number")).toBeDefined();
+  expect(document.querySelector('[aria-label="When"]')).toBeNull();
+  expect(document.body.textContent).not.toContain("Next try");
+  await act(async () => tile("Busy").click());
+  await flush();
+  expect(disposeCalls()).toHaveLength(1);
+  const body = sentBody();
+  expect(body).toMatchObject({ connected: false, reason: "busy" });
+  // Planned by the app, in the working day.
+  expect(new Date(body.follow_up_at).getTime()).toBeGreaterThan(Date.now());
+  expect(document.body.textContent).toContain("Saved");
 });
 
 // v1.93 (round-2 board 1, option B, owner 22 Nov 2026: "Yes, build them"):
@@ -396,7 +379,8 @@ it("starts step 2 ready: Interested chosen, tomorrow's time, one way back", asyn
     ),
   );
   await flush();
-  expect(document.body.textContent).toContain("Step 1 of 2");
+  // One tap may be all: nothing says there are two steps yet.
+  expect(document.body.textContent).not.toContain("Step 1 of 2");
   // A call logged by hand: nothing says the call history logged it.
   expect(document.body.textContent).not.toContain(AUTO_LOGGED);
   await act(async () => tile("We talked").click());
@@ -439,8 +423,8 @@ it("starts step 2 ready: Interested chosen, tomorrow's time, one way back", asyn
 
 it("says only what it knows of the report on its way", () => {
   expect(reportSaid(null, "Ravi")).toEqual({
-    title: "Tap Analyse to get the report",
-    line: "Open the recording on Ravi's page to start analysis.",
+    title: "Checking for the recording",
+    line: null,
     voice: "rest",
   });
   expect(
@@ -511,7 +495,7 @@ it("says only what it knows of the report on its way", () => {
   ).toBe("No recording for this call");
 });
 
-it("ends a talk on Saved with a manual report prompt and one Call next lead", async () => {
+it("ends a talk on Saved with its report's state and one Call next lead", async () => {
   const saved = {
     ...detail(ONE, "Ravi Kulkarni"),
     lead: { ...detail(ONE, "Ravi Kulkarni").lead, stage_label: "Interested" },
@@ -528,7 +512,8 @@ it("ends a talk on Saved with a manual report prompt and one Call next lead", as
       />,
     ),
   );
-  expect(host.textContent).toContain("Tap Analyse to get the report");
+  expect(host.textContent).toContain("Checking for the recording");
+  expect(host.textContent).not.toContain("Analyse");
   const next = tile("Call next lead");
   expect(next.className).toMatch(/primary/);
   expect(tile("Back to Ravi").className).toMatch(/secondary/);
@@ -565,6 +550,8 @@ it("puts a missed call's next try in the working day", () => {
   const early = daytimeRetry(2, at("2026-11-23T04:02:00"));
   expect(early.pick).toBe("morning");
   expect(early.custom).toBe("2026-11-24T10:00");
+  // 9 pm, later try: tomorrow morning, never skipping tomorrow.
+  expect(daytimeRetry(2, at("2026-11-23T21:00:00")).pick).toBe("morning");
   // 3 pm, later try: the same time tomorrow, inside the day.
   expect(daytimeRetry(2, at("2026-11-23T15:00:00")).custom).toBe(
     "2026-11-24T15:00",
@@ -598,9 +585,9 @@ async function openQuestion() {
 // unanswered. No answer ("Not received") saves in its own tap: one request,
 // no step 2, no time to pick; the next try is the working-day one step 2
 // would have chosen (v1.93 judge round 3: never 4 am).
-it("saves No answer in one tap, one request, the next try in the working day", async () => {
+it("saves Not connected in one tap, one request, the next try in the working day", async () => {
   await openQuestion();
-  await act(async () => tile("No answer").click());
+  await act(async () => tile("Not connected").click());
   await flush();
   const sent = disposeCalls();
   expect(sent).toHaveLength(1);
@@ -632,17 +619,17 @@ it("saves Wrong number in one tap too, with no next try", async () => {
   expect(document.body.textContent).toContain("Saved");
 });
 
-it("sends one request when No answer is tapped twice", async () => {
+it("sends one request when Not connected is tapped twice", async () => {
   await openQuestion();
   await act(async () => {
-    tile("No answer").click();
-    tile("No answer").click();
+    tile("Not connected").click();
+    tile("Not connected").click();
   });
   await flush();
   expect(disposeCalls()).toHaveLength(1);
 });
 
-it("opens step 2 with the answer in it when the one-tap save is refused", async () => {
+it("keeps the answer chosen, Save one tap away, when the one-tap save is refused", async () => {
   const served = vi.mocked(fetch).getMockImplementation()!;
   vi.mocked(fetch).mockImplementation(async (url, init) =>
     String(url).endsWith("/dispose")
@@ -653,16 +640,16 @@ it("opens step 2 with the answer in it when the one-tap save is refused", async 
       : served(url, init),
   );
   await openQuestion();
-  await act(async () => tile("No answer").click());
+  await act(async () => tile("Not connected").click());
   await flush();
   expect(disposeCalls()).toHaveLength(1);
   expect(document.querySelector('[role="alert"]')?.textContent).toContain(
     "Someone changed this lead",
   );
   // Nothing lost: No answer is chosen, its next try shown, Save one tap away.
-  expect(document.body.textContent).toContain("Step 2 of 2");
-  expect(document.body.textContent).toContain("When to try again?");
-  expect(document.body.textContent).toMatch(/Reminds you .*\d{1,2}:\d{2}/);
+  expect(tile("Not connected").getAttribute("aria-pressed")).toBe("true");
+  expect(document.body.textContent).toMatch(/Next try .*\d{1,2}:\d{2}/);
+  expect(document.querySelector('[aria-label="When"]')).toBeNull();
   vi.mocked(fetch).mockImplementation(served);
   await act(async () => tile("Save").click());
   await flush();
@@ -675,22 +662,61 @@ it("opens step 2 with the answer in it when the one-tap save is refused", async 
   expect(document.body.textContent).toContain("Saved");
 });
 
-// The other misses keep their step 2: Busy, call back asks when (above), and
-// Something else asks what happened, its time chosen and optional.
-it("keeps Something else to two steps, ready to save once the reason is picked", async () => {
+// The rarer reasons are behind Other reason; the app still plans the next try, and
+// Change is there for another time.
+it("opens every reason behind Other reason, ready to save once one is picked", async () => {
   await openQuestion();
-  await act(async () => tile("Something else").click());
+  await act(async () => tile("Other reason").click());
   expect(disposeCalls()).toHaveLength(0);
   await act(async () => tile("Couldn't connect").click());
-  expect(document.body.textContent).toContain("When to try again?");
+  expect(document.body.textContent).toMatch(/Next try .*\d{1,2}:\d{2}/);
+  await act(async () => tile("Change").click());
+  await act(async () => tile("In 30 min").click());
   await act(async () => tile("Save").click());
   await flush();
   const sent = disposeCalls();
   expect(sent).toHaveLength(1);
-  expect(JSON.parse(String(sent[0][1]?.body))).toMatchObject({
-    connected: false,
-    reason: "not_connected",
-  });
+  const body = JSON.parse(String(sent[0][1]?.body));
+  expect(body).toMatchObject({ connected: false, reason: "not_connected" });
+  const ahead = new Date(body.follow_up_at).getTime() - Date.now();
+  expect(ahead).toBeGreaterThan(28 * 60_000);
+  expect(ahead).toBeLessThanOrEqual(30 * 60_000);
+});
+
+it("says when the next try is on Saved, and Change moves it", async () => {
+  const onNextTry = vi.fn(async () => null);
+  const at = new Date();
+  at.setDate(at.getDate() + 1);
+  at.setHours(10, 0, 0, 0);
+  const base = detail(ONE, "Ravi Kulkarni");
+  await act(async () =>
+    root.render(
+      <WrapUpDone
+        saved={{
+          ...base,
+          lead: {
+            ...base.lead,
+            stage_label: "Not Connected",
+            next_action_at: at.toISOString(),
+          },
+        }}
+        talked={false}
+        reportExpected
+        onNextTry={onNextTry}
+        onBack={() => undefined}
+      />,
+    ),
+  );
+  expect(host.textContent).toMatch(/Not Connected · next try tomorrow 10:00/);
+  // No report to wait for: nobody talked.
+  expect(host.textContent).not.toContain("report");
+  await act(async () => tile("Change").click());
+  await act(async () => tile("In 15 min").click());
+  await act(async () => tile("Set next try").click());
+  expect(onNextTry).toHaveBeenCalledTimes(1);
+  const [picked] = onNextTry.mock.calls[0] as unknown as [Date];
+  expect(picked.getTime() - Date.now()).toBeGreaterThan(14 * 60_000);
+  expect(tile("Set next try")).toBeUndefined();
 });
 
 // v1.93.1 (owner, 22 Nov 2026): the next try uses the team's real hours, in the
@@ -832,4 +858,56 @@ it("keeps the Call band when the question waits on the lead", async () => {
   expect(document.querySelector("[data-wrap-up]")).toBeNull();
   expect(document.body.textContent).toContain("How did the call with Ravi go?");
   expect(document.querySelector("[data-call-band]")).not.toBeNull();
+});
+
+const sentBody = () => JSON.parse(String(disposeCalls()[0]?.[1]?.body));
+/** The lead as a server that reads `follow_up_chosen` (or not) gives it. */
+function serve(reads: boolean) {
+  const served = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, init) =>
+    String(url).endsWith(`/leads/${ONE}`) && !init?.method
+      ? Response.json({
+          ...detail(ONE, "Ravi Kulkarni"),
+          ...(reads ? { takes_follow_up_chosen: true } : {}),
+        })
+      : served(url, init),
+  );
+}
+
+// The next call's time left as the question opened gives way to a day the
+// customer named on the call: the answer says nobody chose it.
+it("says the next call's time was left as it opened, or was picked", async () => {
+  serve(true);
+  await openQuestion();
+  await act(async () => tile("We talked").click());
+  await act(async () => tile("Save").click());
+  await flush();
+  expect(sentBody()).toMatchObject({
+    connected: true,
+    follow_up_chosen: false,
+  });
+});
+
+it("sends a picked time as the seller's own, This evening's days included", async () => {
+  serve(true);
+  await openQuestion();
+  await act(async () => tile("We talked").click());
+  await act(async () => tile("In 2 days").click());
+  await act(async () => tile("Save").click());
+  await flush();
+  const body = sentBody();
+  expect(body.follow_up_chosen).toBeUndefined();
+  const wanted = new Date();
+  wanted.setDate(wanted.getDate() + 2);
+  wanted.setHours(10, 0, 0, 0);
+  expect(new Date(body.follow_up_at).getTime()).toBe(wanted.getTime());
+});
+
+it("says nothing of it to a server that doesn't read it yet", async () => {
+  serve(false);
+  await openQuestion();
+  await act(async () => tile("We talked").click());
+  await act(async () => tile("Save").click());
+  await flush();
+  expect(sentBody()).not.toHaveProperty("follow_up_chosen");
 });

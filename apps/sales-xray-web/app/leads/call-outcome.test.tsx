@@ -137,8 +137,9 @@ describe("the after-call sheet (UX study item 6)", () => {
     await show(lead("interested"));
     await act(async () => tile("We talked").click());
     expect(tile("Interested").getAttribute("aria-pressed")).toBe("true");
-    // Didn't get through, then back: the stage comes back too.
-    await act(async () => tile("Didn").click());
+    // Not connected, then back: the stage comes back too.
+    await act(async () => tile("Not connected").click());
+    await act(async () => tile("Other reason").click());
     // Its reasons never repeat the heading (persona QA, 31 Oct 2026).
     expect(tile("Couldn't connect")).toBeDefined();
     expect(host.textContent).not.toContain("Call didn't go through");
@@ -694,13 +695,13 @@ describe("the phone measures the call while the sheet is open", () => {
     expect(host.textContent).not.toContain("measured result");
   });
 
-  it("saves No answer too, and when the network drops the answer", async () => {
+  it("saves Not connected too, and when the network drops the answer", async () => {
     const { sent } = server(() => {
       throw new TypeError("Failed to fetch");
     });
     const saved = vi.fn();
     await answer(opened([call("call-1", "not_confirmed")]), saved);
-    await act(async () => tile("No answer").click());
+    await act(async () => tile("Not connected").click());
     await act(async () => tile("Save").click());
     expect(sent("/dispose")[0]?.body).toMatchObject({
       connected: false,

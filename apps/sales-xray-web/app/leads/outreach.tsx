@@ -362,12 +362,16 @@ export function OutreachLine({
   label,
   last,
   tight = false,
+  how = null,
 }: {
   guard: OutreachGuard;
   /** On the lead: the last touch's channel (lastTouchChannel). */
   last?: OutreachChannel | null;
   /** In a lead's head: one clear row (last contact, counts, See all). */
   tight?: boolean;
+  /** In a lead's head: how the last call went, in place of the counts (See
+   *  all has them). */
+  how?: string | null;
   /** Opens the lead's touches (the touch sheet). */
   onOpen?: () => void;
   /** Before a send: which channel the line is for ("WhatsApp"). */
@@ -400,9 +404,9 @@ export function OutreachLine({
         </span>
         <span className={styles.tightWords}>
           <span className={styles.tightTitle}>{parts[0]}</span>
-          {parts.length > 1 ? (
-            <span className={styles.tightSub}>
-              {parts.slice(1).join(" · ")}
+          {how || parts.length > 1 ? (
+            <span className={styles.tightSub} data-how={how ? "" : undefined}>
+              {how ?? parts.slice(1).join(" · ")}
             </span>
           ) : null}
         </span>
@@ -917,7 +921,7 @@ export function TouchSheet({
       {mine && !mine.touches.length ? (
         <p className={styles.small}>
           {called
-            ? "Earlier calls are in Calls & activity."
+            ? "Earlier calls are in Conversation."
             : `No calls or messages with ${name} yet.`}
         </p>
       ) : null}

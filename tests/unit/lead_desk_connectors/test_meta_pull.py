@@ -161,7 +161,66 @@ def test_a_good_pull_clears_metas_last_refusal() -> None:
 def test_a_refused_pull_is_kept_for_the_manager() -> None:
     error = meta.MetaError(meta.LEAD_ACCESS_TEXT, "lead_access")
     kept = meta_pull.failed({"page_id": "p1"}, error, NOW)
-    assert kept["last_error"] == {"at": NOW, "kind": "lead_access", "text": meta.LEAD_ACCESS_TEXT}
+    assert kept["last_error"] == {
+        "at": NOW,
+        "since": NOW,
+        "kind": "lead_access",
+        "text": meta.LEAD_ACCESS_TEXT,
+    }
+
+
+def test_leads_sent_while_meta_refused_are_read_once_it_answers_again() -> None:
+    # 23 Dec 2026: every refusal was kept as a pull, so after a night of refusals only the
+    # last hour was read, and what people sent before that never came in.
+    good, error = NOW - 8 * 3600, meta.MetaError("Meta didn't answer.", "other")
+    config: dict[str, Any] = source(last_pulled_at=good).config
+    for at in range(good + 600, NOW, 600):
+        assert meta_pull.due(config, at)
+        config = meta_pull.failed(config, error, at)
+        assert not meta_pull.due(config, at + 60)  # a Page that refuses is asked as rarely
+    assert config["last_pulled_at"] == good
+    assert config["last_error"]["since"] == good + 600 and config["last_error"]["at"] > good + 600
+
+    src, graph = source(), Graph([lead(1)])
+    src.config = config
+    asyncio.run(meta_pull.pull_source(Desk(["created"]), src, graph, cfg(), now=NOW))
+    assert graph.calls == [(["f1", "f2"], "page-token", good - 3600)]
+    assert src.config["last_pulled_at"] == NOW
+    assert not {"last_error", meta_pull.TRIED} & set(src.config)
+
+
+def test_a_page_already_refused_when_this_came_reads_a_week_once() -> None:
+    # Its last pull is the time of a refusal: nobody knows how long it has been.
+    old = {"at": NOW - 600, "kind": "token", "text": "Connect this Page with Meta again."}
+    before = {"last_pulled_at": NOW - 600, "last_error": old}
+    assert meta_pull.since(before, NOW) == NOW - WEEK
+    again = meta_pull.failed(before, meta.MetaError("No.", "token"), NOW)
+    assert "last_pulled_at" not in again and again["last_error"]["since"] == NOW - 600
+    assert meta_pull.since(again, NOW + 600) == NOW + 600 - WEEK
+    # Never from before the Page was switched on.
+    assert meta_pull.since({**again, "connected_at": NOW - 7200}, NOW) == NOW - 7201
+
+
+def test_hundreds_of_leads_after_a_refusal_are_filed_in_parts() -> None:
+    many = [lead(n) for n in range(meta_pull.PART + 5)]
+    fetched = meta_pull.Fetched([{"id": "f1", "name": "A"}], many, [lead(9001)])
+    first, last = fetched.parts()
+    assert (len(first.leads), len(last.leads), len(last.parked)) == (meta_pull.PART, 5, 1)
+    assert first.listed and last.listed is None and not first.parked
+    empty = meta_pull.Fetched([], [], [])
+    assert empty.parts() == [empty]
+
+
+def test_fetching_now_files_the_first_part_and_leaves_the_rest_to_the_next_pull() -> None:
+    refused = {"at": NOW - 600, "since": NOW - 86400, "kind": "other", "text": "No."}
+    src = source(last_pulled_at=NOW - 86400, tried_at=NOW - 600, last_error=refused)
+    graph = Graph([lead(n) for n in range(meta_pull.PART + 5)])
+    desk = Desk(["created"] * meta_pull.PART)
+    counts = asyncio.run(meta_pull.pull_source(desk, src, graph, cfg(), now=NOW))
+    assert counts.created == meta_pull.PART
+    # The refusal is over; the time of the last whole pull stands, so nothing is skipped.
+    assert "last_error" not in src.config and src.config["last_pulled_at"] == NOW - 86400
+    assert meta_pull.due(src.config, NOW)
 
 
 @dataclass

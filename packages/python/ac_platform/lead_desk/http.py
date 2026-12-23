@@ -49,6 +49,7 @@ from ac_platform.lead_desk import (
     list_tools,
     load,
     merging,
+    months,
     notify_prefs,
     older_leads,
     outreach,
@@ -146,6 +147,7 @@ from ac_platform.lead_desk.contracts import (
     OutreachRulesCommand,
     OverrideCommand,
     OverrideView,
+    OwnTaskCommand,
     Performance,
     PhoneBook,
     PhoneCall,
@@ -202,6 +204,7 @@ from ac_platform.lead_desk.contracts import (
     TaskView,
     Team,
     TeamTargets,
+    TeamTargetsCommand,
     TouchCommand,
     TouchLogged,
     TouchPage,
@@ -413,6 +416,9 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         page: str | None = Query(default=None, max_length=200),
         import_batch: UUID | None = None,
         interest: str | None = Query(default=None, max_length=200),
+        moved: months.Moved | None = None,
+        moved_from: date | None = None,
+        moved_to: date | None = None,
     ) -> LeadPage:
         no_query(
             request,
@@ -452,6 +458,9 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                     "when",
                     "since",
                     "until",
+                    "moved",
+                    "moved_from",
+                    "moved_to",
                 }
             ),
         )
@@ -500,6 +509,9 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                 page=page,
                 import_batch=import_batch,
                 interest=interest,
+                moved=moved,
+                moved_from=moved_from,
+                moved_to=moved_to,
             )
 
     @router.get("/sides", response_model=SideNumbers, response_model_by_alias=True)
@@ -1271,6 +1283,15 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         async with desk_for(request, response) as lead_desk:
             return TeamTargets(sellers=await team_engine.team_progress(lead_desk))
 
+    @router.put("/targets/team", response_model=TeamTargets, response_model_by_alias=True)
+    async def write_team_targets(
+        command: TeamTargetsCommand, request: Request, response: Response
+    ) -> TeamTargets:
+        """The same targets for several sellers, from today (owners and managers)."""
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return TeamTargets(sellers=await team_engine.set_team_targets(lead_desk, command))
+
     # ----- tasks (work-memory engine) ------------------------------------------------
 
     @router.post("/leads/{lead_id}/tasks", response_model=TaskView, response_model_by_alias=True)
@@ -1283,11 +1304,16 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
             return await task_book.TaskBook(lead_desk).create(lead_id, command)
 
     @router.post("/tasks", response_model=TaskView, response_model_by_alias=True)
-    async def add_own_task(command: TaskCommand, request: Request, response: Response) -> TaskView:
-        """A task of your own, on no lead (owner order, 30 Oct 2026): on your list."""
+    async def add_own_task(
+        command: OwnTaskCommand, request: Request, response: Response
+    ) -> TaskView:
+        """A task of your own, on no lead (owner order, 30 Oct 2026): on your list. A
+        manager may give one to a seller: on theirs."""
         no_query(request)
         async with desk_for(request, response, write=True) as lead_desk:
-            return await task_book.TaskBook(lead_desk).create(None, command)
+            return await task_book.TaskBook(lead_desk).create(
+                None, command, owner=command.owner_person_id
+            )
 
     @router.get("/tasks", response_model=TaskList, response_model_by_alias=True)
     async def list_tasks(
@@ -1833,11 +1859,21 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
             return await lead_desk.call_report(start, end)
 
     @router.get("/reports/performance", response_model=Performance, response_model_by_alias=True)
-    async def performance(request: Request, response: Response, days: int = 7) -> Performance:
-        """How sales went over today, 7 or 30 days (owners and admins; Home)."""
-        no_query(request, frozenset({"days"}))
+    async def performance(
+        request: Request, response: Response, days: int = 7, of: str | None = None
+    ) -> Performance:
+        """How sales went over today, 7 or 30 days, or in one month, of=2026-10 (owners and
+        admins; Home and Growth)."""
+        no_query(request, frozenset({"days", "of"}))
         async with in_time(REPORT_SECONDS), desk_for(request, response) as lead_desk:
-            return await lead_desk.performance(days)
+            return await lead_desk.performance(days, whole=months.first_of(of) if of else None)
+
+    @router.get("/performance/months", response_model=months.Months, response_model_by_alias=True)
+    async def performance_months(request: Request, response: Response) -> months.Months:
+        """The months Growth can show, newest first, back to the first lead or call."""
+        no_query(request)
+        async with in_time(REPORT_SECONDS), desk_for(request, response) as lead_desk:
+            return await months.seen(lead_desk)
 
     @router.get("/performance/sellers", response_model=Effort, response_model_by_alias=True)
     async def effort(
@@ -1846,13 +1882,17 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         days: int = 1,
         month: bool = False,
         on: date | None = None,
+        of: str | None = None,
     ) -> Effort:
         """The Performance page: each seller's effort with Inbound and Cold apart (owners and
         admins see every seller; a seller their own); month=1 is this month so far; on is
-        one chosen day for Home's date (India time, up to 90 days back)."""
-        no_query(request, frozenset({"days", "month", "on"}))
+        one chosen day for Home's date (India time, up to 90 days back); of=2026-10 is one
+        whole month, however long ago."""
+        no_query(request, frozenset({"days", "month", "on", "of"}))
         async with in_time(REPORT_SECONDS), desk_for(request, response) as lead_desk:
-            return await lead_desk.effort(days, month=month, chosen=on)
+            return await lead_desk.effort(
+                days, month=month, chosen=on, whole=months.first_of(of) if of else None
+            )
 
     @router.get("/me", response_model=Me, response_model_by_alias=True)
     async def me(request: Request, response: Response) -> Me:

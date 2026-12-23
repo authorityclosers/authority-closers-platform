@@ -1,11 +1,12 @@
 /*
- * Where every grain of light sits in the three pictures a call goes through
- * while its report is made: its voice (the recording's measured loudness), its
- * moments (gathered at the loudest passages) and a report's page. Plain
+ * Where every grain of light sits in the pictures a call goes through while its
+ * report is made: its voice (the recording's measured loudness), its voices (the
+ * same loudness, given to whoever speaks), its moments (gathered at the loudest passages) and a report's page. Plain
  * numbers for a given size, the same every time, so two screens that show the
  * same call draw the same picture and one can carry on from the other.
  */
 import { loudReference } from "../analysis-wave";
+import type { SpokenTurn } from "../early-words";
 import { waveformBins, type WaveformEnvelope } from "../source-waveform";
 
 /** How finely the call's loudness is followed. */
@@ -13,7 +14,7 @@ export const LEVELS = 180;
 /** The fine threads the voice is woven from. */
 export const STRANDS = 9;
 /** Numbers kept for each grain, see `voiceGrains`. */
-export const GRAIN = 16;
+export const GRAIN = 17;
 
 /** A small repeatable random source (mulberry32). */
 export function repeatable(seed: number): () => number {
@@ -54,6 +55,42 @@ export function voiceLevels(envelope: WaveformEnvelope | null): number[] {
   });
   const top = Math.max(0.05, ...soft);
   return soft.map((level) => 0.07 + 0.93 * (level / top) ** 0.9);
+}
+
+/**
+ * How much of each stretch of the call the first voice speaks, and how much all
+ * the others do (0-1 each). Null while nobody knows who speaks when.
+ */
+export function speaking(
+  turns: readonly SpokenTurn[] | null | undefined,
+): [number[], number[]] | null {
+  if (!turns?.length) return null;
+  const rows = [0, 1].map((row) => {
+    const bins = Array.from({ length: LEVELS }, () => 0);
+    for (const turn of turns) {
+      if ((turn.voice === 0) !== (row === 0)) continue;
+      const from = turn.from * LEVELS;
+      const to = turn.to * LEVELS;
+      for (let bin = Math.floor(from); bin < Math.min(LEVELS, to); bin += 1)
+        bins[bin] += Math.min(to, bin + 1) - Math.max(from, bin);
+    }
+    // A voice comes and goes softly: a thread, not a switch.
+    return bins.map((_, at) => {
+      let sum = 0;
+      let weight = 0;
+      for (let step = -7; step <= 7; step += 1) {
+        const part = Math.exp(-(step * step) / 14);
+        sum += Math.min(1, bins[at + step] ?? 0) * part;
+        weight += part;
+      }
+      return sum / weight;
+    });
+  });
+  // The one who speaks less is still a voice: each row fills its own height.
+  return rows.map((row) => {
+    const top = Math.max(...row);
+    return top > 0 ? row.map((share) => share / top) : row;
+  }) as [number[], number[]];
 }
 
 export type Moment = { x: number; y: number; r: number };
@@ -278,13 +315,17 @@ export function fewerGrains(count: number, share: number) {
  *  4 moment x · 5 moment y · 6 moment radius (0 on the thread between) · 7 tone
  *  8 page x · 9 page y · 10 how far down the page (0-1) · 11 tone
  *  12-15 four random numbers
+ *  16 how loud its own voice is there (0-1): threads above the middle belong to
+ *  the first voice, the others to everybody else
  */
 export function voiceGrains(
   levels: readonly number[],
   width: number,
   height: number,
   count: number,
+  turns?: readonly SpokenTurn[] | null,
 ): Float32Array<ArrayBuffer> {
+  const spoken = speaking(turns);
   const random = repeatable(20261222);
   const grains = new Float32Array(count * GRAIN);
   const moments = voiceMoments(levels, width, height);
@@ -316,6 +357,8 @@ export function voiceGrains(
       ? (random() + random() + random() - 1.5) / 1.1
       : (strand / (STRANDS - 1)) * 2 - 1;
     grains[at + 3] = dust ? 1 : 0;
+    const said = spoken?.[grains[at + 2] < 0 ? 0 : 1][Math.round(place)] ?? 1;
+    grains[at + 16] = (0.04 + 0.96 * said) * (0.3 + 0.7 * grains[at + 1]);
 
     if (random() < 0.13 && moments.length > 1) {
       // The thread of the conversation, from one moment to the next.

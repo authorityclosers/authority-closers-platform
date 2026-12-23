@@ -140,6 +140,32 @@ export const ALL_SET: StepWords = {
   later: "",
 };
 
+/**
+ * The end of a walk that turned everything on. The next call is promised only
+ * where its recording can come by itself: a Phone app that keeps recordings to
+ * itself, or one that isn't recording, says what gets a call checked instead.
+ */
+export function allSet(
+  recorder: SetupStatus["recorder"],
+  makesCalls = true,
+): StepWords {
+  if (!makesCalls)
+    return { ...ALL_SET, line: "Sales XRay is ready on this phone." };
+  if (recorder?.kind === "private")
+    return {
+      ...ALL_SET,
+      line: recorder.shareTarget
+        ? "After a call, share its recording from your Phone app to Sales XRay to get it checked."
+        : "After a call, upload its recording to get it checked.",
+    };
+  if (recorder?.recording === "off")
+    return {
+      ...ALL_SET,
+      line: "Turn on call recording in your Phone app to get your calls checked.",
+    };
+  return ALL_SET;
+}
+
 /** The end of a walk with something put off: honest, and where to finish. */
 export const ALMOST_SET: StepWords = {
   title: "Almost ready",

@@ -8,6 +8,13 @@
  */
 
 import { appOrigin } from "../app-origin";
+import { WhatsAppLogo } from "./brand-glyphs";
+import { StageGlyph } from "./journey/stage-glyph";
+import { Fold } from "./lead-fold";
+import { lastCallOf, wantsOf } from "./lead-now";
+import { LeadWants, StageTrack } from "./lead-now-parts";
+import now from "./lead-now.module.css";
+import { SlideText } from "../report-library/call-parts";
 import { InterestPick } from "./interest-pick";
 import {
   notifyLeadEvidenceChanged,
@@ -15,7 +22,7 @@ import {
 } from "./use-phone-evidence-refresh";
 import { AutoCaptureState } from "./auto-capture-state";
 import {
-  UserRound,
+  UsersRound,
   MapPin,
   ChevronDown,
   ArrowLeft,
@@ -63,6 +70,9 @@ import {
   RefreshCw,
   UserCheck,
   type LucideIcon,
+  ClipboardList,
+  ListTree,
+  MessagesSquare,
 } from "lucide-react";
 import Link from "next/link";
 import {
@@ -87,11 +97,13 @@ import { unsentWrites, useWrites } from "../sync/write-queue";
 import { rememberOpened } from "../pick-up";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderDetailLine } from "../shell/calm/older/bring-back";
+import { plainTap } from "../shell/step-back";
 import { useCanHere } from "../workspace-role";
 import { useWorkspaceAccess } from "../workspace-access";
 import {
   answerAccount,
   answeredCallFor,
+  endedBefore,
   leadDidntOpen,
   leadOpened,
   releaseCallToAnswer,
@@ -133,6 +145,7 @@ import {
   FIELD_LABELS,
   followUpPassed,
   isNewestCall,
+  leadHasCall,
   LeadsError,
   localInputValue,
   logPhoneCall,
@@ -177,8 +190,11 @@ import { LeadEmail } from "../email/lead-email";
 import { AddTaskSheet } from "./add-task-sheet";
 import { ReminderTime, reminderAt } from "./reminder-time";
 import {
+  isLaterPreset,
   isReminderPreset,
+  laterTime,
   tomorrowMorning,
+  type LaterPreset,
   type ReminderPreset,
 } from "./reminder-times";
 import { AskDipakSheet } from "../shell/ask-deepak";
@@ -221,7 +237,7 @@ import { arrivedAt, cameInWords, fullTime, metaWhen } from "./arrival";
 import { eventText, upperFirst } from "./event-text";
 export { eventText };
 import { several, usePipelines } from "./use-pipelines";
-import { afterCall, isAnswered } from "./after-call";
+import { afterCall, isAnswered, unanswered } from "./after-call";
 import type { LeadShown } from "./lead-handoff";
 import {
   afterCallStart,
@@ -264,6 +280,7 @@ import {
   type NativeRecording,
   type PendingRecording,
 } from "./native-phone";
+import { leaveAtRow, leftAtRow, useBackAtRow } from "./notes/left-at";
 import {
   pickSimulation,
   readUploadPolicy,
@@ -304,6 +321,8 @@ import { LeadPageFrame } from "./lead-page-frame";
 import page from "./lead-page.module.css";
 import wrap from "./wrap-up.module.css";
 import { WrapBack, WrapUpDone, WrapUpFrame } from "./wrap-up";
+import { CallThings } from "./call-things";
+import { MissReasons, NextTry } from "./not-connected";
 import { headerSource, sourceKind, SourceMark } from "./source-mark";
 import { mainPath, StageStepper } from "./stage-stepper";
 import { LeadTagsLine } from "./tag-sheet";
@@ -335,7 +354,7 @@ const NO_RETRY = new Set([
 type Talk = "talked" | "missed" | null;
 /** A follow-up's time: the shared reminder presets (owner, 22 Nov 2026), an
  *  older chip ("This evening", "Next week"), or a picked date and time. */
-type Pick = CallTime | ReminderPreset | "custom";
+type Pick = CallTime | ReminderPreset | LaterPreset | "custom";
 
 const MISSED: { key: string; label: string }[] = [
   { key: "did_not_pick", label: "No answer" },
@@ -436,6 +455,7 @@ function timeOf(
   if (pick === null) return null;
   if (pick === "custom" || isReminderPreset(pick))
     return reminderAt(pick, custom, now, hours);
+  if (isLaterPreset(pick)) return laterTime(pick, now, hours);
   return nextCallTime(pick, now);
 }
 
@@ -447,6 +467,7 @@ function TimePicker({
   hours,
   onPick,
   onCustom,
+  later = false,
 }: {
   label: string;
   pick: Pick;
@@ -454,6 +475,8 @@ function TimePicker({
   hours: TeamHours | null;
   onPick: (pick: Pick) => void;
   onCustom: (value: string) => void;
+  /** After a talk: This evening, In 2 days and Next week too. */
+  later?: boolean;
 }) {
   return (
     <div className={styles.outcomeStep}>
@@ -465,6 +488,7 @@ function TimePicker({
         other={timeOf(pick, custom, hours)}
         onPick={onPick}
         onCustom={onCustom}
+        onLater={later ? onPick : undefined}
       />
     </div>
   );
@@ -619,60 +643,24 @@ export function lastWord(
   return { last, tries };
 }
 
-/** The wrap-up's four answers (round-2 board 1): the server's own results. */
+/** The question's two answers. What belongs to each comes after it. */
 const WRAP_ANSWERS: {
-  key: "talked" | "no_answer" | "busy" | "wrong";
+  key: "talked" | "no_answer";
   label: string;
-  reason: string;
   tone: string;
   icon: LucideIcon;
 }[] = [
-  {
-    key: "talked",
-    label: "We talked",
-    reason: "",
-    tone: "good",
-    icon: CheckCircle2,
-  },
-  {
-    key: "no_answer",
-    label: "No answer",
-    reason: "did_not_pick",
-    tone: "info",
-    icon: PhoneMissed,
-  },
-  {
-    key: "busy",
-    label: "Busy, call back",
-    reason: "busy",
-    tone: "later",
-    icon: Clock,
-  },
-  {
-    key: "wrong",
-    label: "Wrong number",
-    reason: "invalid_number",
-    tone: "bad",
-    icon: PhoneOff,
-  },
+  { key: "talked", label: "We talked", tone: "good", icon: CheckCircle2 },
+  { key: "no_answer", label: "Not connected", tone: "info", icon: PhoneMissed },
 ];
 
-/** The wrap-up's chosen answer, in its words and colour, over step 2. */
+/** Not connected with no reason said: the history's "No answer", as before. */
+const PLAIN_MISS = "did_not_pick";
+
+/** The saved answer in its words, for one kept on this phone. */
 function wrapLabel(talk: Talk, reason: string | null): string {
   if (talk === "talked") return "We talked";
-  const quick = WRAP_ANSWERS.find(
-    (item) => item.reason && item.reason === reason,
-  );
-  if (quick) return quick.label;
   return MISSED.find((item) => item.key === reason)?.label ?? "Didn't talk";
-}
-
-function wrapTone(talk: Talk, reason: string | null): string {
-  if (talk === "talked") return "good";
-  return (
-    WRAP_ANSWERS.find((item) => item.reason && item.reason === reason)?.tone ??
-    "info"
-  );
 }
 
 /** One of the wrap-up's next steps after "We talked" (round-2 board 1, option
@@ -922,6 +910,10 @@ export function daytimeRetry(
   const chosen = inTeamHours(at, hours);
   if (chosen.getTime() === at.getTime() && gapHours === 1)
     return { pick: "hour", custom: localInputValue(at) };
+  // A day later falls outside the hours (called at 9 pm): tomorrow morning, not
+  // the morning after the day it would have skipped.
+  if (chosen.getTime() !== at.getTime() && gapHours === 24)
+    return talkedNext(now, hours);
   return asPick(chosen, now, hours);
 }
 
@@ -946,6 +938,7 @@ function WrapTime({
   hours,
   onPick,
   onCustom,
+  later = false,
 }: {
   label?: string;
   pick: Pick | null;
@@ -953,6 +946,8 @@ function WrapTime({
   hours: TeamHours | null;
   onPick: (pick: Pick) => void;
   onCustom: (value: string) => void;
+  /** After a talk: This evening, In 2 days and Next week too. */
+  later?: boolean;
 }) {
   return (
     <div className={wrap.time}>
@@ -964,6 +959,7 @@ function WrapTime({
         other={timeOf(pick, custom, hours)}
         onPick={onPick}
         onCustom={onCustom}
+        onLater={later ? onPick : undefined}
       />
     </div>
   );
@@ -979,6 +975,7 @@ const KEPT_PICKS: ReadonlySet<string> = new Set([
   "hour",
   "evening",
   "morning",
+  "days2",
   "week",
   "someday",
   "m1",
@@ -1243,12 +1240,13 @@ export function CallOutcome({
   placed = null,
   onMistake,
   onUndone,
+  onTouched,
   wrapUp = false,
 }: {
   detail: LeadDetail;
   submitLabel: string;
-  /** The wrap-up screen after a call (round-2 board 1, option B): four big
-   *  answers and a real "I didn't call", then "What happens next?" alone. */
+  /** The wrap-up screen after a call: two big answers and a real "I didn't
+   *  call", then "What happens next?" alone after a talk. */
   wrapUp?: boolean;
   /** L on a computer: this is the step to fill (it comes into view, focused). */
   ask?: boolean;
@@ -1277,6 +1275,8 @@ export function CallOutcome({
   onMistake?: (next: LeadDetail | null) => void;
   /** The saved answer's Undo went through: the lead as it is again. */
   onUndone?: (back: LeadDetail) => void;
+  /** The seller began to answer: what arrives now must not start it afresh. */
+  onTouched?: () => void;
 }) {
   const id = useId();
   const ref = useRef<HTMLElement>(null);
@@ -1289,13 +1289,16 @@ export function CallOutcome({
   const [restored] = useState(() =>
     keptPicks(readAnswerState(keepIdentity, keepKey), detail),
   );
+  // The phone knows nobody talked: Not connected is chosen, Save one tap away.
+  const silent = heard !== null && unanswered(heard);
+  const heardMiss = silent ? (missedReason(heard.result) ?? PLAIN_MISS) : null;
   const [talk, setTalk] = useState<Talk>(
     restored?.talk !== undefined
       ? restored.talk
-      : heard?.connected === true
-        ? "talked"
-        : heard?.connected === false
-          ? "missed"
+      : silent
+        ? "missed"
+        : heard?.connected === true
+          ? "talked"
           : null,
   );
   // Open Leads: why it is still open, if the seller says (Dipak's handoff).
@@ -1338,20 +1341,10 @@ export function CallOutcome({
     return () => controller.abort();
   }, [talked, keepIdentity]);
   const [reason, setReason] = useState<string | null>(
-    restored?.reason !== undefined
-      ? restored.reason
-      : heard?.connected === false
-        ? missedReason(heard.result)
-        : null,
+    restored?.reason !== undefined ? restored.reason : heardMiss,
   );
-  // "No answer" from its own tile: the other reasons stay folded away, so
-  // Save is right below (Call mode, 22 Oct 2026).
-  const [quick, setQuick] = useState(() =>
-    restored?.quick !== undefined
-      ? restored.quick
-      : heard?.connected === false &&
-        missedReason(heard.result) === "did_not_pick",
-  );
+  // Plain Not connected: the reasons past the common ones stay behind Other reason.
+  const [quick, setQuick] = useState(restored?.quick ?? silent);
   const lastStage = stageAfterTalk(detail.lead.stage);
   const choices = stageChoices(detail);
   const lastStep =
@@ -1376,7 +1369,7 @@ export function CallOutcome({
         step: lastStep,
       })
     : null;
-  const talkedFirst = heard?.connected === true;
+  const talkedFirst = heard?.connected === true && !silent;
   const keptNext =
     restored?.nextId === null ||
     nexts.some((item) => item.id === restored?.nextId)
@@ -1416,13 +1409,24 @@ export function CallOutcome({
   const [next, setNext] = useState<Pick>(
     (restored?.next as Pick | undefined) ?? firstTalked?.pick ?? "morning",
   );
-  // The wrap-up chooses a missed call's next try in the working day (v1.93).
-  const [firstRetry] = useState(() => {
-    const said = heard?.connected === false ? missedReason(heard.result) : null;
-    return wrapUp && said && !NO_RETRY.has(said)
+  // Whether the seller set that time. Left as the question opened, it gives way
+  // to a day the customer named on the call. Picks kept before this was asked
+  // count as set.
+  const [nextChosen, setNextChosen] = useState(
+    restored ? (restored.nextChosen ?? true) : false,
+  );
+  const pickNext = (pick: Pick) => {
+    setNext(pick);
+    setNextChosen(true);
+  };
+  // A missed call's next try, chosen in the working day (v1.93).
+  const [firstRetry] = useState(() =>
+    heardMiss && !NO_RETRY.has(heardMiss)
       ? daytimeRetry(detail.lead.attempts ?? 0, new Date(), teamHours)
-      : null;
-  });
+      : null,
+  );
+  // Change, on that time.
+  const [retryOpen, setRetryOpen] = useState(false);
   const [retry, setRetry] = useState<Pick | null>(
     restored?.retry !== undefined
       ? (restored.retry as Pick | null)
@@ -1448,18 +1452,22 @@ export function CallOutcome({
     const chosen = talkedNext(new Date(), teamHours);
     setCustom(chosen.custom);
     setNext(chosen.pick);
+    setNextChosen(false);
   };
   // The after-call note, kept on the phone until saved (ph2-19).
   const draftKey = `after-call:${detail.lead.lead_id}`;
   const [note, setNoteState] = useState(
     () => readDraft(draftKey) || restored?.note || "",
   );
-  const setNote = (next: string | ((current: string) => string)) =>
+  const [noteOpen, setNoteOpen] = useState(note !== "");
+  const setNote = (next: string | ((current: string) => string)) => {
+    setNoteOpen(true);
     setNoteState((current) => {
       const text = typeof next === "function" ? next(current) : next;
       keepDraft(draftKey, text);
       return text;
     });
+  };
   const [deal, setDeal] = useState(restored?.deal ?? "");
   // Every change to the picks is kept (B03): here at once, and on the phone,
   // on disk, a moment later (a note is typed letter by letter). Not the picks
@@ -1469,6 +1477,10 @@ export function CallOutcome({
   const opened = useRef(true);
   // Something was picked on this question since it opened.
   const changed = useRef(false);
+  const touched = useRef(onTouched);
+  useEffect(() => {
+    touched.current = onTouched;
+  });
   const leadStage = detail.lead.stage ?? null;
   const leadStep = detail.lead.step ?? null;
   const leadId = detail.lead.lead_id;
@@ -1480,6 +1492,7 @@ export function CallOutcome({
       return;
     }
     changed.current = true;
+    touched.current?.();
     if (keepTimer.current !== null) window.clearTimeout(keepTimer.current);
     keepNow.current = () =>
       keepAnswerState(
@@ -1494,6 +1507,7 @@ export function CallOutcome({
           stage,
           step,
           next,
+          nextChosen,
           retry,
           custom,
           closeReason,
@@ -1527,6 +1541,7 @@ export function CallOutcome({
     stage,
     step,
     next,
+    nextChosen,
     retry,
     custom,
     closeReason,
@@ -1557,6 +1572,9 @@ export function CallOutcome({
     keepTimer.current = null;
     keepNow.current = null;
     clearAnswerState(keepIdentity, keepKey);
+    // Begun before the phone said which call it was: kept under the lead alone.
+    const before = answerKey(detail.lead.lead_id, null);
+    if (before !== keepKey) clearAnswerState(keepIdentity, before);
   };
   // "I didn't call": nothing saved, and nothing kept for this call either.
   const skipCall = () => {
@@ -1576,6 +1594,7 @@ export function CallOutcome({
       if (found.stage !== undefined) setStage(found.stage as Stage | null);
       if (found.step !== undefined) setStep(found.step);
       if (found.next !== undefined) setNext(found.next as Pick);
+      setNextChosen(found.nextChosen ?? true);
       if (found.retry !== undefined) setRetry(found.retry as Pick | null);
       if (found.custom !== undefined) setCustom(found.custom);
       if (found.closeReason !== undefined) setCloseReason(found.closeReason);
@@ -1606,6 +1625,7 @@ export function CallOutcome({
     setReason(null);
     setRetry(null);
     setQuick(false);
+    setRetryOpen(false);
     setNextId(null);
     setAllStages(false);
     setStage(lastStage);
@@ -1671,7 +1691,7 @@ export function CallOutcome({
   const [saving, setSaving] = useState(false);
   // The one-tap answer on its way: its tile says so (saveMiss).
   const [quickSaving, setQuickSaving] = useState<string | null>(null);
-  const backShown = wrapUp && talk !== null && !saving;
+  const backShown = wrapUp && talk === "talked" && !saving;
   useEffect(() => {
     if (!wrapBack) return;
     wrapBack(backShown ? () => backLatest.current() : null);
@@ -1957,6 +1977,7 @@ export function CallOutcome({
   ) => {
     if ((!quick && !valid) || saving || busy.current) return;
     busy.current = true;
+    touched.current?.();
     setSaving(true);
     setQuickSaving(quick?.answer.reason ?? null);
     setError(null);
@@ -2029,6 +2050,10 @@ export function CallOutcome({
                 }
               : undefined,
           follow_up_at: nextAt ?? undefined,
+          follow_up_chosen:
+            needsTime && nextAt && !nextChosen && detail.takes_follow_up_chosen
+              ? false
+              : undefined,
           remark: note.trim() || undefined,
           deal_value: worth !== null ? String(worth) : deal.trim() || undefined,
           interest:
@@ -2124,31 +2149,48 @@ export function CallOutcome({
   useEffect(() => {
     missLatest.current = saveMiss;
   });
-  // One of the wrap-up's four answers tapped.
-  const tapAnswer = (answer: (typeof WRAP_ANSWERS)[number]) => {
-    if (answer.key === "talked") {
-      setTalk("talked");
-      setReason(null);
-      setRetry(null);
-      // The likely next step and its time, chosen already: Save is ready.
-      talkedInHours();
-      if (firstNext) chooseNext(firstNext, false);
-      else setStage((current) => current ?? lastStage);
+  const tapTalked = () => {
+    setTalk("talked");
+    setReason(null);
+    setRetry(null);
+    if (!wrapUp) {
+      setStage((current) => current ?? lastStage);
       return;
     }
-    if (answer.key !== "busy") {
-      missLatest.current(answer.reason);
-      return;
-    }
-    // Busy, call back: they said when, so step 2 asks it, with a time in the
-    // working day chosen already (v1.93).
+    // The likely next step and its time, chosen already: Save is ready.
+    talkedInHours();
+    if (firstNext) chooseNext(firstNext, false);
+    else setStage((current) => current ?? lastStage);
+  };
+  // Not connected, chosen but not saved yet: its next try planned already.
+  const chooseMiss = (reasonKey: string | null, plain: boolean) => {
     setTalk("missed");
-    setQuick(true);
-    setReason(answer.reason);
+    setQuick(plain);
+    setReason(reasonKey);
     setStage(null);
     setStep(null);
-    retryInHours();
+    if (reasonKey && NO_RETRY.has(reasonKey)) setRetry(null);
+    else if (retry === null) retryInHours();
   };
+  // Not connected, or why: on the wrap-up one tap saves it, unless it is
+  // chosen already and Save is there.
+  const tapMiss = (reasonKey: string | null) => {
+    if (wrapUp && talk === null)
+      missLatest.current(reasonKey ?? heardMiss ?? PLAIN_MISS);
+    else if (reasonKey) chooseMiss(reasonKey, quick);
+    else chooseMiss(reason ?? heardMiss ?? PLAIN_MISS, true);
+  };
+  const missReasons = (
+    <MissReasons
+      all={MISSED}
+      open={talk === "missed" && !quick}
+      chosen={talk === "missed" ? reason : null}
+      saving={quickSaving}
+      disabled={saving}
+      onPick={tapMiss}
+      onMore={() => chooseMiss(null, false)}
+    />
+  );
 
   // "Called by mistake" (owner and Dipak, 19 Dec 2026): one tap, nothing more to
   // fill. The call leaves the tries and counts; the lead stays as it was.
@@ -2276,11 +2318,11 @@ export function CallOutcome({
           {AUTO_LOGGED}
         </p>
       ) : null}
-      {wrapUp ? (
-        // Where the wrap-up is: "Step 1 of 2" or "Step 2 of 2", two segments,
-        // and on step 2 the answer given (v1.93, board 1 option B).
+      {wrapUp && talk === "talked" ? (
+        // Only a talk has a second step: where it is, and the answer given
+        // (v1.93, board 1 option B).
         <div className={wrap.stepBar}>
-          {talk !== null && !wrapBack ? (
+          {!wrapBack ? (
             <button
               type="button"
               className={wrap.back}
@@ -2291,29 +2333,21 @@ export function CallOutcome({
               <ArrowLeft size={20} aria-hidden="true" />
             </button>
           ) : null}
-          <span className={wrap.stepCount}>
-            Step {talk === null ? 1 : 2} of 2
+          <span className={wrap.stepCount}>Step 2 of 2</span>
+          <span className={wrap.answer} data-tone="good">
+            We talked
           </span>
-          {talk !== null ? (
-            <span className={wrap.answer} data-tone={wrapTone(talk, reason)}>
-              {wrapLabel(talk, reason)}
-            </span>
-          ) : null}
           <span className={wrap.progress} aria-hidden="true">
             <i data-done="" />
-            <i data-done={talk !== null ? "" : undefined} />
+            <i data-done="" />
           </span>
         </div>
       ) : null}
       <h3 id={`${id}-q`} className={wrapUp ? wrap.title : styles.outcomeTitle}>
         {wrapUp
-          ? talk === null
-            ? `How did the call with ${first} go?`
-            : talk === "talked"
-              ? "What happens next?"
-              : reason !== null && NO_RETRY.has(reason)
-                ? "Save and move on"
-                : "When to try again?"
+          ? talk === "talked"
+            ? "What happens next?"
+            : `How did the call with ${first} go?`
           : attention
             ? `Back from the call with ${first}. How did it go?`
             : `How did the call with ${first} go?`}
@@ -2325,16 +2359,17 @@ export function CallOutcome({
         </p>
       ) : null}
       {heard ? <PhoneCallEvidence key={keepKey} call={heard} /> : null}
-      {wrapUp && talk === null ? (
-        <>
-          {/* Four big answers in their colours (round-2 board 1, option B):
-              each sets the server's own result, nothing new. */}
-          <div
-            className={wrap.tiles}
-            role="group"
-            aria-label="How did the call go?"
-          >
-            {WRAP_ANSWERS.map((answer) => (
+      {wrapUp && talk !== "talked" ? (
+        // Two big answers in their colours; Not connected saves in its own tap.
+        <div
+          className={wrap.tiles}
+          role="group"
+          aria-label="How did the call go?"
+        >
+          {WRAP_ANSWERS.map((answer) => {
+            const miss = answer.key === "no_answer";
+            const going = miss && quickSaving === (heardMiss ?? PLAIN_MISS);
+            return (
               <button
                 key={answer.key}
                 type="button"
@@ -2342,55 +2377,16 @@ export function CallOutcome({
                 data-tone={answer.tone}
                 data-sx-feature={`wrap_up_${answer.key}`}
                 disabled={saving}
-                aria-busy={
-                  answer.reason && quickSaving === answer.reason
-                    ? true
-                    : undefined
-                }
-                onClick={() => tapAnswer(answer)}
+                aria-pressed={miss && talk === "missed"}
+                aria-busy={going || undefined}
+                onClick={() => (miss ? tapMiss(null) : tapTalked())}
               >
                 <answer.icon size={28} aria-hidden="true" />
-                <span>
-                  {answer.reason && quickSaving === answer.reason
-                    ? "Saving…"
-                    : answer.label}
-                </span>
+                <span>{going ? "Saving…" : answer.label}</span>
               </button>
-            ))}
-          </div>
-          {/* Two equal outline buttons under the answers (v1.93): the rarer
-              miss, and "Called by mistake" (19 Dec 2026), or "I didn't call"
-              when no call is known. */}
-          <div className={wrap.otherRow}>
-            <button
-              type="button"
-              className={wrap.other}
-              data-sx-feature="wrap_up_other"
-              onClick={() => {
-                setTalk("missed");
-                setQuick(false);
-                setReason(null);
-                setRetry(null);
-                setStage(null);
-                setStep(null);
-              }}
-            >
-              Something else
-            </button>
-            {mistake ? (
-              mistakeButton(wrap.didntCall)
-            ) : onSkip ? (
-              <button
-                type="button"
-                className={wrap.didntCall}
-                data-sx-feature="wrap_up_didnt_call"
-                onClick={skipCall}
-              >
-                I didn&apos;t call
-              </button>
-            ) : null}
-          </div>
-        </>
+            );
+          })}
+        </div>
       ) : null}
       {wrapUp ? null : (
         <div
@@ -2403,52 +2399,24 @@ export function CallOutcome({
             className={styles.choiceTile}
             data-kind="talked"
             aria-pressed={talk === "talked"}
-            onClick={() => {
-              setTalk("talked");
-              setReason(null);
-              setRetry(null);
-              setStage((current) => current ?? lastStage);
-            }}
+            onClick={tapTalked}
           >
             <CheckCircle2 size={20} aria-hidden="true" />
             We talked
           </button>
-          {/* The most common miss in one tap (Call mode, 22 Oct 2026). */}
           <button
             type="button"
             className={styles.choiceTile}
             data-kind="missed"
-            aria-pressed={talk === "missed" && quick}
-            onClick={() => {
-              setTalk("missed");
-              setQuick(true);
-              setReason("did_not_pick");
-              setStage(null);
-              setStep(null);
-            }}
+            aria-pressed={talk === "missed"}
+            onClick={() => tapMiss(null)}
           >
             <PhoneMissed size={20} aria-hidden="true" />
-            No answer
-          </button>
-          <button
-            type="button"
-            className={styles.choiceTile}
-            data-kind="missed"
-            aria-pressed={talk === "missed" && !quick}
-            data-span="row"
-            onClick={() => {
-              setTalk("missed");
-              if (quick) setReason(null);
-              setQuick(false);
-              setStage(null);
-              setStep(null);
-            }}
-          >
-            <PhoneOff size={20} aria-hidden="true" />
-            Didn&apos;t get through
+            Not connected
           </button>
         </div>
       )}
+      {wrapUp && talk === null ? missReasons : null}
       {!wrapUp && mistake && talk === null ? (
         mistakeButton(styles.skipLink)
       ) : !wrapUp && onSkip && talk === null ? (
@@ -2463,80 +2431,44 @@ export function CallOutcome({
           className={styles.outcomeStep}
           data-nudge={missing ? nudge : undefined}
         >
-          {quick ? null : (
-            <>
-              <span className={styles.stepLabel}>What happened?</span>
-              <div
-                className={styles.reasonGrid}
-                role="group"
-                aria-label="What happened"
-              >
-                {MISSED.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    className={styles.reasonTile}
-                    aria-pressed={reason === item.key}
-                    onClick={() => {
-                      setReason(item.key);
-                      if (!wrapUp) return;
-                      if (NO_RETRY.has(item.key)) setRetry(null);
-                      else if (retry === null) retryInHours();
-                    }}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-          {/* The wrap-up: the next try's time is the point (v1.93), chosen
-              in the working day and sent as the follow-up. */}
-          {wrapUp && reason && NO_RETRY.has(reason) ? (
-            <p className={wrap.timeNote}>{autoRetry}</p>
-          ) : null}
-          {wrapUp && reason && !NO_RETRY.has(reason) ? (
+          {missReasons}
+          {/* The app plans the next try; Change is there, not a question. */}
+          {reason === null ? null : retryOpen && !NO_RETRY.has(reason) ? (
             <WrapTime
+              label="Next try"
               pick={retry}
               custom={custom}
               hours={teamHours}
               onPick={setRetry}
               onCustom={setCustom}
             />
-          ) : null}
-          {/* The time is optional: none chosen, the desk picks the next try. */}
-          {wrapUp && reason && !NO_RETRY.has(reason) && at === null ? (
-            <p className={wrap.timeNote}>{autoRetry}</p>
-          ) : null}
-          {!wrapUp && reason && retry === null ? (
-            <p className={styles.retryLine}>
-              {autoRetry}
-              {!NO_RETRY.has(reason) ? (
-                <button
-                  type="button"
-                  className={styles.linkButton}
-                  onClick={() => setRetry("evening")}
-                >
-                  Pick date &amp; time instead
-                </button>
-              ) : null}
-            </p>
-          ) : null}
-          {!wrapUp && reason && retry !== null ? (
-            <TimePicker
-              label="Try again"
-              pick={retry}
-              custom={custom}
-              hours={teamHours}
-              onPick={setRetry}
-              onCustom={setCustom}
+          ) : (
+            <NextTry
+              at={at}
+              fallback={autoRetry}
+              onChange={
+                NO_RETRY.has(reason) ? undefined : () => setRetryOpen(true)
+              }
             />
-          ) : null}
-          {/* The phone said it never connected, so the question opened here: a
-              call cut at once says so without going back a step. */}
-          {wrapUp && mistake && heard?.connected === false
-            ? mistakeButton(wrap.didntCall)
-            : null}
+          )}
+        </div>
+      ) : null}
+      {/* "Called by mistake" (19 Dec 2026), or "I didn't call" when no call is
+          known, quiet under the answers. */}
+      {wrapUp && talk !== "talked" && (mistake || (onSkip && talk === null)) ? (
+        <div className={wrap.otherRow}>
+          {mistake ? (
+            mistakeButton(wrap.didntCall)
+          ) : (
+            <button
+              type="button"
+              className={wrap.didntCall}
+              data-sx-feature="wrap_up_didnt_call"
+              onClick={skipCall}
+            >
+              I didn&apos;t call
+            </button>
+          )}
         </div>
       ) : null}
 
@@ -2761,8 +2693,9 @@ export function CallOutcome({
               pick={next}
               custom={custom}
               hours={teamHours}
-              onPick={setNext}
+              onPick={pickNext}
               onCustom={setCustom}
+              later
             />
           ) : needsTime ? (
             <TimePicker
@@ -2770,8 +2703,9 @@ export function CallOutcome({
               pick={next}
               custom={custom}
               hours={teamHours}
-              onPick={setNext}
+              onPick={pickNext}
               onCustom={setCustom}
+              later
             />
           ) : null}
           {closes ? (
@@ -2820,7 +2754,9 @@ export function CallOutcome({
         </div>
       ) : null}
 
-      {talk !== null ? (
+      {/* A call that didn't connect asks for no note, unless one was begun or
+          its reason is being told. */}
+      {talk === "talked" || (talk === "missed" && (!quick || noteOpen)) ? (
         <NoteWrap on={wrapUp}>
           <Field
             label={
@@ -3118,7 +3054,8 @@ export function askAboutCall(
 export function usePhoneAppCall(
   leadId: string | null,
   onCall: (call: NativeCall) => void,
-  /** Back from the app's call with no end from the phone (C2). */
+  /** Back from the app's call (C2): asked at once, whatever the phone still has
+   *  to say about it; `onCall` follows when it does. */
   onBack: () => void = () => undefined,
 ) {
   const latest = useRef(onCall);
@@ -3134,10 +3071,17 @@ export function usePhoneAppCall(
       forgetAppCall(leadId);
       latest.current(call);
     };
+    // Opening the lead isn't coming back: the phone is asked first then, as the
+    // call may be an answered one.
+    let watching = false;
     // On opening or coming back: the last call only if it is new to this phone.
     // The app's own call-ended events (again when the recording is final) pass.
     const check = () => {
       if (document.visibilityState !== "visible") return;
+      // Back in front after the call this page placed: the question is drawn
+      // now. Reading the call from the phone can take seconds, and fills it in.
+      if (watching && takeAppCall(leadId)) back.current();
+      watching = true;
       void readLastCall(leadId).then((call) => {
         if (call && askAboutCall(call)) take(call);
         else if (!call?.endedMs && takeAppCall(leadId)) back.current();
@@ -3710,6 +3654,11 @@ export function History({
   const list = useRef<HTMLOListElement>(null);
   const [all, setAll] = useState(false);
   const [pulse, setPulse] = useState(0);
+  // Back from a call's report opens the lead anew where its page wasn't kept
+  // (the Android app, the page the app was opened on): at the call it was
+  // opened from again, not at the lead's top.
+  const [leftAt] = useState(leftAtRow);
+  useBackAtRow(list, events.length > 0);
   // The lines past the first `shown` (and their day chips), for See more's
   // entrance and See less's exit (owner, live bench, 12 Dec 2026).
   const extraLines = () => {
@@ -3782,8 +3731,13 @@ export function History({
       (a, b) => Date.parse(b.at) - Date.parse(a.at) || a.index - b.index,
     );
   const days = items.length > 5;
-  // Opened at an older line (My work): all of it, so that line can show.
-  const asked = focusAt ? items.findIndex((item) => item.at === focusAt) : -1;
+  // Opened at an older line (My work, Back from its report): all of it, so
+  // that line can show.
+  const asked = items.findIndex((item) =>
+    focusAt
+      ? item.at === focusAt
+      : !!leftAt && !item.chat && events[item.index].submission_id === leftAt,
+  );
   const folded =
     shown !== undefined && items.length > shown && !all && asked < shown;
   const lines = folded ? items.slice(0, shown) : items;
@@ -3877,6 +3831,7 @@ export function History({
                 data-kind={event.kind}
                 data-at={event.at}
                 data-report={report ? "" : undefined}
+                data-left-row={report ?? undefined}
                 data-opens={
                   report || (event.touch && onTouches) ? "" : undefined
                 }
@@ -3932,7 +3887,13 @@ export function History({
                   ) : null}
                 </span>
                 {report ? (
-                  <Link className={page.tlAction} href={callHref(report)}>
+                  <Link
+                    className={page.tlAction}
+                    href={callHref(report)}
+                    onClick={(tap) => {
+                      if (plainTap(tap)) leaveAtRow(report);
+                    }}
+                  >
                     View report
                   </Link>
                 ) : event.touch && onTouches ? (
@@ -5400,9 +5361,24 @@ export function LeadCard({
         : key === "email"
           ? (detail.email ?? "")
           : (detail.lead[key] ?? "");
+  // The page's folded groups (23 Dec 2026): the conversation is open, the
+  // rest waits for a tap on a phone; a computer has the room for the details.
+  const [folds, setFolds] = useState(() => ({
+    talk: true,
+    details: !!window.matchMedia?.("(min-width: 900px)").matches,
+    answers: false,
+    people: false,
+  }));
+  const fold = (key: keyof typeof folds) => ({
+    open: folds[key],
+    onToggle: (open: boolean) =>
+      setFolds((shown) => ({ ...shown, [key]: open })),
+  });
+  const [pathOpen, setPathOpen] = useState(false);
   const startEdit = (key: EditKey) => {
     haptic("tap");
     flushSync(() => {
+      setFolds((shown) => ({ ...shown, details: true }));
       setEditKey(key);
       setDraft(valueOf(key));
       setRowError(null);
@@ -5469,7 +5445,6 @@ export function LeadCard({
     more ||
     menuOpen ||
     messaging !== null;
-  const historyId = useId();
   // The call's recording: near the top while there is one to act on now
   // (back from a call, or the phone found or is still finding it), else
   // under the call history, so an idle "Add the recording" doesn't sit
@@ -5678,7 +5653,7 @@ export function LeadCard({
       onClick={editDetails}
     >
       <Phone size={20} aria-hidden="true" />
-      Add a phone number
+      Add a number
     </button>
   ) : (
     <p className={styles.hint}>No phone number on this lead.</p>
@@ -5766,21 +5741,32 @@ export function LeadCard({
       </span>
     </span>
   );
+  // What was promised, under when.
+  const promised = detail.next_action_note
+    ? onLeadPage(detail.next_action_note, lead.name)
+    : null;
+  const followNote =
+    lead.next_action_at && promised ? (
+      <span className={now.promised}>{promised}</span>
+    ) : null;
   const followLine = closed ? null : detail.can_edit ? (
     <button
       type="button"
       className={page.follow}
       data-late={lateNow || undefined}
+      data-unset={lead.next_action_at ? undefined : ""}
       aria-haspopup="dialog"
       onClick={() => setReminding(true)}
     >
       <CalendarClock size={16} aria-hidden="true" />
       {followWords}
+      {followNote}
     </button>
   ) : lead.next_action_at ? (
     <p className={page.follow} data-late={lateNow || undefined}>
       <CalendarClock size={16} aria-hidden="true" />
       {followWords}
+      {followNote}
     </p>
   ) : null;
   const side = lead.side === "cold" ? "cold" : "inbound";
@@ -5814,6 +5800,7 @@ export function LeadCard({
   const stageTop = (
     <div className={page.stageTop}>
       <span className={page.stageNow}>
+        <StageGlyph kind={lead.stage as Kind} size={26} />
         <small>Stage</small>
         <strong>
           {lead.stage_label}
@@ -5839,15 +5826,25 @@ export function LeadCard({
   ) : currentStep && steps.some((step) => step.key === currentStep) ? (
     <>
       {stageTop}
-      <StageStepper
+      <StageTrack
         steps={steps}
         current={currentStep}
-        movable={movable}
-        onPick={(key) => {
-          setStageTarget(key);
-          setStaging(true);
-        }}
+        open={pathOpen}
+        onToggle={() => setPathOpen((open) => !open)}
       />
+      <div className={now.path} data-open={pathOpen ? "" : undefined}>
+        {/* Opened, it is laid out anew: the current step comes into view. */}
+        <StageStepper
+          key={pathOpen ? "open" : "shut"}
+          steps={steps}
+          current={currentStep}
+          movable={movable}
+          onPick={(key) => {
+            setStageTarget(key);
+            setStaging(true);
+          }}
+        />
+      </div>
     </>
   ) : canMove ? (
     // No path to draw (the stages not read yet, or a stage beside it): the
@@ -5881,11 +5878,49 @@ export function LeadCard({
       ?.replace(/\.$/, "") ?? null;
   const latestNote =
     detail.events.find((event) => event.kind === "note" && event.note) ?? null;
+  // A note the conversation shows already is not told twice; its row then
+  // only opens Notes.
+  const noteTold =
+    !!latestNote && detail.events.slice(0, 3).includes(latestNote);
   const isMine = !!me && lead.owner_person_id === me.person_id;
   const lastGiven = detail.events.find(
     (event) => event.kind === "reassigned" || event.kind === "assigned",
   );
   const [contact, lastTouch] = contactLine(detail);
+  // How the last call ended, and what the seller wrote of it.
+  const lastCall = lastCallOf(detail.events);
+  // Where the server keeps no contact counter, the last call is told all the
+  // same.
+  const [contactShown, contactBy] =
+    contact || !lastCall
+      ? [contact, lastTouch]
+      : contactLine({
+          ...detail,
+          outreach: { channel: "call", verdict: "ok", reasons: [], words: "" },
+        });
+  const howItWent = lastCall
+    ? [contactBy === "call" ? null : "Last call", lastCall.title, lastCall.said]
+        .filter(Boolean)
+        .join(" · ")
+    : null;
+  const wants = wantsOf(
+    lead.interest,
+    answers.map((field) => ({
+      label: field.label,
+      value: lead.source === "meta" ? formAnswer(field.value) : field.value,
+    })),
+  );
+  const tagsLine = (
+    <LeadTagsLine
+      key={`${lead.lead_id}:${(lead.tags ?? []).map((tag) => tag.tag_id).join()}`}
+      leadId={lead.lead_id}
+      tags={lead.tags}
+      canEdit={detail.can_edit}
+      onChanged={() =>
+        void readLead(lead.lead_id).then(onChanged, () => undefined)
+      }
+    />
+  );
   // One call that "Last call today, 2:19 pm" tells is not told again by the
   // chip above it ("Called (1x)"); more than one, the chip counts them.
   const callTold =
@@ -5981,11 +6016,14 @@ export function LeadCard({
                 {/* Whose lead it is, for whoever sees the team's (Leads part 06). */}
                 {me?.can_manage && lead.owner_name ? (
                   <p className={page.ownerLine}>
-                    <UserRound
-                      size={14}
-                      className={page.factMark}
-                      aria-hidden="true"
-                    />
+                    <span className={now.face} aria-hidden="true">
+                      <PersonAvatar
+                        personId={lead.owner_person_id}
+                        name={lead.owner_name}
+                        photoUrl={lead.owner_photo_url}
+                        size={20}
+                      />
+                    </span>
                     <span className={page.ownerWord}>Owner: </span>
                     {isMine ? "You" : lead.owner_name}
                   </p>
@@ -5993,31 +6031,24 @@ export function LeadCard({
                 <MaybeSame detail={detail} />
               </div>
             </div>
-            {/* The follow-up, then its tags (0165) and Tag for whoever may
-                change the lead: beside it when they fit, else on the next
-                line, clear of the follow-up's 48 dp target (v1.94). */}
+            {/* What they want, then the one next step; the tags when there
+                are any (Tag itself is among the details). */}
+            <LeadWants wants={wants} />
             <div className={page.followRow}>
               {followLine}
-              <LeadTagsLine
-                key={`${lead.lead_id}:${(lead.tags ?? []).map((tag) => tag.tag_id).join()}`}
-                leadId={lead.lead_id}
-                tags={lead.tags}
-                canEdit={detail.can_edit}
-                onChanged={() =>
-                  void readLead(lead.lead_id).then(onChanged, () => undefined)
-                }
-              />
+              {lead.tags?.length ? tagsLine : null}
             </div>
           </div>
         </div>
         {/* The outreach counter (v1.95): how often we reached them, and
             whether a message may go now; See all opens every one. */}
-        {contact ? (
+        {contactShown?.words ? (
           <div className={page.outreachRow}>
             <OutreachLine
               tight
-              guard={contact}
-              last={lastTouch}
+              guard={contactShown}
+              last={contactBy}
+              how={howItWent}
               onOpen={() => setTouching(true)}
             />
           </div>
@@ -6085,7 +6116,7 @@ export function LeadCard({
             kind="message"
             channel="whatsapp"
             label="WhatsApp"
-            icon={<WhatsAppGlyph />}
+            icon={<WhatsAppLogo size={32} />}
             disabled={!detail.phone}
             why="WhatsApp: add a phone number first"
             fix={numberFix}
@@ -6150,7 +6181,7 @@ export function LeadCard({
       </div>
       {/* What to know before calling (lead page P5): the problem, the goal,
           the last talk and the next step; See more for the rest. */}
-      <LeadBrief detail={detail} onChanged={onChanged} />
+      <LeadBrief detail={detail} onChanged={onChanged} headSays />
       {/* The suggested stage, the meeting and the open tasks, under the
           brief: the first screen is the lead, the row and the brief, with
           Call (spec §4, LP1). */}
@@ -6158,9 +6189,6 @@ export function LeadCard({
       <MeetingCard detail={detail} onChanged={onChanged} />
       <LeadTasks detail={detail} onChanged={onChanged} />
       {idleLog && (!primarySlot || hidePrimary || formOpen) ? question : null}
-      {detail.can_edit ? (
-        <LeadEmail key={lead.lead_id} leadId={lead.lead_id} />
-      ) : null}
       <Picker open={more} onClose={() => setMore(false)} title="More">
         <ul className={page.moreList}>
           <li>
@@ -6576,59 +6604,67 @@ export function LeadCard({
           us follow, then the chats themselves, then about the lead, then the
           Timeline. The owner's review, 17 Nov 2026: Call history and Timeline
           stay two sections ("don vegallyaac gossttii"). */}
-      <section className={page.card} aria-labelledby={historyId}>
-        <div className={page.cardHead}>
-          {/* It holds the lead's arrival and moves as well as its calls,
-              so "Not called yet" never sits under a name that promises only
-              calls (UX review, 16 Dec 2026). Still its own section before
-              the Timeline (owner, 17 Nov 2026). */}
-          <h3 id={historyId} className={page.cardTitle}>
-            Calls &amp; activity
-          </h3>
-          {tries ? <span className={page.cardMeta}>{tries}</span> : null}
-        </div>
-        <History
-          events={detail.events}
-          me={me?.person_id}
-          mine={isMine ? lead.owner_name : null}
-          onChanged={onChanged}
-          leadId={lead.lead_id}
-          onTouches={() => setTouching(true)}
-          chats={chats}
-          focusAt={focusAt}
-          upcoming={
-            lead.next_action_at && !closed && !lateFollowUp(lead.next_action_at)
-              ? {
-                  at: lead.next_action_at,
-                  note: detail.next_action_note
-                    ? onLeadPage(detail.next_action_note, lead.name)
-                    : null,
-                }
-              : null
-          }
-          onGenerate={recording && !recordingNow ? toRecording : undefined}
-          shown={3}
-        />
-      </section>
-      {latestNote ? (
-        <button
-          type="button"
-          className={`${page.card} ${page.noteCard}`}
-          aria-haspopup="dialog"
-          onClick={() => setNoting(true)}
+      <div className={now.group}>
+        <Fold
+          title="Conversation"
+          hint={tries}
+          icon={<MessagesSquare size={18} />}
+          feature="lead_fold_conversation"
+          {...fold("talk")}
         >
-          <span className={page.cardTitle}>Latest note</span>
-          <span className={page.noteText}>{latestNote.note}</span>
-          <span className={page.noteBy}>
-            {[
-              isOwn(latestNote, me?.person_id) ? "You" : latestNote.actor_name,
-              ago(latestNote.at),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        </button>
-      ) : null}
+          <History
+            events={detail.events}
+            me={me?.person_id}
+            mine={isMine ? lead.owner_name : null}
+            onChanged={onChanged}
+            leadId={lead.lead_id}
+            onTouches={() => setTouching(true)}
+            chats={chats}
+            focusAt={focusAt}
+            upcoming={
+              lead.next_action_at &&
+              !closed &&
+              !lateFollowUp(lead.next_action_at)
+                ? {
+                    at: lead.next_action_at,
+                    note: detail.next_action_note
+                      ? onLeadPage(detail.next_action_note, lead.name)
+                      : null,
+                  }
+                : null
+            }
+            onGenerate={recording && !recordingNow ? toRecording : undefined}
+            shown={3}
+          />
+          {latestNote ? (
+            <button
+              type="button"
+              className={`${page.noteCard} ${now.note}`}
+              aria-haspopup="dialog"
+              onClick={() => setNoting(true)}
+            >
+              {noteTold ? (
+                <span className={now.allNotes}>All notes</span>
+              ) : (
+                <>
+                  <span className={page.cardTitle}>Latest note</span>
+                  <span className={page.noteText}>{latestNote.note}</span>
+                  <span className={page.noteBy}>
+                    {[
+                      isOwn(latestNote, me?.person_id)
+                        ? "You"
+                        : latestNote.actor_name,
+                      ago(latestNote.at),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </>
+              )}
+            </button>
+          ) : null}
+        </Fold>
+      </div>
       <Picker open={noting} onClose={() => setNoting(false)} title="Notes">
         <NotesSection
           detail={detail}
@@ -6661,152 +6697,167 @@ export function LeadCard({
         shared={{ chat: conversations.social }}
       />
 
-      <section ref={detailsPanel} className={styles.panel} aria-label="Details">
-        <div className={styles.panelHead}>
-          <h3>Details</h3>
-          {/* Rare, so here rather than among the stage and source. */}
-          <span className={styles.panelEnd}>
-            <CopyLeadLink leadId={lead.lead_id} />
-          </span>
-        </div>
-        {shownRows.length ? (
-          <dl className={styles.detailRows}>
-            {shownRows.map((row) => {
-              const key = detail.can_edit ? row.key : null;
-              const open = key !== null && key === editKey;
-              return (
-                <div
-                  key={row.label}
-                  data-edit-key={key ?? undefined}
-                  data-editable={key ? "" : undefined}
-                  data-editing={open ? "" : undefined}
-                  data-saved={key && key === savedKey ? "" : undefined}
-                  onClick={
-                    key && !open
-                      ? (event) => {
-                          // A number or address still calls or writes.
-                          if ((event.target as Element).closest("a")) return;
-                          // A tap anywhere on the Phone (or Email) row calls
-                          // (or writes), as Call does; its pencil edits
-                          // (owner, live bench, 12 Dec 2026).
-                          const link =
-                            event.currentTarget.querySelector<HTMLAnchorElement>(
-                              "dd a",
-                            );
-                          if (link) {
-                            haptic("tap");
-                            link.click();
-                            return;
+      {detail.can_edit ? (
+        <LeadEmail key={lead.lead_id} leadId={lead.lead_id} />
+      ) : null}
+      <div className={now.group}>
+        <Fold
+          title="Details"
+          hint={
+            detail.phone ? displayPhone(detail.phone) : (detail.email ?? null)
+          }
+          icon={<ListTree size={18} />}
+          feature="lead_fold_details"
+          sectionRef={detailsPanel}
+          {...fold("details")}
+        >
+          {shownRows.length ? (
+            <dl className={styles.detailRows}>
+              {shownRows.map((row) => {
+                const key = detail.can_edit ? row.key : null;
+                const open = key !== null && key === editKey;
+                return (
+                  <div
+                    key={row.label}
+                    data-edit-key={key ?? undefined}
+                    data-editable={key ? "" : undefined}
+                    data-editing={open ? "" : undefined}
+                    data-saved={key && key === savedKey ? "" : undefined}
+                    onClick={
+                      key && !open
+                        ? (event) => {
+                            // A number or address still calls or writes.
+                            if ((event.target as Element).closest("a")) return;
+                            // A tap anywhere on the Phone (or Email) row calls
+                            // (or writes), as Call does; its pencil edits
+                            // (owner, live bench, 12 Dec 2026).
+                            const link =
+                              event.currentTarget.querySelector<HTMLAnchorElement>(
+                                "dd a",
+                              );
+                            if (link) {
+                              haptic("tap");
+                              link.click();
+                              return;
+                            }
+                            startEdit(key);
                           }
-                          startEdit(key);
-                        }
-                      : undefined
-                  }
-                >
-                  <dt>{row.label}</dt>
-                  <dd>
+                        : undefined
+                    }
+                  >
+                    <dt>{row.label}</dt>
+                    <dd>
+                      {open ? (
+                        <input
+                          value={draft}
+                          aria-label={row.label}
+                          maxLength={
+                            key === "email" ? 320 : key === "phone" ? 40 : 200
+                          }
+                          inputMode={
+                            key === "phone"
+                              ? "tel"
+                              : key === "email"
+                                ? "email"
+                                : undefined
+                          }
+                          enterKeyHint="done"
+                          autoComplete="off"
+                          placeholder={`Add ${row.label.toLowerCase()}`}
+                          onChange={(event) => setDraft(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              void saveRow();
+                            }
+                            if (event.key === "Escape") setEditKey(null);
+                          }}
+                        />
+                      ) : (
+                        row.value
+                      )}
+                    </dd>
                     {open ? (
-                      <input
-                        value={draft}
-                        aria-label={row.label}
-                        maxLength={
-                          key === "email" ? 320 : key === "phone" ? 40 : 200
-                        }
-                        inputMode={
-                          key === "phone"
-                            ? "tel"
-                            : key === "email"
-                              ? "email"
-                              : undefined
-                        }
-                        enterKeyHint="done"
-                        autoComplete="off"
-                        placeholder={`Add ${row.label.toLowerCase()}`}
-                        onChange={(event) => setDraft(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            void saveRow();
-                          }
-                          if (event.key === "Escape") setEditKey(null);
-                        }}
-                      />
-                    ) : (
-                      row.value
-                    )}
-                  </dd>
-                  {open ? (
-                    <span className={styles.rowActs}>
+                      <span className={styles.rowActs}>
+                        <button
+                          type="button"
+                          className={styles.rowEdit}
+                          onClick={() => setEditKey(null)}
+                        >
+                          <X size={15} aria-hidden="true" />
+                          <span className={styles.srOnly}>Cancel</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.rowSave}
+                          disabled={savingRow}
+                          onClick={() => void saveRow()}
+                        >
+                          <Check size={15} aria-hidden="true" />
+                          <span className={styles.srOnly}>Save details</span>
+                        </button>
+                      </span>
+                    ) : key ? (
                       <button
                         type="button"
                         className={styles.rowEdit}
-                        onClick={() => setEditKey(null)}
+                        aria-label={`Edit ${row.label}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          startEdit(key);
+                        }}
                       >
-                        <X size={15} aria-hidden="true" />
-                        <span className={styles.srOnly}>Cancel</span>
+                        <Pencil size={14} aria-hidden="true" />
                       </button>
-                      <button
-                        type="button"
-                        className={styles.rowSave}
-                        disabled={savingRow}
-                        onClick={() => void saveRow()}
+                    ) : null}
+                    {open && (rowError || formGave(key)) ? (
+                      <p
+                        className={styles.rowNote}
+                        data-tone={rowError ? "bad" : undefined}
+                        role={rowError ? "alert" : undefined}
                       >
-                        <Check size={15} aria-hidden="true" />
-                        <span className={styles.srOnly}>Save details</span>
-                      </button>
-                    </span>
-                  ) : key ? (
-                    <button
-                      type="button"
-                      className={styles.rowEdit}
-                      aria-label={`Edit ${row.label}`}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        startEdit(key);
-                      }}
-                    >
-                      <Pencil size={14} aria-hidden="true" />
-                    </button>
-                  ) : null}
-                  {open && (rowError || formGave(key)) ? (
-                    <p
-                      className={styles.rowNote}
-                      data-tone={rowError ? "bad" : undefined}
-                      role={rowError ? "alert" : undefined}
-                    >
-                      <Info size={13} aria-hidden="true" />
-                      {rowError ??
-                        `Came in from the ${fromForm}. Change it only if it's wrong.`}
-                    </p>
-                  ) : null}
-                </div>
-              );
-            })}
-          </dl>
-        ) : (
-          <p className={styles.hint}>No details yet.</p>
-        )}
-        {detail.can_edit && missing.length ? (
-          <p className={styles.addRow}>
-            <span>Add</span>
-            {missing.map((key) => (
-              <button
-                key={key}
-                type="button"
-                className={styles.addChip}
-                onClick={() => startEdit(key)}
-              >
-                <Plus size={13} aria-hidden="true" />
-                {FIELD_LABELS[key]}
-              </button>
-            ))}
+                        <Info size={13} aria-hidden="true" />
+                        {rowError ??
+                          `Came in from the ${fromForm}. Change it only if it's wrong.`}
+                      </p>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </dl>
+          ) : (
+            <p className={styles.hint}>No details yet.</p>
+          )}
+          {detail.can_edit && missing.length ? (
+            <p className={styles.addRow}>
+              <span>Add</span>
+              {missing.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={styles.addChip}
+                  onClick={() => startEdit(key)}
+                >
+                  <Plus size={13} aria-hidden="true" />
+                  {FIELD_LABELS[key]}
+                </button>
+              ))}
+            </p>
+          ) : null}
+          {lead.tags?.length ? null : tagsLine}
+          <p className={now.link}>
+            <CopyLeadLink leadId={lead.lead_id} />
           </p>
-        ) : null}
+          <LeadTimeline lead={lead} full={!!me?.can_manage} />
+        </Fold>
         {answers.length ? (
-          <div className={styles.formAnswers}>
-            <span className={styles.stepLabel}>
-              {origin ? "From the chat" : "Answers from the form"}
-            </span>
+          <Fold
+            title={origin ? "From the chat" : "Form answers"}
+            count={answers.length}
+            icon={<ClipboardList size={18} />}
+            feature="lead_fold_answers"
+            {...fold("answers")}
+          >
             <dl className={styles.detailRows}>
               {answers.map((field, index) => (
                 <div key={`${field.label}-${index}`}>
@@ -6819,64 +6870,76 @@ export function LeadCard({
                 </div>
               ))}
             </dl>
-          </div>
+          </Fold>
         ) : null}
-      </section>
-
-      {/* Owner, 18 Oct: "With X · 0 open leads (fewest)" and "Move to…" were
-          not intuitive. It says who has the lead, why, and offers Reassign:
-          one compact row whose Reassign opens its own sheet (owner, #33,
-          26 Oct 2026). */}
-      <section className={styles.ownerLine} aria-label="Owner">
-        <PersonAvatar
-          personId={lead.owner_person_id}
-          name={lead.owner_name ?? "No owner"}
-          photoUrl={lead.owner_photo_url}
-          size={32}
-        />
-        <span className={styles.ownerWords}>
-          <small>Assigned to</small>
-          <strong>
-            {!lead.owner_name
+        <Fold
+          title="People"
+          hint={
+            !lead.owner_name
               ? "Not assigned yet"
               : isMine
                 ? "You"
-                : lead.owner_name}
-          </strong>
-        </span>
-        {detail.can_assign && detail.reps.length ? (
-          <button
-            type="button"
-            className={styles.ownerAction}
-            aria-haspopup="dialog"
-            onClick={() => setPicking(true)}
-          >
-            <Shuffle size={20} aria-hidden="true" />
-            {lead.owner_name ? "Reassign" : "Assign"}
-          </button>
-        ) : null}
-        {!detail.can_assign && detail.can_give ? (
-          <GiveLead detail={detail} onGiven={onChanged} />
-        ) : null}
-        <small className={styles.ownerNote}>
-          {[
-            ownerNote(
-              detail.owner_reason,
-              isMine,
-              !!lastGiven && isOwn(lastGiven, me?.person_id),
-            ),
-            // When the person sent it: an older enquiry came in on its own day.
-            firstContactWords(
-              detail.first_call_minutes,
-              ago(lead.received_at ?? lead.created_at),
-              triesOf(detail) > 0,
-            ),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </small>
-      </section>
-      <LeadTimeline lead={lead} full={!!me?.can_manage} />
+                : lead.owner_name
+          }
+          icon={<UsersRound size={18} />}
+          feature="lead_fold_people"
+          {...fold("people")}
+        >
+          {/* Owner, 18 Oct: "With X · 0 open leads (fewest)" and "Move to…" were
+          not intuitive. It says who has the lead, why, and offers Reassign:
+          one compact row whose Reassign opens its own sheet (owner, #33,
+          26 Oct 2026). */}
+          <section className={styles.ownerLine} aria-label="Owner">
+            <PersonAvatar
+              personId={lead.owner_person_id}
+              name={lead.owner_name ?? "No owner"}
+              photoUrl={lead.owner_photo_url}
+              size={32}
+            />
+            <span className={styles.ownerWords}>
+              <small>Assigned to</small>
+              <strong>
+                {!lead.owner_name
+                  ? "Not assigned yet"
+                  : isMine
+                    ? "You"
+                    : lead.owner_name}
+              </strong>
+            </span>
+            {detail.can_assign && detail.reps.length ? (
+              <button
+                type="button"
+                className={styles.ownerAction}
+                aria-haspopup="dialog"
+                onClick={() => setPicking(true)}
+              >
+                <Shuffle size={20} aria-hidden="true" />
+                {lead.owner_name ? "Reassign" : "Assign"}
+              </button>
+            ) : null}
+            {!detail.can_assign && detail.can_give ? (
+              <GiveLead detail={detail} onGiven={onChanged} />
+            ) : null}
+            <small className={styles.ownerNote}>
+              {[
+                ownerNote(
+                  detail.owner_reason,
+                  isMine,
+                  !!lastGiven && isOwn(lastGiven, me?.person_id),
+                ),
+                // When the person sent it: an older enquiry came in on its own day.
+                firstContactWords(
+                  detail.first_call_minutes,
+                  ago(lead.received_at ?? lead.created_at),
+                  triesOf(detail) > 0,
+                ),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </small>
+          </section>
+        </Fold>
+      </div>
       {detail.can_assign && detail.reps.length ? (
         <ReassignSheet
           open={picking}
@@ -7128,6 +7191,17 @@ export function LeadSheet({
   const [heard, setHeard] = useState<NativeCall | null>(null);
   const logged = useRef("");
   const [answered, setAnswered] = useState(0);
+  // Answered before the phone reported that call: its report asks nothing more.
+  const [answeredHere, setAnsweredHere] = useState<{
+    leadId: string;
+    at: number;
+  } | null>(null);
+  const answeredCall = (call: NativeCall) =>
+    answeredHere?.leadId === call.leadId &&
+    endedBefore(call.endedMs, answeredHere.at);
+  // While it is being answered the question keeps its place: the phone's report
+  // of the call, arriving meanwhile, doesn't start it afresh.
+  const [heldKey, setHeldKey] = useState<string | null>(null);
   // "Log this" tapped: the question opens for that lead.
   const [logging, setLogging] = useState<string | null>(null);
   // Owners and admins: Delete lead, confirmed in its own sheet (21 Oct 2026).
@@ -7139,7 +7213,9 @@ export function LeadSheet({
   const phoneCall = heard?.leadId === leadId ? heard : null;
   // The phone's call pre-fills the answer until that answer is saved.
   const asked =
-    phoneCall && phoneCall.startedMs !== answered ? phoneCall : null;
+    phoneCall && phoneCall.startedMs !== answered && !answeredCall(phoneCall)
+      ? phoneCall
+      : null;
   // Only the open lead's own detail (or error) shows; anything else is stale.
   const detail = loaded?.lead.lead_id === leadId ? loaded : null;
   const failure = failed?.leadId === leadId ? failed : null;
@@ -7164,10 +7240,24 @@ export function LeadSheet({
   if (openFor !== leadId) {
     setOpenFor(leadId);
     setLoggedFor(null);
+    setHeldKey(null);
   }
-  // A commitment push asks after the lead's newest call: the sheet opens.
+  // A commitment push opens the things agreed in that call first. Then the
+  // question, only for the lead's newest call and only without an answer yet.
+  const [thingsSeen, setThingsSeen] = useState<string | null>(null);
+  const things =
+    !!linkedCall &&
+    !!detail &&
+    thingsSeen !== linkedCall &&
+    leadHasCall(detail.events, linkedCall);
+  const pushedAt = detail?.events.find(
+    (event) => event.kind === "call" && event.submission_id === linkedCall,
+  )?.at;
   const pushedCall =
-    !!linkedCall && !!detail && isNewestCall(detail.events, linkedCall);
+    !!linkedCall &&
+    !!detail &&
+    isNewestCall(detail.events, linkedCall) &&
+    !(pushedAt && isAnswered(detail.events, pushedAt));
   // The call a reminder asks about may have its answer by now.
   const askedAlready =
     !!shown?.calledAt &&
@@ -7351,10 +7441,11 @@ export function LeadSheet({
     leadId,
     (call) => {
       setHeard(call);
+      const done = answeredCall(call);
       const key = `${call.leadId}:${call.startedMs}`;
       if (logged.current !== key) {
         logged.current = key;
-        setBackFrom(call.leadId);
+        if (!done) setBackFrom(call.leadId);
         logPhoneCall(
           call.leadId,
           call.durationSeconds ?? 0,
@@ -7364,6 +7455,7 @@ export function LeadSheet({
           .then(update)
           .catch(() => undefined);
       }
+      if (done) void forgetCall(call.leadId, call.appCallId);
     },
     // Its question, open on the lead (C2).
     () => {
@@ -7382,9 +7474,20 @@ export function LeadSheet({
         ? unansweredCall(detail)
         : null));
 
+  const freshKey = `${formKey}-${after?.heard?.startedMs ?? 0}`;
+  // The question is over: the next one starts afresh.
+  const endQuestion = (saved = true) => {
+    setHeldKey(null);
+    if (!leadId) return;
+    forgetAppCall(leadId);
+    if (saved) setAnsweredHere({ leadId, at: Date.now() });
+  };
   const outcomeEl = detail ? (
     <CallOutcome
-      key={`${formKey}-${after?.heard?.startedMs ?? 0}`}
+      key={wrapping ? (heldKey ?? freshKey) : freshKey}
+      onTouched={
+        wrapping ? () => setHeldKey((key) => key ?? freshKey) : undefined
+      }
       detail={detail}
       submitLabel={
         wrapping ? "Save" : queue ? "Save & Next Lead" : "Save & Close"
@@ -7399,6 +7502,7 @@ export function LeadSheet({
           ? undefined
           : () => {
               // Nothing saved; in a round, on to the next lead (ph2-16).
+              endQuestion(false);
               setBackFrom(null);
               setLogging(null);
               setLoggedFor(leadId);
@@ -7409,6 +7513,7 @@ export function LeadSheet({
       placed={placed}
       onMistake={(next) => {
         // The lead stays open as it was: the seller came to read it first.
+        endQuestion();
         if (leadId && placed) void forgetCall(leadId, placed.appCallId);
         if (leadId) answeredCallFor(holdAccount, leadId);
         setBackFrom(null);
@@ -7427,6 +7532,7 @@ export function LeadSheet({
       onKept={(answer) => {
         // No internet: the answer is safe on this phone and goes by itself, so
         // the seller goes on as after a save.
+        endQuestion();
         if (asked) void forgetCall(asked.leadId, asked.appCallId);
         if (leadId) answeredCallFor(holdAccount, leadId);
         setBackFrom(null);
@@ -7451,6 +7557,7 @@ export function LeadSheet({
         if (queue && onNext && leadId) onNext(leadId);
       }}
       onSaved={(next) => {
+        endQuestion();
         if (asked) void forgetCall(asked.leadId, asked.appCallId);
         if (leadId) answeredCallFor(holdAccount, leadId);
         setBackFrom(null);
@@ -7631,16 +7738,43 @@ export function LeadSheet({
           />
         ) : null}
       </PaneOrSheet>
-      {wrapping && detail ? (
+      {things && detail && linkedCall ? (
         <WrapUpFrame
           name={detail.lead.name}
-          call={after?.heard ?? null}
+          asking={false}
+          onLater={() => setThingsSeen(linkedCall)}
+        >
+          <CallThings
+            callId={linkedCall}
+            first={detail.lead.name.split(" ")[0]}
+            hours={detail.work_hours ?? null}
+            onDone={(changed) => {
+              setThingsSeen(linkedCall);
+              // The plan moved: the lead's next call and tasks with it.
+              if (!changed) return;
+              readAgain();
+              onChanged();
+            }}
+          />
+        </WrapUpFrame>
+      ) : wrapping && detail ? (
+        <WrapUpFrame
+          name={detail.lead.name}
+          // Nobody talked: there is no recording to look for.
+          call={after?.heard && !unanswered(after.heard) ? after.heard : null}
           line={
-            after?.heard?.connected === true
+            after?.heard?.connected === true && !unanswered(after.heard)
               ? `Talked ${talkTime(after.heard.durationSeconds ?? 0)} · just now`
               : null
           }
-          onLater={mustAnswer ? undefined : () => setWrapLater(leadId)}
+          onLater={
+            mustAnswer
+              ? undefined
+              : () => {
+                  setHeldKey(null);
+                  setWrapLater(leadId);
+                }
+          }
         >
           {outcomeEl}
         </WrapUpFrame>
@@ -7661,6 +7795,50 @@ export function LeadSheet({
                 ? () => {
                     setWrapDone(null);
                     callNext();
+                  }
+                : undefined
+            }
+            onNextTry={
+              // Only what is saved, on an open lead, has a next try to move.
+              !wrapDone.talked &&
+              !wrapDone.kept &&
+              wrapDone.saved.lead.next_action_at
+                ? async (at) => {
+                    const known = wrapDone.saved.lead;
+                    // The phone may have written on the lead since (its call log).
+                    const now =
+                      loaded?.lead.lead_id === known.lead_id &&
+                      loaded.lead.revision > known.revision
+                        ? loaded.lead
+                        : known;
+                    try {
+                      const next = await setFollowUp(now, at).catch(
+                        async (failure: unknown) => {
+                          if (
+                            !(failure instanceof LeadsError) ||
+                            failure.status !== 409
+                          )
+                            throw failure;
+                          const fresh = await readLead(
+                            known.lead_id,
+                            undefined,
+                            true,
+                          );
+                          return setFollowUp(fresh.lead, at);
+                        },
+                      );
+                      update(next);
+                      setWrapDone((done) =>
+                        done?.leadId === known.lead_id
+                          ? { ...done, saved: next }
+                          : done,
+                      );
+                      return null;
+                    } catch (failure) {
+                      return failure instanceof LeadsError
+                        ? failure.message
+                        : "Not saved. Try again.";
+                    }
                   }
                 : undefined
             }
@@ -7744,10 +7922,18 @@ function PaneOrSheet({
         open={open}
         label={label}
         onClose={onClose}
-        footer={footer}
+        footer={footer ? <div className={now.overFoot}>{footer}</div> : null}
         className={styles.leadOverPage}
       >
         <div className={styles.leadOverMenu} ref={menuSlot} />
+        {/* Whose lead it is, beside the ⋯ and the X on a phone, where the
+            lead's own page has its bar (the card's heading is for readers). */}
+        <div className={now.overBar} aria-hidden="true">
+          <Avatar name={label} size={32} />
+          <strong>
+            <SlideText>{label}</SlideText>
+          </strong>
+        </div>
         {children}
       </Sheet>
     );
@@ -8046,21 +8232,6 @@ export function CallingLoop({
         />
       )}
     </Sheet>
-  );
-}
-
-/** WhatsApp's mark, drawn in the button's own colour (simple-icons, CC0). */
-function WhatsAppGlyph() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="20"
-      height="20"
-      aria-hidden="true"
-      fill="currentColor"
-    >
-      <path d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.47-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.21 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.22 1.36.19 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.69.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35M12.05 21.79h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.65-.24-.37a9.86 9.86 0 0 1-1.51-5.26c0-5.45 4.44-9.88 9.89-9.88a9.82 9.82 0 0 1 6.99 2.9 9.82 9.82 0 0 1 2.89 6.99c0 5.45-4.44 9.88-9.88 9.88m8.41-18.3A11.81 11.81 0 0 0 12.05 0C5.5 0 .16 5.34.16 11.89c0 2.1.55 4.14 1.59 5.95L.06 24l6.31-1.65a11.88 11.88 0 0 0 5.68 1.45h.01c6.55 0 11.89-5.34 11.89-11.89 0-3.18-1.24-6.16-3.48-8.41" />
-    </svg>
   );
 }
 

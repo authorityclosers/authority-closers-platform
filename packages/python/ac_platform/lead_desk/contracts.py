@@ -275,6 +275,8 @@ class SideEffort(Model):
     # Different leads moved to Interested, given a meeting, won.
     interested: int = 0
     meetings: int = 0
+    # Different leads whose demo or meeting took place: moved to the company's stage for it.
+    held: int = 0
     won: int = 0
     # Of the leads called, those moved to Interested or Won: whether the calling makes
     # real chances (Dipak: "Cold Leads Worked -> Interested").
@@ -338,16 +340,20 @@ class Effort(Model):
     inbound: SideEffort
     cold: SideEffort
     missing_recordings: int = 0
+    # The company's own name for the stage after the demo or meeting ("Demo Done").
+    held_label: str | None = None
 
 
 class SideCounts(Model):
-    """A side's three Home cards (handoff items 08-11), each the count of the Leads list
-    it opens: To Call in the first stage (New Lead or Unworked), the Open Leads stage, and
-    follow-ups due today."""
+    """A side's Home cards (handoff items 08-11), each the count of the Leads list it
+    opens: To Call in the first stage (New Lead or Unworked), the Open Leads stage,
+    follow-ups due today, and the owner's Interested and meeting-done stages."""
 
     new: int
     open_leads: int
     follow_ups_today: int
+    interested: int = 0
+    meetings_held: int = 0
 
 
 class SideDay(Model):
@@ -367,6 +373,12 @@ class SideDay(Model):
     # follow-up kind's stage on a list not yet on the nine).
     new_key: str | None = None
     open_key: str | None = None
+    # The stage for keen leads and the one after the demo or meeting, by the company's own
+    # names; None where its list has no such stage.
+    interested_key: str | None = None
+    interested_label: str | None = None
+    held_key: str | None = None
+    held_label: str | None = None
 
 
 class Badge(Model):
@@ -485,8 +497,8 @@ class LeadPage(Model):
     # Owners and admins on the team's list: leads per seller ("none": nobody's) for the
     # same filters, without the seller picked, for the per-seller chips (25 Oct 2026).
     owner_counts: dict[str, int] = Field(default_factory=dict)
-    # Each work view's count ("to_call", "follow_ups", "all") for the same filters, on a
-    # side's first page: the work views' tabs (competitor teardown #9).
+    # Each work view's count ("to_call", "follow_ups", "interested", "all") for the same
+    # filters, on a side's first page: the work views' tabs (competitor teardown #9).
     view_counts: dict[str, int] = Field(default_factory=dict)
     older: int | None = Field(default=None, exclude_if=lambda v: v is None)
     age_counts: dict[str, int] | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -990,6 +1002,8 @@ class TaskView(Model):
     # Whose task it is, by name: "for Priya" on a row that isn't the viewer's own
     # (owner bugs 218-219, 15 Nov 2026).
     owner_name: str | None = None
+    # Who gave it, by name: "from Asha" on a task somebody else wrote for its owner.
+    created_by_name: str | None = None
     # Its lead's side, Inbound or Cold (migration 0146), for Home's type tag; None for a
     # task of your own.
     lead_side: Literal["inbound", "cold"] | None = None
@@ -1045,6 +1059,15 @@ class TargetsCommand(Command):
     command_id: UUID
     person_id: UUID
     effective_from: date | None = None
+    targets: tuple[TargetLine, ...] = Field(min_length=1, max_length=8)
+
+
+class TeamTargetsCommand(Command):
+    """An owner or manager sets the same targets for several sellers, from today; a value
+    of 0 removes that target."""
+
+    command_id: UUID
+    person_ids: tuple[UUID, ...] = Field(min_length=1, max_length=200)
     targets: tuple[TargetLine, ...] = Field(min_length=1, max_length=8)
 
 
@@ -1334,6 +1357,9 @@ class LeadDetail(Model):
     worked_before: bool = False
     # The after-call answer this person saved a moment ago and may still undo.
     undo_result: UndoResultView | None = None
+    # The answer may say its next call is the time the question opened with
+    # (``Disposition.follow_up_chosen``). A page sends it only where it reads this.
+    takes_follow_up_chosen: bool = True
     # A Won lead: what the deal was worth, the newest amount (a correction stands), whole
     # rupees; None while it is not Won or no amount was given (ph1-13, 1 Nov 2026).
     won_amount: int | None = None
@@ -1899,6 +1925,9 @@ class Disposition(Command):
     suggestion_ref: str | None = Field(default=None, max_length=120)
     # What the person wants ("Interested in"), picked after the call; left out, it stays.
     interest: str | None = Field(default=None, max_length=200)
+    # False: ``follow_up_at`` is the time the question opened with, which the seller left as
+    # it was. A day agreed in the call then sets the next call. Left out: they chose it.
+    follow_up_chosen: bool | None = None
 
     @field_validator("deal_value")
     @classmethod
@@ -1943,6 +1972,12 @@ class TaskCommand(Command):
     remind_before_minutes: int | None = Field(default=None, ge=0, le=1440)
     # When it was made on the device (offline: the later change wins).
     client_at: AwareDatetime | None = None
+
+
+class OwnTaskCommand(TaskCommand):
+    """A task on no lead: your own, or one a manager gives a seller."""
+
+    owner_person_id: UUID | None = None
 
 
 class TaskAction(Command):
@@ -2729,6 +2764,8 @@ class RevenueSettingsCommand(Command):
     sellers_set_own: bool
     # Used for "what it takes" until the workspace has enough deals of its own.
     typical_deal: int | None = Field(default=None, ge=1, le=DEAL_AMOUNT_MAX)
+    # Home's money card: how many of 100 leads buy. Left out, what is set stays.
+    wins_in_100: int | None = Field(default=None, ge=1, le=100)
 
 
 class RevenueNeedsView(Model):
@@ -2791,6 +2828,8 @@ class RevenueTargetsView(Model):
     sellers: tuple[RevenueTargetLine, ...]
     sellers_set_own: bool
     typical_deal: int | None
+    # What the workspace set for Home's money card, or None: the usual 5 in 100.
+    wins_in_100: int | None = None
     revision: int
     can_manage: bool
 

@@ -2,8 +2,8 @@
  * The one calm line at the top of Calls (after-call spec S5/S6, 11 Dec 2026):
  * the newest of your own calls whose report is being made ("Sunil Patil's
  * report · ready in about 2 min"), turning into "Sunil Patil's report is ready
- * · Open" when it is. No pop-up: the bell, its banner and the push already say
- * it once. A ready line stays 10 minutes from the call (or from when this page
+ * · Open" when it is. No pop-up: the bell's line and the push already say it
+ * once. A ready line stays 10 minutes from the call (or from when this page
  * saw it turn ready), and goes once it is opened.
  */
 

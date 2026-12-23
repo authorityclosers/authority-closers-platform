@@ -14,7 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { createRoot } from "react-dom/client";
+import { createRoot, hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -71,7 +71,7 @@ function Frame({
   page,
 }: {
   url: string;
-  owner: string;
+  owner: string | null;
   page: ReactNode;
 }) {
   const slot = useRef<HTMLDivElement | null>(null);
@@ -414,14 +414,107 @@ it("offers no place for a tab that opens for the first time, also when effects r
   await act(async () => root.unmount());
 });
 
-it("draws the first page and pages under a tab in place", async () => {
-  const app = await mount("/dashboard");
+it("draws pages under a tab in place, and keeps none of them", async () => {
+  const report = "/analysis/calls/22222222-2222-4222-8222-222222222222";
+  const app = await mount(report);
   expect(app.slot().querySelector("[data-kept-tab]")).toBeNull();
-  await app.go("/analysis/calls/22222222-2222-4222-8222-222222222222");
-  expect(app.slot().querySelector("[data-kept-tab]")).toBeNull();
+  await app.tap();
   await app.go("/dashboard");
   expect(app.slot().querySelector("[data-kept-tab]")).not.toBeNull();
+  await app.go(report);
+  expect(app.slot().querySelector("[data-kept-tab]")).toBeNull();
+  expect(app.text()).toBe(`${report}? 0`);
   await app.unmount();
+});
+
+// 23 Dec 2026: Back from a call's report opened the lead at its top when the
+// app had been opened on that lead's page; every other tab came back as left.
+it("keeps the page the app was opened on, in the HTML the server sent", async () => {
+  started.length = 0;
+  stopped.length = 0;
+  const lead = "/leads?lead=11111111-1111-4111-8111-111111111111";
+  window.history.replaceState(null, "", lead);
+  const host = document.createElement("div");
+  document.body.append(host);
+  host.innerHTML = renderToString(
+    <Frame url={lead} owner={null} page={PAGE} />,
+  );
+  const sent = host.querySelector("button");
+  const wrong: unknown[] = [];
+  let root!: ReturnType<typeof hydrateRoot>;
+  await act(async () => {
+    root = hydrateRoot(host, <Frame url={lead} owner={null} page={PAGE} />, {
+      onRecoverableError: (error) => wrong.push(error),
+    });
+  });
+  const go = (url: string, owner = "a") =>
+    act(async () => {
+      window.history.replaceState(null, "", url);
+      root.render(<Frame url={url} owner={owner} page={PAGE} />);
+    });
+  // Whose screens these are is known a moment after the first drawing.
+  await go(lead);
+  expect(host.querySelector("button")).toBe(sent);
+  await act(async () => sent?.click());
+  await go("/analysis/calls/22222222-2222-4222-8222-222222222222");
+  // Out of the document like the others, its effects stopped.
+  expect(sent?.isConnected).toBe(false);
+  expect(stopped).toEqual(["/leads"]);
+  expect(document.querySelectorAll("button")).toHaveLength(1);
+  started.length = 0;
+  await go(lead);
+  expect(host.querySelector("button")).toBe(sent);
+  expect(host.textContent).toBe(`${lead} 1`);
+  expect(started).toEqual(["/leads"]);
+  // The tab itself opens the list, not the same lead: that page goes, and
+  // nothing of it stays behind.
+  await go("/growth");
+  await go("/leads");
+  expect(host.textContent).toBe("/leads? 0");
+  expect(sent?.isConnected).toBe(false);
+  expect(host.querySelectorAll("[data-page-slot] > *")).toHaveLength(1);
+  expect(wrong).toEqual([]);
+  await act(async () => root.unmount());
+  expect(host.innerHTML).toBe("");
+});
+
+it("keeps nothing of a first page left before the app had taken it over", async () => {
+  let arrive = false;
+  const never = new Promise<never>(() => {});
+  function Late() {
+    if (typeof window !== "undefined" && !arrive && onDevice) throw never;
+    return <Page />;
+  }
+  let onDevice = false;
+  const page = <Late />;
+  window.history.replaceState(null, "", "/dashboard");
+  const host = document.createElement("div");
+  document.body.append(host);
+  host.innerHTML = renderToString(
+    <Frame url="/dashboard" owner="a" page={page} />,
+  );
+  onDevice = true;
+  const wrong: unknown[] = [];
+  let root!: ReturnType<typeof hydrateRoot>;
+  await act(async () => {
+    root = hydrateRoot(host, <Frame url="/dashboard" owner="a" page={page} />, {
+      onRecoverableError: (error) => wrong.push(error),
+    });
+  });
+  expect(host.textContent).toBe("/dashboard? 0");
+  const go = (url: string) =>
+    act(async () => {
+      window.history.replaceState(null, "", url);
+      root.render(<Frame url={url} owner="a" page={page} />);
+    });
+  arrive = true;
+  await go("/growth");
+  expect(host.textContent).toBe("/growth? 0");
+  expect(host.querySelectorAll("[data-kept-tab]")).toHaveLength(1);
+  await go("/dashboard");
+  expect(host.textContent).toBe("/dashboard? 0");
+  expect(wrong).toEqual([]);
+  await act(async () => root.unmount());
 });
 
 it("compares addresses without the phone apps' trailing slash", () => {

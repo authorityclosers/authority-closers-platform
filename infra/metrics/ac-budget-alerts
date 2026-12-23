@@ -17,7 +17,9 @@ Reads the usage metrics store (filled read-only by ac-metrics-collect) and:
   still running after 20 minutes, or reported without coaching scores. More such calls
   later get at most one line an hour (22 Dec 2026);
 - warns once, two weeks before the running release's sealed AI approval ends, and once more
-  in its last three days: after that end no call is analysed (22 Dec 2026).
+  in its last three days: after that end no call is analysed (22 Dec 2026);
+- says once when the numbers it reads are missing or older than 30 minutes, and closes that
+  task once they are fresh again: silence then means calm, never a stopped export (23 Dec 2026).
 
 Monthly and daily budgets count what is spent this month or today (India time) against
 the cap per period; the export does that sum.
@@ -25,7 +27,7 @@ the cap per period; the export does that sum.
 Task text carries amounts, counts and links only, never call content.
 
   ac-budget-alerts            dry run: print the plan
-  ac-budget-alerts --apply    apply it (ac-metrics-collect runs this after each export)
+  ac-budget-alerts --apply    apply it (ac-metrics-collect.service runs this after each run)
   ac-budget-alerts --selftest create and close a fake alert in Pulse, rolled back
 
 Environments: AC_BUDGET_ALERT_ENVIRONMENTS (space separated, default "production").
@@ -66,11 +68,14 @@ TROUBLE = ("failed", "stuck", "no_scores")
 TROUBLE_AGAIN = dt.timedelta(hours=1)
 # Days before the AI approval's end at which the owner is told, the nearest last.
 APPROVAL_WARNINGS = (14, 3)
+# The export runs every 5 minutes; this old, its numbers say nothing about now.
+STALE = dt.timedelta(minutes=30)
 # How the state holds an alert whose first line Telegram hasn't taken: due again next run.
 UNTOLD = {
     "heard": None,
     "calls": {"calls": 0, "at": "1970-01-01T00:00:00+00:00"},
     "approval": APPROVAL_WARNINGS[0] + 1,
+    "stale": False,
 }
 INDIA = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
@@ -313,6 +318,49 @@ def plan_approval(
     return plan, lines, told
 
 
+def is_stale(figures: dict | None, now: dt.datetime) -> bool:
+    """Whether there are no numbers of this environment, or only old ones."""
+
+    try:
+        return now - dt.datetime.fromisoformat(str((figures or {})["generated_at"])) > STALE
+    except (KeyError, ValueError, TypeError):
+        return True
+
+
+def plan_stale(
+    told: dict, stale_by_env: dict[str, bool]
+) -> tuple[dict, list[str], dict[str, bool]]:
+    plan: dict[str, list] = {"create": [], "move": []}
+    lines: list[str] = []
+    told = dict(told)
+    for env, stale in stale_by_env.items():
+        marker = f"ac-budget-alerts/{env}/stale"
+        if not stale:
+            if env in told:
+                plan["move"].append({"marker": marker, "note": "The numbers are fresh again."})
+                del told[env]
+            continue
+        if told.get(env):
+            continue
+        headline = f"Sales X-Ray's numbers have stood still for over 30 minutes ({NAME[env]})"
+        if env not in told:
+            plan["create"].append(
+                {
+                    "marker": marker,
+                    "title": headline,
+                    "notes": (
+                        "Until they move again no alert on budget or calls can come.\n"
+                        "Where to look: journalctl -u ac-metrics-collect.service on the ac "
+                        "server.\nThis task closes itself once the numbers are fresh.\n"
+                        f"marker: {marker}"
+                    ),
+                }
+            )
+        lines.append(f"{headline}. Until then no alert on budget or calls can come.")
+        told[env] = True
+    return plan, lines, told
+
+
 def joined(waiting: dict, plan: dict) -> dict[str, list]:
     """What Pulse has to do now, with what it missed: the latest word on each task counts, so
     one that is due again isn't closed and one that is over isn't opened."""
@@ -424,27 +472,41 @@ def main() -> None:
         print("rolled back")
         return
     envs = os.environ.get("AC_BUDGET_ALERT_ENVIRONMENTS", "production").split()
-    figures_by_env = {env: f for env in envs if env in ADMIN and (f := read_env(env)) is not None}
+    found = {env: read_env(env) for env in envs if env in ADMIN}
     STATE.parent.mkdir(mode=0o750, parents=True, exist_ok=True)
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     now = dt.datetime.now(dt.UTC)
+    stale_by_env = {env: is_stale(figures, now) for env, figures in found.items()}
+    # Old numbers decide nothing: what they once said was told when they were new.
+    figures_by_env = {
+        env: figures
+        for env, figures in found.items()
+        if figures is not None and not stale_by_env[env]
+    }
     plan = joined(state.get("pulse", {}), {})
     alerts = dict(state.get("alerts", {}))
     told = {
         "heard": dict(state.get("heard", alerts)),
         "calls": dict(state.get("calls", {})),
         "approval": dict(state.get("approval", {})),
+        "stale": dict(state.get("stale", {})),
     }
     # Each line due, and what the state says of it once Telegram took it.
     due: list[tuple[str, str, str, object]] = []
-    for env, figures in figures_by_env.items():
-        budget = plan_alerts({"alerts": alerts, "heard": told["heard"]}, {env: figures})
-        alerts = budget[2]
-        for part, (more, lines, after) in {
-            "heard": budget,
-            "calls": plan_trouble(told["calls"], {env: figures}, now),
+    for env, stale in stale_by_env.items():
+        parts = {
             "approval": plan_approval(told["approval"], {env: approval_end(env)}, now),
-        }.items():
+            "stale": plan_stale(told["stale"], {env: stale}),
+        }
+        if figures := figures_by_env.get(env):
+            budget = plan_alerts({"alerts": alerts, "heard": told["heard"]}, {env: figures})
+            alerts = budget[2]
+            parts = {
+                "heard": budget,
+                "calls": plan_trouble(told["calls"], {env: figures}, now),
+                **parts,
+            }
+        for part, (more, lines, after) in parts.items():
             plan = joined(plan, more)
             if lines:
                 due.append((lines[0], part, env, after[env]))
@@ -471,7 +533,7 @@ def main() -> None:
             "calls": f["trouble"],
         }
         for env, f in figures_by_env.items()
-    }
+    } | {env: "no fresh numbers" for env, stale in stale_by_env.items() if stale}
     print(
         json.dumps(
             {

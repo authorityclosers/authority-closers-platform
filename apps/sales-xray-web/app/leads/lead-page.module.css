@@ -89,7 +89,7 @@
     );
 }
 
-/* The one Call, 8 dp above and below, on the page colour; the scroll ends
+/* The one Call, 12 dp above and below, on the page colour; the scroll ends
    above it, so nothing is ever under it. */
 .dock {
   /* Sticky though nothing scrolls under it: the page's scans read it as a
@@ -98,7 +98,7 @@
   bottom: 0;
   z-index: 3;
   flex: none;
-  padding: 8px 16px 9px;
+  padding: 12px 16px;
   background: var(--sx-paper);
 }
 
@@ -134,6 +134,11 @@
   .body {
     min-height: 0;
     overflow: visible;
+    /* The fade over the band is 24 px tall: the last line ends above it. */
+    padding-bottom: max(
+      32px,
+      calc(var(--sx-corner-h, 0px) - var(--lx-bottom-nav-h, 0px) - 64px)
+    );
   }
 
   .dock {
@@ -146,14 +151,32 @@
   }
 }
 
-/* The tab bar's curve stands over its own room on a phone: Log a call and Call
-   keep their lower edges clear of it, as the list's Call does. */
+/* The tab bar's curve stands over its own room on a phone: under the buttons
+   there is the same air down to the curve as above them (23 Dec 2026: 8 px
+   above and 19 below read as a foot that had slipped). */
 @media (max-width: 899.98px) {
   .dock {
-    padding-bottom: calc(9px + var(--lx-slab-rise, 0px));
+    padding-bottom: calc(12px + var(--lx-slab-rise, 0px));
     /* The page's colour goes on under the bar, so no card shows beside the
        curve's corners. */
     box-shadow: 0 var(--lx-bottom-nav-h, 0px) 0 var(--sx-paper);
+  }
+}
+
+/* A very short window (a small phone on its side): the tab bar goes back into
+   the page's flow there (lightbox-shell.module.css), so the band rests on the
+   screen's own edge instead of over an empty strip. */
+@media (max-width: 599.98px) and (max-height: 560px) {
+  .page {
+    padding-bottom: calc(
+      var(--lead-dock-h, 140px) + env(safe-area-inset-bottom, 0px)
+    );
+  }
+
+  .dock {
+    bottom: 0;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    box-shadow: none;
   }
 }
 
@@ -439,7 +462,8 @@ button.stepButton:focus-visible {
   stroke-width: 2;
 }
 
-/* Now: a 20 dp ring, its name in teal. */
+/* Now: a 20 dp ring, its name in the stage's own colour (23 Dec 2026: a green
+   name stood under an orange flame), darkened enough to read. */
 .step[data-state="current"] .stepDot {
   width: 20px;
   height: 20px;
@@ -448,8 +472,12 @@ button.stepButton:focus-visible {
 }
 
 .step[data-state="current"] .stepButton {
-  color: var(--sx-primary-ink);
-  font-weight: 500;
+  color: color-mix(
+    in oklab,
+    var(--stage-tone, var(--sx-primary-ink)) 62%,
+    var(--sx-ink)
+  );
+  font-weight: 600;
 }
 
 /* Whole words; a word longer than its column (an organisation's own long
@@ -653,6 +681,14 @@ button.stepButton:focus-visible {
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   line-height: var(--sx-leading-16);
+}
+
+/* What nobody knows yet, as the thing to ask. */
+.briefAsk {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
 }
 
 /* ---------- Call history ---------- */
@@ -1434,12 +1470,13 @@ section.pane {
   }
 
   .barName {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     color: var(--sx-ink);
     font-size: var(--sx-text-md);
     font-weight: 600;
     line-height: var(--sx-leading-24);
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
@@ -2657,5 +2694,168 @@ section.pane {
 
   .callWords > span {
     white-space: nowrap;
+  }
+}
+
+/* ---------- The page before a call (23 Dec 2026) ----------
+   The head answers three things from the top: who and from where, what they
+   want, what now. Facts are quiet words, only a warning is a chip; the next
+   step takes the full width; the last call and the stage follow. */
+@media (max-width: 599.98px) {
+  .head[data-lead-head] {
+    gap: 12px;
+  }
+
+  .head[data-lead-head] .headTop {
+    gap: 12px;
+  }
+
+  .head[data-lead-head] .headTop::after {
+    display: none;
+  }
+
+  .head[data-lead-head] .factRow {
+    row-gap: 4px;
+  }
+
+  .head[data-lead-head] .factChips {
+    gap: 4px 12px;
+  }
+
+  .head[data-lead-head] .factChips > p {
+    min-height: 24px;
+    padding: 0;
+    background: none;
+    font-size: var(--sx-text-sm);
+  }
+
+  .head[data-lead-head] .follow {
+    order: 0;
+    display: grid;
+    flex: 1 1 100%;
+    grid-template-columns: 20px minmax(0, 1fr);
+    align-content: center;
+    gap: 2px 12px;
+    min-height: 56px;
+    padding: 8px 12px;
+    border-radius: var(--sx-radius-md);
+    font-weight: 600;
+  }
+
+  .head[data-lead-head] .follow > svg:first-child {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+  }
+
+  /* No day yet: quiet, an offer and not a state. */
+  .head[data-lead-head] .follow[data-unset] {
+    border-color: var(--sx-line);
+    background: var(--sx-fill-soft, var(--sx-sunken));
+  }
+
+  .head[data-lead-head] .follow[data-unset] > svg:first-child {
+    color: var(--sx-muted);
+  }
+
+  /* Late: the one loud thing on the page. */
+  .head[data-lead-head] .follow[data-late] {
+    border-color: color-mix(in oklab, var(--sx-bad) 32%, transparent);
+    background: var(--sx-bad-soft);
+  }
+
+  .head[data-lead-head] .follow[data-late] > svg:first-child {
+    color: var(--sx-bad);
+  }
+
+  .head[data-lead-head] .outreachRow {
+    padding-top: 12px;
+  }
+
+  .head[data-lead-head] .stageTop {
+    flex-wrap: nowrap;
+    margin-block: 0 -8px;
+    padding-top: 4px;
+  }
+
+  .stageNow > :first-child {
+    margin-inline-start: -3px;
+  }
+
+  .stageNow {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .stageNow small {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .stageNow strong {
+    font-size: var(--sx-text-md);
+    line-height: var(--sx-leading-24);
+  }
+  /* WhatsApp's own logo fills its tile as the drawn marks fill theirs. */
+  .act[data-channel="whatsapp"] .actCircle svg {
+    width: 32px;
+    height: 32px;
+  }
+  /* As tall for a viewer, who has no Change beside it. */
+  .head[data-lead-head] .stageTop {
+    min-height: 52px;
+  }
+
+  /* Alone on its row at large text, Log a call takes the row. */
+  .dock [data-dock-holds="log"] > .dockLog > p {
+    flex: 1 1 auto;
+  }
+
+  .dock [data-dock-holds] > .dockLog:empty {
+    display: none;
+  }
+
+  /* With motion off a long name stands still and whole: the bar grows. */
+  .barTitle {
+    padding-block: 8px;
+  }
+}
+
+/* The whole path on the card from a tablet up: six stages share the pane's
+   width, a two-word name on two lines, none cut at the edge. */
+@media (min-width: 600px) {
+  .stepper:has([data-glyph]) {
+    grid-template-columns: repeat(var(--step-count, 1), minmax(72px, 1fr));
+    column-gap: 4px;
+    padding-inline-end: 0;
+  }
+
+  .stepper:has([data-glyph]) > .step {
+    min-width: 72px;
+  }
+
+  .stageNow {
+    align-items: center;
+  }
+}
+
+/* The narrowest phones (320 px): Log a call still stands beside Call, so the
+   foot stays one row and the lead keeps the screen. */
+@media (max-width: 359.98px) {
+  .dock [data-dock-holds="log"] {
+    gap: 8px;
+  }
+
+  .dock [data-dock-holds="log"] > .dockLog button {
+    padding-inline: 10px;
+  }
+
+  .dock [data-dock-holds="log"] > :not(.dockLog) {
+    padding-inline: 8px;
   }
 }

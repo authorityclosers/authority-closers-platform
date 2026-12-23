@@ -45,6 +45,8 @@ export type AnswerPicks = Readonly<{
   stage?: string | null;
   step?: string | null;
   next?: string;
+  /** The next call's time was picked by the seller, not left as it opened. */
+  nextChosen?: boolean;
   retry?: string | null;
   custom?: string;
   closeReason?: string | null;
@@ -116,7 +118,12 @@ export function parsePicks(raw: unknown): AnswerPicks {
     if (key in value && textOrNull(value[key])) picks[key] = value[key];
   for (const key of ["next", "custom", "closeNote", "deal", "note"] as const)
     if (text(value[key])) picks[key] = value[key];
-  for (const key of ["quick", "allStages", "interestOther"] as const)
+  for (const key of [
+    "quick",
+    "allStages",
+    "interestOther",
+    "nextChosen",
+  ] as const)
     if (typeof value[key] === "boolean") picks[key] = value[key];
   const meeting = value.meeting as Record<string, unknown> | null | undefined;
   if (

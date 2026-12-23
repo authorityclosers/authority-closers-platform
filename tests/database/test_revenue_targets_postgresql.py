@@ -135,6 +135,24 @@ def test_won_needs_its_amount_and_the_month_reads_against_its_targets(
                 headers=WRITE,
             )
             assert settings.status_code == 200, settings.text
+            # How many of 100 leads buy is the workspace's own too; an app that does not
+            # know it sends none, and it stays.
+            assert settings.json()["wins_in_100"] is None
+            own_rate = {
+                "expected_revision": settings.json()["revision"],
+                "sellers_set_own": True,
+                "typical_deal": 100000,
+                "wins_in_100": 8,
+            }
+            rate = await client.put(f"{BASE}/revenue/settings", json=own_rate, headers=WRITE)
+            assert rate.status_code == 200 and rate.json()["wins_in_100"] == 8
+            own_rate.pop("wins_in_100")
+            own_rate["expected_revision"] = rate.json()["revision"]
+            older = await client.put(f"{BASE}/revenue/settings", json=own_rate, headers=WRITE)
+            assert older.status_code == 200 and older.json()["wins_in_100"] == 8
+            too_many = {**own_rate, "wins_in_100": 101}
+            wrong = await client.put(f"{BASE}/revenue/settings", json=too_many, headers=WRITE)
+            assert wrong.status_code == 422
             here.as_seller()
             needs = (await client.get(f"{BASE}/revenue")).json()["needs"]
             assert needs["wins"] == 3 and needs["average_deal"] == 100000

@@ -453,7 +453,7 @@ function SellerLeads({
       <EmptyState
         icon={<Users aria-hidden />}
         hue="slate"
-        title="Only owners and admins see a teammate's leads"
+        title="You see your own leads, not a teammate's"
       />
     );
   if (failed)

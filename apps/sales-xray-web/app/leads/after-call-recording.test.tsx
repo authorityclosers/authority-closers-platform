@@ -729,13 +729,13 @@ describe("after-call queue correlation", () => {
 });
 
 describe("the saved report message after a local choice", () => {
-  it("asks for Analyse when there is no upload, even if the server expects a file", () => {
+  it("never asks to analyse a recording that isn't there", () => {
     const server = { state: "waiting", recording_expected: true } as Parameters<
       typeof trackFor
     >[1];
     for (const track of [null, trackFor(null, server)]) {
       expect(reportSaid(track, "Ravi").title).toBe(
-        "Tap Analyse to get the report",
+        track ? "Looking for the recording" : "Checking for the recording",
       );
       expect(reportSaid(track, "Ravi").voice).toBe("rest");
     }

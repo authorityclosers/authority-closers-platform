@@ -142,8 +142,8 @@ async function openLoop(onClose = vi.fn()) {
 
 it("names who is next, and one tap saves and calls them", async () => {
   await openLoop();
-  // No answer is one tap now, not two.
-  await act(async () => button("No answer")!.click());
+  // Not connected is one tap now, not two.
+  await act(async () => button("Not connected")!.click());
   expect(document.body.textContent).toContain("Next: Asha Fictional");
   const save = button("Save and call Asha")!;
   expect(dialled).toEqual([]);
@@ -156,7 +156,7 @@ it("names who is next, and one tap saves and calls them", async () => {
 
 it("saves and stops without calling anyone", async () => {
   const onClose = await openLoop();
-  await act(async () => button("No answer")!.click());
+  await act(async () => button("Not connected")!.click());
   await act(async () => button("Save and stop here")!.click());
   await flush();
   expect(saved).toEqual([ONE]);
@@ -167,7 +167,7 @@ it("saves and stops without calling anyone", async () => {
 it("finishes the round when nobody else is due", async () => {
   nobodyAfter = true;
   await openLoop();
-  await act(async () => button("No answer")!.click());
+  await act(async () => button("Not connected")!.click());
   expect(document.body.textContent).toContain(
     "Nobody else is due after this one.",
   );
@@ -178,11 +178,11 @@ it("finishes the round when nobody else is due", async () => {
   expect(dialled).toEqual([]);
 });
 
-it("keeps the other reasons folded after No answer, and opens them on request", async () => {
+it("keeps the other reasons folded after Not connected, and opens them on request", async () => {
   await openLoop();
-  await act(async () => button("No answer")!.click());
+  await act(async () => button("Not connected")!.click());
   expect(document.body.textContent).not.toContain("What happened?");
-  await act(async () => button("Didn't get through")!.click());
+  await act(async () => button("Other reason")!.click());
   expect(document.body.textContent).toContain("What happened?");
   expect(button("Busy")).toBeDefined();
 });

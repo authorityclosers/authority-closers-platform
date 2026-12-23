@@ -126,3 +126,49 @@ export function answer(
     },
   );
 }
+
+/** Something agreed in a call: a call back, a meeting, a promise of either side. */
+export type Commitment = Readonly<{
+  id: string;
+  who: "we" | "they";
+  kind: string;
+  label: string;
+  text: string;
+  due_at: string | null;
+  confidence: number;
+  evidence: readonly { quote: string }[];
+  /** pending: nobody answered; auto: Sales XRay added it to the plan itself. */
+  state: "pending" | "confirmed" | "edited" | "dismissed" | "auto" | "expired";
+  /** The next call the seller set by hand, when this is a call back. */
+  seller_time: Readonly<{ at: string; same: boolean }> | null;
+}>;
+
+/** What was agreed in one call (its submission id). */
+export async function readCommitments(
+  callId: string,
+  signal?: AbortSignal,
+): Promise<readonly Commitment[]> {
+  const read = await request<{ items?: unknown }>(
+    `/commitments?call_id=${encodeURIComponent(callId)}`,
+    { signal },
+  );
+  return Array.isArray(read.items) ? (read.items as Commitment[]) : [];
+}
+
+/** Right, another time, or No. The same command sent again changes nothing. */
+export function answerCommitment(
+  id: string,
+  command: string,
+  decision: "confirm" | "edit" | "dismiss",
+  dueAt?: string,
+) {
+  return request<unknown>(`/commitments/${encodeURIComponent(id)}/decision`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      command_id: command,
+      decision,
+      ...(dueAt ? { due_at: dueAt } : {}),
+    }),
+  });
+}
