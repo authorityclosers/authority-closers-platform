@@ -283,6 +283,18 @@ def test_a_wrong_day_is_still_put_right(words: str, given: int, meant: int) -> N
     assert settle(heard, at(13, 0)) == right
 
 
+def test_days_from_now_keep_the_time_they_said() -> None:
+    assert when_said("in two days at 5 pm", at(13, 0)) == at(17, 0, days=2)
+    assert when_said("after 2 days in the evening", at(13, 0)) == at(18, 0, days=2)
+    assert when_said("do din baad", at(13, 0)) == at(13, 0, days=2)
+    assert when_said("in two hours", at(13, 0)) == at(15, 0)
+    assert settle({"text": "do din baad shaam ko"}, at(13, 0)) == {
+        "text": "do din baad shaam ko",
+        "date": at(18, 0, days=2).date().isoformat(),
+        "time": "18:00",
+    }
+
+
 def test_a_day_they_rule_out_is_never_the_day() -> None:
     assert settle({"text": "Sunday chhod ke kabhi bhi"}, at(13, 0)) == {
         "text": "Sunday chhod ke kabhi bhi"

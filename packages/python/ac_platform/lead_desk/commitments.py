@@ -339,7 +339,12 @@ def resolve(when: _When, kind: TaskKind, at: datetime) -> tuple[datetime, bool]:
     """The moment a promise means, never before ``at``; and whether any time was said."""
     local = at.astimezone(IST)
     if when.relative is not None:
-        return local + max(when.relative, timedelta(minutes=1)), True
+        moment = local + max(when.relative, timedelta(minutes=1))
+        hour = when.clock or (time(when.part_hour, 0) if when.part_hour is not None else None)
+        if hour is not None and when.relative >= timedelta(days=1):
+            # "In two days at 5", "do din baad shaam ko": that day, at the time they said.
+            moment = _on(moment.date(), hour)
+        return moment, True
     said = (
         when.clock is not None
         or when.part_hour is not None
