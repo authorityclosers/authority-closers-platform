@@ -116,6 +116,9 @@ def main(argv: list[str] | None = None) -> int:
     except NoAnswer as error:
         print(f"library safety: {error}", file=sys.stderr)
         return 2
+    except (AttributeError, KeyError, TypeError) as error:
+        print(f"library safety: an answer is not understood ({error!r})", file=sys.stderr)
+        return 2
     due = [f for f in findings if not any((f.library, name) in waiting for name in f.ids)]
     for finding in due:
         print(

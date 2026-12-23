@@ -104,6 +104,10 @@ def test_an_exception_holds_until_its_last_day(judge, until, code) -> None:
         (CLEAN_PYTHON, "[]"),
         ({"dependencies": []}, CLEAN_WEB),
         ({"dependencies": [{"name": "example-http", "skip_reason": "not found"}]}, CLEAN_WEB),
+        # Another shape than the one this script knows.
+        ({"dependencies": [{"name": "example-http", "vulns": [{}]}]}, CLEAN_WEB),
+        ({"dependencies": ["example-http"]}, CLEAN_WEB),
+        (CLEAN_PYTHON, {"advisories": {"1": {"title": "example"}}, "metadata": {}}),
     ],
 )
 def test_a_missing_answer_is_never_a_pass(judge, python, web) -> None:
