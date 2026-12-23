@@ -2,12 +2,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AutoCaptureStatus } from "../leads/native-phone";
+import type { AutoCaptureStatus, SetupStatus } from "../leads/native-phone";
 import type { AutoAnalysis } from "./auto-analysis-client";
 
 // What Privacy does to this phone's uploads: only the seller's own Off ends them.
 const phone = vi.hoisted(() => ({
   status: null as AutoCaptureStatus | null,
+  checklist: null as Partial<SetupStatus> | null,
   setups: [] as Array<[boolean, boolean]>,
   retries: 0,
 }));
@@ -29,7 +30,7 @@ vi.mock("../leads/native-phone", async (original) => ({
     phone.status = { ...(phone.status as AutoCaptureStatus), health: "ok" };
     return phone.status;
   },
-  setupStatus: async () => null,
+  setupStatus: async () => phone.checklist,
   onPhoneSignal: () => () => undefined,
 }));
 
@@ -69,6 +70,7 @@ let answer: AutoAnalysis;
 
 beforeEach(() => {
   phone.status = { supported: true, on: true, wifiOnly: true, health: "ok" };
+  phone.checklist = null;
   phone.setups = [];
   phone.retries = 0;
   host = document.createElement("div");
@@ -180,6 +182,24 @@ it("on a wide screen says calls wait while something is missing, and that they u
     "On: matched lead calls upload in the background",
   );
   expect(host.textContent).not.toContain("Allow call history");
+});
+
+it("on a phone whose Phone app keeps its recordings to itself, the row says By hand", async () => {
+  width(false);
+  phone.checklist = {
+    checks: {},
+    recorder: {
+      kind: "private",
+      maker: "google",
+      dialerLabel: "Phone by Example",
+      recording: "private",
+      folders: [],
+      switchTo: null,
+    },
+  };
+  await open(view({}));
+  expect(row()).toBe("Call uploadsBy hand");
+  expect(phone.setups).toEqual([]);
 });
 
 it("agreeing to the new terms leaves uploads on and sends the waiting calls at once", async () => {

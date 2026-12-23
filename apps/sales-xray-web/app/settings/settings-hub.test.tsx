@@ -17,10 +17,13 @@ const reads = vi.hoisted(() => ({
   routing: vi.fn(),
   /** What the phone app says of its own uploads; null outside the app. */
   uploads: null as null | Record<string, unknown>,
+  /** What the phone app says of the phone itself. */
+  checklist: null as null | Record<string, unknown>,
 }));
 vi.mock("../leads/native-phone", async (original) => ({
   ...(await original<object>()),
   autoCaptureStatus: async () => reads.uploads,
+  setupStatus: async () => reads.checklist,
 }));
 vi.mock("../shell/layout-choice/layout-choice", () => ({
   LayoutChoice: () => <li data-layout-row="">Layout</li>,
@@ -118,6 +121,7 @@ beforeEach(() => {
   setKeptStoreForTests(noStore);
   forgetSettingValues();
   reads.uploads = null;
+  reads.checklist = null;
   // The small reads (settings-values.test.tsx) don't answer here.
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline")));
   reads.setup.mockResolvedValue(captureSetup());
@@ -600,6 +604,14 @@ it("says of Call uploads what this phone's own switch says, and nothing elsewher
     };
     await again("member");
     expect(phoneValue("call-uploads")).toEqual(["Look", true]);
+    // A Phone app that keeps its recordings to itself, as the page it opens says.
+    reads.uploads = { supported: true, on: true, wifiOnly: true };
+    reads.checklist = {
+      checks: {},
+      recorder: { kind: "private", recording: "private" },
+    };
+    await again("member");
+    expect(phoneValue("call-uploads")).toEqual(["By hand", false]);
     // No answer: no word, never the one from before.
     reads.uploads = null;
     await again("member");

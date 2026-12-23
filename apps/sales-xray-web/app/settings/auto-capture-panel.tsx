@@ -19,6 +19,7 @@ import { openCaptureSetup } from "../capture-setup/capture-setup-gate";
 import type { AutoAnalysisState } from "./auto-analysis-client";
 import { PhoneLink } from "./phone-rows";
 import { uploadsWord } from "./uploads-word";
+import { usePhoneSetup } from "./use-phone-setup";
 import styles from "./auto-capture-panel.module.css";
 
 /**
@@ -54,7 +55,8 @@ const UPLOADS_ROW = "automatic-call-uploads";
  */
 export function UploadsRow({ choice }: { choice: AutoAnalysisState }) {
   const [status] = useUploads(choice);
-  const word = uploadsWord(status, choice);
+  const setup = usePhoneSetup();
+  const word = setup === undefined ? null : uploadsWord(status, choice, setup);
   // A link about uploads lands on this row: it loads after the page, so the
   // browser's own jump missed it.
   useEffect(() => {

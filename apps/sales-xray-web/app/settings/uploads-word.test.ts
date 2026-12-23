@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { AutoCaptureStatus } from "../leads/native-phone";
+import type { AutoCaptureStatus, SetupStatus } from "../leads/native-phone";
 import { uploadsWord } from "./uploads-word";
 
 // The word on the Call uploads row, in Settings and in Privacy: the same facts as the Call uploads screen it opens.
@@ -12,6 +12,24 @@ const status = (extra: Partial<AutoCaptureStatus> = {}): AutoCaptureStatus => ({
   ...extra,
 });
 const LOOK = { text: "Look", wants: true };
+const BY_HAND = { text: "By hand" };
+/** The phone's own checklist: what it allows, and the Phone app that records. */
+const checklist = (
+  kind: "folder" | "private",
+  recording: string,
+  checks: Record<string, boolean> = {},
+) =>
+  ({
+    checks,
+    recorder: {
+      kind,
+      maker: "other",
+      dialerLabel: "Phone",
+      recording,
+      folders: [],
+      switchTo: null,
+    },
+  }) as Partial<SetupStatus> as SetupStatus;
 
 describe("uploadsWord", () => {
   it("says On only while nothing this phone needs is missing", () => {
@@ -74,12 +92,38 @@ describe("uploadsWord", () => {
     expect(uploadsWord(status({ on: false, health: "notices" }))).toEqual(LOOK);
   });
 
-  it("says nothing where no app sends calls by itself", () => {
-    expect(uploadsWord(null)).toBeNull();
-    expect(uploadsWord(status({ supported: false }))).toBeNull();
+  it("reads the phone's own checklist where the screen has it", () => {
+    const ready = { notifications: true, recordings: true };
+    expect(
+      uploadsWord(status(), "on", checklist("folder", "on", ready)),
+    ).toEqual({ text: "On" });
+    for (const missing of [
+      checklist("folder", "off", ready),
+      checklist("folder", "on", { ...ready, notifications: false }),
+      checklist("folder", "on", { ...ready, recordings: false }),
+    ]) {
+      expect(uploadsWord(status(), "on", missing)).toEqual(LOOK);
+      expect(
+        uploadsWord(status({ on: false, health: "off" }), "on", missing),
+      ).toEqual({ text: "Off" });
+    }
+  });
+
+  it("says By hand where the phone can't send calls by itself", () => {
+    for (const on of [true, false])
+      expect(
+        uploadsWord(status({ on }), "on", checklist("private", "private")),
+      ).toEqual(BY_HAND);
     // A build without call history: Call uploads says how to upload instead.
     expect(
       uploadsWord(status({ callLogSupported: false, callLogMatch: false })),
-    ).toBeNull();
+    ).toEqual(BY_HAND);
+    expect(uploadsWord(status({ supported: false, on: false }))).toEqual(
+      BY_HAND,
+    );
+  });
+
+  it("says nothing where no phone app answers", () => {
+    expect(uploadsWord(null)).toBeNull();
   });
 });
