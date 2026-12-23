@@ -251,6 +251,7 @@ function Row({
         type="button"
         className={styles.row}
         data-tone={kind.tone}
+        data-kind={entry.kind}
         data-sx-feature={lead ? "notice_row_opened" : `notice_row_${kind.tone}`}
         disabled={disabled}
         onClick={onOpen}

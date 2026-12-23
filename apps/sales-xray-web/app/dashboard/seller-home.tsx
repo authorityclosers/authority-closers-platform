@@ -1281,7 +1281,7 @@ export function TodayTasks({
                         : dayWhen(task.starts_at)}
                     </span>
                   ) : null}
-                  {task.lead_name || forWhom(task, me) || fromWhom(task, me) ? (
+                  {task.lead_name || forWhom(task, me) ? (
                     <span className={styles.listWho}>
                       {task.lead_name ? (
                         <span>
@@ -1292,9 +1292,6 @@ export function TodayTasks({
                           />
                           <SlideText>{displayName(task.lead_name)}</SlideText>
                         </span>
-                      ) : null}
-                      {fromWhom(task, me) ? (
-                        <span>{fromWhom(task, me)}</span>
                       ) : null}
                       {/* Whose task it is, as its own chip: their
                           initials and first name (owner, 11 Dec 2026). */}
@@ -1309,6 +1306,12 @@ export function TodayTasks({
                           {forWhom(task, me).replace(/^for /, "")}
                         </span>
                       ) : null}
+                    </span>
+                  ) : null}
+                  {/* Under the lead, not beside it: both names stay whole. */}
+                  {fromWhom(task, me) ? (
+                    <span className={styles.listWho}>
+                      <span>{fromWhom(task, me)}</span>
                     </span>
                   ) : null}
                 </Link>
