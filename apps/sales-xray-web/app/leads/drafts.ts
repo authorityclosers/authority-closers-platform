@@ -29,6 +29,15 @@ export function keepDraft(key: string, text: string) {
   }
 }
 
+/**
+ * What a box holds once its words are saved: `sent` is what it held at the tap,
+ * `now` what it holds. Words typed on while it was saving stay, for a save of
+ * their own; words changed in between stay whole.
+ */
+export function wordsLeft(now: string, sent: string): string {
+  return now.startsWith(sent) ? now.slice(sent.length).trimStart() : now;
+}
+
 const never = () => () => undefined;
 
 /**

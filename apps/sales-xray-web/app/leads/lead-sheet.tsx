@@ -283,7 +283,7 @@ import { Sheet } from "./sheet-frame";
 import { useBackClose } from "../ui/back-close";
 import { Sheet as Picker } from "../ui/sheet";
 import deleteStyles from "./delete-leads.module.css";
-import { keepDraft, readDraft } from "./drafts";
+import { keepDraft, readDraft, wordsLeft } from "./drafts";
 import {
   hasRecording,
   LinkUploadedCall,
@@ -5032,7 +5032,10 @@ export function NoteBox({
   // A draft survives the app being closed (ph2-19, 1 Nov 2026: a 57-word note
   // was lost): kept on the phone until it is saved or cleared.
   const [note, setNoteState] = useState(() => readDraft(`note:${leadId}`));
+  // The box as it is now: a save that ends later finds what was typed since.
+  const latest = useRef(note);
   const setNote = (text: string) => {
+    latest.current = text;
     setNoteState(text);
     keepDraft(`note:${leadId}`, text);
   };
@@ -5064,7 +5067,7 @@ export function NoteBox({
     setError(null);
     try {
       onSaved(await addNote(leadId, note.trim()));
-      setNote("");
+      setNote(wordsLeft(latest.current, note));
       setWaits(false);
       setSaved((count) => count + 1);
       haptic("success");
@@ -5072,7 +5075,7 @@ export function NoteBox({
       if (reason instanceof LeadsError && reason.kept) {
         // Safe on this phone and sent by itself: the box is empty again, or the
         // same words would be there to save a second time.
-        setNote("");
+        setNote(wordsLeft(latest.current, note));
         setWaits(true);
         setSaved((count) => count + 1);
         haptic("success");

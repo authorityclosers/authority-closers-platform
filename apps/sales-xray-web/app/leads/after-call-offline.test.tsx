@@ -233,6 +233,44 @@ it("empties the note box once the note waits on the phone", async () => {
   expect(host.querySelector('[role="alert"]')).toBeNull();
 });
 
+it.each([true, false])(
+  "keeps what is typed while a note saves (internet: %s)",
+  async (reaches) => {
+    online = reaches;
+    const type = (words: string) =>
+      act(async () => {
+        const box = host.querySelector("textarea")!;
+        Object.getOwnPropertyDescriptor(
+          HTMLTextAreaElement.prototype,
+          "value",
+        )!.set!.call(box, words);
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    let arrive = () => undefined as void;
+    vi.mocked(fetch).mockImplementationOnce(async (url, init) => {
+      await new Promise<void>((resolve) => {
+        arrive = resolve;
+      });
+      return answer(url, init);
+    });
+    await act(async () =>
+      root.render(<NoteBox leadId={LEAD} onSaved={() => undefined} />),
+    );
+    await type("Wants the weekend batch");
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>('button[aria-label="Add note"]')!
+        .click(),
+    );
+    await type("Wants the weekend batch and a parking space");
+    await act(async () => arrive());
+    await flush();
+    expect(host.querySelector("textarea")!.value).toBe("and a parking space");
+    expect(readDraft(`note:${LEAD}`)).toBe("and a parking space");
+  },
+);
+
 // A message on hold offers the next call for when it is OK again: kept on this
 // phone it is set, and the sheet closes as after a save.
 it("sets a held message's follow-up on this phone, and closes the sheet", async () => {
