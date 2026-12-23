@@ -57,6 +57,9 @@ export type RevenueTargets = {
   }[];
   sellers_set_own: boolean;
   typical_deal: number | null;
+  /** Leads of 100 that buy, as the workspace set it; null: the usual 5. Left
+   *  out by a server that does not keep it yet. */
+  wins_in_100?: number | null;
   revision: number;
   can_manage: boolean;
 };
@@ -111,6 +114,8 @@ export function saveRevenueSettings(
   expectedRevision: number,
   sellersSetOwn: boolean,
   typicalDeal: number | null,
+  /** Left out: it stays as it is. */
+  winsInHundred?: number,
 ) {
   return deskRequest<RevenueTargets>(
     "/revenue/settings",
@@ -118,6 +123,7 @@ export function saveRevenueSettings(
       expected_revision: expectedRevision,
       sellers_set_own: sellersSetOwn,
       typical_deal: typicalDeal,
+      ...(winsInHundred === undefined ? {} : { wins_in_100: winsInHundred }),
     }),
   ).then(changed);
 }

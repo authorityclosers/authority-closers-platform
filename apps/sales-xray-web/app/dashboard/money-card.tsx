@@ -6,38 +6,50 @@
  * not connect and follow-ups that are late. Can still come: the interested ones
  * and the follow-ups still on time. Each lead counts once, so a late one is
  * slipping and no longer coming. The money is an estimate, 5 wins in 100 at the
- * workspace's typical deal (₹1 lakh until it sets one). The title opens Revenue
- * leakage, which says why and how much from the company's own leads: a sum of its
- * own, so the two figures are no doors to it. The line with the estimate opens it
- * where a sale's worth is set. A workspace without that report keeps the small
- * sheet for it. Every count opens the list it counts, on the lead type Home shows.
+ * workspace's typical deal (₹1 lakh) until it sets its own.
+ *
+ * Each figure is a button: its sum opens under it, in place of the four counts
+ * (money-sum.tsx). Until one was opened on this device a light passes over the
+ * two. The title opens Revenue leakage, which says why and how much from the
+ * company's own leads. Every count opens the list it counts, on the lead type
+ * Home shows.
  */
 
-import {
-  AlarmClock,
-  CalendarClock,
-  ChevronRight,
-  Pencil,
-  PhoneMissed,
-  ThumbsUp,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { useLeakageDoor } from "../leakage/leakage-door";
-import { LEAKAGE_HREF, LEAKAGE_SALE_HREF } from "../leakage/leaky-pipe";
+import { LEAKAGE_HREF } from "../leakage/leaky-pipe";
 import { deskRequest, type LeadPage } from "../leads/leads-client";
 import { shortCount } from "../performance/short-count";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { useDesk } from "../ui/desk";
+import { tick } from "../ui/haptics";
 import { late } from "../ui/late";
 import { ReadyParts } from "../ui/ready-parts";
 import { useHomeRead } from "./home-load";
 import { sideParam, type FloorSide } from "./home-side";
 import styles from "./money-card.module.css";
+import {
+  amount,
+  DEFAULT_DEAL,
+  DEFAULT_WINS,
+  exactly,
+  moneyIn,
+  type LeadCounts,
+  type Money,
+} from "./money-math";
+import {
+  HALVES,
+  listsOf,
+  MoneySum,
+  noneWord,
+  useMoneyOpened,
+  type Half,
+} from "./money-sum";
 import { COUNT_ONLY, LATE_LEADS } from "./overdue";
-import { inr, readRevenueTargets, type RevenueTargets } from "./revenue-client";
+import { readRevenueTargets, type RevenueTargets } from "./revenue-client";
 import { RiskFire } from "./risk-fire";
 import { leadsHref } from "./seller-home";
 
@@ -46,70 +58,6 @@ const DealSheet = late(() =>
 );
 /** What a tap on the card opens. */
 const DEAL = [DealSheet];
-
-/** 5 wins in every 100 leads, until the owner gives another rule. */
-export const CLOSE_RATE = 5 / 100;
-/** ₹1 lakh a win, until the workspace sets its own. */
-export const DEFAULT_DEAL = 100_000;
-
-/** The team's leads by stage: all of them, and those past their next step. */
-export type LeadCounts = {
-  all: Record<string, number>;
-  late: Record<string, number>;
-};
-
-export type Money = {
-  /** Rupees one win is worth in the estimate. */
-  deal: number;
-  slipping: {
-    worth: number;
-    leads: number;
-    notConnected: number;
-    late: number;
-  };
-  coming: {
-    worth: number;
-    leads: number;
-    interested: number;
-    followUp: number;
-  };
-};
-
-/** Both figures from the team's leads and the typical deal, each lead once. */
-export function moneyIn(
-  { all, late }: LeadCounts,
-  typicalDeal: number | null | undefined,
-): Money {
-  const count = (from: Record<string, number>, key: string) =>
-    Math.max(0, from[key] ?? 0);
-  const deal = typicalDeal && typicalDeal > 0 ? typicalDeal : DEFAULT_DEAL;
-  const worth = (leads: number) => Math.round(leads * CLOSE_RATE * deal);
-  const lateAll = Object.keys(late).reduce(
-    (sum, key) => sum + count(late, key),
-    0,
-  );
-  const notConnected = count(all, "not_connected");
-  const interested = count(all, "interested");
-  const followUp = count(all, "follow_up");
-  const slipping = notConnected + lateAll - count(late, "not_connected");
-  const coming = Math.max(
-    0,
-    interested +
-      followUp -
-      count(late, "interested") -
-      count(late, "follow_up"),
-  );
-  return {
-    deal,
-    slipping: {
-      worth: worth(slipping),
-      leads: slipping,
-      notConnected,
-      late: lateAll,
-    },
-    coming: { worth: worth(coming), leads: coming, interested, followUp },
-  };
-}
 
 async function readCounts(
   side: FloorSide,
@@ -125,63 +73,18 @@ async function readCounts(
   return { all, late };
 }
 
-/** Both figures at one size: the longer amount decides. */
-export function moneySize(amounts: string[]): "mid" | "long" | undefined {
-  const longest = Math.max(0, ...amounts.map((amount) => amount.length));
-  if (longest > 8) return "long";
+/** Both figures at one size: the longer amount decides. Words in place of an
+ *  amount ("All late") are never the large size. */
+export function moneySize(figures: string[]): "mid" | "long" | undefined {
+  const longest = Math.max(
+    0,
+    ...figures.map((figure) =>
+      figure.startsWith("₹") ? figure.length : figure ? 7 : 0,
+    ),
+  );
+  if (longest > 7) return "long";
   return longest > 6 ? "mid" : undefined;
 }
-
-type Half = "slipping" | "coming";
-
-type Cell = {
-  key: string;
-  half: Half;
-  name: string;
-  Icon: LucideIcon;
-  count: number | null;
-  query: Record<string, string>;
-};
-
-const HALVES: { key: Half; name: string }[] = [
-  { key: "slipping", name: "Slipping away" },
-  { key: "coming", name: "Can still come" },
-];
-
-const cellsOf = (money: Money | null): Cell[] => [
-  {
-    key: "not_connected",
-    half: "slipping",
-    name: "Not connected",
-    Icon: PhoneMissed,
-    count: money?.slipping.notConnected ?? null,
-    query: { tab: "all", stage: "not_connected" },
-  },
-  {
-    key: "late",
-    half: "slipping",
-    name: "Overdue",
-    Icon: AlarmClock,
-    count: money?.slipping.late ?? null,
-    query: { tab: "all", due: "late" },
-  },
-  {
-    key: "interested",
-    half: "coming",
-    name: "Interested",
-    Icon: ThumbsUp,
-    count: money?.coming.interested ?? null,
-    query: { tab: "all", stage: "interested" },
-  },
-  {
-    key: "follow_up",
-    half: "coming",
-    name: "Follow-up",
-    Icon: CalendarClock,
-    count: money?.coming.followUp ?? null,
-    query: { tab: "all", stage: "follow_up" },
-  },
-];
 
 /** One glass in two panes that part along a curve down the middle, drawn in the
  *  box's own measure so it fits any width. */
@@ -199,23 +102,72 @@ function Card({
   /** Null while it is counted: the same card, its figures still to come. */
   money: Money | null;
   side: FloorSide;
-  /** Revenue leakage is there for this person: the title and the line open it. */
+  /** Revenue leakage is there for this person: the title opens it. */
   report?: boolean;
-  /** Opens the way to change the typical deal, for people who may. */
+  /** Opens the way to change the estimate, for people who may. */
   onDeal?: () => void;
 }) {
   const id = useId().replace(/\W/g, "");
+  const box = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState<Half | null>(null);
+  // What is folding away keeps its words until it is gone.
+  const [last, setLast] = useState<Half>("slipping");
+  const [known, setKnown] = useMoneyOpened();
   // The fire is a phone's: a computer's Home stays calm.
   const burns = !useDesk() && Boolean(money?.slipping.leads);
-  const amounts = HALVES.map(({ key }) => (money ? inr(money[key].worth) : ""));
-  const rule = `Estimate · 5 wins in 100, ${inr(money?.deal ?? DEFAULT_DEAL)} a win`;
+  const figures = HALVES.map(({ key }) =>
+    !money
+      ? ""
+      : money[key].leads
+        ? amount(money[key].worth)
+        : noneWord(key, money),
+  );
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || document.querySelector("dialog[open]"))
+        return;
+      setOpen(null);
+      box.current
+        ?.querySelector<HTMLElement>(`button[data-half="${open}"]`)
+        ?.focus({ preventScroll: true });
+    };
+    // On a computer the sum lies over what is below: a click there closes it.
+    const onPress = (event: PointerEvent) => {
+      const card = box.current;
+      const under = card?.querySelector("[data-money-under]");
+      if (
+        !under ||
+        getComputedStyle(under).position !== "absolute" ||
+        !(event.target instanceof Element) ||
+        card!.contains(event.target) ||
+        event.target.closest("dialog")
+      )
+        return;
+      setOpen(null);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPress);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPress);
+    };
+  }, [open]);
+  const show = (half: Half) => {
+    tick();
+    setKnown();
+    setLast(half);
+    setOpen(open === half ? null : half);
+  };
   return (
     <section
+      ref={box}
       className={styles.card}
       aria-labelledby={`${id}-title`}
       aria-busy={money ? undefined : true}
       data-money=""
       data-burns=""
+      data-open={open ?? undefined}
     >
       <div className={styles.head}>
         <h2 id={`${id}-title`}>
@@ -233,32 +185,15 @@ function Card({
             "Money in your leads"
           )}
         </h2>
-        {onDeal && report ? (
-          <Link
-            className={styles.rule}
-            data-sx-feature="home_money_change_deal"
-            aria-label={`${rule}. Change what a win is worth`}
-            href={LEAKAGE_SALE_HREF}
-          >
-            {rule}
-            <Pencil size={14} strokeWidth={2.2} aria-hidden="true" />
-          </Link>
-        ) : onDeal ? (
-          <button
-            type="button"
-            className={styles.rule}
-            data-sx-feature="home_money_change_deal"
-            aria-label={`${rule}. Change what a win is worth`}
-            onClick={onDeal}
-          >
-            {rule}
-            <Pencil size={14} strokeWidth={2.2} aria-hidden="true" />
-          </button>
-        ) : (
-          <p className={styles.rule}>{rule}</p>
-        )}
+        <p className={styles.rule}>
+          Estimate · {money?.wins ?? DEFAULT_WINS} wins in 100,{" "}
+          {exactly(money?.deal ?? DEFAULT_DEAL)} a win
+        </p>
       </div>
-      <div className={styles.glass}>
+      <div
+        className={styles.glass}
+        data-hint={money && !known ? "" : undefined}
+      >
         <svg className={styles.shapes} width="0" height="0" aria-hidden="true">
           {HALVES.map(({ key }) => (
             <clipPath
@@ -275,6 +210,7 @@ function Card({
             key={key}
             className={styles.pane}
             data-half={key}
+            data-on={open === key ? "" : undefined}
             style={{ clipPath: `url(#${id}-${key})` }}
             aria-hidden="true"
           >
@@ -282,50 +218,87 @@ function Card({
           </span>
         ))}
         {HALVES.map(({ key, name }, index) => (
-          <p
+          <button
             key={key}
-            className={styles.sum}
+            type="button"
+            className={styles.figureHalf}
             data-half={key}
             data-ignite={key === "slipping" ? "" : undefined}
+            data-sx-feature={`home_money_${key}`}
+            disabled={!money}
+            aria-expanded={open === key}
+            aria-controls={`${id}-sum`}
+            onClick={() => show(key)}
           >
-            <strong data-size={moneySize(amounts)}>
-              {amounts[index] || <i />}
+            <strong data-size={moneySize(figures)}>
+              {figures[index] || <i />}
             </strong>
-            <span>{name}</span>
-          </p>
+            <span>
+              {name}
+              <ChevronDown size={16} strokeWidth={2.6} aria-hidden="true" />
+            </span>
+          </button>
         ))}
       </div>
-      <ul className={styles.cells}>
-        {cellsOf(money).map(({ key, half, name, Icon, count, query }) => {
-          const words = (
-            <>
-              <span className={styles.figure}>
-                <Icon size={20} strokeWidth={2} aria-hidden="true" />
-                <b>{count === null ? <i /> : shortCount(count)}</b>
-              </span>
-              <span className={styles.name}>{name}</span>
-            </>
-          );
-          return (
-            <li key={key} data-half={half} data-cell={key}>
-              {count ? (
-                <Link
-                  data-sx-feature={
-                    key === "not_connected"
-                      ? "home_revenue_at_risk_open_side"
-                      : "home_money_open_list"
-                  }
-                  href={leadsHref(side, query)}
-                >
-                  {words}
-                </Link>
-              ) : (
-                <span>{words}</span>
+      <div className={styles.under}>
+        <div
+          className={`${styles.fold} ${styles.counts}`}
+          data-shown={open ? undefined : ""}
+        >
+          <div inert={open !== null}>
+            <ul className={styles.cells}>
+              {listsOf(money).map(
+                ({ key, half, name, Icon, count, query, feature }) => {
+                  const words = (
+                    <>
+                      <span className={styles.figure}>
+                        <Icon size={20} strokeWidth={2} aria-hidden="true" />
+                        <b>{count === null ? <i /> : shortCount(count)}</b>
+                      </span>
+                      <span className={styles.name}>{name}</span>
+                    </>
+                  );
+                  return (
+                    <li key={key} data-half={half} data-cell={key}>
+                      {count ? (
+                        <Link
+                          data-sx-feature={feature}
+                          href={leadsHref(side, query)}
+                        >
+                          {words}
+                        </Link>
+                      ) : (
+                        <span>{words}</span>
+                      )}
+                    </li>
+                  );
+                },
               )}
-            </li>
-          );
-        })}
-      </ul>
+            </ul>
+          </div>
+        </div>
+        <div
+          id={`${id}-sum`}
+          className={`${styles.fold} ${styles.worked}`}
+          data-money-under=""
+          data-shown={open ? "" : undefined}
+          role="region"
+          aria-label={`How ${HALVES.find(({ key }) => key === last)!.name} is worked out`}
+        >
+          <div inert={open === null}>
+            {money && (open || known) ? (
+              <MoneySum
+                key={last}
+                half={last}
+                money={money}
+                side={side}
+                report={report}
+                onChange={onDeal}
+              />
+            ) : null}
+          </div>
+        </div>
+      </div>
     </section>
   );
 }
@@ -358,7 +331,7 @@ export function MoneyCard({ side }: { side: FloorSide }) {
       : targets.value;
   if (!counts.value) return counts.failed ? null : <MoneyOutline />;
   if (!known && !targets.failed) return <MoneyOutline />;
-  const money = moneyIn(counts.value, known?.typical_deal);
+  const money = moneyIn(counts.value, known?.typical_deal, known?.wins_in_100);
   if (!money.slipping.leads && !money.coming.leads) return null;
   return (
     <>
