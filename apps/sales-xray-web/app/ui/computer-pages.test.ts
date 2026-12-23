@@ -80,3 +80,29 @@ it("keeps your leave off the card's edge and the switch free of a dot", () => {
     /@media \(min-width: 900px\) \{\s*\.row \.dot \{\s*display: none;/,
   );
 });
+
+it("lets a long skill in Insights take a second line", () => {
+  expect(css("organisation/insights/insights.module.css")).toMatch(
+    /\.skillList \.skillName \{\s*white-space: normal;/,
+  );
+});
+
+it("never breaks a word of an objection to keep its share beside it", () => {
+  const sheet = css("organisation/insights/insights.module.css");
+  expect(sheet).toMatch(
+    /\.page \.barRow \{[^}]*grid-template-columns: minmax\(min-content, 1fr\) auto;/,
+  );
+  expect(sheet).toMatch(/\.barRow \.barValue \{\s*flex-wrap: wrap;/);
+});
+
+it("gives a card with no neighbour in Insights the whole line", () => {
+  expect(css("organisation/insights/insights.module.css")).toMatch(
+    /@media \(min-width: 1100\.02px\) \{\s*\.grid > :only-child \{\s*grid-column: 1 \/ -1;/,
+  );
+});
+
+it("shows a person's whole line in Insights", () => {
+  expect(css("organisation/insights/insights.module.css")).toMatch(
+    /\.personMeta \{(?![^}]*nowrap)[^}]*overflow-wrap: anywhere;/,
+  );
+});

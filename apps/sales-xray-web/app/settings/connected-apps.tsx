@@ -1133,11 +1133,9 @@ export function ConnectedApps() {
           (app): app is AppHealth =>
             app !== undefined && (!show || showOf(app) === show) && offers(app),
         )?.app ?? null);
-  // A phone shows a chip only where it has apps, and none when one would hold
-  // them all ("0 To fix" says nothing).
-  const held = SHOWS.filter(
-    (item) => desk || counts[item.key] || show === item.key,
-  );
+  // A chip only where it has apps ("0 To fix" says nothing); a phone shows none
+  // when one would hold them all.
+  const held = SHOWS.filter((item) => counts[item.key] || show === item.key);
   const chips = desk || show || held.length > 1 ? held : [];
   const toFix = desk
     ? undefined

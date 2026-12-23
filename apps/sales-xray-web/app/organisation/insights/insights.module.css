@@ -1176,7 +1176,9 @@ a.callTitle:hover {
   gap: 6px 12px;
   min-height: 0;
 }
+/* A long skill takes a second line at large text; it is never cut. */
 .skillList .skillName {
+  white-space: normal;
   font-size: var(--sx-text-sm);
 }
 .skillList .skillValue {
@@ -1193,6 +1195,18 @@ a.callTitle:hover {
   border-radius: var(--sx-radius-pill);
 }
 
+/* A card with no neighbour takes the whole line on a computer, never half of
+   it; the skills then stand two beside each other. */
+@media (min-width: 1100.02px) {
+  .grid > :only-child {
+    grid-column: 1 / -1;
+  }
+  .grid > :only-child .skillList {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 32px;
+  }
+}
+
 /* ---------- Ranked lists: objections, mistakes (owner bug #78) ----------
    No thin lines: each row is a soft pill filled to its share; the count is
    written in each row, so the fill only supports it. */
@@ -1203,7 +1217,8 @@ a.callTitle:hover {
 .page .barRow {
   position: relative;
   isolation: isolate;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* The longest word keeps its room; "15% won" goes under the count instead. */
+  grid-template-columns: minmax(min-content, 1fr) auto;
   align-items: center;
   gap: 12px;
   min-height: 44px;
@@ -1216,11 +1231,14 @@ a.callTitle:hover {
   grid-column: 1;
   grid-row: 1;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .barRow .barValue {
+  flex-wrap: wrap;
   grid-column: 2;
   grid-row: 1;
+  gap: 0 6px;
+  white-space: nowrap;
 }
 .barRow .barTrack {
   position: absolute;
@@ -1337,12 +1355,12 @@ a.callTitle:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The team and whether it goes up or down are the last words: they take a
+   second line instead of "…". */
 .personMeta {
-  overflow: hidden;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .personTrend::before {
   content: " · ";
