@@ -764,6 +764,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The one way on, under the reason: a long one breaks from the left. */
+.reportWords :is(a, button) {
+  text-align: left;
+  font-weight: 700;
+}
+
 .openReport {
   display: inline-flex;
   align-items: center;

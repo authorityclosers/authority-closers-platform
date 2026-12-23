@@ -135,6 +135,7 @@ import {
   FIELD_LABELS,
   followUpPassed,
   isNewestCall,
+  leadHasCall,
   LeadsError,
   localInputValue,
   logPhoneCall,
@@ -310,6 +311,7 @@ import { LeadPageFrame } from "./lead-page-frame";
 import page from "./lead-page.module.css";
 import wrap from "./wrap-up.module.css";
 import { WrapBack, WrapUpDone, WrapUpFrame } from "./wrap-up";
+import { CallThings } from "./call-things";
 import { MissReasons, NextTry } from "./not-connected";
 import { headerSource, sourceKind, SourceMark } from "./source-mark";
 import { mainPath, StageStepper } from "./stage-stepper";
@@ -7128,9 +7130,22 @@ export function LeadSheet({
     setLoggedFor(null);
     setHeldKey(null);
   }
-  // A commitment push asks after the lead's newest call: the sheet opens.
+  // A commitment push opens the things agreed in that call first. Then the
+  // question, only for the lead's newest call and only without an answer yet.
+  const [thingsSeen, setThingsSeen] = useState<string | null>(null);
+  const things =
+    !!linkedCall &&
+    !!detail &&
+    thingsSeen !== linkedCall &&
+    leadHasCall(detail.events, linkedCall);
+  const pushedAt = detail?.events.find(
+    (event) => event.kind === "call" && event.submission_id === linkedCall,
+  )?.at;
   const pushedCall =
-    !!linkedCall && !!detail && isNewestCall(detail.events, linkedCall);
+    !!linkedCall &&
+    !!detail &&
+    isNewestCall(detail.events, linkedCall) &&
+    !(pushedAt && isAnswered(detail.events, pushedAt));
   // The call a reminder asks about may have its answer by now.
   const askedAlready =
     !!shown?.calledAt &&
@@ -7611,7 +7626,26 @@ export function LeadSheet({
           />
         ) : null}
       </PaneOrSheet>
-      {wrapping && detail ? (
+      {things && detail && linkedCall ? (
+        <WrapUpFrame
+          name={detail.lead.name}
+          asking={false}
+          onLater={() => setThingsSeen(linkedCall)}
+        >
+          <CallThings
+            callId={linkedCall}
+            first={detail.lead.name.split(" ")[0]}
+            hours={detail.work_hours ?? null}
+            onDone={(changed) => {
+              setThingsSeen(linkedCall);
+              // The plan moved: the lead's next call and tasks with it.
+              if (!changed) return;
+              readAgain();
+              onChanged();
+            }}
+          />
+        </WrapUpFrame>
+      ) : wrapping && detail ? (
         <WrapUpFrame
           name={detail.lead.name}
           // Nobody talked: there is no recording to look for.
