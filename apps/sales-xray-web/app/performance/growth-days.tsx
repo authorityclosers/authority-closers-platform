@@ -21,6 +21,8 @@ import { dayName, indiaToday, noonOf, shiftDay } from "../dashboard/home-day";
 import { SlideText } from "../report-library/call-parts";
 import { tick } from "../ui/haptics";
 import styles from "./growth-days.module.css";
+import { MonthRail } from "./growth-month-rail";
+import { isPastMonth, monthName, type MonthSeen } from "./growth-months";
 import { readDailyCalls, type GrowthPeriod } from "./growth-visual";
 
 const RAIL = 30;
@@ -51,6 +53,7 @@ export function GrowthDays({
   period,
   day,
   team,
+  months,
   onPeriod,
   onDay,
 }: {
@@ -59,6 +62,8 @@ export function GrowthDays({
   day: string | null;
   /** Whether the numbers are the team's; null until that is known. */
   team: boolean | null;
+  /** The months with anything in them, newest first. */
+  months: readonly MonthSeen[];
   onPeriod: (period: GrowthPeriod) => void;
   onDay: (day: string | null) => void;
 }) {
@@ -77,8 +82,12 @@ export function GrowthDays({
       : period === "7"
         ? key > shiftDay(today, -7)
         : key.slice(0, 7) === today.slice(0, 7);
-  const name =
-    period === "7"
+  const past = isPastMonth(period);
+  // By month there is a tube a month, once there is more than one.
+  const byMonth = past || (period === "month" && months.length > 1);
+  const name = past
+    ? monthName(period)
+    : period === "7"
       ? "Last 7 days"
       : period === "month"
         ? MONTH.format(noonOf(today))
@@ -103,17 +112,17 @@ export function GrowthDays({
           : "instant",
     });
     seen.current = true;
-  }, [chosen]);
+  }, [chosen, byMonth]);
 
   const span = (key: "7" | "month", label: string) => (
     <button
       data-sx-feature={`growth_days_${key === "7" ? "week" : "month"}`}
       type="button"
-      aria-pressed={period === key}
+      aria-pressed={key === "month" ? past || period === key : period === key}
       onClick={() => {
         tick();
         // A second tap goes back to the day.
-        onPeriod(period === key ? "1" : key);
+        onPeriod(period === key || (past && key === "month") ? "1" : key);
       }}
     >
       {label}
@@ -141,7 +150,10 @@ export function GrowthDays({
           {span("month", "Month")}
         </span>
       </div>
-      <div className={styles.rail} ref={rail}>
+      {byMonth ? (
+        <MonthRail months={months} period={period} onPeriod={onPeriod} />
+      ) : null}
+      <div className={styles.rail} ref={rail} hidden={byMonth}>
         {days.map((key) => {
           const made = calls.get(key) ?? 0;
           const at = noonOf(key);

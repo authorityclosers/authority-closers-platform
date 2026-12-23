@@ -36,14 +36,12 @@
   gap: 12px;
 }
 
-.steps,
 .actions {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
-.step,
 .action {
   display: grid;
   justify-items: center;
@@ -57,4 +55,32 @@
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* On a phone the bar holds the face and the name; the actions have a card. */
+@media (max-width: 599.98px) {
+  .root {
+    gap: 12px;
+    padding-top: 0;
+  }
+
+  .card {
+    padding: 16px;
+  }
+
+  .head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .head > :first-child,
+  .head .lines > :first-child {
+    display: none;
+  }
+
+  .actions {
+    padding: 12px 4px;
+    border: 1px solid var(--sx-line, var(--lx-line));
+    border-radius: 22px;
+    background: var(--sx-surface, var(--lx-surface));
+  }
 }

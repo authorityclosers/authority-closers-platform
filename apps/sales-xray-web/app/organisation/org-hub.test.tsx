@@ -119,6 +119,7 @@ it("lists every area, the setup ones as their Settings sections", async () => {
   expect(tabs()).toEqual([
     ["Settings", "/settings"],
     ["Team", "/settings/team"],
+    ["Team today", "/organisation/team"],
     ["Analytics", "/organisation?tab=analytics"],
     ["Insights", "/organisation/insights"],
     ["Who gets new leads", "/settings/lead-rules"],

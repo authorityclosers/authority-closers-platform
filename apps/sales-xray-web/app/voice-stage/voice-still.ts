@@ -1,11 +1,11 @@
 /*
- * The same three pictures as a still, for a device without a graphics chip to
+ * The same pictures as a still, for a device without a graphics chip to
  * draw on. One pass over the grains on a plain canvas.
  */
 import type { VoicePalette } from "./voice-field";
 import { GRAIN } from "./voice-shapes";
 
-export type VoicePicture = "voice" | "moments" | "page";
+export type VoicePicture = "voice" | "voices" | "moments" | "page";
 
 /** Where one grain rests in a picture. */
 export function restingPlace(
@@ -31,6 +31,12 @@ export function restingPlace(
   const weave =
     Math.sin(part * 11 + strand * 5.4) * 0.58 +
     Math.sin(part * 23 - strand * 7.4) * 0.27;
+  if (picture === "voices") {
+    const side = strand < 0 ? -1 : 1;
+    const own = strand * 2 - side;
+    const row = grains[at + 3] ? own : own * 0.5 + weave * 0.62;
+    return [x, height * (0.5 + side * 0.23 + grains[at + 16] * 0.19 * row)];
+  }
   const wide = grains[at + 3] ? strand : strand * 0.5 + weave * 0.62;
   return [x, height / 2 + grains[at + 1] * height * 0.34 * wide];
 }
@@ -65,7 +71,11 @@ export function drawStill(
           ? grains[at + 7]
           : quiet
             ? 4
-            : Math.min(3, Math.floor((grains[at] / width) * 4));
+            : picture === "voices"
+              ? grains[at + 2] < 0
+                ? 2
+                : 0
+              : Math.min(3, Math.floor((grains[at] / width) * 4));
     pen.fillStyle = css[tone] ?? css[4];
     pen.globalAlpha = quiet ? 0.4 : 0.7;
     pen.fillRect(x - 0.8, y - 0.8, 1.6, 1.6);

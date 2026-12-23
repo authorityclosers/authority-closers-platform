@@ -6,6 +6,7 @@ import {
   Children,
   isValidElement,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -41,9 +42,10 @@ import { CALL_WAVE_TRANSITION, useMeasuredWave } from "./analysis-wave";
 import type { WaveformEnvelope } from "./source-waveform";
 import { formatClock } from "./lightbox/time";
 import { SlideText } from "./report-library/call-parts";
-import { useEarlyWords } from "./early-words";
+import { useEarlyWords, type SaidLine } from "./early-words";
 import { HeardLines } from "./voice-stage/heard-lines";
 import { VoiceStage, type VoicePhase } from "./voice-stage/voice-stage";
+import { useVoicesBeat, voicesLine } from "./voice-stage/voices-beat";
 import styles from "./acquisition-processing-panel.module.css";
 
 export type AcquisitionProcessingStageRow = {
@@ -381,6 +383,20 @@ export function AcquisitionProcessingPanel({
     enabled: working && !upload,
     stage: progress?.current_stage ?? live.plan?.stage ?? null,
   });
+  // As they arrive: first who speaks, then what was said, then what mattered.
+  const played = useVoicesBeat(
+    submissionId,
+    working ? (progress?.current_stage ?? live.plan?.stage ?? null) : null,
+    words,
+  );
+  const [line, setLine] = useState<SaidLine | null>(null);
+  const said = useMemo(
+    () =>
+      line && words?.durationMs
+        ? { at: line.startMs / words.durationMs, voice: line.voice }
+        : null,
+    [line, words],
+  );
   const phase = staticPreview
     ? "example"
     : upload
@@ -401,6 +417,9 @@ export function AcquisitionProcessingPanel({
   const retrying = phase === "working" && progress?.run_state === "retrying";
   const signedIn = access?.authenticated === true;
   const off = !staticPreview && (offline || refreshProblem);
+  // "Here is what was said" only over a line that stands there.
+  const beat =
+    played === "words" && (off || !words?.lines.length) ? null : played;
   // The step it is on; before one has begun, the first still open.
   const at = states.indexOf("active");
   const current = at >= 0 ? at : states.indexOf("waiting");
@@ -425,9 +444,13 @@ export function AcquisitionProcessingPanel({
                 ? "Trying again"
                 : queued
                   ? "Starting soon"
-                  : at >= 0 && step
-                    ? step.headline
-                    : "Analysing your call";
+                  : beat === "voices"
+                    ? voicesLine(words?.voices ?? 2)
+                    : beat === "words"
+                      ? "Here is what was said"
+                      : at >= 0 && step
+                        ? step.headline
+                        : "Analysing your call";
   // One line under the headline, and one more where the call's words stand.
   const [subline, aside] =
     phase === "example"
@@ -467,7 +490,10 @@ export function AcquisitionProcessingPanel({
                         "Waiting for AI budget",
                         "It goes on by itself as soon as it’s topped up.",
                       ]
-                    : [expected, step?.description ?? ""];
+                    : [
+                        expected,
+                        beat ? "Who speaks when" : (step?.description ?? ""),
+                      ];
   const voice: VoicePhase =
     phase === "sending"
       ? "sending"
@@ -477,7 +503,14 @@ export function AcquisitionProcessingPanel({
           ? "ready"
           : "writing"
         : phase === "working"
-          ? (["listening", "finding", "writing"] as const)[Math.max(0, current)]
+          ? beat
+            ? "voices"
+            : (["listening", "finding", "writing"] as const)[
+                // Every step done and the report on its way: still its page.
+                current < 0 && states.every((state) => state === "done")
+                  ? 2
+                  : Math.max(0, current)
+              ]
           : "rest";
   // The one button in the thumb's reach; whatever else the call offers waits
   // in the ⋯ menu.
@@ -556,6 +589,8 @@ export function AcquisitionProcessingPanel({
           envelope={envelope}
           phase={voice}
           arrived={sent ?? undefined}
+          turns={words?.turns ?? null}
+          said={beat === "words" ? said : null}
           label={
             phase === "sending"
               ? sent === null || allSent
@@ -618,7 +653,12 @@ export function AcquisitionProcessingPanel({
         ) : null
       ) : (
         <div className={styles.heard}>
-          <HeardLines words={phase === "working" && !off ? words : null}>
+          <HeardLines
+            words={
+              phase === "working" && !off && beat !== "voices" ? words : null
+            }
+            onLine={setLine}
+          >
             {aside}
           </HeardLines>
         </div>

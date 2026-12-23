@@ -54,7 +54,7 @@ import {
 import { phoneDot } from "./phone-setup-words";
 import { SellerSheet } from "./seller-sheet";
 import { RoutingRules } from "./routing-rules";
-import { can } from "../organisation/roles";
+import { can, roleLabel } from "../organisation/roles";
 import { useWorkspaceAccess } from "../workspace-access";
 import styles from "./leads.module.css";
 import hours from "./work-hours.module.css";
@@ -516,7 +516,7 @@ export function TeamView({
                         <Avatar name={rep.name} size={24} />
                         {rep.name}
                         {rep.role !== "member" ? (
-                          <Badge>{rep.role}</Badge>
+                          <Badge>{roleLabel(rep.role)}</Badge>
                         ) : null}
                       </Link>
                       {canEdit ? (

@@ -29,6 +29,7 @@ export type Headline = Readonly<{
     | "share_help"
     | "upload"
     | "open_app"
+    | "again"
     | "battery"
     | "profile"
     | null;
@@ -126,7 +127,7 @@ export function holdWords(hold: string | undefined): string {
     case "calls":
       return "Call history is not allowed";
     case "signed_out":
-      return "Sign in on this phone";
+      return "This phone was signed out";
     case "profile":
       return "Add your name and phone in Profile";
     case "allowance":
@@ -221,6 +222,14 @@ export function headline(
       line: "Apple lets no app read call recordings. Save the call's recording to Files, then upload it here; it reaches the lead and is analysed.",
       action: "upload",
     };
+  // In the app its seller has the app already: a slow phone is asked again.
+  if (where === "android" && !status)
+    return {
+      tone: "blocked",
+      title: "Your phone didn't answer in time",
+      line: "Try again. If it stays like this, update Sales XRay from Google Play.",
+      action: "again",
+    };
   if (where === "web" || !status)
     return {
       tone: "blocked",
@@ -269,8 +278,8 @@ export function headline(
     if (health === "signed_out")
       return {
         tone: "off",
-        title: "Automatic uploads are off",
-        line: "They stopped when this phone was signed out.",
+        title: "Uploads stopped when you signed out",
+        line: "Turn them on again and your lead calls upload by themselves.",
         action: "turn_on",
       };
     return {
@@ -288,6 +297,13 @@ export function headline(
       title: "Agree to the new upload terms",
       line: `${waiting(status.healthCalls)} Sales XRay's upload terms changed; agree and they upload by themselves.`,
       action: "agree",
+    };
+  if (health === "signed_out")
+    return {
+      tone: "attention",
+      title: "This phone was signed out",
+      line: `${waiting(status.healthCalls)} Turn uploads on and they go by themselves.`,
+      action: "turn_on",
     };
   if (health !== "ok")
     return {

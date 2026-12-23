@@ -16,7 +16,10 @@ then costs one late lead, not a ten-minute wait on every lead.
 
 The same tick moves each Page's "Bring in older leads" along (``meta_backfill``), and
 keeps the Page's list of forms fresh, so the page can say which forms are covered. A
-pull that Meta refuses leaves its reason on the Page (``last_error``) for the manager.
+pull that Meta refuses leaves its reason on the Page (``last_error``) for the manager,
+and the time it was tried (``tried_at``), never as a pull: once Meta answers again, the
+leads of the time in between are read too, however long it was (at most a week), and
+filed in parts, so no Page stays locked while hundreds come in.
 
 No database lock is held while Meta answers: each Page is read from Meta first, then
 locked only while its leads are filed (``SKIP LOCKED``, so a Page a manager is working
@@ -49,6 +52,8 @@ log = logging.getLogger(__name__)
 PULL_EVERY = 600  # seconds between pulls of one Page
 CHECK_EVERY = 6 * 3600  # seconds between asking Meta whether the Page still sends its leads
 CHECKED = "subscription_checked_at"
+TRIED = "tried_at"  # the last pull that Meta refused
+PART = 200  # leads filed under one lock; after a long refusal there may be thousands
 OVERLAP = 3600  # re-read the last hour, so a lead Meta stamps late is not missed
 _TICK = 60
 _OUTCOMES = ("created", "repeat", "linked", "known", "skipped")
@@ -81,9 +86,24 @@ class Pulled:
     parked: int = 0  # new leads kept from forms the Page was not set to take
 
 
-def _last(config: Mapping[str, Any]) -> int | None:
-    value = config.get("last_pulled_at")
+def _time(config: Mapping[str, Any], key: str) -> int | None:
+    value = config.get(key)
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
+
+def _last(config: Mapping[str, Any]) -> int | None:
+    """The last pull that read the Page's leads. Before 23 Dec 2026 a refused pull was kept
+    as one: a Page that Meta refuses since then has no pull anyone can go by."""
+    if config.get("last_error") and TRIED not in config:
+        return None
+    return _time(config, "last_pulled_at")
+
+
+def asked_at(config: Mapping[str, Any]) -> int | None:
+    """When Meta was last asked for the Page's leads, whether it answered or refused."""
+    return max(
+        (at for at in (_time(config, "last_pulled_at"), _time(config, TRIED)) if at), default=None
+    )
 
 
 def since(config: Mapping[str, Any], now: int) -> int:
@@ -97,14 +117,27 @@ def since(config: Mapping[str, Any], now: int) -> int:
     return floor if last is None else max(floor, last - OVERLAP)
 
 
+def _pulled(config: Mapping[str, Any], at: int | None) -> dict[str, Any]:
+    """The source config with this as its last good pull, and no word of a refusal."""
+    gone = {"last_pulled_at", "last_error", TRIED}
+    kept = {key: value for key, value in config.items() if key not in gone}
+    return kept if at is None else {**kept, "last_pulled_at": at}
+
+
 def failed(config: Mapping[str, Any], error: meta.MetaError, now: int) -> dict[str, Any]:
-    """The source config with Meta's refusal kept for the manager to see."""
-    return {**config, "last_error": {"at": now, "kind": error.kind, "text": str(error)[:300]}}
+    """The source config with Meta's refusal kept for the manager to see: when Meta was asked
+    (``at``), and since when it has refused (``since``). The last good pull stays what it was,
+    so nothing sent since then is skipped."""
+    before = config.get("last_error")
+    known: Mapping[str, Any] = before if isinstance(before, Mapping) else {}
+    first = _time(known, "since") or _time(known, "at") or now
+    refusal = {"at": now, "since": first, "kind": error.kind, "text": str(error)[:300]}
+    return {**_pulled(config, _last(config)), TRIED: now, "last_error": refusal}
 
 
 def due(config: Mapping[str, Any], now: int, every: int = PULL_EVERY) -> bool:
-    last = _last(config)
-    return last is None or now - last >= every - _TICK // 2
+    asked = asked_at(config)
+    return asked is None or now - asked >= every - _TICK // 2
 
 
 def check_due(config: Mapping[str, Any], now: int) -> bool:
@@ -135,6 +168,19 @@ class Fetched:
     # Leads from forms a "picked forms" Page was not set to take: kept, parked, never
     # dropped (9 Dec 2026: such leads were silently lost).
     parked: list[dict[str, Any]] = field(default_factory=list)
+
+    def parts(self) -> list[Fetched]:
+        """The same leads, at most ``PART`` at a time; the Page's forms come with the first."""
+        rows = [(lead, False) for lead in self.leads] + [(lead, True) for lead in self.parked]
+        cut = [rows[at : at + PART] for at in range(0, len(rows), PART)] or [[]]
+        return [
+            Fetched(
+                self.listed if number == 0 else None,
+                [lead for lead, parked in part if not parked],
+                [lead for lead, parked in part if parked],
+            )
+            for number, part in enumerate(cut)
+        ]
 
 
 async def fetch(
@@ -175,8 +221,12 @@ async def fetch(
     return Fetched(listed, leads, parked)
 
 
-async def file(desk: LeadDesk, source: LeadSource, fetched: Fetched, *, now: int) -> Pulled:
-    """File what Meta returned and record the pull time, in the caller's transaction."""
+async def file(
+    desk: LeadDesk, source: LeadSource, fetched: Fetched, *, now: int, whole: bool = True
+) -> Pulled:
+    """File what Meta returned, in the caller's transaction. The pull time is recorded once
+    everything Meta returned is filed (``whole``); until then the next pull reads it again,
+    and a lead already here changes nothing."""
     config = dict(source.config or {})
     if fetched.listed is not None:
         config = meta_backfill.remember_forms(config, fetched.listed, now=now)
@@ -198,9 +248,7 @@ async def file(desk: LeadDesk, source: LeadSource, fetched: Fetched, *, now: int
         result.parked += outcome == "created"
         config = meta_backfill.note_parked(config, lead, outcome, now=now)
     await duplicate_intake.after_intake(desk, made)
-    config["last_pulled_at"] = now
-    config.pop("last_error", None)
-    source.config = config
+    source.config = _pulled(config, now if whole else _last(config))
     return result
 
 
@@ -213,9 +261,12 @@ async def pull_source(
     now: int,
     ads_token: str | None = None,
 ) -> Pulled:
-    """Read one Page's leads since its last pull and file them; records the pull time."""
+    """Read one Page's leads since its last pull and file them; records the pull time. Of a
+    great many (a Page Meta refused for days) the first part is filed at once, and the
+    scheduled pull brings the rest within ten minutes."""
     fetched = await fetch(source.config or {}, graph, cfg, now=now, ads_token=ads_token)
-    return await file(desk, source, fetched, now=now)
+    first, *rest = fetched.parts()
+    return await file(desk, source, first, now=now, whole=not rest)
 
 
 def _desk(database: AsyncSession, source: LeadSource) -> LeadDesk:
@@ -319,9 +370,7 @@ async def _pull(
             async with sessions() as database, database.begin():
                 source = await _locked(database, source_id)
                 if source is not None:
-                    source.config = failed(
-                        {**(source.config or {}), "last_pulled_at": now}, error, now
-                    )
+                    source.config = failed(source.config or {}, error, now)
         return 0
     checked = check_due(config, now)
     if checked:
@@ -331,22 +380,28 @@ async def _pull(
                 log.warning("meta lead source %s had lost its webhook: subscribed again", source_id)
         except meta.MetaError as error:
             log.warning("meta webhook check for lead source %s failed: %s", source_id, error)
+    parts = fetched.parts()
+    created = repeat = 0
     try:
-        async with sessions() as database, database.begin():
-            source = await _locked(database, source_id)
-            if source is None or not due(source.config or {}, now):
-                return 0  # a manager is on it, or another process pulled it just now
-            counts = await file(_desk(database, source), source, fetched, now=now)
-            if checked:
-                source.config = {**(source.config or {}), CHECKED: now}
+        for left, part in zip(range(len(parts) - 1, -1, -1), parts, strict=True):
+            async with sessions() as database, database.begin():
+                source = await _locked(database, source_id)
+                if source is None or not due(source.config or {}, now):
+                    return 0  # a manager is on it, or another process pulled it just now
+                desk = _desk(database, source)
+                counts = await file(desk, source, part, now=now, whole=left == 0)
+                if checked:
+                    source.config = {**(source.config or {}), CHECKED: now}
+            created += counts.created
+            repeat += counts.repeat
     except (DeskError, KeyError, ValueError) as error:
         log.warning("meta pull for lead source %s failed: %s", source_id, error)
         return 0
-    if counts.created or counts.repeat:
+    if created or repeat:
         log.info(
             "meta pull filed %d new and %d repeat leads for lead source %s",
-            counts.created,
-            counts.repeat,
+            created,
+            repeat,
             source_id,
         )
     return 1

@@ -101,7 +101,12 @@ def test_history_leads_stay_out_of_work_and_count_in_all_time(
                     scope="mine", stage=None, search=None, offset=0, side="inbound"
                 )
                 assert [row.name for row in inbound.leads] == ["Fictional New Enquiry"]
-                assert inbound.view_counts == {"to_call": 1, "follow_ups": 0, "all": 1}
+                assert inbound.view_counts == {
+                    "to_call": 1,
+                    "follow_ups": 0,
+                    "interested": 0,
+                    "all": 1,
+                }
                 cold = await desk.leads(
                     scope="mine", stage=None, search=None, offset=0, side="cold"
                 )

@@ -12,13 +12,13 @@
  * `?tab=board` shows the pipeline board and `?tab=numbers` Pipeline numbers (Lead OS).
  * `?after-call=1` opens the first lead just after a call to it that the phone
  * logged with 1 min 22 s of talk, so "How did it go?" shows (Redmi #47: Save
- * says what it still needs); `&tap=next` then saves "Didn't get through" and
+ * says what it still needs); `&tap=next` then saves "Not connected" and
  * shows who is next. `?after-call=back` opens it back from a browser's dialler
  * instead: whether it connected is unknown, so only the "Log this" chip shows
  * (owner, 23 Oct 2026: the question only after a real call).
  * `?tab=all&stage=open&tap=bulk` ticks two leads and opens Select → Actions;
  * `tap=bulkwa` goes on to a WhatsApp template and who gets it.
- * `?loop=1&tap=loop` opens Start calling just back from a call and taps No answer:
+ * `?loop=1&tap=loop` opens Start calling just back from a call, Not connected:
  * Call mode's "Save and call <name>", "Save and stop here" and who is next.
  * `?tab=all&stage=open&tap=filter` opens Filter (name or number, whose leads,
  * pipeline); add `&who=mine&q=pune` to see the filters that are on as chips.
@@ -1388,18 +1388,18 @@ function useTap() {
       ];
       return () => timers.forEach((timer) => window.clearTimeout(timer));
     }
-    // `&tap=loop` (with `?loop=1`): Start calling, then No answer.
+    // `&tap=loop` (with `?loop=1`): Start calling, then Not connected.
     if (tap === "loop") {
       const timers = [
         window.setTimeout(() => press("Start calling"), 900),
-        window.setTimeout(() => press("No answer"), 2200),
+        window.setTimeout(() => press("Not connected"), 2200),
       ];
       return () => timers.forEach((timer) => window.clearTimeout(timer));
     }
     if (tap === "next" || tap === "bulk" || tap === "bulkwa") {
       const steps =
         tap === "next"
-          ? ["Didn't get through", "No answer", "Save"]
+          ? ["Not connected", "Save"]
           : tap === "bulk"
             ? ["Select", "", "", "Actions"]
             : [

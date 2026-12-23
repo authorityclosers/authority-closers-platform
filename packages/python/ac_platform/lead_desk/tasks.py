@@ -98,6 +98,7 @@ def view(
     photos: Mapping[UUID, str | None] | None = None,
     side: Literal["inbound", "cold"] | None = None,
     owner_name: str | None = None,
+    created_by_name: str | None = None,
 ) -> TaskView:
     return TaskView(
         task_id=task.id,
@@ -125,6 +126,7 @@ def view(
         else None,
         lead_side=side,
         owner_name=owner_name,
+        created_by_name=created_by_name,
     )
 
 
@@ -135,7 +137,10 @@ async def views(
     task's lead name when they are on different leads."""
     listed = list(tasks)
     photos = await person_photos.photo_urls(db, (task.created_by_person_id for task in listed))
-    owners = await _owner_names(db, (task.owner_person_id for task in listed))
+    owners = await _owner_names(
+        db,
+        (person for task in listed for person in (task.owner_person_id, task.created_by_person_id)),
+    )
     # Each lead's side in one read: only "cold" is Cold (migration 0146).
     lead_ids = {task.lead_id for task in listed if task.lead_id is not None}
     sides: dict[UUID, Literal["inbound", "cold"]] = {}
@@ -152,6 +157,9 @@ async def views(
             photos,
             sides.get(task.lead_id) if task.lead_id is not None else None,
             owners.get(task.owner_person_id) if task.owner_person_id is not None else None,
+            owners.get(task.created_by_person_id)
+            if task.created_by_person_id not in (None, task.owner_person_id)
+            else None,
         )
         for task in listed
     )
@@ -377,8 +385,10 @@ class TaskBook:
         by_app: Mapping[str, Any] | None = None,
         marks: Mapping[str, Any] | None = None,
         by_system: bool = False,
+        owner: UUID | None = None,
     ) -> TaskView:
-        """A task on a lead, or of your own with no lead (``lead_id`` None).
+        """A task on a lead, or of your own with no lead (``lead_id`` None); ``owner`` is
+        the seller a manager gives a task on no lead to.
 
         ``marks``: more words for its history line (where it came from). ``by_system``:
         Sales XRay made it by itself (a call's commitment nobody answered in time): nobody
@@ -397,7 +407,7 @@ class TaskBook:
             lead = await self.desk._lead(lead_id)
             return (await views(self.db, [same], lead.name, self.now))[0]
         if lead_id is None:
-            return await self._create_own(command)
+            return await self._create_own(command, owner)
         lead = await self.desk._lead(lead_id, lock=True)
         self._may_write(lead)
         if command.kind not in TASK_KINDS:
@@ -447,10 +457,16 @@ class TaskBook:
         await self.db.flush()
         return (await views(self.db, [task], lead.name, self.now))[0]
 
-    async def _create_own(self, command: TaskCommand) -> TaskView:
+    async def _create_own(self, command: TaskCommand, owner: UUID | None = None) -> TaskView:
         """A task of your own (migration 0147): you own it, it is on your list and it
-        reminds you; no lead, so no lead history and no next action."""
+        reminds you; no lead, so no lead history and no next action. A manager may give one
+        to a seller: it is the seller's, and says who gave it."""
         me = self.desk.viewer.person_id
+        whose = owner or me
+        if whose != me:
+            if not self.desk.viewer.can_manage:
+                raise DeskError(403, "Only owners and managers give a teammate a task.")
+            await self.desk._require_seller(whose)
         if command.kind not in TASK_KINDS:
             raise DeskError(422, "Pick what kind of task this is.")
         starts_at = self._when(command.starts_at)
@@ -460,7 +476,7 @@ class TaskBook:
             id=uuid4(),
             tenant_id=self.tenant_id,
             lead_id=None,
-            owner_person_id=me,
+            owner_person_id=whose,
             created_by_person_id=me,
             command_id=command.command_id,
             revision=1,

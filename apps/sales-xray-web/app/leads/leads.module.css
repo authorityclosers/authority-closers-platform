@@ -7173,7 +7173,7 @@ fieldset.form {
   padding-inline: 12px;
   border: 1px solid var(--sx-line-strong);
   background: var(--sx-surface);
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 .pipelineOverview summary {
@@ -8501,7 +8501,7 @@ fieldset.form {
 }
 .leadOverMenu {
   position: absolute;
-  top: 12px;
+  top: 6px;
   right: 60px;
   z-index: 3;
   display: flex;
@@ -10248,7 +10248,7 @@ fieldset.form {
 /* Details: a number or address reads as text, not an underlined link
    (owner, live bench, 12 Dec 2026); still a tap away, in the accent. */
 .detailRows a {
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
   font-weight: 500;
   text-decoration: none;
 }
@@ -11481,7 +11481,7 @@ fieldset.form {
   min-width: 0;
 }
 
-.indexRow [data-mode="inline"] > button {
+.filterIndex .indexRow [data-mode="inline"] > button {
   padding-right: 14px;
   border-bottom: 0;
 }

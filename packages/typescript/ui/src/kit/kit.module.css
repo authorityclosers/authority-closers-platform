@@ -1481,6 +1481,13 @@ a.rowTitle:focus-visible::after {
   border-radius: 999px;
 }
 
+/* As round as the well it slides in. */
+.segmentPill {
+  top: 3px;
+  bottom: 3px;
+  border-radius: 999px;
+}
+
 .segment {
   border-radius: 999px;
   padding: 0 14px;

@@ -12,6 +12,7 @@ import type { ChatMessage as Message, Suggestion } from "./chat-state";
 import type { Growth } from "./coaching-client";
 import { ReplyActions } from "./reply-actions";
 import { AnswerMarkdown } from "./answer-markdown";
+import { LessonVideo } from "./lesson-video";
 import { go } from "./nav";
 import { useTyped } from "./use-typed";
 import css from "./chat.module.css";
@@ -152,6 +153,11 @@ export function ChatMessage({
           Show full reply
         </button>
       )}
+      {/* The lesson's own video, once Dipak's answer stands; nothing while the
+          server's switch is off or the lesson has none (lesson-videos.ts). */}
+      {complete && message.source === "approved" && message.lesson_id && (
+        <LessonVideo id={message.lesson_id} />
+      )}
       {complete && message.translation_unavailable && (
         <p className={css.hint}>
           Original Hindi/Hinglish lesson. A translation in your selected
@@ -262,6 +268,15 @@ export function ChatMessage({
   );
 }
 
+/** Where a lesson's own words to say stand in its answer: the first whole
+    quote after a colon ("Calmly ask: ‘…’"). Its first and last place, or null. */
+export function wordsToSay(answer: string): [number, number] | null {
+  const said = /:\s*(‘[^‘’\n]{12,}[?.!।]’|“[^“”\n]{12,}[?.!।]”)/u.exec(answer);
+  if (!said) return null;
+  const from = said.index + said[0].length - said[1].length;
+  return [from, from + said[1].length];
+}
+
 /** Presentation only: split the server's known label; never rewrite lesson wording. */
 function AnswerText({
   message,
@@ -300,10 +315,29 @@ function AnswerText({
   };
   const [quick, better] = labels[message.language ?? "en"];
   const parts = text.split(`\n\n${better}: `);
+  // The words to say word for word stand on their own, ready to read out. The
+  // whole answer names their place, so nothing jumps while it types.
+  const say = message.lesson_id
+    ? wordsToSay(message.text.split(`\n\n${better}: `)[0])
+    : null;
   return (
     <>
       {message.lesson_id && <span className={css.overline}>{quick}</span>}
-      <span>{parts[0]}</span>
+      {say ? (
+        <>
+          <span>{parts[0].slice(0, say[0]).trimEnd()}</span>
+          {parts[0].length > say[0] && (
+            <strong className={css.say}>
+              {parts[0].slice(say[0], say[1])}
+            </strong>
+          )}
+          {parts[0].length > say[1] && (
+            <span>{parts[0].slice(say[1]).trimStart()}</span>
+          )}
+        </>
+      ) : (
+        <span>{parts[0]}</span>
+      )}
       {parts.length > 1 && (
         <blockquote className={css.better}>
           <span className={css.overline}>{better}</span>

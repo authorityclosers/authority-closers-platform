@@ -1,0 +1,238 @@
+/* How a figure of the money card is worked out (money-sum.tsx): one column of
+   words, one of numbers, so it reads as the sum it is. No box: it stands on the
+   card itself. */
+.sum {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 2px;
+  color: var(--sx-ink);
+  animation: sum-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes sum-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+.sum h3 {
+  margin: 0;
+  color: var(--tone);
+  font-size: var(--sx-text-xs);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+}
+
+.sum ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 32px;
+  /* Every number ends on one line, with or without a way on beside it. */
+  padding-right: 24px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+a.row {
+  position: relative;
+  min-height: 44px;
+  padding-right: 0;
+  border-radius: 12px;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+a.row:active {
+  transform: scale(0.98);
+}
+
+.row > svg {
+  flex: none;
+  color: var(--tone);
+}
+
+.row > svg:last-child {
+  margin-left: -4px;
+  color: var(--sx-ink-3);
+}
+
+.row > span {
+  flex: 1;
+  min-width: 0;
+  color: var(--sx-ink-2);
+  font-weight: 600;
+}
+
+.row > b {
+  flex: none;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* What the lists come to. */
+.sum li[data-part="leads"] {
+  margin-top: 2px;
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.sum li[data-part="leads"] .row {
+  min-height: 36px;
+}
+
+.sum li[data-part="leads"] .row > span {
+  color: var(--sx-ink);
+  font-weight: 700;
+}
+
+.sum li[data-part="leads"] .row > b {
+  font-weight: 800;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.change {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--tone) 12%, transparent);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+  line-height: var(--sx-leading-16);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 44 px to tap around a 32 px pill. */
+.change::after {
+  position: absolute;
+  inset: -6px;
+  content: "";
+}
+
+.change svg {
+  color: var(--tone);
+}
+
+.total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 2px 0 0;
+  padding: 8px 24px 4px 0;
+  border-top: 1px solid var(--sx-hairline);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+}
+
+.total strong {
+  display: grid;
+  justify-items: end;
+  font-size: var(--sx-text-md);
+  font-weight: 850;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.total small {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: var(--sx-leading-16);
+}
+
+.none {
+  margin: 0;
+  padding: 8px 0 4px;
+  border-top: 1px solid var(--sx-hairline);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  text-wrap: pretty;
+}
+
+/* The way on: to the reasons, or to the late leads themselves. */
+.why {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  margin-top: 6px;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--tone) 14%, transparent);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.why:active {
+  transform: scale(0.98);
+}
+
+.why svg {
+  flex: none;
+  color: var(--tone);
+}
+
+.sum a:focus-visible,
+.sum button:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@media (min-width: 900px) {
+  a.row:hover > span {
+    color: var(--sx-ink);
+  }
+
+  .change:hover,
+  .why:hover {
+    background: color-mix(in oklab, var(--tone) 22%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sum {
+    animation: none;
+  }
+
+  a.row,
+  .why {
+    transition: none;
+  }
+}

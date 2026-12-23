@@ -609,7 +609,7 @@ a.tile:focus-visible {
 }
 
 .sellerTried {
-  background: var(--sx-tone-good-soft);
+  background: color-mix(in oklab, var(--sx-primary-ink) 42%, var(--sx-surface));
 }
 
 .sellerSpoke,

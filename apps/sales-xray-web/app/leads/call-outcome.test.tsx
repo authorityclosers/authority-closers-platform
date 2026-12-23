@@ -129,6 +129,41 @@ async function show(detail: LeadDetail, call: NativeCall | null = null) {
 }
 
 describe("the after-call sheet (UX study item 6)", () => {
+  it("keeps This evening ahead when six has passed before Save", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 23, 16, 0));
+      const fetchMock = vi.fn<typeof fetch>(
+        async () => new Response(JSON.stringify(lead("interested"))),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      await show(lead("interested"));
+      await act(async () => tile("We talked").click());
+      await act(async () => tile("This evening").click());
+      vi.setSystemTime(new Date(2026, 11, 23, 18, 20));
+      await act(async () => tile("Save").click());
+      const saved = fetchMock.mock.calls.find(([url]) =>
+        String(url).endsWith("/dispose"),
+      )!;
+      const sent = JSON.parse(String(saved[1]?.body));
+      expect(new Date(sent.follow_up_at)).toEqual(
+        new Date(2026, 11, 23, 20, 20),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never passes the next try's time off as the date picked for the next call", async () => {
+    await show(lead("interested"));
+    await act(async () => tile("We talked").click());
+    await act(async () => tile("Pick date").click());
+    await act(async () => tile("Not connected").click());
+    await act(async () => tile("We talked").click());
+    expect(tile("Pick date").getAttribute("aria-pressed")).toBe("false");
+    expect(tile("Tomorrow morning").getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("chooses the lead's stage again after We talked", async () => {
     const fetchMock = vi.fn<typeof fetch>(
       async () => new Response(JSON.stringify(lead("interested"))),
@@ -137,8 +172,9 @@ describe("the after-call sheet (UX study item 6)", () => {
     await show(lead("interested"));
     await act(async () => tile("We talked").click());
     expect(tile("Interested").getAttribute("aria-pressed")).toBe("true");
-    // Didn't get through, then back: the stage comes back too.
-    await act(async () => tile("Didn").click());
+    // Not connected, then back: the stage comes back too.
+    await act(async () => tile("Not connected").click());
+    await act(async () => tile("Other reason").click());
     // Its reasons never repeat the heading (persona QA, 31 Oct 2026).
     expect(tile("Couldn't connect")).toBeDefined();
     expect(host.textContent).not.toContain("Call didn't go through");
@@ -694,13 +730,13 @@ describe("the phone measures the call while the sheet is open", () => {
     expect(host.textContent).not.toContain("measured result");
   });
 
-  it("saves No answer too, and when the network drops the answer", async () => {
+  it("saves Not connected too, and when the network drops the answer", async () => {
     const { sent } = server(() => {
       throw new TypeError("Failed to fetch");
     });
     const saved = vi.fn();
     await answer(opened([call("call-1", "not_confirmed")]), saved);
-    await act(async () => tile("No answer").click());
+    await act(async () => tile("Not connected").click());
     await act(async () => tile("Save").click());
     expect(sent("/dispose")[0]?.body).toMatchObject({
       connected: false,

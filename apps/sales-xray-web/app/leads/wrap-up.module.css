@@ -236,8 +236,13 @@
   color: var(--lx-danger);
 }
 
-/* "Something else happened" and "I didn't call": two equal outline buttons
-   under the four answers, the same height and shape. */
+/* Chosen already: the phone said nobody took the call. */
+.tile[aria-pressed="true"] {
+  border-color: currentcolor;
+  box-shadow: inset 0 0 0 1px currentcolor;
+}
+
+/* "Called by mistake", or "I didn't call", quiet under the answers. */
 .otherRow {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -757,6 +762,32 @@
   font-size: var(--sx-text-sm);
   line-height: var(--sx-leading-20);
   font-variant-numeric: tabular-nums;
+}
+
+/* The one way on, under the reason: a long one breaks from the left. */
+.reportWords :is(a, button) {
+  text-align: left;
+  font-weight: 700;
+}
+
+.openReport {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 0 18px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-surface);
+  color: var(--sx-primary-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.openReport:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
 }
 
 @media (prefers-reduced-motion: no-preference) {

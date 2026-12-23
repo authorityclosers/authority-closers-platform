@@ -65,6 +65,8 @@ export function stageTabs(
         )
       : KIND_ORDER
   ).filter((kind) => kind !== "junk" || junk);
+  const front = kinds.filter((kind) => kind === "interested");
+  const order = [...front, ...kinds.filter((kind) => kind !== "interested")];
   const count = (kind: string) => (counts ? (counts[kind] ?? 0) : undefined);
   const open = counts
     ? OPEN_KINDS.reduce((sum, kind) => sum + (counts[kind] ?? 0), 0)
@@ -72,7 +74,8 @@ export function stageTabs(
   return [
     // Every open lead, in every stage (owner, 23 Oct 2026: "All leads").
     { key: "open", label: "All leads", count: open },
-    ...kinds.map((kind) => {
+    // Interested first, then the order a lead moves in.
+    ...order.map((kind) => {
       const own = live.filter((stage) => stage.kind === kind);
       return {
         key: kind,

@@ -87,6 +87,7 @@ from ac_platform.tenancy.models import Membership
 
 if TYPE_CHECKING:
     from ac_platform.ask_dipak.founders_brain_notice import BrainAlert
+    from ac_platform.call_ai.capture_stopped import StoppedAlert
     from ac_platform.lead_desk import owner_alerts
 
 log = logging.getLogger(__name__)
@@ -496,6 +497,7 @@ async def send(
         | commitment_push.CommitmentAlert
         | task_push.PersonalTaskAlert
         | BrainAlert
+        | StoppedAlert
     ],
     fcm: Fcm,
     client: httpx.AsyncClient,
@@ -528,6 +530,7 @@ async def tick(
         ):
             return 0
         from ac_platform.ask_dipak import founders_brain_notice
+        from ac_platform.call_ai import capture_stopped
         from ac_platform.lead_desk import owner_alerts
 
         alerts: list[
@@ -540,6 +543,7 @@ async def tick(
             | commitment_push.CommitmentAlert
             | task_push.PersonalTaskAlert
             | BrainAlert
+            | StoppedAlert
         ] = [
             *await collect(database, now),
             *await nudge_push.collect(database, now),
@@ -550,6 +554,7 @@ async def tick(
             *await commitment_push.collect(database, now),
             *await task_push.collect_personal(database, now),
             *await founders_brain_notice.collect(database, now),
+            *await capture_stopped.collect(database, now),
         ]
     if not alerts:
         return 0

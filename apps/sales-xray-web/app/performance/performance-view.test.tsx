@@ -200,8 +200,8 @@ it("keeps every number of the old tables, Inbound and Cold apart", async () => {
   );
   expect(open).toEqual(
     expect.arrayContaining([
-      "/leads?tab=all&stage=interested",
-      "/leads?tab=all&stage=won",
+      "/leads?tab=all&view=all&moved=interested&moved_from=2026-10-30&moved_to=2026-10-30",
+      "/leads?tab=all&view=all&moved=won&moved_from=2026-10-30&moved_to=2026-10-30",
       "/leads?view=to_call&side=cold",
       "/leads?tab=all&due=late",
       "/leads?tab=all&due=late&side=cold",

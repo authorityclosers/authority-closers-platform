@@ -7,6 +7,7 @@ import Link from "next/link";
 
 import type { Progress } from "./acquisition-client";
 import { AcquisitionProcessingPanel } from "./acquisition-processing-panel";
+import { VOICES_MS, WORDS_MS } from "./voice-stage/voices-beat";
 import { WorkspaceAccessProvider } from "./workspace-access";
 
 // The measured waveform has its own tests (analysis-wave.test.tsx); here it
@@ -572,6 +573,7 @@ it("opens the voice only when the report is in hand to rise in its place", async
 
 it("shows real lines of the call under its voice once the server has them", async () => {
   early.words = {
+    turns: [],
     voices: 2,
     durationMs: 60_000,
     lines: [
@@ -587,6 +589,114 @@ it("shows real lines of the call under its voice once the server has them", asyn
   });
   expect(host.textContent).not.toContain("Shall we look at the price?");
   expect(host.textContent).toContain("We can't check on it right now");
+  early.words = null;
+});
+
+const twoVoices = {
+  voices: 2,
+  durationMs: 60_000,
+  turns: [
+    { voice: 0, from: 0, to: 0.4 },
+    { voice: 1, from: 0.4, to: 1 },
+  ],
+  lines: [
+    { id: "1:0", voice: 0, startMs: 0, text: "Shall we look at the price?" },
+  ],
+};
+const headline = () => host.querySelector("h2")?.textContent;
+const pass = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
+it("tells the call as it is understood: its voices, its words, its moments", async () => {
+  const on = (stage: string, id: string) =>
+    mount({
+      submissionId: id,
+      progress: { ...running, current_stage: stage },
+    });
+  await on("C2", "film-1");
+  expect(voice()).toBe("listening");
+  // Nothing before the words are really here.
+  await on("C3", "film-1");
+  expect([voice(), headline()]).toEqual(["finding", "Finding what matters"]);
+  early.words = twoVoices;
+  await on("C3", "film-1");
+  await pass(0);
+  expect([voice(), headline()]).toEqual(["voices", "Two voices on this call"]);
+  expect(host.textContent).not.toContain("Shall we look at the price?");
+  await pass(VOICES_MS);
+  expect([voice(), headline()]).toEqual(["voices", "Here is what was said"]);
+  expect(host.textContent).toContain("Shall we look at the price?");
+  await pass(WORDS_MS);
+  expect([voice(), headline()]).toEqual(["finding", "Finding what matters"]);
+
+  // The server is further already: the picture goes on with it at once.
+  early.words = null;
+  await on("C2", "film-2");
+  early.words = twoVoices;
+  await on("C4", "film-2");
+  await pass(0);
+  expect(voice()).toBe("voices");
+  await on("C5", "film-2");
+  expect([voice(), headline()]).toEqual(["writing", "Writing your report"]);
+
+  // Whoever comes back, or has one voice only, is at the true step at once.
+  await on("C4", "film-3");
+  await pass(0);
+  expect(voice()).toBe("finding");
+  early.words = { ...twoVoices, voices: 1 };
+  await on("C2", "film-4");
+  await on("C4", "film-4");
+  await pass(0);
+  expect(voice()).toBe("finding");
+  early.words = null;
+});
+
+it("says what was said only over a line that is there", async () => {
+  const on = (stage: string) =>
+    mount({
+      submissionId: "film-6",
+      progress: { ...running, current_stage: stage },
+    });
+  await on("C2");
+  // Every sentence too short to read in passing.
+  early.words = { ...twoVoices, lines: [] };
+  await on("C3");
+  await pass(0);
+  expect(headline()).toBe("Two voices on this call");
+  await pass(VOICES_MS);
+  expect([voice(), headline()]).toEqual(["finding", "Finding what matters"]);
+  early.words = null;
+});
+
+it("stays at the report's page when every step is done and the report is on its way", async () => {
+  await mount({
+    submissionId: "film-7",
+    progress: { ...running, state: "completed", current_stage: "C6" },
+  });
+  expect(voice()).toBe("writing");
+});
+
+it("never plays for a call that has stopped", async () => {
+  await mount({
+    submissionId: "film-5",
+    progress: { ...running, current_stage: "C2" },
+  });
+  early.words = twoVoices;
+  await mount({
+    submissionId: "film-5",
+    paused: true,
+    progress: {
+      ...running,
+      state: "held",
+      run_state: "failed",
+      current_stage: "C4",
+    },
+  });
+  await pass(0);
+  expect(voice()).toBe("rest");
+  expect(host.textContent).not.toContain("voices");
   early.words = null;
 });
 

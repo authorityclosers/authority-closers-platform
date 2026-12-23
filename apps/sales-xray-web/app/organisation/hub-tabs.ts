@@ -18,6 +18,7 @@ import {
   Plug,
   Route,
   Sparkles,
+  Target,
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
@@ -49,6 +50,14 @@ export const HUB_TABS: readonly HubTab[] = [
     note: "Members, invites and who can do what",
     icon: UsersRound,
     href: "/settings/team",
+  },
+  {
+    id: "team-day",
+    label: "Team today",
+    note: "Each seller's day, their targets and who needs help",
+    icon: Target,
+    href: "/organisation/team",
+    managers: true,
   },
   {
     id: "analytics",

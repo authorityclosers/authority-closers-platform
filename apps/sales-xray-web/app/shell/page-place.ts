@@ -44,6 +44,7 @@ const PLACES: readonly (readonly [
   ["/organisation/insights", "/reports", "Insights"],
   ["/organisation/invites", "/dashboard", "Invitations"],
   ["/organisation/people", "/settings/team", "Team"],
+  ["/organisation/team", "/dashboard", "Team today", true],
   ["/organisation/stages", "/settings", "Lead stages", true],
   ["/organisation", "/dashboard", "Organisation"],
   ["/settings", "/dashboard", "Settings"],

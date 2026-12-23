@@ -61,7 +61,7 @@ import {
   type WalkStep,
 } from "./setup-walk-steps";
 import {
-  ALL_SET,
+  allSet,
   ALMOST_SET,
   PLEA,
   WELCOME,
@@ -564,9 +564,7 @@ export function SetupWalk(props: SetupWalkProps) {
       putOff || asks.some((step) => step !== "test_call" && stillOpen(step));
     const words = almost
       ? ALMOST_SET
-      : props.noCalls
-        ? { ...ALL_SET, line: "Sales XRay is ready on this phone." }
-        : ALL_SET;
+      : allSet(props.status.recorder, !props.noCalls);
     // Every tick: what this walk turned on, and what was on already.
     const ticked = [
       ...new Set([

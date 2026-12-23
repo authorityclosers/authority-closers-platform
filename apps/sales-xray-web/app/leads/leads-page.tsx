@@ -132,6 +132,7 @@ import {
   type ListDue,
   type ListMade,
   type ListMore,
+  type ListMoved,
   type ListSince,
   type ListSort,
   type FollowUpWhen,
@@ -178,6 +179,7 @@ import {
   keepsView,
   notLoadedText,
   stagesPipeline,
+  viewName,
   tabCount,
   useWide,
 } from "./work-views";
@@ -331,10 +333,25 @@ const SORTS = new Set(["next_action", "last_contact", "name", "created"]);
 // What a work tab shares with the others; every other filter is the tab's own.
 const TAB_WIDE = new Set(["side", "view", "when", "sort", "order"]);
 const SIDE_KEYS = new Set(["inbound", "cold", "all"]);
-const VIEW_KEYS = new Set(["to_call", "follow_ups", "all"]);
+const VIEW_KEYS = new Set(["to_call", "follow_ups", "interested", "all"]);
 const WHEN_KEYS = new Set(["today", "overdue", "upcoming"]);
 
 /** The list's sort and filters from the address (a saved view, a shared link). */
+/** "Interested, 1 Oct – 31 Oct": nothing unless both days are said. */
+function movedFrom(params: {
+  get: (key: string) => string | null;
+}): Pick<ListMore, "moved" | "moved_from" | "moved_to"> {
+  const [moved, from, to] = ["moved", "moved_from", "moved_to"].map((key) =>
+    params.get(key),
+  );
+  return moved &&
+    /^(interested|meetings|held|won)$/.test(moved) &&
+    DAY.test(from ?? "") &&
+    DAY.test(to ?? "")
+    ? { moved: moved as ListMoved, moved_from: from, moved_to: to }
+    : { moved: null };
+}
+
 function moreFrom(params: { get: (key: string) => string | null }): ListMore {
   const pick = (key: string, allowed: Set<string>) => {
     const value = params.get(key);
@@ -373,6 +390,7 @@ function moreFrom(params: { get: (key: string) => string | null }): ListMore {
     created: pick("created", MADE) as ListMade | null,
     since: DAY.test(params.get("since") ?? "") ? params.get("since") : null,
     until: DAY.test(params.get("until") ?? "") ? params.get("until") : null,
+    ...movedFrom(params),
     sort,
     order: sort && (order === "asc" || order === "desc") ? order : null,
     tag: TAG_ID.test(params.get("tag") ?? "") ? params.get("tag") : null,
@@ -1956,7 +1974,8 @@ export function LeadsRoute({
       more.contact ||
       more.created ||
       more.since ||
-      more.until
+      more.until ||
+      more.moved
     ) ||
     !!more.step ||
     (!!more.when && workView !== "follow_ups");
@@ -2341,12 +2360,7 @@ export function LeadsRoute({
     viewCounts?.key === viewCountsKey
       ? (viewCounts.value[workView] ?? null)
       : null;
-  const tabWords =
-    workView === "to_call"
-      ? "To Call"
-      : workView === "follow_ups"
-        ? "Follow-ups"
-        : "leads";
+  const tabWords = workView === "all" ? "leads" : viewName(workView);
   // The lead the Call band opens, in words: "Rahul Joshi · New Lead" (Leads
   // part 04). All Leads calls the side's To Call, which this list isn't.
   const upNext =
@@ -2375,7 +2389,7 @@ export function LeadsRoute({
           text:
             workView === "all"
               ? "None of your leads are at this stage."
-              : `None of your ${workView === "to_call" ? "To Call" : "Follow-ups"} leads are at this stage.`,
+              : `None of your ${viewName(workView)} leads are at this stage.`,
           onShowAll: () => pickWork({ step: null }),
         }
       : null;

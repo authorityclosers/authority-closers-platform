@@ -191,8 +191,8 @@ it("gives a computer the same pictures side by side, under its own period switch
     "100calls",
     "28connected28%",
     "25leads reached",
-    "7interested9%",
-    "2meetings",
+    "7interested28%",
+    "2meetings29%",
   ]);
   // Every seller who called is a row, most calls first; the rest are one line.
   const rows = named("Each seller's calls")!;
@@ -215,8 +215,8 @@ it("tells a phone each number once, from calls down to meetings", async () => {
     "100calls",
     "28connected28%",
     "25leads reached",
-    "7interested9%",
-    "2meetings",
+    "7interested28%",
+    "2meetings29%",
   ]);
   expect(steps[0]!.getAttribute("href")).toBe(
     "/analysis/calls?day=today&team=1",

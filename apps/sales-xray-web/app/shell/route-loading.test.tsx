@@ -71,6 +71,7 @@ it("loads every place with its own outline, never New analysis", () => {
   expect(routeLoadingKind("/organisation")).toBe("organisation");
   expect(routeLoadingKind("/organisation/insights")).toBe("insights");
   expect(routeLoadingKind("/organisation/invites")).toBe("invites");
+  expect(routeLoadingKind("/organisation/team")).toBe("team-day");
   expect(
     routeLoadingKind(
       "/organisation/people/0b6e7c52-3f0e-4a8e-9a55-2d4f1c9e8b10",

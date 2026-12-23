@@ -589,6 +589,61 @@ describe("TranscriptReader", () => {
     }
   });
 
+  it("says where minutes have no words, between the turns and at the end", async () => {
+    const transcript = createSampleTranscript();
+    const [one, two, three, four] = transcript.segments;
+    const long: Transcript = {
+      ...transcript,
+      duration_ms: 25 * 60_000,
+      segments: [
+        one,
+        two,
+        // The same speaker on both sides of the gap: still told between them.
+        {
+          ...four,
+          id: "seg-later",
+          start_ms: 12 * 60_000,
+          end_ms: 12 * 60_000 + 4_000,
+        },
+        { ...three, start_ms: 13 * 60_000, end_ms: 13 * 60_000 + 5_000 },
+      ],
+    };
+    const onSeek = vi.fn();
+    await act(async () =>
+      root.render(
+        <TranscriptReader
+          isOpen={true}
+          onClose={() => {}}
+          transcript={long}
+          onSeek={onSeek}
+        />,
+      ),
+    );
+    const rows = [...document.querySelectorAll("p")].filter((row) =>
+      row.textContent?.startsWith("No words from"),
+    );
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "No words from 00:06 to 12:00Play",
+      "No words from 13:05 to 25:00Play",
+    ]);
+    expect(rows[0].nextElementSibling?.textContent).toContain("Tuesday at two");
+    await act(async () => rows[0].querySelector("button")!.click());
+    expect(onSeek).toHaveBeenCalledWith(6000);
+  });
+
+  it("says nothing of ordinary pauses", async () => {
+    await act(async () =>
+      root.render(
+        <TranscriptReader
+          isOpen={true}
+          onClose={() => {}}
+          transcript={createSampleTranscript()}
+        />,
+      ),
+    );
+    expect(document.body.textContent).not.toContain("No words from");
+  });
+
   it("renders skeletons without layout shift when transcript is loading", async () => {
     await act(async () =>
       root.render(

@@ -27,6 +27,7 @@ import {
   setupOpen,
   setupStatus,
 } from "../leads/native-phone";
+import { uploadsByItself } from "../settings/call-uploads/call-uploads-rules";
 import { track } from "../telemetry";
 import {
   UPLOAD_STEP_WORDS,
@@ -35,6 +36,7 @@ import {
   readShown,
   uncheckedCall,
   uploadStepsLeft,
+  uploadsCanWork,
   uploadsOffHere,
   type UncheckedCall,
   type UploadStep,
@@ -54,7 +56,7 @@ type Stage =
       busy: boolean;
       note: string | null;
     }
-  | { at: "done"; on: boolean };
+  | { at: "done"; on: boolean; held: boolean };
 
 function firstName(name: string): string {
   return name.split(/\s+/)[0] || name;
@@ -131,6 +133,8 @@ export function UploadReask({
       void (async () => {
         const status = await autoCaptureStatus();
         if (!uploadsOffHere(status)) return;
+        // Never promised where nothing can upload: Call uploads says what works.
+        if (!uploadsCanWork(status, await setupStatus())) return;
         const missing = await readMissingRecordings().catch(() => null);
         if (!missing) return;
         const found = uncheckedCall(
@@ -178,7 +182,8 @@ export function UploadReask({
     const status = await autoCaptureStatus();
     const on = status?.on === true;
     if (on) feature("upload_reask_on");
-    setStage({ at: "done", on });
+    // On, but notices, call history or the folder still hold every call back.
+    setStage({ at: "done", on, held: on && !uploadsByItself(status) });
   }, []);
 
   const start = useCallback(async () => {
@@ -409,7 +414,27 @@ export function UploadReask({
 
         {stage.at === "done" ? (
           <div className={styles.done} key="done">
-            {stage.on ? (
+            {stage.held ? (
+              <>
+                <h2 id="upload-reask-title" className={styles.doneTitle}>
+                  One thing is left
+                </h2>
+                <p className={styles.doneWhy}>
+                  Uploads are on, but this phone still holds your calls back.
+                </p>
+                <button
+                  data-sx-feature="shell_upload_reask_see_what"
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => {
+                    close();
+                    openLead("/settings/call-uploads");
+                  }}
+                >
+                  See what&rsquo;s left
+                </button>
+              </>
+            ) : stage.on ? (
               <>
                 <DrawnCheck />
                 <h2 id="upload-reask-title" className={styles.doneTitle}>

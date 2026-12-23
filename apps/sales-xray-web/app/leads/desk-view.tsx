@@ -892,7 +892,7 @@ export function LeadLine({
                     disabled={!reachable}
                     onClick={() => press(row, "whatsapp")}
                   >
-                    <ChannelMark channel="whatsapp" size={18} />
+                    <WhatsAppLogo size={32} />
                   </button>
                   {row.has_email ? (
                     <button

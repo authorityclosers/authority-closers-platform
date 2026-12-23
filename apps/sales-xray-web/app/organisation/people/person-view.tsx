@@ -64,6 +64,7 @@ import styles from "./person.module.css";
 import family from "../family.module.css";
 import { phoneChip, useCaptureTeam } from "../capture-setup-panel";
 import { saveOwnDisplayName } from "./person-name-client";
+import { ManagerDay } from "./manager-day";
 import { PersonWork } from "./person-work";
 import { SellerSections } from "./seller-profile";
 import { PersonSkeleton } from "./person-skeleton";
@@ -273,6 +274,10 @@ function PersonPage({
   // Your own activity, or everyone's for those who see the team.
   const sees = can(viewerRole, "team.view") || isYou;
 
+  // A report opens for its caller, an owner and an admin (the server's rule),
+  // so nobody else is led to one.
+  const opens = isYou || canManage;
+
   if (members.status === "loading") return <PersonSkeleton />;
   if (members.status === "ready" && !member)
     return (
@@ -338,6 +343,10 @@ function PersonPage({
       : null;
   // The Team list's own word for their phone, here and in the card below.
   const phoneBadge = phone ? phoneChip(phone) : null;
+  // Whoever leads the team acts for a seller here (never for yourself: your own
+  // work is on Home).
+  const canLead =
+    member?.status === "active" && !isYou && can(viewerRole, "leads.manage");
   const canChangeRole = manageable && member?.status === "active";
   const firstName = (member ? memberName(member) : "This person").split(
     /\s+/,
@@ -427,6 +436,9 @@ function PersonPage({
           today={today}
           cards={
             <>
+              {canLead ? (
+                <ManagerDay personId={personId} firstName={firstName} />
+              ) : null}
               {phone ? (
                 <section className={family.card} aria-label="Phone setup">
                   <div className={family.row}>
@@ -511,6 +523,7 @@ function PersonPage({
                 key={personId}
                 personId={personId}
                 onToday={setToday}
+                opens={opens}
                 saved={
                   activity.status === "ready" ? activity.value.data.listed : []
                 }
@@ -524,8 +537,10 @@ function PersonPage({
                     <span>
                       Reports and coaching
                       <small>
-                        {activity.value.data.reportsReady} ready · charts,
-                        skills and calls
+                        {activity.value.data.reportsReady} ready ·{" "}
+                        {opens
+                          ? "charts, skills and calls"
+                          : "charts and calls"}
                       </small>
                     </span>
                     <ChevronRight size={18} aria-hidden="true" />
@@ -534,6 +549,7 @@ function PersonPage({
                     summary={activity.value}
                     personId={personId}
                     isYou={isYou}
+                    opens={opens}
                   />
                 </details>
               ) : activity.status === "error" ? (
@@ -580,20 +596,23 @@ function PersonActivityView({
   summary,
   personId,
   isYou,
+  opens,
 }: {
   summary: PersonSummary;
   personId: string;
   isYou: boolean;
+  /** This viewer may open this person's reports. */
+  opens: boolean;
 }) {
   const dates = useDisplayDates();
   const { data, weeks } = summary;
   const reportIds = useMemo(
     () =>
-      data.listed
+      (opens ? data.listed : [])
         .filter((call) => call.hasReport)
         .slice(0, REPORTS_READ)
         .map((call) => call.id),
-    [data],
+    [data, opens],
   );
   const { reads } = useTeamPatterns(reportIds);
   const ready = reportIds.flatMap((callId) => {
@@ -625,7 +644,7 @@ function PersonActivityView({
       <PersonTiles data={data} weeks={weeks} dates={dates} />
       <div className={styles.grid}>
         <CoachingPanel isYou={isYou} personId={personId} />
-        <LatestCallPanel data={data} dates={dates} />
+        {opens ? <LatestCallPanel data={data} dates={dates} /> : null}
       </div>
       <div className={styles.grid}>
         <WeekChart
@@ -642,18 +661,21 @@ function PersonActivityView({
           unit="min"
           dates={dates}
         />
-        <OutcomesPanel tally={tally} reading={reading} />
+        {opens ? <OutcomesPanel tally={tally} reading={reading} /> : null}
       </div>
-      <SkillsPanel
-        rows={rows}
-        calls={data.listed}
-        reading={reading}
-        dates={dates}
-      />
+      {opens ? (
+        <SkillsPanel
+          rows={rows}
+          calls={data.listed}
+          reading={reading}
+          dates={dates}
+        />
+      ) : null}
       <PersonCalls
         data={data}
         dates={dates}
         callsHref={`/analysis/calls?rep=${encodeURIComponent(personId)}`}
+        opens={opens}
       />
     </>
   );

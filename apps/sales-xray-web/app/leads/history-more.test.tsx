@@ -136,3 +136,60 @@ it("says a lead of the viewer's was assigned to you, and why in the same words",
   expect(host.textContent).toContain("Assigned to Kavya Fictional");
   expect(host.textContent).toContain("because they had the fewest open leads.");
 });
+
+// 23 Dec 2026: in the Android app, and on the page the app was opened on, Back
+// from a call's report draws the lead anew. It stood at the lead's top, with
+// that call folded away under See more.
+it("comes back from a call's report at that call, also when it was folded away", async () => {
+  const report = "33333333-3333-4333-8333-333333333333";
+  const call = {
+    kind: "call",
+    event_id: "44444444-4444-4444-8444-444444444444",
+    at: "2026-11-04T09:30:00Z",
+    actor_name: "Kavya Fictional",
+    connected: true,
+    duration_seconds: 154,
+    direction: "outgoing",
+    submission_id: report,
+  } as unknown as LeadEvent;
+  const stood: Element[] = [];
+  const scroll = vi
+    .spyOn(Element.prototype, "scrollIntoView")
+    .mockImplementation(function (this: Element) {
+      stood.push(this);
+    });
+  const row = () => host.querySelector(`[data-left-row="${report}"]`);
+  const draw = () =>
+    act(async () =>
+      root.render(<History events={[...events, call]} shown={3} />),
+    );
+  window.history.replaceState({ __NA: true }, "", "/leads?lead=x");
+
+  // A new visit: the three newest, and nobody is moved.
+  await draw();
+  expect(row()).toBeNull();
+  expect(stood).toEqual([]);
+
+  await act(async () => more()?.click());
+  const link = row()?.querySelector("a");
+  expect(link?.getAttribute("href")).toContain(report);
+  // Opened in another tab: this page wasn't left.
+  link?.addEventListener("click", (tap) => tap.preventDefault());
+  await act(async () => {
+    link?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, metaKey: true }),
+    );
+  });
+  expect(window.history.state).toEqual({ __NA: true });
+  await act(async () => link?.click());
+
+  // Back: the lead is drawn anew on the same history entry.
+  act(() => root.unmount());
+  root = createRoot(host);
+  await draw();
+  expect(stood).toEqual([row()]);
+  // Once: a refresh of the page doesn't pull it there again.
+  expect(window.history.state).toEqual({ __NA: true });
+  scroll.mockRestore();
+  window.history.replaceState(null, "", "/");
+});

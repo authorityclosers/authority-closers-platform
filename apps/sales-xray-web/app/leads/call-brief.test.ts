@@ -113,6 +113,21 @@ describe("the last call in three lines", () => {
     expect(next({ next_action: { title: "  " } })).toBeNull();
   });
 
+  it("puts a day without a time at the team's opening, in the team's clock", () => {
+    const brief = callBrief(
+      {
+        report: {
+          content: {
+            structure: { final_call_outcome: { follow_up_on: "2099-10-21" } },
+          },
+        },
+      },
+      new Date(2026, 9, 18),
+      { days: [0, 1, 2], start: "09:30", timezone: "Asia/Kolkata" },
+    );
+    expect(brief?.next?.at?.toISOString()).toBe("2099-10-21T04:00:00.000Z");
+  });
+
   it("never offers a date in the past, and has nothing for an empty Report", () => {
     const brief = callBrief(
       {
