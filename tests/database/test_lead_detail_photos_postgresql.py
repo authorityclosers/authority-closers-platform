@@ -1,6 +1,6 @@
 """A lead's own page shows people's photos (v0.99 lead sheet, 27 Oct 2026): the owner's,
-each seller's in the assign list, and whoever did each line of the history. A person
-without a photo reads null, and the app draws their character from their id."""
+each seller's in the assign list, and whoever did each line of the history. The lists show
+the owner's too. A person without a photo reads null, and the app draws their character."""
 
 from __future__ import annotations
 
@@ -81,9 +81,10 @@ def test_a_leads_page_carries_the_owner_sellers_and_actors_photos(
             assert own["lead"]["owner_photo_url"] == photo
             assert own["reps"] == []
 
-            # Lists leave it out: only the lead's own page reads photos.
+            # Every list shows the same photo beside the owner's name (23 Dec 2026).
             listed = await here.client.get("/v1/lead-desk/leads")
             assert listed.status_code == 200, listed.text
-            assert all(row.get("owner_photo_url") is None for row in listed.json()["leads"])
+            faces = {row["lead_id"]: row["owner_photo_url"] for row in listed.json()["leads"]}
+            assert faces[lead] == photo
 
     run(exercise())

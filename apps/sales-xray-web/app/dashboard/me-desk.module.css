@@ -482,7 +482,9 @@
     background: var(--sx-fill);
   }
 
-  :global(html[data-ui="calm"]) .pair [class*="cardAction"]:first-child {
+  :global(html[data-ui="calm"])
+    .pair
+    [class*="cardAction"]:first-child:not(:only-child) {
     margin-right: auto;
   }
 
