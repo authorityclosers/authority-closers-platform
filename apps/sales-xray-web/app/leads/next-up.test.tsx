@@ -756,6 +756,15 @@ it("puts the next try in the team's own hours, skipping days off", () => {
   expect(new Date(talked.custom).getTime()).toBe(
     ist("2026-11-30T10:00:00").getTime(),
   );
+  // A team that calls two days a week: both closed cost it the whole week.
+  const weekend = {
+    ...monSat,
+    days: [5, 6],
+    days_off: ["2026-12-26", "2026-12-27"],
+  };
+  expect(inTeamHours(ist("2026-12-22T21:00:00"), weekend)).toEqual(
+    ist("2027-01-02T10:00:00"),
+  );
 });
 
 // v1.94 (the real-iPhone check, 22 Nov 2026): with the keyboard up, the
