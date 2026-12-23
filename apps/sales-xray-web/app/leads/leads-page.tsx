@@ -132,6 +132,7 @@ import {
   type ListDue,
   type ListMade,
   type ListMore,
+  type ListMoved,
   type ListSince,
   type ListSort,
   type FollowUpWhen,
@@ -336,6 +337,21 @@ const VIEW_KEYS = new Set(["to_call", "follow_ups", "interested", "all"]);
 const WHEN_KEYS = new Set(["today", "overdue", "upcoming"]);
 
 /** The list's sort and filters from the address (a saved view, a shared link). */
+/** "Interested, 1 Oct – 31 Oct": nothing unless both days are said. */
+function movedFrom(params: {
+  get: (key: string) => string | null;
+}): Pick<ListMore, "moved" | "moved_from" | "moved_to"> {
+  const [moved, from, to] = ["moved", "moved_from", "moved_to"].map((key) =>
+    params.get(key),
+  );
+  return moved &&
+    /^(interested|meetings|held|won)$/.test(moved) &&
+    DAY.test(from ?? "") &&
+    DAY.test(to ?? "")
+    ? { moved: moved as ListMoved, moved_from: from, moved_to: to }
+    : { moved: null };
+}
+
 function moreFrom(params: { get: (key: string) => string | null }): ListMore {
   const pick = (key: string, allowed: Set<string>) => {
     const value = params.get(key);
@@ -374,6 +390,7 @@ function moreFrom(params: { get: (key: string) => string | null }): ListMore {
     created: pick("created", MADE) as ListMade | null,
     since: DAY.test(params.get("since") ?? "") ? params.get("since") : null,
     until: DAY.test(params.get("until") ?? "") ? params.get("until") : null,
+    ...movedFrom(params),
     sort,
     order: sort && (order === "asc" || order === "desc") ? order : null,
     tag: TAG_ID.test(params.get("tag") ?? "") ? params.get("tag") : null,
@@ -1957,7 +1974,8 @@ export function LeadsRoute({
       more.contact ||
       more.created ||
       more.since ||
-      more.until
+      more.until ||
+      more.moved
     ) ||
     !!more.step ||
     (!!more.when && workView !== "follow_ups");

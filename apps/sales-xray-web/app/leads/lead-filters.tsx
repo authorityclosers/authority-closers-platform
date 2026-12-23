@@ -51,6 +51,7 @@ import type {
   ListDue,
   ListMade,
   ListMore,
+  ListMoved,
   ListSince,
   ListSort,
 } from "./leads-client";
@@ -231,9 +232,23 @@ export function filtersOn(filters: LeadFilters, defaultWho: Scope): number {
     (more.due ? 1 : 0) +
     (more.when && more.view !== "follow_ups" ? 1 : 0) +
     (more.contact ? 1 : 0) +
-    (more.created || more.since || more.until ? 1 : 0)
+    (more.created || more.since || more.until ? 1 : 0) +
+    (more.moved ? 1 : 0)
   );
 }
+
+const MOVED_WORDS: Record<ListMoved, string> = {
+  interested: "Interested",
+  meetings: "Meeting booked",
+  held: "Demo or meeting held",
+  won: "Won",
+};
+const movedWords = (more: ListMore) =>
+  more.moved
+    ? [MOVED_WORDS[more.moved], rangeWords(more.moved_from, more.moved_to)]
+        .filter(Boolean)
+        .join(", ")
+    : null;
 
 /** The sort and filters in a few words, for a saved view's name and its line. */
 export function moreWords(more: ListMore | undefined): string[] {
@@ -248,6 +263,7 @@ export function moreWords(more: ListMore | undefined): string[] {
     more.since || more.until
       ? `Came in ${rangeWords(more.since, more.until)}`
       : null,
+    movedWords(more),
     more.source ? (SOURCE_WORDS[more.source] ?? more.source) : null,
     more.sort ? sortLabel(more) : null,
   ].filter((word): word is string => !!word);
@@ -351,6 +367,15 @@ function filterChips(
       key: "range",
       label: `Came in ${rangeWords(more.since, more.until)}`,
       clear: { ...filters, more: { ...more, since: null, until: null } },
+    });
+  if (more.moved)
+    chips.push({
+      key: "moved",
+      label: movedWords(more) ?? "",
+      clear: {
+        ...filters,
+        more: { ...more, moved: null, moved_from: null, moved_to: null },
+      },
     });
   if (more.source)
     chips.push({

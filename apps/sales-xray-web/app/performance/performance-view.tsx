@@ -37,10 +37,20 @@ import {
   sellerEffort,
   SpeedTile,
   useLate,
+  type GrowthPeriod,
   type Overdue,
 } from "./growth-visual";
 import { GrowthOutcomes, GrowthReach } from "./growth-more";
 import { GrowthDays } from "./growth-days";
+import { MonthLeads } from "./growth-month-leads";
+import { MonthRail } from "./growth-month-rail";
+import {
+  isOver,
+  isPastMonth,
+  monthName,
+  thisMonth,
+  useMonths,
+} from "./growth-months";
 import {
   GrowthDesk,
   GrowthDeskWait,
@@ -54,7 +64,7 @@ import { ExportSellers, SellerTable } from "./seller-table";
 import styles from "./performance.module.css";
 import { talkOrDash } from "../dashboard/talk-time";
 
-type Period = "1" | "7" | "month";
+type Period = GrowthPeriod;
 
 /** Today, 7 days, or this month so far (competitor teardown #18). */
 const PERIODS: {
@@ -69,10 +79,25 @@ const PERIODS: {
   { key: "month", label: "Month", days: 30, month: true, file: "month" },
 ];
 
+/** A period as the page reads it; a past month by its own name. */
+const periodOf = (
+  period: Period,
+): (typeof PERIODS)[number] & { of?: string } =>
+  isPastMonth(period)
+    ? {
+        key: period,
+        label: monthName(period),
+        days: 30,
+        of: period,
+        file: period,
+      }
+    : (PERIODS.find((item) => item.key === period) ?? PERIODS[0]!);
+
 const PERIOD_EVENT = "sx:growth-period";
 
 const readPeriod = (): Period => {
   const asked = new URLSearchParams(window.location.search).get("period");
+  if (isPastMonth(asked)) return asked;
   return PERIODS.find((item) => item.key === asked)?.key ?? "1";
 };
 
@@ -206,9 +231,12 @@ function SellerCard({
   seller,
   days,
   day,
+  of,
   every,
 }: {
   seller: SellerEffort;
+  /** The page's answer. */
+  of: Effort;
   /** The period on screen, so a tile opens the calls it counts. */
   days: number;
   /** A chosen past day. */
@@ -216,10 +244,11 @@ function SellerCard({
   /** Every number, Inbound against Cold (Performance). */
   every: boolean;
 }) {
-  const effort = sellerEffort(seller, days);
+  const effort = sellerEffort(seller, days, of);
   // The same number as Overdue below it.
   const late = useLate(effort, seller.person_id, day);
-  const red = flags(seller, late);
+  const over = isOver(of);
+  const red = over ? [] : flags(seller, late);
   return (
     <details className={styles.seller} open>
       <summary data-sx-feature="performance_seller_card_expand">
@@ -244,7 +273,9 @@ function SellerCard({
           <dd>{inr(seller.won_amount ?? 0)}</dd>
         </div>
       </dl>
-      {every ? <SideGlass effort={effort} open past={day !== null} /> : null}
+      {every ? (
+        <SideGlass effort={effort} open past={day !== null || over} />
+      ) : null}
       <section className={styles.part}>
         <h3>Breaks</h3>
         <Breaks seller={seller} day={day} />
@@ -341,7 +372,8 @@ export function PerformanceView({
   const [openedId, setOpenedId] = useState<string | null>(null);
   const setOpened = (seller: SellerEffort | null) =>
     setOpenedId(seller?.person_id ?? null);
-  const chosen = PERIODS.find((item) => item.key === period) ?? PERIODS[0];
+  const chosen = periodOf(period);
+  const months = useMonths();
   const phone = useOnPhone();
   // A phone can show any one past day (owner, 18 Dec 2026).
   const [pickedDay, pickDay] = useHomeDay();
@@ -361,12 +393,13 @@ export function PerformanceView({
   } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    const asked = PERIODS.find((item) => item.key === period) ?? PERIODS[0];
+    const asked = periodOf(period);
     readEffort(
       asked.days,
       controller.signal,
       asked.month,
       day ?? undefined,
+      asked.of,
     ).then(
       (effort) => {
         setLast({ effort, period, day });
@@ -398,7 +431,18 @@ export function PerformanceView({
   // tap, never again by itself.
   if (openedId && !opened) setOpenedId(null);
   const shown = state.status === "loading" && last ? last : { period, day };
-  const counted = PERIODS.find((item) => item.key === shown.period) ?? chosen;
+  const counted = periodOf(shown.period);
+  const over = isPastMonth(shown.period);
+  // The month on screen, this one or one that is over.
+  const month = over
+    ? shown.period
+    : shown.period === "month"
+      ? thisMonth()
+      : null;
+  const outcomesOf =
+    period === "month" ? thisMonth() : isPastMonth(period) ? period : null;
+  const came =
+    month && effort ? <MonthLeads month={month} team={effort.team} /> : null;
   const change = (next: Period) => {
     // The period already shown stays: no read follows a tap on it, so loading
     // would never end (Redmi QA on the owner's production build, 13 Nov 2026:
@@ -420,6 +464,7 @@ export function PerformanceView({
             period={period}
             day={day}
             team={last?.effort.team ?? null}
+            months={months}
             // A chosen day stays in the address under 7 days or the month: a
             // second tap on those goes back to it.
             onPeriod={change}
@@ -431,14 +476,20 @@ export function PerformanceView({
             }}
           />
         ) : (
-          <Segmented
-            data-sx-feature="performance_main_performance_for"
-            telemetryValues={{ "1": "days_1", "7": "days_7", month: "month" }}
-            label="Performance for"
-            value={period}
-            onChange={(key) => change(key as Period)}
-            items={PERIODS.map(({ key, label }) => ({ key, label }))}
-          />
+          <>
+            <Segmented
+              data-sx-feature="performance_main_performance_for"
+              telemetryValues={{ "1": "days_1", "7": "days_7", month: "month" }}
+              label="Performance for"
+              value={isPastMonth(period) ? "month" : period}
+              onChange={(key) => change(key as Period)}
+              items={PERIODS.map(({ key, label }) => ({ key, label }))}
+            />
+            {isPastMonth(period) ||
+            (period === "month" && months.length > 1) ? (
+              <MonthRail months={months} period={period} onPeriod={change} />
+            ) : null}
+          </>
         )}
         {state.status === "loading" && !effort ? (
           <PerformanceLoading visual={visual} />
@@ -469,6 +520,7 @@ export function PerformanceView({
                   period={period}
                   day={day}
                   of={shown}
+                  came={came}
                   every={!visual}
                   sellersAction={
                     visual ? null : (
@@ -486,7 +538,7 @@ export function PerformanceView({
                 {day ||
                 !effort.team ||
                 (period === "1" && !both(effort, "attempted")) ? null : (
-                  <GrowthOutcomes days={chosen.days} waves />
+                  <GrowthOutcomes days={chosen.days} of={outcomesOf} waves />
                 )}
               </div>
             ) : visual ? (
@@ -494,12 +546,13 @@ export function PerformanceView({
                 effort={effort}
                 period={period}
                 of={shown.period}
+                came={came}
                 // Before the first call, today against all of yesterday reads as
                 // a loss.
                 outcomes={
                   effort.team &&
                   !(period === "1" && !both(effort, "attempted")) ? (
-                    <GrowthOutcomes days={chosen.days} waves />
+                    <GrowthOutcomes days={chosen.days} of={outcomesOf} waves />
                   ) : null
                 }
                 onOpen={setOpened}
@@ -516,9 +569,14 @@ export function PerformanceView({
                   ),
                 )}
                 <section className={styles.card}>
-                  <SideGlass effort={effort} open />
+                  <SideGlass effort={effort} open past={over} />
                 </section>
-                {effort.team ? <GrowthOutcomes days={chosen.days} /> : null}
+                {came ? (
+                  <section className={styles.card}>{came}</section>
+                ) : null}
+                {effort.team ? (
+                  <GrowthOutcomes days={chosen.days} of={outcomesOf} />
+                ) : null}
               </>
             )}
             {!visual && effort.team && effort.sellers.length && !phone ? (
@@ -564,11 +622,13 @@ export function PerformanceView({
                   when={
                     shown.period === "7"
                       ? "Last 7 days"
-                      : shown.period === "month"
-                        ? "This month"
-                        : shown.day
-                          ? dayName(shown.day)
-                          : null
+                      : over
+                        ? counted.label
+                        : shown.period === "month"
+                          ? "This month"
+                          : shown.day
+                            ? dayName(shown.day)
+                            : null
                   }
                   onClose={() => setOpened(null)}
                 >
@@ -577,6 +637,7 @@ export function PerformanceView({
                       seller={opened}
                       days={effort.days}
                       day={shown.day}
+                      of={effort}
                       every={!visual}
                     />
                   ) : null}

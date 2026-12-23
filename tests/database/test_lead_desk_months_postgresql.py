@@ -118,6 +118,8 @@ def test_a_past_month_and_its_lists(postgres_harness: Any, tmp_path: Path) -> No
             hot = whole["inbound"]
             assert (hot["attempted"], hot["connected"]) == (1, 1)
             assert (hot["interested"], hot["held"], hot["won"]) == (1, 1, 1)
+            # The day's own first call, never one of a lead that came in later.
+            assert hot["first_call_minutes"] == 0
 
             # Each number opens exactly its leads, for the team and for the one who moved them.
             days = {"moved_from": month.isoformat(), "moved_to": last.isoformat()}
@@ -146,6 +148,9 @@ def test_a_past_month_and_its_lists(postgres_harness: Any, tmp_path: Path) -> No
             assert {row["lead_id"] for row in page["leads"]} >= {str(keen), str(shown), str(later)}
             assert str(talking) not in {row["lead_id"] for row in page["leads"]}
             assert page["step_counts"][demo["key"]] == 1
+            came = {"since": month.isoformat(), "until": last.isoformat()}
+            asked = await read("/leads", scope="team", view="all", fresh="1", **came)
+            assert asked["total"] == sum(asked["step_counts"].values()) == 5
             demos = await read(
                 "/leads", scope="team", view="all", side="inbound", fresh="1", step=demo["key"]
             )

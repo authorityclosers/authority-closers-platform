@@ -106,6 +106,11 @@ export function filterOf(ask: {
   put("created", more.created);
   put("since", more.since);
   put("until", more.until);
+  if (more.moved) {
+    put("moved", more.moved);
+    put("moved_from", more.moved_from);
+    put("moved_to", more.moved_to);
+  }
   put("tag", more.tag);
   put("interest", more.interest);
   put("catalogue", more.catalogue);

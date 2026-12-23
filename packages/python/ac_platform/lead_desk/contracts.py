@@ -2045,13 +2045,17 @@ class BulkLeads(Command):
     next_action_at: AwareDatetime | None = None
 
 
+# What a lead can have reached in a period: the numbers of Growth's funnel (months.py).
+Moved = Literal["interested", "meetings", "held", "won"]
+
+
 class LeadFilter(Command):
     """A Leads list as GET /leads names it (the same options), for a bulk change on "all N
     matching": frozen when the request arrives (bulk_jobs.py)."""
 
     scope: Literal["mine", "team", "unassigned"] = "team"
     side: Literal["inbound", "cold"] | None = None
-    view: Literal["to_call", "follow_ups", "all"] | None = None
+    view: Literal["to_call", "follow_ups", "interested", "all"] | None = None
     stage: str | None = Field(default=None, max_length=16)
     step: str | None = Field(default=None, max_length=40)
     search: str | None = Field(default=None, max_length=80)
@@ -2081,6 +2085,10 @@ class LeadFilter(Command):
     form: str | None = Field(default=None, max_length=200)
     page: str | None = Field(default=None, max_length=200)
     import_batch: UUID | None = None
+    # The leads that reached a stage between two days, both in.
+    moved: Moved | None = Field(default=None, exclude_if=lambda v: v is None)
+    moved_from: date | None = Field(default=None, exclude_if=lambda v: v is None)
+    moved_to: date | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class BulkJobCommand(Command):

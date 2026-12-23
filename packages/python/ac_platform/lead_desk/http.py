@@ -134,6 +134,7 @@ from ac_platform.lead_desk.contracts import (
     MergeList,
     MergeView,
     MessageSent,
+    Moved,
     MovePipeline,
     MyDayView,
     NewLead,
@@ -414,7 +415,7 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         page: str | None = Query(default=None, max_length=200),
         import_batch: UUID | None = None,
         interest: str | None = Query(default=None, max_length=200),
-        moved: months.Moved | None = None,
+        moved: Moved | None = None,
         moved_from: date | None = None,
         moved_to: date | None = None,
     ) -> LeadPage:

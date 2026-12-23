@@ -124,6 +124,7 @@ from ac_platform.lead_desk.contracts import (
     MeetingInput,
     MessageSent,
     MessageTemplate,
+    Moved,
     MoveOption,
     NewLead,
     NoteCommand,
@@ -2570,7 +2571,7 @@ class LeadDesk:
         import_batch: UUID | None = None,
         interest: str | None = None,
         freeze: int | None = None,
-        moved: months.Moved | None = None,
+        moved: Moved | None = None,
         moved_from: date | None = None,
         moved_to: date | None = None,
     ) -> LeadPage:
@@ -2622,7 +2623,8 @@ class LeadDesk:
                     where.append(Lead.owner_person_id.is_(None))
                 elif owner_state == "left":
                     where.extend((Lead.owner_person_id.is_not(None), ~older_leads.active_owner()))
-            else:
+            elif since is None and until is None:
+                # Asked for by the days they came in, they all show, however quiet since.
                 where.append(~kept_out)
         if shelf is not None:
             # The Archived list and the Bin (shelf.py): every side, no work view; the Bin
@@ -7982,6 +7984,8 @@ class LeadDesk:
                 ).where(
                     Lead.tenant_id == self.tenant_id,
                     begin <= ARRIVED,
+                    # A past day or month: not the leads that came in since.
+                    until > ARRIVED,
                     Lead.owner_person_id.is_not(None),
                     # Speeds only: a lead nobody called yet has none.
                     Lead.first_contact_at.is_not(None),

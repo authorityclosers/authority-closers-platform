@@ -14,6 +14,7 @@
 import {
   AudioLines,
   CalendarCheck,
+  CalendarPlus,
   ChevronDown,
   Clock,
   Crosshair,
@@ -59,6 +60,8 @@ import {
   type Rhythm,
 } from "./growth-visual";
 import type { Effort, SellerEffort, SideEffort } from "./performance-client";
+import type { ListMoved } from "../leads/leads-client";
+import { daysOf, isPastMonth, movedHref } from "./growth-months";
 import { shortCount } from "./short-count";
 
 const n = shortCount;
@@ -138,7 +141,8 @@ type Step = {
   value: number;
   words: string;
   rate: string | null;
-  href: string;
+  /** Null where there is no list of just these. */
+  href: string | null;
   Icon: LucideIcon;
 };
 
@@ -205,20 +209,37 @@ function Stream({ steps }: { steps: readonly Step[] }) {
   return (
     <div className={styles.stream}>
       <Water halves={steps.map((step) => half(step.value, most))} />
-      {steps.map((step, index) => (
-        <Link
-          key={step.key}
-          data-sx-feature={`growth_funnel_${step.key}`}
-          href={step.href}
-          style={turn(index)}
-          onClick={() => tick()}
-        >
-          <strong>{n(step.value)}</strong>
-          <step.Icon size={18} strokeWidth={2} aria-hidden="true" />
-          <span>{step.words}</span>
-          {step.rate ? <em>{step.rate}</em> : null}
-        </Link>
-      ))}
+      {steps.map((step, index) => {
+        const said = (
+          <>
+            <strong>{n(step.value)}</strong>
+            <step.Icon size={18} strokeWidth={2} aria-hidden="true" />
+            {step.key === "held" ? (
+              <span data-own="">
+                <SlideText>{step.words}</SlideText>
+              </span>
+            ) : (
+              <span>{step.words}</span>
+            )}
+            {step.rate ? <em>{step.rate}</em> : null}
+          </>
+        );
+        return step.href ? (
+          <Link
+            key={step.key}
+            data-sx-feature={`growth_funnel_${step.key}`}
+            href={step.href}
+            style={turn(index)}
+            onClick={() => tick()}
+          >
+            {said}
+          </Link>
+        ) : (
+          <div key={step.key} style={turn(index)}>
+            {said}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -243,11 +264,29 @@ function Fact({
   );
 }
 
-function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
+/** A share of the step before; none where a lead can skip that step (a demo
+ *  held for a lead who was already interested), as it would pass 100 %. */
+const stepRate = (part: number, whole: number) =>
+  part && part <= whole ? share(part, whole) : null;
+
+function Funnel({
+  effort,
+  day,
+  over = false,
+}: {
+  effort: Effort;
+  day: string | null;
+  /** A month that is over: Calls has no list of its calls alone. */
+  over?: boolean;
+}) {
   const links = tileLinks(effort, null, day);
+  const [reached, interested, meetings, held] = (
+    ["reached", "interested", "meetings"] as const
+  )
+    .map((key) => both(effort, key))
+    .concat((effort.inbound.held ?? 0) + (effort.cold.held ?? 0));
   const calls = both(effort, "attempted");
   const connected = both(effort, "connected");
-  const called = both(effort, "leads_attempted");
   const talked = both(effort, "talk_seconds");
   const steps: Step[] = [
     {
@@ -255,7 +294,7 @@ function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
       value: calls,
       words: calls === 1 ? "call" : "calls",
       rate: null,
-      href: links.attempted,
+      href: over ? null : links.attempted,
       Icon: Phone,
     },
     {
@@ -263,36 +302,46 @@ function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
       value: connected,
       words: "connected",
       rate: share(connected, known(effort.inbound) + known(effort.cold)),
-      href: links.connected,
+      href: over ? null : links.connected,
       Icon: PhoneCall,
     },
     {
       key: "reached",
-      value: both(effort, "reached"),
+      value: reached!,
       words: "leads reached",
       rate: null,
-      href: links.connected,
+      href: over ? null : links.connected,
       Icon: UserRoundCheck,
     },
     {
       key: "interested",
-      value: both(effort, "interested"),
+      value: interested!,
       words: "interested",
-      rate: share(
-        effort.inbound.worked_interested + effort.cold.worked_interested,
-        called,
-      ),
+      rate: stepRate(interested!, reached!),
       href: links.interested,
       Icon: ThumbsUp,
     },
     {
       key: "meetings",
-      value: both(effort, "meetings"),
-      words: both(effort, "meetings") === 1 ? "meeting" : "meetings",
-      rate: null,
-      href: links.interested,
-      Icon: CalendarCheck,
+      value: meetings!,
+      words: meetings === 1 ? "meeting" : "meetings",
+      rate: stepRate(meetings!, interested!),
+      href: links.meetings,
+      Icon: CalendarPlus,
     },
+    // What the company calls it: "Demo Done", "Site visit done".
+    ...(effort.held_label
+      ? [
+          {
+            key: "held",
+            value: held!,
+            words: effort.held_label,
+            rate: stepRate(held!, meetings!),
+            href: links.held,
+            Icon: CalendarCheck,
+          },
+        ]
+      : []),
   ];
   return (
     <section className={styles.funnel} aria-label="From calls to meetings">
@@ -474,6 +523,8 @@ function morePairs(effort: EffortOf, past: boolean, late: Overdue) {
       ...query,
       ...(effort.person ? { seller: effort.person } : {}),
     });
+  const moved = (what: ListMoved) => (side: "inbound" | "cold") =>
+    movedHref(daysOf(effort), what, side, effort.person);
   const all: { row: Pair; of: (day: SideEffort) => number }[] = [
     {
       row: pair("Leads called", effort, (day) => day.leads_attempted, {
@@ -485,17 +536,29 @@ function morePairs(effort: EffortOf, past: boolean, late: Overdue) {
       row: pair("Interested", effort, (day) => day.interested, {
         show: (value, day) =>
           withShare(day.worked_interested, day.leads_attempted, value),
-        href: leads({ tab: "all", stage: "interested" }),
+        href: moved("interested"),
       }),
       of: (day: SideEffort) => day.interested,
     },
     {
-      row: pair("Meetings", effort, (day) => day.meetings),
+      row: pair("Meetings", effort, (day) => day.meetings, {
+        href: moved("meetings"),
+      }),
       of: (day: SideEffort) => day.meetings,
     },
+    ...(effort.held_label
+      ? [
+          {
+            row: pair(effort.held_label, effort, (day) => day.held ?? 0, {
+              href: moved("held"),
+            }),
+            of: (day: SideEffort) => day.held ?? 0,
+          },
+        ]
+      : []),
     {
       row: pair("Won", effort, (day) => day.won, {
-        href: leads({ tab: "all", stage: "won" }),
+        href: moved("won"),
       }),
       of: (day: SideEffort) => day.won,
     },
@@ -821,6 +884,7 @@ export function GrowthPhone({
   day = null,
   of = { period, day },
   every = false,
+  came = null,
   sellersAction = null,
   onOpen,
 }: {
@@ -833,6 +897,8 @@ export function GrowthPhone({
   of?: { period: GrowthPeriod; day: string | null };
   /** Every number open from the start: Performance. */
   every?: boolean;
+  /** By month: what became of the leads that came in. */
+  came?: ReactNode;
   /** Beside "Each seller": Performance's export. */
   sellersAction?: ReactNode;
   onOpen: (seller: SellerEffort) => void;
@@ -842,6 +908,8 @@ export function GrowthPhone({
     effort.team,
     !day ? "today" : day === shiftDay(indiaToday(), -1) ? "yesterday" : null,
   );
+  const over = isPastMonth(of.period);
+  const past = of.day !== null || over;
   const working = effort.sellers
     .filter((seller) => sellerCalls(seller) > 0)
     .sort((a, b) => sellerCalls(b) - sellerCalls(a));
@@ -853,20 +921,18 @@ export function GrowthPhone({
     : working;
   return (
     <>
-      <SpeedDial
-        minutes={effort.inbound.first_call_minutes}
-        past={of.day !== null}
-      />
+      <SpeedDial minutes={effort.inbound.first_call_minutes} past={past} />
       {/* What waits comes before what was done, as on a computer: high on the
           page, its last number is never under the round +. */}
-      <Needs effort={effort} day={of.day} />
+      {over ? null : <Needs effort={effort} day={of.day} />}
       {quiet ? (
         <GrowthQuiet period={of.period} day={of.day} team={effort.team}>
           {(yesterday, on) => <Funnel effort={yesterday} day={on} />}
         </GrowthQuiet>
       ) : (
-        <Funnel effort={effort} day={of.day} />
+        <Funnel effort={effort} day={of.day} over={over} />
       )}
+      {came}
       {effort.team && cards.length ? (
         <>
           <section className={styles.block} aria-labelledby="growth-sellers">
@@ -881,7 +947,7 @@ export function GrowthPhone({
             <SellerCards
               sellers={cards.map(together)}
               label="Each seller's calls"
-              past={of.day !== null}
+              past={past}
               onOpen={(id) => {
                 const seller = cards.find((item) => item.person_id === id);
                 if (seller) onOpen(seller);
@@ -893,14 +959,18 @@ export function GrowthPhone({
       ) : null}
       {/* Calls by the hour are kept for today and yesterday only. */}
       {quiet || (rhythm.status === "ready" && !rhythm.slots.length) ? null : (
-        <HourWave rhythm={rhythm} period={period} past={day !== null} />
+        <HourWave
+          rhythm={rhythm}
+          period={period}
+          past={day !== null || isPastMonth(period)}
+        />
       )}
       {quiet && !every ? null : (
         <SideGlass
           key={every ? "every" : "some"}
           effort={effort}
           open={every}
-          past={of.day !== null}
+          past={past}
         />
       )}
     </>
@@ -937,8 +1007,8 @@ const WAIT = {
   funnel: (
     <section className={styles.funnel}>
       <div className={`${styles.stream} ${desk.waitStream}`}>
-        <Water halves={[54, 32, 29, 14, 9]} />
-        {[0, 1, 2, 3, 4].map((row) => (
+        <Water halves={[54, 32, 29, 14, 9, 7]} />
+        {[0, 1, 2, 3, 4, 5].map((row) => (
           <span key={row}>
             <i />
             <i />
@@ -985,6 +1055,7 @@ export function GrowthDesk({
   effort,
   period,
   of = period,
+  came = null,
   outcomes,
   onOpen,
 }: {
@@ -993,6 +1064,8 @@ export function GrowthDesk({
   /** What `effort` counts: still the last period while the chosen one is
    *  read. */
   of?: GrowthPeriod;
+  /** By month: what became of the leads that came in. */
+  came?: ReactNode;
   /** How sales are going, for the chosen period: whoever sees the team. */
   outcomes: ReactNode;
   onOpen: (seller: SellerEffort) => void;
@@ -1003,6 +1076,7 @@ export function GrowthDesk({
     working.filter((seller) => both(seller, "talk_seconds") > 0).length > 1;
   // Nobody has called: one line and yesterday, no empty cards.
   const quiet = both(effort, "attempted") === 0;
+  const over = isPastMonth(of);
   return (
     <div
       className={desk.desk}
@@ -1010,8 +1084,8 @@ export function GrowthDesk({
       data-quiet={quiet || undefined}
     >
       <div className={desk.card} data-at="speed">
-        <SpeedDial minutes={effort.inbound.first_call_minutes} past={false} />
-        <Needs effort={effort} day={null} />
+        <SpeedDial minutes={effort.inbound.first_call_minutes} past={over} />
+        {over ? null : <Needs effort={effort} day={null} />}
       </div>
       <div className={desk.card} data-at="funnel">
         {quiet ? (
@@ -1019,15 +1093,21 @@ export function GrowthDesk({
             {(yesterday, on) => <Funnel effort={yesterday} day={on} />}
           </GrowthQuiet>
         ) : (
-          <Funnel effort={effort} day={null} />
+          <Funnel effort={effort} day={null} over={over} />
         )}
       </div>
+      {came ? (
+        <div className={desk.card} data-at="came">
+          {came}
+        </div>
+      ) : null}
       {effort.team && effort.sellers.length && !quiet ? (
         <div className={desk.card} data-at="sellers">
           <section className={styles.block} aria-labelledby="growth-sellers">
             <h2 id="growth-sellers">Each seller</h2>
             <SellerRows
               sellers={effort.sellers}
+              past={over}
               face={(seller) => <Face seller={seller} />}
               onOpen={onOpen}
             />
@@ -1041,12 +1121,16 @@ export function GrowthDesk({
       ) : null}
       {quiet || (rhythm.status === "ready" && !rhythm.slots.length) ? null : (
         <div className={desk.card} data-at="hours">
-          <HourWave rhythm={rhythm} period={period} past={false} />
+          <HourWave
+            rhythm={rhythm}
+            period={period}
+            past={isPastMonth(period)}
+          />
         </div>
       )}
       {quiet ? null : (
         <div className={desk.card} data-at="sides">
-          <SideGlass effort={effort} />
+          <SideGlass effort={effort} past={over} />
         </div>
       )}
       {outcomes ? (
