@@ -41,6 +41,7 @@ import { AnalysisTimeSection } from "./analysis-time";
 import { AppScreen } from "./app-screens";
 import { ConnectedApps } from "./connected-apps";
 import { DevelopersSection } from "./developers";
+import { DuplicatesSection } from "./duplicates/duplicates";
 import { NotificationPrefs } from "./notification-prefs";
 import {
   MicrophoneAccess,
@@ -390,6 +391,8 @@ export function SettingsSectionView({
     case "stages":
       // The section's title names it: no second one (owner, bug 192).
       return <OrganisationStages bare />;
+    case "duplicates":
+      return <DuplicatesSection />;
     case "sources":
       return <OrganisationSources />;
     case "phones":

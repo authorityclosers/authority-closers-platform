@@ -209,6 +209,7 @@ import {
   isHeld,
   whyWords,
 } from "./outreach";
+import { MaybeSame, MergedInto } from "./lead-same";
 import { contactSoFar, LeadSignals, ReEnquiry } from "./lead-signals";
 import { dueWords, whyLine } from "./desk-view";
 import { onLeadPage } from "./task-words";
@@ -5898,6 +5899,7 @@ export function LeadCard({
 
   return (
     <div className={`${styles.card} ${page.stack}`}>
+      <MergedInto detail={detail} />
       {/* One header row (owner, #29, 26 Oct 2026: the avatar floated beside
           a four-line subtitle, the × sat alone in its corner and the lead's
           age was a line of its own): the avatar, the name and the × on one
@@ -5965,6 +5967,7 @@ export function LeadCard({
                     {isMine ? "You" : lead.owner_name}
                   </p>
                 ) : null}
+                <MaybeSame detail={detail} />
               </div>
             </div>
             {/* The follow-up, then its tags (0165) and Tag for whoever may

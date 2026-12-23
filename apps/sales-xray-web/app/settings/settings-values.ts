@@ -42,6 +42,11 @@ import { NONE } from "../sounds/sounds";
 import { useWorkspaceAccess } from "../workspace-access";
 import { useCanHere } from "../workspace-role";
 import { analysisTimeHeadline } from "./analysis-time";
+import {
+  readDuplicates,
+  sayWaiting,
+  useWaitingPairs,
+} from "./duplicates/duplicates-client";
 import { splitValue, useLeadSplitLine } from "./lead-split-line";
 import { readPreferences } from "./privacy";
 import {
@@ -163,9 +168,15 @@ const everyonesSounds = (view: SoundsView): SettingValue => {
   return { text: on > 0 ? `${on} on` : "All off" };
 };
 
+/** Pairs that wait for you; none says nothing. */
+export const duplicatesValue = (total: number): SettingValue =>
+  total > 0
+    ? { text: `${total.toLocaleString("en-IN")} to check`, wants: true }
+    : null;
+
 type Read = {
   ids: readonly SettingsSectionId[];
-  read: (signal: AbortSignal) => Promise<SettingValues>;
+  read: (signal: AbortSignal, owner: string) => Promise<SettingValues>;
 };
 
 /** The small reads of settings that have no other, in the order rows show. */
@@ -178,6 +189,14 @@ const READS: readonly Read[] = [
       return {
         stages: { text: `${count} ${count === 1 ? "stage" : "stages"}` },
       };
+    },
+  },
+  {
+    ids: ["duplicates"],
+    read: async (signal, owner) => {
+      const { total } = await readDuplicates(signal);
+      if (!signal.aborted) sayWaiting(owner, total);
+      return { duplicates: duplicatesValue(total) };
     },
   },
   {
@@ -396,7 +415,7 @@ function useReadValues(
         while (next < reads.length && !controller.signal.aborted) {
           const { read } = reads[next++];
           try {
-            const answer = await read(controller.signal);
+            const answer = await read(controller.signal, owner);
             if (controller.signal.aborted) return;
             put(owner, answer);
           } catch {
@@ -530,6 +549,7 @@ export function useSettingValues(
     iPhone ? ids.filter((id) => id !== "plan") : ids,
   );
   const before = useKept<SettingValues>(owner, KEPT);
+  const pairs = useWaitingPairs(owner);
   const role = here?.kind === "organisation" ? roleLabel(here.role) : null;
   const facts = live?.facts;
   const fresh = useMemo(() => {
@@ -538,6 +558,8 @@ export function useSettingValues(
     // The bar above names the company; this says what you are in it.
     if (role) now.profile = { text: role };
     if (ai) now["ai-apps"] = { text: ai };
+    // Their page counts down as they are decided, and this row with it.
+    if (pairs !== undefined) now.duplicates = duplicatesValue(pairs);
     // Each says what is so now, or nothing: never what was so before.
     if (recording) {
       const { state } = recording;
@@ -552,7 +574,7 @@ export function useSettingValues(
           ? { text: "Off" }
           : uploadsWord(uploads);
     return { ...now, ...(facts ? setupValues(facts) : {}) };
-  }, [ai, facts, read, recording, role, split, uploads]);
+  }, [ai, facts, pairs, read, recording, role, split, uploads]);
   const values = useMemo(() => {
     const all = { ...before, ...known(fresh) };
     if (iPhone) delete all.plan;
@@ -595,14 +617,19 @@ export function useWaitingSettings(): SettingValues {
     () => opened,
     () => opened,
   );
+  const pairs = useWaitingPairs(owner);
   const values = owner && last.owner === owner ? last.values : kept;
-  return useMemo(
-    () =>
-      Object.fromEntries(
-        Object.entries(values ?? NOTHING).filter(
-          ([id, value]) => value?.wants && !seen.has(id as SettingsSectionId),
-        ),
+  return useMemo(() => {
+    const waiting: SettingValues = Object.fromEntries(
+      Object.entries(values ?? NOTHING).filter(
+        ([id, value]) => value?.wants && !seen.has(id as SettingsSectionId),
       ),
-    [seen, values],
-  );
+    );
+    // Duplicates says its own number as the pairs are decided.
+    if (pairs !== undefined) {
+      delete waiting.duplicates;
+      if (pairs > 0) waiting.duplicates = duplicatesValue(pairs);
+    }
+    return waiting;
+  }, [pairs, seen, values]);
 }

@@ -107,7 +107,10 @@ only add to the queue, never merge.
 
 ## 5. Surfaces
 
-- The lead page banner: "Possible duplicate of …" and "Merged into …".
+- On the lead page (`leads/lead-same.tsx`): "May be the same as …" under the lead's facts, for owners,
+  admins and managers, opens that pair in Settings > Duplicates; the likeliest is named and the rest
+  counted. "Merged into …" stands at the top of a merged lead and opens the lead it went into, or
+  only names it to someone who can't open that one.
 - A "Duplicates" filter on Leads.
 - An Admin metric: open pairs, merged, not the same.
 - The API and MCP read the queue, through the AI-writes policy.
@@ -123,6 +126,9 @@ only add to the queue, never merge.
   queue, and no later scan brings it back. A retry is one decision.
 - `POST /duplicates/scan`: look now, one scan per organisation at a time.
 - `POST /duplicates/merge` and `POST /merges/{merge_id}/undo` are D3's.
+- `GET /merges`: the merges that can still be taken back, the newest first (50 at most). Owners and
+  managers only. A merge whose kept lead was itself merged later is listed once that later merge is
+  taken back; one with a lead in the Bin, once the lead is restored.
 - Leads: `GET /leads?duplicates=review` lists the leads in a certain or probable pair
   (owners and admins).
 - The lead page (`LeadDetail`): `duplicates` (up to 5 hints, owners and admins only),
@@ -133,6 +139,17 @@ only add to the queue, never merge.
   organisation, pairs waiting by band, merges kept and undone, "not the same", and the last
   scan. Counts only.
 - Every query names the organisation; another organisation's pair answers 404.
+- **On the web** (`apps/sales-xray-web/app/settings/duplicates/`): Settings > Duplicates
+  (`/settings/duplicates`), for an organisation's owners, admins and managers. A seller who opens
+  the address reads who checks duplicates; nothing is asked of the server.
+  - The pairs that wait, the likeliest first, each with its strongest reasons in plain words.
+    "Look again" is the scan.
+  - A pair opens as two people side by side: what both say stands once, what differs under each.
+    **Merge** keeps the lead that "Stays" (the manager may keep the other one) and asks who keeps it
+    when `choose_owner` is true. **Two people** takes the pair off the list for good.
+    `?pair=<pair_id>` opens one pair by itself.
+  - **Merged** lists what can be taken back, each with its last day.
+  - Manage's menu and the lists of Settings say how many wait, and nothing when none do.
 - **D4b:** the Sales X-Ray API (`GET /v1/api/duplicates`, `GET /v1/api/duplicates/{pair_id}`,
   leads:read) and the MCP tools `list_duplicates` and `get_duplicate` read the queue, for an
   organisation's owners and admins. Read only: merging and "Not the same" stay with a person

@@ -107,6 +107,7 @@ it("maps every section, and the old account sections, to an address of its own",
     ["Team", "team"],
     ["Leads", "lead-rules"],
     ["Leads", "stages"],
+    ["Leads", "duplicates"],
     ["Leads", "sources"],
     ["Calls & phones", "phones"],
     ["Calls & phones", "call-ai"],
@@ -135,6 +136,8 @@ it("maps every section, and the old account sections, to an address of its own",
   expect(settingsPath("team")).toBe("/settings/team");
   // Leads' own settings (approved map, slice 5, 22 Oct 2026).
   expect(settingsPath("stages")).toBe("/settings/stages");
+  expect(settingsPath("duplicates")).toBe("/settings/duplicates");
+  expect(settingsPath("merge")).toBe("/settings/duplicates");
   expect(settingsPath("lead-rules")).toBe("/settings/lead-rules");
   expect(settingsPath("sources")).toBe("/settings/sources");
   expect(settingsPath("billing")).toBe("/settings/plan");
@@ -246,7 +249,7 @@ it("shows every setting on the Settings home too, one click each, in named cards
     section.querySelectorAll("a[data-section]").length,
   ]);
   expect(cards.filter(([, rows]) => rows)).toEqual([
-    ["Leads", 6],
+    ["Leads", 7],
     ["Calls", 3],
     ["Set once", 5],
     ["Company", 3],
@@ -286,7 +289,12 @@ it("opens a group's page with its sections, the way back and who it affects", as
     [...host.querySelectorAll("[data-hub] a")].map((link) =>
       link.getAttribute("href"),
     ),
-  ).toEqual(["/settings/lead-rules", "/settings/stages", "/settings/sources"]);
+  ).toEqual([
+    "/settings/lead-rules",
+    "/settings/stages",
+    "/settings/duplicates",
+    "/settings/sources",
+  ]);
   // Just me lists This phone too, with Privacy and Apps & devices.
   nav.pathname = "/settings/group/just-me";
   await act(async () =>
@@ -405,7 +413,7 @@ it("keeps the Settings frame while the session is checked", async () => {
   expect(host.querySelector("h1")?.textContent).toBe("Settings");
   expect(
     host.querySelectorAll("[data-hub] section[aria-label] a[data-section]"),
-  ).toHaveLength(25);
+  ).toHaveLength(26);
 });
 
 // Round-2 board 7 (20 Nov 2026): the organisation's settings live in Settings

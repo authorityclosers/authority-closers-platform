@@ -458,6 +458,7 @@ const FIXTURES: Record<string, string> = {
   leads: "/leads",
   older: "/leads/older",
   "keep-lists-fresh": "/settings/keep-lists-fresh",
+  duplicates: "/settings/duplicates",
   prospects: "/prospects",
   chats: "/chats",
   calls: "/analysis/calls",

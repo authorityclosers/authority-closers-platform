@@ -7,7 +7,8 @@
   conversion; one audit event; a retry is one merge; a seller may not merge;
 - a new record with the merged lead's phone joins the kept lead;
 - the kept lead has the numbers of both, and a call with any of them is its call;
-- an unmerge puts it all back.
+- an unmerge puts it all back;
+- the merges that can still be taken back are listed for owners and managers, the newest first.
 Made-up people only."""
 
 from __future__ import annotations
@@ -22,8 +23,10 @@ import pytest
 from sqlalchemy import Engine, func, select, update
 
 from ac_platform.audit.models import AuditEvent
+from ac_platform.lead_desk import merging
 from ac_platform.lead_desk.journey.transitions import stages_changed
-from ac_platform.lead_desk.models import Lead, LeadEvent, LeadTask
+from ac_platform.lead_desk.models import Lead, LeadEvent, LeadMerge, LeadTask
+from ac_platform.lead_desk.store import LeadDesk, Viewer
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run, seed
 from tests.database.test_lead_desk_import_phone_postgresql import file_in, lead_by_ref
@@ -320,5 +323,80 @@ def test_an_import_may_make_a_merged_leads_number_the_main_one(
             lead, gone = await here.stored(kept), await here.stored(other)
             assert (lead.phone, lead.payload["phone_numbers"]) == (second, [first])
             assert gone.phone is None
+
+    run(exercise())
+
+
+def test_the_merges_that_can_still_be_taken_back(postgres_harness: Any, tmp_path: Path) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            ids = [
+                await here.add(f"Fictional Twin {letter}", f"98760 7710{at}")
+                for at, letter in enumerate("ABCDEF")
+            ]
+            here.as_admin()
+
+            async def merge(keep: str, other: str) -> dict[str, Any]:
+                answer = await here.client.post(
+                    f"{BASE}/duplicates/merge",
+                    json={"command_id": str(uuid4()), "lead_ids": [keep, other], "keep": keep},
+                    headers=WRITE,
+                )
+                assert answer.status_code == 200, answer.text
+                return dict(answer.json())
+
+            async def listed() -> list[str]:
+                answer = await here.client.get(f"{BASE}/merges")
+                assert answer.status_code == 200, answer.text
+                return [row["merge_id"] for row in answer.json()["merges"]]
+
+            assert await listed() == []
+            first = await merge(ids[0], ids[1])
+            second = await merge(ids[2], ids[3])
+            assert await listed() == [second["merge_id"], first["merge_id"]]
+            shown = (await here.client.get(f"{BASE}/merges")).json()["merges"][1]
+            assert shown == first
+            assert (shown["kept_name"], shown["merged_name"]) == (
+                "Fictional Twin A",
+                "Fictional Twin B",
+            )
+
+            # A seller sees none of it, and another organisation only its own.
+            here.as_seller()
+            assert (await here.client.get(f"{BASE}/merges")).status_code == 403
+            theirs = await seed(here.setup.engine)
+            async with here.setup.sessions() as db, db.begin():
+                desk = LeadDesk(
+                    db,
+                    Viewer(
+                        person_id=theirs.person_id,
+                        tenant_id=theirs.tenant_id,
+                        role="owner",
+                        name="Fictional Owner",
+                    ),
+                )
+                assert (await merging.recent(desk)).merges == ()
+            here.as_admin()
+
+            # The kept lead went into a third one: that merge is taken back first.
+            third = await merge(ids[4], ids[0])
+            assert await listed() == [third["merge_id"], second["merge_id"]]
+            for merge_id in (third["merge_id"], second["merge_id"]):
+                undone = await here.client.post(
+                    f"{BASE}/merges/{merge_id}/undo",
+                    json={"command_id": str(uuid4())},
+                    headers=WRITE,
+                )
+                assert undone.status_code == 200, undone.text
+            assert await listed() == [first["merge_id"]]
+
+            # Past its last day it is no longer offered.
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(LeadMerge)
+                    .where(LeadMerge.id == UUID(first["merge_id"]))
+                    .values(created_at=LeadMerge.created_at - timedelta(days=30, minutes=1))
+                )
+            assert await listed() == []
 
     run(exercise())
