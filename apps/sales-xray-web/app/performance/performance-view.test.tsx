@@ -497,6 +497,71 @@ it("opens a seller's sheet over the period on screen, with follow-ups and wins",
   );
 });
 
+it("shows an open seller the numbers of the period named, and never opens one by itself", async () => {
+  const of = (attempted: number) => ({
+    ...effort(true),
+    sellers: [seller({ inbound: side({ attempted }), cold: side() })],
+  });
+  let week: (reply: Response) => void = () => undefined;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input) => {
+      const path = String(input);
+      if (path.includes("/revenue/"))
+        return new Response("{}", { status: 404 });
+      if (path.includes("/activity?")) return noCalls();
+      if (path.includes("/leads?"))
+        return new Response(JSON.stringify({ leads: [], total: 0 }));
+      if (path.includes("days=7"))
+        return new Promise<Response>((answered) => {
+          week = answered;
+        });
+      return new Response(JSON.stringify(of(11)));
+    }),
+  );
+  await mount();
+  const press = (words: string) =>
+    act(async () =>
+      [...document.querySelectorAll("button")]
+        .find((button) => button.textContent === words)
+        ?.click(),
+    );
+  const open = () =>
+    act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          'table[aria-label="Each seller"] tbody th button',
+        )
+        ?.click(),
+    );
+  const sheet = () => document.querySelector("dialog[open]")?.textContent;
+  // Opened over the old numbers, while the week's are on their way.
+  await press("7 days");
+  await open();
+  expect(sheet()).toContain("11 calls");
+  expect(sheet()).not.toContain("Last 7 days");
+  await act(async () =>
+    week(new Response(JSON.stringify({ ...of(77), days: 7 }))),
+  );
+  expect(sheet()).toContain("Last 7 days");
+  expect(sheet()).toContain("77 calls");
+  expect(sheet()).not.toContain("11 calls");
+  // A read that fails takes the sheet with the page: Try again brings the
+  // page back, and a seller only opens on a tap.
+  await press("Today");
+  await press("7 days");
+  await open();
+  expect(sheet()).toContain("Asha Fictional");
+  await act(async () => week(new Response("{}", { status: 500 })));
+  expect(host.textContent).toContain("didn't load");
+  await press("Try again");
+  await act(async () =>
+    week(new Response(JSON.stringify({ ...of(77), days: 7 }))),
+  );
+  expect(host.textContent).not.toContain("didn't load");
+  expect(sheet()).toBeUndefined();
+});
+
 it("keeps the numbers on screen when reading them again fails", async () => {
   // The Growth tab stays open behind the others and reads again on return.
   answer(effort(true));

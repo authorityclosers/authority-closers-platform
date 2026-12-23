@@ -239,7 +239,14 @@ import {
   filtersOn as countFilters,
   type LeadFilters,
 } from "./lead-filters";
-import { listWords, onOverlayEntry, useListAddress } from "./list-address";
+import {
+  listAddressWaits,
+  listWords,
+  onOverlayEntry,
+  pickFollows,
+  useListAddress,
+  writeListAddress,
+} from "./list-address";
 import { displayName } from "../display-name";
 import type { LeadFace } from "./list-view";
 import styles from "./leads.module.css";
@@ -418,6 +425,9 @@ const OTHER_VIEWS: ReadonlySet<string> = new Set([
   "stages",
   "numbers",
 ]);
+/** An address a nudge opened: To Call, whatever list the person had last. */
+const asksNudge = (address: string) =>
+  new URLSearchParams(address).has(NUDGE_PARAM);
 // Tools opened from a tap do not belong in the first list's bundle.
 const LeadActions = dynamic(
   () => import("./lead-actions").then((module) => module.LeadActions),
@@ -535,9 +545,7 @@ export function LeadsRoute({
   const requestedStage = params.get("stage");
   const requestedPipeline = params.get("pipeline");
   const addressKey = params.toString();
-  // How the page writes its own address, with a sheet open or not.
-  const { write: writeAddress, waits: addressWaits } =
-    useListAddress(addressKey);
+  useListAddress(addressKey);
   const legacySettings = legacyLeadSettings(addressKey);
   useEffect(() => {
     if (legacySettings) router.replace(legacySettings);
@@ -723,13 +731,13 @@ export function LeadsRoute({
     // Not a Back that only closes the sheet it was picked in: the address is
     // about to say it.
     const restoreAddress = () => {
-      if (!addressWaits()) setPicked(null);
+      if (!listAddressWaits()) setPicked(null);
       setSettingsOpen(false);
       pushedSettings.current = false;
     };
     window.addEventListener("popstate", restoreAddress);
     return () => window.removeEventListener("popstate", restoreAddress);
-  }, [addressWaits]);
+  }, []);
 
   // Whose leads and the search start from the address (a saved view, a link).
   const [scopeChoice, setScopeChoice] = useState<Scope | null>(() =>
@@ -1152,7 +1160,7 @@ export function LeadsRoute({
     ) {
       pushedSettings.current = true;
       window.history.pushState(null, "", href);
-    } else writeAddress(href);
+    } else writeListAddress(href);
   };
   // Back from a view inside Leads: to the list it was opened from, to the page
   // that linked to it (Home's Tasks), or to the list when nothing is behind.
@@ -1165,7 +1173,7 @@ export function LeadsRoute({
     if (pushedSettings.current) {
       pushedSettings.current = false;
       window.history.back();
-    } else writeAddress(viewHref(OPENING_STAGE));
+    } else writeListAddress(viewHref(OPENING_STAGE));
   };
   // A view inside Leads (Tasks, My work, Analytics) has one head, the top bar:
   // Back and its name, and on a phone the settings too.
@@ -1508,7 +1516,9 @@ export function LeadsRoute({
   // since stays. A lead opened over the list, and a view that is no list
   // (Tasks, the board), leave it as it is.
   const [readAddress, setReadAddress] = useState(addressKey);
-  if (readAddress !== addressKey) {
+  // A sheet closed onto an entry that has yet to say what was picked in it.
+  const oldAddress = readAddress !== addressKey && pickFollows(addressKey);
+  if (readAddress !== addressKey && !oldAddress) {
     setReadAddress(addressKey);
     setPicked(null);
     const held = viewHref(OPENING_STAGE, null, {
@@ -1517,8 +1527,10 @@ export function LeadsRoute({
       q: query,
       more,
     });
+    // What is on screen is a link's (or a nudge's), not a pick of their own.
     const linked =
-      held !== viewHref(OPENING_STAGE) && !keepsView(more, openedWith);
+      (openedWith !== null && asksNudge(readAddress)) ||
+      (held !== viewHref(OPENING_STAGE) && !keepsView(more, openedWith));
     const asked = saysList
       ? {
           who: asScope(params.get("who")),
@@ -1545,10 +1557,13 @@ export function LeadsRoute({
   }
   useEffect(() => {
     if (!restoredNow || !stageView || view !== OPENING_STAGE || nudged) return;
-    if (!keepsView(more, openedWith)) return;
+    if (oldAddress || !keepsView(more, openedWith)) return;
+    // Opened by a nudge, or by a link that names no filter: nothing has been
+    // picked yet, so the person's own last view stays kept.
+    if (openedWith && !moreParams(more).length) return;
     // The view's own address too, so a refresh or Back keeps it.
     if (rememberView(contextKey, more) && !addressKey)
-      writeAddress(
+      writeListAddress(
         viewHref(OPENING_STAGE, null, {
           who: sees ? scopeChoice : null,
           seller: sellerOwner,
@@ -1563,13 +1578,13 @@ export function LeadsRoute({
     nudged,
     more,
     addressKey,
+    oldAddress,
     contextKey,
     openedWith,
     sees,
     scopeChoice,
     sellerOwner,
     query,
-    writeAddress,
   ]);
   // The Leads tab on a lead's page shows the list (Redmi QA N1, 10 Nov 2026:
   // the tab took ?lead= off the address and the lead stayed open over it).
@@ -1602,8 +1617,9 @@ export function LeadsRoute({
   const addressQuery = (params.get("q") ?? "").trim();
   const leadInAddress = !!addressLead && addressLeadDone !== addressLead.leadId;
   useEffect(() => {
-    if (!stageView || query === addressQuery || leadInAddress) return;
-    writeAddress(
+    if (!stageView || query === addressQuery || leadInAddress || oldAddress)
+      return;
+    writeListAddress(
       viewHref(view, pipeline, {
         who: sees ? scopeChoice : null,
         seller: sellerOwner,
@@ -1616,13 +1632,13 @@ export function LeadsRoute({
     query,
     addressQuery,
     leadInAddress,
+    oldAddress,
     view,
     pipeline,
     sees,
     scopeChoice,
     sellerOwner,
     more,
-    writeAddress,
   ]);
 
   // The command bar (Ctrl K, the header's search) while Leads is open: Start
@@ -1634,7 +1650,7 @@ export function LeadsRoute({
     setMore(nextMore);
     setOpenedWith(null);
     setPicked({ view: OPENING_STAGE, at: addressKey, pipeline });
-    writeAddress(
+    writeListAddress(
       viewHref(OPENING_STAGE, pipeline, { ...filters, more: nextMore }),
     );
   };
@@ -1946,7 +1962,7 @@ export function LeadsRoute({
     setQuery("");
     setMore(keptWork);
     setOpenedWith(null);
-    writeAddress(viewHref(view, pipeline, { more: keptWork }));
+    writeListAddress(viewHref(view, pipeline, { more: keptWork }));
   };
   const tabs = [
     { key: "desk", label: "To call", count: toCall },
@@ -2044,7 +2060,7 @@ export function LeadsRoute({
     setMore(spec.more ?? {});
     setOpenedWith(null);
     setPicked({ view: stage, at: addressKey, pipeline: inPipeline });
-    writeAddress(
+    writeListAddress(
       viewHref(stage, inPipeline, { who, q: spec.q, more: spec.more, seller }),
     );
   };

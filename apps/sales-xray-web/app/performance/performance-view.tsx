@@ -328,7 +328,10 @@ export function PerformanceView({
   const [answer, setState] = useState<State>({ status: "loading" });
   // Try again: the same period read once more.
   const [attempt, setAttempt] = useState(0);
-  const [opened, setOpened] = useState<SellerEffort | null>(null);
+  // The seller whose day is open; their numbers are always the page's own.
+  const [openedId, setOpenedId] = useState<string | null>(null);
+  const setOpened = (seller: SellerEffort | null) =>
+    setOpenedId(seller?.person_id ?? null);
   const chosen = PERIODS.find((item) => item.key === period) ?? PERIODS[0];
   const phone = useOnPhone();
   // A phone can show any one past day (owner, 18 Dec 2026).
@@ -380,6 +383,11 @@ export function PerformanceView({
       : state.status === "loading"
         ? (last?.effort ?? null)
         : null;
+  const opened =
+    effort?.sellers.find((seller) => seller.person_id === openedId) ?? null;
+  // Gone with a read that failed, or that has nothing of theirs: it opens on a
+  // tap, never again by itself.
+  if (openedId && !opened) setOpenedId(null);
   const shown = state.status === "loading" && last ? last : { period, day };
   const counted = PERIODS.find((item) => item.key === shown.period) ?? chosen;
   const change = (next: Period) => {

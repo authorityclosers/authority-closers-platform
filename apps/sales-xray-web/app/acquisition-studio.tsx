@@ -676,9 +676,11 @@ export function AcquisitionStudio({
     allowance,
     error,
   );
-  // New analysis says it on the page, with the same step beside it: a card on
-  // top would only cover Recent calls and say it twice.
-  const minutesSaidHere = !embedded && !result && !submission && !busy;
+  // Where New analysis says it on the page, with the same step beside it, a
+  // card on top would only cover Recent calls and say it twice. Used-up minutes
+  // have no line there: those are the notice's to say.
+  const minutesSaidHere =
+    !embedded && !result && !submission && !busy && allowanceLine !== null;
   useEffect(() => {
     // Where no minutes can be bought here, the reason sits under Choose a
     // file instead (minutesBlockedReason), never a card over it.
