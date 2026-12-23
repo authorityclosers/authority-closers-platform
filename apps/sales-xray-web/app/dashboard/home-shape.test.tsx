@@ -7,8 +7,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HomeOutline } from "./home-outline";
 import {
   homeShapeInitScript,
+  keptHomeRole,
   noteHomeNeeds,
   noteHomeQuiet,
+  noteHomeRole,
 } from "./home-shape";
 
 (
@@ -20,6 +22,7 @@ const html = document.documentElement;
 function open(at: Date) {
   html.removeAttribute("data-home-quiet");
   html.removeAttribute("data-home-needs");
+  html.removeAttribute("data-home-role");
   html.style.removeProperty("--home-needs-row");
   vi.setSystemTime(at);
   new Function(homeShapeInitScript())();
@@ -116,4 +119,16 @@ it("draws both outlines of the day, the round Controls button's place, and one o
     ":global(html[data-home-quiet]) .quietWait { display: flex; } :global(html[data-home-quiet]) .quietWait + .topDeck { display: none; }",
   );
   expect(css).toContain("[data-still] .block { animation: none; }");
+});
+
+it("knows who looked last before anything paints, and only by a word it knows", () => {
+  open(MORNING);
+  expect(html.hasAttribute("data-home-role")).toBe(false);
+  noteHomeRole("manager");
+  open(MORNING);
+  expect(html.getAttribute("data-home-role")).toBe("manager");
+  expect(keptHomeRole()).toBe("manager");
+  window.localStorage.setItem("sx:home-role", "somebody");
+  open(MORNING);
+  expect(html.hasAttribute("data-home-role")).toBe(false);
 });

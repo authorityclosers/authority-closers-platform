@@ -8,9 +8,16 @@
  * without a jump. Which one: the role this device saw last, a seller's until
  * it has seen one (orchestrator, 9 Nov 2026: the route drew the old
  * dashboard's outline, "Last 30 days" and a chart, for 1 to 7 s on 3G).
+ *
+ * The phone apps' first screen is the same for everybody, and an owner's Home
+ * opened on a seller's for as long as the app took to start (23 Dec 2026): it
+ * holds both outlines, and the stylesheet shows the one this device had last
+ * (home-first.module.css).
  */
 
 import { FoundersBrainOutline } from "./founders-brain-link";
+import { useStarted } from "./home-first";
+import first from "./home-first.module.css";
 import { MoneyOutline } from "./money-card";
 import { TeamMore, useKeptSides } from "./sales-home";
 import { SellerOutline } from "./seller-home";
@@ -21,6 +28,23 @@ import styles from "./sales-home.module.css";
 const nothing = () => {};
 
 export function HomeOutline({ manager }: { manager: boolean }) {
+  const started = useStarted();
+  const roles = started ? [manager] : [false, true];
+  return roles.map((role) => {
+    const name = role ? "manager" : "seller";
+    return (
+      <div
+        key={name}
+        className={first.role}
+        data-guess={started ? undefined : name}
+      >
+        <Outline manager={role} />
+      </div>
+    );
+  });
+}
+
+function Outline({ manager }: { manager: boolean }) {
   const sides = useKeptSides(null);
   return (
     <div

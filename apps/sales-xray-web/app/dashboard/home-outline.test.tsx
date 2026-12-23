@@ -1,5 +1,8 @@
 import { act, type AnchorHTMLAttributes, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("next/link", () => ({
@@ -22,6 +25,7 @@ import {
   type WorkspaceAccessValue,
 } from "../workspace-access";
 import { DashboardSkeleton } from "./dashboard-skeleton";
+import { ROLE_ATTRIBUTE } from "./home-shape";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -29,9 +33,18 @@ import { DashboardSkeleton } from "./dashboard-skeleton";
 
 let root: Root;
 let host: HTMLDivElement;
+/** The window is a computer's, 900 px or more. */
+let wide = false;
 
 beforeEach(() => {
   window.localStorage.clear();
+  document.documentElement.removeAttribute("data-home-role");
+  wide = false;
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: wide && query.includes("min-width"),
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async () => new Response("{}", { status: 404 })),
@@ -122,4 +135,66 @@ it("keeps the role the workspace list gives, for the next visit", async () => {
   });
   expect(window.localStorage.getItem("sx:home-role")).toBe("manager");
   expect(host.querySelector('[data-mode="team"]')).not.toBeNull();
+});
+
+// 23 Dec 2026: the phone apps' first screen is the same for everybody, so an
+// owner's Home opened on a seller's until the app had started.
+it("sends both outlines while nobody has said who is looking", () => {
+  const sent = document.createElement("div");
+  sent.innerHTML = renderToString(
+    <WorkspaceAccessContext.Provider value={listing}>
+      <DashboardSkeleton />
+    </WorkspaceAccessContext.Provider>,
+  );
+  const outline = (role: string) =>
+    sent.querySelector(`[data-guess="${role}"] [data-mode]`);
+  expect(outline("seller")?.getAttribute("data-mode")).toBe("mine");
+  expect(outline("manager")?.getAttribute("data-mode")).toBe("team");
+  // And a computer's own shapes, for either layout.
+  expect(
+    [...sent.querySelectorAll("[data-look][data-role]")].map(
+      (shape) =>
+        `${shape.getAttribute("data-look")} ${shape.getAttribute("data-role")}`,
+    ),
+  ).toEqual([
+    "calm manager",
+    "calm seller",
+    "classic manager",
+    "classic seller",
+    "any none",
+  ]);
+});
+
+it("shows the one this device had last, by the mark the first script sets", () => {
+  for (const sheet of ["home-first.module.css", "desk-wait.module.css"]) {
+    const css = readFileSync(join(__dirname, sheet), "utf8");
+    for (const role of ["manager", "none"])
+      expect(css).toContain(`html[${ROLE_ATTRIBUTE}="${role}"]`);
+  }
+});
+
+it("keeps the shape of its own Home on a Classic computer", async () => {
+  wide = true;
+  window.localStorage.setItem("sx:home-role", "manager");
+  await draw(listing);
+  expect(host.querySelector("[data-mode]")).toBeNull();
+  expect(host.querySelector('[data-look="classic"]')).not.toBeNull();
+  // Once the list says who is looking, theirs alone.
+  await draw({
+    ...listing,
+    status: "ready",
+    authenticated: true,
+    context: { tenantId: "t1", membershipId: "m1" },
+    workspaces: [
+      {
+        tenant_id: "t1",
+        membership_id: "m1",
+        name: "Made-up Academy",
+        kind: "organisation",
+        role: "owner",
+      },
+    ],
+  } as unknown as WorkspaceAccessValue);
+  expect(host.querySelectorAll("[data-look]")).toHaveLength(2);
+  expect(host.querySelector("[data-role]")).toBeNull();
 });
