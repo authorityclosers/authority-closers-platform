@@ -4,6 +4,7 @@ import { useEffect } from "react";
 
 import { readAccountProfile } from "../account-profile-client";
 import { readCallSummary } from "../dashboard/dashboard-data";
+import { useUploadSession } from "../hooks/upload-session";
 import { looksLikeApp } from "../in-app";
 import { profileDetails } from "../settings/profile-details-client";
 import { useWorkspaceAccess } from "../workspace-access";
@@ -36,6 +37,7 @@ import {
  */
 export function FirstRunGate({ website = false }: { website?: boolean }) {
   const access = useWorkspaceAccess();
+  const upload = useUploadSession();
   const personId =
     access?.authenticated === true && access.status === "ready"
       ? access.context?.personId
@@ -50,6 +52,11 @@ export function FirstRunGate({ website = false }: { website?: boolean }) {
   useEffect(() => {
     if (!personId || organisations === null || !freshSignIn()) return;
     if (website && looksLikeApp(window.navigator.userAgent, window)) return;
+    // A recording is on its way up: nobody is taken away from it.
+    if (website && upload && upload.getSnapshot().phase !== "idle") {
+      forgetFreshSignIn();
+      return;
+    }
     holdFirstRun(true);
     if (needsPick(enabled ?? 0)) {
       forgetFreshSignIn();
@@ -103,7 +110,7 @@ export function FirstRunGate({ website = false }: { website?: boolean }) {
       controller.abort();
       holdFirstRun(false);
     };
-  }, [personId, organisations, enabled, website]);
+  }, [personId, organisations, enabled, website, upload]);
 
   return null;
 }

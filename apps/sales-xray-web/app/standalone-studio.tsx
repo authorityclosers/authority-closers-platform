@@ -71,6 +71,7 @@ import {
   type LeftWorkspace,
 } from "./workspace-left";
 import { FirstCallGuide } from "./guide-host";
+import { settleFreshSignIn } from "./welcome/setup-state";
 
 const loadingOptions = { loading: FeatureLoading };
 
@@ -946,6 +947,7 @@ function StandaloneStudioView({
           }}
           onAuthenticated={() => {
             if (selected) openProfileGate(selected.intentId);
+            settleFreshSignIn(window.location.pathname);
             setAuthRequested(false);
             setView({ kind: "loading" });
             setAttempt((value) => value + 1);

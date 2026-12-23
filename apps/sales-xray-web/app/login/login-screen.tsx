@@ -1,6 +1,7 @@
 "use client";
 
 import { AccountAuth } from "../account-auth";
+import { settleFreshSignIn } from "../welcome/setup-state";
 
 /** Return to a same-origin app path after sign-in; anything else goes home. */
 export function safeNextPath(search: string): string {
@@ -27,7 +28,9 @@ export function LoginScreen({
     <AccountAuth
       startWith={startWith}
       onAuthenticated={() => {
-        window.location.assign(safeNextPath(window.location.search));
+        const path = safeNextPath(window.location.search);
+        settleFreshSignIn(path);
+        window.location.assign(path);
       }}
     />
   );
