@@ -22,7 +22,8 @@
  * - Forgotten at log out, on a signed-out answer, on a change of company and
  *   by Refresh app data; older than a day counts as nothing.
  * - Never keep what is only allowed for a moment: a full phone number, a
- *   recording's address, a sign-in code.
+ *   recording's address, a sign-in code. An answer that may hold one goes
+ *   through forDevice (kept-safe.ts) first.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 
@@ -32,8 +33,8 @@ const DATABASE = "sx-kept";
 const STORE = "screens";
 /** Older than this, a kept screen is not worth a first look. */
 export const KEPT_FOR_MS = 24 * 60 * 60 * 1000;
-/** Per owner; the oldest goes first. */
-export const KEPT_MOST = 40;
+/** Per owner; the oldest goes first. Home alone keeps some thirty. */
+export const KEPT_MOST = 80;
 
 type Entry = { owner: string; name: string; at: number; value: unknown };
 
