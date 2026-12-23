@@ -160,6 +160,37 @@ _RELATIVE: Final = re.compile(
     r"\b(?:in|after)\s+(\d{1,3})\s*(min|mins|minutes|minute|hr|hrs|hour|hours|day|days)\b"
     r"|\b(\d{1,3})\s*(ghante|ghanta|ghante\s+baad|din)\s*(?:baad|bad|mein|me)?\b"
 )
+# The same with the number as a word: "in two days", "do din baad", "दो दिन बाद".
+_NUMBERS: Final[dict[str, int]] = {
+    word: number
+    for number, words in enumerate(
+        (
+            "one ek एक",
+            "two do don दो दोन",
+            "three teen tin तीन",
+            "four char chaar चार",
+            "five paanch panch pach पांच पाँच पाच",
+            "six chhe छह सहा",
+            "seven saat सात",
+            "eight aath आठ",
+            "nine nau नौ नऊ",
+            "ten das दस दहा",
+        ),
+        start=1,
+    )
+    for word in words.split()
+}
+_NUMBER: Final = "|".join(sorted(_NUMBERS, key=len, reverse=True))
+_RELATIVE_WORDS: Final = re.compile(
+    rf"\b(?:in|after)\s+(?P<number>{_NUMBER})\s+(?P<unit>min|hour|hr|day)(?:ute)?s?\b"
+    rf"|(?<![\w])(?P<number_>{_NUMBER})\s+(?P<unit_>ghant[ea]|taas|din|divas|घंटे|घंटा|तास|दिन|दिवस)"
+    r"\s+(?:(?:ke|के)\s+)?(?:baad\b|bad\b|nantar\b|बाद|नंतर)"
+)
+# "Do teen din baad", "two or three days": no one day.
+_WORD_SPAN: Final = re.compile(
+    rf"(?<![\w])(?:{_NUMBER})\s*(?:-|–|,|\bto\b|\bor\b|\bya\b|\bse\b|या|से)?\s*(?:{_NUMBER})"
+    r"\s+(?:days?|din|divas|दिन|दिवस|hours?|ghant[ea]|घंटे|तास)"
+)
 _NEXT_WEEK: Final = re.compile(r"\bnext week\b|\bagle hafte\b|पुढच्या आठवड्यात")
 _CLAUSES: Final = re.compile(
     r"[.;!?\n]+|,\s+(?=(?:and|aur|then|also)\b)|\b(?:and then|also|aur phir)\b|आणि नंतर"
@@ -268,6 +299,15 @@ def _read_when(text: str) -> _When:
             relative = timedelta(hours=amount)
         else:
             relative = timedelta(days=amount)
+    elif _WORD_SPAN.search(text) is None and (found := _RELATIVE_WORDS.search(text)):
+        amount = _NUMBERS[found["number"] or found["number_"]]
+        unit = found["unit"] or found["unit_"]
+        if unit == "min":
+            relative = timedelta(minutes=amount)
+        elif unit in ("day", "din", "divas", "दिन", "दिवस"):
+            relative = timedelta(days=amount)
+        else:
+            relative = timedelta(hours=amount)
     clock, exact = _clock(text, part_hour)
     return _When(
         day_offset=day_offset,
@@ -376,6 +416,11 @@ _NOT: Final = re.compile(r"(?<!if )\bnot\s+(?:on\s+)?$")
 _NOT_IT: Final = re.compile(r"\s*(?:nahin?|nako|नहीं|नाही|नको)(?![a-z])(?!\s+(?:toh?\b|तो|तर))")
 # "2-3 days": no one day.
 _SPAN: Final = re.compile(r"\d\s*(?:-|–|to|or|ya|se)\s*\d{1,3}\s*(?:days?|din|दिन|दिवस)")
+# "Sunday chhod ke kabhi bhi", "any day except Sunday": the day it is not, and no other named.
+_EXCEPT: Final = re.compile(
+    r"\b(?:except|excluding|other than|apart from|any day but)\b"
+    r"|\b(?:chh?od|chh?or)\s*(?:ke|kar)\b|\bsodun\b|छोड़\s*(?:के|कर)|सोडून"
+)
 _BEFORE: Final = re.compile(r"\bbefore\s+(?:the\s+|this\s+|next\s+|coming\s+)?$")
 _BEFORE_IT: Final = re.compile(r"\s*(?:(?:ke|se)\s+)?(?:pehle|pahle)\b|\s*(?:से\s*)?(?:पहले|आधी)")
 _AFTER: Final = re.compile(
@@ -451,7 +496,11 @@ def settle(when: Mapping[str, Any], at: datetime) -> dict[str, Any]:
     said, today = _read_when(words), local.date()
     moment, known = resolve(said, "call_back", at)
     itself = _DATE_ITSELF.search(words) is not None or _COUNTED.search(words) is not None
-    itself = itself or (said.weekday is not None and said.relative is not None)
+    itself = itself or _EXCEPT.search(words) is not None
+    # "Kal se do din baad": two days from tomorrow, which only the AI worked out.
+    itself = itself or (
+        said.relative is not None and (said.weekday is not None or bool(said.day_offset))
+    )
     given, clock = settled.get("date"), settled.get("time")
     if given is None:
         if known and not itself:
@@ -468,7 +517,7 @@ def settle(when: Mapping[str, Any], at: datetime) -> dict[str, Any]:
     if hour is None:
         hour = said.clock or (time(said.part_hour, 0) if said.part_hour is not None else None)
     meant: set[int] = set()
-    if not itself and _SPAN.search(words) is None:
+    if not itself and _SPAN.search(words) is None and _WORD_SPAN.search(words) is None:
         meant = _days_meant(words, said, local)
     if meant:
         # Friday, said on a Friday: today only while that time is still to come.
@@ -476,6 +525,9 @@ def settle(when: Mapping[str, Any], at: datetime) -> dict[str, Any]:
         gone = gone and _on(day, hour or time(10, 0)) <= local
         if gone or (day - today).days not in meant:
             day = moment.date()
+            if (day - today).days not in meant and not gone:
+                # "The day after" names a day only this reading knows.
+                day = today + timedelta(days=min(meant))
     if clock is None and day == today == moment.date():
         hour = moment.time()
     settled["date"] = day.isoformat()
