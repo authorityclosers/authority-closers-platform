@@ -242,6 +242,11 @@ describe("password email activity continuity", () => {
     );
     expect(container.textContent).not.toContain("Check your inbox.");
     expect(container.textContent).toContain("invalid or expired");
+    // Opened by a mail filter before the person: the way to a new password.
+    const again = [...container.querySelectorAll("a")].find((link) =>
+      link.textContent?.startsWith("Already confirmed?"),
+    );
+    expect(again?.getAttribute("href")).toBe("/forgot-password");
   });
 
   it("uses neutral recovery confirmation and links pending verification to resend", async () => {

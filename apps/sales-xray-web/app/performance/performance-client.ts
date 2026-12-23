@@ -6,7 +6,7 @@
  */
 
 import type { HomeBreak } from "../dashboard/my-day-client";
-import { deskRequest } from "../leads/leads-client";
+import { deskRequest, REPORT_WAIT_MS } from "../leads/leads-client";
 
 /** Effort on Inbound or on Cold leads. */
 export type SideEffort = {
@@ -92,5 +92,7 @@ export function readEffort(
   return deskRequest<Effort>(
     `/performance/sellers?days=${days}${month ? "&month=true" : ""}${on ? `&on=${on}` : ""}`,
     { signal },
+    false,
+    REPORT_WAIT_MS,
   );
 }

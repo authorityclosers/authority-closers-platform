@@ -11,6 +11,7 @@ import {
   deskJson,
   deskRequest,
   readLead,
+  REPORT_WAIT_MS,
   type LeadDetail,
   type LeadRow,
 } from "../leads-client";
@@ -395,7 +396,12 @@ export function readPipelineReport(
 ) {
   const query = new URLSearchParams({ days: String(days) });
   if (pipeline) query.set("pipeline", pipeline);
-  return deskRequest<PipelineReport>(`/reports/pipeline?${query}`, { signal });
+  return deskRequest<PipelineReport>(
+    `/reports/pipeline?${query}`,
+    { signal },
+    false,
+    REPORT_WAIT_MS,
+  );
 }
 
 /** After a move, the lead as it stands (its new revision, history and moves). */

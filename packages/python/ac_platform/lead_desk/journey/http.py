@@ -47,6 +47,7 @@ from sqlalchemy import select
 
 from ac_platform.conversation_intelligence.sales_xray_tenants import SALES_XRAY_MEMBER_ROLES
 from ac_platform.http.auth import require_safe_origin
+from ac_platform.http.bounded_session import REPORT_SECONDS, in_time
 from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
@@ -1081,7 +1082,7 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
         """The pipeline's numbers: each lead once; conversions from history, Junk left
         out; Lost reasons, Junk by source, overdue and no next step; per seller and
         source. A seller sees their own leads' numbers."""
-        async with desk_for(request, response) as desk:
+        async with in_time(REPORT_SECONDS), desk_for(request, response) as desk:
             return await desk.pipeline_report(
                 days=days, pipeline=pipeline, owner=owner, source=source
             )

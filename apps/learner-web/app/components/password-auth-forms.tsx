@@ -492,6 +492,12 @@ export function VerifyEmailFlow({
     courseIntent,
     salesNext,
   );
+  const forgotPasswordHref = authIntentHref(
+    ROUTES.forgotPassword,
+    activityIntent,
+    courseIntent,
+    salesNext,
+  );
 
   async function resend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -626,6 +632,13 @@ export function VerifyEmailFlow({
           >
             Return to sign in
           </Link>
+          {/* A mail filter that opens the link first has confirmed it, and the
+              password of the sign-up is not kept then. */}
+          {state === "error" ? (
+            <Link className="text-link" href={forgotPasswordHref}>
+              Already confirmed? Choose a new password
+            </Link>
+          ) : null}
         </>
       ) : null}
     </div>

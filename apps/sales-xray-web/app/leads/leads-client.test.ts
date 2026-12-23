@@ -24,6 +24,7 @@ import {
   readLeads,
   readNext,
   READ_WAIT_MS,
+  readPerformance,
   LeadsError,
   splitList,
   type LeadRow,
@@ -175,6 +176,26 @@ describe("API client", () => {
         status: 0,
       });
       expect(given?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives a report over a whole period more time", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          () =>
+            new Promise<Response>((answer) =>
+              setTimeout(() => answer(Response.json({ days: 30 })), 45_000),
+            ),
+        ),
+      );
+      const read = readPerformance(30);
+      await vi.advanceTimersByTimeAsync(45_000);
+      expect(await read).toEqual({ days: 30 });
     } finally {
       vi.useRealTimers();
     }

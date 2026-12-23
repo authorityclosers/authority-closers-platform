@@ -789,9 +789,17 @@ const NO_ANSWER = "Sales XRay isn't answering. Try again.";
 
 /** How long a read waits for Sales XRay to answer, then for its words. */
 export const READ_WAIT_MS = 20_000;
+/** A report over a whole period: a team with tens of thousands of calls a
+ *  month needs half a minute. The server gives up just before (REPORT_SECONDS
+ *  in http/bounded_session.py), so a try again never runs beside it. */
+export const REPORT_WAIT_MS = 60_000;
 
 /** One step of a read, or "isn't answering" once it has waited long enough. */
-async function inTime<T>(step: Promise<T>, onLate: () => void): Promise<T> {
+async function inTime<T>(
+  step: Promise<T>,
+  onLate: () => void,
+  wait: number,
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -800,7 +808,7 @@ async function inTime<T>(step: Promise<T>, onLate: () => void): Promise<T> {
         timer = setTimeout(() => {
           onLate();
           reject(new LeadsError(NO_ANSWER, 0));
-        }, READ_WAIT_MS);
+        }, wait);
       }),
     ]);
   } finally {
@@ -814,6 +822,7 @@ async function request<T>(
   path: string,
   init: RequestInit = {},
   fresh = false,
+  wait = READ_WAIT_MS,
 ): Promise<T> {
   const write = (init.method ?? "GET").toUpperCase() !== "GET";
   // A write may change any lead: nothing read ahead or shared is shown after it.
@@ -856,6 +865,7 @@ async function request<T>(
       response = await inTime(
         earlyFetch(`${API}${path}`, options, !fresh),
         leave,
+        wait,
       );
     }
   } catch (error) {
@@ -865,7 +875,7 @@ async function request<T>(
       throw error;
     throw new LeadsError(NO_ANSWER, 0);
   }
-  const words = () => inTime(response.json() as Promise<unknown>, leave);
+  const words = () => inTime(response.json() as Promise<unknown>, leave, wait);
   try {
     if (!response.ok) {
       let detail: string | undefined;
@@ -2400,7 +2410,12 @@ export type Period = 1 | 7 | 30;
 
 /** How sales went today, or over 7 or 30 days, beside the period before. */
 export function readPerformance(days: Period, signal?: AbortSignal) {
-  return request<Performance>(`/reports/performance?days=${days}`, { signal });
+  return request<Performance>(
+    `/reports/performance?days=${days}`,
+    { signal },
+    false,
+    REPORT_WAIT_MS,
+  );
 }
 
 export function saveRep(
