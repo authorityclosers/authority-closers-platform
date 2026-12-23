@@ -9,6 +9,7 @@
 import { CalendarClock, MessageCircle, Phone, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { notify } from "../notice-center";
 import { Button } from "../ui/kit";
 import { Picker } from "../ui/picker";
 import { ActionSheet } from "./action-sheet";
@@ -87,6 +88,18 @@ export function LeadActions({
       onChanged();
       window.setTimeout(onClose, 700);
     } catch (reason) {
+      if (reason instanceof LeadsError && reason.kept) {
+        // Kept on this phone, it goes by itself: booked as far as they go.
+        buzz("done");
+        notify({
+          id: `next-call-${row.lead_id}`,
+          tone: "info",
+          title: `Next call ${when(at.toISOString())}`,
+          message: reason.message,
+        });
+        onClose();
+        return;
+      }
       setError(
         reason instanceof LeadsError ? reason.message : "Not saved. Try again.",
       );

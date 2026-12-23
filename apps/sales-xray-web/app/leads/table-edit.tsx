@@ -31,7 +31,6 @@ import {
   readLead,
   readTeam,
   reassign,
-  type LeadDetail,
   type LeadRow,
   type Stage,
 } from "./leads-client";
@@ -67,10 +66,10 @@ const SETTLE_MS = 1200;
 const MAIN = "main";
 
 function save(
-  lead: Pick<LeadRow, "lead_id" | "revision">,
+  lead: LeadRow,
   column: EditColumn,
   value: string,
-): Promise<LeadDetail> {
+): Promise<{ lead: LeadRow }> {
   switch (column) {
     case "name":
       return editLead(lead, { name: value });
@@ -277,16 +276,16 @@ export function useLeadEdits(
     setPending((now) => new Map(now).set(id, { ...now.get(id), ...patch }));
     const run = (queue.current.get(id) ?? Promise.resolve())
       .then(async () => {
-        const detail = await save(
+        const { lead } = await save(
           {
-            lead_id: id,
+            ...row,
             revision: Math.max(row.revision, revisions.current.get(id) ?? 0),
           },
           column,
           value,
         );
-        revisions.current.set(id, detail.lead.revision);
-        setSaved((now) => new Map(now).set(id, detail.lead));
+        revisions.current.set(id, lead.revision);
+        setSaved((now) => new Map(now).set(id, lead));
       })
       .catch((reason: unknown) => {
         // Lead OS: the stage asks for something (a reason, a follow-up, the
@@ -298,6 +297,16 @@ export function useLeadEdits(
           latest.current.rights?.onNeeds
         ) {
           latest.current.rights.onNeeds(row, value);
+          return;
+        }
+        // Kept here, it goes by itself: nobody types it a second time.
+        if (reason instanceof LeadsError && reason.kept) {
+          notify({
+            id: "lead-edit",
+            tone: "info",
+            title: "Your change is kept",
+            message: reason.message,
+          });
           return;
         }
         const changed = reason instanceof LeadsError && reason.status === 409;

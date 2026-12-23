@@ -6,7 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("../notice-center", () => ({ notify: vi.fn() }));
 
 import { notify } from "../notice-center";
-import type { LeadRow } from "./leads-client";
+import { resetWrites, setWriteIdentity } from "../sync/write-queue";
+import { KEPT_MESSAGE, type LeadRow } from "./leads-client";
 import { LeadsTable } from "./leads-table";
 
 (
@@ -388,4 +389,24 @@ it("waits for a lead's last save before the next, and says when someone else cha
   expect(onSaved).toHaveBeenCalled();
   // What was picked goes back to what the server last said.
   expect(cell(id(1), "stage")?.textContent).toContain("Keen to join");
+});
+
+it("says a change is kept when Sales XRay doesn't answer, and never that it wasn't saved", async () => {
+  localStorage.clear();
+  resetWrites();
+  setWriteIdentity("person-1:tenant-1");
+  await show([row(1)], { canManage: true });
+  await click(button("Rename Meera Fictional"));
+  await type(editor()!, "Meera Joshi");
+  vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
+  await press(editor()!, "Enter");
+  expect(vi.mocked(notify).mock.calls.map(([notice]) => notice)).toEqual([
+    {
+      id: "lead-edit",
+      tone: "info",
+      title: "Your change is kept",
+      message: KEPT_MESSAGE,
+    },
+  ]);
+  resetWrites();
 });

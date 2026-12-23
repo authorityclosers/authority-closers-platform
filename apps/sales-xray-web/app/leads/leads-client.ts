@@ -1914,13 +1914,38 @@ export function undoResult(
   ).then(moved);
 }
 
-/** Move a lead to one of the business's stages without a call (Lead stages). */
+/** Where a move put a lead, in the move's own answer. */
+export type MadeMove = {
+  revision: number;
+  stage: string;
+  step: string;
+  stepLabel: string;
+  stageAt: string | null;
+};
+
+/** A moved lead that can't be read again yet: its new stage from the move's own
+ *  answer, which the lists and To call follow at once too. */
+export function leadAfterMove(lead: LeadRow, made: MadeMove): LeadRow {
+  const now: LeadRow = {
+    ...lead,
+    revision: made.revision,
+    stage: made.stage as Stage,
+    step: made.step,
+    stage_label: made.stepLabel,
+    stage_at: made.stageAt,
+  };
+  noteLeadMoved(now);
+  return now;
+}
+
+/** Move a lead to one of the business's stages without a call (Lead stages).
+ *  `detail` is null when it is moved but can't be read again yet. */
 export async function moveToStage(
-  lead: Pick<LeadRow, "lead_id" | "revision">,
+  lead: LeadRow,
   step: string,
   command = commandId(),
-): Promise<LeadDetail> {
-  await request<unknown>(
+): Promise<{ lead: LeadRow; detail: LeadDetail | null }> {
+  const made = await request<MadeMove>(
     `/leads/${encodeURIComponent(lead.lead_id)}/stage`,
     json("POST", {
       commandId: command,
@@ -1928,7 +1953,8 @@ export async function moveToStage(
       step,
     }),
   );
-  return moved(await readLead(lead.lead_id));
+  const detail = await readLead(lead.lead_id).then(moved, () => null);
+  return { lead: detail?.lead ?? leadAfterMove(lead, made), detail };
 }
 
 /** The lead a call's report belongs to, when this person may open it; else

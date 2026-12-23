@@ -105,7 +105,6 @@ import {
   readAnswerState,
   type AnswerPicks,
 } from "./after-call-draft";
-import { noteLeadMoved } from "./lead-moves";
 import { noteStageUsed, usedMost } from "./used-stages";
 import { haptic } from "../ui/haptics";
 import { isPlaying, playSound } from "../sounds/player";
@@ -159,6 +158,7 @@ import {
   type OutreachGuard,
   type Stage,
   heldByLimits,
+  leadAfterMove,
   logTouch,
   readOutreach,
   setFollowUp,
@@ -5463,16 +5463,7 @@ export function LeadCard({
   // Moved, and the lead didn't come back: its new stage at once, here and in
   // the lists; the rest as soon as it is read.
   const movedUnread = (made: Moved) => {
-    const now: LeadRow = {
-      ...lead,
-      revision: made.revision,
-      stage: made.stage as Stage,
-      step: made.step,
-      stage_label: made.stepLabel,
-      stage_at: made.stageAt,
-    };
-    noteLeadMoved(now);
-    onChanged({ ...detail, lead: now });
+    onChanged({ ...detail, lead: leadAfterMove(lead, made) });
     notifyLeadEvidenceChanged(lead.lead_id);
   };
   const [messaging, setMessaging] = useState<{
