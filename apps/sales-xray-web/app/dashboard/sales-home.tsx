@@ -95,13 +95,14 @@ function useTeamLeadCount(enabled: boolean): number | null | undefined {
     if (!enabled) return;
     const controller = new AbortController();
     sharedRead(
-      "team:stages",
+      "team:reps",
       (signal) => readTeam(signal),
       controller.signal,
     ).then(
       (team) => {
         if (controller.signal.aborted) return;
-        keepHome("team:stages", team);
+        // Team today's card has it at once.
+        keepHome("team:reps", team);
         setTotal(
           Object.values(team.by_stage).reduce((sum, n) => sum + n, 0) +
             (team.unassigned ?? 0),

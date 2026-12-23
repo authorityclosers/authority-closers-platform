@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useSyncExternalStore,
@@ -487,6 +488,24 @@ export function ViewTabs({
   // (owner, live bench, 12 Dec 2026: "needs animation while shifting; the
   // line under it is a very old UI").
   const track = useRef<HTMLDivElement>(null);
+  // Counts arriving widen the tabs: the chosen one, All Leads at the row's end,
+  // is brought back into view once. After that the row stays where a finger
+  // left it.
+  const counted = counts !== null;
+  useEffect(() => {
+    if (!counted) return;
+    const chosen = track.current?.querySelector<HTMLElement>(
+      '[aria-selected="true"]',
+    );
+    const row = chosen?.closest<HTMLElement>('[role="tablist"]')?.parentElement;
+    if (!chosen || !row) return;
+    const [tab, seen] = [
+      chosen.getBoundingClientRect(),
+      row.getBoundingClientRect(),
+    ];
+    if (tab.right > seen.right) row.scrollLeft += tab.right - seen.right + 12;
+    else if (tab.left < seen.left) row.scrollLeft -= seen.left - tab.left + 12;
+  }, [counted, value]);
   useLayoutEffect(() => {
     const node = track.current;
     if (!node) return;

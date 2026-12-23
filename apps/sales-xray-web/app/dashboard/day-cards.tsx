@@ -24,8 +24,16 @@ const FACES = 3;
 export function TeamDayCard() {
   // The Team page's own keys and rule, so its first group is this number.
   const effort = useHomeRead("effort:1", (signal) => readEffort(1, signal));
-  const team = useHomeRead("team:reps", (signal) => readTeam(signal));
-  const aims = useHomeRead("team:targets", (signal) => readTeamTargets(signal));
+  // The rest waits for the day's calls, which Home reads anyway: it never
+  // stands in the way of the first screen on a slow phone.
+  const ready = effort.value !== null;
+  const team = useHomeRead(ready ? "team:reps" : "team:wait", async (signal) =>
+    ready ? readTeam(signal) : null,
+  );
+  const aims = useHomeRead(
+    ready ? "team:targets" : "team:wait",
+    async (signal) => (ready ? readTeamTargets(signal) : null),
+  );
   // The minute Home opened: the count does not tick on its own.
   const [now] = useState(() => Date.now());
   const known =
@@ -48,38 +56,38 @@ export function TeamDayCard() {
   return (
     // A section: Home keeps it above Each seller (team-floor .mineBlock).
     <section aria-label="Team today">
-    <Link
-      data-sx-feature="home_team_day_open"
-      className={`${styles.card} ${styles.team}`}
-      href="/organisation/team"
-    >
-      {help.length ? (
-        <span className={styles.faces} aria-hidden="true">
-          {help.slice(0, FACES).map((row) => (
-            <Initials
-              key={row.personId}
-              name={row.name}
-              id={row.personId}
-              photo={row.photo}
-              size={40}
-            />
-          ))}
+      <Link
+        data-sx-feature="home_team_day_open"
+        className={`${styles.card} ${styles.team}`}
+        href="/organisation/team"
+      >
+        {help.length ? (
+          <span className={styles.faces} aria-hidden="true">
+            {help.slice(0, FACES).map((row) => (
+              <Initials
+                key={row.personId}
+                name={row.name}
+                id={row.personId}
+                photo={row.photo}
+                size={40}
+              />
+            ))}
+          </span>
+        ) : (
+          <span className={styles.icon} aria-hidden="true">
+            <UsersRound size={21} strokeWidth={2} />
+          </span>
+        )}
+        <span className={styles.words}>
+          <strong>Team today</strong>
+          <small>
+            {help.length
+              ? `${count(help.length, "seller needs", "sellers need")} your help`
+              : "Each seller's day and targets"}
+          </small>
         </span>
-      ) : (
-        <span className={styles.icon} aria-hidden="true">
-          <UsersRound size={21} strokeWidth={2} />
-        </span>
-      )}
-      <span className={styles.words}>
-        <strong>Team today</strong>
-        <small>
-          {help.length
-            ? `${count(help.length, "seller needs", "sellers need")} your help`
-            : "Each seller's day and targets"}
-        </small>
-      </span>
-      <ChevronRight size={18} aria-hidden="true" />
-    </Link>
+        <ChevronRight size={18} aria-hidden="true" />
+      </Link>
     </section>
   );
 }

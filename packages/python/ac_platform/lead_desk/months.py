@@ -45,9 +45,12 @@ class Months(Model):
 def first_of(text: str) -> date:
     """ "2026-10" as its first day."""
     try:
-        return date.fromisoformat(f"{text}-01")
+        month = date.fromisoformat(f"{text}-01")
     except ValueError:
         raise DeskError(422, "Pick a month.") from None
+    if month.year < 2000:
+        raise DeskError(422, "Pick a month.")
+    return month
 
 
 def after(month: date) -> date:

@@ -2600,17 +2600,21 @@ class LeadDesk:
         older_count = None
         age_counts: dict[str, int] | None = None
         threshold = None
+        fresh_clause: Any = None
+        day_old: Any = None
+        stage_old: Any = None
         if fresh or inactive_only:
             _, config = await self.settings()
             threshold = older_leads.days(config)
             older = older_leads.predicate(self.now, threshold)
             # Out of the way means out of the day's work. A lead that was interested or had
             # its demo in August stays in its stage's list and count, however quiet since.
-            kept_out = (
-                older
-                if view in ("to_call", "follow_ups") or due is not None
-                else and_(older, Lead.stage != "interested")
-            )
+            # A promise to an interested lead that is long past is late, on a computer as on
+            # a phone: it is never a lead that can still come.
+            quiet = and_(older, Lead.stage != "interested")
+            day_old = quiet if due == "late" else older
+            stage_old = quiet if due is None or due == "late" else older
+            kept_out = day_old if view in ("to_call", "follow_ups") else stage_old
             older_scope = list(where)
             if scope == "mine":
                 older_scope.append(Lead.owner_person_id == self.viewer.person_id)
@@ -2629,7 +2633,8 @@ class LeadDesk:
                     where.extend((Lead.owner_person_id.is_not(None), ~older_leads.active_owner()))
             elif since is None and until is None:
                 # Asked for by the days they came in, they all show, however quiet since.
-                where.append(~kept_out)
+                fresh_clause = ~kept_out
+                where.append(fresh_clause)
         if shelf is not None:
             # The Archived list and the Bin (shelf.py): every side, no work view; the Bin
             # is for owners and admins only.
@@ -2822,7 +2827,10 @@ class LeadDesk:
             rest = [
                 item
                 for item in where
-                if item is not view_clause and item is not split and item is not step_clause
+                if item is not view_clause
+                and item is not split
+                and item is not step_clause
+                and item is not fresh_clause
             ]
             to_call = in_view("to_call", day_end, waiting)
             follow_ups = in_view("follow_ups", day_end)
@@ -2834,13 +2842,20 @@ class LeadDesk:
                 to_call = and_(to_call, *counted)
                 follow_ups = and_(follow_ups, *counted)
                 interested = and_(interested, *counted)
+            everyone: Any = true()
+            if fresh_clause is not None:
+                # Each tab leaves out what its own list does, whichever tab is open.
+                to_call = and_(to_call, ~day_old)
+                follow_ups = and_(follow_ups, ~day_old)
+                interested = and_(interested, ~stage_old)
+                everyone = ~stage_old
             found = (
                 await self.db.execute(
                     select(
                         func.count().filter(to_call),
                         func.count().filter(follow_ups),
                         func.count().filter(interested),
-                        func.count(),
+                        func.count().filter(everyone),
                     ).where(*rest)
                 )
             ).one()
