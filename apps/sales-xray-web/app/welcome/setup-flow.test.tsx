@@ -328,7 +328,7 @@ it("sets up a business one question at a time, then adds the first lead", async 
   expect(host.textContent).toContain("Lead stages for real estate");
   expect(host.textContent).toContain("2 invites sent");
   // Leads from ads: the apps are one tap away too.
-  expect(host.textContent).toContain("Connect Facebook or WhatsApp");
+  expect(host.textContent).toContain("Connect ads or WhatsApp");
   await press("Add your first lead");
 
   expect(writes()).toEqual([

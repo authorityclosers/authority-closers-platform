@@ -947,10 +947,13 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               aria-valuemax={steps.length}
               aria-valuenow={index + 1}
             >
-              <span
-                className={styles.fill}
-                style={{ width: `${((index + 1) / steps.length) * 100}%` }}
-              />
+              {steps.map((each, at) => (
+                <span
+                  key={each}
+                  className={styles.part}
+                  data-done={at <= index || undefined}
+                />
+              ))}
             </span>
           </div>
         ) : null}
@@ -1510,7 +1513,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                 onClick={() => exit("done", "/settings/apps")}
               >
                 <Plug size={16} aria-hidden="true" />
-                Connect Facebook or WhatsApp
+                Connect ads or WhatsApp
               </button>
             ) : null}
             {path === "solo" || (path === "join" && !joined.works) ? null : (
