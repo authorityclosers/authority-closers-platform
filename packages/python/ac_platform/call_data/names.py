@@ -199,6 +199,19 @@ _THEM = _said(
 _ASKING = _said("kya kaay क्या काय")  # "kya main Sharma Traders se baat kar raha hoon"
 _TOWARDS = _said("with to about regarding")  # "am I speaking with Sharma Traders"
 _CALLING = _said("call calling called")  # "I am calling you from Acme"
+# What says that we are, work or call from there. "Our engineer will visit Kothrud", "main kal
+# Kothrud aa jaunga" and "I have saved Sharma Traders" say where we go and what we do: that is
+# the customer's place and company.
+_FROM = _said("from based calling")  # before it
+_SE = _said("se से")  # right after it
+_TALKING = _said("calling speaking here based bol boltoy boltey बोल बोलतोय बोलतेय")  # after it
+_BEING = _said("is are am i'm we're")  # "we are Acme Homes"
+_OFFICE = _said("office branch company firm ऑफिस कार्यालय शाखा कंपनी")
+_OUR = _said(
+    "our my mera meri mere humara humari humare hamara hamari hamare"
+    " amcha amchi amche aamcha aamchi aamche"
+    " मेरा मेरी मेरे हमारा हमारी हमारे आमचा आमची आमचे आमच्या"
+)
 
 
 def same_company(heard: str | None, own: str | None) -> bool:
@@ -220,6 +233,20 @@ def _whose(clause: Sequence[str]) -> bool | None:
     return False if theirs else True if _US & set(clause) else None
 
 
+def _from_there(before: Sequence[str], after: Sequence[str], reach: int) -> bool:
+    """Our words up to the value and after it say that we are, work or call from there."""
+    line = {*before, *after}
+    return bool(
+        _FROM & set(before)
+        or _SE & set(after[:reach])
+        or _TALKING & set(after)
+        or (_OUR & line and _OFFICE & line)
+        or {"have", "office"} <= line
+        or _BEING & set(before[-1:])
+        or ("this", "is") in zip(before, before[1:], strict=False)
+    )
+
+
 def _says_ours(quote: str, value: str | None) -> bool:
     """Our salesperson's line gives this company or place as our own ("I am calling from Acme,
     Pune"), not as the customer's ("aap Nagpur se hain", "Sharma Traders, right?")."""
@@ -237,19 +264,24 @@ def _says_ours(quote: str, value: str | None) -> bool:
     stop = next((n for n, word in enumerate(after) if word in _STOPS), len(after))
     if "?" in after[: max(stop + 1, len(named) + 2)] or _TOWARDS & set(line[max(at - 1, 0) : at]):
         return False
+    # Written in a way we can't find ("पुण्यातून" for Pune): the whole line speaks for it.
+    rest = after[:stop] if at < len(line) else line
     # Back from the value, a clause at a time, to the first that says whose it is.
     clause: list[str] = []
+    before: list[str] = []
     for word in [*reversed(line[:at]), _PAUSE]:
         if word not in _STOPS:
             clause.insert(0, word)
+            before.insert(0, word)
             continue
         whose = _whose(clause)
         if whose is not None:
-            return whose and not _ASKING & set(clause)
+            ours = whose and not _ASKING & set(clause)
+            return ours and _from_there(before, rest, len(named))
         if word == "?":
             break
         clause = []
-    return _whose(after[:stop]) is True
+    return _whose(after[:stop]) is True and _from_there([], rest, len(named))
 
 
 def own_place(
