@@ -9,7 +9,8 @@
  * opens that step in the phone app (an organisation's seller); `&agreed=1` shows
  * the consent step for someone who agreed before; `?step=done-private` is the
  * last screen on a phone whose Phone app is Google's (recordings not working:
- * Set up recording or Not now, never finished). `?step=web` is the web's
+ * Set up recording or Not now, never finished); `&calls=yes|no` is an app that
+ * reads call history, allowed or not. `?step=web` is the web's
  * last step, `?step=update` an app too old, `?step=personal` a personal
  * workspace's first screen, and `?view=team` Team's Call capture list.
  * `?view=walk&step=welcome|alerts|calls|recordings|battery|analyse|test_call|all_set`
@@ -77,6 +78,7 @@ function phone(step: string) {
   const recorderOff = step === "recorder";
   const google = step === "private" || step === "done-private";
   const folder = !["recordings", "private"].includes(step);
+  const calls = read("calls");
   const battery = !["background", "recordings", "recorder", "private"].includes(
     step,
   );
@@ -119,7 +121,7 @@ function phone(step: string) {
       folderPickSupported: true,
       folderPicked: folder,
       truecaller: false,
-      callLogSupported: false,
+      callLogSupported: calls !== null,
       store: "play",
       blocked: {},
     },
@@ -128,6 +130,7 @@ function phone(step: string) {
       on: step === "done" || step === "done-private",
       wifiOnly: false,
       health: "off",
+      ...(calls ? { callLogMatch: calls === "yes" } : {}),
     },
   };
 }

@@ -858,7 +858,7 @@ a.row {
   margin: 0;
 }
 .phonesNote {
-  margin: 0 0 6px;
+  margin: 12px 0 0;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   line-height: var(--sx-leading-16);
