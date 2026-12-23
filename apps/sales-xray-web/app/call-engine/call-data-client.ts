@@ -141,6 +141,8 @@ export type Commitment = Readonly<{
   state: "pending" | "confirmed" | "edited" | "dismissed" | "auto" | "expired";
   /** The next call the seller set by hand, when this is a call back. */
   seller_time: Readonly<{ at: string; same: boolean }> | null;
+  /** What it became in the plan, by itself or by an answer. */
+  task?: Readonly<{ starts_at: string; status: string }> | null;
 }>;
 
 /** What was agreed in one call (its submission id). */

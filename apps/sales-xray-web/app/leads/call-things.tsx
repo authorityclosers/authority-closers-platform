@@ -23,14 +23,27 @@ import wrap from "./wrap-up.module.css";
 /** Long enough to read the last answer's word before the sheet goes on. */
 const ON_AFTER_MS = 700;
 
-/** Still to answer: nobody's yet, or added by itself. */
+/** Still to answer: nobody's yet, or added by itself and not done since. */
 const open = (thing: Commitment) =>
-  ["pending", "auto", "expired"].includes(thing.state);
+  thing.state === "auto"
+    ? !thing.task || thing.task.status === "open"
+    : ["pending", "expired"].includes(thing.state);
+
+/** Where it stands in the plan by itself, when that isn't the time said. */
+const planned = (thing: Commitment) =>
+  thing.state === "auto" &&
+  thing.task &&
+  (!thing.due_at ||
+    Math.abs(Date.parse(thing.task.starts_at) - Date.parse(thing.due_at)) >=
+      60_000)
+    ? thing.task.starts_at
+    : null;
 
 /** Its time can still be kept: it hasn't passed, or is in the plan already. */
 const timed = (thing: Commitment) =>
   !!thing.due_at &&
-  (thing.state === "auto" || Date.parse(thing.due_at) > Date.now());
+  ((thing.state === "auto" && !planned(thing)) ||
+    Date.parse(thing.due_at) > Date.now());
 
 export function CallThings({
   callId,
@@ -195,6 +208,7 @@ function Thing({
   const quote = thing.evidence?.[0]?.quote?.trim() || thing.text;
   const own =
     thing.seller_time && !thing.seller_time.same ? thing.seller_time.at : null;
+  const plan = planned(thing);
   return (
     <section className={styles.thing} aria-label={thing.label}>
       <strong className={styles.what}>
@@ -204,6 +218,8 @@ function Thing({
       {quote ? <q className={styles.quote}>{quote}</q> : null}
       {own && !said ? (
         <small className={styles.own}>You set {when(own)}</small>
+      ) : plan && !said ? (
+        <small className={styles.own}>In your plan · {when(plan)}</small>
       ) : null}
       {error ? (
         <p className={styles.error} role="alert">
