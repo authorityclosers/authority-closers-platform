@@ -77,6 +77,8 @@ class ProviderError(ValueError):
 
     diagnostic: str | None = None
     diagnostic_markers: tuple[str, ...] = ()
+    # How many times half the price of its audio a hearing without an answer may still cost.
+    half_prices: int = 0
 
 
 @dataclass(frozen=True)
@@ -580,6 +582,7 @@ class BoundedProviders:
         # Until one request of this call gets no answer there: the rest goes on standard.
         on_flex = flex_route and not person_waits
         asked_ms = 0
+        lost_ms = 0  # as gemini_audio.UNANSWERED_AUDIO_MS counts it
 
         def transcode_timeout() -> float:
             seconds = ceiling - self._monotonic()
@@ -604,19 +607,23 @@ class BoundedProviders:
             queue = gemini_tiers.FLEX_WINDOW_SECONDS if on_flex else 0
             return min(ceiling, self._monotonic() + seconds + queue)
 
-        def may_go_twice(round_ms: int) -> bool:
-            """Whether a request of this round that gets no answer on Flex goes once more on
-            standard: only while the call's ceiling covers the whole round sent both ways. A
-            later attempt (``split_audio``) can't see what the one before it cost."""
-            if not on_flex or split_audio:
+        def covered(audio_ms: int, unanswered_ms: int) -> bool:
+            """Whether the call's ceiling covers this much audio, all of it on standard. A later
+            attempt (``split_audio``) can't see what the one before it cost."""
+            if split_audio:
                 return False
             usage = {
-                gemini_audio.REQUEST_AUDIO_MS: asked_ms,
-                gemini_audio.STANDARD_AUDIO_MS: asked_ms,
-                gemini_audio.UNANSWERED_AUDIO_MS: round_ms,
+                gemini_audio.REQUEST_AUDIO_MS: audio_ms,
+                gemini_audio.STANDARD_AUDIO_MS: audio_ms,
+                gemini_audio.UNANSWERED_AUDIO_MS: lost_ms + unanswered_ms,
             }
             paise = estimate_provider_usage("gemini", model, usage, planning=True)["paise"]
             return type(paise) is int and paise <= reservation.quote.max_cost_paise
+
+        def may_go_twice(round_ms: int) -> bool:
+            """Whether a request of this round that gets no answer on Flex goes once more on
+            standard: only while the call's ceiling covers the whole round sent both ways."""
+            return on_flex and covered(asked_ms, round_ms)
 
         def with_duration(result: ProviderResult, duration: int) -> ProviderResult:
             standard = not result.usage.get(gemini_tiers.FLEX_USAGE) or result.usage.get(
@@ -631,9 +638,11 @@ class BoundedProviders:
                 },
             )
 
-        def send(
+        def wave(
             intervals: list[tuple[int, int]], *, recovery: bool, again: bool = False
-        ) -> list[ProviderResult] | None:
+        ) -> tuple[dict[int, ProviderResult], dict[int, ProviderError]] | None:
+            """The answers and the failures of these pieces of audio, by position; None when a
+            recovery has no time left."""
             nonlocal asked_ms, on_flex
             if recovery and ceiling - self._monotonic() < gemini_audio.MIN_SPLIT_SECONDS:
                 return None
@@ -645,7 +654,7 @@ class BoundedProviders:
                         if broker_deadline is None
                         else gemini_audio.cut(speech, offset, length, timeout=transcode_timeout())
                     )
-            except gemini_audio.GeminiAudioError as error:
+            except (gemini_audio.GeminiAudioError, ProviderError) as error:
                 if recovery:
                     return None
                 raise ProviderError(str(error)) from None
@@ -677,10 +686,11 @@ class BoundedProviders:
                         answered[position] = with_duration(future.result(), intervals[position][1])
                     except ProviderError as error:
                         failures[position] = error
-            if any(gemini_audio.UNANSWERED_AUDIO_MS in new.usage for new in answered.values()):
+            if any(
+                gemini_audio.UNANSWERED_AUDIO_MS in new.usage for new in answered.values()
+            ) or any(error.half_prices for error in failures.values()):
                 on_flex = False
-            if failures:
-                failure = max(failures.values(), key=_gemini_part_failure_priority)
+            if failures and answered and not again:
                 # The answers there are stay. Parts that were all refused, or never left, go
                 # once more while the step has time to hear them.
                 latest = self._clock() + ceiling - self._monotonic()
@@ -689,16 +699,34 @@ class BoundedProviders:
                     self._refusal_wait(error, reservation, REFUSAL_WAITS_SECONDS[-1], latest)
                     for error in failures.values()
                 ]
-                if answered and not again and None not in waits:
+                if None not in waits:
                     time.sleep(max(wait or 0 for wait in waits))
-                    left = [intervals[position] for position in failures]
+                    left = list(failures)
                     try:
-                        more = send(left, recovery=recovery, again=True)
+                        more = wave([intervals[at] for at in left], recovery=recovery, again=True)
                     except ProviderError as error:
-                        raise max(failure, error, key=_gemini_part_failure_priority) from None
+                        more = {}, dict.fromkeys(range(len(left)), error)
                     if more is not None:
-                        answered.update(zip(failures, more, strict=True))
-                        return [answered[position] for position in range(len(intervals))]
+                        answered.update((left[at], new) for at, new in more[0].items())
+                        failures = {
+                            left[at]: max(
+                                failures[left[at]], error, key=_gemini_part_failure_priority
+                            )
+                            for at, error in more[1].items()
+                        }
+            return answered, failures
+
+        def send(
+            intervals: list[tuple[int, int]], *, recovery: bool
+        ) -> list[ProviderResult] | None:
+            """Every piece's answer: the call can't go on without them, or, in a recovery, keeps
+            what it had where they were refused."""
+            outcome = wave(intervals, recovery=recovery)
+            if outcome is None:
+                return None
+            answered, failures = outcome
+            if failures:
+                failure = max(failures.values(), key=_gemini_part_failure_priority)
                 never_left = str(failure) == _CONNECTION_FAILED_BEFORE_SEND
                 if not recovery or (failure.failure_observation is None and not never_left):
                     raise failure
@@ -707,15 +735,39 @@ class BoundedProviders:
                 return None
             return [answered[position] for position in range(len(intervals))]
 
+        def hear_extra(intervals: list[tuple[int, int]]) -> list[ProviderResult | None]:
+            """What was heard in audio the call can do without, asked once while its ceiling and
+            its time allow. None stands for a piece without a readable answer: the call goes on
+            as it is, and audio that got no answer counts as possibly charged."""
+            nonlocal lost_ms
+            if not intervals or not covered(asked_ms + sum(ms for _, ms in intervals), 0):
+                return [None] * len(intervals)
+            answered, failures = wave(intervals, recovery=True) or ({}, {})
+            lost_ms += sum(intervals[at][1] * error.half_prices for at, error in failures.items())
+            usable: list[ProviderResult | None] = []
+            for at, (offset, _) in enumerate(intervals):
+                answer = answered.get(at)
+                if answer is not None and not gemini_audio.readable(answer.data):
+                    discarded.append((offset, answer))
+                    answer = None
+                usable.append(answer)
+            return usable
+
         discarded: list[tuple[int, ProviderResult]] = []
 
-        def with_discarded(result: ProviderResult) -> ProviderResult:
-            """One answer, with the usage of every other answer paid for on the way."""
-            usage = dict(result.usage)
-            for _, other in discarded:
-                for key, value in other.usage.items():
+        def paid(used: list[ProviderResult]) -> dict[str, int]:
+            """The usage of these answers and of all else that was asked for on the way."""
+            usage: dict[str, int] = {}
+            for result in [*used, *(other for _, other in discarded)]:
+                for key, value in result.usage.items():
                     usage[key] = usage.get(key, 0) + value
-            return replace(result, usage=usage)
+            if lost_ms:
+                lost = gemini_audio.UNANSWERED_AUDIO_MS
+                usage[lost] = usage.get(lost, 0) + lost_ms
+            return usage
+
+        def with_discarded(result: ProviderResult) -> ProviderResult:
+            return replace(result, usage=paid([result]))
 
         results: list[ProviderResult] | None
         if len(plan) == 1:
@@ -772,37 +824,54 @@ class BoundedProviders:
                 plan, results = final_plan, final_results
 
         plan, heard = list(plan), list(results)
+        # A part without a single word is heard again as an extra: its call goes on without it.
+        wordless = [
+            (offset, offset + length)
+            for (offset, length), result in zip(plan, heard, strict=True)
+            if gemini_audio.wordless(result.data)
+        ]
+        silent: set[int] = set()
 
         def has_sound(stretch: tuple[int, int, int]) -> bool:
             _, start, until = stretch
             return gemini_audio.sound_ms(speech, start, until - start) >= gemini_audio.TAIL_SOUND_MS
 
+        def unheard(*, extra: bool) -> list[tuple[int, int, int]]:
+            """The parts whose words stop early although there is sound: ``extra`` for what a
+            part without a single word was made of, else the others."""
+
+            def is_extra(index: int) -> bool:
+                offset, length = plan[index]
+                return any(a <= offset and offset + length <= b for a, b in wordless)
+
+            return [
+                end
+                for end in gemini_audio.unheard_ends(plan, [result.data for result in heard])
+                if is_extra(end[0]) == extra and end[1] not in silent and has_sound(end)
+            ]
+
         def hear_again(
-            stretches: list[tuple[int, int, int]], *, recovery: bool
-        ) -> list[tuple[int, int, int, list[tuple[tuple[int, int], ProviderResult]]]]:
-            """These wordless stretches with the pieces heard for them, the last one first."""
+            ends: list[tuple[int, int, int]],
+        ) -> list[tuple[int, int, list[tuple[tuple[int, int], ProviderResult]]]]:
+            """These wordless ends with the pieces heard for them, the last one first."""
             room = gemini_audio.MAX_PARTS - len(plan)
             asked = [
                 gemini_audio.again_parts(plan[index], start, room=count < room)
-                for count, (index, start, _) in enumerate(stretches)
+                for count, (index, start, _) in enumerate(ends)
             ]
-            answers = send([piece for pieces in asked for piece in pieces], recovery=recovery)
-            if answers is None:
-                return []
+            answers = send([piece for pieces in asked for piece in pieces], recovery=False)
+            assert answers is not None
             left = iter(answers)
             return [
-                (*stretch, [(piece, next(left)) for piece in pieces])
-                for stretch, pieces in zip(stretches, asked, strict=True)
+                (index, start, [(piece, next(left)) for piece in pieces])
+                for (index, start, _), pieces in zip(ends, asked, strict=True)
             ][::-1]
 
         def adds_words(
-            index: int,
-            again: list[tuple[tuple[int, int], ProviderResult]],
-            start: int,
-            until: int | None = None,
+            index: int, again: list[tuple[tuple[int, int], ProviderResult]], start: int
         ) -> bool:
             said = [(offset, answer.data) for (offset, _), answer in again]
-            return gemini_audio.adds_words(heard[index].data, said, start_ms=start, until_ms=until)
+            return gemini_audio.adds_words(heard[index].data, said, start_ms=start)
 
         def join(
             index: int, start: int, again: list[tuple[tuple[int, int], ProviderResult]]
@@ -810,29 +879,24 @@ class BoundedProviders:
             """The new pieces take the place of the part, or of its end from ``start`` on."""
             offset, _ = plan[index]
             pieces = list(again)
-            if pieces[0][0][0] == offset:
-                discarded.append((offset, heard[index]))
-            else:
+            if pieces[0][0][0] != offset:
                 pieces.insert(0, ((offset, start - offset), heard[index]))
+            elif all(answer is not heard[index] for _, answer in pieces):
+                discarded.append((offset, heard[index]))
             plan[index : index + 1] = [piece for piece, _ in pieces]
             heard[index : index + 1] = [answer for _, answer in pieces]
             if len(plan) > gemini_audio.MAX_PARTS:
                 raise ProviderError(gemini_audio.TRANSCRIPT_INCOMPLETE)
 
-        silent: set[int] = set()
         for rounds_left in reversed(range(gemini_audio.TAIL_ROUNDS + 1)):
             # Half a call is never the whole transcript: an end with sound in it and no
-            # words, or all of a part, is heard again, alone. A silent one is left as it is.
-            ends = [
-                end
-                for end in gemini_audio.unheard_ends(plan, [result.data for result in heard])
-                if end[1] not in silent and has_sound(end)
-            ]
+            # words is heard again, alone. A silent one is left as it is.
+            ends = unheard(extra=False)
             if not ends:
                 break
             if not rounds_left:
                 raise ProviderError(gemini_audio.TRANSCRIPT_INCOMPLETE)
-            for index, start, _, again in hear_again(ends, recovery=False):
+            for index, start, again in hear_again(ends):
                 # Music or noise can make an answer repeat one line up to its limit. It says
                 # nothing about words, so a first answer that ended by itself stays.
                 repeats = any(gemini_audio.hit_token_limit(answer.data) for _, answer in again)
@@ -846,57 +910,111 @@ class BoundedProviders:
                 else:
                     join(index, start, again)
 
-        # A minute or more with sound and without words before a turn is heard once more
-        # too, while the step has time. The part stays as it is unless words were missing.
-        middles: dict[int, list[tuple[int, int, int]]] = {}
-        for middle in gemini_audio.unheard_middles(plan, [result.data for result in heard]):
-            if has_sound(middle):
-                middles.setdefault(middle[0], []).append(middle)
-        first = [stretches[0] for stretches in middles.values()]
-        first = first[: gemini_audio.MAX_PARTS - len(plan)]
-        for index, start, _, again in hear_again(first, recovery=True) if first else []:
-            said = [answer.data for _, answer in again]
-            ends = gemini_audio.unheard_ends([piece for piece, _ in again], said)
-            if (
-                all(map(gemini_audio.readable, said))
-                and any(adds_words(index, again, *stretch[1:]) for stretch in middles[index])
-                and not any(map(has_sound, ends))
-            ):
-                join(index, start, again)
-            else:
-                discarded.extend((offset, answer) for (offset, _), answer in again)
-        if len(heard) == 1:
-            return with_discarded(heard[0])
+        for _ in range(gemini_audio.TAIL_ROUNDS):
+            # A part without a single word is heard again in halves, and what is still
+            # wordless in them once more. A piece without a readable answer stays wordless.
+            ends = unheard(extra=True)[: gemini_audio.MAX_PARTS - len(plan)]
+            if not ends:
+                break
+            asked = [gemini_audio.again_parts(plan[at], start, room=True) for at, start, _ in ends]
+            answers = iter(hear_extra([piece for pieces in asked for piece in pieces]))
+            pairs = [[(piece, next(answers)) for piece in pieces] for pieces in asked]
+            for (index, start, _), found in reversed(list(zip(ends, pairs, strict=True))):
+                readable = [(piece, answer) for piece, answer in found if answer is not None]
+                if not adds_words(index, readable, start):
+                    discarded.extend((offset, answer) for (offset, _), answer in readable)
+                    silent.add(start)
+                    continue
+                join(index, start, [(piece, answer or heard[index]) for piece, answer in found])
+                silent.update(
+                    gemini_audio.own_audio(plan, index + at)[0]
+                    for at, (_, answer) in enumerate(found)
+                    if answer is None
+                )
 
-        parts: list[dict[str, Any]] = []
+        overlaps: list[int] = []
         preceding_end = gemini_audio.OVERLAP_MS
-        for (offset, length), result in zip(plan, heard, strict=True):
-            part = {"offset_ms": offset, "response": result.data}
-            overlap = max(0, preceding_end - offset)
-            if overlap != gemini_audio.OVERLAP_MS:
-                part["overlap_ms"] = overlap
-            parts.append(part)
+        for offset, length in plan:
+            overlaps.append(max(0, preceding_end - offset))
             preceding_end = offset + length
-        data = {
-            "schema": gemini_audio.PARTS_SCHEMA,
-            "parts": parts,
-        }
-        if discarded:
-            data["discarded"] = [
-                {
-                    "offset_ms": offset,
-                    "response_sha256": result.response_sha256,
-                    "usage": result.usage,
-                }
-                for offset, result in discarded
+
+        # A minute or more with sound and without words before a turn is heard once more too.
+        # Only words that were missing there are taken: the first answer stays as it is.
+        gaps: list[tuple[dict[str, Any], ProviderResult]] = []
+        if all(gemini_audio.readable(result.data) for result in heard):
+            rows = gemini_audio.stitched_rows(
+                [
+                    (offset, gemini_audio.answer_of(result.data))
+                    for (offset, _), result in zip(plan, heard, strict=True)
+                ],
+                overlaps=overlaps,
+            )
+            turns = len(rows)
+            middles: dict[int, list[tuple[int, int]]] = {}
+            for middle in gemini_audio.unheard_middles(plan, [result.data for result in heard]):
+                if has_sound(middle):
+                    middles.setdefault(middle[0], []).append(middle[1:])
+            asked = [
+                gemini_audio.again_parts(plan[index], stretches[0][0], room=True)
+                for index, stretches in middles.items()
             ]
-        raw = canonical(data)
+            answers = iter(hear_extra([piece for pieces in asked for piece in pieces]))
+            for (index, stretches), pieces in zip(middles.items(), asked, strict=True):
+                for at, piece in enumerate(pieces):
+                    answer = next(answers)
+                    if answer is None:
+                        continue
+                    since, until = gemini_audio.own_audio(pieces, at)
+                    gap: dict[str, Any] = {
+                        "offset_ms": piece[0],
+                        "stretches": [
+                            [max(start, since), min(end, until)]
+                            for start, end in stretches
+                            if gemini_audio.adds_words(
+                                heard[index].data,
+                                [(piece[0], answer.data)],
+                                start_ms=max(start, since),
+                                until_ms=min(end, until),
+                            )
+                        ],
+                        "response": answer.data,
+                    }
+                    filled = gemini_audio.with_gaps(rows, [*(known for known, _ in gaps), gap])
+                    if len(filled) > turns:
+                        turns = len(filled)
+                        gaps.append((gap, answer))
+                    else:
+                        discarded.append((piece[0], answer))
+
+        def envelope() -> dict[str, Any]:
+            parts: list[dict[str, Any]] = []
+            for (offset, _), overlap, result in zip(plan, overlaps, heard, strict=True):
+                part = {"offset_ms": offset, "response": result.data}
+                if overlap != gemini_audio.OVERLAP_MS:
+                    part["overlap_ms"] = overlap
+                parts.append(part)
+            data: dict[str, Any] = {"schema": gemini_audio.PARTS_SCHEMA, "parts": parts}
+            if gaps:
+                data["gaps"] = [gap for gap, _ in gaps]
+            if discarded:
+                data["discarded"] = [
+                    {
+                        "offset_ms": offset,
+                        "response_sha256": result.response_sha256,
+                        "usage": result.usage,
+                    }
+                    for offset, result in discarded
+                ]
+            return data
+
+        if gaps and len(canonical(envelope())) > MAX_JSON_BYTES:
+            discarded.extend((gap["offset_ms"], answer) for gap, answer in gaps)
+            gaps.clear()
+        if len(heard) == 1 and not gaps:
+            return with_discarded(heard[0])
+        raw = canonical(envelope())
         if len(raw) > MAX_JSON_BYTES:
             raise ProviderError("provider_response_too_large")
-        usage: dict[str, int] = {}
-        for result in [*heard, *(result for _, result in discarded)]:
-            for key, value in result.usage.items():
-                usage[key] = usage.get(key, 0) + value
         return ProviderResult(
             "gemini",
             model,
@@ -904,7 +1022,7 @@ class BoundedProviders:
             hashlib.sha256(raw).hexdigest(),
             raw,
             json.loads(raw),
-            usage,
+            paid([*heard, *(answer for _, answer in gaps)]),
             reservation.quote.input_sha256,
         )
 
@@ -988,17 +1106,23 @@ class BoundedProviders:
 
         def post(*, flex: bool) -> ProviderResult:
             timeout = flex_window() if flex else deadline_seconds
-            return self._post(
-                "gemini",
-                model,
-                url,
-                reservation=reservation,
-                headers=headers,
-                json_body={**body, "service_tier": "flex"} if flex else body,
-                input_sha256=reservation.quote.input_sha256,
-                deadline_seconds=timeout,
-                deadline=min(deadline, self._monotonic() + timeout),
-            )
+            try:
+                return self._post(
+                    "gemini",
+                    model,
+                    url,
+                    reservation=reservation,
+                    headers=headers,
+                    json_body={**body, "service_tier": "flex"} if flex else body,
+                    input_sha256=reservation.quote.input_sha256,
+                    deadline_seconds=timeout,
+                    deadline=min(deadline, self._monotonic() + timeout),
+                )
+            except ProviderError as error:
+                never_left = str(error) == _CONNECTION_FAILED_BEFORE_SEND
+                if error.failure_observation is None and not never_left:
+                    error.half_prices = 1 if flex else 2
+                raise
 
         flex = goes_on_flex()
         no_answer = False
@@ -1045,6 +1169,7 @@ class BoundedProviders:
                     # What became of a request without an answer stays unknown, whatever
                     # became of this one; and where this one never reached Gemini, the
                     # first refusal still applies.
+                    error.half_prices += retry_error.half_prices
                     raise error from None
                 raise
             if flex:

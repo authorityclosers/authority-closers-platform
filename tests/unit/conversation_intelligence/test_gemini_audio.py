@@ -1727,8 +1727,18 @@ def test_an_answer_may_only_be_as_long_as_its_call_can_need() -> None:
 @pytest.fixture
 def cut_short(monkeypatch):
     """A call of so many minutes whose requests are answered by the audio they carry."""
+    monkeypatch.setattr(provider_transport, "time", SimpleNamespace(sleep=lambda _: None))
 
-    def call(minutes, answers, *, sound=None, finish="STOP", end_finish=None):
+    def call(
+        minutes,
+        answers,
+        *,
+        sound=None,
+        finish="STOP",
+        end_finish=None,
+        paise=4_000,
+        model=MODEL,
+    ):
         speech = b"x" * (minutes * 60 * gemini_audio.BYTES_PER_SECOND)
         monkeypatch.setattr(gemini_audio, "speech_mp3", lambda _: speech)
         monkeypatch.setattr(
@@ -1749,12 +1759,21 @@ def cut_short(monkeypatch):
             seen.append(name)
             if answers[name] == "refused":
                 return httpx.Response(503, json={})
+            if answers[name] == "not accepted":
+                return httpx.Response(400, json={})
             if answers[name] == "never left":
                 raise httpx.ConnectError("synthetic refusal to connect")
+            if answers[name] == "no answer":
+                raise httpx.ReadTimeout("synthetic silence")
+            if answers[name] == "blocked":
+                blocked = {**_response(SILENT), "candidates": [{"finishReason": "SAFETY"}]}
+                return httpx.Response(200, json=blocked)
+            if answers[name] == "repeats":
+                return httpx.Response(200, json=_response(SILENT, finish="MAX_TOKENS"))
             ended = finish if end_finish is None or name == "whole" else end_finish
             return httpx.Response(200, json=_response(answers[name], finish=ended))
 
-        result = client(handler).transcribe(_grant(), AUDIO)
+        result = client(handler).transcribe(_funded(paise, model), AUDIO)
         return SimpleNamespace(result=result, seen=seen, measured=measured)
 
     return call
@@ -1969,6 +1988,67 @@ def test_a_part_with_words_in_one_half_only_hears_the_other_half_once_more(cut_s
     assert offsets == [0, 600_000, 900_000, 1_200_000]
 
 
+PLACEMENT = _turns(("A", "00:20", "05:20", "Placement report dikha dijiye please."))
+UNREADABLE = ["no answer", "refused", "not accepted", "never left", "blocked", "repeats"]
+
+
+@pytest.mark.parametrize("other", UNREADABLE)
+def test_a_half_that_can_not_be_read_stays_without_words_beside_the_other(cut_short, other) -> None:
+    halves = {"600000:330000": PLACEMENT, "900000:330000": other}
+    call = cut_short(22, {**AROUND, "600000:630000": SILENT, **halves})
+    # It is not asked for a second time, unless the provider refused it or never got it.
+    again = {"refused": 4, "never left": 6}
+    assert Counter(call.seen)["900000:330000"] == again.get(other, 1)
+    assert [part["offset_ms"] for part in call.result.data["parts"]] == [
+        0,
+        600_000,
+        900_000,
+        1_200_000,
+    ]
+    texts = [segment["text"] for segment in _transcript(call.result, 22)["segments"]]
+    assert texts[1:] == [
+        "Placement report dikha dijiye please.",
+        "Dhanyavaad, kal phir call karunga.",
+    ]
+    lost = call.result.usage.get(gemini_audio.UNANSWERED_AUDIO_MS, 0)
+    assert lost == (2 * 330_000 if other == "no answer" else 0)
+    answers = 5 if other in ("blocked", "repeats") else 4
+    assert call.result.usage["promptTokenCount"] == answers * 640
+
+
+@pytest.mark.parametrize("other", UNREADABLE)
+def test_a_part_without_words_stays_as_it_came_when_its_halves_say_nothing(
+    cut_short, other
+) -> None:
+    halves = {"600000:330000": SILENT, "900000:330000": other}
+    call = cut_short(22, {**AROUND, "600000:630000": SILENT, **halves})
+    assert [part["offset_ms"] for part in call.result.data["parts"]] == [0, 600_000, 1_200_000]
+    assert _transcript(call.result, 22)["segments"][-1]["start_ms"] == 1_240_000
+
+
+def test_a_part_with_words_here_and_there_is_whole_after_the_last_round(cut_short) -> None:
+    halves = {
+        "600000:330000": PLACEMENT,
+        "900000:330000": SILENT,
+        "900000:180000": _turns(("A", "00:20", "02:50", "Ek minute aur rukiye madam.")),
+        "1050000:180000": SILENT,
+        "1050000:105000": _turns(("A", "00:20", "01:40", "Bas ho gaya, line par rahiye.")),
+        "1125000:105000": SILENT,
+    }
+    call = cut_short(22, {**AROUND, "600000:630000": SILENT, **halves})
+    assert Counter(call.seen) == Counter([*AROUND, "600000:630000", *halves])
+    texts = " ".join(s["text"] for s in _transcript(call.result, 22)["segments"])
+    assert "Placement report" in texts and "rukiye madam" in texts and "line par" in texts
+
+
+def test_a_long_call_that_uses_up_its_ceiling_is_not_heard_once_more(cut_short) -> None:
+    halves = {"600000:330000": PLACEMENT, "900000:330000": SILENT}
+    # 23 minutes are asked for already, and eleven more would cost 30 paise each.
+    call = cut_short(22, {**AROUND, "600000:630000": SILENT, **halves}, paise=23 * 30)
+    assert Counter(call.seen) == Counter([*AROUND, "600000:630000"])
+    assert [part["offset_ms"] for part in call.result.data["parts"]] == [0, 600_000, 1_200_000]
+
+
 GAP = _turns(
     ("A", "00:02", "00:06", "Namaste, main Rohan bol raha hoon."),
     ("B", "00:50", "00:58", "Haan ji, batao kya offer hai aapka."),
@@ -2002,16 +2082,179 @@ def test_a_long_gap_between_two_turns_with_sound_in_it_is_heard_again(cut_short)
         # New words, but not the end of the call that the first answer has.
         (_turns(KNOWN, ("Y", "00:40", "06:20", "Fees twelve lakh hai sir.")), None, 2),
         ("refused", None, 1),
+        ("not accepted", None, 1),
         ("never left", None, 1),
+        ("no answer", None, 1),
+        ("blocked", None, 2),
+        ("repeats", None, 2),
     ],
 )
-def test_a_gap_without_missing_words_keeps_the_first_answer(
-    cut_short, monkeypatch, again, sound, paid
-) -> None:
-    monkeypatch.setattr(provider_transport, "time", SimpleNamespace(sleep=lambda _: None))
+def test_a_gap_without_missing_words_keeps_the_first_answer(cut_short, again, sound, paid) -> None:
     call = cut_short(9, {"whole": GAP, "28000:512000": again}, sound=sound)
     assert call.result.data == _response(GAP)
     assert call.result.usage["promptTokenCount"] == paid * 640
+    # Audio that got no answer may be charged in full: twice its length at half price.
+    lost = call.result.usage.get(gemini_audio.UNANSWERED_AUDIO_MS, 0)
+    assert lost == (2 * 512_000 if again == "no answer" else 0)
+
+
+def test_a_gap_without_an_answer_on_either_speed_counts_both_and_keeps_the_first_answer(
+    cut_short, monkeypatch
+) -> None:
+    lengths = gemini_audio.speech_ms
+    monkeypatch.setattr(
+        gemini_audio,
+        "speech_ms",
+        lambda piece: int(piece.split(b":")[1]) if b":" in piece else lengths(piece),
+    )
+    call = cut_short(9, {"whole": GAP, "28000:512000": "no answer"}, model=MODEL + ":flex")
+    assert call.seen == ["whole", "28000:512000", "28000:512000"]
+    assert call.result.data == _response(GAP)
+    assert call.result.usage[gemini_audio.UNANSWERED_AUDIO_MS] == 3 * 512_000
+
+
+def test_a_gap_is_not_heard_again_past_the_ceiling_of_its_call(cut_short) -> None:
+    missing = ("Y", "00:40", "06:20", "Admission fees twelve lakh hai sir.")
+    answers = {"whole": GAP, "28000:512000": _turns(KNOWN, missing, LATER)}
+    assert cut_short(9, answers, paise=9 * 30 + 256).seen == ["whole", "28000:512000"]
+    kept = cut_short(9, answers, paise=9 * 30 + 255)
+    assert kept.seen == ["whole"]
+    assert kept.result.data == _response(GAP)
+
+
+def _spoken(result, minutes=9):
+    segments = _transcript(result, minutes)["segments"]
+    return [(s["speaker_id"], s["start_ms"] // 1_000, s["text"]) for s in segments]
+
+
+def test_a_gap_gives_its_own_turns_and_leaves_every_other_one_as_it_was(cut_short) -> None:
+    first = _turns(
+        ("A", "00:02", "00:06", "Namaste, main Rohan bol raha hoon."),
+        ("B", "00:50", "00:58", "Haan ji, batao kya offer hai aapka."),
+        ("A", "03:00", "04:30", "Hostel fees alag se deni hogi sir."),
+        ("B", "04:40", "06:50", "Budget mera pandrah lakh tak hai bas."),
+        ("A", "07:00", "08:50", "Theek hai, Friday ko milte hain."),
+    )
+    # The second answer, on its own clock from 0:28 on, jumps over what came after the gap.
+    again = _turns(
+        KNOWN,
+        ("X", "00:31", "00:35", "Haan ji, batao kya offer hai."),  # the same turn, later
+        ("Y", "00:40", "03:30", "Ek minute rukiye main dekh raha hoon."),
+        LATER,
+    )
+    call = cut_short(9, {"whole": first, "28000:512000": again})
+    assert _spoken(call.result) == [
+        ("speaker_0", 2, "Namaste, main Rohan bol raha hoon."),
+        ("speaker_1", 50, "Haan ji, batao kya offer hai aapka."),
+        ("speaker_0", 68, "Ek minute rukiye main dekh raha hoon."),
+        ("speaker_0", 180, "Hostel fees alag se deni hogi sir."),
+        ("speaker_1", 280, "Budget mera pandrah lakh tak hai bas."),
+        ("speaker_0", 420, "Theek hai, Friday ko milte hain."),
+    ]
+    transcript = _transcript(call.result, 9)
+    assert transcript["segments"][2]["end_ms"] == 180_000  # up to the next turn
+    # Still one answer that told its voices apart, so they can be labelled by themselves.
+    assert transcript["provider_part_count"] == 1
+    assert call.result.usage["promptTokenCount"] == 2 * 640
+
+
+def test_voices_in_a_gap_are_known_by_all_the_turns_both_answers_have(cut_short) -> None:
+    first = _turns(
+        ("A", "00:02", "00:06", "Namaste, main Rohan bol raha hoon."),
+        # Nobody starts a turn in the half minute before the gap.
+        ("B", "00:10", "01:10", "Haan ji, batao kya offer hai aapka."),
+        ("A", "07:00", "08:00", "Course ki fees ek lakh bees hazaar hai."),
+        ("B", "08:05", "08:50", "Theek hai, Friday ko milte hain."),
+    )
+    again = _turns(
+        ("X", "00:35", "03:00", "Placement mein kaun si company aati hai."),
+        ("Y", "03:10", "05:40", "Bees se zyada company har saal aati hain."),
+        ("Y", "06:20", "07:20", "Course ki fees ek lakh bees hazaar hai."),
+        ("X", "07:25", "08:10", "Theek hai, Friday ko milte hain."),
+    )
+    call = cut_short(9, {"whole": first, "40000:500000": again})
+    assert _spoken(call.result)[2:4] == [
+        ("speaker_1", 75, "Placement mein kaun si company aati hai."),
+        ("speaker_0", 230, "Bees se zyada company har saal aati hain."),
+    ]
+    assert len({speaker for speaker, _, _ in _spoken(call.result)}) == 2
+
+
+def test_music_in_a_gap_adds_nothing_to_the_call(cut_short) -> None:
+    held = _turns(
+        ("A", "00:02", "00:20", "Namaste, main Rohan bol raha hoon."),
+        ("B", "00:22", "00:58", "Haan ji, ek minute hold kijiye."),
+        ("B", "02:10", "03:00", "Haan boliye, hostel fees kitni hai."),
+        ("A", "03:02", "04:30", "Hostel fees alag se deni hogi sir."),
+        ("A", "07:00", "08:50", "Theek hai, Friday ko milte hain."),
+    )
+    song = ("S", "00:40", "01:30", "Neela aasmaan so gaya hai aaj.")
+    call = cut_short(9, {"whole": held, "28000:512000": _turns(song, LATER)}, sound=5_000)
+    assert call.seen == ["whole", "28000:512000"]
+    assert call.result.data == _response(held)
+
+    ringing = _turns(
+        ("A", "01:12", "01:20", "Hello, Placement Cell se Rohan bol raha hoon."),
+        ("B", "01:22", "01:40", "Haan ji Rohan, boliye kaise ho aap."),
+        ("A", "02:00", "04:20", "Course ki fees ek lakh bees hazaar hai."),
+        ("B", "05:00", "08:50", "Papa se baat karke batata hoon main."),
+    )
+    halves = {
+        "0:285000": _turns(
+            ("S", "00:10", "00:50", "Neela aasmaan so gaya hai aaj."),
+            ("P", "01:12", "01:20", "Hello, Placement Cell se Rohan bol raha hoon."),
+            ("Q", "01:22", "01:40", "Haan ji Rohan, boliye kaise ho aap."),
+            ("P", "02:00", "04:20", "Course ki fees ek lakh bees hazaar hai."),
+        ),
+        "255000:285000": _turns(("P", "00:45", "04:35", "Papa se baat karke batata hoon main.")),
+    }
+    call = cut_short(9, {"whole": ringing, **halves})
+    assert sorted(call.seen) == sorted(["whole", *halves])
+    assert call.result.data == _response(ringing)
+
+
+def test_each_gap_is_filled_on_its_own_and_a_voice_nobody_knows_leaves_it_empty() -> None:
+    rows = gemini_audio.stitched_rows([(0, GAP), (600_000, SECOND)])
+    again = _turns(
+        KNOWN,
+        ("Y", "01:00", "09:00", "Admission fees twelve lakh hai sir."),
+        ("Z", "03:20", "03:30", "Neela aasmaan so gaya hai aaj."),
+        ("X", "03:40", "03:50", "Scholarship form Monday tak bhar dijiye."),
+        LATER,
+    )
+    gap = {
+        "offset_ms": 28_000,
+        "stretches": [[58_000, 200_000], [200_000, 420_000]],
+        "response": _response(again),
+    }
+    filled = gemini_audio.with_gaps(rows, [gap])
+    assert [row for row in filled if row in rows] == rows
+    assert [
+        (row["speaker"], row["start_ms"], row["end_ms"], row["text"])
+        for row in filled
+        if row not in rows
+    ] == [("0:A", 88_000, 200_000, "Admission fees twelve lakh hai sir.")]
+
+
+def test_one_voice_that_both_answers_divide_differently_does_not_say_who_talks_in_a_gap() -> None:
+    first = _turns(
+        ("A", "00:02", "00:06", "Namaste, main Rohan bol raha hoon."),
+        ("B", "00:50", "00:58", "Haan ji, batao kya offer hai aapka."),
+        ("A", "07:00", "07:20", "Course ki fees ek lakh bees hazaar hai."),
+        ("A", "07:30", "08:50", "Papa se baat karke batata hoon main."),
+    )
+    again = _turns(
+        ("X", "00:40", "06:20", "Admission fees twelve lakh hai sir."),
+        ("X", "06:32", "06:52", "Course ki fees ek lakh bees hazaar hai."),
+        ("Y", "07:02", "08:22", "Papa se baat karke batata hoon main."),
+    )
+    rows = gemini_audio.stitched_rows([(0, first)])
+    gap = {
+        "offset_ms": 28_000,
+        "stretches": [[58_000, 420_000]],
+        "response": _response(again),
+    }
+    assert gemini_audio.with_gaps(rows, [gap]) == rows
 
 
 def test_a_call_whose_words_start_late_is_heard_again_in_halves(cut_short) -> None:
@@ -2031,6 +2274,8 @@ def test_a_call_whose_words_start_late_is_heard_again_in_halves(cut_short) -> No
         "Admission fees twelve lakh hai sir.",
         "Theek hai, Friday ko milte hain.",
     ]
+    # Voices of several answers are not told apart by themselves, as in a call in parts.
+    assert _transcript(call.result, 9)["provider_part_count"] > 1
 
 
 @needs_ffmpeg
