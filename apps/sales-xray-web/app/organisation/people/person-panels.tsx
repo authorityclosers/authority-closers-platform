@@ -26,7 +26,8 @@ import {
 import { useWorkspaceAccess } from "../../workspace-access";
 import { useTeamCoachingHere } from "../../coaching/team-coaching-access";
 import type { OrgMember, OrgRole } from "../organisation-api";
-import { ROLE_LABEL, rolesToGive } from "../roles";
+import { RoleChoices } from "../role-choices";
+import { ROLE_HINT, ROLE_LABEL, rolesToGive } from "../roles";
 import type { TeamPatterns } from "../team-patterns";
 import {
   callStatus,
@@ -255,20 +256,15 @@ export function PersonHeader({
               </>
             ) : null}
             {step === "role" ? (
-              <div role="group" aria-label={`Role for ${name}`}>
-                {roleChoices.map((role) => (
-                  <button
-                    data-sx-feature="org_person_role_select"
-                    key={role}
-                    type="button"
-                    aria-pressed={role === member.role}
-                    disabled={busy || role === member.role}
-                    onClick={() => confirm({ kind: "role", role })}
-                  >
-                    {ROLE_LABEL[role]}
-                  </button>
-                ))}
-              </div>
+              <RoleChoices
+                feature="org_person_role_select"
+                label={`Role for ${name}`}
+                roles={roleChoices}
+                value={member.role}
+                current={member.role}
+                disabled={busy}
+                onChoose={(role) => confirm({ kind: "role", role })}
+              />
             ) : null}
             {step === "confirm" && confirming ? (
               <>
@@ -279,6 +275,9 @@ export function PersonHeader({
                       : `Remove ${name}? Their API keys stop working; their leads stay as they are. Their calls stay with the organisation.`
                     : `Make ${name} ${ROLE_LABEL[confirming.role].toLowerCase()}?`}
                 </p>
+                {confirming.kind === "role" ? (
+                  <p>{ROLE_HINT[confirming.role]}</p>
+                ) : null}
                 <button
                   data-sx-feature="org_people_person_panels_cancel"
                   type="button"

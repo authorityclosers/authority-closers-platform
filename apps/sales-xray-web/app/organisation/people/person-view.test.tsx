@@ -303,8 +303,15 @@ it("asks before changing a role, then saves it through the organisation API", as
   expect(
     document.querySelector('select[aria-label="Role for Asha Menon"]'),
   ).toBeNull();
-  await click("Admin");
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Role for Asha Menon"] [data-role="admin"]',
+      )!
+      .click(),
+  );
   expect(document.body.textContent).toContain("Make Asha Menon admin?");
+  expect(document.body.textContent).toContain("Runs the workspace");
   const confirm = [...document.querySelectorAll("button")].find(
     (button) => button.textContent === "Change role",
   );
@@ -340,11 +347,17 @@ it("lets an admin make a Seller a Sales manager, and offers no Admin or Finance"
   await click("Change role");
   const offered = [
     ...document.querySelectorAll<HTMLButtonElement>(
-      '[aria-label="Role for Asha Menon"] button',
+      '[aria-label="Role for Asha Menon"] button strong',
     ),
-  ].map((button) => button.textContent);
-  expect(offered).toEqual(["Sales manager", "Seller", "Viewer"]);
-  await click("Sales manager");
+  ].map((name) => name.textContent);
+  expect(offered).toEqual(["Seller", "Sales manager", "Viewer"]);
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Role for Asha Menon"] [data-role="manager"]',
+      )!
+      .click(),
+  );
   expect(document.body.textContent).toContain("Make Asha Menon sales manager?");
   await click("Change role");
   await act(async () => {});

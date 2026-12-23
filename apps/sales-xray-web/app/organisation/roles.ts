@@ -45,10 +45,11 @@ export const ROLE_HINT: Record<OrgRole, string> = {
   owner: "Everything, including passing ownership on.",
   admin:
     "Runs the workspace: settings, apps, leads, and people up to Sales manager.",
-  manager: "The team's leads, calls and reports. No settings or billing.",
-  member: "Their own leads, calls and tasks.",
+  manager:
+    "Sees the whole team's leads, calls and reports, gives out leads, coaches. No billing, settings or deleting.",
+  member: "Works their own leads, calls and tasks. Sees nobody else's.",
   viewer: "Sees the team's work and changes nothing.",
-  finance: "Billing only.",
+  finance: "Pays and sees invoices. No leads or calls.",
 };
 
 /** A role's name; an unknown one reads as Seller, as members did before. */
