@@ -238,7 +238,7 @@
   list-style: none;
 }
 
-/* One height for the four, whichever label wraps. */
+/* One height for them all, whichever label wraps. */
 .cards > li {
   display: grid;
 }
@@ -3116,6 +3116,58 @@ a.nextName:active::after,
   }
 
   .allClear[data-clear-tile] .clearArt > i {
+    display: none;
+  }
+}
+
+/* The leads nearest a sale stand first, in a low row of their own: the mark and
+   its number on one line, the company's own stage name under them. The four
+   below keep their size, so the next call stays on the first screen. */
+@media (max-width: 899.98px) {
+  .cards:has([data-card="interested"], [data-card="held"]) {
+    grid-template-rows: auto;
+  }
+
+  .cards > li:has([data-card="interested"]):not(:has(+ li [data-card="held"])),
+  .cards > li:first-child:has([data-card="held"]) {
+    grid-column: 1 / -1;
+  }
+
+  .cards [data-card="interested"],
+  .cards [data-card="held"] {
+    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-rows: 28px auto;
+    grid-template-areas: "i v" "l l";
+    column-gap: 10px;
+    row-gap: 8px;
+    min-height: 0;
+    padding-block: 14px !important;
+  }
+
+  .cards [data-card="interested"] strong,
+  .cards [data-card="held"] strong {
+    align-self: center;
+    justify-self: start;
+    height: auto;
+    margin-block: 0;
+  }
+
+  .cards [data-card="interested"] [data-go],
+  .cards [data-card="held"] [data-go] {
+    top: 16px;
+  }
+
+  /* A long stage name takes a second line, never "…". */
+  .cards [data-card="interested"] > span:nth-child(2),
+  .cards [data-card="held"] > span:nth-child(2) {
+    margin-top: 0;
+    overflow: visible;
+    white-space: normal;
+    text-wrap: balance;
+  }
+
+  .cards [data-card="interested"] > span:nth-child(4),
+  .cards [data-card="held"] > span:nth-child(4) {
     display: none;
   }
 }

@@ -2,9 +2,11 @@
 handoff, 31 Oct 2026, items 56-73). Work views are not stages: To Call is the side's
 customers needing a call today, newest arrival first; Follow-ups is the leads with planned or
 overdue contact (any open lead with a time: a follow-up, a retry, a booked call-back), split
-into Due Today, Overdue and Upcoming. The stage filter takes the owner's own stage (a step
-key); a lead with no step, or one its list no longer has, counts in its kind's stage, so
-nothing falls out of the list. Reads only."""
+into Due Today, Overdue and Upcoming; Interested is every open lead whose stage means the
+buyer is interested, whatever the owner calls it: a demo booked or done too.
+The stage filter takes the owner's own stage (a step key); a lead with no step, or one its
+list no longer has, counts in its kind's stage, so nothing falls out of the list. Reads
+only."""
 
 from __future__ import annotations
 
@@ -23,8 +25,8 @@ from ac_platform.lead_desk.vocabulary import OPEN_STAGES
 # All Leads is every lead the person may see on the side picked, as To Call and Follow-ups
 # are (orchestrator, 15 Nov 2026, Leads part 05 and L1 #166; it listed both sides from
 # 2 Nov 2026 until then).
-WorkView = Literal["to_call", "follow_ups", "all"]
-CallView = Literal["to_call", "follow_ups"]
+WorkView = Literal["to_call", "follow_ups", "interested", "all"]
+CallView = Literal["to_call", "follow_ups", "interested"]
 FollowUpWhen = Literal["today", "overdue", "upcoming"]
 
 
@@ -45,6 +47,9 @@ def in_view(view: CallView, day_end: datetime, waiting: Collection[UUID] = ()) -
                 Lead.id.in_(list(waiting)) if waiting else false(),
             ),
         )
+    if view == "interested":
+        # By the stage's kind, never its name: the owner's own words differ.
+        return and_(Lead.stage == "interested", worked())
     # Planned contact: any open lead with a time, on its side (phone personas, 1 Nov 2026:
     # ph2-14, a "No answer" retry showed nowhere but All Leads; ph2-18, a Cold lead's booked
     # call-back never reached Cold > Follow-ups). A retry due today is in To Call too.
