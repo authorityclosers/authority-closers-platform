@@ -564,7 +564,12 @@ def _require_credentials_hidden(pattern: re.Pattern[str]) -> None:
             value = f"/oauth/callback?{parameter}={capability}&safe=keep"
             redacted = pattern.sub(lambda match: match[1] + "REDACTED", value)
             assert capability not in redacted and "safe=keep" in redacted
-    for route in ["/v1/lead-desk/email/unsubscribe/", "/%761/lead-desk/email/%75nsubscribe/"]:
+    for route in [
+        "/v1/lead-desk/email/unsubscribe/",
+        "/%761/lead-desk/email/%75nsubscribe/",
+        "/v1/api/leads/imports/upload/",
+        "/v1/%61pi/leads%2Fimports/upload%2f",
+    ]:
         assert (
             pattern.sub(lambda match: match[1] + "REDACTED", route + capability)
             == route + "REDACTED"
