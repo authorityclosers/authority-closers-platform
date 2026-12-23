@@ -44,6 +44,7 @@ from ac_platform.http.conversation_intake import ConversationIntakeRuntime
 from ac_platform.http.problem import register_problem_handlers
 from ac_platform.http.sales_xray_profile import install_sales_xray_profile_http
 from ac_platform.http.sales_xray_workspaces import install_sales_xray_workspaces_http
+from ac_platform.identity.learner_consent import CURRENT_LEARNER_CONSENT_VERSION
 from ac_platform.identity.models import PasswordCredential, Person
 from ac_platform.identity.models import Session as IdentitySession
 from ac_platform.identity.password_auth import hash_password
@@ -134,6 +135,8 @@ async def _prepare_account(postgres_harness: Any, fixture: Any) -> BrowserAccoun
             person.first_name = "Synthetic browser"
             person.display_name = "Synthetic browser account"
             person.email_verified_at = fixture.prepared.state.now
+            person.consent_version = CURRENT_LEARNER_CONSENT_VERSION
+            person.consented_at = fixture.prepared.state.now
             membership = await database.scalar(
                 select(Membership).where(
                     Membership.tenant_id == own_tenant_id,
@@ -230,6 +233,9 @@ def _make_backend(
         session_token_pepper=uuid4().hex + uuid4().hex,
         oauth_transaction_secret=uuid4().hex + uuid4().hex,
         email_challenge_secret=uuid4().hex + uuid4().hex,
+        # As in production the account has accepted today's Terms: the page's
+        # own check of that is answered 200, never "not configured" (503).
+        learner_consent_version=CURRENT_LEARNER_CONSENT_VERSION,
     )
     # Identity and the Sales Xray routes share the public learner tenant, as in
     # production: a Sales Xray sign-in opens the person's workspace with their
@@ -1155,6 +1161,7 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
                 for item in network
                 if isinstance(item["status"], int) and item["status"] >= 500
             }
+            proof["server_error_addresses"] = sorted(server_errors)
             cancelled_reads: list[dict[str, Any]] = []
             proof["navigation_cancelled_reads"] = cancelled_reads
             verified_chunks: list[dict[str, Any]] = []
