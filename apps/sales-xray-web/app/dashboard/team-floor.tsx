@@ -2567,6 +2567,53 @@ function CalmNumbers({
   );
 }
 
+const SELLER_HEADS = (
+  <thead>
+    <tr>
+      <th scope="col">Seller</th>
+      <th scope="col">Call mix</th>
+      <th scope="col">Tried</th>
+      <th scope="col">Connected</th>
+      <th scope="col">Picked up</th>
+      <th scope="col">Talk</th>
+    </tr>
+  </thead>
+);
+
+/** The sellers' table on its way: its heads and rows where they will be. */
+function CalmSellersWait() {
+  return (
+    <div className={styles.calmSellers} aria-busy="true">
+      <table className={styles.calmTable} data-wait="" aria-hidden="true">
+        {SELLER_HEADS}
+        <tbody>
+          {["44%", "56%", "38%", "50%"].map((width) => (
+            <tr key={width}>
+              <th scope="row">
+                <span className={styles.calmWho}>
+                  <span className={styles.rowFace}>
+                    <Wait />
+                  </span>
+                  <span style={{ width }}>
+                    <Wait />
+                  </span>
+                </span>
+              </th>
+              {SELLER_NUMBERS.map((number) => (
+                <td key={number}>
+                  <Wait />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const SELLER_NUMBERS = ["mix", "tried", "connected", "share", "talk"];
+
 /** Each seller on a computer, the New layout (owner's pick A): one plain
  *  table, the busiest first; who hasn't started sits at its foot with a way
  *  to their leads. */
@@ -2581,7 +2628,7 @@ function CalmSellers({
   me: string | null;
   chosenDay?: string | null;
 }) {
-  if (!effort) return <div className={styles.loading} aria-busy="true" />;
+  if (!effort) return <CalmSellersWait />;
   const sellers = [...effort.sellers].sort(
     (a, b) => sellerDay(b, side).attempted - sellerDay(a, side).attempted,
   );
@@ -2610,16 +2657,7 @@ function CalmSellers({
     <div className={styles.calmSellers}>
       {rows.length ? (
         <table className={styles.calmTable}>
-          <thead>
-            <tr>
-              <th scope="col">Seller</th>
-              <th scope="col">Call mix</th>
-              <th scope="col">Tried</th>
-              <th scope="col">Connected</th>
-              <th scope="col">Picked up</th>
-              <th scope="col">Talk</th>
-            </tr>
-          </thead>
+          {SELLER_HEADS}
           <tbody>
             {rows.map((seller) => {
               const day = sellerDay(seller, side);

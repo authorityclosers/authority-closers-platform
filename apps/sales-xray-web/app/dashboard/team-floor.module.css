@@ -5937,8 +5937,23 @@ button.chip {
     flex: none;
   }
 
-  :global(html[data-ui="calm"]) .calmTable tbody tr:hover {
+  :global(html[data-ui="calm"]) .calmTable:not([data-wait]) tbody tr:hover {
     background: var(--sx-fill);
+  }
+
+  /* On its way: a face, a name and the numbers, as bars where they will be. */
+  :global(html[data-ui="calm"]) .calmTable[data-wait] .calmWho .wait {
+    display: block;
+    width: 100%;
+  }
+
+  :global(html[data-ui="calm"]) .calmTable[data-wait] .rowFace .wait {
+    height: 100%;
+    border-radius: 50%;
+  }
+
+  :global(html[data-ui="calm"]) .calmTable[data-wait] td:nth-child(2) .wait {
+    width: 52px;
   }
 
   :global(html[data-ui="calm"]) .calmIdle {
