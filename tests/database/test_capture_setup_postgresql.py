@@ -212,6 +212,7 @@ def test_a_seller_agrees_finishes_on_a_phone_and_team_sees_it(
                     "phone",
                     "phones",
                     "missing_today",
+                    "incoming_today",  # Answered calls in, counted beside missing_today.
                     "call_log_off",
                     "recording",
                     "devices",
@@ -221,8 +222,9 @@ def test_a_seller_agrees_finishes_on_a_phone_and_team_sees_it(
                 }
                 assert rows[str(seller.person_id)]["call_confirmation"] is None
                 # No lead calls today: nothing without a recording, each or in all.
-                assert team.json()["missing_today"] == 0
+                assert team.json()["missing_today"] == team.json()["incoming_today"] == 0
                 assert rows[str(seller.person_id)]["missing_today"] == 0
+                assert rows[str(seller.person_id)]["incoming_today"] == 0
                 assert team.json()["call_log_off"] == 0
 
                 # ph1-23: one rule for Team and Connections. A Play build never reports
@@ -372,9 +374,11 @@ def test_a_seller_agrees_finishes_on_a_phone_and_team_sees_it(
                 assert mine.json() == {
                     "schema": "sales-xray-missing-recordings/1",
                     "calls": 0,
+                    "incoming": 0,  # Answered calls in, with a list of their own.
                     "tried": 0,
                     "latest_at": None,
                     "items": [],
+                    "incoming_items": [],
                     "refused": 0,  # G2: found but not attached (none here).
                 }
                 # One day's (the bell's reminder opens it, ph1-27): the last 31 days only.

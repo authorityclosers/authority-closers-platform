@@ -63,6 +63,7 @@ import {
   type SetupFacts,
 } from "./setup-checklist";
 import { uploadsWord } from "./uploads-word";
+import { usePhoneSetup } from "./use-phone-setup";
 
 /** What a row is set to; one that waits for you may open right at the fix. */
 export type SettingValue = {
@@ -542,6 +543,7 @@ export function useSettingValues(
   );
   const recording = useRecording(signedIn);
   const uploads = usePhoneUploads();
+  const phone = usePhoneSetup();
   const ai = useAiAppsValue();
   // The iPhone app says nothing about plans outside the plan's own page.
   const read = useReadValues(
@@ -567,14 +569,11 @@ export function useSettingValues(
       now.devices =
         state?.kind === "on" && state.app ? { text: state.app } : null;
     }
-    // Without your yes this phone's uploads stop, as Phone & alerts does it.
-    if (uploads !== undefined)
-      now["call-uploads"] =
-        uploads?.on && recording?.agreed === false
-          ? { text: "Off" }
-          : uploadsWord(uploads);
+    // Turned off in Privacy, this phone's uploads stop; asked again, its calls wait for your yes.
+    if (uploads !== undefined && phone !== undefined)
+      now["call-uploads"] = uploadsWord(uploads, recording?.consent, phone);
     return { ...now, ...(facts ? setupValues(facts) : {}) };
-  }, [ai, facts, pairs, read, recording, role, split, uploads]);
+  }, [ai, facts, pairs, phone, read, recording, role, split, uploads]);
   const values = useMemo(() => {
     const all = { ...before, ...known(fresh) };
     if (iPhone) delete all.plan;

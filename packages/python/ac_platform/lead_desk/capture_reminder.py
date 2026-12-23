@@ -28,11 +28,17 @@ def reminder_key(tenant: UUID, day: date) -> str:
 BODY = "Comes at 7 pm. Today's are in Calls."
 
 
-def words(count: int, day: date) -> tuple[str, str]:
-    if count <= 0:
+def words(count: int, day: date, incoming: int = 0) -> tuple[str, str]:
+    """``count`` calls the seller made that day and ``incoming`` ones they answered have no
+    recording: said together, as the calls it opens are listed."""
+    every = count + incoming
+    if every <= 0:
         return f"{day.day} {day:%b}: every call has its recording now", BODY
-    noun = "call" if count == 1 else "calls"
-    return f"{day.day} {day:%b}: {count} {noun} had no recording", BODY
+    noun = "call" if every == 1 else "calls"
+    if count <= 0:
+        return f"{day.day} {day:%b}: {incoming} incoming {noun} had no recording", BODY
+    part = f", {incoming} of them incoming" if incoming > 0 else ""
+    return f"{day.day} {day:%b}: {every} {noun} had no recording{part}", BODY
 
 
 def reminder_day(dedupe_key: str | None) -> date | None:
@@ -56,19 +62,20 @@ def as_bell(
     urgent: bool,
     href: str | None = None,
     count: int | None = None,
+    incoming: int = 0,
 ) -> tuple[str, bool, str | None]:
     """The bell's title, urgency and link for a stored notification: a capture reminder is
     never urgent (urgent ones pop up), always names its own day, and its See why opens
     that day's calls without a recording (phone personas ph1-27, 1 Nov 2026: it went to
-    Settings, which looked like it did nothing). ``count``, that day's calls without a
-    recording counted now, is the title's number, so the card and the calls it opens
-    agree (ph1-53: the card said 4, the calls it opened none)."""
+    Settings, which looked like it did nothing). ``count`` and ``incoming``, that day's
+    calls without a recording counted now, are the title's numbers, so the card and the
+    calls it opens agree (ph1-53: the card said 4, the calls it opened none)."""
     if not dedupe_key or not dedupe_key.startswith(KEY):
         return title, urgent, href
     day = reminder_day(dedupe_key)
     if day is None:
         return title, False, href
     if count is not None:
-        return words(count, day)[0], False, calls_href(day)
+        return words(count, day, incoming)[0], False, calls_href(day)
     old = OLD.match(title)
     return (words(int(old.group(1)), day)[0] if old else title), False, calls_href(day)

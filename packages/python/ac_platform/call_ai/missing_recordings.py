@@ -7,11 +7,15 @@ minutes ago, India time today, and has no recording attached is "missing": the s
 phone most likely isn't recording calls. Counted per seller, never naming the lead, its
 number or the audio. Private and sample calls are left out, as on the seller's own screens.
 Read-only and bounded.
+
+The calls a seller makes are the count beside Home's Tried. Answered calls in expect a
+recording just the same and are counted apart, so that count never passes Tried.
 """
 
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
@@ -38,9 +42,15 @@ class Missing:
     # Each counted call's seller and lead, so a screen showing one side counts that
     # side's (owner, 4 Nov 2026, #174: 11 on Cold beside Inbound's 0 tried).
     calls: tuple[tuple[UUID, UUID], ...] = ()
-    # Of these, the calls whose recording the phone found and the server refused ("found,
-    # not attached", G2, 10 Dec 2026): the phone records, the call wasn't matched.
+    # Answered calls in with no recording, apart from the calls above.
+    incoming_by_person: dict[UUID, int] = field(default_factory=dict)
+    # Of all these, the calls whose recording the phone found and the server refused
+    # ("found, not attached", G2, 10 Dec 2026): the phone records, the call wasn't matched.
     refused_by_person: dict[UUID, int] = field(default_factory=dict)
+
+    @property
+    def incoming(self) -> int:
+        return sum(self.incoming_by_person.values())
 
 
 def day_start(now: datetime) -> datetime:
@@ -53,15 +63,21 @@ def _utc(at: datetime) -> datetime:
     return at.replace(tzinfo=UTC) if at.tzinfo is None else at.astimezone(UTC)
 
 
-def is_missing(at: datetime, data: dict[str, Any], now: datetime) -> bool:
-    """A connected lead call the seller made that ended at least WAIT ago and expects a
-    recording. Calls in are left out: Home's Tried counts the calls a seller makes."""
-    from ac_platform.lead_desk.store import call_out  # the store imports half the app
-
-    if not expects_recording(data) or not call_out(data):
+def lacks_recording(at: datetime, data: dict[str, Any], now: datetime) -> bool:
+    """A connected lead call, made or answered, that ended at least WAIT ago and expects a
+    recording."""
+    if not expects_recording(data):
         return False
     ended = _utc(at) + timedelta(seconds=float(data.get("duration_seconds") or 0))
     return now - ended >= WAIT
+
+
+def is_missing(at: datetime, data: dict[str, Any], now: datetime) -> bool:
+    """The same for a call the seller made. Calls in are counted apart: Home's Tried counts
+    the calls a seller makes."""
+    from ac_platform.lead_desk.store import call_out  # the store imports half the app
+
+    return call_out(data) and lacks_recording(at, data, now)
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,40 +103,60 @@ class Today:
     missing: Missing = field(default_factory=Missing)
     # The missing calls themselves, newest first (teardown 13, ph1-27).
     items: tuple[MissingCall, ...] = ()
+    # The answered calls in with no recording, newest first.
+    incoming: tuple[MissingCall, ...] = ()
 
 
 def tally(rows: Any, recorded: set[str], now: datetime) -> Today:
     """From the calls Home lists (``LeadDesk._call_rows``): tried per seller, and the
-    connected ones that ended two minutes ago with no recording attached."""
+    connected ones that ended two minutes ago with no recording attached; the answered
+    calls in apart."""
     from ac_platform.lead_desk.store import TALKED, call_answered, call_out, call_seconds
 
     tried: Counter[UUID] = Counter()
     items: list[MissingCall] = []
-    by_person: Counter[UUID] = Counter()
+    incoming: list[MissingCall] = []
     latest: dict[UUID, datetime] = {}
     for row in rows:
-        if row.actor is None or not call_out(row.data):
+        if row.actor is None:
             continue
-        tried[row.actor] += 1
+        made = call_out(row.data)
+        if made:
+            tried[row.actor] += 1
         if (
             str(row.event_id) in recorded
             # "We talked" still expects its recording, though it isn't Connected alone.
             or not (call_answered(row.data) or row.data.get(TALKED) is True)
-            or not is_missing(row.at, row.data, now)
+            or not lacks_recording(row.at, row.data, now)
         ):
             continue
-        by_person[row.actor] += 1
-        items.append(
-            MissingCall(row.event_id, row.lead_id, row.actor, _utc(row.at), call_seconds(row.data))
-        )
         at = _utc(row.at)
+        call = MissingCall(row.event_id, row.lead_id, row.actor, at, call_seconds(row.data))
+        if not made:
+            incoming.append(call)
+            continue
+        items.append(call)
         if row.actor not in latest or at > latest[row.actor]:
             latest[row.actor] = at
     return Today(
         tried=dict(tried),
-        missing=Missing(total=sum(by_person.values()), by_person=dict(by_person), latest=latest),
-        items=tuple(sorted(items, key=lambda item: item.at, reverse=True)),
+        missing=Missing(
+            total=len(items),
+            by_person=_each(items),
+            latest=latest,
+            incoming_by_person=_each(incoming),
+        ),
+        items=_newest(items),
+        incoming=_newest(incoming),
     )
+
+
+def _each(calls: Iterable[MissingCall]) -> dict[UUID, int]:
+    return dict(Counter(call.person_id for call in calls))
+
+
+def _newest(calls: Iterable[MissingCall]) -> tuple[MissingCall, ...]:
+    return tuple(sorted(calls, key=lambda call: call.at, reverse=True))
 
 
 async def calls_today(
@@ -153,21 +189,27 @@ async def with_refusals(database: Any, tenant_id: UUID, today: Today) -> Today:
     """The missing calls whose recording was found and refused, marked (G2, 10 Dec 2026)."""
     from ac_platform.lead_desk.capture_refusals import Call, refused_calls
 
-    if not today.items:
+    every = (*today.items, *today.incoming)
+    if not every:
         return today
     refused = await refused_calls(
         database,
-        [
-            Call(item.event_id, tenant_id, item.lead_id, item.person_id, item.at)
-            for item in today.items
-        ],
+        [Call(item.event_id, tenant_id, item.lead_id, item.person_id, item.at) for item in every],
     )
     if not refused:
         return today
-    items = tuple(replace(item, refused=item.event_id in refused) for item in today.items)
-    by_person = Counter(item.person_id for item in items if item.refused)
+
+    def marked(items: tuple[MissingCall, ...]) -> tuple[MissingCall, ...]:
+        return tuple(replace(item, refused=item.event_id in refused) for item in items)
+
     return replace(
-        today, items=items, missing=replace(today.missing, refused_by_person=dict(by_person))
+        today,
+        items=marked(today.items),
+        incoming=marked(today.incoming),
+        missing=replace(
+            today.missing,
+            refused_by_person=_each(item for item in every if item.event_id in refused),
+        ),
     )
 
 

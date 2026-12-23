@@ -11,6 +11,20 @@ const opened = vi.hoisted(() => ({ steps: [] as Array<string | undefined> }));
 vi.mock("./capture-setup-gate", () => ({
   openCaptureSetup: (step?: string) => opened.steps.push(step),
 }));
+// The phone app's own answers; none in a browser.
+const phone = vi.hoisted(() => ({
+  setup: null as Record<string, unknown> | null,
+  capture: null as Record<string, unknown> | null,
+}));
+vi.mock("../leads/native-phone", async (original) => {
+  const real = await original<typeof import("../leads/native-phone")>();
+  return {
+    ...real,
+    inPhoneApp: () => phone.setup !== null,
+    setupStatus: async () => phone.setup && real.parseSetup(phone.setup),
+    captureForSetup: async () => phone.capture,
+  };
+});
 
 import { WorkspaceAccessContext } from "../workspace-access";
 import { NOT_NOW_KEY } from "../leads/auto-start";
@@ -49,6 +63,8 @@ let asked: string[];
 
 beforeEach(() => {
   opened.steps.length = 0;
+  phone.setup = null;
+  phone.capture = null;
   asked = [];
   host = document.createElement("div");
   document.body.append(host);
@@ -78,13 +94,26 @@ const signedIn = (children: ReactNode, personId = "p") => (
   </WorkspaceAccessContext.Provider>
 );
 
+type Item = (typeof ITEMS)[number] & { refused?: boolean };
+
+/** A lead called and the seller answered: listed apart by the server. */
+const CAME_IN = {
+  event_id: "00000000-0000-4000-8000-000000000503",
+  lead_id: "00000000-0000-4000-8000-000000000403",
+  lead_name: "Meera Fictional",
+  at: "2026-10-30T08:10:00+00:00",
+  seconds: 61,
+};
+
 /** What the server counts; `held` keeps its answer on the way until let go. */
 function serve(
   calls: number,
   tried: number,
-  items = ITEMS,
+  items: Item[] = ITEMS,
   consent: string | null = null,
   held?: Promise<void>,
+  /** More of the answer: a server that also counts the calls answered. */
+  more: Record<string, unknown> = {},
 ) {
   vi.stubGlobal(
     "fetch",
@@ -107,6 +136,7 @@ function serve(
           tried,
           latest_at: calls ? ITEMS[0].at : null,
           items: calls ? items : [],
+          ...more,
         }),
         { status: 200, headers: { "content-type": "application/json" } },
       );
@@ -121,10 +151,11 @@ async function settle() {
 async function mount(
   calls: number,
   tried: number,
-  items = ITEMS,
+  items: Item[] = ITEMS,
   consent: string | null = null,
+  more: Record<string, unknown> = {},
 ) {
-  serve(calls, tried, items, consent);
+  serve(calls, tried, items, consent, undefined, more);
   await act(async () => root.render(signedIn(<RecordingLine />)));
   await settle();
 }
@@ -146,6 +177,68 @@ it("says how many in plain words, today or on the bell's day", () => {
   expect(missingWords(2, "2026-10-30")).toBe(
     "30 Oct: 2 calls had no recording",
   );
+});
+
+it("counts the calls answered with the ones made, and lists them by time", async () => {
+  expect(missingWords(3, null, 2)).toBe(
+    "5 calls today have no recording, 2 of them incoming",
+  );
+  expect(missingWords(0, null, 1)).toBe(
+    "1 incoming call today has no recording",
+  );
+  expect(missingWords(0, "2026-10-30", 2)).toBe(
+    "30 Oct: 2 incoming calls had no recording",
+  );
+  await mount(2, 9, ITEMS, null, { incoming: 1, incoming_items: [CAME_IN] });
+  const count = button("3 calls today have no recording, 1 of them incoming")!;
+  await act(async () => count.click());
+  const rows = [...host.querySelectorAll("li")].map((item) => item.textContent);
+  expect(rows).toHaveLength(3);
+  // Newest first, whoever called: 2:35 pm, 1:40 pm, 12:10 pm.
+  expect(rows[0]).toContain("Rohan Fictional");
+  expect(rows[1]).toContain("Meera Fictional");
+  expect(rows[1]).toContain("Incoming · 1:40 pm · 1:01");
+  expect(rows[2]).toContain("A lead");
+  expect(rows[0]).not.toContain("Incoming");
+});
+
+it("says which recordings were found and not attached, and keeps Fix for a phone that finds none", async () => {
+  const [first, second] = ITEMS;
+  await mount(2, 9, [{ ...first, refused: true }, second], null, {
+    refused: 1,
+  });
+  await act(async () => button("2 calls today have no recording")!.click());
+  const rows = [...host.querySelectorAll("li")].map((item) => item.textContent);
+  expect(rows[0]).toContain("Found, not attached: add it on the lead");
+  expect(rows[1]).not.toContain("Found");
+  expect(button("Fix")).toBeTruthy();
+  // Every recording was found: this phone records, so there is nothing to fix on it.
+  await reopen();
+  serve(
+    2,
+    9,
+    ITEMS.map((item) => ({ ...item, refused: true })),
+    null,
+    undefined,
+    { refused: 2 },
+  );
+  await act(async () => root.render(signedIn(<RecordingLine />)));
+  for (let i = 0; i < 6; i++) await act(async () => await Promise.resolve());
+  expect(words()).toBe("2 calls today have no recording");
+  expect(button("Fix")).toBeUndefined();
+});
+
+it("speaks for someone who only answers calls, beside Home's Tried 0", async () => {
+  const more = { incoming: 1, incoming_items: [CAME_IN] };
+  await mount(0, 0, [], null, more);
+  expect(host.querySelector("section")?.textContent).toBe(
+    "1 incoming call today has no recording·Fix",
+  );
+  // The next opening draws it with the page, before the server answers.
+  await reopen();
+  serve(0, 0, [], null, never, more);
+  await act(async () => root.render(signedIn(<RecordingLine />)));
+  expect(words()).toBe("1 incoming call today has no recording·Fix");
 });
 
 it("is one line whose count opens the calls and whose Fix opens the failing step", async () => {
@@ -172,6 +265,66 @@ it("is one line whose count opens the calls and whose Fix opens the failing step
   await act(async () => button("Fix")!.click());
   for (let i = 0; i < 4; i++) await act(async () => await Promise.resolve());
   expect(opened.steps).toEqual(["phone"]);
+});
+
+it("Fix asks for call history where only that is missing, else opens the step that fails", async () => {
+  const setup = {
+    checks: {
+      calls: true,
+      notifications: true,
+      recordings: true,
+      recorder: true,
+      battery: true,
+      callLog: false,
+    },
+    device: "install-fictional-1",
+    folderPickSupported: true,
+    folderPicked: true,
+    recorderProfile: {
+      kind: "folder",
+      maker: "xiaomi",
+      dialerLabel: "Phone",
+      recording: "on",
+      folders: [],
+      newestMs: Date.UTC(2026, 9, 30, 4, 25),
+    },
+  };
+  const asks: unknown[] = [];
+  const listen = (event: Event) =>
+    asks.push((event as CustomEvent<unknown>).detail);
+  window.addEventListener("sx-permissions-open", listen);
+  const fix = async () => {
+    opened.steps.length = 0;
+    asks.length = 0;
+    await act(async () => button("Fix")!.click());
+    await settle();
+  };
+  phone.setup = setup;
+  phone.capture = { supported: true, on: true, callLogMatch: false };
+  await mount(2, 9);
+  await fix();
+  expect(asks).toEqual([{ step: "call_log" }]);
+  expect(opened.steps).toEqual([]);
+  // The folder is missing too: the recordings first.
+  phone.setup = { ...setup, folderPicked: false };
+  await fix();
+  expect([asks, opened.steps]).toEqual([[], ["recordings"]]);
+  // Allowed, or a build that has none: the setup's own steps.
+  phone.setup = setup;
+  for (const history of [{ callLogMatch: true }, { callLogSupported: false }]) {
+    phone.capture = { supported: true, on: false, ...history };
+    await fix();
+    expect([asks, opened.steps]).toEqual([[], ["uploads"]]);
+  }
+  // "I don't make calls on this phone": it is never asked for.
+  localStorage.setItem(
+    "sales-xray:setup-walk-no-calls:install-fictional-1",
+    "1",
+  );
+  phone.capture = { supported: true, on: true, callLogMatch: false };
+  await fix();
+  expect([asks, opened.steps]).toEqual([[], ["recordings"]]);
+  window.removeEventListener("sx-permissions-open", listen);
 });
 
 // QA robot reports 845, 846 and 857 (1 Nov 2026): rows and Call buttons sat

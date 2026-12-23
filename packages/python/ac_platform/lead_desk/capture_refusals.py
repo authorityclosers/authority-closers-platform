@@ -3,9 +3,10 @@
 ``LeadDesk.recording_call`` refuses a recording it can't put on exactly one call (409/422).
 The phone found and recorded the call, but nothing said so: the API logs never had the
 reason, and the missing-recordings count read "no recording", as if the phone weren't
-recording. Here the refusal gets a reason code and, when its number names exactly one of
-the seller's leads, one append-only ``edited`` marker on that lead (``REFUSED``), so
-missing recordings, capture health and Admin's stuck calls can say "found, not attached".
+recording. Here the refusal gets a reason code and one append-only ``edited`` marker
+(``REFUSED``) on the lead its number names: the one of the seller's own, else the one lead
+the seller sees that holds their call at that time. So missing recordings, capture health
+and Admin's stuck calls can say "found, not attached".
 
 The marker never changes the lead (no revision, no stage, no history row: the lead's
 history leaves it out), names no phone number, and is written once per recording command.
@@ -72,10 +73,15 @@ async def _lead(desk: LeadDesk, number: str) -> Lead | None:
 async def record(desk: LeadDesk, command: RecordingCall, error: DeskError) -> Refusal:
     """The refusal's trail: its code, and its marker on the one lead its number names.
 
-    A private call (the seller hid it) and a number naming no single lead get no marker.
+    A private call (the seller hid it) and a number naming no single lead, by itself or by
+    the call it holds, get no marker.
     A phone's retry of the same recording (its command id) adds nothing."""
     code = reason(error)
-    lead = None if code in {"number_or_time", "private"} else await _lead(desk, command.number)
+    lead: Lead | None = None
+    if code == "lead_not_unique":
+        lead = await _holding(desk, command)
+    elif code not in {"number_or_time", "private"}:
+        lead = await _lead(desk, command.number)
     if lead is None:
         return Refusal(code, error.status, None, False)
     key = uuid5(NAMESPACE, f"{desk.tenant_id}:{desk.viewer.person_id}:{command.command_id}")
@@ -97,6 +103,50 @@ async def record(desk: LeadDesk, command: RecordingCall, error: DeskError) -> Re
     )
     await desk.db.flush()
     return Refusal(code, error.status, lead.id, True)
+
+
+async def _holding(desk: LeadDesk, command: RecordingCall) -> Lead | None:
+    """When the number names no single lead of the seller's own: the one lead they see with
+    this number, one nobody owns yet included, that holds their own call at the recording's
+    time (recording_call's own window), else None. A call they made private names no lead."""
+    from .list_tools import contact_numbers, number_candidates
+
+    _, config = await desk.settings()
+    country = str(config.get("default_country") or "91")
+    phone = normalise_phone(command.number, default_country=country)
+    if phone is None:
+        return None
+    start = _utc(command.started_at)
+    rows = (
+        await desk.db.execute(
+            select(Lead, LeadEvent)
+            .join(
+                LeadEvent,
+                (LeadEvent.tenant_id == Lead.tenant_id) & (LeadEvent.lead_id == Lead.id),
+            )
+            .where(
+                desk._visible(),
+                number_candidates({phone}, default_country=country),
+                LeadEvent.actor_person_id == desk.viewer.person_id,
+                LeadEvent.kind == "call",
+                LeadEvent.created_at >= start - SLACK,
+                LeadEvent.created_at <= start + timedelta(seconds=command.duration_seconds) + SLACK,
+            )
+        )
+    ).all()
+    calls = [
+        (lead, event)
+        for lead, event in rows
+        if phone in contact_numbers(lead.phone, lead.payload, default_country=country)
+        and isinstance(event.data, Mapping)
+        and not event.data.get("recording")
+        and not event.data.get("simulated")
+    ]
+    if len({lead.id for lead, _ in calls}) != 1:
+        return None
+    lead = calls[0][0]
+    private = await desk._private_calls(lead_id=lead.id)
+    return None if all(str(event.id) in private for _, event in calls) else lead
 
 
 @dataclass(frozen=True, slots=True)

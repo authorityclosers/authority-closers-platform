@@ -4,9 +4,10 @@
 attention. This message explains missing source, without changing analysis state.
 No phone push, provider call, new permission or schema is required.
 
-It counts Home's own calls (call_ai/missing_recordings.calls_today), the same as the
-live corner card, and stays in the bell: never urgent, so it never pops up, and named
-by its own day (capture_reminder.py; orchestrator, 31 Oct 2026, persona QA reports).
+It counts Home's own calls (call_ai/missing_recordings.calls_today) and the answered calls
+in beside them, the same as the line on Calls, and stays in the bell: never urgent, so it
+never pops up, and named by its own day (capture_reminder.py; orchestrator, 31 Oct 2026,
+persona QA reports).
 """
 
 from __future__ import annotations
@@ -46,8 +47,8 @@ def pause(now: datetime) -> int:
 async def collect(db: AsyncSession, now: datetime) -> int:
     """The worker can catch up until midnight (``pause``); retries and replicas dedupe in SQL.
 
-    Only calls made by 19:00 count, read as Home reads them (the same rows, privacy
-    and undo rules). A receipt arriving before this pass removes its call from the
+    Only calls by 19:00 count, read as Home reads them (the same rows, privacy and undo
+    rules). A receipt arriving before this pass removes its call from the
     missing count; nothing missing, nothing sent.
     """
     due = slot(now)
@@ -88,10 +89,10 @@ async def collect(db: AsyncSession, now: datetime) -> int:
         ):
             continue
         today = await calls_today(db, tenant_id=tenant, person_id=person, role="member", now=due)
-        count = today.missing.total
-        if not count:
+        count, incoming = today.missing.total, today.missing.incoming
+        if not count and not incoming:
             continue
-        title, body = words(count, due.date())
+        title, body = words(count, due.date(), incoming)
         claimed = await db.scalar(
             insert(Notification)
             .values(

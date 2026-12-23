@@ -25,6 +25,7 @@ import {
 import { openCaptureSetup } from "../capture-setup/capture-setup-gate";
 import { openSetupStep } from "../capture-setup/permissions-gate";
 import own from "../capture-setup/capture-setup.module.css";
+import { unrecorded } from "../capture-setup/missing-words";
 import { named } from "../capture-setup/product-name";
 import { useIPhoneApp } from "../in-app-client";
 import { inPhoneApp, setupStatus } from "../leads/native-phone";
@@ -66,7 +67,18 @@ function day(at: string | null): string | null {
       });
 }
 
-const calls = (count: number) => (count === 1 ? "1 call" : `${count} calls`);
+/** "5 calls without a recording today, 2 of them incoming"; null when every call has its recording. */
+function withoutRecording(row: CaptureTeamRow): string | null {
+  const said = unrecorded(row.missing_today ?? 0, row.incoming_today ?? 0);
+  return said && `${said.calls} without a recording today${said.part}`;
+}
+
+/** Of those, the recordings their phone found that weren't attached: that phone records. */
+function foundNotAttached(row: CaptureTeamRow): string | null {
+  const found = row.refused_today ?? 0;
+  if (found <= 0) return null;
+  return `${found} ${found === 1 ? "recording" : "recordings"} found, not attached`;
+}
 
 const RECORDING_FIX: Record<NonNullable<CaptureRecording["fix"]>, string> = {
   folder: "Allow folder",
@@ -213,9 +225,8 @@ function RecordingFixButton({
     and a phone with work-call logging off (the rule Connections uses, ph1-23). */
 export function captureLine(row: CaptureTeamRow): string {
   return [
-    row.missing_today
-      ? `${calls(row.missing_today)} without a recording today`
-      : null,
+    withoutRecording(row),
+    foundNotAttached(row),
     row.call_log_off
       ? `Call logging off on ${row.call_log_off}: on that phone, Settings, Selling, Log work calls`
       : null,
@@ -528,7 +539,7 @@ export function CaptureSetupPanel() {
   // Never "Everyone is set up" while Connections names a phone (ph1-23).
   const logOff = rows?.filter((row) => row.call_log_off).length ?? 0;
   // Owner, 30 Oct 2026 (fix 5): "calls without recordings today".
-  const unrecorded = team?.missingToday ?? 0;
+  const lacking = unrecorded(team?.missingToday ?? 0, team?.incomingToday ?? 0);
   const others = waiting.filter((row) => row.person_id !== me);
   const mine = waiting.find((row) => row.person_id === me) ?? null;
   const summary = !rows
@@ -539,7 +550,9 @@ export function CaptureSetupPanel() {
           : logOff
             ? `Call logging off on ${logOff === 1 ? "1 phone" : `${logOff} phones`}`
             : "Everyone is set up",
-        unrecorded ? `${calls(unrecorded)} without a recording today` : null,
+        lacking
+          ? `${lacking.calls} without a recording today${lacking.part}`
+          : null,
       ]
         .filter(Boolean)
         .join(" · ");
@@ -586,9 +599,8 @@ export function CaptureSetupPanel() {
     ];
     const confirmation = row.call_confirmation;
     const facts = [
-      row.missing_today
-        ? `${calls(row.missing_today)} without a recording today`
-        : null,
+      withoutRecording(row),
+      foundNotAttached(row),
       ...phones,
       row.at && (row.state === "set_up" || row.state === "recording_off")
         ? `since ${day(row.at)}`
@@ -780,9 +792,9 @@ export function CaptureSetupPanel() {
             ) : (
               <p className={family.heroLine}>{summary}</p>
             )
-          ) : unrecorded ? (
+          ) : lacking ? (
             <p className={family.heroLine}>
-              {calls(unrecorded)} not recorded today
+              {lacking.calls} not recorded today{lacking.part}
             </p>
           ) : null}
           {!rows ? (

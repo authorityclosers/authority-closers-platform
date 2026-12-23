@@ -380,7 +380,9 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                         ),
                         "phones": names,
                         "missing_today": missing.by_person.get(person.id, 0),
-                        # Of those, recordings the phone found that weren't attached (G2).
+                        # Their answered calls in with no recording, beside those.
+                        "incoming_today": missing.incoming_by_person.get(person.id, 0),
+                        # Of all these, recordings the phone found that weren't attached (G2).
                         "refused_today": missing.refused_by_person.get(person.id, 0),
                         # The phone with work-call logging off, by name, or None.
                         "call_log_off": log_off,
@@ -395,6 +397,7 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                 "schema": TEAM_SCHEMA,
                 "people": people,
                 "missing_today": missing.total,
+                "incoming_today": missing.incoming,
                 "refused_today": sum(missing.refused_by_person.values()),
                 "call_log_off": sum(row["call_log_off"] is not None for row in people),
             }
@@ -495,18 +498,14 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                 )
                 latest = found.missing.latest.get(person_id)
                 mine = [item for item in found.items if item.person_id == person_id][:50]
+                came_in = [item for item in found.incoming if item.person_id == person_id][:50]
                 names = await missing_recordings.lead_names(
-                    auth.database, tenant_id, [item.lead_id for item in mine]
+                    auth.database, tenant_id, [item.lead_id for item in (*mine, *came_in)]
                 )
-                return {
-                    "schema": MISSING_SCHEMA,
-                    "calls": found.missing.by_person.get(person_id, 0),
-                    # Of those, found by the phone but not attached (G2, 10 Dec 2026).
-                    "refused": found.missing.refused_by_person.get(person_id, 0),
-                    "tried": found.tried.get(person_id, 0),
-                    "latest_at": latest.isoformat() if latest else None,
-                    # The calls themselves: the lead, when and how long, never a number.
-                    "items": [
+
+                # The calls themselves: the lead, when and how long, never a number.
+                def listed(items: list[missing_recordings.MissingCall]) -> list[dict[str, Any]]:
+                    return [
                         {
                             "event_id": str(item.event_id),
                             "lead_id": str(item.lead_id),
@@ -515,8 +514,20 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                             "seconds": item.seconds,
                             "refused": item.refused,
                         }
-                        for item in mine
-                    ],
+                        for item in items
+                    ]
+
+                return {
+                    "schema": MISSING_SCHEMA,
+                    "calls": found.missing.by_person.get(person_id, 0),
+                    # Answered calls in, beside those: "calls" never passes Home's Tried.
+                    "incoming": found.missing.incoming_by_person.get(person_id, 0),
+                    # Of all these, found by the phone but not attached (G2, 10 Dec 2026).
+                    "refused": found.missing.refused_by_person.get(person_id, 0),
+                    "tried": found.tried.get(person_id, 0),
+                    "latest_at": latest.isoformat() if latest else None,
+                    "items": listed(mine),
+                    "incoming_items": listed(came_in),
                 }
         except HTTPException as error:
             # A personal workspace: its calls are checked on the phone, not here.
@@ -524,10 +535,12 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                 return {
                     "schema": MISSING_SCHEMA,
                     "calls": 0,
+                    "incoming": 0,
                     "refused": 0,
                     "tried": 0,
                     "latest_at": None,
                     "items": [],
+                    "incoming_items": [],
                 }
             raise
 
@@ -535,7 +548,8 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
     async def read_missing(request: Request, response: Response) -> dict[str, Any]:
         """The caller's own connected lead calls today with no recording after two minutes,
         from the calls Home counts, and how many they tried (Home's Tried): the line at the
-        top of Calls and Reports, and its list of those calls (teardown 13)."""
+        top of Calls and Reports, and its list of those calls (teardown 13). Their answered
+        calls in with no recording stand beside them, with a count and a list of their own."""
         return await missing_view(request, response, None)
 
     @router.get("/missing/{day}")

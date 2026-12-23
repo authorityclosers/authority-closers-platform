@@ -17,6 +17,7 @@ from ac_platform.call_ai.missing_recordings import (
     lead_names,
     missing_today,
 )
+from ac_platform.lead_desk.capture_refusals import REFUSED
 from ac_platform.lead_desk.models import Lead, LeadEvent
 from ac_platform.lead_desk.store import PRIVATE_CALL, TIMED_CALL, LeadDesk, Viewer
 from tests.database.conversation_harness import conversation_harness
@@ -123,6 +124,79 @@ def test_missing_calls_are_todays_connected_unrecorded_and_not_private(
                 )
             assert [item.event_id for item in before.items] == [yesterday]
             assert before.tried == {here.seller.person_id: 1}
+
+    run(exercise())
+
+
+def test_answered_calls_in_are_counted_and_listed_beside_the_ones_made(
+    postgres_harness: Any, tmp_path: Path
+):
+    """Tried and its missing calls stay the ones the seller made; the calls they answered
+    have a count and a list of their own, and say when the recording was found."""
+
+    async def exercise():
+        async with world(postgres_harness, tmp_path) as here:
+            lead = UUID(await here.add("Robin Example", "+12025550151"))
+            now = datetime(2026, 10, 30, 9, 0, tzinfo=UTC)
+            earlier = now - timedelta(minutes=30)
+            seller = here.seller.person_id
+            made, answered, found, recorded, missed = [uuid4() for _ in range(5)]
+            coming_in = {"via": "phone", "direction": "incoming", "duration_seconds": 40}
+            rows = [
+                (made, "call", {"via": "phone", "duration_seconds": 45}, earlier),
+                (answered, "call", coming_in, earlier + timedelta(minutes=5)),
+                (found, "call", coming_in, earlier + timedelta(minutes=10)),
+                (recorded, "call", coming_in, earlier + timedelta(minutes=15)),
+                (missed, "call", {"via": "phone", "direction": "missed"}, earlier),
+                (
+                    uuid4(),
+                    "call",
+                    {"recording": True, "for_call": str(recorded), "submission_id": str(uuid4())},
+                    earlier + timedelta(minutes=16),
+                ),
+                # The phone found this one's recording and it wasn't attached.
+                (
+                    uuid4(),
+                    "edited",
+                    {
+                        REFUSED: str(uuid4()),
+                        "reason": "ambiguous_call",
+                        "started_at": (earlier + timedelta(minutes=10)).isoformat(),
+                        "duration_seconds": 40,
+                    },
+                    earlier + timedelta(minutes=12),
+                ),
+            ]
+            async with here.setup.sessions() as db, db.begin():
+                for eid, kind, data, at in rows:
+                    db.add(
+                        LeadEvent(
+                            id=eid,
+                            tenant_id=here.tenant_id,
+                            lead_id=lead,
+                            kind=kind,
+                            actor_person_id=seller,
+                            command_id=uuid4(),
+                            data=data,
+                            created_at=at,
+                        )
+                    )
+            async with here.setup.sessions() as db:
+                today = await calls_today(
+                    db, tenant_id=here.tenant_id, person_id=seller, role="member", now=now
+                )
+                everyone = await missing_today(db, tenant_id=here.tenant_id, now=now)
+            assert today.tried == {seller: 1}
+            assert today.missing.by_person == {seller: 1} and today.missing.total == 1
+            assert [(item.event_id, item.refused) for item in today.items] == [(made, False)]
+            assert today.missing.incoming_by_person == {seller: 2} and today.missing.incoming == 2
+            assert [(item.event_id, item.refused) for item in today.incoming] == [
+                (found, True),
+                (answered, False),
+            ]
+            assert today.missing.refused_by_person == {seller: 1}
+            # Home's own count stays the calls made.
+            assert everyone.total == 1
 
     run(exercise())
 

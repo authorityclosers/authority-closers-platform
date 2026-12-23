@@ -184,8 +184,8 @@ const RECORDING: Record<
 export type Recording = {
   /** Null when there is nothing to say. */
   state: RecordingState | null;
-  /** You agreed to it: without that no phone uploads. */
-  agreed: boolean;
+  /** Your answer to it: "off" ends this phone's uploads, "ask" holds its calls. */
+  consent: CaptureSetup["consent"];
 };
 
 /**
@@ -203,8 +203,7 @@ export function useRecording(enabled: boolean): Recording | null | undefined {
       if (!controller.signal.aborted) setRecording(value);
     };
     readCaptureSetup(controller.signal).then(
-      (setup) =>
-        say({ state: recordingState(setup), agreed: setup.consent === "on" }),
+      (setup) => say({ state: recordingState(setup), consent: setup.consent }),
       () => say(null),
     );
     return () => controller.abort();

@@ -535,9 +535,34 @@ describe("the after-call recording choice", () => {
     { on: true, terms: null, promised: false },
     { on: true, terms: "b".repeat(64), promised: false },
     { on: true, terms: currentTerms, consentOff: true, promised: false },
+    // On, and this phone doesn't allow what its uploads need: they wait.
+    {
+      on: true,
+      terms: currentTerms,
+      lacks: { callLogMatch: false },
+      promised: false,
+    },
+    {
+      on: true,
+      terms: currentTerms,
+      lacks: { notices: false },
+      promised: false,
+    },
+    {
+      on: true,
+      terms: currentTerms,
+      lacks: { recordings: false },
+      promised: false,
+    },
+    {
+      on: true,
+      terms: currentTerms,
+      lacks: { callLogSupported: false },
+      promised: false,
+    },
   ])(
-    "only promises native automatic upload for local status $on and current terms $promised",
-    async ({ on, terms, consentOff, promised }) => {
+    "only promises native automatic upload for local status $on, lacking $lacks, and current terms $promised",
+    async ({ on, terms, consentOff, promised, lacks }) => {
       Element.prototype.scrollIntoView = () => undefined;
       phone.status.mockResolvedValue(
         on === null
@@ -547,6 +572,7 @@ describe("the after-call recording choice", () => {
               on,
               wifiOnly: true,
               unanswered: true,
+              ...lacks,
             },
       );
       const found = {
@@ -683,6 +709,22 @@ describe("after-call queue correlation", () => {
     ).toBeNull();
     expect(recordingForCall([job], { ...call, durationSeconds: 0 })).toBeNull();
     expect(recordingForCall([job], { ...call, startedMs: 0 })).toBeNull();
+  });
+
+  it("knows a short call's file, a few seconds longer than the talk", () => {
+    const short = { ...call, durationSeconds: 20 };
+    const file = (seconds: number) => ({ ...job, seconds });
+    expect(recordingForCall([file(26)], short)).toEqual(file(26));
+    expect(recordingForCall([file(13)], short)).toEqual(file(13));
+    // More than 8 seconds off, or less than half of the call: another call's file.
+    expect(recordingForCall([file(29)], short)).toBeNull();
+    expect(
+      recordingForCall([file(4)], { ...call, durationSeconds: 10 }),
+    ).toBeNull();
+    // A long call keeps its 15%.
+    expect(
+      recordingForCall([file(660)], { ...call, durationSeconds: 600 }),
+    ).toEqual(file(660));
   });
 });
 
