@@ -3,6 +3,8 @@ leads it counts, and how much one report asks of the database. Made-up companies
 
 from __future__ import annotations
 
+import asyncio
+import threading
 import time
 from collections.abc import Iterator
 from datetime import date, timedelta
@@ -13,14 +15,14 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import Engine, event, text
 
+from ac_platform.http.bounded_session import BUSY
 from ac_platform.lead_desk.leakage import contracts as view
-from ac_platform.lead_desk.leakage import service
-from ac_platform.lead_desk.store import LeadDesk, Viewer
+from ac_platform.lead_desk.leakage import read, service
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_account_library_postgresql import _session
 from tests.database.test_conversation_postgresql import run, seed
 from tests.database.test_lead_os_acceptance_postgresql import BASE, WRITE, World, world
-from tests.database.test_leakage_report_postgresql import DAY, NOW, written
+from tests.database.test_leakage_report_postgresql import DAY, NOW, kept, signs_in, written
 
 ROOT = Path(__file__).resolve().parents[2]
 REPORT = f"{BASE}/leakage"
@@ -163,18 +165,9 @@ def test_another_organisation_shows_nowhere(postgres_harness: Any, tmp_path: Pat
             ours = {str(here.seller.person_id), str(here.setup.state.person_id)}
             report = (await here.client.get(REPORT)).json()
             assert {person["person_id"] for person in report["filters"]["people"]} == ours
-            async with here.setup.sessions() as db:
-                desk = LeadDesk(
-                    db,
-                    Viewer(
-                        person_id=other.person_id,
-                        tenant_id=UUID(str(other.tenant_id)),
-                        role="admin",
-                        name="B",
-                    ),
-                )
-                theirs = await service.report(desk, service.Asked())
-                assert theirs.headline.state == "empty" and theirs.filters.people == ()
+            elsewhere = signs_in(here, person=other.person_id, tenant=UUID(str(other.tenant_id)))
+            theirs = await service.report(elsewhere, service.Asked())
+            assert theirs.headline.state == "empty" and theirs.filters.people == ()
 
     run(exercise())
 
@@ -368,23 +361,13 @@ async def _asked(here: World, *, again: bool = False) -> tuple[int, float, view.
         asked.append(statement)
 
     engine = here.setup.engine.sync_engine
-    async with here.setup.sessions() as db:
-        desk = LeadDesk(
-            db,
-            Viewer(
-                person_id=here.setup.state.person_id,
-                tenant_id=here.tenant_id,
-                role="admin",
-                name="A",
-            ),
-        )
-        event.listen(engine, "before_cursor_execute", note)
-        try:
-            began = time.perf_counter()
-            report = await service.report(desk, service.Asked())
-            return len(asked), time.perf_counter() - began, report
-        finally:
-            event.remove(engine, "before_cursor_execute", note)
+    event.listen(engine, "before_cursor_execute", note)
+    try:
+        began = time.perf_counter()
+        report = await service.report(signs_in(here), service.Asked())
+        return len(asked), time.perf_counter() - began, report
+    finally:
+        event.remove(engine, "before_cursor_execute", note)
 
 
 def test_the_number_of_questions_grows_with_thousands_never_with_leads(
@@ -448,15 +431,7 @@ def test_a_list_opened_after_the_report_agrees_with_it_and_sees_what_was_written
 
             # And what its sales were worth, corrected.
             async def sales() -> int:
-                async with here.setup.sessions() as db:
-                    viewer = Viewer(
-                        person_id=here.setup.state.person_id,
-                        tenant_id=here.tenant_id,
-                        role="admin",
-                        name="Manager",
-                    )
-                    kept = await service._worked(LeadDesk(db, viewer), service.Asked())
-                return sum(path.amount or 0 for path in kept.loaded.paths)
+                return sum(path.amount or 0 for path in (await kept(here)).loaded.paths)
 
             sold = await sales()
             async with here.setup.engine.connect() as connection:
@@ -471,5 +446,229 @@ def test_a_list_opened_after_the_report_agrees_with_it_and_sees_what_was_written
             )
             assert corrected.status_code == 200, corrected.text
             assert await sales() == sold + 1_000
+
+    run(exercise())
+
+
+# ----- what one look holds, and what several share --------------------------------------
+
+
+@pytest.fixture
+def readings(monkeypatch: pytest.MonkeyPatch) -> list[UUID]:
+    """The company of every reading of the leads, in order."""
+    begun: list[UUID] = []
+    load = read.load
+
+    async def counted(desk: Any, now: Any) -> read.Loaded:
+        begun.append(desk.tenant_id)
+        return await load(desk, now)
+
+    monkeypatch.setattr(read, "load", counted)
+    return begun
+
+
+class Judging:
+    """The leads are judged only once the test says so."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.begun, self.go_on = threading.Event(), threading.Event()
+        work = service._work
+
+        def held(*given: Any) -> Any:
+            self.begun.set()
+            assert self.go_on.wait(30)
+            return work(*given)
+
+        monkeypatch.setattr(service, "_work", held)
+
+    async def has_begun(self) -> None:
+        assert await asyncio.to_thread(self.begun.wait, 30)
+
+
+async def _role(here: World, role: str) -> None:
+    async with here.setup.engine.begin() as connection:
+        await connection.execute(
+            text("UPDATE memberships SET role = :role WHERE person_id = :person"),
+            {"role": role, "person": here.setup.state.person_id},
+        )
+
+
+def test_while_the_leads_are_judged_nothing_is_held_and_others_wait_for_the_same_reading(
+    postgres_harness: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    readings: list[UUID],
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            await company(here, 60)
+            here.as_admin()
+            whole = (await here.client.get(REPORT)).json()
+            service.forget(here.tenant_id)
+            readings.clear()
+            judging = Judging(monkeypatch)
+            looks = [asyncio.create_task(here.client.get(REPORT))]
+            await judging.has_begun()
+            looks += [
+                asyncio.create_task(here.client.get(address))
+                for address in (REPORT, f"{LEADS}?key=late_first_call")
+            ]
+            async with asyncio.timeout(5):
+                # The others have come and wait: nobody holds a connection meanwhile, and the
+                # same person's own changes go through at once.
+                await asyncio.sleep(1)
+                assert here.setup.engine.pool.checkedout() == 0
+                assert not any(look.done() for look in looks)
+                async with here.setup.engine.begin() as connection:
+                    await connection.execute(
+                        text("SELECT id FROM persons WHERE id = :person FOR UPDATE NOWAIT"),
+                        {"person": here.setup.state.person_id},
+                    )
+            judging.go_on.set()
+            first, second, page = await asyncio.gather(*looks)
+            assert readings == [here.tenant_id]
+            assert page.status_code == 200, page.text
+            for look in (first, second):
+                assert look.status_code == 200, look.text
+                assert {**look.json(), "now": None} == {**whole, "now": None}
+
+    run(exercise())
+
+
+def test_who_may_no_longer_see_the_team_is_told_nothing_after_waiting(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            await company(here, 20)
+            here.as_admin()
+            for address in (REPORT, f"{LEADS}?key=late_first_call"):
+                service.forget(here.tenant_id)
+                with monkeypatch.context() as patched:
+                    judging = Judging(patched)
+                    looks = [asyncio.create_task(here.client.get(address)) for _ in range(2)]
+                    await judging.has_begun()
+                    await _role(here, "member")
+                    judging.go_on.set()
+                    told = await asyncio.gather(*looks)
+                assert [look.status_code for look in told] == [403, 403]
+                await _role(here, "admin")
+                assert (await here.client.get(address)).status_code == 200
+
+    run(exercise())
+
+
+def test_an_answer_that_takes_too_long_says_so_and_the_next_one_comes(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            await company(here, 20)
+            here.as_admin()
+
+            def busy(answer: Any) -> None:
+                assert answer.status_code == 503, answer.text
+                assert answer.json()["detail"] == BUSY
+                assert "no-store" in answer.headers["cache-control"]
+
+            addresses = (REPORT, f"{LEADS}?key=late_first_call")
+            with monkeypatch.context() as patched:
+                patched.setattr(service, "BUDGET", 1.0)
+                judging = Judging(patched)
+                for answer in await asyncio.gather(*map(here.client.get, addresses)):
+                    busy(answer)
+                judging.go_on.set()
+            # A lock somebody else holds on the leads is not waited for without end either.
+            async with here.setup.engine.begin() as connection:
+                await connection.execute(text("LOCK TABLE lead_desk_leads"))
+                for answer in await asyncio.gather(*map(here.client.get, addresses)):
+                    busy(answer)
+            for address in addresses:
+                assert (await here.client.get(address)).status_code == 200
+
+    run(exercise())
+
+
+def test_the_next_page_goes_on_from_the_first_without_words_taken_back(
+    postgres_harness: Any, tmp_path: Path, readings: list[UUID]
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            asked = NOW - 60 * DAY
+            facts: dict[str, UUID] = {}
+            async with written(here) as desk:
+                for number in range(46):
+                    at = asked + number * timedelta(minutes=1)
+                    lead = await desk.lead(f"Fictional {number}", at, stage="follow_up")
+                    submission, recording = await desk.recording(lead, at + DAY)
+                    facts[str(lead)] = await desk.said(
+                        recording,
+                        submission,
+                        lead,
+                        "friction.objection",
+                        {"text": "Too dear", "kind": "price", "resolved": False},
+                        "Too dear",
+                    )
+            here.as_admin()
+            span = f"period=custom&start={(asked - DAY).date()}&end={(asked + DAY).date()}"
+
+            async def page(after: int) -> dict[str, Any]:
+                answer = await here.client.get(f"{LEADS}?key=objection_price&{span}&after={after}")
+                assert answer.status_code == 200, answer.text
+                body: dict[str, Any] = answer.json()
+                return body
+
+            async def change(statement: str, **values: Any) -> None:
+                async with here.setup.engine.begin() as connection:
+                    await connection.execute(text(statement), values)
+
+            first = await page(0)
+            assert (first["total"], first["next"], len(readings)) == (46, 40, 1)
+            assert {row["quote"] for row in first["leads"]} == {"Too dear"}
+            rest = (await page(40))["leads"]
+            assert len(rest) == 6 and all(row["quote"] and row["submission_id"] for row in rest)
+
+            # A new lead comes, words are refused, erased and marked, and one lead is in the Bin.
+            refused, erased, private, binned, *kept_ = (row["lead_id"] for row in rest)
+            async with written(here) as desk:
+                await desk.lead("Fictional New", NOW)
+                line = await desk.db.scalar(
+                    text("SELECT id FROM lead_desk_events WHERE lead_id = :lead AND kind = 'call'"),
+                    {"lead": private},
+                )
+                marks = {"private_call": str(line), "private": True}
+                await desk.line(UUID(private), "edited", NOW, desk.seller, **marks)
+            await change(
+                "INSERT INTO call_object_decisions (id, tenant_id, object_id, recording_id,"
+                " decision, actor, person_id, lead_written, created_at) SELECT :id, tenant_id, id,"
+                " recording_id, 'rejected', 'person', :person, false, now() FROM call_objects"
+                " WHERE id = :fact",
+                id=uuid4(),
+                fact=facts[refused],
+                person=here.seller.person_id,
+            )
+            await change(
+                "UPDATE call_objects SET erased_at = now(), value = NULL, display = NULL,"
+                " evidence = NULL WHERE id = :fact",
+                fact=facts[erased],
+            )
+            await change(
+                "UPDATE lead_desk_leads SET binned_at = now() WHERE id = :lead", lead=binned
+            )
+            again = await page(40)
+            assert (again["total"], len(readings)) == (46, 1)
+            # Told of the same leads as before, only without those four.
+            assert again["leads"] == [row for row in rest if row["lead_id"] in kept_]
+
+            # The first page is of this moment again, and so is every page once the rules changed.
+            assert (await page(0))["total"] == 42 and len(readings) == 2
+            settings = (await here.client.get(SETTINGS)).json()
+            saved = await here.client.put(
+                SETTINGS,
+                json={"expected_revision": settings["revision"], "quiet_days": 9},
+                headers=WRITE,
+            )
+            assert saved.status_code == 200, saved.text
+            assert (await page(40))["total"] == 42 and len(readings) == 3
 
     run(exercise())

@@ -2608,7 +2608,7 @@ body.sales-xray-document {
     overflow-wrap: anywhere;
   }
   .mono {
-    font-family: var(--lx-font-mono);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
     font-size: var(--sx-text-2xs);
   }
   .weight-comparison {

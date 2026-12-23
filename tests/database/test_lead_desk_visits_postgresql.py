@@ -114,6 +114,17 @@ def test_visit_completion_stage_calendar_scope_and_counted_tiles(
                 next_action_at=later(days=2),
             )
             assert still_booked.status_code in (409, 422)
+            next_decade = await here.post(
+                complete,
+                lead,
+                outcome="interested",
+                step="interested",
+                next_action_at=later(days=3650),
+            )
+            assert next_decade.status_code == 422
+            assert next_decade.json()["detail"] == (
+                "Pick a follow-up time in the next year that's still ahead."
+            )
             assert (await here.detail(lead))["meeting"] is not None
             command = {
                 "command_id": str(uuid4()),

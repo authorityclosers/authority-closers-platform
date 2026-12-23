@@ -141,6 +141,48 @@ it("holds a change the server refuses when sent again, never forcing it", async 
   ]);
 });
 
+it("sets the next call for now when its time went by while the answer waited", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const at = (time: string) =>
+    vi.setSystemTime(new Date(`2026-12-23T${time}Z`));
+  const answer = (command: string, more: Record<string, unknown>) => ({
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      command_id: command,
+      expected_revision: 3,
+      connected: false,
+      reason: "no_answer",
+      ...more,
+    }),
+  });
+  const fetchMock = vi.fn().mockRejectedValue(new TypeError("offline"));
+  vi.stubGlobal("fetch", fetchMock);
+  at("09:00:00");
+  await sendWrite(
+    DISPOSE,
+    answer("c-1", { follow_up_at: "2026-12-23T10:00:00Z" }),
+  );
+  await sendWrite(
+    `/v1/lead-desk/leads/${OTHER}/stage`,
+    answer("c-2", { next_action_at: "2026-12-24T05:30:00Z" }),
+  );
+  // Never ahead: the server is to say no, as it does at once.
+  await sendWrite(
+    `/v1/lead-desk/leads/${OTHER}/follow-up`,
+    answer("c-3", { at: "2026-12-22T05:30:00Z" }),
+  );
+  fetchMock.mockReset();
+  fetchMock.mockImplementation(async () => ok());
+  at("10:10:00");
+  await replayWrites({ force: true });
+  const sent = sentBodies(fetchMock);
+  expect(sent.map((body) => body.command_id)).toEqual(["c-1", "c-2", "c-3"]);
+  expect(sent[0].follow_up_at).toBe("2026-12-23T10:10:00.000Z");
+  expect(sent[1].next_action_at).toBe("2026-12-24T05:30:00Z");
+  expect(sent[2].at).toBe("2026-12-22T05:30:00Z");
+});
+
 it("sends again oldest first, and stops at the first that doesn't arrive", async () => {
   const fetchMock = vi.fn().mockRejectedValue(new TypeError("offline"));
   vi.stubGlobal("fetch", fetchMock);

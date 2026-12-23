@@ -23,7 +23,6 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   useEffect,
   useId,
@@ -41,6 +40,7 @@ import { Avatar, PageHeader, Skeleton } from "../ui/kit";
 import {
   fullMoney,
   leakageHref,
+  putAddress,
   money,
   type LeakageFilterValues,
 } from "./leakage-client";
@@ -64,9 +64,9 @@ import {
   checksTitle,
   count,
   countedOnlyWords,
-  dateOf,
   doingOf,
   endingsOf,
+  fromTo,
   groupNames,
   held,
   leadsPartWords,
@@ -586,7 +586,7 @@ function Doings({
   report: LeakageReport;
   filters: LeakageFilterValues;
 }) {
-  const doings = doingOf(reason, now, report);
+  const doings = doingOf(reason, now, report, filters);
   if (!doings.length) return null;
   return (
     <nav className={styles.doings} aria-label="What to do">
@@ -714,13 +714,13 @@ export type ReasonPageProps = {
 
 export function ReasonPage(props: ReasonPageProps) {
   const { reason, now = false, filters } = props;
-  const router = useRouter();
   const known = now ? nowName(reason) !== null : reasonWords(reason) !== null;
   const up = leakageHref({}, filters);
-  // A page this app has no words for (an old link, a newer server).
+  // A page this app has no words for (an old link, a newer server): the report
+  // takes its place, on the same step of the app's own Back.
   useEffect(() => {
-    if (!known) router.replace(up);
-  }, [known, router, up]);
+    if (!known) putAddress(up);
+  }, [known, up]);
   if (!known) return null;
   const place = `${now ? "now" : "why"}:${reason}:${filters.person ?? ""}`;
   return (
@@ -879,6 +879,7 @@ function WhyPage({ reason: key, report, filters }: ReasonPageProps) {
   const leads = reason?.leads ?? 0;
   const lines = reason ? checkLines(reason, report.basis) : [];
   const amount = reason?.amount ?? null;
+  const time = fromTo(report.period);
   const story = reason
     ? reasonStory(key, {
         leads,
@@ -947,10 +948,7 @@ function WhyPage({ reason: key, report, filters }: ReasonPageProps) {
           {story}
         </p>
         {why ? <p className={styles.why}>{why}</p> : null}
-        <p className={styles.range}>
-          Leads that came {dateOf(report.period.start)} to{" "}
-          {dateOf(report.period.end)}
-        </p>
+        {time ? <p className={styles.range}>Leads that came {time}</p> : null}
         {only ? (
           <OnlyTheirs
             person={only}

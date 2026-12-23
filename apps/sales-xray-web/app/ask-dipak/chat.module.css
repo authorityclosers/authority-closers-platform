@@ -2317,6 +2317,25 @@
   .mentorTools {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
+
+  /* A small laptop: two topics a row, the mark beside the name. Five across
+     left a tile too narrow for "Communication". */
+  @container ask-topics (max-width: 45.98em) {
+    .mentorTopicGrid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .chat .mentorTopic {
+      flex-direction: row;
+      align-items: center;
+      gap: 12px;
+      min-height: 68px;
+    }
+
+    .mentorTopicMark {
+      flex: none;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

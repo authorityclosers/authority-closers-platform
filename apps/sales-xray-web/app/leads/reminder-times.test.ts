@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   REMINDER_PRESETS,
   isReminderPreset,
+  lastReminderDay,
   presetTime,
   readLocal,
   reminderWords,
@@ -88,6 +89,23 @@ describe("reminder times", () => {
     expect(words(presetTime("m2", now))).toBe("Today 8:42 pm");
     expect(words(tomorrowMorning(now))).toBe("Tomorrow 10:00 am");
     expect(words(new Date(2026, 10, 24, 16, 5))).toBe("Tue 24 Nov, 4:05 pm");
+  });
+
+  it("offers days up to a year from today, any time of which the desk takes", () => {
+    expect(lastReminderDay(now)).toBe("2027-11-22");
+    // Through a leap year's 29 February too.
+    expect(lastReminderDay(new Date(2027, 2, 1, 9, 0))).toBe("2028-02-29");
+    for (const from of [
+      new Date(2026, 10, 22, 0, 0),
+      now,
+      new Date(2026, 10, 22, 23, 59),
+      new Date(2027, 11, 31, 23, 59),
+    ]) {
+      const latest = readLocal(`${lastReminderDay(from)}T23:59`);
+      const days = ((latest?.getTime() ?? NaN) - from.getTime()) / 86_400_000;
+      expect(days).toBeGreaterThan(364.9);
+      expect(days).toBeLessThanOrEqual(366);
+    }
   });
 
   it("splits and reads the phone's date and time fields", () => {

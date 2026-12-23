@@ -383,6 +383,8 @@ describe("ProspectsListView", () => {
     expect(host.textContent).toContain("2 calls");
     // No stage is stored yet: no empty column, and no filter that matches all.
     expect(host.textContent).not.toContain("Stage");
+    // Nobody has said a problem: no empty column for it either.
+    expect(host.textContent).not.toContain("Main problem");
     expect(host.querySelector('[aria-label="Stage filters"]')).toBeNull();
     // Initials for Acme Corp Prospect
     expect(host.textContent).toContain("AC");

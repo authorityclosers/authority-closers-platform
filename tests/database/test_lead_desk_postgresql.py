@@ -1343,6 +1343,61 @@ def test_work_hours_hold_night_leads_and_keep_calls_on_the_phone(
     run(exercise())
 
 
+def test_days_off_stay_when_the_work_hours_are_cleared_and_set_again(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """Without work hours the company's days off wait with the leakage report, which leaves
+    them out all the same; the next work hours bring the same list back."""
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            await _organisation(setup)
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+
+                async def report() -> dict[str, Any]:
+                    return dict((await client.get(f"{BASE}/leakage/settings")).json())
+
+                async def save(days: list[int], **more: Any) -> list[str]:
+                    """The days off once these work hours are saved, as the report has them."""
+                    answer = await client.put(
+                        f"{BASE}/work-hours",
+                        json={
+                            "expected_revision": (await report())["revision"],
+                            "days": days,
+                            "start": "09:30",
+                            "end": "19:00",
+                            **more,
+                        },
+                        headers=WRITE,
+                    )
+                    assert answer.status_code == 200, answer.text
+                    hours, seen = answer.json()["settings"]["work_hours"], (await report())["hours"]
+                    assert seen["set"] is bool(days)
+                    assert hours is None if not days else hours["days_off"] == seen["days_off"]
+                    return list(seen["days_off"])
+
+                week = [0, 1, 2, 3, 4, 5]
+                one, two, three = "2026-12-25", "2027-01-26", "2027-10-29"
+                assert await save(week, days_off=[one, two]) == [one, two]
+                # Removed, it is gone for good: also once the hours are cleared.
+                assert await save(week, days_off=[two]) == [two]
+                assert await save([]) == [two]
+                assert await save(week) == [two]
+                # Set again with one more day off: the one that waited joins it.
+                assert await save([]) == [two]
+                assert await save(week, days_off=[three]) == [two, three]
+                assert await save(week, days_off=[]) == []
+                assert await save([]) == []
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
 def test_a_missed_call_from_a_lead_waits_on_the_desk_until_called_back(
     postgres_harness: Any, tmp_path: Path
 ) -> None:

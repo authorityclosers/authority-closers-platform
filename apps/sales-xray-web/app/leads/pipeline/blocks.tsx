@@ -14,6 +14,7 @@ import {
   when,
   type CallTime,
 } from "../leads-client";
+import { lastReminderDay } from "../reminder-times";
 import {
   MEETING_MODES,
   type MeetingMode,
@@ -86,6 +87,8 @@ export function WhenBlock({
             type="datetime-local"
             value={custom}
             min={localInputValue(new Date())}
+            // The desk takes no time more than a year ahead.
+            max={`${lastReminderDay()}T23:59`}
             onChange={(event) => onCustom(event.target.value)}
           />
         </label>

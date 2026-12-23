@@ -75,7 +75,7 @@
   border-radius: var(--lx-radius-lg);
   color: var(--lx-ink);
   background: var(--lx-surface);
-  box-shadow: var(--lx-shadow-md);
+  box-shadow: var(--lx-shadow-2);
   font-size: var(--sx-text-xs);
 }
 .cornerError > span {

@@ -2,7 +2,7 @@
   min-height: 100dvh;
   padding: 16px;
   color: var(--sx-ink);
-  background: var(--sx-bg);
+  background: var(--sx-paper);
   box-sizing: border-box;
 }
 .grid {

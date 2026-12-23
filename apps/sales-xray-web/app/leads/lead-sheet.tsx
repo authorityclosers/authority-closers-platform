@@ -780,12 +780,14 @@ export function likelyNext(
 }
 
 /** The team's hours as the after-call screen reads them (the lead's
- *  ``work_hours``): days (0 is Monday), "HH:MM" start and end, and their clock. */
+ *  ``work_hours``): days (0 is Monday), "HH:MM" start and end, their clock, and
+ *  the company's days off ("2026-12-25"). */
 export type TeamHours = {
   days: number[];
   start: string;
   end: string;
   timezone?: string;
+  days_off?: string[];
 };
 
 /** No hours set: the common working day, every day, in the phone's own clock
@@ -807,20 +809,15 @@ function wallClock(at: Date, timeZone?: string) {
       day: "numeric",
       hour: "numeric",
       minute: "numeric",
-      weekday: "short",
     })
       .formatToParts(at)
       .map((part) => [part.type, part.value]),
-  );
-  const weekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(
-    parts.weekday,
   );
   return {
     year: Number(parts.year),
     month: Number(parts.month),
     day: Number(parts.day),
     minutes: Number(parts.hour) * 60 + Number(parts.minute),
-    weekday,
   };
 }
 
@@ -851,7 +848,8 @@ const clockMinutes = (value: string) => {
  * The first moment from ``at`` the team works (v1.93.1, owner 22 Nov 2026: the
  * team's real hours, days off skipped, in the team's clock): ``at`` itself when
  * it is inside the hours, else the next open day's 10:00, or its opening when
- * that is later (never before it opens).
+ * that is later (never before it opens). A day the company is off counts as a
+ * weekday it doesn't work (23 Dec 2026).
  */
 export function inTeamHours(at: Date, hours: TeamHours | null = null): Date {
   const team = hours?.days.length ? hours : null;
@@ -860,19 +858,23 @@ export function inTeamHours(at: Date, hours: TeamHours | null = null): Date {
   const opens = clockMinutes(day.start);
   const closes = clockMinutes(day.end);
   const here = wallClock(at, zone);
+  const off = new Set(team?.days_off ?? []);
+  const works = (date: Date) =>
+    day.days.includes((date.getUTCDay() + 6) % 7) &&
+    !off.has(date.toISOString().slice(0, 10));
   if (
-    day.days.includes(here.weekday) &&
+    works(new Date(Date.UTC(here.year, here.month - 1, here.day))) &&
     here.minutes >= opens &&
     here.minutes <= closes
   )
     return at;
   const slot = 10 * 60 > opens && 10 * 60 < closes ? 10 * 60 : opens;
-  for (let ahead = 0; ahead <= 7; ahead += 1) {
+  // A week finds the next working day; every day off can push it one further.
+  for (let ahead = 0; ahead <= 7 + off.size; ahead += 1) {
     const date = new Date(
       Date.UTC(here.year, here.month - 1, here.day + ahead),
     );
-    const weekday = (date.getUTCDay() + 6) % 7;
-    if (!day.days.includes(weekday)) continue;
+    if (!works(date)) continue;
     const begins = fromWallClock(
       date.getUTCFullYear(),
       date.getUTCMonth() + 1,

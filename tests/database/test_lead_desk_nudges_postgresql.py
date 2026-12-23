@@ -100,6 +100,23 @@ def test_nudges_once_a_window_in_work_hours_only(postgres_harness: Any, tmp_path
             assert on.status_code == 200, on.text
             assert on.json()["settings"]["nudges"] is True
 
+            # A company day off under Work hours is as quiet as a weekly one.
+            for at, off_days in enumerate(([today.isoformat()], [])):
+                closing = await here.client.put(
+                    f"{BASE}/work-hours",
+                    json={
+                        "expected_revision": revision + 3 + at,
+                        "days": [0, 1, 2, 3, 4, 5, 6],
+                        "start": "10:00",
+                        "end": "19:00",
+                        "days_off": off_days,
+                    },
+                    headers=WRITE,
+                )
+                assert closing.status_code == 200, closing.text
+                if off_days:
+                    assert await nudged(here, afternoon) == []
+
             # 10. Behind at 14:30 (25 of 50 expected, none done): one urgent push, no lead.
             sent = await nudged(here, afternoon)
             assert len(sent) == 1
@@ -138,7 +155,7 @@ def test_nudges_once_a_window_in_work_hours_only(postgres_harness: Any, tmp_path
             off = await here.client.put(
                 f"{BASE}/nudges",
                 json={
-                    "expected_revision": revision + 3,
+                    "expected_revision": revision + 5,
                     "enabled": True,
                     "off_for": [str(here.seller.person_id)],
                 },

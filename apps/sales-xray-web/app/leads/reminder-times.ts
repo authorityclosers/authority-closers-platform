@@ -137,6 +137,15 @@ export function splitLocal(at: Date): { date: string; time: string } {
   };
 }
 
+/** The last day the date field offers: a year from today. The desk takes a
+ *  time up to 366 days ahead, so any time on that day is one it takes, also
+ *  from a phone that sends it later. */
+export function lastReminderDay(now: Date = new Date()): string {
+  return splitLocal(
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() + 365),
+  ).date;
+}
+
 /** "2026-11-22T20:42" (the phone's clock) as a moment; null when unreadable. */
 export function readLocal(value: string): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return null;

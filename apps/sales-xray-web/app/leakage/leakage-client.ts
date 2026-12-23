@@ -20,6 +20,7 @@ import { readReport } from "../reports/report-read";
 import { keepData, useKept } from "../shell/kept-data";
 import { STEP_KEY } from "../shell/step-back";
 import { useWorkspaceAccess } from "../workspace-access";
+import { LEAKAGE_CHANGED } from "./leakage-settings-client";
 import type {
   LeakageBand,
   LeakageCategoryKey,
@@ -70,6 +71,15 @@ const PERIODS: readonly LeakagePeriodKey[] = [
   "custom",
 ];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A day the calendar has: not the 31st of February. */
+const isDay = (value: string) => {
+  const at = new Date(`${value}T00:00:00Z`);
+  return (
+    DAY.test(value) &&
+    !Number.isNaN(at.getTime()) &&
+    at.toISOString().slice(0, 10) === value
+  );
+};
 
 export function filtersFrom(
   params: Pick<URLSearchParams, "get">,
@@ -80,7 +90,7 @@ export function filtersFrom(
   };
   const day = (name: string) => {
     const value = one(name);
-    return value && DAY.test(value) ? value : null;
+    return value && isDay(value) ? value : null;
   };
   const asked = PERIODS.find((key) => key === one("period")) ?? "quarter";
   const [start, end] = [day("start"), day("end")];
@@ -135,16 +145,10 @@ export function leakageHref(
 export const KIND_KEPT = "sxLeakKind";
 export const OPEN_KEPT = "sxLeakOpen";
 
-/** Other filters on the same page: Back still leaves the page in one step. */
-export function putFilters(filters: LeakageFilterValues) {
-  const here = new URLSearchParams(window.location.search);
-  const kept: Record<string, string> = {};
-  for (const [name, value] of here)
-    if (name !== "period" && !FILTER_NAMES.some((known) => known === name))
-      kept[name] = value;
-  const query = leakageQuery(filters, kept);
+/** Another address for the page on screen: its place in the app's own Back, and
+ *  what it keeps, stay on its history entry. */
+export function putAddress(href: string) {
   window.history.replaceState(
-    // The page's place in the app's own Back stays on its entry.
     Object.fromEntries(
       [STEP_KEY, KIND_KEPT, OPEN_KEPT].map((name) => [
         name,
@@ -152,8 +156,24 @@ export function putFilters(filters: LeakageFilterValues) {
       ]),
     ),
     "",
-    query ? `${LEAKAGE_PATH}?${query}` : LEAKAGE_PATH,
+    href,
   );
+}
+
+/** Other filters on the same page: Back still leaves the page in one step. */
+export function putFilters(filters: LeakageFilterValues) {
+  const here = new URLSearchParams(window.location.search);
+  const kept: Record<string, string> = {};
+  for (const [name, value] of here)
+    if (
+      name !== "period" &&
+      !FILTER_NAMES.some((known) => known === name) &&
+      // One person's page needs its person.
+      (name !== "seller" || filters.person)
+    )
+      kept[name] = value;
+  const query = leakageQuery(filters, kept);
+  putAddress(query ? `${LEAKAGE_PATH}?${query}` : LEAKAGE_PATH);
 }
 
 /* ---------- A tolerant parser ---------- */
@@ -174,6 +194,11 @@ const maybe = (value: unknown): number | null =>
 const count = (value: unknown): number => Math.max(0, maybe(value) ?? 0);
 const text = (value: unknown): string | null =>
   typeof value === "string" && value ? value : null;
+/** A day or a moment, or null where it isn't one: its line is left out. */
+const when = (value: unknown): string | null => {
+  const said = text(value);
+  return said && !Number.isNaN(Date.parse(said)) ? said : null;
+};
 const oneOf = <T extends string>(
   value: unknown,
   known: readonly T[],
@@ -327,12 +352,12 @@ export function parseLeakage(value: unknown): LeakageReport {
   const categories = list(raw.categories);
   return {
     schema: "lead-desk/1",
-    now: text(raw.now) ?? new Date().toISOString(),
+    now: when(raw.now) ?? new Date().toISOString(),
     can_manage: raw.can_manage === true,
     period: {
       key: oneOf(period.key, PERIODS, "quarter"),
-      start: text(period.start) ?? "",
-      end: text(period.end) ?? "",
+      start: when(period.start) ?? "",
+      end: when(period.end) ?? "",
       finished: period.finished !== false,
       monthly: period.monthly === true,
       days: count(period.days),
@@ -375,7 +400,7 @@ export function parseLeakage(value: unknown): LeakageReport {
               key: key as LeakageNowKey,
               leads: count(item.leads),
               from_file: count(item.from_file),
-              oldest_at: text(item.oldest_at),
+              oldest_at: when(item.oldest_at),
             },
           ]
         : [];
@@ -471,8 +496,8 @@ export function parseLeakage(value: unknown): LeakageReport {
           leads: count(won.leads),
           amount: count(won.amount),
           no_amount: count(won.no_amount),
-          start: text(won.start),
-          end: text(won.end),
+          start: when(won.start),
+          end: when(won.end),
           parts: list(won.parts).flatMap((item) => {
             const key = (
               ["follow_ups", "stalled", "objections", "other"] as const
@@ -484,8 +509,8 @@ export function parseLeakage(value: unknown): LeakageReport {
         }
       : null,
     basis: {
-      start: text(basis.start) ?? text(period.start) ?? "",
-      end: text(basis.end) ?? text(period.end) ?? "",
+      start: when(basis.start) ?? when(period.start) ?? "",
+      end: when(basis.end) ?? when(period.end) ?? "",
       outcome_days: count(basis.outcome_days),
       leads: count(basis.leads),
       paid: count(basis.paid),
@@ -538,14 +563,14 @@ export function parseLeakageLeads(value: unknown): LeakageLeads {
             name: text(item.name) ?? "Lead",
             course: text(item.course),
             source: text(item.source) ?? "",
-            arrived_at: text(item.arrived_at) ?? "",
-            counts_from: text(item.counts_from),
+            arrived_at: when(item.arrived_at) ?? "",
+            counts_from: when(item.counts_from),
             person_id: text(item.person_id),
-            at: text(item.at),
+            at: when(item.at),
             figure: maybe(item.figure),
             counted: item.counted === true,
             result: oneOf(item.result, RESULTS, "open"),
-            result_at: text(item.result_at),
+            result_at: when(item.result_at),
             lost_reason: text(item.lost_reason),
             amount: maybe(item.amount),
             submission_id: text(item.submission_id),
@@ -570,6 +595,9 @@ export function parseLeakageLeads(value: unknown): LeakageLeads {
 
 /** What an earlier build kept is not read by this one. */
 const KEPT = "leakage:1";
+/** How often the rules changed in this visit: what was kept under the old ones
+ *  is not shown again. */
+let rules = 0;
 
 export type LeakageRead = {
   /** Never another filter's: null until these filters have an answer. */
@@ -580,15 +608,31 @@ export type LeakageRead = {
   busy: boolean;
   /** Only owners and managers see it, and this person is neither. */
   denied: boolean;
+  /** This company has nobody by the person asked for. */
+  unknown: boolean;
   again: () => void;
 };
+
+/** The company's rules were changed on this screen: what shows is read again. */
+function useRulesChanged(readAgain: () => void) {
+  const latest = useRef(readAgain);
+  useEffect(() => {
+    latest.current = readAgain;
+  });
+  useEffect(() => {
+    const changed = () => latest.current();
+    window.addEventListener(LEAKAGE_CHANGED, changed);
+    return () => window.removeEventListener(LEAKAGE_CHANGED, changed);
+  }, []);
+}
 
 export function useLeakage(filters: LeakageFilterValues): LeakageRead {
   const access = useWorkspaceAccess();
   const owner = identityOf(access?.context);
   const query = leakageQuery(filters);
   const name = `${KEPT}:${query}`;
-  const kept = useKept<unknown>(owner, name);
+  const keptAs = rules ? `${name}:${rules}` : name;
+  const kept = useKept<unknown>(owner, keptAs);
   const [round, setRound] = useState(0);
   const asked = JSON.stringify([owner, query, round]);
   const [answer, setAnswer] = useState<{
@@ -607,7 +651,7 @@ export function useLeakage(filters: LeakageFilterValues): LeakageRead {
     ).then(
       (value) => {
         if (controller.signal.aborted) return;
-        keepData(owner, name, value);
+        keepData(owner, keptAs, value);
         setAnswer({
           key: name,
           asked,
@@ -626,8 +670,13 @@ export function useLeakage(filters: LeakageFilterValues): LeakageRead {
       },
     );
     return () => controller.abort();
-  }, [asked, name, owner, query]);
+  }, [asked, keptAs, name, owner, query]);
   const again = () => setRound((value) => value + 1);
+  // What shows stays until the numbers by the new rules are here.
+  useRulesChanged(() => {
+    rules += 1;
+    again();
+  });
   const mine = answer?.key === name ? answer : null;
   const last = useMemo(() => (kept ? parseLeakage(kept) : null), [kept]);
   const settled = answer?.asked === asked;
@@ -637,6 +686,7 @@ export function useLeakage(filters: LeakageFilterValues): LeakageRead {
     failed: settled && answer?.status !== 200,
     busy: !settled,
     denied,
+    unknown: settled && answer?.status === 404 && filters.person !== null,
     again,
   };
 }
@@ -709,6 +759,11 @@ export function useLeakageLeads(
     load([]);
     return () => live.current?.abort();
   }, [key, load, owner, round]);
+  // The leads that show stay until those of the new rules are here.
+  useRulesChanged(() => {
+    setRead((last) => last && { ...last, busy: true, failed: false });
+    setRound((value) => value + 1);
+  });
   const mine = read?.name === name ? read : null;
   const pages = mine?.pages ?? NONE;
   const seen = useMemo(() => {

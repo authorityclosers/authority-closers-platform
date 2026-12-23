@@ -198,8 +198,11 @@ export function ProspectsListView() {
       </AcquisitionShell>
     );
 
-  // A stage column stands only once somebody has a stage.
+  // A column stands only once somebody has something in it.
   const stages = visibleProspects.some((prospect) => prospect.stage);
+  const problems = visibleProspects.some(
+    (prospect) => prospectRow(prospect).problem,
+  );
 
   return (
     <AcquisitionShell
@@ -326,11 +329,15 @@ export function ProspectsListView() {
             )}
           </div>
         ) : (
-          <div className={styles.list} data-stages={stages ? "" : undefined}>
+          <div
+            className={styles.list}
+            data-problems={problems ? "" : undefined}
+            data-stages={stages ? "" : undefined}
+          >
             <div className={styles.head} aria-hidden="true">
               <span />
               <span>Prospect</span>
-              <span>Main problem</span>
+              {problems ? <span>Main problem</span> : null}
               <span>Next step</span>
               {stages ? <span>Stage</span> : null}
               <span>Last call</span>
@@ -366,9 +373,11 @@ export function ProspectsListView() {
                         </span>
                       ) : null}
                     </span>
-                    <span className={styles.problem}>
-                      {row.problem ?? NONE}
-                    </span>
+                    {problems ? (
+                      <span className={styles.problem}>
+                        {row.problem ?? NONE}
+                      </span>
+                    ) : null}
                     <span className={styles.next}>
                       {row.nextStep ? (
                         <>
@@ -383,7 +392,7 @@ export function ProspectsListView() {
                       <span className={styles.stage}>
                         {prospect.stage ? (
                           <span className={styles.chip} data-quiet="">
-                            {prospect.stage}
+                            <SlideText>{prospect.stage}</SlideText>
                           </span>
                         ) : (
                           NONE

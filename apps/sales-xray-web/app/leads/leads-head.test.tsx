@@ -122,7 +122,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const draw = () =>
+const draw = (initial = seed) =>
   act(async () =>
     root.render(
       <InitialSessionProvider
@@ -148,7 +148,7 @@ const draw = () =>
             retry: () => {},
           }}
         >
-          <LeadsRoute initial={seed} />
+          <LeadsRoute initial={initial} />
         </WorkspaceAccessContext.Provider>
       </InitialSessionProvider>,
     ),
@@ -222,6 +222,64 @@ it("goes back to the page that opened a view, Home for Home's tasks", async () =
   );
   expect(back).toHaveBeenCalledTimes(1);
   back.mockRestore();
+});
+
+/** The open list's name, without its count (a dash while it is counted). */
+const openList = () =>
+  host
+    .querySelector('[role="tablist"] [role="tab"][aria-selected="true"]')
+    ?.textContent?.replace(/[\d—]+$/, "")
+    .trim();
+/** The address changes while Leads is open: a link in the side menu, or Back. */
+const goTo = async (next: string, initial = seed) => {
+  query = next;
+  window.history.replaceState(null, "", next ? `/leads?${next}` : "/leads");
+  await draw(initial);
+};
+
+it("shows the list a link names while Leads is open, and Back's", async () => {
+  await draw();
+  expect(openList()).toBe("To Call");
+  await goTo("view=follow_ups&when=today");
+  expect(openList()).toBe("Follow-ups");
+  await goTo("tab=all&stage=open");
+  expect(openList()).toBe("All Leads");
+  // Back, twice.
+  await goTo("view=follow_ups&when=today");
+  expect(openList()).toBe("Follow-ups");
+  await goTo("view=to_call");
+  expect(openList()).toBe("To Call");
+  // The bare address is the last view, and Tasks is no list of its own.
+  await goTo("view=all");
+  await goTo("");
+  expect(openList()).toBe("All Leads");
+  await goTo("tab=tasks");
+  expect(barTitle()).toBe("Tasks");
+  await goTo("");
+  expect(openList()).toBe("All Leads");
+});
+
+it("stays in All Leads when a filter is changed on its old address", async () => {
+  const { sides } = seed as unknown as { sides: { numbers: object } };
+  const both = {
+    ...seed,
+    sides: {
+      ...sides,
+      numbers: {
+        ...sides.numbers,
+        cold: { imported: 3, unworked: 3, attempted: 0 },
+      },
+    },
+  } as unknown as ServerLeads;
+  await goTo("tab=all&stage=open", both);
+  expect(openList()).toBe("All Leads");
+  const cold = host.querySelector<HTMLElement>('[data-side="cold"]')!;
+  await act(async () => cold.click());
+  const written = new URLSearchParams(window.location.search);
+  expect(written.get("view")).toBe("all");
+  expect(written.get("side")).toBe("cold");
+  await goTo(written.toString(), both);
+  expect(openList()).toBe("All Leads");
 });
 
 it("opens export, outreach and notes from the list's own menu", async () => {

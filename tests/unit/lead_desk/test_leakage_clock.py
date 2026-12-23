@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import random
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
+
+import pytest
 
 from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk.leakage import clock
@@ -84,6 +87,31 @@ def test_a_break_counts_nothing() -> None:
     assert clock.waited(lunch, at(3, "12:50"), at(3, "13:30")) == 10
     assert clock.waited(lunch, at(3, "12:50"), at(3, "13:50")) == 15
     assert clock.deadline(lunch, at(3, "13:10"), 0) == at(3, "13:45")
+
+
+@pytest.mark.parametrize(
+    "breaks",
+    [
+        ((time(9, 45), time(18, 30)),),
+        ((time(9), time(13)), (time(13), time(16)), (time(16), time(20))),
+    ],
+)
+def test_breaks_that_fill_the_whole_day_are_not_counted(
+    breaks: tuple[tuple[time, time], ...],
+) -> None:
+    hours = replace(HOURS, breaks=breaks)
+    assert clock.waited(hours, at(3, "12:00"), at(3, "12:20")) == 20
+    assert clock.deadline(hours, at(3, "12:00"), 15) == at(3, "12:15")
+    assert clock.deadline(hours, at(3, "20:00"), 0) == at(4, "09:45")
+    # Saturday evening: the Sunday is off all the same.
+    assert clock.deadline(hours, at(7, "18:20"), 15) == at(9, "09:50")
+
+
+def test_where_nobody_ever_works_no_time_passes() -> None:
+    never = replace(HOURS, days=())
+    came = at(3, "12:00")
+    assert clock.waited(never, came, at(20, "12:00")) == 0
+    assert clock.deadline(never, came, 0) == clock.deadline(never, came, 15) == came
 
 
 def test_no_wait_and_a_wait_of_two_years() -> None:

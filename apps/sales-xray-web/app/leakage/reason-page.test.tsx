@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { STEP_KEY } from "../shell/step-back";
 import { NO_FILTERS, type LeakageLeadsRead } from "./leakage-client";
 import type {
   LeakageLead,
@@ -263,15 +264,39 @@ describe("a reason's page", () => {
     expect(text()).not.toContain("₹0");
   });
 
-  it("goes back to the report for a reason it has no words for", async () => {
+  it("gives its place to the report for a reason it has no words for", async () => {
+    window.history.replaceState(
+      { [STEP_KEY]: 3 },
+      "",
+      "/reports/leakage?reason=something_new",
+    );
     await show("something_new");
-    expect(router.replace).toHaveBeenCalledWith("/reports/leakage");
+    const { pathname, search } = window.location;
+    expect(pathname + search).toBe("/reports/leakage");
+    // The same step of the app's own Back as before.
+    expect(window.history.state[STEP_KEY]).toBe(3);
     expect(text()).toBe("");
   });
 
   it("says so when no lead had it", async () => {
     await show("missed_promise");
     expect(text()).toContain("No lead had this in the time you picked.");
+  });
+});
+
+describe("a reason in a report without its dates", () => {
+  it("leaves the line of dates out and keeps the rest", async () => {
+    const { period, basis } = report({});
+    await show("late_first_call");
+    expect(text()).toContain("Leads that came");
+    await show("late_first_call", {
+      period: { ...period, start: "", end: "" },
+      basis: { ...basis, start: "", end: "" },
+    });
+    expect(text()).toContain("₹80,000");
+    expect(text()).not.toContain("Leads that came");
+    await tap(control("80"));
+    expect(text()).not.toMatch(/ from +to |Invalid|NaN/u);
   });
 });
 
@@ -283,7 +308,7 @@ describe("the leads that wait now", () => {
     expect(text()).toContain("6 of them came from a file.");
     expect(asked).toHaveBeenLastCalledWith("never_called", "now", NO_FILTERS);
     expect(control("Start calling").getAttribute("href")).toBe(
-      "/leads?view=to_call&step=new",
+      "/leads?view=to_call&contact=never&side=inbound",
     );
   });
 });

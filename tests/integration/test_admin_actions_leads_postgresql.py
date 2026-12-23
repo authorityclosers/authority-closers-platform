@@ -341,10 +341,25 @@ def test_lead_admin_actions(postgres_harness, monkeypatch):  # noqa: F811
                 assert layout(await call("rules.show", {})) == "choose"
                 hours = await call(
                     "rules.set_work_hours",
-                    {"days": [0, 1, 2, 3, 4, 5], "start": "10:00", "end": "19:00"},
+                    {
+                        "days": [0, 1, 2, 3, 4, 5],
+                        "start": "10:00",
+                        "end": "19:00",
+                        "days_off": ["2026-12-25"],
+                    },
                     apply=True,
                 )
                 assert hours["after"]["days"] == [0, 1, 2, 3, 4, 5]
+                assert hours["before"]["days_off"] == []
+                assert hours["after"]["days_off"] == ["2026-12-25"]
+                # Cleared, the days off stay; undo brings the hours back with them.
+                cleared = await call("rules.set_work_hours", {"days": []}, apply=True)
+                assert cleared["before"]["days_off"] == ["2026-12-25"]
+                assert cleared["after"] == {"days": [], "days_off": ["2026-12-25"]}
+                await call("admin.undo", {"run_id": cleared["run_id"]}, apply=True)
+                back = (await call("rules.show", {}))["result"]["settings"]["work_hours"]
+                assert (back["days"], back["start"]) == ([0, 1, 2, 3, 4, 5], "10:00")
+                assert back["days_off"] == ["2026-12-25"]
 
                 # The team numbers, as the owner sees them.
                 for name, extra in (

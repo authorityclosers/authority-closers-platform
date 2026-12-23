@@ -250,6 +250,7 @@ export function Picker({
   options,
   all,
   onChange,
+  onAgain,
   mode = "auto",
   defaultOpen = false,
   className,
@@ -282,6 +283,9 @@ export function Picker({
   /** The first row, which clears the choice ("All stages"). */
   all?: { label: string; count?: number | null; icon?: ReactNode };
   onChange: (key: string | null) => void;
+  /** A tap on the row that is chosen already, for one that opens more of its
+   *  own ("Your own dates"); without it such a tap only closes the list. */
+  onAgain?: (key: string | null) => void;
   /** "inline": the list opens in place, for a picker inside a sheet. "cell": a
       table cell's editor, whose list floats above the page (no table box clips
       it) and is never a sheet. "float": a sheet on a phone, and on a computer
@@ -357,15 +361,16 @@ export function Picker({
         "change",
         key === null ? "all" : sxValue(key, sxKeys),
       );
+    const apply = key === value ? onAgain : onChange;
     // On a phone the sheet shows the tapped row chosen, then goes (Leads part
     // 03: a tap applies at once and the sheet closes after it).
     if (sheet && !reducedMotion()) {
-      if (key !== value) onChange(key);
+      apply?.(key);
       window.setTimeout(() => close(false), 120);
       return;
     }
     close();
-    if (key !== value) onChange(key);
+    apply?.(key);
   };
 
   // A popover closes on a tap or click anywhere else.

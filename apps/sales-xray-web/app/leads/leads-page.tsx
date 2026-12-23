@@ -374,6 +374,10 @@ function moreFrom(params: { get: (key: string) => string | null }): ListMore {
   const sort = pick("sort", SORTS) as ListSort | null;
   const order = params.get("order");
   const step = params.get("step");
+  // An address with a stage and no work view is All Leads (the menu's own link,
+  // Home's "without a salesperson"). Said here, it goes into the address with
+  // the next filter: it fell back to To Call then (23 Dec 2026).
+  const stage = params.get("stage");
   return {
     ...Object.fromEntries(
       [
@@ -388,7 +392,9 @@ function moreFrom(params: { get: (key: string) => string | null }): ListMore {
       ].map((key) => [key, params.get(key)?.slice(0, 200) || null]),
     ),
     side: pick("side", SIDE_KEYS) as ListMore["side"],
-    view: pick("view", VIEW_KEYS) as WorkView | null,
+    view:
+      (pick("view", VIEW_KEYS) as WorkView | null) ??
+      (stage && stage !== OPENING_STAGE ? "all" : null),
     step: step && /^[a-z0-9_]{1,40}$/.test(step) ? step : null,
     when: pick("when", WHEN_KEYS) as FollowUpWhen | null,
     source: source && /^[a-z_]{1,16}$/.test(source) ? source : null,
@@ -414,6 +420,17 @@ const WORK = "work";
 const TASKS = "tasks";
 /** Notes' tab: it opens /leads/notes, Notes' own place (owner, 25 Oct 2026). */
 const NOTES = "notes";
+/** What an address opens inside Leads that is no list of leads. */
+const OTHER_VIEWS: ReadonlySet<string> = new Set([
+  BOARD,
+  WORK,
+  TASKS,
+  NOTES,
+  "team",
+  "sources",
+  "stages",
+  "numbers",
+]);
 // Tools opened from a tap do not belong in the first list's bundle.
 const LeadActions = dynamic(
   () => import("./lead-actions").then((module) => module.LeadActions),
@@ -747,7 +764,7 @@ export function LeadsRoute({
   const [more, setMore] = useState<ListMore>(() => moreFrom(params));
   // The list the address opened with (a Home tile, a link): shown, never kept
   // as the last view.
-  const [openedWith] = useState<ListMore | null>(() =>
+  const [openedWith, setOpenedWith] = useState<ListMore | null>(() =>
     params.toString() ? moreFrom(params) : null,
   );
   const [query, setQuery] = useState(() => (params.get("q") ?? "").trim());
@@ -1248,9 +1265,7 @@ export function LeadsRoute({
     return () => setViewedLeadsSide("inbound");
   }, [side]);
   // A work view, not a stage (items 56-62); an old stage address is All Leads.
-  const workView: WorkView =
-    more.view ??
-    (requestedStage && requestedStage !== OPENING_STAGE ? "all" : "to_call");
+  const workView: WorkView = more.view ?? "to_call";
   // Every view shows the newest arrival first, Cold too, and the server orders
   // it (owner, 12 Dec 2026: no sort needed there). No sort is asked for unless
   // one was picked, as an old link may carry.
@@ -1485,6 +1500,36 @@ export function LeadsRoute({
     if (last) setMore(moreFrom(new URLSearchParams(last)));
   }
   const restoredNow = restoredFor === contextKey;
+  // A link to another list while Leads is open (the side menu's Follow-ups
+  // today, Never called, All leads) and Back bring that list's own filters
+  // (23 Dec 2026: the menu lit the entry and the list stayed as it was). What
+  // the page wrote itself it already holds. The bare address is the last view,
+  // and a view that is no list (Tasks, the board) leaves the list as it is.
+  const [readAddress, setReadAddress] = useState(addressKey);
+  if (readAddress !== addressKey) {
+    setReadAddress(addressKey);
+    setPicked(null);
+    const asked = {
+      who: asScope(params.get("who")),
+      seller: params.get("seller"),
+      q: (params.get("q") ?? "").trim(),
+      more: moreFrom(params),
+    };
+    const held = { who: scopeChoice, seller: sellerOwner, q: query, more };
+    if (
+      addressKey &&
+      !OTHER_VIEWS.has(requested ?? "") &&
+      viewHref(OPENING_STAGE, null, asked) !==
+        viewHref(OPENING_STAGE, null, held)
+    ) {
+      setScopeChoice(asked.who);
+      setSellerOwner(asked.seller);
+      setSearch(asked.q);
+      setQuery(asked.q);
+      setMore(asked.more);
+      setOpenedWith(asked.more);
+    }
+  }
   useEffect(() => {
     if (!restoredNow || !stageView || view !== OPENING_STAGE) return;
     if (!keepsView(more, openedWith)) return;

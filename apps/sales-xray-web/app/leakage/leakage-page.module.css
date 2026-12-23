@@ -1233,6 +1233,23 @@
   }
 }
 
+/* A small laptop: a fifth of its page is too narrow for "Give them out", so
+   four stand two by two, and five as three over two. */
+@media (min-width: 900px) and (max-width: 1239.98px) {
+  .now:not([data-few]) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .now:not([data-few]) > li,
+  .now:not([data-few]) > li:first-child {
+    grid-column: span 3;
+  }
+
+  .now:not([data-few])[data-odd] > li:nth-child(-n + 3) {
+    grid-column: span 2;
+  }
+}
+
 /* ---------- Motion ---------- */
 @media (prefers-reduced-motion: no-preference) {
   .kind,

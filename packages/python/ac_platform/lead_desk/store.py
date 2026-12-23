@@ -15,7 +15,7 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any, Literal, NamedTuple
+from typing import Any, Final, Literal, NamedTuple
 from uuid import UUID, uuid4, uuid5
 from zoneinfo import ZoneInfo
 
@@ -638,6 +638,10 @@ class CallRow(NamedTuple):
 
 
 SIDES: tuple[Side, Side] = ("inbound", "cold")
+
+# How far ahead a person may plan a lead's next call.
+FOLLOW_UP_WITHIN: Final = timedelta(days=366)
+FOLLOW_UP_WORDS: Final = "Pick a follow-up time in the next year that's still ahead."
 
 
 def interest_key(column: Any) -> Any:
@@ -4126,6 +4130,14 @@ class LeadDesk:
             return open_row.id, None
         return None, None
 
+    def _check_follow_up(self, at: datetime | None) -> None:
+        """A follow-up time a person picked, if any: still ahead (its save may take five
+        minutes to arrive) and within the next year."""
+        if at is not None and not (
+            self.now - timedelta(minutes=5) <= at <= self.now + FOLLOW_UP_WITHIN
+        ):
+            raise DeskError(422, FOLLOW_UP_WORDS)
+
     async def _apply_move(
         self,
         lead: Lead,
@@ -4148,10 +4160,7 @@ class LeadDesk:
         by_app: Mapping[str, Any] | None = None,
     ) -> LeadEvent:
         """A move a person asked for: checked, with its meeting and next action."""
-        if next_action_at is not None and not (
-            self.now - timedelta(minutes=5) <= next_action_at <= self.now + timedelta(days=366)
-        ):
-            raise DeskError(422, "Pick a follow-up time in the next year that's still ahead.")
+        self._check_follow_up(next_action_at)
         target = journey.stage_for(step)
         if target is not None and target.kind == "not_connected" and nc_reason:
             # Couldn't reach without a call: the retry rule sets the next try.
@@ -4370,6 +4379,8 @@ class LeadDesk:
         journey = await self._labels(journeys.pipeline_of(lead))
         if command.next_action_at is None:
             raise DeskError(422, "Pick when to follow up after the visit.")
+        if command.next_action_at > self.now + FOLLOW_UP_WITHIN:
+            raise DeskError(422, FOLLOW_UP_WORDS)
         held = meeting_rows.held_stage(journey)
         if command.outcome == "other" and not command.note:
             raise DeskError(422, "Add feedback for Other.")
@@ -4879,6 +4890,7 @@ class LeadDesk:
                     skipped += 1
                     continue
                 try:
+                    self._check_follow_up(command.next_action_at)
                     self.to_stage(
                         lead,
                         journey,
@@ -5356,8 +5368,7 @@ class LeadDesk:
         current = journey.resolve(lead.stage, lead.step)
         lead.attempts += 1
         follow = command.follow_up_at
-        if follow is not None and follow < self.now - timedelta(minutes=5):
-            raise DeskError(422, "Pick a follow-up time that's still ahead.")
+        self._check_follow_up(follow)
         move: transitions.Move | None = None
         worth = deal_amount(command.deal_value)
         if command.connected:
@@ -8635,7 +8646,8 @@ class LeadDesk:
         return await self.team()
 
     async def save_work_hours(self, command: WorkHoursCommand) -> Team:
-        """A manager sets the team's work hours (India time); no days clears them."""
+        """A manager sets the team's work hours (India time); no days clears them. The days
+        off stay either way: with the hours, or for the report until hours are set again."""
         self._require_manager()
         start = time.fromisoformat(command.start)
         end = time.fromisoformat(command.end)
@@ -8648,12 +8660,9 @@ class LeadDesk:
         config = {**DEFAULT_SETTINGS, **(row.config if row else {})}
         # Breaks (lunch) and days off; an app that doesn't send them keeps the ones set before.
         before = work_hours.parse(config)
-        if command.days_off is not None:
-            days_off = tuple(sorted(set(command.days_off)))
-        elif before is not None:
-            days_off = before.days_off
-        else:
-            days_off = leakage_settings.read(config).days_off
+        days_off = leakage_settings.days_off_after(
+            config, command.days_off, hours=bool(command.days)
+        )
         if command.breaks is None:
             breaks = before.breaks if before else ()
         else:
@@ -8671,6 +8680,8 @@ class LeadDesk:
             else None
         )
         config[work_hours.KEY] = work_hours.as_config(hours)
+        if hours is None:
+            config = leakage_settings.keep_days_off(config, days_off)
         if row is None:
             row = LeadDeskSettings(tenant_id=self.tenant_id, revision=0, config={})
             self.db.add(row)

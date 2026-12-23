@@ -1,6 +1,7 @@
 """Revenue targets' maths (owner meeting 28 Oct 2026, Dipak's idea): what it takes to reach
 the rest of a month's target, from the workspace's own rates or typical ones."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
@@ -8,6 +9,7 @@ import pytest
 from ac_platform.lead_desk import revenue
 from ac_platform.lead_desk.journey import transitions
 from ac_platform.lead_desk.journey.model import Stage
+from ac_platform.lead_desk.targets import DEFAULT_HOURS
 
 
 def typical() -> revenue.Rates:
@@ -48,9 +50,25 @@ def test_working_days_left_count_today_and_skip_sundays() -> None:
     assert revenue.working_days_left(now, date(2026, 10, 1), None) == 1
     # From Thursday 29 Oct with Monday to Friday set: Thursday and Friday.
     thursday = datetime(2026, 10, 29, 4, 0, tzinfo=UTC)
-    assert revenue.working_days_left(thursday, date(2026, 10, 1), (0, 1, 2, 3, 4)) == 2
+    weekdays = replace(DEFAULT_HOURS, days=(0, 1, 2, 3, 4))
+    assert revenue.working_days_left(thursday, date(2026, 10, 1), weekdays) == 2
     # Next month, from the first.
     assert revenue.working_days_left(now, date(2026, 11, 1), None) == 25
+
+
+def test_working_days_left_leave_out_the_company_s_days_off() -> None:
+    month = date(2026, 12, 1)
+    morning = datetime(2026, 12, 23, 4, 0, tzinfo=UTC)  # a Wednesday in India
+    # 23 to 31 December without the Sunday: eight work days.
+    assert revenue.working_days_left(morning, month, DEFAULT_HOURS) == 8
+    # Christmas is one fewer; a day already gone, a Sunday and one next month are not.
+    off = (date(2026, 12, 7), date(2026, 12, 25), date(2026, 12, 27), date(2027, 1, 26))
+    closed = replace(DEFAULT_HOURS, days_off=off)
+    assert revenue.working_days_left(morning, month, closed) == 7
+    # On the day off itself, what is left starts tomorrow.
+    christmas = datetime(2026, 12, 25, 4, 0, tzinfo=UTC)
+    assert revenue.working_days_left(christmas, month, DEFAULT_HOURS) == 6
+    assert revenue.working_days_left(christmas, month, closed) == 5
 
 
 def test_month_gone_and_even_split() -> None:

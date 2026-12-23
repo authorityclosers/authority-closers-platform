@@ -3,6 +3,7 @@ every company there is."""
 
 from __future__ import annotations
 
+import logging
 import random
 from collections import Counter
 from collections.abc import Iterator
@@ -704,3 +705,100 @@ def test_the_parts_of_a_whole_add_up_to_it() -> None:
         total = sum(counts.values())
         assert all(abs(part - whole * counts[person] / total) < 1 for person, part in parts.items())
     assert maths.Z < 2
+
+
+# ----- a lead or a rule nobody thought of -----------------------------------------------
+
+
+def _never(monkeypatch: pytest.MonkeyPatch, name: str, lead_id: UUID) -> None:
+    """One lead this step of the engine stumbles over."""
+    usual = getattr(engine, name)
+
+    def step(path: LeadPath, *rest: object) -> object:
+        if path.lead_id == lead_id:
+            raise ValueError("Fictional Buyer said it is too dear")
+        return usual(path, *rest)
+
+    monkeypatch.setattr(engine, name, step)
+
+
+def _logged(caplog: pytest.LogCaptureFixture) -> set[UUID | None]:
+    """Which leads the log names: each by its id, and with none of the error's own words."""
+    for line in caplog.records:
+        assert str(getattr(line, "lead", None)) in line.getMessage()
+        assert line.exc_info is None
+    assert "Fictional" not in caplog.text and "dear" not in caplog.text
+    return {getattr(line, "lead", None) for line in caplog.records}
+
+
+@pytest.mark.parametrize("result", ["paid", "not_paid", "open"])
+def test_a_lead_that_cannot_be_judged_stays_in_every_total(
+    result: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    late = list(leads(540, 27, wait=LATE, still_open=40))
+    paths = [*late, *leads(900, 99)]
+    _, whole = full(paths)
+    one = next(path for path in late if path.result == result)
+    _never(monkeypatch, "judge", one.lead_id)
+    with caplog.at_level(logging.ERROR):
+        worked, report = full(paths)
+    assert _logged(caplog) == {one.lead_id}
+    # Its enquiry, its result and its sale count as before...
+    assert report.basis == whole.basis
+    assert report.sources == whole.sources
+    assert report.headline.now_amount == whole.headline.now_amount
+    assert report.act_now == whole.act_now
+    # ...and it is said to have been called neither late nor in time.
+    before, after = row(whole, "late_first_call"), row(report, "late_first_call")
+    assert (before.leads, after.leads) == (540, 539)
+    assert before.affected is not None and after.affected is not None
+    # The gap is measured without the leads still open.
+    assert before.affected.leads - after.affected.leads == (result != "open")
+    assert before.affected.paid - after.affected.paid == (result == "paid")
+    assert after.compared == before.compared
+    assert len(engine.evidence(worked, "late_first_call", "affected")) == 539
+    _holds(worked, report)
+
+
+def test_a_lead_that_cannot_be_judged_waits_for_nothing(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    waits = list(leads(30, 0, still_open=30, days=20, since=NOW - timedelta(days=30)))
+    _, whole = full(waits)
+    assert sum(now.leads for now in whole.act_now) == 30
+    _never(monkeypatch, "waits_for", waits[3].lead_id)
+    with caplog.at_level(logging.ERROR):
+        _, report = full(waits)
+    assert _logged(caplog) == {waits[3].lead_id}
+    assert sum(now.leads for now in report.act_now) == 29
+
+
+def test_breaks_as_long_as_the_day_leave_the_report_as_it_is_without_them() -> None:
+    paths = [
+        *leads(540, 27, wait=LATE),
+        *leads(900, 99),
+        *leads(30, 0, still_open=30, days=20, since=NOW - timedelta(days=30)),
+    ]
+    hours = replace(RULES.hours, breaks=((RULES.hours.start, RULES.hours.end),))
+    worked = engine.work(paths, replace(RULES, hours=hours), NOW)
+    assert engine.report(worked, ALL, can_manage=True) == full(paths)[1]
+
+
+def test_a_call_agreed_for_the_last_day_there_is_leaves_the_report_as_with_any_later_day(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def agreed(due: datetime) -> view.LeakageReport:
+        paths = [
+            replace(path, promises=(Promise(path.arrived_at, due, PEOPLE[0]),))
+            for path in (
+                *leads(540, 27, wait=LATE),
+                *leads(900, 99),
+                *leads(30, 0, still_open=30, days=20, since=NOW - timedelta(days=30)),
+            )
+        ]
+        return full(paths)[1]
+
+    with caplog.at_level(logging.ERROR):
+        last = agreed(datetime(9999, 12, 31, 23, 45, tzinfo=engine.IST))
+    assert not caplog.records
+    assert last == agreed(NOW + timedelta(days=60))

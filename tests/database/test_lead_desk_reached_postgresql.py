@@ -92,6 +92,35 @@ def test_a_reached_lead_never_falls_back_to_not_connected(
                 follow_up_at=(datetime.now(UTC) + timedelta(days=1)).isoformat(),
             )
             assert moved["stage"] == "interested"
+            # A follow-up lies within the next year, after a call that connected or not;
+            # refused, the lead stays as it was and takes the answer with a nearer time.
+            for body in (
+                {"connected": True, "stage": "interested"},
+                {"connected": False, "reason": "did_not_pick"},
+            ):
+                for at in (datetime.now(UTC) + timedelta(days=367), datetime.max):
+                    refused = await here.client.post(
+                        f"{BASE}/leads/{earned}/dispose",
+                        json={
+                            "command_id": str(uuid4()),
+                            "expected_revision": moved["revision"],
+                            "follow_up_at": at.replace(tzinfo=UTC).isoformat(),
+                            **body,
+                        },
+                        headers=WRITE,
+                    )
+                    assert refused.status_code == 422, refused.text
+                    assert refused.json()["detail"] == (
+                        "Pick a follow-up time in the next year that's still ahead."
+                    )
+            assert (await here.detail(earned))["lead"] == moved
+            year = await dispose(
+                earned,
+                connected=True,
+                stage="interested",
+                follow_up_at=(datetime.now(UTC) + timedelta(days=365)).isoformat(),
+            )
+            assert year["next_action_at"] > moved["next_action_at"]
             later = await dispose(earned, connected=False, reason="did_not_pick")
             assert later["stage"] == "interested"
 
