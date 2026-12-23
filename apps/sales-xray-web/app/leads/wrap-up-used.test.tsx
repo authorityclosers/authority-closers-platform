@@ -230,3 +230,32 @@ it("tells the last call before details are sent, also one the message log never 
   expect(lines()).toHaveLength(2);
   for (const words of lines()) expect(words).toContain("Last call yesterday");
 });
+
+// 24 Dec 2026: Home opens a lead as a sheet, which the browser draws over the
+// whole page and lets nothing outside it be tapped. The question after a call
+// was put in the page: it stood behind the lead, and nothing seemed to happen.
+it("asks over the lead's sheet when the lead was opened on Home, and in the page elsewhere", async () => {
+  const lead = (framed: "sheet" | "page") => (
+    <WorkspaceAccessContext.Provider value={access}>
+      <LeadSheet
+        key={framed}
+        framed={framed}
+        leadId={ONE}
+        me={null}
+        intent="log"
+        onClose={() => undefined}
+        onChanged={() => undefined}
+      />
+    </WorkspaceAccessContext.Provider>
+  );
+  const asked = () => document.querySelector<HTMLElement>("[data-wrap-up]")!;
+  await act(async () => root.render(lead("sheet")));
+  await flush();
+  expect(asked().textContent).toContain("We talked");
+  expect(asked().closest("dialog[open]")).not.toBeNull();
+  expect(asked().getAttribute("popover")).toBe("manual");
+  await act(async () => root.render(lead("page")));
+  await flush();
+  expect(asked().parentElement).toBe(document.body);
+  expect(asked().hasAttribute("popover")).toBe(false);
+});

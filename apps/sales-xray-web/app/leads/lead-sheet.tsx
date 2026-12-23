@@ -7955,7 +7955,7 @@ function PaneOrSheet({
         footer={footer ? <div className={now.overFoot}>{footer}</div> : null}
         className={styles.leadOverPage}
       >
-        <div className={styles.leadOverMenu} ref={menuSlot} />
+        <div className={styles.leadOverMenu} ref={menuSlot} data-lead-over="" />
         {/* Whose lead it is, beside the ⋯ and the X on a phone, where the
             lead's own page has its bar (the card's heading is for readers). */}
         <div className={now.overBar} aria-hidden="true">
