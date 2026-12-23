@@ -15,6 +15,7 @@ Base address: ``https://<sales x-ray host>/v1/api``.
                             would have it (leads:read; owners and admins). Merging stays in
                             Sales XRay, with a person.
 - POST /leads               add a lead; the same ``external_id`` again changes nothing
+                            (an id another person already has is a lead of its own)
                             (leads:write). An app's lead shows the app's name as its source.
 - POST /leads/imports       up to 10,000 leads at once, filed in the background through the
                             app's own file import; ``Idempotency-Key`` (leads:write;
@@ -125,7 +126,7 @@ from ac_platform.integrations.models import IntegrationOAuthClient
 from ac_platform.integrations.scopes import CONSENT_GIVES, MANAGER_SCOPES
 from ac_platform.kernel.authz import ActorContext
 from ac_platform.lead_desk import duplicate_queue, tags
-from ac_platform.lead_desk.capture import CaptureError
+from ac_platform.lead_desk.capture import CaptureError, extract
 from ac_platform.lead_desk.contracts import (
     LeadPage,
     LeadRow,
@@ -133,6 +134,7 @@ from ac_platform.lead_desk.contracts import (
     TaskKind,
     TaskSnoozeChoice,
 )
+from ac_platform.lead_desk.intake import caller_ref
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.journey import pipelines
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
@@ -1242,12 +1244,18 @@ class Reader:
         record.update(lead_imports.other_fields(body.other))
         try:
             app = await self.app_name()
-            found, outcome = await self._desk().ingest(
+            desk = self._desk()
+            ref = None
+            if body.external_id:
+                _, config = await desk.settings()
+                person = extract(record, None, default_country=config["default_country"])
+                ref = await caller_ref(desk, "webhook", f"api:{body.external_id}", person)
+            found, outcome = await desk.ingest(
                 record,
                 source="webhook",
                 # An app's lead says where it came from: "Pulse", not its client id.
                 source_label=app or f"API key {self.key.prefix}",
-                source_ref=f"api:{body.external_id}" if body.external_id else None,
+                source_ref=ref,
             )
         except CaptureError as error:
             raise ApiError(422, "lead_size", str(error)) from None

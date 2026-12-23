@@ -400,6 +400,52 @@ def test_undo_puts_the_old_numbers_and_details_back_unless_changed_since(
     run(exercise())
 
 
+def test_two_lists_that_both_count_from_one_keep_everyone(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            here.as_admin()
+            expo = [
+                {"name": "Asha Expo", "phone": "98760 76001", "city": "Pune"},
+                {"name": "Bina Expo", "email": "bina@example.com"},
+            ]
+            fair = [
+                {"name": "Chetan Fair", "phone": "98760 76003", "city": "Nashik"},
+                {"name": "Divya Fair", "phone": "98760 76004"},
+            ]
+            assert (await file_in(here, expo, refs=["1", "2"]))["created"] == 2
+            # The second list's people are leads of their own, and change nobody else.
+            second = await file_in(here, fair, refs=["1", "2"], duplicates="replace")
+            assert (second["created"], second["updated"]) == (2, 0)
+            asha = await lead_by_ref(here, "1")
+            assert (asha.name, asha.phone, asha.city) == ("Asha Expo", number("76001"), "Pune")
+            assert (await lead_by_ref(here, "2")).name == "Bina Expo"
+
+            # Either list again: the same leads, and Replace reaches the right one.
+            for rows in (expo, fair):
+                again = await file_in(here, rows, refs=["1", "2"])
+                assert again["created"] == 0
+                assert reasons(again) == [(0, "Already a lead"), (1, "Already a lead")]
+            fair[0]["city"] = "Nagpur"
+            changed = await file_in(here, fair, refs=["1", "2"], duplicates="replace")
+            assert (changed["created"], changed["updated"]) == (0, 1)
+            async with here.setup.sessions() as db:
+                cities = await db.execute(
+                    select(Lead.name, Lead.city).where(
+                        Lead.tenant_id == here.tenant_id, Lead.source == "csv"
+                    )
+                )
+                assert dict(cities.tuples().all()) == {
+                    "Asha Expo": "Pune",
+                    "Bina Expo": None,
+                    "Chetan Fair": "Nagpur",
+                    "Divya Fair": None,
+                }
+
+    run(exercise())
+
+
 def test_two_imports_at_once_never_put_one_number_on_two_leads(
     postgres_harness: Any, tmp_path: Path
 ) -> None:

@@ -9,7 +9,9 @@ the app, and shows in its Import history.
 
 - **Idempotent:** an ``Idempotency-Key`` with the same rows answers with the same job; with
   other rows, 409. A row's ``external_id`` is that row's own id: the same id again is the
-  same lead, in this import or a later one (``source_ref "ref:<id>"``).
+  same lead, in this import or a later one (``source_ref "ref:<id>"``), unless its phone,
+  email and name are another person's (two lists that both count from 1): then it is a lead
+  of its own (``intake.caller_ref``).
 - **Dedupe:** a row whose phone (or, without one, email) is already a lead is not a new
   lead; ``duplicates`` says whether its empty details are filled or replaced.
 - **Report:** each row's outcome (created, updated, skipped with why, failed) and its lead.

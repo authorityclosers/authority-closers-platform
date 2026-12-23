@@ -127,6 +127,19 @@ def test_an_admin_makes_a_key_and_an_app_uses_it(postgres_harness: Any, tmp_path
                     )
                     assert again.status_code == 200 and again.json()["outcome"] == "known"
                     assert again.json()["id"] == added.json()["id"]
+                    # The same id with another person's details: a lead of their own, once.
+                    for status in (201, 200):
+                        other = await app.post(
+                            "/v1/api/leads",
+                            headers=bearer,
+                            json={
+                                "name": "Bina Rao",
+                                "phone": "+919800000009",
+                                "external_id": "x1",
+                            },
+                        )
+                        assert other.status_code == status, other.text
+                        assert other.json()["id"] != added.json()["id"]
                     empty = await app.post("/v1/api/leads", headers=bearer, json={"city": "Pune"})
                     assert empty.status_code == 422
                     leads = await app.get("/v1/api/leads", headers=bearer)

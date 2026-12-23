@@ -66,6 +66,7 @@ from ac_platform.lead_desk.contracts import (
 from ac_platform.lead_desk.history import HISTORY
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.journey import pipelines
+from ac_platform.lead_desk.list_tools import contact_numbers
 from ac_platform.lead_desk.models import Lead, LeadRep, LeadSource
 from ac_platform.lead_desk.store import (
     MORE_NUMBERS,
@@ -406,6 +407,54 @@ def same_person(lead: Lead, found: Extracted, default_country: str) -> bool:
     return (found.name or "").casefold() in names
 
 
+def someone_else(lead: Lead, found: Extracted, default_country: str) -> bool:
+    """Whether a row that carries this lead's id is plainly about another person: no phone
+    or email of theirs is the lead's, and both changed, or the name isn't the lead's either.
+    One new number under the same name is the same person, and a row or a lead with neither
+    phone nor email leaves it to the id. The lead as it is now, or as it first came."""
+    first = extract(lead.payload, None, default_country=default_country)
+    phones = {
+        *contact_numbers(lead.phone, lead.payload, default_country=default_country),
+        first.phone,
+    } - {None}
+    emails = {lead.email, first.email} - {None}
+    if found.phone in phones or found.email in emails:
+        return False
+    if not (found.phone or found.email) or not (phones or emails):
+        return False
+    if found.phone and found.email and phones and emails:
+        return True
+    names = {" ".join((name or "").split()).casefold() for name in (lead.name, first.name)}
+    return " ".join((found.name or "").split()).casefold() not in names - {""}
+
+
+async def caller_ref(desk: LeadDesk, source: str, ref: str, found: Extracted) -> str:
+    """The reference a row or an app's lead is kept under: the id it came with. Two lists
+    may both count from 1, so when that id is here for someone else, this one's reference
+    also carries their phone, else their email, else their name: they are a lead of their
+    own, and the same row again is the same lead."""
+    country = str((await desk.settings())[1]["default_country"])
+
+    async def theirs(lead: Lead) -> bool:
+        kept = await desk._live(lead)
+        return not (someone_else(lead, found, country) and someone_else(kept, found, country))
+
+    mine = (Lead.tenant_id == desk.tenant_id, Lead.source == source)
+    lead = await desk.db.scalar(select(Lead).where(*mine, Lead.source_ref == ref))
+    if lead is None or await theirs(lead):
+        return ref
+    others = await desk.db.scalars(
+        select(Lead)
+        .where(*mine, Lead.source_ref.startswith(f"{ref}#", autoescape=True))
+        .order_by(Lead.created_at, Lead.id)
+    )
+    for other in others.all():
+        if await theirs(other):
+            return str(other.source_ref)
+    who = (found.phone or found.email or found.name or "").casefold()
+    return f"{ref}#{hashlib.sha256(who.encode()).hexdigest()[:16]}"
+
+
 async def form_ref(
     desk: LeadDesk, source: LeadSource, number: str, record: Mapping[str, Any]
 ) -> str:
@@ -677,9 +726,10 @@ class Intake:
                     source="csv",
                     source_label=listed[:120] if listed else label,
                     # The caller's own id for the row, when it sent one: the same id
-                    # again is the same lead. Else the row's words, as before.
+                    # again is the same lead, unless it is someone else's (another list
+                    # that counts from 1). Else the row's words, as before.
                     source_ref=(
-                        f"ref:{command.refs[index]}"
+                        await caller_ref(self.desk, "csv", f"ref:{command.refs[index]}", found)
                         if command.refs and command.refs[index]
                         else content_ref(
                             record
