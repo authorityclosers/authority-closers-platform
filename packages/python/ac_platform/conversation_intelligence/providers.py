@@ -732,7 +732,10 @@ class BoundedProviders:
             split = gemini_audio.split_part(*plan[0])
             original = with_duration(single, plan[0][1])
             if not gemini_audio.hit_token_limit(single.data) or len(split) == 1:
-                if not gemini_audio.unheard_ends(plan, [single.data]):
+                if not (
+                    gemini_audio.unheard_ends(plan, [single.data])
+                    or gemini_audio.unheard_middles(plan, [single.data])
+                ):
                     # On the Flex route the receipt says which rate the audio went at.
                     return original if flex_route else single
                 results = [original]
@@ -767,50 +770,106 @@ class BoundedProviders:
                         final_results.extend(next(replacements) for _ in split)
                 plan, results = final_plan, final_results
 
-        plan, results = list(plan), list(results)
+        plan, heard = list(plan), list(results)
+
+        def has_sound(stretch: tuple[int, int, int]) -> bool:
+            _, start, until = stretch
+            return gemini_audio.sound_ms(speech, start, until - start) >= gemini_audio.TAIL_SOUND_MS
+
+        def hear_again(
+            stretches: list[tuple[int, int, int]], *, recovery: bool
+        ) -> list[tuple[int, int, int, list[tuple[tuple[int, int], ProviderResult]]]]:
+            """These wordless stretches with the pieces heard for them, the last one first."""
+            room = gemini_audio.MAX_PARTS - len(plan)
+            asked = [
+                gemini_audio.again_parts(plan[index], start, room=count < room)
+                for count, (index, start, _) in enumerate(stretches)
+            ]
+            answers = send([piece for pieces in asked for piece in pieces], recovery=recovery)
+            if answers is None:
+                return []
+            left = iter(answers)
+            return [
+                (*stretch, [(piece, next(left)) for piece in pieces])
+                for stretch, pieces in zip(stretches, asked, strict=True)
+            ][::-1]
+
+        def adds_words(
+            index: int,
+            again: list[tuple[tuple[int, int], ProviderResult]],
+            start: int,
+            until: int | None = None,
+        ) -> bool:
+            said = [(offset, answer.data) for (offset, _), answer in again]
+            return gemini_audio.adds_words(heard[index].data, said, start_ms=start, until_ms=until)
+
+        def join(
+            index: int, start: int, again: list[tuple[tuple[int, int], ProviderResult]]
+        ) -> None:
+            """The new pieces take the place of the part, or of its end from ``start`` on."""
+            offset, _ = plan[index]
+            pieces = list(again)
+            if pieces[0][0][0] == offset:
+                discarded.append((offset, heard[index]))
+            else:
+                pieces.insert(0, ((offset, start - offset), heard[index]))
+            plan[index : index + 1] = [piece for piece, _ in pieces]
+            heard[index : index + 1] = [answer for _, answer in pieces]
+            if len(plan) > gemini_audio.MAX_PARTS:
+                raise ProviderError(gemini_audio.TRANSCRIPT_INCOMPLETE)
+
         silent: set[int] = set()
         for rounds_left in reversed(range(gemini_audio.TAIL_ROUNDS + 1)):
             # Half a call is never the whole transcript: an end with sound in it and no
-            # words is heard again, alone. A silent one is left as it is.
+            # words, or all of a part, is heard again, alone. A silent one is left as it is.
             ends = [
                 end
-                for end in gemini_audio.unheard_ends(plan, [result.data for result in results])
-                if end[1] not in silent
-                and gemini_audio.sound_ms(speech, end[1], end[2] - end[1])
-                >= gemini_audio.TAIL_SOUND_MS
+                for end in gemini_audio.unheard_ends(plan, [result.data for result in heard])
+                if end[1] not in silent and has_sound(end)
             ]
             if not ends:
                 break
             if not rounds_left:
                 raise ProviderError(gemini_audio.TRANSCRIPT_INCOMPLETE)
-            tails = [gemini_audio.tail_part(plan[index], start) for index, start, _ in ends]
-            answers = send(tails, recovery=False)
-            assert answers is not None
-            for (index, start, _), tail, answer in reversed(
-                list(zip(ends, tails, answers, strict=True))
-            ):
+            for index, start, _, again in hear_again(ends, recovery=False):
                 # Music or noise can make an answer repeat one line up to its limit. It says
                 # nothing about words, so a first answer that ended by itself stays.
-                repeats = gemini_audio.hit_token_limit(answer.data)
-                if repeats and gemini_audio.stopped_early(results[index].data):
+                repeats = any(gemini_audio.hit_token_limit(answer.data) for _, answer in again)
+                if repeats and gemini_audio.stopped_early(heard[index].data):
                     raise ProviderError(gemini_audio.TRANSCRIPT_INCOMPLETE)
-                if not repeats and gemini_audio.adds_words(
-                    results[index].data, answer.data, overlap_ms=start - tail[0]
-                ):
-                    if len(plan) >= gemini_audio.MAX_PARTS:
-                        raise ProviderError(gemini_audio.TRANSCRIPT_INCOMPLETE)
-                    plan[index] = (plan[index][0], start - plan[index][0])
-                    plan.insert(index + 1, tail)
-                    results.insert(index + 1, answer)
-                else:
-                    discarded.append((tail[0], answer))
+                if not adds_words(index, again, start):
+                    discarded.extend((offset, answer) for (offset, _), answer in again)
                     silent.add(start)
-        if len(results) == 1:
-            return with_discarded(results[0])
+                elif repeats:
+                    raise ProviderError(gemini_audio.TRANSCRIPT_INCOMPLETE)
+                else:
+                    join(index, start, again)
+
+        # A minute or more with sound and without words before a turn is heard once more
+        # too, while the step has time. The part stays as it is unless words were missing.
+        middles: dict[int, list[tuple[int, int, int]]] = {}
+        for middle in gemini_audio.unheard_middles(plan, [result.data for result in heard]):
+            if has_sound(middle):
+                middles.setdefault(middle[0], []).append(middle)
+        first = [stretches[0] for stretches in middles.values()]
+        first = first[: gemini_audio.MAX_PARTS - len(plan)]
+        for index, start, _, again in hear_again(first, recovery=True) if first else []:
+            said = [answer.data for _, answer in again]
+            ends = gemini_audio.unheard_ends([piece for piece, _ in again], said)
+            if (
+                all(map(gemini_audio.readable, said))
+                and any(adds_words(index, again, *stretch[1:]) for stretch in middles[index])
+                and not any(map(has_sound, ends))
+            ):
+                join(index, start, again)
+            else:
+                discarded.extend((offset, answer) for (offset, _), answer in again)
+        if len(heard) == 1:
+            return with_discarded(heard[0])
 
         parts: list[dict[str, Any]] = []
         preceding_end = gemini_audio.OVERLAP_MS
-        for (offset, length), result in zip(plan, results, strict=True):
+        for (offset, length), result in zip(plan, heard, strict=True):
             part = {"offset_ms": offset, "response": result.data}
             overlap = max(0, preceding_end - offset)
             if overlap != gemini_audio.OVERLAP_MS:
@@ -834,13 +893,13 @@ class BoundedProviders:
         if len(raw) > MAX_JSON_BYTES:
             raise ProviderError("provider_response_too_large")
         usage: dict[str, int] = {}
-        for result in [*results, *(result for _, result in discarded)]:
+        for result in [*heard, *(result for _, result in discarded)]:
             for key, value in result.usage.items():
                 usage[key] = usage.get(key, 0) + value
         return ProviderResult(
             "gemini",
             model,
-            results[0].request_id,
+            heard[0].request_id,
             hashlib.sha256(raw).hexdigest(),
             raw,
             json.loads(raw),
