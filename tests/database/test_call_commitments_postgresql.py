@@ -447,6 +447,46 @@ def test_unanswered_cards_add_themselves_at_the_sellers_time_and_undo_in_one_tap
         run(_in_session(postgres_harness, tap))
 
 
+def test_the_lead_keeps_what_its_calls_left_open(postgres_harness: Engine) -> None:
+    seeded = _owned_call(postgres_harness)
+    heard = _heard_at(postgres_harness, seeded)
+
+    def left(now: datetime) -> dict[str, dict[str, Any]]:
+        return _items(
+            _desk(
+                postgres_harness,
+                seeded["viewer"],
+                lambda desk: commitments.open_view(desk, seeded["lead_id"]),
+                now,
+            )
+        )
+
+    both = {"commitment.follow_up", "commitment.seller_promise"}
+    # Nobody answered: asked on the lead for a week, longer than the day's own cards.
+    assert set(left(heard + timedelta(minutes=5))) == both
+    assert {item["state"] for item in left(heard + timedelta(days=3)).values()} == {"expired"}
+    assert left(heard + timedelta(days=8)) == {}
+    # Added by itself: there for as long as its task is open, and it can be taken back.
+    assert _add(postgres_harness, heard + timedelta(minutes=16)) == 2
+    later = left(heard + timedelta(days=12))
+    assert {(item["state"], item["can_undo"]) for item in later.values()} == {("auto", True)}
+    assert set(later) == both
+
+    async def tap(database: AsyncSession) -> UUID:
+        return await commitments.undo(
+            LeadDesk(database, seeded["viewer"], now=heard + timedelta(minutes=19)),
+            UUID(later["commitment.follow_up"]["id"]),
+            uuid4(),
+        )
+
+    run(_in_session(postgres_harness, tap))
+    assert set(left(heard + timedelta(minutes=20))) == {"commitment.seller_promise"}
+    # Answered: gone.
+    promise = later["commitment.seller_promise"]["id"]
+    _answer(postgres_harness, seeded, promise, commitments.Answer(uuid4(), "confirm"))
+    assert left(heard + timedelta(minutes=30)) == {}
+
+
 def _save_answer(
     postgres_harness: Engine, seeded: dict[str, Any], at: datetime, **more: Any
 ) -> Any:
