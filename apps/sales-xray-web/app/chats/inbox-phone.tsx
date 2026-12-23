@@ -199,15 +199,17 @@ export function InboxBar({
               <ChevronLeft size={26} strokeWidth={2.25} aria-hidden="true" />
             </button>
             <p className={styles.title}>Chats</p>
-            <button
-              data-sx-feature="chats_filter_search_open"
-              type="button"
-              className={styles.tool}
-              aria-label="Find a chat"
-              onClick={() => setSearching(true)}
-            >
-              <Search size={22} strokeWidth={2} aria-hidden="true" />
-            </button>
+            {threads.length ? (
+              <button
+                data-sx-feature="chats_filter_search_open"
+                type="button"
+                className={styles.tool}
+                aria-label="Find a chat"
+                onClick={() => setSearching(true)}
+              >
+                <Search size={22} strokeWidth={2} aria-hidden="true" />
+              </button>
+            ) : null}
             {choices ? (
               <button
                 data-sx-feature="chats_filter_sheet_open"
@@ -228,28 +230,32 @@ export function InboxBar({
           </>
         )}
       </header>
-      <div className={styles.views} role="group" aria-label="Show">
-        {VIEWS.filter(({ key }) => manages || key !== "no_seller").map(
-          ({ key, label, Icon }) => (
-            <button
-              key={key}
-              data-sx-feature={`chats_view_${key}`}
-              data-sx-kind="change"
-              type="button"
-              aria-pressed={filter.view === key}
-              data-view={key}
-              data-none={views[key].length ? undefined : ""}
-              onClick={() => onChange({ ...filter, view: key })}
-            >
-              <span>
-                <Icon size={18} strokeWidth={2} aria-hidden="true" />
-                <strong>{views[key].length}</strong>
-              </span>
-              <small>{label}</small>
-            </button>
-          ),
-        )}
-      </div>
+      {/* Before the first chat there is nothing to count or find: the page says
+          what comes here, with no row of zeros over it. */}
+      {threads.length ? (
+        <div className={styles.views} role="group" aria-label="Show">
+          {VIEWS.filter(({ key }) => manages || key !== "no_seller").map(
+            ({ key, label, Icon }) => (
+              <button
+                key={key}
+                data-sx-feature={`chats_view_${key}`}
+                data-sx-kind="change"
+                type="button"
+                aria-pressed={filter.view === key}
+                data-view={key}
+                data-none={views[key].length ? undefined : ""}
+                onClick={() => onChange({ ...filter, view: key })}
+              >
+                <span>
+                  <Icon size={18} strokeWidth={2} aria-hidden="true" />
+                  <strong>{views[key].length}</strong>
+                </span>
+                <small>{label}</small>
+              </button>
+            ),
+          )}
+        </div>
+      ) : null}
       <Sheet
         open={choosing}
         onClose={() => setChoosing(false)}

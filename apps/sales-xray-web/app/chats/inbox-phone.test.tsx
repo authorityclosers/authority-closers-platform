@@ -175,3 +175,20 @@ it("goes back to the page of the app before it, and to Leads when there is none"
   expect(router.replace).not.toHaveBeenCalled();
   back.mockRestore();
 });
+
+it("shows no row of zeros and no search before the first chat", async () => {
+  await act(async () =>
+    root.render(
+      <InboxBar
+        filter={NO_INBOX_FILTER}
+        onChange={() => undefined}
+        threads={[]}
+        views={inboxOf([], NO_INBOX_FILTER, {}).views}
+        manages
+      />,
+    ),
+  );
+  expect(host.querySelector('[aria-label="Show"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Find a chat"]')).toBeNull();
+  expect(host.textContent).toBe("Chats");
+});
