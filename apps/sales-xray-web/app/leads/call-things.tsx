@@ -27,6 +27,11 @@ const ON_AFTER_MS = 700;
 const open = (thing: Commitment) =>
   ["pending", "auto", "expired"].includes(thing.state);
 
+/** Its time can still be kept: it hasn't passed, or is in the plan already. */
+const timed = (thing: Commitment) =>
+  !!thing.due_at &&
+  (thing.state === "auto" || Date.parse(thing.due_at) > Date.now());
+
 export function CallThings({
   callId,
   first,
@@ -130,7 +135,7 @@ export function CallThings({
         ))}
       </div>
     );
-  const ready = things.filter((thing) => !said[thing.id] && thing.due_at);
+  const ready = things.filter((thing) => !said[thing.id] && timed(thing));
   return (
     <div className={styles.things} data-sx-feature="call_things">
       <h2 className={wrap.title}>From your call with {first}</h2>
@@ -180,7 +185,8 @@ function Thing({
   onAnswer: (answer: "right" | "no" | Date) => void;
 }) {
   const [changing, setChanging] = useState(false);
-  const [pick, setPick] = useState<string>(thing.due_at ? "custom" : "morning");
+  const [keep] = useState(() => timed(thing));
+  const [pick, setPick] = useState<string>(keep ? "custom" : "morning");
   const [custom, setCustom] = useState(() => {
     if (!thing.due_at) return "";
     const { date, time } = splitLocal(new Date(thing.due_at));
@@ -237,7 +243,7 @@ function Thing({
         </div>
       ) : (
         <div className={styles.answers}>
-          {thing.due_at ? (
+          {keep ? (
             <button
               type="button"
               className={styles.answer}
@@ -252,12 +258,12 @@ function Thing({
           <button
             type="button"
             className={styles.answer}
-            data-kind={thing.due_at ? undefined : "right"}
+            data-kind={keep ? undefined : "right"}
             data-sx-feature="call_things_change"
             disabled={disabled}
             onClick={() => setChanging(true)}
           >
-            {thing.due_at ? "Change" : "Pick a time"}
+            {keep ? "Change" : "Pick a time"}
           </button>
           <button
             type="button"

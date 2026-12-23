@@ -115,7 +115,7 @@ const thing = (id: string, extra: Record<string, unknown> = {}) => ({
   kind: "call_back",
   label: "Call back",
   text: "Call back on Friday",
-  due_at: "2026-12-25T10:30:00Z",
+  due_at: "2099-12-25T10:30:00Z",
   confidence: 0.9,
   evidence: [{ quote: "Friday at four is good for me" }],
   state: "pending",
@@ -209,7 +209,7 @@ it("opens what was agreed in the call, one tap each, then the question", async (
       thing("two", {
         kind: "meeting",
         label: "Meeting",
-        due_at: "2026-12-26T05:30:00Z",
+        due_at: "2099-12-26T05:30:00Z",
         seller_time: { at: "2026-12-24T04:30:00Z", same: false },
       }),
       thing("three", { who: "they", state: "auto" }),
@@ -232,7 +232,7 @@ it("opens what was agreed in the call, one tap each, then the question", async (
     ).toEqual([
       ["three", "dismiss", undefined],
       ["one", "confirm", undefined],
-      ["two", "edit", "2026-12-26T05:30:00Z"],
+      ["two", "edit", "2099-12-26T05:30:00Z"],
     ]);
     // All answered: it goes on by itself to the question.
     await act(async () => void vi.advanceTimersByTime(700));
@@ -243,6 +243,13 @@ it("opens what was agreed in the call, one tap each, then the question", async (
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("asks for a new time when the one agreed has passed", async () => {
+  agreed = [thing("one", { due_at: "2026-10-20T10:30:00Z" })];
+  await open(NEWEST);
+  expect(button("Right")).toBeUndefined();
+  expect(button("Pick a time")).toBeDefined();
 });
 
 it("shows an older call's things too, and asks nothing after them", async () => {
