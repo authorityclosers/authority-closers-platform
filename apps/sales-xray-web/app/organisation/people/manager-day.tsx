@@ -560,7 +560,7 @@ export function ManagerDay({
             <Target aria-hidden="true" />
           </span>
           <span className={family.rowText}>
-            <span className={`${family.rowTitle} ${styles.title}`}>
+            <span className={styles.title}>
               {row.target
                 ? `${row.calls} of ${count(row.target, "call")} today`
                 : "No daily target"}
@@ -587,7 +587,7 @@ export function ManagerDay({
             <AlarmClock aria-hidden="true" />
           </span>
           <span className={family.rowText}>
-            <span className={`${family.rowTitle} ${styles.title}`}>
+            <span className={styles.title}>
               {count(row.late, "late follow-up")}
             </span>
           </span>
