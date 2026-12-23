@@ -632,12 +632,33 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
             password_input.fill(backend.account.password)
             with _navigation_window(page, navigation_windows):
                 page.get_by_role("button", name="Sign in").click()
+                # Home asks someone with two workspaces where to work, right after
+                # a sign-in (owner, 25 Oct 2026).
+                expect(page).to_have_url(
+                    re.compile(re.escape(f"{backend.origin}/welcome") + r"/?\?pick=1$")
+                )
+                expect(
+                    page.get_by_role("heading", name="Where do you want to work?", exact=True)
+                ).to_be_visible()
+                page.wait_for_load_state("networkidle")
+            assert "/dashboard/" in [item["path"] for item in navigations]
+            page.screenshot(path=str(evidence / "workspace-choice.png"), full_page=True)
+            checks.append(
+                "Correct password login navigates the standalone host to /dashboard/, "
+                "which asks where to work."
+            )
+            # Personal holds the account's call. Its role and photo are asked next;
+            # both can be skipped.
+            page.get_by_role("button", name=re.compile(r"^Just my own calls")).click()
+            expect(page.get_by_role("heading", name=re.compile(r"your role\?$"))).to_be_visible()
+            with _navigation_window(page, navigation_windows):
+                page.get_by_role("button", name="Skip setup", exact=True).click()
                 expect(page).to_have_url(f"{backend.origin}/dashboard/")
                 page.wait_for_load_state("networkidle")
-            checks.append("Correct password login navigates the standalone host to /dashboard/.")
+            checks.append("The chosen workspace opens on Home; the set-up can be skipped.")
 
-            # Sign-in opens Personal, the workspace with the account's call; the
-            # Sales Xray directory supplies Personal and the registered organisation.
+            # Personal is open, the workspace with the account's call; the Sales
+            # Xray directory supplies Personal and the registered organisation.
             switcher = page.get_by_role("button", name="Current workspace: Personal", exact=True)
             expect(switcher).to_be_visible()
             switcher.click()
@@ -653,7 +674,7 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
             switcher.click()
             checks.append(
                 "The Sales XRay directory supplies Personal + an organisation; "
-                "sign-in opens Personal, where the account's call is."
+                "Personal is open, where the account's call is."
             )
 
             switcher.click()
