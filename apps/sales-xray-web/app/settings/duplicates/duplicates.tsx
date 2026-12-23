@@ -633,21 +633,23 @@ function Duplicates() {
   ) : null;
 
   if (failed === "refused") return <NotYours />;
+  // Rows on their way, the first ones and the next.
+  const onTheirWay = failed ? (
+    <DidntLoad
+      what="Duplicates"
+      note="Your leads are safe."
+      onRetry={() => {
+        setFailed(false);
+        setTurn((value) => value + 1);
+      }}
+    />
+  ) : (
+    <DuplicatesOutline />
+  );
   if (!queue)
     return (
       <>
-        {failed ? (
-          <DidntLoad
-            what="Duplicates"
-            note="Your leads are safe."
-            onRetry={() => {
-              setFailed(false);
-              setTurn((value) => value + 1);
-            }}
-          />
-        ) : (
-          <DuplicatesOutline />
-        )}
+        {onTheirWay}
         {sheet}
       </>
     );
@@ -686,8 +688,7 @@ function Duplicates() {
           ) : null}
         </section>
       ) : queue.total ? (
-        // The next ones are on their way.
-        <DuplicatesOutline />
+        onTheirWay
       ) : (
         <section
           className={`${family.card} ${styles.calm}`}

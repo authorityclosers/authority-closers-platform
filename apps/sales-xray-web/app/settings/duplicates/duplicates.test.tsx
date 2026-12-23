@@ -556,6 +556,27 @@ it("counts down at once in the menu, and never says none while more wait", async
   expect(host.querySelector('[role="status"]')).not.toBeNull();
 });
 
+it("offers Try again when the next ones don't come", async () => {
+  pairs = [PAIRS[0]];
+  total = 2;
+  await show();
+  await open(0);
+  instead["GET /duplicates"] = "offline";
+  await click(feature("two_people")[0]);
+  await pass(1_000);
+  expect(rows()).toEqual([]);
+  expect(text()).toContain("Duplicates didn't load");
+  expect(text()).not.toContain("No duplicates");
+  instead = {};
+  pairs = [PAIRS[1]];
+  total = null;
+  await click(
+    host.querySelector<HTMLButtonElement>('[role="alert"] button') ?? undefined,
+  );
+  expect(rows()).toHaveLength(1);
+  expect(text()).not.toContain("didn't load");
+});
+
 it("says they are two people, for good", async () => {
   await show();
   await open(1);
