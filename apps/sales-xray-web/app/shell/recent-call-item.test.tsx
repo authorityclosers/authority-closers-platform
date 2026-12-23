@@ -5,6 +5,12 @@ import { RecentCallItem } from "./recent-call-item";
 import { readCallFacts, saveCallFact } from "../call-facts";
 import { readSpeakerProfiles, saveSpeakerProfiles } from "../speaker-profiles";
 
+/** The code asked for that is not the list's own. */
+const asked = vi.hoisted(() => [] as string[]);
+vi.mock("../call-signals", () => {
+  asked.push("the report's call signals");
+  return { clearPromisesDone: () => true };
+});
 vi.mock("next/link", () => ({
   default: (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
     <a {...props} />
@@ -258,4 +264,17 @@ it("names who the call was with, whole or sliding, never cut short", async () =>
     wide.mockRestore();
     room.mockRestore();
   }
+});
+
+it("forgets a deleted call's ticked promises without the report's code", async () => {
+  seedCallFacts();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ state: "deleted" })),
+  );
+  await confirmDelete();
+  expect(
+    localStorage.getItem(`ac.xray.promises-done.v1:${call.id}`),
+  ).toBeNull();
+  expect(asked).toEqual([]);
 });
