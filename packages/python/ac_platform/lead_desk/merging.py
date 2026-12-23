@@ -527,6 +527,15 @@ async def live(db: AsyncSession, lead: Lead) -> Lead:
     return lead
 
 
+async def spoken_on(db: AsyncSession, lead_id: UUID) -> tuple[UUID, ...]:
+    """The leads whose lines hold what this person said (a STOP, a yes): the lead itself and,
+    once it is merged, the one it went into."""
+    lead = await db.get(Lead, lead_id)
+    if lead is None or lead.merged_into_id is None:
+        return (lead_id,)
+    return lead_id, (await live(db, lead)).id
+
+
 def mark(lead_id: UUID | None) -> dict[str, str]:
     """What a call keeps of the merged lead its number came with (``came_with``)."""
     return {MERGED_LEAD: str(lead_id)} if lead_id is not None else {}
@@ -937,7 +946,7 @@ async def _since(desk: LeadDesk, kept: Lead, gone: Lead, moved: Mapping[str, Any
     numbers = dict(moved.get("numbers", {}))
     brought = {
         *numbers.get("added", ()),
-        numbers.get("gone_phone"),
+        numbers.get("gone_phone") or gone.phone,
         dict(moved.get("filled", {})).get("phone"),
     } - {None}
     if brought:
@@ -1023,8 +1032,11 @@ async def _since(desk: LeadDesk, kept: Lead, gone: Lead, moved: Mapping[str, Any
     made = sorted(event.created_at for event in calls if counts(event))
     if not made:
         return
-    gone.calls += len(made)
-    kept.calls = max(0, kept.calls - len(made))
+    # One its seller marked since (private, not placed, by mistake) gave its count back already.
+    marked = await call_marks.read(desk.db, desk.tenant_id, lead_ids=(kept.id, gone.id))
+    given = sum(counts(event) and str(event.id) not in marked for event in calls)
+    gone.calls += given
+    kept.calls = max(0, kept.calls - given)
     gone.first_contact_at = min(gone.first_contact_at or made[0], made[0])
     gone.last_contact_at = max(gone.last_contact_at or made[-1], made[-1])
     # The kept lead's first and last contact without those calls: what it had, and its own since.
@@ -1042,6 +1054,60 @@ async def _since(desk: LeadDesk, kept: Lead, gone: Lead, moved: Mapping[str, Any
         kept.first_contact_at = first or min(own, default=None)
     if kept.last_contact_at is not None and kept.last_contact_at <= made[-1] + near:
         kept.last_contact_at = max((at for at in (last, *own) if at is not None), default=None)
+
+
+async def _marked_since(desk: LeadDesk, kept: Lead, gone: Lead, row: LeadMerge) -> None:
+    """A call the merged lead brought that its seller marked since the merge (private, not
+    placed, by mistake), or shows again: the kept lead gave or took its count, and that count
+    is the merged lead's."""
+    from ac_platform.lead_desk.store import counted_phone_call, is_dial
+
+    now = await call_marks.read(desk.db, desk.tenant_id, lead_ids=(gone.id,))
+    then = await call_marks.read(desk.db, desk.tenant_id, lead_ids=(gone.id,), until=row.created_at)
+    changed = (now.keys() ^ then.keys()) & set(row.moved.get("events", ()))
+    if not changed:
+        return
+    line = LeadEvent
+    rows = await desk.db.scalars(
+        select(line).where(
+            line.tenant_id == desk.tenant_id,
+            line.kind == "call",
+            line.id.in_([UUID(one) for one in changed]),
+        )
+    )
+    off = sum(
+        1 if str(event.id) in now else -1
+        for event in rows
+        if counted_phone_call(event.data) or is_dial(event.data)
+    )
+    kept.calls += off
+    gone.calls = max(0, gone.calls - off)
+
+
+async def _chats_since(desk: LeadDesk, kept: Lead, gone: Lead, row: LeadMerge) -> None:
+    """What was written since the merge in the merged lead's Instagram and Messenger chats."""
+    one = LeadSocialMessage
+    ids = [UUID(item) for item in row.moved.get("social", ())]
+    chats = (
+        await desk.db.execute(
+            select(one.account_id, one.channel, one.user_id)
+            .where(one.tenant_id == desk.tenant_id, one.id.in_(ids))
+            .distinct()
+        )
+    ).all()
+    for account_id, channel, user_id in chats:
+        await desk.db.execute(
+            update(one)
+            .where(
+                one.tenant_id == desk.tenant_id,
+                one.lead_id == kept.id,
+                one.account_id == account_id,
+                one.channel == channel,
+                one.user_id == user_id,
+                one.created_at >= row.created_at,
+            )
+            .values(lead_id=gone.id)
+        )
 
 
 async def _won_on(desk: LeadDesk, moved: Mapping[str, Any]) -> set[datetime]:
@@ -1136,6 +1202,8 @@ async def unmerge(desk: LeadDesk, merge_id: UUID, command: UndoMerge) -> MergeVi
             )
     await desk.db.flush()
     await _since(desk, kept, gone, moved)
+    await _marked_since(desk, kept, gone, row)
+    await _chats_since(desk, kept, gone, row)
     for name, count in dict(moved.get("counts", {})).items():
         setattr(kept, name, max(0, getattr(kept, name) - int(count)))
     for task_id in moved.get("tasks_cancelled", []):

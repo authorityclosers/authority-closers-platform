@@ -6684,7 +6684,25 @@ class LeadDesk:
                 )
             )
             if call is None:
-                raise DeskError(404, "That call isn't on this lead.")
+                from . import merging
+
+                # The phone was told this lead while another was merged into it, and the merge
+                # was taken back since: the recording goes where its call went.
+                back = await self.db.scalar(
+                    select(LeadEvent).where(
+                        LeadEvent.tenant_id == self.tenant_id,
+                        LeadEvent.id == call_event_id,
+                        LeadEvent.kind == "call",
+                    )
+                )
+                if back is None or back.data.get(merging.MERGED_LEAD) != str(back.lead_id):
+                    raise DeskError(404, "That call isn't on this lead.")
+                return await self.attach_recording(
+                    back.lead_id,
+                    command_id=command_id,
+                    submission_id=submission_id,
+                    call_event_id=call_event_id,
+                )
             data["for_call"] = str(call_event_id)
         # One recording, one call (Oppo CPH2835, 20 Nov 2026): audio already on another call
         # is refused here (409, the phone looks again); the same call again changes nothing.
@@ -7843,8 +7861,9 @@ class LeadDesk:
                     LeadEvent.actor_person_id.is_not(None),
                     *acted,
                     *counted,
-                    # An answer its seller undid moved nobody (ph1-40).
+                    # An answer its seller undid moved nobody (ph1-40), nor did a merge's own move.
                     not_undone(),
+                    func.coalesce(wrote["source"].as_string(), "").not_in(transitions.BOOKKEEPING),
                 )
             )
         ).all()
@@ -8530,6 +8549,8 @@ class LeadDesk:
         for _, actor, lead_id, _kind, data, at in rows:
             if not isinstance(data, dict):
                 continue
+            if transitions.stages_changed(data):
+                continue  # A merge's own move, or the stage list's: nobody's sale.
             tallies = tallies_at(actor, at)
             stage = data.get("stage")
             if stage in ("interested", "won") and stage != data.get("from_stage"):

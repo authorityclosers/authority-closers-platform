@@ -638,7 +638,7 @@ async def opt_in_state(
             select(LeadEvent)
             .where(
                 LeadEvent.tenant_id == lead.tenant_id,
-                LeadEvent.lead_id == lead.id,
+                LeadEvent.lead_id.in_(await merging.spoken_on(db, lead.id)),
                 LeadEvent.kind == "edited",
             )
             .order_by(LeadEvent.created_at.desc())
@@ -668,7 +668,7 @@ async def said_no(db: AsyncSession, lead: Lead) -> bool:
             select(LeadEvent.data)
             .where(
                 LeadEvent.tenant_id == lead.tenant_id,
-                LeadEvent.lead_id == lead.id,
+                LeadEvent.lead_id.in_(await merging.spoken_on(db, lead.id)),
                 LeadEvent.kind == "edited",
             )
             .order_by(LeadEvent.created_at.desc())
@@ -924,6 +924,7 @@ async def send(
     campaign_id: UUID | None = None,
     campaign_step: int = 0,
     before: Callable[[LeadWhatsAppMessage], Awaitable[None]] | None = None,
+    to: str | None = None,
 ) -> LeadWhatsAppMessage:
     """Send one WhatsApp to a lead from one of the organisation's numbers. ``media_id`` is a
     file from the workspace's WhatsApp files (``store`` holds it): in the header of a
@@ -956,7 +957,9 @@ async def send(
     lead = await _auto_lead(desk, lead_id) if auto else await _lead(desk, lead_id)
     if not auto and lead.binned_at is not None:
         raise DeskError(409, "This lead is in the Bin. Restore it to reply.")
-    wa = cloud.wa_id(lead.phone)
+    # An answer goes to the number that wrote: a merged lead has two.
+    wrote = await _wrote_from(desk.db, lead) if template is None else None
+    wa = to or wrote or cloud.wa_id(lead.phone)
     if wa is None:
         raise DeskError(422, "Add a phone number with its country code to WhatsApp this lead.")
     # The outreach limits first (v1.95): a person's send refuses on a block (a STOP); an
@@ -1161,6 +1164,8 @@ SKIP_WORDS: Final[dict[str, str]] = {
     "no_whatsapp": "no WhatsApp number",
     "said_stop": "asked not to be messaged",
     "no_yes": "haven't said yes to WhatsApp",
+    # Reached through the lead they went into, which has their STOP too.
+    "merged": "merged into another lead",
 }
 
 
@@ -1179,7 +1184,9 @@ async def bulk_plan(
         except DeskError:
             skipped["not_here"] = skipped.get("not_here", 0) + 1
             continue
-        if cloud.wa_id(lead.phone) is None:
+        if lead.merged_into_id is not None:
+            reason = "merged"
+        elif cloud.wa_id(lead.phone) is None:
             reason = "no_whatsapp"
         else:
             agreed, how = await opt_in_state(desk.db, lead, rules)
@@ -1195,6 +1202,20 @@ def bulk_values(values: Sequence[str], lead: Lead) -> list[str]:
     """A template's values for one lead: {name} becomes their first name."""
     first = (lead.name or "").split(" ")[0] or "there"
     return [str(value).replace("{name}", first) for value in values]
+
+
+async def _wrote_from(db: AsyncSession, lead: Lead) -> str | None:
+    """The number this lead's newest message came from."""
+    found: str | None = await db.scalar(
+        select(LeadWhatsAppMessage.wa_id)
+        .where(await lead_chat_filter(db, lead), LeadWhatsAppMessage.direction == "in")
+        .order_by(
+            func.coalesce(LeadWhatsAppMessage.meta_time, LeadWhatsAppMessage.created_at).desc(),
+            LeadWhatsAppMessage.created_at.desc(),
+        )
+        .limit(1)
+    )
+    return found
 
 
 async def _last_inbound(db: AsyncSession, lead: Lead) -> datetime | None:
@@ -1795,20 +1816,26 @@ async def out_of_hours_replies(
                 ),
                 now=now,
             )
-            reply = await send(
-                desk,
-                cfg,
-                api,
-                message.lead_id,
-                command_id=uuid4(),
-                number_id=row.id,
-                body=rule["text"],
-                template=None,
-                language=None,
-                values=[],
-                auto="out_of_hours",
-                before=_saved_first(save),
-            )
+            try:
+                reply = await send(
+                    desk,
+                    cfg,
+                    api,
+                    message.lead_id,
+                    command_id=uuid4(),
+                    number_id=row.id,
+                    body=rule["text"],
+                    template=None,
+                    language=None,
+                    values=[],
+                    auto="out_of_hours",
+                    before=_saved_first(save),
+                    to=message.wa_id,
+                )
+            except DeskError as error:
+                # Their lead went to the Bin: the others still get theirs.
+                log.warning("whatsapp after-hours reply to %s not sent: %s", message.lead_id, error)
+                continue
             sent += reply.status == "sent"
             if save is not None:
                 await save()

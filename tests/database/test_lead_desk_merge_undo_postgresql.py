@@ -633,7 +633,8 @@ def test_messages_go_on_with_the_kept_lead_and_go_back(
                 db.add(mail("inbound", kept, datetime.now(UTC)))
             words = ["Fictional: is it free?", "Fictional: I will take it", "STOP"]
             assert await seen(kept) == (words, 2, True)
-            assert await seen(other) == ([], 0, False)
+            # A STOP stands on both leads of one person, whichever holds the message.
+            assert await seen(other) == ([], 0, True)
             # Add lead names the lead a number is on now.
             found = await here.client.get(f"{BASE}/leads/match", params={"phone": "9876075002"})
             assert found.json()["lead_id"] == kept
