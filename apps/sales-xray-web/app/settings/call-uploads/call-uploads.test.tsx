@@ -363,6 +363,7 @@ describe("<CallUploads>", () => {
     phone.inApp = true;
     phone.setupCalls = [];
     phone.setupFails = "";
+    phone.slow = null;
     phone.openStep.mockClear();
     phone.retryOne.mockClear();
   });
