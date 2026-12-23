@@ -390,8 +390,9 @@ def people_index(
 
 def same_person(lead: Lead, found: Extracted, default_country: str) -> bool:
     """Whether a record is about the person this lead is: their phone decides, else their
-    email, else their name; as the lead is now, or as it first came (someone may have
-    corrected it since)."""
+    email; as the lead is now, or as it first came (someone may have corrected it since).
+    One left a phone and the other an email: two people, whatever their names. The names
+    decide only when the record has neither, and the lead came with neither."""
     first = extract(lead.payload, None, default_country=default_country)
     for theirs, ours in (
         (found.phone, {lead.phone, first.phone}),
@@ -399,6 +400,8 @@ def same_person(lead: Lead, found: Extracted, default_country: str) -> bool:
     ):
         if theirs is not None and ours - {None}:
             return theirs in ours
+    if found.phone or found.email or first.phone or first.email:
+        return False
     names = {(name or "").casefold() for name in (lead.name, first.name)}
     return (found.name or "").casefold() in names
 
