@@ -95,6 +95,26 @@ def test_a_certain_pair_with_different_phones_waits_for_a_person(engine: dict[st
     assert engine["merges"] == []
 
 
+def test_one_email_under_two_names_waits_for_a_person(engine: dict[str, Any]) -> None:
+    """An address a family shares, and one lead has no number yet: two people as well. The same
+    name written another way is one person, and so is a lead without a name."""
+    without = dupes.Card(uuid4(), name="Fictional Meera Rao", emails=("home@example.test",))
+
+    def arrives(name: str) -> duplicate_intake.Checked:
+        new = dupes.Card(
+            uuid4(), name=name, phones=("+919800000512",), emails=("home@example.test",)
+        )
+        found = dupes.score(without, new)
+        assert found.band == "certain" and "same email" in found.reasons
+        db = Db(pairs=[pair(OLD, NEW, found.band, found.against)])
+        return asyncio.run(duplicate_intake.after_intake(desk(db), [NEW]))
+
+    assert arrives("Suresh Kulkarni") == duplicate_intake.Checked(merged=0, queued=1)
+    assert engine["merges"] == []
+    for same in ("Fictional Meera Rao", "Meera Rao", "Fictional Mira Rao", "home@example.test"):
+        assert arrives(same) == duplicate_intake.Checked(merged=1, queued=0), same
+
+
 def test_a_merge_that_cannot_go_ahead_leaves_the_pair_for_review(engine: dict[str, Any]) -> None:
     engine["refuse"] = {THIRD}
     db = Db(pairs=[pair(THIRD, NEW, "certain")])

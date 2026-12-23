@@ -321,6 +321,7 @@ def imported(made: datetime, **fields: Any) -> SimpleNamespace:
     return SimpleNamespace(
         **{
             "id": uuid4(),
+            "name": "Lead",
             "created_at": made,
             "source": "csv",
             "source_ref": "h:row",
@@ -430,6 +431,15 @@ def test_one_email_with_another_number_is_a_lead_of_its_own() -> None:
         )
     assert [noted for noted, _ in desk.notes] == [first.kept] * 2 and desk.filed == ["p-2"]
     assert first.kept.phone == phone(4) and first.kept.revision == 3
+
+
+def test_one_email_under_another_name_is_a_lead_of_its_own() -> None:
+    desk, made = Desk(), datetime(2027, 1, 10, tzinfo=UTC)
+    lead = imported(made, name="Suresh Demo")
+    desk.db.leads["office@example.com"] = lead
+    outcome = asyncio.run(meta_backfill.file_lead(desk, source(), with_email(2), page_name="P"))
+    assert outcome == "created" and desk.filed == ["p-2"] and desk.notes == []
+    assert (lead.phone, lead.revision) == (None, 3)
 
 
 def test_a_linked_lead_with_no_number_gets_the_forms() -> None:

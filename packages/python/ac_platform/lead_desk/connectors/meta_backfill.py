@@ -42,7 +42,7 @@ from uuid import UUID, uuid5
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from ac_platform.lead_desk import duplicate_intake
+from ac_platform.lead_desk import dupes, duplicate_intake
 from ac_platform.lead_desk.capture import extract
 from ac_platform.lead_desk.connectors import meta
 from ac_platform.lead_desk.list_tools import contact_numbers
@@ -234,9 +234,9 @@ async def earlier_lead(
     """The lead this Meta lead's person already is, when it was made at or after they sent
     the form: the same enquiry, brought in first some other way (a sheet or a file of
     Meta's leads). The phone decides when a lead has it; else the email, unless that lead
-    has another number: one email and two numbers are two people until a person says
-    otherwise (dupes.py), so the form comes in as its own lead. Owner's demo
-    prep, 25 Oct 2026: AC's own Page holds 100 leads its team had already imported, and
+    has another number or another name: one email and two numbers, or two names, are two
+    people until a person says otherwise (dupes.py), so the form comes in as its own lead.
+    Owner's demo prep, 25 Oct 2026: AC's own Page holds 100 leads its team had already imported, and
     filing them as repeats would reset every follow-up to now and reopen Lost leads. A
     form sent after the lead was made is a real repeat, and this Meta lead filed as its
     own lead is left to intake ("known")."""
@@ -268,6 +268,10 @@ async def earlier_lead(
         for number in contact_numbers(item.phone, item.payload, default_country=country)
     }
     if found.phone and lead.phone != found.phone and numbers and found.phone not in numbers:
+        return None
+    if found.phone not in numbers and all(
+        dupes.two_names(found.name, one.name) for one in (lead, kept)
+    ):
         return None
     return kept
 
