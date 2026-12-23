@@ -615,7 +615,17 @@ export function LeadsRoute({
   const [opener, setOpener] = useState<LeadOpener | null>(null);
   useEffect(() => setLeadOpener(opener), [opener]);
   useEffect(() => () => setLeadOpener(null), []);
-  const [intent, setIntent] = useState<LeadIntent | null>(null);
+  // What the open lead opens for, and what a button on another page showed.
+  const [opened, setOpened] = useState<{
+    intent: LeadIntent | null;
+    shown: HandedLead | null;
+  }>({ intent: null, shown: null });
+  const intent = opened.intent;
+  const setIntent = useCallback(
+    (next: LeadIntent | null, shown: HandedLead | null = null) =>
+      setOpened({ intent: next, shown }),
+    [],
+  );
   // Opened from My work: the history line to show.
   const [focusAt, setFocusAt] = useState<string | null>(null);
   const [holding, setHolding] = useState<LeadRow | null>(null);
@@ -805,7 +815,7 @@ export function LeadsRoute({
       if (!handed) return;
       setHolding(null);
       // Home's Finish row opens the lead on its after-call question (teardown 3).
-      setIntent(handed.call ? "call" : handed.log ? "log" : null);
+      setIntent(handed.call ? "call" : handed.log ? "log" : null, handed);
       // A call handed over from Home starts a round: Save & Next Lead goes on
       // through this list (Dipak's handoff, items 16-17). Home's Start cold
       // calling starts one at its card, which dials only on Call (ph2-33).
@@ -825,7 +835,7 @@ export function LeadsRoute({
     const onAdded = () => show(takeHandedLead());
     window.addEventListener(LEAD_ADDED_EVENT, onAdded);
     return () => window.removeEventListener(LEAD_ADDED_EVENT, onAdded);
-  }, [refresh]);
+  }, [refresh, setIntent]);
   // The open lead is in the address (orchestrator, 1 Nov 2026): ?lead=<id> on
   // the lead's own Back entry, so Back closes it, and Forward or a reload opens
   // it again with its note draft (the robot: Add a note lost on Back). Written
@@ -2429,6 +2439,7 @@ export function LeadsRoute({
         leadId={shownLead}
         me={desk.me}
         intent={shownIntent}
+        shown={openLead ? opened.shown : null}
         linkedCall={!openLead && fromLink ? afterCallLink : null}
         focusAt={openLead ? focusAt : null}
         onClose={closeLead}

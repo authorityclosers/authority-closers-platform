@@ -40,6 +40,7 @@ import {
   cachedPanel,
   identityOf,
   readCallsList,
+  RECENT_PANEL as RECENT,
   rememberCallsPage,
   rememberPanel,
 } from "../calls-cache";
@@ -59,7 +60,6 @@ const REVEAL_WITHIN_MS = 2500;
 const SUMMARY = "panel:summary";
 const ACTIVITY = "panel:activity";
 const ALLOWANCE = "panel:allowance";
-const RECENT = "panel:recent";
 
 /** A panel's own read, else what it showed last today. */
 const orLast = <T,>(state: ReadState<T>, last: T | null): ReadState<T> =>

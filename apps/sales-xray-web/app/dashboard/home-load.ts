@@ -19,7 +19,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-import { identityOf } from "../calls-cache";
+import { identityOf, onCallForgotten, RECENT_PANEL } from "../calls-cache";
 import { dismissNotice, notify } from "../notice-center";
 import { keepData, readKept, useKept } from "../shell/kept-data";
 import { forDevice, noLongerTheirs } from "../shell/kept-safe";
@@ -62,6 +62,9 @@ onWorkspaceChange((reread) => {
   if (reread) round += 1;
   emit();
 });
+
+// A deleted call: Home's recent calls are read again without it.
+onCallForgotten(() => kept.delete(RECENT_PANEL));
 
 /** Read everything on Home again (the corner card's Retry). */
 export function retryHome() {
@@ -249,6 +252,8 @@ export function useHomeRead<T>(
     () => 0,
   );
   const last = useLast(key);
+  // A page left open past midnight in India reads the new day's number.
+  const today = indiaToday();
   const [got, setGot] = useState<Got>({ key, answer: null, failed: false });
   useEffect(() => {
     let gone = false;
@@ -283,7 +288,7 @@ export function useHomeRead<T>(
       if (health.get(key) !== "ok" && health.delete(key)) emit();
     };
     // The read is the caller's inline function: the key says what it reads.
-  }, [key, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, tick, today]); // eslint-disable-line react-hooks/exhaustive-deps
   // Another key (a side or a period), a failed read or a new start of the app:
   // the last good answer at once.
   const mine = got.key === key ? got : null;

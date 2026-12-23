@@ -220,7 +220,8 @@ import { arrivedAt, cameInWords, fullTime, metaWhen } from "./arrival";
 import { eventText, upperFirst } from "./event-text";
 export { eventText };
 import { several, usePipelines } from "./use-pipelines";
-import { afterCall } from "./after-call";
+import { afterCall, isAnswered } from "./after-call";
+import type { LeadShown } from "./lead-handoff";
 import {
   afterCallStart,
   AUTO_ANALYSIS_SETTINGS_HREF,
@@ -5110,6 +5111,7 @@ export function LeadCard({
   outcome,
   phoneCall = null,
   intent = null,
+  shownRevision = null,
   afterCall = null,
   focusAt = null,
   primarySlot = null,
@@ -5134,6 +5136,8 @@ export function LeadCard({
   phoneCall?: NativeCall | null;
   /** Opened by a swipe, a hold or an alert's Call button: do it straight away. */
   intent?: LeadIntent | null;
+  /** The version of the lead that the Call button showed (LeadShown). */
+  shownRevision?: number | null;
   /**
    * Back from a call, one step at a time (owner's phone test, 19 Oct): first
    * "How did the call go?" alone, then the recording to analyse. In Start
@@ -5360,8 +5364,24 @@ export function LeadCard({
     if (intent === "email" ? !detail.email : !detail.phone || !detail.can_edit)
       return;
     acted.current = true;
+    // Called or changed since its Call button was drawn, or its answer still
+    // waits on this phone: the seller sees the lead first, and Call is there.
+    if (
+      intent === "call" &&
+      shownRevision !== null &&
+      (lead.revision > shownRevision || answerWaits(lead.lead_id))
+    )
+      return;
     act.current();
-  }, [intent, detail.phone, detail.email, detail.can_edit]);
+  }, [
+    intent,
+    detail.phone,
+    detail.email,
+    detail.can_edit,
+    shownRevision,
+    lead.revision,
+    lead.lead_id,
+  ]);
   // Details are edited a row at a time, in place (owner, live bench, 12 Dec
   // 2026: "the layout must not change; write right there"): the row's value
   // becomes its field, its pencil a tick and a cross.
@@ -7045,6 +7065,7 @@ export function LeadSheet({
   onClose,
   onChanged,
   intent = null,
+  shown = null,
   linkedCall = null,
   onNext,
   queue = false,
@@ -7070,6 +7091,8 @@ export function LeadSheet({
   focusAt?: string | null;
   /** Do this as soon as the lead is open (swipe, hold, an alert's Call). */
   intent?: LeadIntent | null;
+  /** What the button it was opened with showed, for a call or a question. */
+  shown?: LeadShown | null;
   /** A commitment push's call (/leads#lead=…&after_call=<call>, 11 Dec
    *  2026): when it is this lead's newest call, its after-call sheet opens
    *  on top, as Log does; any other id opens just the lead. */
@@ -7143,7 +7166,12 @@ export function LeadSheet({
   // A commitment push asks after the lead's newest call: the sheet opens.
   const pushedCall =
     !!linkedCall && !!detail && isNewestCall(detail.events, linkedCall);
-  const logIntent = (intent === "log" || pushedCall) && loggedFor !== leadId;
+  // The call a reminder asks about may have its answer by now.
+  const askedAlready =
+    !!shown?.calledAt &&
+    (waits || (!!detail && isAnswered(detail.events, shown.calledAt)));
+  const logIntent =
+    ((intent === "log" && !askedAlready) || pushedCall) && loggedFor !== leadId;
   // A call this phone placed to this lead still waits for its answer (owner,
   // 19 Nov 2026: "lock until answered"): its question stays open, with no "I
   // didn't call", until it is saved (AfterCallGuard brings the seller back).
@@ -7538,6 +7566,7 @@ export function LeadSheet({
               onChanged={update}
               phoneCall={phoneCall}
               intent={intent}
+              shownRevision={shown?.revision ?? null}
               focusAt={focusAt}
               afterCall={
                 asking || logIntent || mustAnswer ? { step: "outcome" } : null

@@ -19,6 +19,7 @@ import {
 } from "../acquisition-client";
 import { callTitle } from "../call-label";
 import { callTone, submissionState } from "../call-status";
+import { KEPT_REPORTS, onCallForgotten } from "../calls-cache";
 import { dayKey, type DisplayDates } from "../display-dates";
 import { displayName } from "../display-name";
 import { ReportContractError } from "../report-contract";
@@ -257,7 +258,7 @@ export const countsOf = (rows: readonly ReportRow[]): ListCounts => ({
 
 /** The list on this device; `counts`: of the last whole one, when known. */
 export type KeptReports = Shelf & { counts: ListCounts | null };
-export const KEPT_REPORTS = "calls:reports";
+export { KEPT_REPORTS };
 
 function keepShelf(identity: string, shelf: Shelf) {
   const { rows, complete } = shelf;
@@ -314,6 +315,17 @@ export function markSaved(id: string, saved: boolean) {
     }
   for (const listener of listeners) listener();
 }
+
+/** A deleted call leaves every shelf (this device's copy: calls-cache.ts). */
+onCallForgotten((id) => {
+  for (const [identity, shelf] of shelves)
+    if (shelf.rows.some((row) => row.id === id))
+      shelves.set(identity, {
+        ...shelf,
+        rows: shelf.rows.filter((row) => row.id !== id),
+      });
+  for (const listener of listeners) listener();
+});
 
 export function watchShelves(listener: () => void): () => void {
   listeners.add(listener);

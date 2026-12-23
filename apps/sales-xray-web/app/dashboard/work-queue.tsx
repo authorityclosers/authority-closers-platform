@@ -12,7 +12,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { displayName } from "../display-name";
-import { handOverLead } from "../leads/lead-handoff";
+import { handOverCall, handOverLead } from "../leads/lead-handoff";
 import {
   readWorkQueue,
   when,
@@ -73,7 +73,7 @@ function QueueLead({ lead, note }: { lead: LeadRow; note?: string }) {
       <Link
         data-sx-feature="home_work_queue_call"
         href="/leads"
-        onClick={() => handOverLead(lead.lead_id, true)}
+        onClick={() => handOverCall(lead)}
         className={styles.action}
         aria-label={`Call ${displayName(lead.name)}`}
       >

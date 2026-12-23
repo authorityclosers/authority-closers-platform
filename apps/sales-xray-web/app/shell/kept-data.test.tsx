@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { announceWorkspaceChange } from "../workspace-change";
 import {
+  changeKept,
+  dropKept,
   FORGET_WAIT_MS,
   forgetKept,
   keepData,
@@ -140,4 +142,30 @@ it("gives a screen the value it started with", async () => {
   await act(async () => root.render(<Screen owner={RAVI} />));
   expect(host.textContent).toBe("waiting");
   await act(async () => root.unmount());
+});
+
+it("changes what is kept once the device has it, as old as it was", async () => {
+  const then = Date.now() - 60_000;
+  keepData(ASHA, "calls", ["a", "b"], then);
+  restart();
+  void warmKept(ASHA);
+  await changeKept<string[]>("calls", (kept) =>
+    kept.filter((id) => id !== "a"),
+  );
+  expect(keptNow(ASHA, "calls")).toEqual(["b"]);
+  expect([...disk.values()]).toMatchObject([{ at: then, value: ["b"] }]);
+  await changeKept("never kept", () => ["c"]);
+  expect(disk.size).toBe(1);
+});
+
+it("lets go of one screen's answers, here and on the device", async () => {
+  keepData(ASHA, "home:desk", 1);
+  keepData(ASHA, "home:queue", 2);
+  keepData(ASHA, "calls:reports", 3);
+  restart();
+  void warmKept(ASHA);
+  await dropKept("home:");
+  expect(keptNow(ASHA, "home:desk")).toBeNull();
+  expect(keptNow(ASHA, "calls:reports")).toBe(3);
+  expect([...disk.values()].map(({ name }) => name)).toEqual(["calls:reports"]);
 });

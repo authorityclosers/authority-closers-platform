@@ -15,6 +15,7 @@ import { Check, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { notify } from "../notice-center";
+import { dropKept } from "../shell/kept-data";
 import { Avatar, Button } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
 import {
@@ -28,6 +29,7 @@ import {
   type LeadsDeleted,
   when,
 } from "./leads-client";
+import { forgetLeadData } from "./list-cache-slot";
 import { arrivedAt } from "./arrival";
 import { cameWords } from "./desk-view";
 import styles from "./delete-leads.module.css";
@@ -116,6 +118,9 @@ export function DeleteLeadsSheet({
         lead_ids: moved.lead_ids,
         not_found: moved.not_found,
       };
+      // The next start reads Home and the Leads list afresh, without these.
+      void dropKept("home:");
+      forgetLeadData();
       notify({
         id: "lead-delete",
         tone: "success",

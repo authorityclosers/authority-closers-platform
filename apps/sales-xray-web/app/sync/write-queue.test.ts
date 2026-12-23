@@ -7,6 +7,7 @@ import {
   LeadsError,
   taskAction,
 } from "../leads/leads-client";
+import { announceWorkspaceChange } from "../workspace-change";
 import {
   confirmLogOutWithUnsent,
   discardWrite,
@@ -14,6 +15,7 @@ import {
   resendWrite,
   resetWrites,
   SAVE_WAIT_MS,
+  SENDER_HEADER,
   sendWrite,
   loadWriteMirror,
   ONE_WAIT_MS,
@@ -317,6 +319,99 @@ it("sends a change only for the person and workspace that made it", async () => 
   setWriteIdentity(ME);
   await replayWrites({ force: true });
   expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+describe("a switch of workspace", () => {
+  const senders = (fetchMock: ReturnType<typeof vi.fn>) =>
+    fetchMock.mock.calls
+      .map(([, init]) => init as RequestInit | undefined)
+      .filter((init) => init?.body !== undefined)
+      .map((init) => new Headers(init!.headers).get(SENDER_HEADER));
+
+  it("says whose change it is, on the first try and when it is sent again", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValue(ok());
+    vi.stubGlobal("fetch", fetchMock);
+    await sendWrite(DISPOSE, post("c-1"));
+    await replayWrites({ force: true });
+    expect(senders(fetchMock)).toEqual([ME, ME]);
+    // The first try keeps the headers it was given.
+    const [, first] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new Headers(first.headers).get("content-type")).toBe(
+      "application/json",
+    );
+  });
+
+  it("keeps a change waiting until the server is back in its workspace", async () => {
+    let serverIn = "p-asha:t-other";
+    const fetchMock = vi.fn(async (_: string, init?: RequestInit) =>
+      new Headers(init?.headers).get(SENDER_HEADER) === serverIn
+        ? ok()
+        : status(425),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await sendWrite(DISPOSE, post("c-1"))).toMatchObject({
+      kind: "kept",
+    });
+    await replayWrites({ force: true });
+    expect(unsentWrites()).toMatchObject([{ identity: ME, state: "waiting" }]);
+    serverIn = ME;
+    await replayWrites({ force: true });
+    expect(unsentWrites()).toEqual([]);
+  });
+
+  it("sends nothing while the switch is under way, and goes on when it is given up", async () => {
+    const fetchMock = vi.fn(async () => ok());
+    vi.stubGlobal("fetch", fetchMock);
+    announceWorkspaceChange("leaving");
+    expect(await sendWrite(DISPOSE, post("c-1"))).toMatchObject({
+      kind: "kept",
+    });
+    await replayWrites({ force: true });
+    expect(fetchMock).not.toHaveBeenCalled();
+    announceWorkspaceChange("stayed");
+    await vi.waitFor(() => expect(unsentWrites()).toEqual([]));
+    expect(senders(fetchMock)).toEqual([ME]);
+  });
+
+  it("leaves the rest of a round waiting once the person has moved on", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => status(503)),
+    );
+    await sendWrite(DISPOSE, post("c-1"));
+    await sendWrite(DISPOSE.replace(LEAD, OTHER), post("c-2"));
+    const fetchMock = vi.fn(async () => {
+      // The tap on another workspace, while the first change is on its way.
+      announceWorkspaceChange("leaving");
+      return ok();
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await replayWrites({ force: true });
+    expect(sentBodies(fetchMock).map((body) => body.command_id)).toEqual([
+      "c-1",
+    ]);
+    // The other workspace's frame is up: its own changes go, these wait.
+    announceWorkspaceChange("arrived");
+    setWriteIdentity("p-asha:t-other");
+    await replayWrites({ force: true });
+    expect(sentBodies(fetchMock)).toHaveLength(1);
+    setWriteIdentity(ME);
+    expect(unsentWrites().map((item) => item.id)).toEqual(["c-2"]);
+  });
+
+  it("files a change made on arrival with the workspace arrived in", async () => {
+    const fetchMock = vi.fn(async () => ok());
+    vi.stubGlobal("fetch", fetchMock);
+    announceWorkspaceChange("leaving");
+    announceWorkspaceChange("arrived");
+    expect(await sendWrite(DISPOSE, post("c-1"))).toMatchObject({
+      kind: "sent",
+    });
+    expect(senders(fetchMock)).toEqual([null]);
+  });
 });
 
 it("lets settings and other changes fail as before, without keeping them", async () => {

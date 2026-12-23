@@ -61,6 +61,7 @@ from ac_platform.lead_desk import (
     response_queue,
     revenue_push,
     saved_views,
+    sender,
     shelf,
     simulation,
     spool,
@@ -283,6 +284,8 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                 request
             ) as auth:
                 actor = auth.resolved.actor
+                if write:
+                    sender.require_same(request, actor)
                 tenant_id = actor.tenant_id
                 if (
                     tenant_id is None

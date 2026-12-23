@@ -22,7 +22,7 @@ import {
 } from "react";
 
 import { displayName } from "../display-name";
-import { takeHandedLead } from "../leads/lead-handoff";
+import { takeHandedLead, type LeadShown } from "../leads/lead-handoff";
 import type { LeadIntent } from "../leads/lead-sheet";
 import {
   readLeadAhead,
@@ -36,6 +36,7 @@ import {
 import { late } from "../ui/late";
 import { ReadyParts } from "../ui/ready-parts";
 import { Sheet } from "../ui/sheet";
+import { onWorkspaceChange } from "../workspace-change";
 import styles from "./home-lead.module.css";
 
 // The lead's own sheet comes after Home, once Home is on screen and quiet
@@ -46,7 +47,11 @@ const LeadSheet = late(() =>
 const TAPPED = [LeadSheet];
 
 type Opener = {
-  lead: (leadId: string, intent?: LeadIntent | null) => void;
+  lead: (
+    leadId: string,
+    intent?: LeadIntent | null,
+    shown?: LeadShown | null,
+  ) => void;
   list: (title: string, href: string) => void;
 };
 
@@ -84,16 +89,17 @@ export function HomeLeadHost({
   const [lead, setLead] = useState<{
     id: string;
     intent: LeadIntent | null;
+    shown: LeadShown | null;
   } | null>(null);
   const [list, setList] = useState<{ title: string; href: string } | null>(
     null,
   );
   const opener = useMemo<Opener>(
     () => ({
-      lead: (id, intent = null) => {
+      lead: (id, intent = null, shown = null) => {
         readLeadAhead(id);
         setList(null);
-        setLead({ id, intent });
+        setLead({ id, intent, shown });
       },
       list: (title, href) => setList({ title, href }),
     }),
@@ -130,6 +136,7 @@ export function HomeLeadHost({
               ? "log"
               : null
           : null,
+        handed?.leadId === id ? handed : null,
       );
     }, 0);
   };
@@ -183,7 +190,7 @@ export function HomeLeadHost({
         title={list?.title ?? ""}
         href={list?.href ?? null}
         onClose={() => setList(null)}
-        onLead={(id, intent) => opener.lead(id, intent)}
+        onLead={opener.lead}
       />
       {lead ? (
         <LeadSheet
@@ -191,6 +198,7 @@ export function HomeLeadHost({
           leadId={lead.id}
           me={me}
           intent={lead.intent}
+          shown={lead.shown}
           onClose={() => setLead(null)}
           onChanged={onChanged}
         />
@@ -200,12 +208,19 @@ export function HomeLeadHost({
   );
 }
 
-type Row = { id: string; leadId: string | null; name: string; line: string };
+type Row = LeadShown & {
+  id: string;
+  leadId: string | null;
+  name: string;
+  line: string;
+};
 type List = { rows: Row[]; total: number };
 
 /** Each tile's list, read once when Home opens and kept a minute, so a tap
  *  shows it at once (owner, 15 Nov 2026: "it should feel snappy"). */
 const lists = new Map<string, { at: number; read: Promise<List> }>();
+// They are this workspace's leads.
+onWorkspaceChange(() => lists.clear());
 
 export function readTileList(href: string, fresh = false): Promise<List> {
   const key = fresh ? `fresh:${href}` : href;
@@ -231,13 +246,16 @@ export function readTileList(href: string, fresh = false): Promise<List> {
           rows: page.leads.map((row: LeadRow) => ({
             id: row.lead_id,
             leadId: row.lead_id,
+            revision: row.revision,
             name: displayName(row.name),
             line: [row.stage_label, row.source_label, row.why]
               .filter(Boolean)
               .join(" · "),
           })),
         }));
-  read.catch(() => lists.delete(key));
+  read.catch(() => {
+    if (lists.get(key)?.read === read) lists.delete(key);
+  });
   lists.set(key, { at: Date.now(), read });
   return read;
 }
@@ -253,7 +271,7 @@ function TileSheet({
   title: string;
   href: string | null;
   onClose: () => void;
-  onLead: (leadId: string, intent: LeadIntent | null) => void;
+  onLead: Opener["lead"];
 }) {
   // What came back, for which list; set only when a read lands.
   const calm = useDesktopUi();
@@ -314,7 +332,7 @@ function TileSheet({
                 type="button"
                 className={styles.row}
                 disabled={!row.leadId}
-                onClick={() => row.leadId && onLead(row.leadId, null)}
+                onClick={() => row.leadId && onLead(row.leadId)}
               >
                 <span className={styles.face} aria-hidden="true">
                   {row.name.slice(0, 1)}
@@ -330,7 +348,7 @@ function TileSheet({
                   type="button"
                   className={styles.call}
                   aria-label={`Call ${row.name}`}
-                  onClick={() => row.leadId && onLead(row.leadId, "call")}
+                  onClick={() => row.leadId && onLead(row.leadId, "call", row)}
                 >
                   <Phone size={18} aria-hidden="true" />
                 </button>
