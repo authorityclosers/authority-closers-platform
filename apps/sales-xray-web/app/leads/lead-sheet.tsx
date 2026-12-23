@@ -92,6 +92,8 @@ import { useWorkspaceAccess } from "../workspace-access";
 import {
   answerAccount,
   answeredCallFor,
+  leadDidntOpen,
+  leadOpened,
   releaseCallToAnswer,
   useCallToAnswer,
 } from "./pending-answer";
@@ -7396,6 +7398,12 @@ export function LeadSheet({
   useEffect(() => {
     if (goneLead) releaseCallToAnswer(holdAccount, goneLead);
   }, [goneLead, holdAccount]);
+  // It doesn't open now (no internet): its question can't be drawn, so the
+  // seller may go on meanwhile; the call keeps waiting for its answer.
+  const shutLead = mustAnswer && failure && !failure.gone ? leadId : null;
+  useEffect(() => {
+    if (shutLead) leadDidntOpen(shutLead);
+  }, [shutLead]);
   const questionOpen = asking || logIntent || logging === leadId || mustAnswer;
   // The wrap-up screen (round-2 board 1, option B): the question on a screen
   // of its own; Back keeps it on the lead instead, unless it must be answered.
@@ -7423,6 +7431,8 @@ export function LeadSheet({
   const workspace = useWorkspaceAccess();
   const openedId = detail?.lead.lead_id ?? null;
   const openedName = detail?.lead.name ?? null;
+  // Drawn, so its question holds the seller again if it is the one that waits.
+  useEffect(() => (openedId ? leadOpened(openedId) : undefined), [openedId]);
   const pickUpPerson = workspace?.context?.personId ?? null;
   const pickUpTenant = workspace?.context?.tenantId ?? null;
   useEffect(() => {
@@ -7461,6 +7471,18 @@ export function LeadSheet({
       });
     return () => controller.abort();
   }, [leadId, attempt, calm]);
+
+  const readAgain = useCallback(() => {
+    setFailed(null);
+    setAttempt((value) => value + 1);
+  }, []);
+  // Back online, a lead that didn't open is read again by itself, as Leads is.
+  const didntOpen = !!failure && !failure.gone;
+  useEffect(() => {
+    if (!didntOpen) return;
+    window.addEventListener("online", readAgain);
+    return () => window.removeEventListener("online", readAgain);
+  }, [didntOpen, readAgain]);
 
   usePhoneEvidenceRefresh(leadId, (signal) => {
     if (!leadId) return;
@@ -7724,13 +7746,7 @@ export function LeadSheet({
             icon={PhoneOff}
             title="This lead didn't open"
             text={failure.message}
-            action={{
-              label: "Try again",
-              onClick: () => {
-                setFailed(null);
-                setAttempt((value) => value + 1);
-              },
-            }}
+            action={{ label: "Try again", onClick: readAgain }}
           />
         ) : detail ? (
           <>

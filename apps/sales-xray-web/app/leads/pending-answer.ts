@@ -9,6 +9,11 @@
  * the after-call question's own freshness (FRESH_MS) no longer holds anyone,
  * and a call answered once is never asked again, even when the phone reports
  * it a second time (it does, once its recording is final).
+ *
+ * The question is drawn on its lead. While that lead doesn't open (no
+ * internet, a line that stalls) there is nothing to answer, so the seller may
+ * go on with the app; the call keeps waiting, and its question comes back with
+ * the connection (23 Dec 2026).
  */
 
 import { useEffect, useState } from "react";
@@ -149,6 +154,53 @@ export function answeredCallFor(account: string | null, leadId: string) {
 export function releaseCallToAnswer(account: string | null, leadId: string) {
   answeredCallFor(account, leadId);
   forgetDial(leadId);
+}
+
+/** How long the held call's lead may take to open before the seller may leave. */
+export const OPEN_WAIT_MS = 6_000;
+/** With a connection, it is asked for again this long after. */
+export const ASK_AGAIN_MS = 2 * 60_000;
+
+/** The held call's lead that hasn't opened since it was asked for, and from
+ *  when the seller may be elsewhere. In this page's memory only: nothing here
+ *  answers the call. */
+let shut: { leadId: string; from: number } | null = null;
+
+/** The seller is brought to this lead: it has OPEN_WAIT_MS to open. */
+export function leadAskedFor(leadId: string, now = Date.now()) {
+  if (shut?.leadId !== leadId) shut = { leadId, from: now + OPEN_WAIT_MS };
+}
+
+/** It didn't open: the seller may leave it at once. */
+export function leadDidntOpen(leadId: string, now = Date.now()) {
+  const from = shut?.leadId === leadId ? Math.min(shut.from, now) : now;
+  shut = { leadId, from };
+}
+
+/** It is open: its question holds the seller again, also after they leave it
+ *  (what this gives back runs then). */
+export function leadOpened(leadId: string): () => void {
+  const open = () => {
+    if (shut?.leadId === leadId) shut = null;
+  };
+  open();
+  return open;
+}
+
+/** Back online, or back in the app: the lead may open now. */
+export function askForLeadAgain() {
+  shut = null;
+}
+
+/** Whether the seller may be elsewhere, as the held call's lead doesn't open. */
+export function leadStaysShut(leadId: string, now = Date.now()): boolean {
+  if (shut?.leadId !== leadId || now < shut.from) return false;
+  // Offline it can't open; "online" asks for it again.
+  if (navigator.onLine !== false && now - shut.from >= ASK_AGAIN_MS) {
+    shut = null;
+    return false;
+  }
+  return true;
 }
 
 /** The held call, kept current as calls end and answers are saved. */

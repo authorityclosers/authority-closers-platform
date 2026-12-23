@@ -10,7 +10,9 @@
  * page, not only while that lead is open. While the answer is missing, every
  * move away from that lead brings the seller back to its question, the same
  * one Home's Finish row opens (handOverAnswer). It draws nothing of its own.
- * In a browser, or once the answer is saved, it does nothing.
+ * In a browser, or once the answer is saved, it does nothing; nor while that
+ * lead doesn't open here (pending-answer.ts): its question comes back once the
+ * phone is online again, or the seller is back in the app.
  */
 
 import { useCallback, useEffect, useRef } from "react";
@@ -29,9 +31,12 @@ import type { NativeCall } from "../leads/native-phone";
 import {
   PENDING_ANSWER_EVENT,
   answerAccount,
+  askForLeadAgain,
   callToAnswer,
   dialledLead,
   forgetDial,
+  leadAskedFor,
+  leadStaysShut,
   rememberCallToAnswer,
 } from "../leads/pending-answer";
 import { useWorkspaceAccess } from "../workspace-access";
@@ -70,6 +75,7 @@ export function AfterCallGuard({
       sent.current = null;
       return;
     }
+    if (leadStaysShut(pending.leadId)) return;
     const now = Date.now();
     if (
       sent.current?.leadId === pending.leadId &&
@@ -77,6 +83,7 @@ export function AfterCallGuard({
     )
       return;
     sent.current = { leadId: pending.leadId, at: now };
+    leadAskedFor(pending.leadId);
     handOverAnswer(pending.leadId);
     open.current(`/leads?lead=${encodeURIComponent(pending.leadId)}`);
   }, [account]);
@@ -118,17 +125,23 @@ export function AfterCallGuard({
       });
     };
     const stopCalls = onPhoneCall(take);
+    // Back in the app, or back online: a lead that didn't open may open now.
+    const back = () => {
+      askForLeadAgain();
+      catchUp();
+    };
     const stopSignal = onPhoneSignal((event) => {
-      if (event === "resume") catchUp();
+      if (event === "resume") back();
     });
     const onEvent = () => {
       hold();
       if (!callToAnswer(account)) catchUp();
     };
     const onVisible = () => {
-      if (document.visibilityState === "visible") catchUp();
+      if (document.visibilityState === "visible") back();
     };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", back);
     window.addEventListener("popstate", onEvent);
     window.addEventListener(PENDING_ANSWER_EVENT, onEvent);
     const look = window.setInterval(hold, LOOK_MS);
@@ -138,6 +151,7 @@ export function AfterCallGuard({
       stopCalls();
       stopSignal();
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", back);
       window.removeEventListener("popstate", onEvent);
       window.removeEventListener(PENDING_ANSWER_EVENT, onEvent);
       window.clearInterval(look);

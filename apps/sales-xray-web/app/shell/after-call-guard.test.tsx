@@ -5,6 +5,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { NativeCall } from "../leads/native-phone";
 import {
   answeredCallFor,
+  ASK_AGAIN_MS,
+  askForLeadAgain,
+  leadDidntOpen,
+  leadOpened,
+  OPEN_WAIT_MS,
   releaseCallToAnswer,
   rememberDial,
 } from "../leads/pending-answer";
@@ -17,6 +22,7 @@ import { AfterCallGuard, showingLead } from "./after-call-guard";
 const phone = vi.hoisted(() => ({
   inApp: true,
   listeners: [] as ((call: NativeCall) => void)[],
+  signals: [] as ((event: string) => void)[],
   handed: [] as string[],
   last: null as NativeCall | null,
   pending: [] as NativeCall[],
@@ -32,7 +38,12 @@ vi.mock("../leads/native-phone", () => ({
       phone.listeners = phone.listeners.filter((item) => item !== listener);
     };
   },
-  onPhoneSignal: () => () => undefined,
+  onPhoneSignal: (listener: (event: string) => void) => {
+    phone.signals.push(listener);
+    return () => {
+      phone.signals = phone.signals.filter((item) => item !== listener);
+    };
+  },
   readLastCall: async (leadId: string) =>
     phone.last?.leadId === leadId ? phone.last : null,
 }));
@@ -70,6 +81,8 @@ beforeEach(() => {
   vi.setSystemTime(Date.parse("2026-11-19T12:00:00Z"));
   phone.inApp = true;
   phone.listeners = [];
+  phone.signals = [];
+  askForLeadAgain();
   phone.handed = [];
   phone.last = null;
   phone.pending = [];
@@ -111,6 +124,73 @@ it("brings the seller back to the lead's question after a call, until it is answ
   window.history.replaceState(null, "", "/home");
   act(() => vi.advanceTimersByTime(6_000));
   expect(opened).toHaveLength(2);
+});
+
+// The question is drawn on its lead: while that lead doesn't open there is
+// nothing to answer, and the seller can go on with the app meanwhile.
+const LEAD = "/leads?lead=lead-1";
+const go = (href: string, stay = 2_000) => {
+  window.history.replaceState(null, "", href);
+  act(() => vi.advanceTimersByTime(stay));
+};
+
+it("lets the seller go on when the lead doesn't open, and asks again once online", () => {
+  mount();
+  hear(ended("lead-1", null));
+  expect(opened).toEqual([LEAD]);
+  // A moment for the lead to open: still brought back.
+  go(LEAD);
+  go("/home");
+  expect(opened).toEqual([LEAD, LEAD]);
+  // It hasn't opened: the seller stays where they went.
+  go(LEAD, OPEN_WAIT_MS);
+  go("/home", 60_000);
+  expect(opened).toHaveLength(2);
+  // Not answered: the connection brings its question back.
+  act(() => window.dispatchEvent(new Event("online")));
+  expect(opened).toHaveLength(3);
+  expect(phone.handed.at(-1)).toBe("lead-1");
+});
+
+it("lets the seller leave at once when the lead says it didn't open, and asks again back in the app", () => {
+  mount();
+  hear(ended("lead-1", null));
+  leadDidntOpen("lead-1");
+  go("/home", 30_000);
+  expect(opened).toHaveLength(1);
+  act(() => phone.signals.forEach((signal) => signal("resume")));
+  expect(opened).toHaveLength(2);
+  leadDidntOpen("lead-1");
+  go("/home", 30_000);
+  expect(opened).toHaveLength(2);
+  act(() => document.dispatchEvent(new Event("visibilitychange")));
+  expect(opened).toHaveLength(3);
+});
+
+it("asks for the lead again after a while with a connection, never without one", () => {
+  mount();
+  hear(ended("lead-1", null));
+  leadDidntOpen("lead-1");
+  const line = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  go("/home", ASK_AGAIN_MS * 3);
+  expect(opened).toHaveLength(1);
+  line.mockReturnValue(true);
+  go("/home");
+  expect(opened).toHaveLength(2);
+  line.mockRestore();
+});
+
+it("holds the seller to a lead that opened, however long they were away", () => {
+  mount();
+  hear(ended("lead-1", null));
+  const closed = leadOpened("lead-1");
+  go(LEAD, 60_000);
+  closed();
+  go("/home");
+  expect(opened).toHaveLength(2);
+  leadOpened("lead-1")();
+  go("/calls", 60_000);
+  expect(opened.length).toBeGreaterThan(2);
 });
 
 it("holds nobody after a call the phone knows didn't connect", () => {

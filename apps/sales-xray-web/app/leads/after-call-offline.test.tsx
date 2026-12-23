@@ -32,7 +32,12 @@ import { keepDraft, readDraft } from "./drafts";
 import { LeadSheet, NoteBox } from "./lead-sheet";
 import { KEPT_MESSAGE, type LeadDetail } from "./leads-client";
 import type { NativeCall } from "./native-phone";
-import { callToAnswer, rememberCallToAnswer } from "./pending-answer";
+import {
+  askForLeadAgain,
+  callToAnswer,
+  leadStaysShut,
+  rememberCallToAnswer,
+} from "./pending-answer";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -86,6 +91,7 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   localStorage.clear();
+  askForLeadAgain();
   resetWrites();
   setWriteIdentity("person-1:tenant-1");
   notices.shown.length = 0;
@@ -186,6 +192,26 @@ it("lets the seller go once the answer is safe on the phone, and tells where the
   const said = notices.shown.at(-1);
   expect(said?.title).toBe("Moved to Not Connected");
   expect(said?.action?.label).toBe("Undo");
+});
+
+// Android may close the app during the call: it starts again without internet,
+// and the called lead isn't on the phone to draw its question on.
+it("lets the seller go while the called lead doesn't open, and asks by itself once it does", async () => {
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
+  rememberCallToAnswer(ACCOUNT, ended());
+  await open();
+  expect(document.body.textContent).toContain("This lead didn't open");
+  expect(leadStaysShut(LEAD)).toBe(true);
+  // Nothing is answered by it.
+  expect(callToAnswer(ACCOUNT)?.leadId).toBe(LEAD);
+
+  vi.mocked(fetch).mockImplementation(answer);
+  await act(async () => window.dispatchEvent(new Event("online")));
+  await flush();
+  expect(document.body.textContent).toContain("How did the call with");
+  // On screen, it holds the seller as always.
+  expect(leadStaysShut(LEAD, Date.now() + 60_000)).toBe(false);
 });
 
 it("opens the question after a call at its top, with the lead's name in view", async () => {
