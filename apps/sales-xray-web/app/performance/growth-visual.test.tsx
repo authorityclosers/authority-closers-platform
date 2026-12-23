@@ -236,11 +236,28 @@ it("opens the calls each number counts, for the period on screen", () => {
   expect(tileLinks(own, "p-2").connected).toBe(
     "/analysis/calls?day=week&person=p-2&outcome=connected",
   );
-  // Calls lists no month and no older day: the number opens every call.
+  // Days that are no month, and an older day: the number opens every call.
   expect(tileLinks({ ...effort, days: 22 }, null).attempted).toBe(
     "/analysis/calls",
   );
   expect(tileLinks(effort, null, "2026-11-02").missed).toBeNull();
+  // A whole month opens that month's calls, a seller's from their sheet.
+  const october = {
+    start: "2026-10-01T00:00:00+05:30",
+    end: "2026-11-01T00:00:00+05:30",
+  };
+  const month = tileLinks({ ...effort, ...october, days: 31 }, null);
+  expect(month.attempted).toBe("/analysis/calls?day=2026-10&team=1");
+  expect(month.connected).toBe(
+    "/analysis/calls?day=2026-10&team=1&outcome=connected",
+  );
+  expect(month.missed).toBeNull();
+  expect(
+    tileLinks(
+      sellerEffort(effort.sellers[0]!, 31, { ...effort, ...october }),
+      "p-2",
+    ).attempted,
+  ).toBe("/analysis/calls?day=2026-10&person=p-2");
 });
 
 // 22 Dec 2026: a seller's "Overdue 5" opened every follow-up they have.

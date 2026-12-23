@@ -955,6 +955,29 @@ describe("Filters: date range", () => {
     );
   });
 
+  it("takes the calendar's whole month in one tap, today its last day", async () => {
+    await open();
+    await openFilters();
+    expect(byText("button", "All of November")).toBeFalsy();
+    await unfold();
+    await click(byText("button", "All of November"));
+    expect($('[data-slot="from"]')?.textContent).toContain("1 Nov 2026");
+    expect(byText("button", "All of November")).toBeFalsy();
+    await click($('button[aria-label="Previous month"]'));
+    await click(byText("button", "All of October"));
+    expect($('[data-slot="from"]')?.textContent).toContain("1 Oct 2026");
+    expect($('[data-slot="to"]')?.textContent).toContain("31 Oct 2026");
+    // A month that has not begun is never offered.
+    await click($('button[aria-label="Next month"]'));
+    await click($('button[aria-label="Next month"]'));
+    expect(byText("button", "All of December")).toBeFalsy();
+    await click(applyButton());
+    await flush();
+    expect($('[aria-label="Applied filters"]')?.textContent).toContain(
+      "1 Oct – 31 Oct 2026",
+    );
+  });
+
   it("refuses a range with only one date", async () => {
     await open();
     await openFilters();

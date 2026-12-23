@@ -1191,6 +1191,10 @@ export function readSides(
 
 /** My work: what the seller did, today, yesterday or this week. */
 export type WorkDay = "today" | "yesterday" | "week" | "recent";
+/** One whole month, "2026-10". */
+export type CallsMonth = `${number}-${number}`;
+export const isCallsMonth = (day: string | null): day is CallsMonth =>
+  !!day && /^20\d{2}-(0[1-9]|1[0-2])$/.test(day);
 export type ActivityItem = {
   event_id: string;
   lead_id: string;
@@ -1243,14 +1247,19 @@ export function readActivity(
 }
 
 /** One day's calls alone, as Home counts them (Calls opened from a number,
- *  owner, 2 Nov 2026): the viewer's own, a seller's, or the team's. */
+ *  owner, 2 Nov 2026): the viewer's own, a seller's, or the team's. A month,
+ *  "2026-10", has the calls its Growth counts, or those that connected. */
 export function readDayCalls(
-  day: WorkDay,
-  who: { person: string | null; team: boolean },
+  day: WorkDay | CallsMonth,
+  who: { person: string | null; team: boolean; connected?: boolean },
   before: string | null = null,
   signal?: AbortSignal,
 ) {
-  const params = new URLSearchParams({ day, kind: "call" });
+  const month = isCallsMonth(day);
+  const params = new URLSearchParams(
+    month ? { of: day, kind: "call" } : { day, kind: "call" },
+  );
+  if (month && who.connected) params.set("outcome", "connected");
   if (who.person) params.set("person", who.person);
   else if (who.team) params.set("team", "1");
   if (before) params.set("before", before);

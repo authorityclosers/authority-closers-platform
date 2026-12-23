@@ -47,6 +47,7 @@ import {
   daysOf,
   isOver,
   isPastMonth,
+  monthOf,
   movedHref,
   type MonthKey,
 } from "./growth-months";
@@ -312,8 +313,8 @@ function Side({ value, words }: { value: string; words: string }) {
  * Where each tile opens (orchestrator, 13 Nov 2026, the owner's "clickable
  * must look clickable", as Home's tiles): today's calls, the team's or one
  * seller's, connected or all; the calls longest first; the leads at
- * Interested, where meetings are booked. Calls' address takes one day or
- * the last 7, so a month's Growth opens the calls list.
+ * Interested, where meetings are booked. Calls' address takes one day, the
+ * last 7 or a whole month.
  */
 export function tileLinks(
   effort: Effort,
@@ -331,6 +332,7 @@ export function tileLinks(
           : past === shiftDay(indiaToday(), -1)
             ? "yesterday"
             : null;
+  const month = day || past ? null : monthOf(effort);
   const calls = (on: string | null, outcome?: string) => {
     if (!on) return null;
     const params = new URLSearchParams({ day: on });
@@ -341,8 +343,8 @@ export function tileLinks(
   };
   const all = "/analysis/calls";
   return {
-    attempted: calls(day) ?? all,
-    connected: calls(day, "connected") ?? all,
+    attempted: calls(day ?? month) ?? all,
+    connected: calls(day ?? month, "connected") ?? all,
     /** Null where Calls has no such list (a month, an older day). */
     missed: calls(day, "missed"),
     // Always today's: a recording is looked for on the day itself.

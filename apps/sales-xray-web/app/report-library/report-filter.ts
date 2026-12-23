@@ -272,6 +272,20 @@ export function isoDay(year: number, month: number, date: number): string {
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(date).padStart(2, "0")}`;
 }
 
+/** A whole month as a range (month is 0-based), its last day today at most;
+ *  null for a month that has not begun. */
+export function wholeMonth(
+  year: number,
+  month: number,
+  today: string,
+): { from: string; to: string } | null {
+  const from = isoDay(year, month, 1);
+  if (from > today) return null;
+  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const to = isoDay(year, month, last);
+  return { from, to: to > today ? today : to };
+}
+
 /**
  * The calendar's next selection after a tap (section 10): the first tap sets
  * From, the next sets To; a day before From starts again from it; a tap while
