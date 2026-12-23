@@ -89,7 +89,7 @@
     );
 }
 
-/* The one Call, 8 dp above and below, on the page colour; the scroll ends
+/* The one Call, 12 dp above and below, on the page colour; the scroll ends
    above it, so nothing is ever under it. */
 .dock {
   /* Sticky though nothing scrolls under it: the page's scans read it as a
@@ -98,7 +98,7 @@
   bottom: 0;
   z-index: 3;
   flex: none;
-  padding: 8px 16px 9px;
+  padding: 12px 16px;
   background: var(--sx-paper);
 }
 
@@ -134,6 +134,11 @@
   .body {
     min-height: 0;
     overflow: visible;
+    /* The fade over the band is 24 px tall: the last line ends above it. */
+    padding-bottom: max(
+      32px,
+      calc(var(--sx-corner-h, 0px) - var(--lx-bottom-nav-h, 0px) - 64px)
+    );
   }
 
   .dock {
@@ -146,14 +151,32 @@
   }
 }
 
-/* The tab bar's curve stands over its own room on a phone: Log a call and Call
-   keep their lower edges clear of it, as the list's Call does. */
+/* The tab bar's curve stands over its own room on a phone: under the buttons
+   there is the same air down to the curve as above them (23 Dec 2026: 8 px
+   above and 19 below read as a foot that had slipped). */
 @media (max-width: 899.98px) {
   .dock {
-    padding-bottom: calc(9px + var(--lx-slab-rise, 0px));
+    padding-bottom: calc(12px + var(--lx-slab-rise, 0px));
     /* The page's colour goes on under the bar, so no card shows beside the
        curve's corners. */
     box-shadow: 0 var(--lx-bottom-nav-h, 0px) 0 var(--sx-paper);
+  }
+}
+
+/* A very short window (a small phone on its side): the tab bar goes back into
+   the page's flow there (lightbox-shell.module.css), so the band rests on the
+   screen's own edge instead of over an empty strip. */
+@media (max-width: 599.98px) and (max-height: 560px) {
+  .page {
+    padding-bottom: calc(
+      var(--lead-dock-h, 140px) + env(safe-area-inset-bottom, 0px)
+    );
+  }
+
+  .dock {
+    bottom: 0;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    box-shadow: none;
   }
 }
 
@@ -439,7 +462,8 @@ button.stepButton:focus-visible {
   stroke-width: 2;
 }
 
-/* Now: a 20 dp ring, its name in teal. */
+/* Now: a 20 dp ring, its name in the stage's own colour (23 Dec 2026: a green
+   name stood under an orange flame), darkened enough to read. */
 .step[data-state="current"] .stepDot {
   width: 20px;
   height: 20px;
@@ -448,8 +472,12 @@ button.stepButton:focus-visible {
 }
 
 .step[data-state="current"] .stepButton {
-  color: var(--sx-primary-ink);
-  font-weight: 500;
+  color: color-mix(
+    in oklab,
+    var(--stage-tone, var(--sx-primary-ink)) 62%,
+    var(--sx-ink)
+  );
+  font-weight: 600;
 }
 
 /* Whole words; a word longer than its column (an organisation's own long

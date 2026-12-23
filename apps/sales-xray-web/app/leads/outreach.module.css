@@ -445,7 +445,7 @@
   padding: 0 0 0 8px;
   border: 0;
   background: none;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
   font: inherit;
   font-size: var(--sx-text-sm);
   font-weight: 500;
