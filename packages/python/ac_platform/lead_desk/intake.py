@@ -407,11 +407,16 @@ def same_person(lead: Lead, found: Extracted, default_country: str) -> bool:
     return (found.name or "").casefold() in names
 
 
+def _plain(name: str | None) -> str:
+    return " ".join((name or "").split()).casefold()
+
+
 def someone_else(lead: Lead, found: Extracted, default_country: str) -> bool:
     """Whether a row that carries this lead's id is plainly about another person: no phone
     or email of theirs is the lead's, and both changed, or the name isn't the lead's either.
-    One new number under the same name is the same person, and a row or a lead with neither
-    phone nor email leaves it to the id. The lead as it is now, or as it first came."""
+    One new number under the same name is the same person. When the row or the lead came with
+    neither phone nor email, two different names are two people, and without a name the id
+    decides. The lead as it is now, or as it first came."""
     first = extract(lead.payload, None, default_country=default_country)
     phones = {
         *contact_numbers(lead.phone, lead.payload, default_country=default_country),
@@ -420,18 +425,25 @@ def someone_else(lead: Lead, found: Extracted, default_country: str) -> bool:
     emails = {lead.email, first.email} - {None}
     if found.phone in phones or found.email in emails:
         return False
+    another = _plain(found.name) not in {_plain(lead.name), _plain(first.name)} - {""}
     if not (found.phone or found.email) or not (phones or emails):
-        return False
-    if found.phone and found.email and phones and emails:
-        return True
-    names = {" ".join((name or "").split()).casefold() for name in (lead.name, first.name)}
-    return " ".join((found.name or "").split()).casefold() not in names - {""}
+        return bool(found.name and first.name) and another
+    return another or bool(found.phone and found.email and phones and emails)
+
+
+async def ids_in_turn(desk: LeadDesk, ids: str) -> None:
+    """Before the first ``caller_ref``: of two lists that came at once ("csv"), or two leads
+    with one id from an app (that id), the second waits until the first is saved, and then
+    sees whose each id is."""
+    await desk.db.execute(
+        select(func.pg_advisory_xact_lock(func.hashtext(f"lead-ids:{desk.tenant_id}:{ids}")))
+    )
 
 
 async def caller_ref(desk: LeadDesk, source: str, ref: str, found: Extracted) -> str:
     """The reference a row or an app's lead is kept under: the id it came with. Two lists
     may both count from 1, so when that id is here for someone else, this one's reference
-    also carries their phone, else their email, else their name: they are a lead of their
+    also says who they are: their name, else their email or phone. They are a lead of their
     own, and the same row again is the same lead."""
     country = str((await desk.settings())[1]["default_country"])
 
@@ -443,16 +455,21 @@ async def caller_ref(desk: LeadDesk, source: str, ref: str, found: Extracted) ->
     lead = await desk.db.scalar(select(Lead).where(*mine, Lead.source_ref == ref))
     if lead is None or await theirs(lead):
         return ref
-    others = await desk.db.scalars(
-        select(Lead)
-        .where(*mine, Lead.source_ref.startswith(f"{ref}#", autoescape=True))
-        .order_by(Lead.created_at, Lead.id)
-    )
-    for other in others.all():
-        if await theirs(other):
-            return str(other.source_ref)
-    who = (found.phone or found.email or found.name or "").casefold()
-    return f"{ref}#{hashlib.sha256(who.encode()).hexdigest()[:16]}"
+    refs = [
+        f"{ref}#{hashlib.sha256(who.encode()).hexdigest()[:16]}"
+        for who in (found.phone, found.email, _plain(found.name))
+        if who
+    ]
+    here = {
+        other.source_ref: other
+        for other in await desk.db.scalars(select(Lead).where(*mine, Lead.source_ref.in_(refs)))
+    }
+    for one in refs:
+        if one in here and await theirs(here[one]):
+            return one
+    # One is free: a lead kept under their own phone or email is theirs. A row with no name,
+    # phone or email has none, and makes no lead.
+    return next((one for one in reversed(refs) if one not in here), ref)
 
 
 async def form_ref(
@@ -697,6 +714,8 @@ class Intake:
             if command.source_name in CRM_NAMES
             else f"File: {command.file_name}"
         )[:120]
+        if any(command.refs):
+            await ids_in_turn(self.desk, "csv")
         for index, row in enumerate(command.rows):
             record = {str(k)[:120]: str(v)[:1000] for k, v in row.items() if v not in (None, "")}
             found = extract(record, mapping, default_country=config["default_country"])

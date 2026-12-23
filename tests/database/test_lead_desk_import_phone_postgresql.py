@@ -5,20 +5,22 @@ more numbers, never twice, never dropped (a full list says so and changes nothin
 edit screen's rule decides: a number on another lead (main or more) stays off, with that
 lead's name to those who may see it. A row found by its number or its email changes no
 number. Undo import puts the old numbers and details back, unless someone changed them
-since. Two imports at once never put one number on two leads. Made-up people only."""
+since. Two imports at once never put one number on two leads. Two lists whose own ids both
+count from 1 keep everyone in both. Made-up people only."""
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import Engine, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from ac_platform.lead_desk.contracts import ImportCommand
+from ac_platform.lead_desk.contracts import ImportCommand, ImportResult
 from ac_platform.lead_desk.intake import Intake
 from ac_platform.lead_desk.models import Lead, LeadEvent
 from ac_platform.lead_desk.store import LeadDesk, Viewer
@@ -428,26 +430,103 @@ def test_two_lists_that_both_count_from_one_keep_everyone(
                 assert again["created"] == 0
                 assert reasons(again) == [(0, "Already a lead"), (1, "Already a lead")]
             fair[0]["city"] = "Nagpur"
+            fair[1]["phone"] = "98760 76005"
             changed = await file_in(here, fair, refs=["1", "2"], duplicates="replace")
-            assert (changed["created"], changed["updated"]) == (0, 1)
+            assert (changed["created"], changed["updated"]) == (0, 2)
+            # A third list: another Chetan, by phone and email, and someone with a name only.
+            more = [
+                {"name": "Chetan Fair", "phone": "98760 76006", "email": "chetan@example.com"},
+                {"name": "Esha Meet"},
+            ]
+            fair[0]["email"] = "fair@example.com"
+            await file_in(here, fair, refs=["1", "2"], duplicates="fill")
+            for created in (2, 0):
+                assert (await file_in(here, more, refs=["1", "2"]))["created"] == created
             async with here.setup.sessions() as db:
-                cities = await db.execute(
-                    select(Lead.name, Lead.city).where(
-                        Lead.tenant_id == here.tenant_id, Lead.source == "csv"
-                    )
+                found = await db.execute(
+                    select(Lead.name, Lead.phone, Lead.city)
+                    .where(Lead.tenant_id == here.tenant_id, Lead.source == "csv")
+                    .order_by(Lead.name, Lead.phone)
                 )
-                assert dict(cities.tuples().all()) == {
-                    "Asha Expo": "Pune",
-                    "Bina Expo": None,
-                    "Chetan Fair": "Nagpur",
-                    "Divya Fair": None,
-                }
+                assert found.tuples().all() == [
+                    ("Asha Expo", number("76001"), "Pune"),
+                    ("Bina Expo", None, None),
+                    ("Chetan Fair", number("76003"), "Nagpur"),
+                    ("Chetan Fair", number("76006"), None),
+                    ("Divya Fair", number("76005"), None),
+                    ("Esha Meet", None, None),
+                ]
 
     run(exercise())
 
 
-def test_two_imports_at_once_never_put_one_number_on_two_leads(
+def filing(
+    here: World, rows: list[dict[str, str]], refs: list[str], **choices: Any
+) -> Callable[[AsyncSession], Awaitable[ImportResult]]:
+    """The same import by an admin, in a transaction the test saves itself."""
+    admin = Viewer(
+        person_id=here.setup.state.person_id, tenant_id=here.tenant_id, role="admin", name=""
+    )
+    command = ImportCommand(
+        command_id=uuid4(),
+        file_name="list.csv",
+        mapping=MAPPING,
+        rows=tuple(rows),
+        refs=tuple(refs),
+        side="cold",
+        assign="none",
+        **choices,
+    )
+    return lambda db: Intake(LeadDesk(db, admin), app_url=ORIGIN).commit(command)
+
+
+async def one_after_the_other(
+    here: World,
+    first: Callable[[AsyncSession], Awaitable[Any]],
+    second: Callable[[AsyncSession], Awaitable[ImportResult]],
+) -> ImportResult:
+    """The second begins before the first is saved: it waits, then answers."""
+    one = here.setup.sessions()
+    two = here.setup.sessions()
+    try:
+        await one.begin()
+        await first(one)
+        await two.begin()
+        waiting = asyncio.ensure_future(second(two))
+        await asyncio.sleep(1)
+        assert not waiting.done()
+        await one.commit()
+        later = await waiting
+        await two.commit()
+    finally:
+        await one.close()
+        await two.close()
+    return later
+
+
+def test_two_lists_at_once_that_both_count_from_one_keep_everyone(
     postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            expo = [{"name": "Farah Expo", "phone": "98760 76011"}, {"name": "Gopal Expo"}]
+            fair = [{"name": "Hema Fair", "phone": "98760 76013"}, {"name": "Ishaan Fair"}]
+            later = await one_after_the_other(
+                here, filing(here, expo, ["1", "2"]), filing(here, fair, ["1", "2"])
+            )
+            assert (later.created, later.repeats) == (2, 0)
+            async with here.setup.sessions() as db:
+                names = await db.scalars(
+                    select(Lead.name).where(Lead.tenant_id == here.tenant_id).order_by(Lead.name)
+                )
+                assert names.all() == ["Farah Expo", "Gopal Expo", "Hema Fair", "Ishaan Fair"]
+
+    run(exercise())
+
+
+@pytest.mark.parametrize("first_by", ["import", "edit"])
+def test_two_at_once_never_put_one_number_on_two_leads(
+    postgres_harness: Any, tmp_path: Path, first_by: str
 ) -> None:
     async def exercise() -> None:
         async with world(postgres_harness, tmp_path) as here:
@@ -456,45 +535,21 @@ def test_two_imports_at_once_never_put_one_number_on_two_leads(
                 here, [{"name": "Uma One"}, {"name": "Vik Two"}], refs=["u-1", "v-2"]
             )
             assert first["created"] == 2
-            admin = Viewer(
-                person_id=here.setup.state.person_id,
-                tenant_id=here.tenant_id,
-                role="admin",
-                name="",
+            uma, vik = (
+                filing(here, [{"name": name, "phone": "98760 74001"}], [ref], duplicates="fill")
+                for name, ref in (("Uma One", "u-1"), ("Vik Two", "v-2"))
             )
+            uma_id = (await lead_by_ref(here, "u-1")).id
 
-            def command(ref: str) -> ImportCommand:
-                return ImportCommand(
-                    command_id=uuid4(),
-                    file_name="list.csv",
-                    mapping=MAPPING,
-                    rows=({"name": "Same Number", "phone": "98760 74001"},),
-                    refs=(ref,),
-                    side="cold",
-                    assign="none",
-                    duplicates="fill",
-                )
+            async def edited(db: AsyncSession) -> None:
+                lead = await db.get(Lead, uma_id)
+                assert lead is not None
+                lead.phone = number("74001")
+                await db.flush()
 
-            one = here.setup.sessions()
-            two = here.setup.sessions()
-            try:
-                await one.begin()
-                done = await Intake(LeadDesk(one, admin), app_url=ORIGIN).commit(command("u-1"))
-                assert done.updated == 1
-                await two.begin()
-                # The second import's check can't see the first's number yet: it waits on
-                # the unique index until the first is saved, then says whose it is.
-                waiting = asyncio.create_task(
-                    Intake(LeadDesk(two, admin), app_url=ORIGIN).commit(command("v-2"))
-                )
-                await asyncio.sleep(1)
-                assert not waiting.done()
-                await one.commit()
-                later = await waiting
-                await two.commit()
-            finally:
-                await one.close()
-                await two.close()
+            # The import's check can't see the number just given to Uma: it waits until that
+            # is saved (for its turn, or on the unique index), then says whose it is.
+            later = await one_after_the_other(here, uma if first_by == "import" else edited, vik)
             assert later.updated == 0
             assert [(skip.row, skip.reason) for skip in later.skipped_rows] == [
                 (0, "That number is already on another lead (Uma One).")

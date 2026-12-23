@@ -67,6 +67,15 @@ def test_an_id_keeps_its_person_when_a_detail_changed() -> None:
     # Changed by a seller since: the list still sends what it first sent.
     moved = came({"name": "Asha Demo", "phone": ONE}, name="Asha K", phone=TWO)
     assert not other(moved, name="Asha Demo", phone=ONE)
-    # With no phone or email on one side, the id decides.
-    assert not other(came({"name": "Asha Demo"}), name="Bina Demo", phone=ONE)
-    assert not other(lead, name="Bina Demo")
+
+
+def test_with_no_phone_or_email_on_one_side_the_names_decide() -> None:
+    lead = came({"name": "Asha Demo", "phone": ONE, "email": ASHA})
+    named = came({"name": "Asha Demo"})
+    assert other(lead, name="Bina Demo")
+    assert other(named, name="Bina Demo", phone=ONE)
+    assert not other(lead, name="asha demo")
+    assert not other(named, name="Asha Demo", phone=ONE)
+    # One of them has no name: the id decides, so a detail that comes later finds its lead.
+    assert not other(named, phone=ONE)
+    assert not other(came({"phone": ONE}), name="Asha Demo")

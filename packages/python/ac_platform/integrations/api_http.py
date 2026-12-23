@@ -134,7 +134,7 @@ from ac_platform.lead_desk.contracts import (
     TaskKind,
     TaskSnoozeChoice,
 )
-from ac_platform.lead_desk.intake import caller_ref
+from ac_platform.lead_desk.intake import caller_ref, ids_in_turn
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.journey import pipelines
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
@@ -1249,7 +1249,9 @@ class Reader:
             if body.external_id:
                 _, config = await desk.settings()
                 person = extract(record, None, default_country=config["default_country"])
-                ref = await caller_ref(desk, "webhook", f"api:{body.external_id}", person)
+                own_id = f"api:{body.external_id}"
+                await ids_in_turn(desk, own_id)
+                ref = await caller_ref(desk, "webhook", own_id, person)
             found, outcome = await desk.ingest(
                 record,
                 source="webhook",
