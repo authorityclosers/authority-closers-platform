@@ -699,7 +699,8 @@ class BoundedProviders:
                     if more is not None:
                         answered.update(zip(failures, more, strict=True))
                         return [answered[position] for position in range(len(intervals))]
-                if not recovery or failure.failure_observation is None:
+                never_left = str(failure) == _CONNECTION_FAILED_BEFORE_SEND
+                if not recovery or (failure.failure_observation is None and not never_left):
                     raise failure
                 # Preserve the original MAX_TOKENS response and any returned sibling usage.
                 discarded.extend((intervals[at][0], new) for at, new in answered.items())

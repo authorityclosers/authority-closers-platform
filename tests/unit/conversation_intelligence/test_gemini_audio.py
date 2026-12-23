@@ -1026,7 +1026,7 @@ def test_gemini_audio_recovery_requires_time_and_gets_a_fresh_wave(monkeypatch, 
     assert gemini_audio.result_hit_token_limit(result) is (len(timeouts) == 1)
 
 
-@pytest.mark.parametrize("failure", ["timeout", "http_503"])
+@pytest.mark.parametrize("failure", ["timeout", "http_503", "never_left"])
 @pytest.mark.parametrize("failed_wave", [2, 3])
 def test_gemini_recovery_distinguishes_observed_refusal_and_unknown_delivery(
     monkeypatch, failure, failed_wave
@@ -1045,6 +1045,8 @@ def test_gemini_recovery_distinguishes_observed_refusal_and_unknown_delivery(
         if piece == failed_piece:
             if failure == "timeout":
                 raise httpx.ReadTimeout("synthetic timeout")
+            if failure == "never_left":
+                raise httpx.ConnectError("synthetic refusal to connect")
             return httpx.Response(503, json={})
         truncated = piece == SPEECH or (failed_wave == 3 and piece == b"0:285000")
         return httpx.Response(200, json=_response(finish="MAX_TOKENS" if truncated else "STOP"))
@@ -1747,6 +1749,8 @@ def cut_short(monkeypatch):
             seen.append(name)
             if answers[name] == "refused":
                 return httpx.Response(503, json={})
+            if answers[name] == "never left":
+                raise httpx.ConnectError("synthetic refusal to connect")
             ended = finish if end_finish is None or name == "whole" else end_finish
             return httpx.Response(200, json=_response(answers[name], finish=ended))
 
@@ -1998,6 +2002,7 @@ def test_a_long_gap_between_two_turns_with_sound_in_it_is_heard_again(cut_short)
         # New words, but not the end of the call that the first answer has.
         (_turns(KNOWN, ("Y", "00:40", "06:20", "Fees twelve lakh hai sir.")), None, 2),
         ("refused", None, 1),
+        ("never left", None, 1),
     ],
 )
 def test_a_gap_without_missing_words_keeps_the_first_answer(
