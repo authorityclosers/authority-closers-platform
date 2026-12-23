@@ -134,6 +134,41 @@ export function keepData<T>(
   tell();
 }
 
+/**
+ * Change what is kept under this name, in memory and on the device: done once
+ * the device has it too. It stays as old as it was.
+ */
+export async function changeKept<T>(
+  name: string,
+  change: (value: T) => T,
+): Promise<void> {
+  // The start's first moments: the device's copy is still on its way.
+  await warmed?.done;
+  const kept = [...memory.values()].filter(
+    (entry) => entry.name === name && entry.value !== null,
+  );
+  if (!kept.length) return;
+  const writes = kept.map((entry) => {
+    const next: Entry = { ...entry, value: change(entry.value as T) };
+    memory.set(keyOf(entry), next);
+    return store.put(next).catch(() => undefined);
+  });
+  tell();
+  await Promise.all(writes);
+}
+
+/** Let go of everything whose name starts so, in memory and on the device. */
+export async function dropKept(start: string): Promise<void> {
+  await warmed?.done;
+  const gone = [...memory.values()].filter((entry) =>
+    entry.name.startsWith(start),
+  );
+  if (!gone.length) return;
+  for (const entry of gone) memory.delete(keyOf(entry));
+  tell();
+  await store.drop(gone).catch(() => undefined);
+}
+
 /** What is kept in memory right now, or null. */
 export function keptNow<T>(
   owner: string | null | undefined,

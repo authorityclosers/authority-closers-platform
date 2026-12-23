@@ -15,6 +15,7 @@ import { Check, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { notify } from "../notice-center";
+import { dropKept } from "../shell/kept-data";
 import { Avatar, Button } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
 import {
@@ -116,6 +117,8 @@ export function DeleteLeadsSheet({
         lead_ids: moved.lead_ids,
         not_found: moved.not_found,
       };
+      // Home's next start reads its leads and tasks afresh, without these.
+      void dropKept("home:");
       notify({
         id: "lead-delete",
         tone: "success",

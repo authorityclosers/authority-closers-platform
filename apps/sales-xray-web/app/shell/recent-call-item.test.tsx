@@ -3,7 +3,17 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { RecentCallItem } from "./recent-call-item";
 import { readCallFacts, saveCallFact } from "../call-facts";
+import {
+  countsOf,
+  forgetReports,
+  KEPT_REPORTS,
+  shelvedReports,
+  shelveReports,
+  type KeptReports,
+} from "../report-library/report-rows";
+import type { ReportRow } from "../report-library/report-filter";
 import { readSpeakerProfiles, saveSpeakerProfiles } from "../speaker-profiles";
+import { keepData, readKept, setKeptStoreForTests } from "./kept-data";
 
 /** The code asked for that is not the list's own. */
 const asked = vi.hoisted(() => [] as string[]);
@@ -128,6 +138,78 @@ it.each([403, 500, 200])(
     ).toContain("fictional brochure");
   },
 );
+
+it("takes a deleted call off Calls and Home, here and on this device, before the page starts anew", async () => {
+  const me = JSON.stringify(["person", "session", "company"]);
+  const row = (id: string, more: Partial<ReportRow>) =>
+    ({ id, title: `Fictional ${id}`, ...more }) as ReportRow;
+  const rows = [
+    row(call.id, { ready: true, needsReview: true }),
+    row("another", { ready: true, needsReview: false }),
+  ];
+  const disk = new Map<string, unknown>();
+  const device = {
+    all: async () => [...disk.values()] as never,
+    // A phone's storage takes a moment: the page waits for it.
+    put: async (entry: { name: string }) => {
+      await new Promise((done) => setTimeout(done, 20));
+      disk.set(entry.name, entry);
+    },
+    drop: async () => undefined,
+    clear: async () => disk.clear(),
+  };
+  setKeptStoreForTests(device);
+  shelveReports(me, { rows, complete: true });
+  keepData(me, "home:panel:recent", {
+    day: "2026-12-23",
+    value: [{ id: call.id }, { id: "another" }],
+  });
+  await vi.waitFor(() => expect(disk.size).toBe(2));
+  let atLeaving = "";
+  navigate.mockImplementation(() => {
+    atLeaving = JSON.stringify([...disk.values()]);
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ state: "deleted" })),
+  );
+  await confirmDelete();
+  await act(async () => {
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledOnce());
+  });
+  expect(shelvedReports(me)?.rows.map(({ id }) => id)).toEqual(["another"]);
+  expect(atLeaving).toContain("another");
+  expect(atLeaving).not.toContain(call.id);
+  // The next start draws what the device holds.
+  forgetReports();
+  setKeptStoreForTests(device);
+  expect(await readKept<KeptReports>(me, KEPT_REPORTS)).toEqual({
+    rows: [rows[1]],
+    complete: true,
+    counts: countsOf([rows[1]]),
+  });
+  setKeptStoreForTests(null);
+});
+
+it("goes on after a delete when the device never answers", async () => {
+  const me = JSON.stringify(["person", "session", "company"]);
+  setKeptStoreForTests({
+    all: async () => [],
+    put: () => new Promise(() => {}),
+    drop: async () => undefined,
+    clear: async () => undefined,
+  });
+  keepData(me, "home:panel:recent", { day: "", value: [{ id: call.id }] });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ state: "deleted" })),
+  );
+  await confirmDelete();
+  await act(async () => {
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledOnce(), 3_000);
+  });
+  setKeptStoreForTests(null);
+});
 
 it("keeps a different open report when another recent call is deleted", async () => {
   window.history.replaceState(

@@ -19,7 +19,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-import { identityOf } from "../calls-cache";
+import { identityOf, onCallForgotten, RECENT_PANEL } from "../calls-cache";
 import { dismissNotice, notify } from "../notice-center";
 import { keepData, readKept, useKept } from "../shell/kept-data";
 import { forDevice, noLongerTheirs } from "../shell/kept-safe";
@@ -62,6 +62,9 @@ onWorkspaceChange((reread) => {
   if (reread) round += 1;
   emit();
 });
+
+// A deleted call: Home's recent calls are read again without it.
+onCallForgotten(() => kept.delete(RECENT_PANEL));
 
 /** Read everything on Home again (the corner card's Retry). */
 export function retryHome() {

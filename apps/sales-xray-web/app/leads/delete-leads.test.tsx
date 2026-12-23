@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { notify } from "../notice-center";
+import { keepData, keptNow } from "../shell/kept-data";
 import { DeleteLeadsSheet, deletedWords, deleteTitle } from "./delete-leads";
 import type { LeadRow } from "./leads-client";
 import { ListView } from "./list-view";
@@ -126,8 +127,10 @@ it("previews impact, keeps history and moves leads to the Bin with a retry", asy
   expect(text).toContain(`Recorded calls stay in ${CALLS_PAGE_NAME}.`);
 
   // A problem is a corner card; the sheet stays, and Delete again sends the same command.
+  keepData("me", "home:desk", { next: NAMES[0] });
   await act(async () => button("Move to Bin")!.click());
   expect(onDeleted).not.toHaveBeenCalled();
+  expect(keptNow("me", "home:desk")).not.toBeNull();
   expect(notify).toHaveBeenLastCalledWith(
     expect.objectContaining({
       tone: "error",
@@ -146,6 +149,8 @@ it("previews impact, keeps history and moves leads to the Bin with a retry", asy
   expect(onDeleted).toHaveBeenCalledWith(
     expect.objectContaining({ deleted: 7 }),
   );
+  // Home doesn't open on them any more, on this device either.
+  expect(keptNow("me", "home:desk")).toBeNull();
   expect(notify).toHaveBeenLastCalledWith(
     expect.objectContaining({ tone: "success", title: "Moved to the Bin" }),
   );
