@@ -49,7 +49,6 @@ it("adds Team for an organisation, with every hub section by role", () => {
       [
         ["Settings"],
         ["Team"],
-        ["Team today"],
         ["Analytics"],
         ["Insights"],
         ["Who gets new leads"],
@@ -75,7 +74,6 @@ it("adds Team for an organisation, with every hub section by role", () => {
     // Round-2 board 7 (20 Nov 2026): the setup areas open their Settings sections.
     ["/settings", "overview"],
     ["/settings/team", null],
-    ["/organisation/team", null],
     ["/organisation?tab=analytics", "analytics"],
     ["/organisation/insights", null],
     ["/settings/lead-rules", null],
@@ -171,7 +169,13 @@ it("lists the hub's sections as the hub does, in its order", () => {
       team: true,
       manager: true,
     })[2].pages.map((page) => [page.label, page.icon]),
-  ).toEqual(HUB_TABS.map((tab) => [tab.label, tab.icon]));
+  ).toEqual(
+    // Team today opens from Team & roles and Home: Classic's panel is as it was.
+    HUB_TABS.filter((tab) => tab.id !== "team-day").map((tab) => [
+      tab.label,
+      tab.icon,
+    ]),
+  );
 });
 
 it("puts each place in its area, and lights Reports apart from Home", () => {
@@ -205,6 +209,12 @@ it("lights Team on a person's page, not the group's first row", () => {
   expect(pageHere("", person, false, { section: "overview", tab: null })).toBe(
     false,
   );
+  // Team today opens from Team & roles, so its row stays lit there.
+  const day = rowPlaceFor("organisation", "/organisation/team");
+  expect(pageHere("team", day, false)).toBe(true);
+  expect(pageHere("", day, false, { section: "overview", tab: null })).toBe(
+    false,
+  );
   // The organisation's own page and every other place stay as they are.
   const own = rowPlaceFor("organisation", "/organisation");
   expect(pageHere("team", own, false)).toBe(false);
@@ -232,22 +242,4 @@ it("has Revenue leakage under Results for those who see the team, lit alone on i
   };
   expect(lit("/reports/leakage")).toEqual(["leakage"]);
   expect(lit("/reports")).toEqual(["reports"]);
-});
-
-it("lists Team today for whoever leads the team, and lights it alone there", () => {
-  const rows = (manages: boolean) =>
-    sidebarAreas({
-      organisation: true,
-      team: true,
-      manager: true,
-      manages,
-    })[2].pages.map((page) => page.key);
-  expect(rows(true)).toContain("team-day");
-  // A viewer sees the team's work and leads nobody.
-  expect(rows(false)).not.toContain("team-day");
-  const place = rowPlaceFor("organisation", "/organisation/team");
-  expect(pageHere("team-day", place, false)).toBe(true);
-  expect(pageHere("", place, false, { section: "overview", tab: null })).toBe(
-    false,
-  );
 });
