@@ -530,12 +530,19 @@ export function PulseTiles({
   );
 }
 
+/** Of the connected calls, how many have a recording: "none", "4". */
+const recordedOf = (connected: number, missing: number) => {
+  const found = Math.max(0, connected - missing);
+  return found ? n(found) : "none";
+};
+
 /** Each seller's calls: a bar as long as their share of the team's calls, the
  *  part that connected filled in; most calls first, a tap opens their day. */
 export function SellerRows({
   sellers: all,
   face,
   past = false,
+  recorded = false,
   onOpen,
 }: {
   sellers: readonly SellerEffort[];
@@ -543,6 +550,8 @@ export function SellerRows({
   face?: (seller: SellerEffort) => ReactNode;
   /** A month that is over: no more calls will come. */
   past?: boolean;
+  /** Today: how many of the connected calls have a recording. */
+  recorded?: boolean;
   onOpen?: (seller: SellerEffort) => void;
 }) {
   const sellers = [...all].sort((a, b) => sellerCalls(b) - sellerCalls(a));
@@ -607,8 +616,12 @@ export function SellerRows({
                   </span>
                 </span>
                 <span className={styles.meta}>
-                  {n(tried)} attempted · {n(spoke)} connected ·{" "}
-                  {percent(tried, teamCalls)} of the team&apos;s calls
+                  {n(tried)} attempted · {n(spoke)} connected
+                  {recorded
+                    ? spoke
+                      ? ` · ${recordedOf(spoke, seller.missing_recordings)} recorded`
+                      : ""
+                    : ` · ${percent(tried, teamCalls)} of the team's calls`}
                 </span>
               </button>
             </li>

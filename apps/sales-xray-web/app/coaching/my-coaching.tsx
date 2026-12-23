@@ -9,6 +9,7 @@ import { kitStyles } from "../ui/kit";
 import type { Coaching, MasteryState, ProgressPoint } from "./coaching-client";
 import {
   ABOUT,
+  CALL_PILLARS,
   COACHING_PILLARS,
   CONFIDENCE_COPY,
   FOCUS,
@@ -33,7 +34,7 @@ import {
   LessonPanel,
   MissionPanel,
   Pillar,
-  missionUnder,
+  nextCallWords,
   sameLine,
 } from "./coaching-ui";
 import {
@@ -290,6 +291,13 @@ function Story({
   const gap = coaching.root_cause.gap_type;
   const confidence = CONFIDENCE_COPY[coaching.root_cause.confidence];
   const pillars = readOnly ? THEIR_PILLARS : COACHING_PILLARS;
+  const said = nextCallWords(mission.behavior, focus.explanation);
+  // What the diagnosis can answer: from one call there is no pattern yet, and
+  // an unknown gap has no reason behind it. A row without an answer is left out.
+  const reasoned =
+    gap !== "uncertain" ||
+    Boolean(confidence) ||
+    Boolean(coaching.root_cause.learner_context);
   // One conversation, read top to bottom in Dipak's order (spec 3, 7, 9),
   // each pillar headed the way the Report heads its six parts.
   return (
@@ -304,17 +312,17 @@ function Story({
             ...(status ? [{ text: status, tone: "good" as const }] : []),
             ...(coaching.sandbox ? [{ text: FOCUS.sandbox }] : []),
           ]}
-          explanation={focus.explanation}
+          explanation={said.explanation}
           // Said once: the reason only when it adds to the line above it.
           why={
             sameLine(focus.why_it_matters, focus.explanation)
               ? null
               : focus.why_it_matters
           }
-          reason={focus.selected_reason}
+          reason={recurring ? focus.selected_reason : null}
           evidenceAnchor={evidence.length ? "coaching-evidence" : undefined}
           lessonAnchor="coaching-better"
-          mission={missionUnder(mission.behavior, focus.explanation)}
+          mission={said.mission}
           missionAnchor="mission"
           take={dipakTake(coaching.media_clips)}
         >
@@ -332,42 +340,53 @@ function Story({
           ) : null}
         </FocusHero>
       </Pillar>
-      <Pillar id="coaching-why" copy={pillars.why}>
-        <StoryCard>
-          <dl className={styles.diagnosis}>
-            <div>
-              <dt>{WHY.pattern}</dt>
-              <dd>{pattern.summary}</dd>
-            </div>
-            <div>
-              <dt>{WHY.likelyReason}</dt>
-              <dd>
-                {coaching.root_cause.hypothesis}
-                {coaching.root_cause.learner_context ? (
-                  <span className={styles.learnerContext}>
-                    {readOnly ? WHY.theirContext : WHY.yourContext}: “
-                    {coaching.root_cause.learner_context}”
-                  </span>
-                ) : null}
-              </dd>
-            </div>
-            <div>
-              <dt>{WHY.gap}</dt>
-              <dd>
-                <strong>{gapCopy(gap).name}</strong>
-                {gap !== "uncertain"
-                  ? ` · ${readOnly ? THEIR.gapLine(gap) : gapCopy(gap).line}`
-                  : ""}
-              </dd>
-            </div>
-            {confidence ? (
-              <div>
-                <dt>{WHY.confidence}</dt>
-                <dd>{confidence}</dd>
-              </div>
-            ) : null}
-          </dl>
-        </StoryCard>
+      <Pillar
+        id="coaching-why"
+        copy={recurring ? pillars.why : CALL_PILLARS.why}
+      >
+        {recurring || reasoned ? (
+          <StoryCard>
+            <dl className={styles.diagnosis}>
+              {recurring ? (
+                <div>
+                  <dt>{WHY.pattern}</dt>
+                  <dd>{pattern.summary}</dd>
+                </div>
+              ) : null}
+              {reasoned ? (
+                <>
+                  <div>
+                    <dt>{WHY.likelyReason}</dt>
+                    <dd>
+                      {coaching.root_cause.hypothesis}
+                      {coaching.root_cause.learner_context ? (
+                        <span className={styles.learnerContext}>
+                          {readOnly ? WHY.theirContext : WHY.yourContext}: “
+                          {coaching.root_cause.learner_context}”
+                        </span>
+                      ) : null}
+                    </dd>
+                  </div>
+                  {gap !== "uncertain" ? (
+                    <div>
+                      <dt>{WHY.gap}</dt>
+                      <dd>
+                        <strong>{gapCopy(gap).name}</strong>
+                        {` · ${readOnly ? THEIR.gapLine(gap) : gapCopy(gap).line}`}
+                      </dd>
+                    </div>
+                  ) : null}
+                </>
+              ) : null}
+              {reasoned && confidence ? (
+                <div>
+                  <dt>{WHY.confidence}</dt>
+                  <dd>{confidence}</dd>
+                </div>
+              ) : null}
+            </dl>
+          </StoryCard>
+        ) : null}
         <div
           id="coaching-evidence"
           className={`${styles.card} ${styles.evidenceTarget}`}

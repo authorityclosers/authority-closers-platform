@@ -11047,6 +11047,16 @@ fieldset.form {
 /* A tablet: the lead cards float on the page, so the head with List | Table
    and Select sits on the page too, not on a square white bar. */
 @media (min-width: 600px) and (max-width: 899.98px) {
+  /* When it came, in full, as on a phone: the row has the room. */
+  .leadLine > .leadFace[data-compact] .leadSubAge > .ageShort {
+    font-size: 0;
+  }
+
+  .leadLine > .leadFace[data-compact] .leadSubAge > .ageShort::after {
+    font-size: var(--sx-text-xs);
+    content: attr(data-full);
+  }
+
   .listHead[data-bare] {
     border-bottom: 0;
     background: transparent;

@@ -203,6 +203,13 @@ it("gives a computer the same pictures side by side, under its own period switch
   ).toEqual(Array(2).fill("performance_growth_visual_seller"));
   expect(words(rows)).toMatch(/^Ravi Sample.*Asha Fictional/);
   expect(host.textContent).toContain("1 more seller with no calls yet.");
+  // Today each row says how many of its calls have a recording, so the
+  // manager's own recordings need no card under the team's.
+  expect(words(rows)).toMatch(/connected · (\d+|none) recorded/);
+  await act(async () =>
+    root.render(<PerformanceView visual foot={<p>Your recordings</p>} />),
+  );
+  expect(host.textContent).not.toContain("Your recordings");
 });
 
 it("tells a phone each number once, from calls down to meetings", async () => {

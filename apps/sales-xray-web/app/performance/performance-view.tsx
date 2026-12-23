@@ -665,7 +665,9 @@ export function PerformanceView({
         className={styles.foot}
         data-growth-foot={state.status === "loading" && !last ? "waits" : ""}
       >
-        {foot}
+        {/* The reader's own recordings. On a computer's Growth a team's stand
+            beside each name above instead. */}
+        {effort?.team && visual && !phone ? null : foot}
       </div>
     </>
   );
