@@ -102,6 +102,8 @@ import { RecordingHealthCard } from "../capture-guard/recording-health-card";
 import { useDisplayDates } from "../display-clock";
 import type { DisplayDates } from "../display-dates";
 import { notify } from "../notice-center";
+import { useKept } from "../shell/kept-data";
+import { noLongerTheirs } from "../shell/kept-safe";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
 import { stepBack } from "../shell/step-back";
 import { useTabAgain } from "../shell/tab-again";
@@ -144,12 +146,17 @@ import {
   type ReportRow,
 } from "./report-filter";
 import {
+  countsOf,
+  dropReports,
+  KEPT_REPORTS,
   markSaved,
   readReports,
   saveReport,
   shelveReports,
   shelvedReports,
   watchShelves,
+  type KeptReports,
+  type ListCounts,
 } from "./report-rows";
 import styles from "./report-library.module.css";
 import sideStyles from "../ui/side-selector.module.css";
@@ -233,6 +240,8 @@ type Load = {
   complete: boolean;
   /** This visit has read the list to its end: who isn't in it has no calls. */
   whole: boolean;
+  /** Over the whole list as it was last, until this visit has all of it. */
+  counts: ListCounts | null;
   problem: Problem | null;
 };
 
@@ -278,18 +287,22 @@ function ProblemAction({
   );
 }
 
-/** Every report of this identity: the shelf at once, then a fresh read. */
+/** Every report of this identity: the shelf at once (the first time after a
+ *  start, what this device keeps), then a fresh read. */
 function useReports(
   identity: string,
   viewerId: string,
   read: typeof readReports,
 ): [Load, () => void] {
   const dates = useDisplayDates();
-  const shelf = useSyncExternalStore(
+  const mine = useSyncExternalStore(
     watchShelves,
     () => shelvedReports(identity),
     () => null,
   );
+  const last = useKept<KeptReports>(identity, KEPT_REPORTS);
+  const [refused, setRefused] = useState(false);
+  const shelf = mine ?? (refused ? null : last);
   const [status, setStatus] = useState<Load["status"]>(
     shelf ? "ready" : "loading",
   );
@@ -313,9 +326,14 @@ function useReports(
         shelveReports(identity, { rows, complete });
       setStatus("ready");
       setProblem(null);
+      setRefused(false);
       if (complete) setWhole(true);
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
+      if (noLongerTheirs(error)) {
+        setRefused(true);
+        dropReports(identity);
+      }
       // No pop-up (owner, 12 Dec 2026): the list itself says it.
       setStatus("error");
       setProblem(problemOf(error));
@@ -330,12 +348,19 @@ function useReports(
     return () => window.removeEventListener("online", again);
   }, [problem]);
   const rows = shelf?.rows ?? [];
+  // Until this visit has the whole list, the counts are the last whole one's.
+  const counts =
+    shelf?.complete === false &&
+    last?.counts &&
+    rows.length <= last.counts.calls
+      ? last.counts
+      : null;
   // While a report is being made the list reads again: at its estimate, then
   // backing off to 2 min, and not while the page is hidden (after-call spec,
   // 11 Dec 2026). A row without the report's state reads as being made while
-  // it is analysing.
+  // it is analysing. Rows from this device wait for the read on its way.
   const reading = soonestReading(
-    rows.map((row) =>
+    (mine?.rows ?? []).map((row) =>
       row.report
         ? row.report
         : row.active
@@ -359,6 +384,7 @@ function useReports(
       status: status === "error" ? "error" : shelf ? "ready" : status,
       complete: shelf?.complete ?? false,
       whole,
+      counts,
       problem: status === "error" ? problem : null,
     },
     retry,
@@ -452,10 +478,13 @@ function LibraryBody({
 
   const save = async (row: ReportRow) => {
     const next = !row.saved;
+    // Drawn from this device, before the first read: it takes the mark too.
+    if (!shelvedReports(identity))
+      shelveReports(identity, { rows: load.rows, complete: load.complete });
     markSaved(row.id, next);
     try {
-      const saved = await saveReport(row.id, next);
-      if (saved !== next) markSaved(row.id, saved);
+      // A list read while it was being saved doesn't know it yet.
+      markSaved(row.id, await saveReport(row.id, next));
     } catch {
       markSaved(row.id, row.saved);
       notify({
@@ -469,8 +498,7 @@ function LibraryBody({
   const open = (id: string) =>
     rememberReturn(`${window.location.pathname}${window.location.search}`, id);
 
-  const needs = load.rows.filter((row) => row.needsReview).length;
-  const ready = load.rows.filter((row) => row.ready).length;
+  const { calls, needs, ready } = load.counts ?? countsOf(load.rows);
   const tabRows = rowsForTab(newestFirst(load.rows), tab);
   const shown = visibleReports(tabRows, filters);
   const count = activeFilterCount(filters);
@@ -525,7 +553,7 @@ function LibraryBody({
       <div className={styles.panel} id={`reports-panel-${tab}`}>
         <ListSwitch
           value={tab === "ready" ? "reports" : "calls"}
-          calls={countWords(load, load.rows.length)}
+          calls={countWords(load, calls)}
           reports={countWords(load, ready)}
           loading={load.status === "loading" && load.rows.length === 0}
           onChange={(next) => showTab(next === "reports" ? "ready" : "all")}
@@ -775,15 +803,19 @@ function exportCalls(rows: readonly ReportRow[]) {
   URL.revokeObjectURL(url);
 }
 
-/** How many, as said on screen: "100+" while older calls are still loading,
- *  and nothing until there are calls to count or when they didn't load. */
+/** How many, as said on screen: "100+" while older calls are still loading
+ *  and the whole list's count isn't known, and nothing until there are calls to
+ *  count or when they didn't load. */
 export function countWords(
-  load: Pick<Load, "status" | "rows" | "complete">,
+  load: Pick<Load, "status" | "rows" | "complete"> &
+    Partial<Pick<Load, "counts">>,
   count: number,
 ): string | null {
   if (load.status !== "ready" && load.rows.length === 0) return null;
   const words = count.toLocaleString("en-IN");
-  return load.status === "ready" && !load.complete ? `${words}+` : words;
+  return load.status === "ready" && !load.complete && !load.counts
+    ? `${words}+`
+    : words;
 }
 
 /** The one hero: calls waiting on you, else the reports ready. */
@@ -1618,7 +1650,8 @@ function ReadyStrip({
   // Opened: drawn again without its line (a tap that stays, as a new tab).
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const now = Math.max(lastNoted(), later);
-  const strip = pickStrip(newestFirst(rows).map(stripCallOf), now);
+  // No list has come in this visit: nothing is new.
+  const strip = now ? pickStrip(newestFirst(rows).map(stripCallOf), now) : null;
   const until = strip?.kind === "ready" ? readyUntil(strip.call) : null;
   useEffect(() => {
     if (until === null) return;
