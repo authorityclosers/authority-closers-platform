@@ -629,6 +629,32 @@
   .card:focus-within .cardMove {
     opacity: 1;
   }
+
+  /* The name gives way to Move while that shows. */
+  .card:is(:hover, :focus-within):has(.cardMove) .cardName {
+    margin-inline-end: 24px;
+  }
+}
+
+/* A cut name ends in a soft edge on a computer and slides to its end under the
+   pointer (shell/cut-words.ts); one that fits stays whole. */
+@media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .cardName {
+      --cut-end: soft;
+
+      animation: cut-end linear both;
+      animation-timeline: scroll(self inline);
+      text-overflow: clip;
+    }
+  }
+}
+
+@keyframes cut-end {
+  from,
+  to {
+    mask-image: linear-gradient(to right, black calc(100% - 14px), transparent);
+  }
 }
 
 /* ---------- sheets ---------- */

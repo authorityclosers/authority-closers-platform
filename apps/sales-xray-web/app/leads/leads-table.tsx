@@ -1089,24 +1089,6 @@ export function LeadsTable({
   const across =
     rowColumns.length + (selecting || ticks ? 1 : 0) + (fit ? 1 : 0);
 
-  // A cut cell slides to show its end while the pointer or focus rests on it
-  // (owner, 25 Oct 2026: the Pipeline, Owner and Source cells were cut).
-  const slide = (target: EventTarget | null) => {
-    const cell = (target as HTMLElement | null)?.closest?.("td");
-    const text = cell?.querySelector<HTMLElement>("[data-cell-text]");
-    if (!cell || !text) return;
-    const hidden = text.scrollWidth - text.clientWidth;
-    if (hidden < 2) return;
-    cell.style.setProperty("--slide", `${-hidden}px`);
-    cell.style.setProperty("--slide-ms", `${Math.max(900, hidden * 24)}ms`);
-    cell.setAttribute("data-slide", "");
-  };
-  const rest = (target: EventTarget | null) => {
-    (target as HTMLElement | null)
-      ?.closest?.("td")
-      ?.removeAttribute("data-slide");
-  };
-
   // Columns: in the list's toolbar on a computer, or in its own bar.
   const columnsControl = (
     <>
@@ -1181,10 +1163,6 @@ export function LeadsTable({
         className={styles.table}
         aria-label="Leads"
         onKeyDown={onGridKey}
-        onPointerOver={(event) => slide(event.target)}
-        onPointerOut={(event) => rest(event.target)}
-        onFocus={(event) => slide(event.target)}
-        onBlur={(event) => rest(event.target)}
         style={
           fit
             ? ({ "--key-width": `${fit.keyWidth / 16}rem` } as CSSProperties)
@@ -1331,7 +1309,7 @@ export function LeadsTable({
                         {column === "name" ? (
                           body(row, column)
                         ) : (
-                          <span className={styles.text} data-cell-text="">
+                          <span className={styles.text}>
                             {body(row, column)}
                           </span>
                         )}

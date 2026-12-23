@@ -165,6 +165,7 @@ import {
   type PendingInvite,
 } from "../organisation/organisation-api";
 import { accountInitials } from "./account-initials";
+import { useCutWords } from "./cut-words";
 import { useQuiet } from "./quiet";
 import { LayoutSync } from "./layout-choice/layout-choice";
 import { useReportWaiting } from "../bug-report/open";
@@ -721,6 +722,7 @@ function LightboxShellFrame({
     void warmCallsList(recentContextKey);
   });
   useHoverPrefetch(authenticated, readyOutline);
+  useCutWords();
 
   const toggleCollapsed = () => {
     const next = !collapsed;

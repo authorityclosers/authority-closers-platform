@@ -100,29 +100,15 @@ it("names select mode's actions and says what to do first", async () => {
   expect(onAssign).toHaveBeenCalledOnce();
 });
 
-it("slides a cut cell to show its end while the pointer rests on it", async () => {
+it("ends a cut cell in a soft edge and keeps its whole name on hover", async () => {
   await act(async () =>
     root.render(<LeadsTable rows={[row()]} onOpen={() => {}} showOwner />),
   );
-  const source = host.querySelector<HTMLElement>(
-    'td[data-column="source"] [data-cell-text]',
-  )!;
-  Object.defineProperty(source, "scrollWidth", { value: 240 });
-  Object.defineProperty(source, "clientWidth", { value: 120 });
-  await act(async () =>
-    source.dispatchEvent(new Event("pointerover", { bubbles: true })),
-  );
-  const cell = source.closest("td")!;
-  expect(cell.hasAttribute("data-slide")).toBe(true);
-  expect(cell.style.getPropertyValue("--slide")).toBe("-120px");
-  // The words move by it; without the move they spill over the next cell.
+  // Only words that are cut lose their last letters to the edge, and the frame
+  // slides those under the pointer (shell/cut-words.ts looks for --cut-end).
   expect(readFileSync("app/leads/leads-table.module.css", "utf8")).toMatch(
-    /\[data-slide\] \.text \{[^}]*animation: cell-slide var\(--slide-ms/,
+    /--cut-end: soft;\s+animation: cut-end linear both;\s+animation-timeline: scroll\(self inline\);/,
   );
-  await act(async () =>
-    source.dispatchEvent(new Event("pointerout", { bubbles: true })),
-  );
-  expect(cell.hasAttribute("data-slide")).toBe(false);
   // The whole name on hover.
   expect(host.querySelector("tbody strong")?.getAttribute("title")).toBe(
     "Indentura Fictional Enterprises",
