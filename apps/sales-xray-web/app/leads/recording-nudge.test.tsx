@@ -127,7 +127,7 @@ it("gives folder loss, no recorder, unsupported dialer and paused uploads their 
     [
       health({ state: "off", cause: "uploads_off", fix: "uploads" }),
       "Automatic uploads are off",
-      "Check uploads",
+      "Turn uploads on",
     ],
   ] as const;
   for (const [value, label, fix] of cases)
