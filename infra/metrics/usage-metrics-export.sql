@@ -318,10 +318,18 @@ not_started AS (
     AND coalesce(w.payload ->> 'reason', '') NOT IN (
       'consent', 'terms', 'ai_off', 'report_language', 'same_recording')
 ),
+not_checked AS (
+  -- Calls whose audio check is due for more than 20 minutes and nobody has taken: the worker
+  -- stands still. No plan exists yet, so nothing else counts them.
+  SELECT n.recording_id FROM conversation_runs n JOIN jobs j ON j.id = n.job_id
+  WHERE j.kind = 'conversation.inspect_local.v1' AND j.status IN ('queued', 'retry_wait')
+    AND j.available_at < now() - interval '20 minutes'
+    AND j.available_at >= now() - interval '7 days'
+),
 trouble AS (
   -- Calls that need a look, counts only (ac-budget-alerts tells the owner once): held on an
   -- error in the last day with no report since, or stopped before any analysis; under way
-  -- for longer than any call takes; and reports still without their coaching scores after
+  -- for longer than any call takes, or waiting that long for its audio check; and reports still without their coaching scores after
   -- half an hour. A call held on purpose (AI off or short), waiting for its person's tap, or
   -- made by a release check is not one of them.
   SELECT
@@ -346,13 +354,14 @@ trouble AS (
         AND NOT EXISTS (SELECT 1 FROM conversation_retained_c5_versions v
           WHERE v.recording_id = p.recording_id AND v.erased_at IS NULL AND v.payload IS NOT NULL)
     ) AS failed,
-    (SELECT count(*) FROM conversation_processing_plans p
-      JOIN conversation_recordings r ON r.id = p.recording_id AND r.deleted_at IS NULL
-      JOIN conversation_commands c ON c.id = p.acceptance_command_id
-      WHERE p.state = 'active' AND p.erased_at IS NULL
-        AND c.created_at < now() - interval '20 minutes'
-        AND coalesce(p.progress ->> 'failure_code', '') <> 'budget_cap_reached'
-        AND r.source_sha256 NOT IN (SELECT sha FROM fixture)
+    (SELECT count(*) FROM conversation_recordings r
+      WHERE r.deleted_at IS NULL AND r.source_sha256 NOT IN (SELECT sha FROM fixture)
+        AND (EXISTS (SELECT 1 FROM conversation_processing_plans p
+            JOIN conversation_commands c ON c.id = p.acceptance_command_id
+            WHERE p.recording_id = r.id AND p.state = 'active' AND p.erased_at IS NULL
+              AND c.created_at < now() - interval '20 minutes'
+              AND coalesce(p.progress ->> 'failure_code', '') <> 'budget_cap_reached')
+          OR r.id IN (SELECT recording_id FROM not_checked))
     ) AS stuck,
     coalesce((SELECT (xpath('/table/row/n/text()', x))[1]::text::int FROM scores_xml), 0)
       AS no_scores

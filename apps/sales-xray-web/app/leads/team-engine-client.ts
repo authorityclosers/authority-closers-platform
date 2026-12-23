@@ -92,6 +92,11 @@ export type SellerTargets = {
   progress: MetricProgress[];
 };
 
+/** The signed-in person's own targets and how far they are. */
+export function readMyTargets(signal?: AbortSignal) {
+  return deskRequest<SellerTargets>("/targets", { signal });
+}
+
 export function readTeamTargets(signal?: AbortSignal) {
   return deskRequest<{ sellers: SellerTargets[] }>("/targets/team", {
     signal,
@@ -107,6 +112,18 @@ export function saveTargets(
   return deskRequest<SellerTargets>(
     "/targets",
     deskJson("PUT", { command_id: commandId, person_id: personId, targets }),
+  );
+}
+
+/** The same targets for several sellers, from today; 0 removes that target. */
+export function saveTeamTargets(
+  personIds: readonly string[],
+  targets: TargetLine[],
+  commandId: string,
+) {
+  return deskRequest<{ sellers: SellerTargets[] }>(
+    "/targets/team",
+    deskJson("PUT", { command_id: commandId, person_ids: personIds, targets }),
   );
 }
 

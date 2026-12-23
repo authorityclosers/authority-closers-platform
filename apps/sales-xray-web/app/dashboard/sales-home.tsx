@@ -55,6 +55,7 @@ import {
   useHomeRead,
 } from "./home-load";
 import { PullMark, usePullToRefresh } from "../shell/pull-refresh";
+import { TeamDayCard } from "./day-cards";
 import { FoundersBrainLink } from "./founders-brain-link";
 import { RevenueBar } from "./revenue-bar";
 import { MoneyCard, MoneyOutline } from "./money-card";
@@ -94,13 +95,14 @@ function useTeamLeadCount(enabled: boolean): number | null | undefined {
     if (!enabled) return;
     const controller = new AbortController();
     sharedRead(
-      "team:stages",
+      "team:reps",
       (signal) => readTeam(signal),
       controller.signal,
     ).then(
       (team) => {
         if (controller.signal.aborted) return;
-        keepHome("team:stages", team);
+        // Team today's card has it at once.
+        keepHome("team:reps", team);
         setTotal(
           Object.values(team.by_stage).reduce((sum, n) => sum + n, 0) +
             (team.unassigned ?? 0),
@@ -228,6 +230,7 @@ function TeamHome({
       manages={manages}
       mine={
         <>
+          {manages ? <TeamDayCard /> : null}
           {mine ? <MyTasks desk={mine} side={side} team /> : null}
           <ChooseFaceLine />
         </>

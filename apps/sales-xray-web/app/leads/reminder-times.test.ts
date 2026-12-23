@@ -4,7 +4,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   REMINDER_PRESETS,
+  isLaterPreset,
   isReminderPreset,
+  laterPresets,
+  laterTime,
   lastReminderDay,
   presetTime,
   readLocal,
@@ -48,6 +51,35 @@ describe("reminder times", () => {
     ]);
     expect(isReminderPreset("m5")).toBe(true);
     expect(isReminderPreset("evening")).toBe(false);
+  });
+
+  // After a talk: the days customers name most, on Tomorrow morning's clock.
+  it("adds This evening, In 2 days and Next week after a talk", () => {
+    const labels = (at: Date) => laterPresets(at).map((item) => item.label);
+    expect(labels(new Date(2026, 10, 23, 15, 0))).toEqual([
+      "This evening",
+      "In 2 days",
+      "Next week",
+    ]);
+    // 6 pm is less than an hour away, or gone.
+    expect(labels(new Date(2026, 10, 23, 17, 30))).toEqual([
+      "In 2 days",
+      "Next week",
+    ]);
+    expect(labels(now)).toEqual(["In 2 days", "Next week"]);
+    expect(isLaterPreset("days2")).toBe(true);
+    expect(isLaterPreset("morning")).toBe(false);
+    const three = new Date(2026, 10, 23, 15, 0);
+    expect(laterTime("evening", three)).toEqual(new Date(2026, 10, 23, 18, 0));
+    expect(laterTime("days2", three)).toEqual(new Date(2026, 10, 25, 10, 0));
+    expect(laterTime("week", three)).toEqual(new Date(2026, 10, 30, 10, 0));
+    // The team's opening, in its clock.
+    expect(
+      laterTime("days2", new Date("2026-11-23T15:00:00+05:30"), {
+        start: "09:30",
+        timezone: "Asia/Kolkata",
+      }),
+    ).toEqual(new Date("2026-11-25T09:30:00+05:30"));
   });
 
   it("counts minutes to the second, never rounding to a whole minute", () => {

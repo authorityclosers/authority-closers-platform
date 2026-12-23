@@ -5,6 +5,7 @@ import type { NativeCall } from "./native-phone";
 import {
   answerAccount,
   answeredCallFor,
+  callAnswered,
   callToAnswer,
   dialledLead,
   forgetDial,
@@ -99,4 +100,36 @@ it("lets go of a held call whose lead was given to someone else (Wise Life, 23 N
   // The phone's second report of that call (final recording) holds no one again.
   expect(rememberCallToAnswer(ME, call(), NOW)).toBe(false);
   expect(callToAnswer(ME, NOW)).toBeNull();
+});
+
+// The question is drawn at once on coming back, so its answer can be in before
+// the phone has said how the call ended.
+it("holds nothing for a call reported after its answer was saved", () => {
+  answeredCallFor(ME, "lead-1", NOW);
+  expect(rememberCallToAnswer(ME, call(), NOW + 3_000)).toBe(false);
+  expect(callToAnswer(ME, NOW)).toBeNull();
+  // Another lead's call, and one placed since, are asked about.
+  expect(rememberCallToAnswer(ME, call({ leadId: "lead-2" }), NOW)).toBe(true);
+  answeredCallFor(ME, "lead-2", NOW);
+  expect(
+    rememberCallToAnswer(
+      ME,
+      call({ startedMs: NOW + 60_000, endedMs: NOW + 90_000 }),
+      NOW + 91_000,
+    ),
+  ).toBe(true);
+});
+
+it("asks no answered call again, however late the phone reports it", () => {
+  // The question is drawn at once: the answer is in before the phone's report.
+  answeredCallFor(ME, "lead-1", NOW - 25_000);
+  answeredCallFor(ME, "lead-2", NOW);
+  expect(callAnswered(ME, call())).toBe(true);
+  expect(rememberCallToAnswer(ME, call(), NOW)).toBe(false);
+  expect(callToAnswer(ME, NOW)).toBeNull();
+  // A call made after that answer asks, and so does another person's.
+  const later = call({ startedMs: NOW - 15_000, endedMs: NOW });
+  expect(callAnswered(ME, later)).toBe(false);
+  expect(callAnswered("tenant-1:person-2", call())).toBe(false);
+  expect(rememberCallToAnswer(ME, later, NOW)).toBe(true);
 });

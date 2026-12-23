@@ -54,6 +54,7 @@ import {
   setupRequired,
   type CaptureStep,
 } from "./capture-setup-rules";
+import { useFixRecordingLink } from "./fix-recording-link";
 import { PERMISSIONS_ATTRIBUTE } from "./permissions-rules";
 import { late } from "../ui/late";
 
@@ -146,6 +147,8 @@ export function CaptureSetupGate() {
   const [asked, setAsked] = useState(0);
   const [startAt, setStartAt] = useState<CaptureStep | undefined>();
   const phoneApp = useSyncExternalStore(never, inPhoneApp, () => false);
+
+  useFixRecordingLink(phoneApp && Boolean(key), pathname);
 
   // Where the seller came from, for "Switch back to …" (ph2-15).
   useEffect(() => {

@@ -176,7 +176,7 @@ export function AlertsView({ initialKind }: { initialKind: AlertKind }) {
       {read.state === "loading" ? (
         <AlertsLoading />
       ) : read.state === "denied" ? (
-        <p className={styles.empty}>Only owners and admins see alerts.</p>
+        <p className={styles.empty}>Alerts are for whoever leads the team.</p>
       ) : read.state === "failed" ? (
         <div className={styles.empty}>
           <p>The list didn’t load.</p>

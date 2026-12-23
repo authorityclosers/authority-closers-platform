@@ -7,6 +7,7 @@ import {
   LEVELS,
   pageBox,
   pageStrokes,
+  speaking,
   STRANDS,
   voiceGrains,
   voiceLevels,
@@ -106,4 +107,36 @@ it("draws whole threads, never half of one, on a phone that is slow", () => {
     expect(drawn / each).toBeGreaterThanOrEqual(3);
     expect(drawn).toBeLessThan(count);
   }
+});
+
+it("gives each voice its own row: loud where that person speaks, nearly still where not", () => {
+  const turns = [
+    { voice: 0, from: 0, to: 0.5 },
+    { voice: 1, from: 0.5, to: 0.8 },
+    // A third person stands with the others, below the first voice.
+    { voice: 2, from: 0.8, to: 1 },
+  ];
+  const [first, others] = speaking(turns)!;
+  expect(first[20]).toBeCloseTo(1, 1);
+  expect(first[LEVELS - 20]).toBeCloseTo(0, 1);
+  expect(others[20]).toBeCloseTo(0, 1);
+  expect(others[LEVELS - 20]).toBeCloseTo(1, 1);
+  expect(speaking([])).toBeNull();
+
+  const grains = voiceGrains(voiceLevels(null), 360, 300, 1_800, turns);
+  const mean = (row: number, half: number) => {
+    let sum = 0;
+    let many = 0;
+    for (let at = 0; at < grains.length; at += GRAIN) {
+      const x = grains[at] / 360;
+      if (x < 0.1 || x > 0.9 || Math.abs(x - 0.5) < 0.05) continue;
+      if (grains[at + 2] < 0 !== (row === 0) || x < 0.5 !== (half === 0))
+        continue;
+      sum += grains[at + 16];
+      many += 1;
+    }
+    return sum / many;
+  };
+  expect(mean(0, 0)).toBeGreaterThan(5 * mean(0, 1));
+  expect(mean(1, 1)).toBeGreaterThan(5 * mean(1, 0));
 });

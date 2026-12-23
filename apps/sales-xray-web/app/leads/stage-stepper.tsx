@@ -107,7 +107,7 @@ export function StageStepper({
     'li[data-state="current"]',
     current,
   );
-  // The line from each dot to the one before, measured: the columns differ.
+  // The line from each mark to the one before, measured: the columns differ.
   useLayoutEffect(() => {
     const list = ref.current;
     if (!list) return;
@@ -117,12 +117,15 @@ export function StageStepper({
       const items = (Array.from(list.children) as HTMLElement[]).filter(
         (item) => item.offsetParent !== null,
       );
-      const centre = (item: HTMLElement) => {
+      // Where a step's mark begins and ends, with the air around it (the
+      // current one wears a ring): a line runs from one mark to the next and
+      // never through either (23 Dec 2026).
+      const sides = (item: HTMLElement) => {
         const dot = item.querySelector<HTMLElement>("[data-step-dot]");
-        return (
-          item.offsetLeft +
-          (dot ? dot.offsetLeft + dot.offsetWidth / 2 : item.offsetWidth / 2)
-        );
+        const air = item.dataset.state === "current" ? 8 : 5;
+        const start = item.offsetLeft + (dot ? dot.offsetLeft : 0);
+        const width = dot ? dot.offsetWidth : item.offsetWidth;
+        return { from: start - air, to: start + width + air };
       };
       items.forEach((item, index) => {
         if (index === 0) {
@@ -130,10 +133,10 @@ export function StageStepper({
           item.style.removeProperty("--line-span");
           return;
         }
-        const from = centre(items[index - 1]);
-        const to = centre(item);
+        const from = sides(items[index - 1]).to;
+        const to = sides(item).from;
         item.style.setProperty("--line-from", `${from - item.offsetLeft}px`);
-        item.style.setProperty("--line-span", `${to - from}px`);
+        item.style.setProperty("--line-span", `${Math.max(0, to - from)}px`);
       });
     };
     place();

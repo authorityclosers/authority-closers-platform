@@ -118,6 +118,19 @@ it("lists places and actions, filters as you type, and opens with Enter", async 
   expect(bar.onClose).toHaveBeenCalledTimes(1);
 });
 
+it("opens on what was open last, and keeps the menu's places for typed words", async () => {
+  const lead = command("Meera Fictional", "Recent");
+  const chats = { ...command("Chats"), typedOnly: true };
+  const add = command("Add a lead", "Actions");
+  const bar = await render([chats, add, lead]);
+  expect(bar.options()).toEqual(["Meera Fictional", "Add a lead"]);
+  // Typed words find leads themselves: the same one never stands twice.
+  await bar.type("me");
+  expect(bar.options()).toEqual([]);
+  await bar.type("ch");
+  expect(bar.options()).toEqual(["Chats"]);
+});
+
 it("moves through the results with the arrow keys, round the ends", async () => {
   const one = command("One");
   const two = command("Two");

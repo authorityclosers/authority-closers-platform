@@ -1,20 +1,19 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 
 import { readRevenue } from "../../dashboard/revenue-client";
-import { Button } from "../../ui/kit";
 import {
   basedOn,
   count,
-  dateLabel,
   OUTCOMES,
   percent,
   rupees,
   stillNeeds,
   type Insights,
   type OutcomeKey,
+  type RangeKey,
 } from "./insights-data";
 import styles from "./outcomes.module.css";
 
@@ -70,6 +69,13 @@ const FORWARD: ReadonlySet<OutcomeKey> = new Set([
   "follow_up",
 ]);
 
+const BEFORE: Record<RangeKey, string> = {
+  "30d": "the 30 days before",
+  "90d": "the 90 days before",
+  "12m": "the year before",
+  all: "the period before",
+};
+
 type EndingRow = { key: OutcomeKey; label: string; value: number | null };
 
 /**
@@ -84,7 +90,6 @@ function EveryEnding({
   calls,
   missing,
   few = false,
-  evidence,
   onCalls,
 }: {
   groups: { key: string; label: string; rows: EndingRow[] }[];
@@ -92,8 +97,6 @@ function EveryEnding({
   missing: boolean;
   /** Too few calls or sellers for shares or a most common ending. */
   few?: boolean;
-  /** Its "Based on" line. */
-  evidence: ReactNode;
   onCalls: (outcome?: OutcomeKey) => void;
 }) {
   const rows = groups.flatMap((group) => group.rows);
@@ -172,7 +175,6 @@ function EveryEnding({
       {missing ? (
         <p className={styles.caption}>— Outcome count unavailable</p>
       ) : null}
-      {calls === null ? null : evidence}
     </section>
   );
 }
@@ -183,6 +185,7 @@ export function OutcomeStory({
   onCalls,
   wins: given,
   onePerson = false,
+  range,
 }: {
   data: Insights;
   onCalls: (outcome?: OutcomeKey) => void;
@@ -190,6 +193,8 @@ export function OutcomeStory({
   wins?: MonthWins | null;
   /** The person filter is on: one seller's calls, on purpose. */
   onePerson?: boolean;
+  /** The period picked above, for the words of the one before it. */
+  range?: RangeKey;
 }) {
   const { totals, previous, coverage } = data;
   // Off under test, as the shell's own reads are (pages count their reads).
@@ -200,7 +205,6 @@ export function OutcomeStory({
   // Below five calls or two sellers nothing is claimed (teardown 14).
   const need = stillNeeds(data, onePerson);
   const few = need !== null;
-  const evidence = <Evidence data={data} onCalls={() => onCalls()} />;
   const share =
     !few && coverage.nextStep && coverage.calls && totals.calls > 0
       ? totals.nextStep / totals.calls
@@ -209,87 +213,50 @@ export function OutcomeStory({
     previous && coverage.previousWon && coverage.won
       ? totals.won - previous.won
       : null;
+  const before = range ? BEFORE[range] : "the period before";
   const headline = need
     ? need
-    : diff === null
+    : !coverage.won
       ? "How your calls ended"
-      : diff === 0
-        ? "Wins held steady this period"
-        : `${count(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"} won calls this period`;
+      : `${totals.won ? count(totals.won) : "No"} ${totals.won === 1 ? "call" : "calls"} won${
+          diff === null
+            ? ""
+            : diff === 0
+              ? `, as in ${before}`
+              : `, ${count(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"} than ${before}`
+        }`;
   const outcomes = OUTCOMES.map(({ key, label }) => ({
     key,
     label,
     value: data.outcomes.find((row) => row.outcome === key)?.calls ?? null,
   })).sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
-  const complete =
+  const other =
     !few &&
     coverage.calls &&
     coverage.nextStep &&
-    coverage.won &&
-    totals.calls >= totals.nextStep &&
-    totals.nextStep >= totals.won;
-  const nextHeight =
-    complete && totals.calls ? (94 * totals.nextStep) / totals.calls : 0;
-  const wonHeight =
-    complete && totals.calls ? (94 * totals.won) / totals.calls : 0;
-  const other = complete ? totals.calls - totals.nextStep : null;
+    totals.calls >= totals.nextStep
+      ? totals.calls - totals.nextStep
+      : null;
   const missing = outcomes.some((row) => row.value === null);
   return (
     <>
       <section className={styles.story} aria-label="The sales story">
-        <p className={styles.eyebrow}>The sales story</p>
         <h2>{headline}</h2>
-        <div className={styles.storyNumbers}>
-          {wins ? (
-            <strong>
-              {count(wins.deals)}
-              <small>
-                {wins.deals === 1 ? "lead won" : "leads won"} this month
-              </small>
-            </strong>
-          ) : (
-            <strong>
-              {coverage.won && !few ? count(totals.won) : "—"}
-              <small>won calls</small>
-            </strong>
-          )}
-          <p>
-            {wins && wins.amount > 0 ? (
-              <>
-                {rupees(wins.amount)} won this month
-                <br />
-              </>
-            ) : null}
-            {few
-              ? null
-              : previous && coverage.previousWon
-                ? `Previous period: ${count(previous.won)} won calls`
-                : "Previous period unavailable"}
-            {few ? null : <br />}
-            {coverage.calls
-              ? `${count(totals.calls)} analysed ${totals.calls === 1 ? "call" : "calls"}`
-              : "Call count unavailable"}
-            {few ? null : (
-              <>
-                {" "}
-                ·{" "}
-                {percent(
-                  coverage.won && coverage.calls && totals.calls
-                    ? totals.won / totals.calls
-                    : null,
-                )}{" "}
-                won
-              </>
-            )}
+        {/* This month's leads and rupees stay with their own words: the period
+            above never moves them. */}
+        {wins?.deals ? (
+          <p className={styles.storyLine}>
+            {wins.amount > 0 ? <b>{rupees(wins.amount)} from </b> : null}
+            {count(wins.deals)} {wins.deals === 1 ? "lead" : "leads"}{" "}
+            {wins.amount > 0 ? "" : "won "}
+            this month
           </p>
-        </div>
-        <p className={styles.caption}>
-          {data.window.from && data.window.to
-            ? `${dateLabel(data.window.from)} – ${dateLabel(data.window.to)}`
-            : "Period dates unavailable"}{" "}
-          · One outcome per call
-        </p>
-        {evidence}
+        ) : null}
+        {/* Said once: every card on the page rests on these calls. */}
+        <Evidence data={data} onCalls={() => onCalls()} />
+        {data.pending > 0 ? (
+          <p className={styles.caption}>{count(data.pending)} calls pending</p>
+        ) : null}
       </section>
       <div className={styles.grid}>
         <section className={styles.card} aria-label="Next steps and outcomes">
@@ -352,102 +319,26 @@ export function OutcomeStory({
             </div>
           </div>
           <p className={styles.caption}>Won, meeting booked or follow-up set</p>
-          {evidence}
         </section>
-        <section className={styles.card} aria-label="Counted call funnel">
-          <h2>Where calls move forward</h2>
-          <p className={styles.caption}>
-            Nested call outcomes · Same count scale
-          </p>
-          {complete ? (
-            <svg
-              className={styles.funnel}
-              viewBox="0 0 330 170"
-              role="img"
-              aria-label={`${count(totals.calls)} analysed calls; ${count(totals.nextStep)} agreed a next step, including ${count(totals.won)} won. ${count(other ?? 0)} other endings.`}
-            >
-              <path
-                className={styles.ribbon}
-                d={`M8 42 C55 42 68 48 120 48 V${48 + nextHeight} C68 ${48 + nextHeight} 55 ${42 + nextHeight} 8 ${42 + nextHeight} Z`}
-              />
-              <path
-                className={styles.ribbon}
-                d={`M128 48 C170 48 174 54 222 54 V${54 + wonHeight} C174 ${54 + wonHeight} 170 ${48 + nextHeight} 128 ${48 + nextHeight} Z`}
-              />
-              <path
-                className={styles.otherRibbon}
-                d={`M8 ${42 + nextHeight} C55 ${42 + nextHeight} 68 ${58 + nextHeight} 120 ${58 + nextHeight} V152 C68 152 55 136 8 136 Z`}
-              />
-              <rect x="0" y="42" width="8" height="94" rx="2" />
-              <rect x="120" y="48" width="8" height={nextHeight} rx="2" />
-              <rect x="222" y="54" width="8" height={wonHeight} rx="2" />
-              <text x="0" y="14">
-                Analysed
-              </text>
-              <text x="0" y="31" className={styles.svgCount}>
-                {count(totals.calls)} calls
-              </text>
-              <text x="120" y="14">
-                Next step
-              </text>
-              <text x="120" y="31" className={styles.svgCount}>
-                {count(totals.nextStep)}
-              </text>
-              <text x="242" y="58">
-                Won
-              </text>
-              <text x="242" y="77" className={styles.svgCount}>
-                {count(totals.won)}
-              </text>
-              <text x="140" y="150">
-                Other · {count(other ?? 0)}
-              </text>
-            </svg>
-          ) : (
-            <p className={styles.unavailable}>
-              {need ?? "— Funnel counts unavailable"}
-            </p>
-          )}
-          <p className={styles.caption}>
-            Won is part of Next step. A lead can appear in several calls.
-          </p>
-          <Button
-            data-sx-feature="org_insights_outcomes_view_matching_calls"
-            variant="primary"
-            className={styles.matching}
-            onClick={() => onCalls()}
-          >
-            View matching calls
-          </Button>
-          {evidence}
-          <p className={styles.coverage}>
-            {data.pending > 0
-              ? `${count(data.pending)} calls pending`
-              : coverage.pending
-                ? "No calls pending"
-                : "Pending count unavailable"}
-          </p>
-        </section>
+        <EveryEnding
+          groups={[
+            {
+              key: "forward",
+              label: "Agreed a next step",
+              rows: outcomes.filter((row) => FORWARD.has(row.key)),
+            },
+            {
+              key: "other",
+              label: "Other endings",
+              rows: outcomes.filter((row) => !FORWARD.has(row.key)),
+            },
+          ]}
+          calls={coverage.calls ? totals.calls : null}
+          missing={missing}
+          few={few}
+          onCalls={onCalls}
+        />
       </div>
-      <EveryEnding
-        groups={[
-          {
-            key: "forward",
-            label: "Agreed a next step",
-            rows: outcomes.filter((row) => FORWARD.has(row.key)),
-          },
-          {
-            key: "other",
-            label: "Other endings",
-            rows: outcomes.filter((row) => !FORWARD.has(row.key)),
-          },
-        ]}
-        calls={coverage.calls ? totals.calls : null}
-        missing={missing}
-        few={few}
-        evidence={evidence}
-        onCalls={onCalls}
-      />
     </>
   );
 }

@@ -129,6 +129,7 @@ describe("the side panel's pages", () => {
       "To call today",
       "Never called",
       "Follow-ups today",
+      "Interested",
       "All leads",
       "Board",
       "Prospects",

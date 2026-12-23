@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useSyncExternalStore,
@@ -45,6 +46,7 @@ import {
   type ListMore,
   type WorkView,
 } from "./leads-client";
+import { aheadFirst } from "./stages-first";
 import styles from "./work-views.module.css";
 import { useHeadTilt, useLeadDepth } from "./lead-depth";
 
@@ -53,8 +55,13 @@ export { CallBand } from "./call-band";
 export const WORK_VIEWS: readonly { key: WorkView; label: string }[] = [
   { key: "to_call", label: "To Call" },
   { key: "follow_ups", label: "Follow-ups" },
+  { key: "interested", label: "Interested" },
   { key: "all", label: "All Leads" },
 ];
+
+/** A work view's own name, as its tab says it. */
+export const viewName = (view: WorkView) =>
+  WORK_VIEWS.find((item) => item.key === view)?.label ?? "leads";
 
 export const FOLLOW_UPS: readonly { key: FollowUpWhen; label: string }[] = [
   { key: "today", label: "Due Today" },
@@ -77,6 +84,8 @@ export function listTitle(
     if (part) return type ? `${part.label} · ${type}` : part.label;
     return type ? `${type} follow-ups` : "Follow-ups";
   }
+  if (view === "interested")
+    return type ? `${type} leads, interested` : "Interested leads";
   // Every lead on both sides (owner, 2 Nov 2026: "All leads" lists every lead).
   return "All leads";
 }
@@ -152,6 +161,11 @@ export function emptyWords(
     return {
       title: "No follow-ups here",
       text: "A follow-up set after a call shows here, on its day.",
+    };
+  if (view === "interested")
+    return {
+      title: "Nobody interested yet",
+      text: "A lead you move to an interested stage shows here, until it is won or lost.",
     };
   return {
     title: "No leads yet",
@@ -454,7 +468,7 @@ function Tabs<T extends string>({
   );
 }
 
-/** To Call, Follow-ups and All Leads, each with its count once the list has one
+/** To Call, Follow-ups, Interested and All Leads, each with its count once the list has one
  *  ("To Call 7"): Inbound To Call is the Leads badge's own number (competitor
  *  teardown #9, one count rule). Text tabs on one line that scroll sideways
  *  where they don't fit, never wrapping (Leads L1; bugs 165, 180, ux-audit N7). */
@@ -474,28 +488,35 @@ export function ViewTabs({
   // (owner, live bench, 12 Dec 2026: "needs animation while shifting; the
   // line under it is a very old UI").
   const track = useRef<HTMLDivElement>(null);
+  // Counts arriving widen the tabs: the chosen one, All Leads at the row's end,
+  // is brought back into view once. After that the row stays where a finger
+  // left it.
+  const counted = counts !== null;
+  useEffect(() => {
+    if (!counted) return;
+    const chosen = track.current?.querySelector<HTMLElement>(
+      '[aria-selected="true"]',
+    );
+    const row = chosen?.closest<HTMLElement>('[role="tablist"]')?.parentElement;
+    if (!chosen || !row) return;
+    const [tab, seen] = [
+      chosen.getBoundingClientRect(),
+      row.getBoundingClientRect(),
+    ];
+    if (tab.right > seen.right) row.scrollLeft += tab.right - seen.right + 12;
+    else if (tab.left < seen.left) row.scrollLeft -= seen.left - tab.left + 12;
+  }, [counted, value]);
   useLayoutEffect(() => {
     const node = track.current;
     if (!node) return;
     const place = () => {
-      // On a phone the three tabs share one row and never cut a word or a
-      // count: when large system text makes them wider than the row, the
-      // whole row scales down evenly (Dipak's Xiaomi, 15 Dec 2026: "17 hota,
-      // 7 gayab hoto").
+      // On a phone the four tabs are one row at their own size, which slides
+      // sideways to its edge with a fade; no word or count is ever cut or
+      // shrunk. The pill lies in the row itself, so it slides with its tab.
       const list = node.querySelector<HTMLElement>('[role="tablist"]');
-      if (list) {
-        list.style.removeProperty("zoom");
-        const phone = window.matchMedia?.("(max-width: 599.98px)").matches;
-        const room = list.clientWidth;
-        const need = list.scrollWidth;
-        if (phone && room > 0 && need > room + 0.5)
-          list.style.zoom = String(
-            Math.max(0.6, Math.floor((room / need) * 1000) / 1000),
-          );
-      }
       const chosen = node.querySelector<HTMLElement>('[aria-selected="true"]');
-      if (!chosen) return;
-      const from = node.getBoundingClientRect();
+      if (!list || !chosen) return;
+      const from = list.getBoundingClientRect();
       const box = chosen.getBoundingClientRect();
       node.style.setProperty("--pill-x", `${box.left - from.left}px`);
       node.style.setProperty("--pill-w", `${box.width}px`);
@@ -569,13 +590,16 @@ export function pipelinesFor<T>(
   return roleCan(role, "leads.manage") ? pipes : null;
 }
 
-/** The stages a person may pick: sellers see the ones shown to sellers. */
+/** The stages a person may pick, the ones nearest a sale first (stages-first.ts):
+ *  sellers see the ones shown to sellers. */
 export function pickableStages(
   stages: readonly StageView[] | null | undefined,
   canManage: boolean,
 ): StageView[] {
-  return (stages ?? []).filter(
-    (stage) => !stage.archived && (canManage || stage.visible !== false),
+  return aheadFirst(
+    (stages ?? []).filter(
+      (stage) => !stage.archived && (canManage || stage.visible !== false),
+    ),
   );
 }
 

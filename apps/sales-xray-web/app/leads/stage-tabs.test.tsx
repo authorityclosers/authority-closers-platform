@@ -44,8 +44,8 @@ it("names the tabs by the business's own stages, with every stage's count", () =
   });
   expect(tabs).toEqual([
     { key: "open", label: "All leads", count: 9 },
-    { key: "new", label: "Enquiry", count: 4 },
     { key: "interested", label: "Interested", count: 3 },
+    { key: "new", label: "Enquiry", count: 4 },
     { key: "won", label: "Booked", count: 1 },
     { key: "lost", label: "Lost", count: 0 },
   ]);
@@ -77,10 +77,10 @@ it("shows Junk only where the list has it or junk leads remain", () => {
 it("falls back to the desk's kinds, without counts until they arrive", () => {
   expect(stageTabs(null, null)).toEqual([
     { key: "open", label: "All leads", count: undefined },
+    { key: "interested", label: "Interested", count: undefined },
     { key: "new", label: "New", count: undefined },
     { key: "not_connected", label: "Not connected", count: undefined },
     { key: "follow_up", label: "Follow up", count: undefined },
-    { key: "interested", label: "Interested", count: undefined },
     { key: "won", label: "Won", count: undefined },
     { key: "lost", label: "Lost", count: undefined },
   ]);

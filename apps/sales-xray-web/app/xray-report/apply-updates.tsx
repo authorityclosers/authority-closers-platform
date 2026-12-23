@@ -23,6 +23,7 @@ import {
 } from "../leads/leads-client";
 import type { MoveOption } from "../leads/pipeline/pipeline-client";
 import type { Draft } from "../leads/pipeline/stage-sheet";
+import { openingOn, type OpeningHours } from "../leads/reminder-times";
 import { localInput } from "../leads/task-words";
 import type { NoteSuggestion } from "./ai-notes";
 import styles from "./apply-updates.module.css";
@@ -81,9 +82,14 @@ export function moveFor(
   );
 }
 
-/** A date the call named, as a time to call: its own time, else 11 AM that day. */
-export function callTimeOf(date: string): Date | null {
-  const at = new Date(/T\d/.test(date) ? date : `${date}T11:00:00`);
+/** A date the call named, as a time to call: its own time, else the team's
+ *  opening that day. */
+export function callTimeOf(
+  date: string,
+  hours: OpeningHours = null,
+): Date | null {
+  if (!/T\d/.test(date)) return openingOn(date, hours);
+  const at = new Date(date);
   return Number.isNaN(at.getTime()) ? null : at;
 }
 
@@ -122,11 +128,11 @@ export function useApplyUpdates({
       settle.current?.(false);
       let next: Opened | null = null;
       if (suggestion.key === "next_call") {
-        const at = callTimeOf(suggestion.date);
+        const at = callTimeOf(suggestion.date, lead.work_hours ?? null);
         if (at) next = { kind: "next_call", at };
       } else {
         const move = moveFor(lead.moves ?? [], suggestion);
-        const when = date ? callTimeOf(date) : null;
+        const when = date ? callTimeOf(date, lead.work_hours ?? null) : null;
         if (move)
           next = {
             kind: "move",

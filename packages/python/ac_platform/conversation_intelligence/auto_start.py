@@ -94,6 +94,8 @@ BATCH: Final = 20
 AGAIN: Final = tuple(timedelta(minutes=minutes) for minutes in (1, 5, 15, 30))
 # The seller's same recording has its report, or is being analysed, as another upload.
 SAME_RECORDING: Final = "same_recording"
+# An error nobody expected: tried again like a refusal for the moment.
+UNEXPECTED: Final = "unexpected"
 # These wait for a person: never tried again by itself.
 FOR_A_PERSON: Final = frozenset({"consent", "terms", "ai_off", "report_language", SAME_RECORDING})
 _LANGUAGES: Final = frozenset({"en", "hi-Deva+en", "mr-Deva+en"})
@@ -453,9 +455,23 @@ class AutoStart:
         for item in await self.candidates(moment):
             try:
                 outcomes.append(await self.start(item, moment))
-            except Exception:  # noqa: BLE001 - one call never stops the others; next tick retries
-                LOG.warning("Automatic start failed for one call; will retry")
+            except Exception as error:  # noqa: BLE001 - one call never stops the others
+                # Which call and what kind of error, never its text. Marked like a refusal, it
+                # is tried again after AGAIN and, after the last time, counted for the owner.
+                LOG.warning(
+                    "Automatic start failed for one call recording=%s error=%s",
+                    item.recording_id,
+                    type(error).__name__,
+                )
                 outcomes.append("error")
+                try:
+                    await self._wait(item, UNEXPECTED, moment)
+                except Exception as again:  # noqa: BLE001 - the database is away; next tick
+                    LOG.warning(
+                        "Automatic start not marked, will retry recording=%s error=%s",
+                        item.recording_id,
+                        type(again).__name__,
+                    )
         return outcomes
 
 

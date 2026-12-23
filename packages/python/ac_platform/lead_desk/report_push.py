@@ -15,8 +15,10 @@ carries ids only, like every lead alert; the app reads the words on the seller's
 - "Didn't finish": its newest accepted analysis stopped on an error three minutes to two
   hours ago, with no newer try and no report. A call held on purpose is not one, and a later
   try that works still says "Report ready".
-- The seller's own quiet hours apply: with them on, nothing buzzes outside working hours;
-  a report that finishes then stays unannounced (it is on the lead when they look).
+- The seller's own quiet hours apply: with them on, nothing buzzes outside working hours.
+- The bell says it to the same person whatever their phone does (``_tell``): one quiet
+  "Report ready" line, also in quiet hours, on an iPhone or a computer, and for a call on no
+  lead, whose line opens the report itself. Opening the report marks it read.
 - Each call is decided once. The decision is written to the workspace's Lead Desk settings
   under ``report_push`` or ``report_failed_push`` (ids only, the row locked, merged, its
   revision unchanged) before the pass commits and sends, so a retried or second pass never
@@ -35,7 +37,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
 
-from sqlalchemy import and_, exists, func, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -53,11 +55,12 @@ from ac_platform.conversation_intelligence.models import (
 )
 from ac_platform.conversation_intelligence.recovery_models import ConversationRetainedC5Version
 from ac_platform.conversation_intelligence.safe_stage_retry import retry_open
+from ac_platform.lead_desk import bell, notify_prefs
 from ac_platform.lead_desk import hours as work_hours
-from ac_platform.lead_desk import notify_prefs
 from ac_platform.lead_desk.call_evidence import OUTCOME
 from ac_platform.lead_desk.contracts import AlertText
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadDevice, LeadEvent
+from ac_platform.product_updates.models import Notification
 from ac_platform.tenancy.models import Membership
 
 if TYPE_CHECKING:
@@ -401,6 +404,53 @@ def _hears(config: Mapping[str, Any], person_id: UUID, now: datetime) -> bool:
     return not prefs.quiet or work_hours.inside(work_hours.parse(config), now)
 
 
+async def _tell(db: AsyncSession, ready: Ready, lead: Lead | None, now: datetime) -> None:
+    """The bell's quiet "Report ready" line for the person who made the call, once per call.
+    A company call has its own already (telephony.pipeline)."""
+    person_id = ready.person_id
+    if person_id is None or not await db.scalar(
+        select(Membership.person_id)
+        .where(
+            Membership.tenant_id == ready.tenant_id,
+            Membership.person_id == person_id,
+            Membership.status == "active",
+            Membership.ended_at.is_(None),
+        )
+        .limit(1)
+    ):
+        return
+    dedupe, own = (
+        f"{bell.REPORT_KEY}{ready.submission_id}",
+        f"/analysis/calls/{ready.submission_id}",
+    )
+    if await db.scalar(
+        select(Notification.id)
+        .where(
+            Notification.person_id == person_id,
+            or_(
+                Notification.dedupe_key == dedupe,
+                and_(Notification.kind == "report_ready", Notification.href == own),
+            ),
+        )
+        .limit(1)
+    ):
+        return
+    title, body = report_words(lead.name if lead is not None else "", ready.seconds)
+    db.add(
+        Notification(
+            person_id=person_id,
+            tenant_id=ready.tenant_id,
+            kind="report_ready",
+            dedupe_key=dedupe,
+            title=title,
+            body=body,
+            href=url(lead.id, ready.submission_id) if lead is not None else own,
+            urgent=False,
+            created_at=now,
+        )
+    )
+
+
 async def _offers_again(db: AsyncSession, ready: Ready, now: datetime) -> bool:
     """Whether the call's own screen offers "Try again" (``retry_open``, its rule). One call's
     odd history never stops the pass: it carries everyone's alerts."""
@@ -463,6 +513,8 @@ async def _decide(
                 entry["outcome"] = "held"
                 continue
             lead, why = await _lead_for(db, ready)
+            if key == KEY and why != "not_connected":
+                await _tell(db, ready, lead, now)
             if lead is None:
                 entry["outcome"] = why
                 continue

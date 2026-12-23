@@ -229,8 +229,13 @@ function useReportReady(events: readonly LeadEvent[]): boolean {
 export function LeadBrief({
   detail,
   onChanged,
+  headSays = false,
 }: {
   detail: LeadDetail;
+  /** The page's head has said what they want, what was promised and whether
+   *  anybody has called (23 Dec 2026): only what it did not say is told, and
+   *  what nobody knows is one line to ask, not a list of blanks. */
+  headSays?: boolean;
   onChanged?: (next: LeadDetail) => void;
 }) {
   const calls = useMemo(() => analysedCalls(detail.events), [detail.events]);
@@ -246,8 +251,15 @@ export function LeadBrief({
     }
   }, [prospect, calls, latest]);
   const said = useMemo(
-    () => (latest ? callBrief({ content: latest.report }) : null),
-    [latest],
+    () =>
+      latest
+        ? callBrief(
+            { content: latest.report },
+            new Date(),
+            detail.work_hours ?? null,
+          )
+        : null,
+    [latest, detail.work_hours],
   );
   const [open, setOpen] = useState(false);
   const [booking, setBooking] = useState(false);
@@ -256,6 +268,11 @@ export function LeadBrief({
   const nextAt = said?.next?.at ?? null;
   const canBook =
     !!nextAt &&
+    // Not a time that is in the plan already.
+    !(
+      lead.next_action_at &&
+      Math.abs(Date.parse(lead.next_action_at) - nextAt.getTime()) < 60_000
+    ) &&
     !!onChanged &&
     detail.can_edit &&
     lead.stage !== "won" &&
@@ -313,7 +330,7 @@ export function LeadBrief({
     : undefined;
   const cameFrom = fromPage ? `${fromPage} page` : null;
 
-  const rows: Row[] = talk
+  const all: Row[] = talk
     ? [
         { label: "Problem", value: fact("Main problem") },
         { label: "Goal", value: fact("Main goal", "Desired outcome") },
@@ -352,6 +369,24 @@ export function LeadBrief({
         { label: "Last call", value: lastCallWords(detail) },
       ];
 
+  const promised = detail.next_action_note?.trim();
+  const rows = headSays
+    ? all.filter(
+        ({ label, value, action }) =>
+          value &&
+          label !== "Interested in" &&
+          !(label === "Next step" && !action && nextStep === promised) &&
+          !(label === "Last call" && !lead.calls && !lead.attempts),
+      )
+    : all;
+  const ask =
+    headSays && !open
+      ? [
+          fact("Main problem") ? null : "Problem",
+          fact("Main goal", "Desired outcome") ? null : "Goal",
+        ].filter(Boolean)
+      : [];
+
   return (
     <section
       className={styles.card}
@@ -361,7 +396,10 @@ export function LeadBrief({
       <h3 id={id} className={styles.cardTitle}>
         Before you call
       </h3>
-      <Rows rows={rows} />
+      {rows.length ? <Rows rows={rows} /> : null}
+      {ask.length ? (
+        <p className={styles.briefAsk}>{`${ASK}: ${ask.join(" · ")}`}</p>
+      ) : null}
       {open ? (
         <div className={styles.briefMore}>
           {more.known.map(({ title, section }) => (

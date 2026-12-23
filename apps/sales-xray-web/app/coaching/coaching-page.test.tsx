@@ -53,7 +53,13 @@ describe("Coaching story", () => {
     );
     const card = host.querySelector("#coaching-focus")!.textContent!;
     expect(card.split(focus!.explanation)).toHaveLength(2);
-    expect(card).toContain("Try the report's suggested change.");
+    // The box "On your next call" holds the advice itself, not a pointer to it.
+    expect(card).not.toContain("Try the report's suggested change");
+    expect(
+      [...host.querySelectorAll("#coaching-focus span")].some(
+        (span) => span.textContent === focus!.explanation,
+      ),
+    ).toBe(true);
     expect(host.querySelector("#mission")!.textContent).toContain(
       `Try the report's suggested change: ${focus!.explanation}`,
     );
@@ -805,6 +811,26 @@ describe("Coaching story", () => {
     expect(host.textContent).not.toContain("Ask one impact question.");
     expect(fetch).toHaveBeenCalledOnce();
   });
+  it("heads one call's focus as one call, with no reason it can't give", () => {
+    const html = renderToStaticMarkup(
+      <CoachingStory
+        coaching={{
+          ...fictionalCoaching,
+          focus: { ...fictionalCoaching.focus!, status: "provisional" },
+        }}
+      />,
+    );
+    expect(html).toContain("What happened on this call");
+    for (const words of [
+      "Why this keeps happening",
+      "Why this focus",
+      "Likely reason",
+      "Compare the situations in two calls.",
+    ])
+      expect(html).not.toContain(words);
+    // What was said on the call still stands there.
+    expect(html).toContain("The handover consequence remained unclear.");
+  });
   it("keeps six pillars in narrative order, one mission and honest unknown progress", () => {
     const html = renderToStaticMarkup(
       <CoachingStory coaching={fictionalCoaching} />,
@@ -824,7 +850,9 @@ describe("Coaching story", () => {
       previous = position;
     }
     expect(html.match(/data-active-mission/g)).toHaveLength(1);
-    expect(html).toContain("Not clear yet");
+    // A row with no answer is left out.
+    expect(html).not.toContain("Not clear yet");
+    expect(html).not.toContain("enough evidence to say why");
     expect(html).toContain("Not Enough Evidence");
     // Regression said honestly; no trend arrow without a known trend.
     expect(html).toContain("Not enough calls on this skill to tell yet");

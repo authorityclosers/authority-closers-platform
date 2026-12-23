@@ -542,6 +542,38 @@ def test_the_desk_carries_inbound_and_cold_apart(postgres_harness: Any, tmp_path
             assert inbound["counts"]["open_leads"] == cool["counts"]["open_leads"] == 0
             assert inbound["counts"]["follow_ups_today"] == 0
             assert inbound["new_key"] == "new"
+            # Interested and the stage after the demo, by the company's own list, each
+            # the count of the list its tile opens.
+            assert inbound["counts"]["interested"] == inbound["counts"]["meetings_held"] == 0
+            journey = (await here.client.get(f"{BASE}/journey")).json()["stages"]
+            keen = next(s for s in journey if s["key"] == inbound["interested_key"])
+            assert keen["kind"] == "interested"
+            assert inbound["interested_label"] == keen["label"]
+            done = [s for s in journey if s["milestone"] == "appointment_done"]
+            assert inbound["held_key"] == (done[0]["key"] if done else None)
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead)
+                    .where(Lead.id == UUID(cold_two))
+                    .values(stage="interested", step=inbound["interested_key"])
+                )
+            moved = (await here.client.get(f"{BASE}")).json()["sides"]
+            assert moved["cold"]["counts"]["interested"] == 1
+            assert moved["inbound"]["counts"]["interested"] == 0
+            opened = await here.client.get(
+                f"{BASE}/leads",
+                params={
+                    "scope": "mine",
+                    "side": "cold",
+                    "view": "all",
+                    "step": inbound["interested_key"],
+                },
+            )
+            assert opened.json()["total"] == 1
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead).where(Lead.id == UUID(cold_two)).values(stage="new", step=None)
+                )
             # Each side's calls only; the whole day's numbers keep both.
             assert (inbound["numbers"]["calls"], inbound["numbers"]["connected"]) == (1, 1)
             assert (cool["numbers"]["calls"], cool["numbers"]["connected"]) == (1, 0)

@@ -565,6 +565,13 @@
   box-shadow: none;
 }
 
+/* Classic's Home keeps the thumb it has. */
+.periods[data-classic] > [role="group"] > span {
+  top: 2px;
+  bottom: 2px;
+  border-radius: calc(var(--sx-radius-sm) - 2px);
+}
+
 .periods > [role="group"] > button[aria-pressed="true"] {
   color: var(--sx-surface);
 }

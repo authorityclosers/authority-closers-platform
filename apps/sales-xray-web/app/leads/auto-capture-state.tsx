@@ -50,8 +50,9 @@ const holds: Record<string, { label: string; href: string; fix?: string }> = {
     href: "/settings/call-uploads",
   },
   signed_out: {
-    label: "Waiting · sign in on your phone",
+    label: "Waiting · this phone was signed out",
     href: "/settings/call-uploads",
+    fix: "Turn uploads on",
   },
   workspace: {
     label: "Waiting · switch to your organisation",
@@ -302,7 +303,7 @@ function folderTrack(
     return {
       ...base,
       label: "Automatic uploads are off",
-      fix: { label: "Check uploads", href: "/settings/call-uploads" },
+      fix: { label: "Turn uploads on", href: "/settings/call-uploads" },
     };
   if (health?.state === "not_recording" && health.cause === "recorder_off")
     return {
@@ -329,6 +330,25 @@ function folderTrack(
           label: "Check recording",
         },
   };
+}
+/** What the phone knows for certain stops this recording, right after the call: no need to
+ *  wait for a file to say it (the Saved screen). Null when it may still be coming. */
+export function knownReason(
+  folder: FolderRecorder | null,
+  call: CaptureCall | null,
+  now = Date.now(),
+): Track | null {
+  const health = folder?.health;
+  const certain =
+    health?.state === "permission_lost" ||
+    health?.state === "third_party_dialer" ||
+    health?.state === "off" ||
+    health?.fix === "folder" ||
+    (health?.state === "not_recording" && health.cause === "recorder_off");
+  if (!folder || !call || !certain) return null;
+  // An old reading says no more than "no recording yet".
+  const track = folderTrack(folder, now, call);
+  return track.label === "No recording yet" ? null : track;
 }
 /**
  * The phone's queue (app builds with autoCaptureHealth add a hold reason) and the capture guard's

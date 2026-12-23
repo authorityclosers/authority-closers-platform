@@ -673,7 +673,7 @@ export function AddLeadDialog({
               value={assign}
               onChange={setAssign}
               items={[
-                { key: "rules", label: "Best fit by the rules" },
+                { key: "rules", label: "By the rules" },
                 { key: "me", label: "Me" },
               ]}
             />
@@ -804,7 +804,7 @@ export function ContactsDialog({
               value={assign}
               onChange={setAssign}
               items={[
-                { key: "rules", label: "Best fit by the rules" },
+                { key: "rules", label: "By the rules" },
                 { key: "me", label: "Me" },
               ]}
             />

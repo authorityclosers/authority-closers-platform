@@ -6,6 +6,8 @@
  * a line with nothing behind it is left out; nothing is guessed.
  */
 
+import { openingOn, type OpeningHours } from "./reminder-times";
+
 export type CallBrief = {
   /** What happened, in one or two sentences. */
   summary: string | null;
@@ -44,21 +46,10 @@ function opening(value: unknown): string | null {
   return words(out || text, 220);
 }
 
-/** A plain YYYY-MM-DD from the Report becomes 10:00 that day, local time. */
-function dayAt(value: unknown, now: Date): Date | null {
-  if (typeof value !== "string") return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  if (!match) return null;
-  const at = new Date(
-    Number(match[1]),
-    Number(match[2]) - 1,
-    Number(match[3]),
-    10,
-    0,
-    0,
-    0,
-  );
-  return Number.isNaN(at.getTime()) || at.getTime() < now.getTime() ? null : at;
+/** A plain YYYY-MM-DD from the Report: the team's opening that day. */
+function dayAt(value: unknown, now: Date, hours: OpeningHours): Date | null {
+  const at = typeof value === "string" ? openingOn(value, hours) : null;
+  return at && at.getTime() >= now.getTime() ? at : null;
 }
 
 function first(list: unknown): Bag | null {
@@ -69,6 +60,7 @@ function first(list: unknown): Bag | null {
 export function callBrief(
   payload: unknown,
   now: Date = new Date(),
+  hours: OpeningHours = null,
 ): CallBrief | null {
   const outer = bag(payload);
   const content = bag(bag(outer.report).content ?? outer.content);
@@ -93,7 +85,7 @@ export function callBrief(
     words(first(content.objection_analysis)?.title) ??
     (outcome && /lost/i.test(outcome) ? words(final.lost_reason) : null);
 
-  const at = dayAt(final.follow_up_on, now);
+  const at = dayAt(final.follow_up_on, now, hours);
   const stepText =
     words(first(final.next_steps)?.text) ??
     words(step.text) ??

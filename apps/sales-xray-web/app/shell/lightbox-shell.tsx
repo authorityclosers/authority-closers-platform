@@ -154,6 +154,8 @@ import { useTabName } from "./use-tab-name";
 import type { CalmViewer } from "./calm/calm-areas";
 import { CalmSidebar } from "./calm/calm-sidebar";
 import { useDesktopUi } from "./calm/desktop-ui";
+import { recentCommands } from "./calm/recent-commands";
+import { useRecents } from "./calm/recents";
 import { GuestSwitcher, WorkspaceSwitcher } from "./workspace-switcher";
 import { WorkspacePicker, WorkspaceTile } from "./workspace-picker";
 import { Sheet } from "../ui/sheet";
@@ -1540,10 +1542,20 @@ function LightboxShellFrame({
   // Screens add their own commands and searches while they are on screen
   // (ui/command-registry.ts).
   const registered = useRegisteredCommands();
-  const allCommands = useMemo(
-    () => [...commands, ...registered.commands],
-    [commands, registered.commands],
-  );
+  // The New layout's search opens on the leads, calls and chats opened last
+  // (12 Dec 2026: recents before shortcuts); the places stand in the menu
+  // beside it, so they wait for the first letter.
+  const recents = useRecents();
+  const allCommands = useMemo(() => {
+    if (!calm) return [...commands, ...registered.commands];
+    return [
+      ...recentCommands(recents, shownPath, go),
+      ...commands.map((command) =>
+        command.group === "Go to" ? { ...command, typedOnly: true } : command,
+      ),
+      ...registered.commands,
+    ];
+  }, [calm, commands, go, recents, registered.commands, shownPath]);
   const leadsSearchedElsewhere = registered.keys.includes("leads");
   // Leads that match (the team's for owners and admins, your own for
   // sellers), recent calls by name, and a step that searches every call;
@@ -1928,7 +1940,6 @@ function LightboxShellFrame({
                 ? { unseen: unseenNews, open: openNews }
                 : null
             }
-            bell={bell}
             account={
               authenticated && !guest
                 ? {
@@ -2675,6 +2686,13 @@ function LightboxShellFrame({
             ) : null}
             {calmTeamHome ? null : (
               <>
+                {/* The New layout's bell stands here with its number, as on a
+                    phone; its place is kept while the session settles. */}
+                {calm && !guest
+                  ? (bell ?? (
+                      <span className={styles.barSlot} aria-hidden="true" />
+                    ))
+                  : null}
                 <ThemeToggle />
                 {/* The New layout's account lives at the rail's foot (owner,
                     15 Dec 2026: "two options, one at the bottom and one at the

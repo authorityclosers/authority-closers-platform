@@ -167,7 +167,7 @@ it("lets the seller go once the answer is safe on the phone, and tells where the
   rememberCallToAnswer(ACCOUNT, call);
   await open();
   expect(document.body.textContent).toContain("How did the call with");
-  await act(async () => button("No answer").click());
+  await act(async () => button("Not connected").click());
   await flush();
 
   // Nobody is held, the answer waits here, and the screen says so.
@@ -228,7 +228,7 @@ it("doesn't offer the note of a kept answer a second time", async () => {
   keepDraft(`after-call:${LEAD}`, "Asked for the fee sheet");
   rememberCallToAnswer(ACCOUNT, ended());
   await open();
-  await act(async () => button("No answer").click());
+  await act(async () => button("Not connected").click());
   await flush();
   expect(unsentWrites()[0].body).toContain("Asked for the fee sheet");
   expect(readDraft(`after-call:${LEAD}`)).toBe("");
@@ -415,7 +415,7 @@ it("says above Save why an answer wasn't taken, with Reload there and no card ov
   refusal = { status: 409, detail: "This lead changed." };
   rememberCallToAnswer(ACCOUNT, ended());
   await open();
-  await act(async () => button("No answer").click());
+  await act(async () => button("Not connected").click());
   await flush();
   const line = () => document.querySelector('[role="alert"]');
   expect(line()?.textContent).toContain("Someone changed this lead.");
@@ -446,7 +446,7 @@ it("says the server's own reason above Save, with nothing to reload", async () =
   refusal = { status: 422, detail: "Pick a time that's still ahead." };
   rememberCallToAnswer(ACCOUNT, ended());
   await open();
-  await act(async () => button("No answer").click());
+  await act(async () => button("Not connected").click());
   await flush();
   expect(document.querySelector('[role="alert"]')?.textContent).toBe(
     "Not saved yet. Pick a time that's still ahead.",

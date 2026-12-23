@@ -13,6 +13,8 @@ import {
   captureLine,
   recordingLine,
 } from "./capture-setup-panel";
+import type { RecordingHealthState } from "../leads/native-phone";
+import { faultMessage, phoneFault } from "./phone-fault";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -532,6 +534,72 @@ it("helps whoever isn't set up from the hero, with the steps for their phone", a
   expect(document.body.textContent).toContain(
     "On Asha's phone, open Sales XRay.",
   );
+});
+
+const broken = (
+  cause: string,
+  state = "permission_lost",
+  stale = false,
+): Partial<CaptureTeamRow> => ({
+  devices: [
+    {
+      device: "install",
+      name: "Redmi 13",
+      call_log_off: false,
+      recording: null,
+      capture_health: {
+        state: state as RecordingHealthState,
+        cause,
+        consecutive_misses: 3,
+        reported_at: "2026-12-04T03:00:00Z",
+        stale,
+      },
+    },
+  ],
+});
+
+it("names that phone's fault in the help sheet, not the whole setup", async () => {
+  await mount([row("Karan Fictional", "set_up", broken("folder_access_lost"))]);
+  const help = [...host.querySelectorAll("button")].find(
+    (button) => button.textContent === "Fix phone",
+  );
+  await act(async () => help?.click());
+  const said = document.body.textContent ?? "";
+  expect(said).toContain("Fix Karan's phone");
+  expect(said).toContain("Its recordings folder is no longer allowed.");
+  expect(said).toContain("On Karan's Redmi 13, open Sales XRay.");
+  expect(said).toContain("Choose the recordings folder again and allow it.");
+  expect(said).not.toContain("Allow call recording and place");
+});
+
+it("has steps and a message for every fault a phone reports, and none for a new phone", () => {
+  for (const [state, causes] of Object.entries({
+    off: ["uploads_off"],
+    no_recorder: ["no_recorder"],
+    permission_lost: ["folder_access_lost", "call_permission_lost"],
+    switch_dialer: ["private_dialer", "dialer_changed"],
+    third_party_dialer: ["third_party_dialer"],
+    needs_folder: ["needs_folder"],
+    not_recording: ["recorder_off", "wrong_folder", "no_recordings"],
+  }))
+    for (const cause of causes) {
+      const fault = phoneFault(row("Karan F", "set_up", broken(cause, state)));
+      expect(fault?.steps.length, cause).toBeGreaterThan(0);
+      const message = faultMessage(fault!);
+      expect(message).toContain("from your Redmi 13");
+      expect(message).toContain("1. Open Sales XRay.");
+      // The iPhone app shows these words too.
+      expect(message).not.toMatch(/android|google/i);
+    }
+  const old = broken("recording_found", "ready", true);
+  expect(phoneFault(row("Karan F", "set_up", old))?.what).toContain(
+    "hasn't reported",
+  );
+  const silent = row("Karan F", "set_up", { call_log_off: "Redmi 13" });
+  expect(phoneFault(silent)?.steps[0]).toContain("Log work calls");
+  const fresh = row("Karan F", "not_started", broken("needs_folder"));
+  expect(phoneFault(fresh)).toBeNull();
+  expect(phoneFault(row("Karan F", "set_up"))).toBeNull();
 });
 
 it("shows the phone confirmation rate separately from manual picks and unresolved calls", async () => {

@@ -122,7 +122,41 @@ export function createUpdatesStore(isCurrent = () => true) {
 let owner: string | null = null;
 let shared = createUpdatesStore();
 const subscribers = new Set<() => void>();
-const notify = () => subscribers.forEach((listener) => listener());
+const notify = () => {
+  subscribers.forEach((listener) => listener());
+  readOpenedReports();
+};
+// A report being read needs no "Report ready" any more, however it was opened
+// (its push, the Calls list, the lead): its bell line goes read. The bell loads
+// a moment after the page, so what was opened is remembered until it has.
+const openedReports = new Set<string>();
+let settling = false;
+function readOpenedReports() {
+  if (settling || !openedReports.size || owner === null) return;
+  const ids = shared
+    .getSnapshot()
+    .notifications.filter(
+      (entry) =>
+        entry.kind === "report_ready" &&
+        !entry.read &&
+        [...openedReports].some((call) => entry.href?.endsWith(call)),
+    )
+    .map((entry) => entry.id);
+  if (!ids.length) return;
+  settling = true;
+  void shared
+    .markRead(ids)
+    .catch(() => undefined)
+    .finally(() => {
+      settling = false;
+    });
+}
+/** This call's report is on screen. */
+export function reportOpened(callId: string) {
+  if (!callId) return;
+  openedReports.add(callId);
+  readOpenedReports();
+}
 let unsubscribe = shared.subscribe(notify);
 function bindUpdatesStore(key: string | null) {
   if (key !== owner) {

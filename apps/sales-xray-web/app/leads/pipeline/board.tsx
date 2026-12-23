@@ -140,7 +140,12 @@ export function BoardCard({
           )}
           {showOwner && lead.owner_name ? (
             <span className={styles.owner} title={lead.owner_name}>
-              <Avatar name={lead.owner_name} size={24} />
+              <Avatar
+                key={lead.owner_photo_url ?? lead.owner_name}
+                name={lead.owner_name}
+                photoUrl={lead.owner_photo_url ?? undefined}
+                size={24}
+              />
               <span className={styles.srOnly}>{initials(lead.owner_name)}</span>
             </span>
           ) : null}

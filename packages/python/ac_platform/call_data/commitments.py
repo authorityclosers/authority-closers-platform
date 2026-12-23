@@ -14,6 +14,10 @@ promised, what they promised) is a card on the after-call sheet:
   earliest open call back) and the lead's next-action note says what it is for;
 - a time the seller typed for the next call is never overridden: the card shows both,
   and only the seller's own change picks the call's time;
+- the time the after-call question opened with, left as it was, is nobody's choice: a
+  call back heard surely, on a day still ahead, sets the next call instead (an undo puts
+  the question's time back);
+- a day agreed with no time of day is at the team's opening, as "Tomorrow morning" is;
 - unanswered after the workspace's minutes (15 by default), Sales XRay adds it by
   itself, "Auto from call", and one tap undoes it.
 
@@ -40,6 +44,7 @@ from ac_platform.call_data.engine import IST
 from ac_platform.call_data.models import CallDataRun, CallObject, CallObjectDecision
 from ac_platform.call_data.values import CallValueError, display, validate_value
 from ac_platform.lead_desk import commitments as promises
+from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk.contracts import TaskAction, TaskChange, TaskCommand
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent, LeadTask
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
@@ -69,6 +74,10 @@ SAME: Final = promises.SAME_PROMISE  # two times this close are one promise
 # The after-call sheet's "in one hour" is a quick choice, not a time the seller typed.
 QUICK_CHOICE: Final = timedelta(hours=1)
 QUICK_SLACK: Final = timedelta(minutes=3)
+# Heard at least this surely, a call back sets the next call over a time nobody chose.
+SURE: Final = 0.8
+# When the team opens, with no work hours set (the web's "Tomorrow morning").
+OPENING: Final = time(10, 0)
 
 SETTINGS_KEY: Final = "after_call_auto_minutes"
 DEFAULT_AUTO_MINUTES: Final = 15
@@ -183,11 +192,25 @@ def task_command(root_id: UUID) -> UUID:
     return uuid5(root_id, TASK_KEY)
 
 
+def opening(connection: Any, tenant_id: UUID) -> time:
+    """When this team's day begins: a day agreed with no time of day is called then."""
+    config = connection.scalar(
+        select(LeadDeskSettings.config).where(LeadDeskSettings.tenant_id == tenant_id)
+    )
+    team = work_hours.parse(config or {})
+    return OPENING if team is None else team.start
+
+
 def _moment(
-    when: Mapping[str, Any] | None, at: datetime, *, typed: bool = False
+    when: Mapping[str, Any] | None,
+    at: datetime,
+    *,
+    typed: bool = False,
+    opens: time = OPENING,
 ) -> datetime | None:
     """The moment a heard time means, said at ``at``: its words settle the day
-    (``promises.settle``). ``typed``: a person gave this date and time; it stays."""
+    (``promises.settle``), and a day alone is at ``opens``. ``typed``: a person gave this
+    date and time; it stays."""
     if not isinstance(when, Mapping):
         return None
     if not typed:
@@ -196,7 +219,7 @@ def _moment(
     if not isinstance(day, str):
         return None
     try:
-        hour, minute = 10, 0
+        hour, minute = opens.hour, opens.minute
         clock = when.get("time")
         if isinstance(clock, str):
             hour, minute = (int(part) for part in clock.split(":")[:2])
@@ -259,6 +282,7 @@ def _load(connection: Any, tenant_id: UUID, where: Any, now: datetime) -> list[C
     for item in items:
         if item.row.type_key in (CONTEXT, NEXT_STEP) and item.status != "rejected":
             context.setdefault(item.row.recording_id, []).append(item.shown_display)
+    opens = opening(connection, tenant_id)
     cards: list[Card] = []
     for item in found:
         chain = [item.row.id]
@@ -299,6 +323,7 @@ def _load(connection: Any, tenant_id: UUID, where: Any, now: datetime) -> list[C
                     when,
                     made.get(item.row.recording_id, call_at),
                     typed=item.status == "edited",
+                    opens=opens,
                 ),
                 answer=answer,
                 context=extra[:3],
@@ -342,6 +367,8 @@ class LeadPlan:
     seller_note: bool
     # The seller's own remark on their last answer (what an undo puts back).
     remark: str | None = None
+    # The next call is the time the after-call question opened with: nobody chose it.
+    preset: datetime | None = None
 
 
 def _parse(moment: object) -> datetime | None:
@@ -355,8 +382,9 @@ def _parse(moment: object) -> datetime | None:
 
 def lead_plan(connection: Any, tenant_id: UUID, lead: Any) -> LeadPlan:
     """The next call a person typed (the after-call sheet or "set next call"; the sheet's
-    one-hour quick choice and the desk's own retry don't count), or an open call back a
-    person added at that time; and whether the next-action note is their remark."""
+    one-hour quick choice, the time it opened with and the desk's own retry don't count),
+    or an open call back a person added at that time; and whether the next-action note is
+    their remark."""
     due = lead.next_action_at
     latest = connection.execute(
         select(LeadEvent.kind, LeadEvent.data, LeadEvent.created_at)
@@ -370,6 +398,7 @@ def lead_plan(connection: Any, tenant_id: UUID, lead: Any) -> LeadPlan:
         .limit(1)
     ).first()
     typed: datetime | None = None
+    preset: datetime | None = None
     remark = False
     said: object = None
     if latest is not None and isinstance(latest.data, dict):
@@ -377,7 +406,9 @@ def lead_plan(connection: Any, tenant_id: UUID, lead: Any) -> LeadPlan:
         if due is not None and follow is not None and abs(follow - due) < timedelta(minutes=1):
             quick = abs(follow - (latest.created_at + QUICK_CHOICE)) <= QUICK_SLACK
             retry = latest.kind == "result" and latest.data.get("connected") is False
-            if not quick and not retry:
+            if latest.data.get("follow_up_chosen") is False:
+                preset = due
+            elif not quick and not retry:
                 typed = due
         said = latest.data.get("remark")
         remark = bool(
@@ -397,8 +428,26 @@ def lead_plan(connection: Any, tenant_id: UUID, lead: Any) -> LeadPlan:
         )
         typed = due if own is not None else None
     return LeadPlan(
-        lead, typed, remark, said.strip()[:NOTE_LIMIT] if isinstance(said, str) and said else None
+        lead,
+        typed,
+        remark,
+        said.strip()[:NOTE_LIMIT] if isinstance(said, str) and said else None,
+        preset if typed is None else None,
     )
+
+
+def next_call(card: Card, plan: LeadPlan, now: datetime) -> datetime | None:
+    """When a call back added by itself is: the time the seller typed; else the one heard;
+    but the time the question opened with stays unless the call named a day surely, and
+    that day is still ahead."""
+    if card.kind != "call_back":
+        return card.due_at
+    if plan.seller_time is not None:
+        return plan.seller_time
+    if plan.preset is None:
+        return card.due_at
+    sure = float(card.item.row.confidence) >= SURE
+    return card.due_at if sure and card.due_at is not None and card.due_at > now else plan.preset
 
 
 def reading(connection: Any, tenant_id: UUID, lead_id: UUID, now: datetime) -> bool:
@@ -1049,13 +1098,16 @@ async def _cancel(desk: LeadDesk, card: Card, plan: LeadPlan, command_id: UUID) 
         task.id,
         TaskAction(command_id=uuid5(command_id, "cancel"), expected_revision=task.revision),
     )
-    # Added at the time the seller typed: the desk clears a next call that was the closed
-    # task's due; the seller's own time and remark come back.
-    seller = plan.seller_time
-    if seller is not None and task.kind == "call_back" and task.starts_at == seller:
+    # The desk clears a next call that was the closed task's due. The seller's own time and
+    # remark come back, and so does the time the question opened with when this took its place.
+    value = card.answer.value if card.answer is not None else None
+    before = plan.seller_time if task.starts_at == plan.seller_time else None
+    if before is None and isinstance(value, dict):
+        before = _parse(value.get("instead_of"))
+    if before is not None and task.kind == "call_back":
         lead = await desk._lead(plan.lead.id, lock=True)
         if lead.next_action_at is None and lead.stage not in CLOSED_STAGES:
-            lead.next_action_at = seller
+            lead.next_action_at = before
             lead.next_action_note = plan.remark
             await desk.db.flush()
 
@@ -1152,27 +1204,32 @@ async def add_unanswered(database: Any, now: datetime) -> int:
                 minutes=minutes
             ):
                 continue
-            seller = plan.seller_time if card.kind == "call_back" else None
-            due = seller or card.due_at
+            due = next_call(card, plan, now)
             if due is None or due < now - timedelta(days=1):
                 continue
-            differs = (
-                seller is not None and card.due_at is not None and abs(card.due_at - seller) > SAME
-            )
+            differs = card.due_at is not None and abs(card.due_at - due) > SAME
+            instead_of = plan.preset if card.kind == "call_back" else None
+            planned = lead.next_action_at if card.kind == "call_back" else None
             note = _note(card, auto=True, extra=None, heard_at=card.due_at if differs else None)
             try:
                 async with database.begin_nested():
                     task = await _make_task(
                         desk, card, plan, kind=card.kind, due=due, note=note, auto=True
                     )
+                    marks: dict[str, Any] = {"via": AUTO_VIA, "task_id": str(task.id)}
+                    if instead_of is not None:
+                        marks["instead_of"] = instead_of.isoformat()
+                    # The next call is where it was already: nothing to tell the seller.
+                    if planned is not None and abs(planned - due) <= SAME:
+                        marks["as_planned"] = True
                     await database.run_sync(
-                        lambda session, card=card, task=task: _write_answers(
+                        lambda session, card=card, marks=marks: _write_answers(
                             session.connection(),
                             card,
                             decision="auto_filled",
                             person_id=None,
                             command_id=uuid5(card.root_id, AUTO_KEY),
-                            value={"via": AUTO_VIA, "task_id": str(task.id)},
+                            value=marks,
                             shown=None,
                             now=now,
                         )

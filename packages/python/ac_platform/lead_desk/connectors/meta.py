@@ -58,9 +58,10 @@ BACKFILL_DAYS: Final[int] = 90
 OLDER_DAYS: Final[tuple[int, ...]] = (7, 30, 90)
 # "How many older leads": the most read to count them; past it the page says "2,000+".
 COUNT_MAX: Final[int] = 2000
-# Connecting and the scheduled pull read the last week straight away.
+# The scheduled pull reads from its last good pull, a week back at most: after Meta refused
+# for days it reads all of those days. It goes page by page only as far as the leads go.
 PULL_DAYS: Final[int] = 7
-PULL_MAX: Final[int] = 1000
+PULL_MAX: Final[int] = 10_000
 PAGE_SIZE: Final[int] = 100
 MAX_FORMS: Final[int] = 500
 MAX_AD_ACCOUNTS: Final[int] = 50

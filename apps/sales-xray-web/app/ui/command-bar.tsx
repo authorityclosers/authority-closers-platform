@@ -49,6 +49,8 @@ export type Command = {
   /** "Show all leads", "No leads called …": a line about the results, not one
    *  of them, so its group shows no count. */
   about?: boolean;
+  /** Left out while nothing is typed: the menu beside the sheet holds it. */
+  typedOnly?: boolean;
 };
 
 /**
@@ -104,8 +106,13 @@ export const COMMAND_SEARCH_DELAY_MS = 200;
 
 const NOTHING_FOUND = { words: "", results: [] as Command[] };
 
-/** With nothing typed, these groups show as tiles, in this order. */
-const RESTING = ["Actions", "Go to"];
+/** What was open last: shown while nothing is typed; typed words find the
+ *  leads and calls themselves. */
+const RECENT = "Recent";
+
+/** With nothing typed, these groups show, in this order: what was open a
+ *  moment ago as rows, then the actions and the places as tiles. */
+const RESTING = [RECENT, "Actions", "Go to"];
 
 /** While typing, people first: leads, then calls, then places and actions. */
 const TYPED = ["Leads", "Calls", "Go to", "Actions"];
@@ -242,7 +249,12 @@ export function CommandBar({
     Boolean(search) && words.length >= 2 && found.words !== words;
   const results = useMemo(() => {
     const listed = [
-      ...matchCommands(commands, words),
+      ...(words
+        ? matchCommands(
+            commands.filter((command) => command.group !== RECENT),
+            words,
+          )
+        : commands.filter((command) => !command.typedOnly)),
       ...(words.length >= 2 && found.words === words ? found.results : []),
     ];
     // At rest: the actions first, as tiles, then the places as a grid
@@ -277,6 +289,7 @@ export function CommandBar({
           {
             Actions: "actions",
             "Go to": "navigation",
+            Recent: "navigation",
             Leads: "leads",
             Calls: "calls",
             Reports: "reports",

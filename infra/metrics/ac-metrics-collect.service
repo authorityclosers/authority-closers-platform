@@ -8,7 +8,9 @@ Requires=docker.service
 Type=oneshot
 # Export every environment to the read-only metrics store mounted by production Admin.
 Environment="AC_METRICS_ENVIRONMENTS=development staging production"
-ExecStart=/usr/local/sbin/ac-metrics-collect
+# "-": one environment's export failing (its line is in the journal) never holds back the
+# alerts below; they say themselves when the numbers they read are old.
+ExecStart=-/usr/local/sbin/ac-metrics-collect
 # AI budget alerts from the fresh export: owner's AC Pulse task, one Telegram line,
 # a Telegram line per ceiling or period change. Production only unless set (19 Oct 2026).
 ExecStartPost=-/usr/local/sbin/ac-budget-alerts --apply

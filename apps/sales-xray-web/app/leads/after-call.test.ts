@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { FRESH_MS, afterCall } from "./after-call";
+import { FRESH_MISS_MS, FRESH_MS, afterCall, unanswered } from "./after-call";
 import type { LeadEvent } from "./leads-client";
 import type { NativeCall } from "./native-phone";
 
@@ -76,15 +76,29 @@ it("asks after the phone app's own call when it connected", () => {
   ).toBe(true);
 });
 
-it("offers the chip after a missed or unanswered call, saying what the phone saw", () => {
+it("asks after a call nobody took too, while it is fresh and not answered", () => {
   const missed = phoneCall({
     connected: false,
     result: "no_answer",
     durationSeconds: 0,
   });
-  expect(ask({ phoneCall: missed })).toEqual({
+  expect(ask({ phoneCall: missed })).toEqual({ ask: true, heard: missed });
+  // Its answer is in already.
+  expect(
+    ask({
+      phoneCall: missed,
+      events: [event({ kind: "result", at: ago(0) })],
+    }).ask,
+  ).toBe(false);
+  // Long gone: the light chip, saying what the phone saw.
+  const old = phoneCall({
+    ...missed,
+    startedMs: NOW - FRESH_MISS_MS - 60_000,
+    endedMs: NOW - FRESH_MISS_MS - 1,
+  });
+  expect(ask({ phoneCall: old })).toEqual({
     ask: false,
-    heard: missed,
+    heard: old,
     hint: "Your phone says nobody answered.",
   });
   // No word on connecting and no talk time (a phone without call-history
@@ -92,6 +106,24 @@ it("offers the chip after a missed or unanswered call, saying what the phone saw
   expect(
     ask({ phoneCall: phoneCall({ connected: null, durationSeconds: 0 }) }).ask,
   ).toBe(true);
+});
+
+it("knows a call nobody took from one the phone can't tell", () => {
+  expect(unanswered(phoneCall({ connected: false }))).toBe(true);
+  expect(
+    unanswered(
+      phoneCall({
+        connected: null,
+        durationSeconds: 0,
+        confirmation: "call_log",
+      }),
+    ),
+  ).toBe(true);
+  // No call-history access: 0 seconds says nothing.
+  expect(unanswered(phoneCall({ connected: null, durationSeconds: 0 }))).toBe(
+    false,
+  );
+  expect(unanswered(phoneCall({}))).toBe(false);
 });
 
 it("asks after a call the phone logged from its own dialler, with talk time", () => {

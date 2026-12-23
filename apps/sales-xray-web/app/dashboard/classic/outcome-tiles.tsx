@@ -475,7 +475,7 @@ export function OutcomeTiles({
   const compared = tiles.some((key) => "compare" in TILES[key]);
   return (
     <>
-      <div className={styles.periods}>
+      <div className={styles.periods} data-classic="">
         <Segmented
           data-sx-feature="home_outcome_tiles_period"
           telemetryValues={{ "1": "days_1", "7": "days_7", "30": "days_30" }}

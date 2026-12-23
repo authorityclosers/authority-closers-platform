@@ -1,11 +1,12 @@
 /**
  * When a lead asks "How did it go?" (owner, 23 Oct 2026: "only after a real
- * call"). Only when a connected call is detected and not answered yet: the
- * phone app's own call that connected, or a call the phone logged from its own
- * dialler with talk time. Never after a WhatsApp or an email, a missed or
- * unanswered call, or a call whose end the page couldn't see (a browser hands
- * the number to the dialler and only knows the seller came back): those get a
- * light "Log this" chip instead, with a line saying what it is about.
+ * call"): after a call the phone app placed, whether it connected or not, or
+ * one the phone logged from its own dialler with talk time, not answered yet.
+ * A call the phone says nobody took opens with Not connected chosen, one tap
+ * to save, while it is fresh; it holds nobody (pending-answer.ts). Never after
+ * a WhatsApp or an email, or a call whose end the page couldn't see (a browser
+ * hands the number to the dialler and only knows the seller came back): those
+ * get a light "Log this" chip instead, with a line saying what it is about.
  */
 
 import type { LeadEvent } from "./leads-client";
@@ -34,11 +35,20 @@ const CHANNEL: Record<string, string> = {
   email: "by email",
 };
 
-// Asked unless the phone knows the call didn't connect (owner, 19 Nov 2026:
-// "after the call the pop-up doesn't ask"). A phone without call-history
-// access (Aniket's Oppo, 19 Nov) reports neither connecting nor talk time,
-// so every call it placed went unasked; the question has "Didn't get through".
-const connected = (call: NativeCall) => call.connected !== false;
+/** A call that didn't connect is asked about this long after it ended. */
+export const FRESH_MISS_MS = 30 * 60 * 1000;
+
+/**
+ * The phone knows nobody talked: it says so, or its call history has 0 seconds.
+ * A phone without call-history access reports neither connecting nor talk time
+ * (19 Nov 2026): that call may well have connected, so nothing is chosen.
+ */
+export function unanswered(call: NativeCall): boolean {
+  return (
+    call.connected === false ||
+    (call.durationSeconds === 0 && call.confirmation === "call_log")
+  );
+}
 
 const time = (event: LeadEvent) => Date.parse(event.at) || 0;
 
@@ -92,7 +102,13 @@ export function afterCall({
   events: LeadEvent[];
   now?: number;
 }): AfterCall {
-  if (phoneCall && connected(phoneCall)) return { ask: true, heard: phoneCall };
+  if (
+    phoneCall &&
+    (!unanswered(phoneCall) ||
+      (now - (phoneCall.endedMs ?? phoneCall.startedMs) <= FRESH_MISS_MS &&
+        !isAnswered(events, new Date(phoneCall.startedMs).toISOString())))
+  )
+    return { ask: true, heard: phoneCall };
   if (phoneCall)
     return {
       ask: false,

@@ -12,6 +12,7 @@ import {
   CircleCheck,
   CircleSlash,
   ChevronRight,
+  Smartphone,
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -50,6 +51,7 @@ import {
   holdWords,
   unrecordedLine,
   rowTap,
+  type Headline,
   type Where,
 } from "./call-uploads-rules";
 import styles from "./call-uploads.module.css";
@@ -70,20 +72,28 @@ export function CallUploads() {
   const [setup, setSetup] = useState<SetupStatus | null>(null);
   const [items, setItems] = useState<AutoCaptureItem[]>([]);
   const [now, setNow] = useState(() => Date.now());
+  /** The phone has answered, or its time to answer has passed. */
+  const [answered, setAnswered] = useState(false);
+  /** Its list of calls is read: until then there are no figures, never a 0. */
+  const [listed, setListed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [agreeing, setAgreeing] = useState(false);
   const [shareHelp, setShareHelp] = useState(false);
 
   const refresh = useCallback(() => {
-    void Promise.all([
-      autoCaptureStatus(),
-      setupStatus(),
-      autoCaptureStates(),
-    ]).then(([nextStatus, nextSetup, nextItems]) => {
-      setStatus(nextStatus);
-      setSetup(nextSetup);
-      setItems(nextItems);
+    // The list takes a slow phone much longer: what is wrong doesn't wait for it.
+    void Promise.all([autoCaptureStatus(), setupStatus()]).then(
+      ([nextStatus, nextSetup]) => {
+        setStatus(nextStatus);
+        setSetup(nextSetup);
+        setNow(Date.now());
+        setAnswered(true);
+      },
+    );
+    void autoCaptureStates().then((next) => {
+      setItems(next);
       setNow(Date.now());
+      setListed(true);
     });
   }, []);
 
@@ -136,11 +146,21 @@ export function CallUploads() {
   };
 
   if (where === null) return null;
-  const top = headline(where, status, setup, now);
+  // A small phone takes a few seconds to answer: until then nothing is claimed.
+  const asking = where === "android" && !answered;
+  const top: Headline = asking
+    ? {
+        tone: "blocked",
+        title: "Checking this phone",
+        line: "This takes a few seconds.",
+        action: null,
+      }
+    : headline(where, status, setup, now);
   const { today, waiting, failed } = counts(items, now);
   const wifiOnly = status?.wifiOnly ?? false;
-  const Icon =
-    top.tone === "ok"
+  const Icon = asking
+    ? Smartphone
+    : top.tone === "ok"
       ? CircleCheck
       : top.tone === "blocked"
         ? CircleSlash
@@ -150,6 +170,9 @@ export function CallUploads() {
     switch (top.action) {
       case "turn_on":
         return void turnOn(wifiOnly);
+      case "again":
+        setAnswered(false);
+        return refresh();
       case "agree":
         return setAgreeing(true);
       case "notices":
@@ -177,6 +200,7 @@ export function CallUploads() {
   };
   const actionLabel: Record<string, string> = {
     turn_on: "Turn uploads on",
+    again: "Try again",
     agree: "Read and agree",
     notices: "Allow notices",
     calls: "Allow call history",
@@ -263,6 +287,7 @@ export function CallUploads() {
         ) : null}
         {where === "android" &&
         status?.supported &&
+        listed &&
         (top.tone === "ok" || top.tone === "attention") ? (
           <dl className={styles.figures}>
             <div>

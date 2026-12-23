@@ -30,13 +30,8 @@ import {
 } from "../workspace-access";
 import { resetHomeReads } from "./home-load";
 import type { FloorSide } from "./home-side";
-import {
-  CLOSE_RATE,
-  DEFAULT_DEAL,
-  MoneyCard,
-  moneyIn,
-  moneySize,
-} from "./money-card";
+import { MoneyCard, moneySize } from "./money-card";
+import { forgetMoneyOpened } from "./money-sum";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -54,36 +49,11 @@ const ALL = {
 };
 const LATE = { new: 3, not_connected: 6, interested: 4, follow_up: 10 };
 
-it("counts each lead once: a late one is slipping, no longer coming", () => {
-  expect(CLOSE_RATE).toBe(0.05);
-  expect(DEFAULT_DEAL).toBe(100_000);
-  expect(moneyIn({ all: ALL, late: LATE }, null)).toEqual({
-    deal: 100_000,
-    // 40 not connected + the 17 late ones that are not among them.
-    slipping: { worth: 285_000, leads: 57, notConnected: 40, late: 23 },
-    // 50 interested or in follow-up, less the 14 of them that are late.
-    coming: { worth: 180_000, leads: 36, interested: 30, followUp: 20 },
-  });
-});
-
-it("uses the workspace's typical deal once it is set, and never goes below zero", () => {
-  expect(moneyIn({ all: ALL, late: LATE }, 50_000).slipping.worth).toBe(
-    142_500,
-  );
-  expect(moneyIn({ all: {}, late: {} }, 0).deal).toBe(DEFAULT_DEAL);
-  const odd = moneyIn({ all: { follow_up: -2 }, late: { follow_up: 4 } }, null);
-  expect(odd.coming).toEqual({
-    worth: 0,
-    leads: 0,
-    interested: 0,
-    followUp: 0,
-  });
-});
-
 it("draws both amounts at one size, by the longer one", () => {
   expect(moneySize(["₹2.8 L", "₹1.8 L"])).toBeUndefined();
   expect(moneySize(["₹2.8 L", "₹17.4 L"])).toBe("mid");
-  expect(moneySize(["₹45,000", "₹123.4 Cr"])).toBe("long");
+  expect(moneySize(["₹45,000", "₹12.35 Cr"])).toBe("long");
+  expect(moneySize(["₹1.2 L", "All late"])).toBe("mid");
 });
 
 let root: Root;
@@ -96,6 +66,7 @@ const targets = {
   sellers: [],
   sellers_set_own: true,
   typical_deal: null as number | null,
+  wins_in_100: null as number | null | undefined,
   revision: 4,
   can_manage: true,
 };
@@ -103,6 +74,7 @@ const targets = {
 function answer(
   all: Record<string, number> | null,
   mine: Partial<typeof targets> = {},
+  late: Record<string, number> = LATE,
 ) {
   vi.stubGlobal(
     "fetch",
@@ -118,6 +90,7 @@ function answer(
             ...targets,
             ...mine,
             typical_deal: sent.typical_deal,
+            wins_in_100: sent.wins_in_100 ?? mine.wins_in_100 ?? null,
             revision: 5,
           }),
         );
@@ -128,7 +101,7 @@ function answer(
           leads: [],
           total: 0,
           next_offset: null,
-          stage_counts: path.includes("due=late") ? LATE : all,
+          stage_counts: path.includes("due=late") ? late : all,
         }),
       );
     }),
@@ -155,6 +128,8 @@ const cells = () =>
 
 beforeEach(() => {
   asked = [];
+  window.localStorage.clear();
+  forgetMoneyOpened();
   desktopUi.calm = false;
   resetHomeReads();
   vi.stubGlobal("matchMedia", () => ({
@@ -175,7 +150,7 @@ afterEach(async () => {
 it("says what is slipping and what can still come, and every count opens its own list", async () => {
   answer(ALL);
   await draw();
-  expect(host.textContent).toContain("₹2.9 LSlipping away");
+  expect(host.textContent).toContain("₹2.85 LSlipping away");
   expect(host.textContent).toContain("₹1.8 LCan still come");
   expect(host.textContent).toContain("Estimate · 5 wins in 100, ₹1 L a win");
   expect(cells()).toEqual([
@@ -230,10 +205,117 @@ it("holds its place while it counts, and leaves it when the read fails", async (
   expect(card()).toBeNull();
 });
 
-// Revenue leakage is a company's report on everybody's leads: from there on it
-// says why and how much, and holds what one sale is worth.
+const half = (name: "slipping" | "coming") =>
+  host.querySelector<HTMLButtonElement>(`button[data-half="${name}"]`)!;
+const tap = async (button: HTMLElement) => {
+  await act(async () => button.click());
+  await settle();
+};
+/** The open sum as it is written, line by line. */
+const sum = () =>
+  Array.from(host.querySelectorAll("[data-money-sum] [data-part]"), (part) => [
+    part.getAttribute("data-part"),
+    part.querySelector("b, strong")?.textContent,
+  ]);
+
+it("opens each figure into its sum, one at a time, and closes it again", async () => {
+  answer(ALL);
+  await draw();
+  expect(half("slipping").getAttribute("aria-expanded")).toBe("false");
+  expect(sum()).toEqual([]);
+
+  await tap(half("slipping"));
+  expect(half("slipping").getAttribute("aria-expanded")).toBe("true");
+  expect(sum()).toEqual([
+    ["late", "23"],
+    ["not_connected", "+ 40"],
+    ["twice", "− 6"],
+    ["leads", "= 57"],
+    ["wins", "× 5 in 100"],
+    ["deal", "× ₹1 L"],
+    ["worth", "= ₹2.85 L"],
+  ]);
+  // The lists are rows that open them; the counts they stand for step aside.
+  expect(
+    Array.from(host.querySelectorAll("[data-money-sum] a"), (link) =>
+      link.getAttribute("href"),
+    ),
+  ).toEqual([
+    "/leads?tab=all&due=late&side=all",
+    "/leads?tab=all&stage=not_connected&side=all",
+  ]);
+  expect(host.querySelector("[data-cell]")?.closest("[inert]")).not.toBeNull();
+
+  await tap(half("coming"));
+  expect(half("slipping").getAttribute("aria-expanded")).toBe("false");
+  expect(sum()).toEqual([
+    ["interested", "30"],
+    ["follow_up", "+ 20"],
+    ["twice", "− 14"],
+    ["leads", "= 36"],
+    ["wins", "× 5 in 100"],
+    ["deal", "× ₹1 L"],
+    ["worth", "= ₹1.8 L"],
+  ]);
+
+  await tap(half("coming"));
+  expect(half("coming").getAttribute("aria-expanded")).toBe("false");
+  expect(host.querySelector("[data-cell]")?.closest("[inert]")).toBeNull();
+  expect(host.querySelector("[data-money-sum]")?.closest("[inert]")).not.toBe(
+    null,
+  );
+});
+
+it("says why nothing can still come, and never shows ₹0", async () => {
+  answer(
+    { not_connected: 9, interested: 8, follow_up: 6, new: 1 },
+    {},
+    { not_connected: 9, interested: 8, follow_up: 6, new: 1 },
+  );
+  await draw();
+  expect(half("slipping").textContent).toBe("₹1.2 LSlipping away");
+  expect(half("coming").textContent).toBe("All lateCan still come");
+  await tap(half("coming"));
+  const open = host.querySelector("[data-money-sum]")!;
+  expect(open.textContent).toContain(
+    "All 14 leads are late, so they count under Slipping away.",
+  );
+  expect(host.textContent).not.toMatch(/₹0(?!\d)/);
+  // The way on is to those leads.
+  expect(
+    Array.from(open.querySelectorAll("a")).at(-1)?.getAttribute("href"),
+  ).toBe("/leads?tab=all&due=late&side=all");
+});
+
+it("passes a light over the two until one was opened on this device", async () => {
+  answer(ALL);
+  await draw();
+  const hint = () => host.querySelector("[data-hint]");
+  expect(hint()).not.toBeNull();
+  await tap(half("coming"));
+  expect(hint()).toBeNull();
+  // The next start of the app on this device knows it.
+  await act(async () => root.render(null));
+  forgetMoneyOpened();
+  await draw();
+  expect(hint()).toBeNull();
+});
+
+it("closes on Escape and gives the figure the focus back", async () => {
+  answer(ALL);
+  await draw();
+  await tap(half("slipping"));
+  await act(async () =>
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })),
+  );
+  expect(half("slipping").getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(half("slipping"));
+});
+
+// Revenue leakage is a company's report on everybody's leads: it says why and
+// what to do.
 it.each(["owner", "manager"] as const)(
-  "opens Revenue leakage from the title and from the estimate's line (%s)",
+  "opens Revenue leakage from the title and from the open sum (%s)",
   async (role) => {
     answer(ALL);
     const access: WorkspaceAccessValue = {
@@ -264,67 +346,87 @@ it.each(["owner", "manager"] as const)(
     );
     expect(title?.getAttribute("href")).toBe("/reports/leakage");
     expect(title?.textContent).toBe("Money in your leads");
-    // The figures are an estimate of their own: they open nothing.
-    const card = host.querySelector("[data-money]");
-    expect(card?.textContent).toContain("₹2.9 LSlipping away");
-    expect(card?.textContent).toContain("₹1.8 LCan still come");
-    expect(title?.closest("section")?.querySelectorAll("a")).toHaveLength(6);
-    expect(
-      host
-        .querySelector('[data-sx-feature="home_money_change_deal"]')
-        ?.getAttribute("href"),
-    ).toBe("/reports/leakage?basis=1&change=1");
-    expect(host.textContent).toContain("Estimate · 5 wins in 100, ₹1 L a win");
+    expect(title?.closest("section")?.querySelectorAll("a")).toHaveLength(5);
+    await tap(half("slipping"));
+    const why = host.querySelector('[data-sx-feature="home_money_why"]');
+    expect(why?.textContent).toBe("Why, and what to do");
+    expect(why?.getAttribute("href")).toBe("/reports/leakage");
     // Every count keeps its own list.
     expect(cells()[1]?.[2]).toBe("/leads?tab=all&due=late&side=all");
   },
 );
 
-it("keeps the small sheet where there is no Revenue leakage: change what a win is worth, and both figures follow", async () => {
-  answer(ALL);
-  await draw();
-  const change = host.querySelector<HTMLButtonElement>(
-    '[data-sx-feature="home_money_change_deal"]',
-  )!;
-  await act(async () => change.click());
+const CHANGE = '[data-sx-feature="home_money_change_deal"]';
+const openSheet = async () => {
+  await tap(half("slipping"));
+  await act(async () => host.querySelector<HTMLElement>(CHANGE)!.click());
   for (
     let turn = 0;
     turn < 40 && !document.querySelector("dialog input");
     turn += 1
   )
     await act(async () => new Promise((done) => setTimeout(done, 25)));
+};
+const press = async (word: string) => {
   const quick = Array.from(document.querySelectorAll("dialog button")).find(
-    (button) => button.textContent === "₹2 L",
+    (button) => button.textContent === word,
   ) as HTMLButtonElement;
   await act(async () => quick.click());
+};
+const sent = () =>
+  JSON.parse(
+    String(asked.find(({ init }) => init?.method === "PUT")!.init?.body),
+  );
+const save = () =>
+  tap(document.querySelector('[data-sx-feature="home_money_deal_save"]')!);
+
+it("changes both values of the estimate, and both figures follow", async () => {
+  answer(ALL);
+  await draw();
+  await openSheet();
+  await press("₹2 L");
+  await press("10");
   // The figures show what it would make of them before it is saved.
   expect(document.querySelector("dialog dl")?.textContent).toBe(
-    "Slipping away₹5.7 LCan still come₹3.6 L",
+    "Slipping away₹11.4 LCan still come₹7.2 L",
   );
-  // And how they are counted: a late lead is in one of them only.
-  expect(document.querySelector("dialog form")?.textContent).toContain(
-    "A lead that is late counts once, as slipping.",
-  );
-  const save = document.querySelector<HTMLButtonElement>(
-    '[data-sx-feature="home_money_deal_save"]',
-  )!;
-  await act(async () => save.click());
-  await settle();
-  const put = asked.find(({ init }) => init?.method === "PUT")!;
-  expect(JSON.parse(String(put.init?.body))).toEqual({
+  await save();
+  expect(sent()).toEqual({
     expected_revision: 4,
     sellers_set_own: true,
     typical_deal: 200_000,
+    wins_in_100: 10,
   });
-  expect(host.textContent).toContain("₹5.7 LSlipping away");
-  expect(host.textContent).toContain("₹2 L a win");
+  expect(host.textContent).toContain("₹11.4 LSlipping away");
+  expect(host.textContent).toContain("10 wins in 100, ₹2 L a win");
+  expect(sum().slice(-3)).toEqual([
+    ["wins", "× 10 in 100"],
+    ["deal", "× ₹2 L"],
+    ["worth", "= ₹11.4 L"],
+  ]);
 });
 
-it("only says the rule to those who may not change it", async () => {
-  answer(ALL, { can_manage: false, typical_deal: 60_000 });
+it("asks a server that keeps no share only for what a win is worth", async () => {
+  answer(ALL, { wins_in_100: undefined });
   await draw();
-  expect(
-    host.querySelector('[data-sx-feature="home_money_change_deal"]'),
-  ).toBeNull();
-  expect(host.textContent).toContain("Estimate · 5 wins in 100, ₹60,000 a win");
+  await openSheet();
+  expect(document.querySelectorAll("dialog input")).toHaveLength(1);
+  await press("₹50,000");
+  await save();
+  expect(sent()).toEqual({
+    expected_revision: 4,
+    sellers_set_own: true,
+    typical_deal: 50_000,
+  });
+});
+
+it("only says the estimate to those who may not change it", async () => {
+  answer(ALL, { can_manage: false, typical_deal: 62_500 });
+  await draw();
+  expect(host.textContent).toContain("Estimate · 5 wins in 100, ₹62,500 a win");
+  await tap(half("slipping"));
+  expect(host.querySelector(CHANGE)).toBeNull();
+  // Not a round lakh: to the rupee, and what the figure above makes of it.
+  expect(sum().at(-1)).toEqual(["worth", "= ₹1,78,125about ₹1.78 L"]);
+  expect(half("slipping").textContent).toBe("₹1.78 LSlipping away");
 });

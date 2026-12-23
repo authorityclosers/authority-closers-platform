@@ -169,7 +169,13 @@ it("lists the hub's sections as the hub does, in its order", () => {
       team: true,
       manager: true,
     })[2].pages.map((page) => [page.label, page.icon]),
-  ).toEqual(HUB_TABS.map((tab) => [tab.label, tab.icon]));
+  ).toEqual(
+    // Team today opens from Team & roles and Home: Classic's panel is as it was.
+    HUB_TABS.filter((tab) => tab.id !== "team-day").map((tab) => [
+      tab.label,
+      tab.icon,
+    ]),
+  );
 });
 
 it("puts each place in its area, and lights Reports apart from Home", () => {
@@ -201,6 +207,12 @@ it("lights Team on a person's page, not the group's first row", () => {
   const person = rowPlaceFor("organisation", "/organisation/people/8f3c");
   expect(pageHere("team", person, false)).toBe(true);
   expect(pageHere("", person, false, { section: "overview", tab: null })).toBe(
+    false,
+  );
+  // Team today opens from Team & roles, so its row stays lit there.
+  const day = rowPlaceFor("organisation", "/organisation/team");
+  expect(pageHere("team", day, false)).toBe(true);
+  expect(pageHere("", day, false, { section: "overview", tab: null })).toBe(
     false,
   );
   // The organisation's own page and every other place stay as they are.

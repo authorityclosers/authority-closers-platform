@@ -34,7 +34,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { indiaToday, shiftDay } from "../dashboard/home-day";
+import { indiaToday, noonOf, shiftDay } from "../dashboard/home-day";
 import { breakLength } from "../dashboard/home-today";
 import type { FloorSide } from "../dashboard/home-side";
 import { OVERDUE_HREF, useOverdue } from "../dashboard/overdue";
@@ -43,6 +43,13 @@ import { displayName } from "../display-name";
 import { readDayCalls, type ActivityPage } from "../leads/leads-client";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { tick } from "../ui/haptics";
+import {
+  daysOf,
+  isOver,
+  isPastMonth,
+  movedHref,
+  type MonthKey,
+} from "./growth-months";
 import type { Effort, SellerEffort, SideEffort } from "./performance-client";
 import styles from "./growth-visual.module.css";
 
@@ -51,7 +58,8 @@ export const GROWTH_VIEWS = ["tiles", "rhythm"] as const;
 export type GrowthView = (typeof GROWTH_VIEWS)[number];
 
 /** The Growth period: today, 7 days, or this month so far. */
-export type GrowthPeriod = "1" | "7" | "month";
+/** A past month is its own key: "2026-10". */
+export type GrowthPeriod = "1" | "7" | "month" | MonthKey;
 /** What the hours are read for: a past day other than yesterday has none. */
 export type RhythmDay = "today" | "yesterday" | null;
 
@@ -266,12 +274,18 @@ export type EffortOf = Effort & { person?: string };
 
 /** One seller's numbers as G1's tiles read them, for their day's sheet: over
  *  the page's period, so a tile opens the calls it counts. */
-export function sellerEffort(seller: SellerEffort, days = 1): EffortOf {
+export function sellerEffort(
+  seller: SellerEffort,
+  days = 1,
+  /** The page's answer: which days these are. */
+  of?: Pick<Effort, "start" | "end" | "held_label">,
+): EffortOf {
   return {
     person: seller.person_id,
     days,
-    start: "",
-    end: "",
+    start: of?.start ?? "",
+    end: of?.end ?? "",
+    held_label: of?.held_label,
     team: false,
     sellers: [seller],
     inbound: seller.inbound,
@@ -334,7 +348,9 @@ export function tileLinks(
     // Always today's: a recording is looked for on the day itself.
     recordings: calls("today", "no_recording") ?? all,
     talk: "/analysis/calls?sort=longest",
-    interested: "/leads?tab=all&stage=interested",
+    interested: movedHref(daysOf(effort), "interested", "all", person),
+    meetings: movedHref(daysOf(effort), "meetings", "all", person),
+    held: movedHref(daysOf(effort), "held", "all", person),
   };
 }
 
@@ -398,6 +414,7 @@ export function PulseTiles({
   const links = tileLinks(effort, person, day);
   const overdue = useLate(effort, person, day);
   const needs = attention(effort, overdue);
+  const over = isOver(effort);
   const sellers = [...effort.sellers].sort(
     (a, b) => sellerCalls(b) - sellerCalls(a),
   );
@@ -469,58 +486,72 @@ export function PulseTiles({
         </p>
       ) : null}
 
-      <div className={styles.card}>
-        <h3 className={styles.cardTitle}>Needs attention</h3>
-        {needs.length ? (
-          <ul className={styles.needs}>
-            {needs.map(({ key, value }) => {
-              const { words, Icon } = NEEDS[key];
-              return (
-                <li key={key}>
-                  <Link
-                    data-sx-feature={`growth_needs_${key}`}
-                    data-need={key}
-                    href={needHref(key, effort, { person, day, overdue })}
-                    onClick={() => tick()}
-                  >
-                    <Icon size={20} strokeWidth={1.9} aria-hidden="true" />
-                    <span>
-                      {key === "recordings" && effort.days !== 1
-                        ? `${words} today`
-                        : words}
-                    </span>
-                    <b>{value === null ? "–" : n(value)}</b>
-                    <ChevronRight size={16} aria-hidden="true" />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className={styles.meta}>Nothing needs attention.</p>
-        )}
-      </div>
+      {over ? null : (
+        <div className={styles.card}>
+          <h3 className={styles.cardTitle}>Needs attention</h3>
+          {needs.length ? (
+            <ul className={styles.needs}>
+              {needs.map(({ key, value }) => {
+                const { words, Icon } = NEEDS[key];
+                return (
+                  <li key={key}>
+                    <Link
+                      data-sx-feature={`growth_needs_${key}`}
+                      data-need={key}
+                      href={needHref(key, effort, { person, day, overdue })}
+                      onClick={() => tick()}
+                    >
+                      <Icon size={20} strokeWidth={1.9} aria-hidden="true" />
+                      <span>
+                        {key === "recordings" && effort.days !== 1
+                          ? `${words} today`
+                          : words}
+                      </span>
+                      <b>{value === null ? "–" : n(value)}</b>
+                      <ChevronRight size={16} aria-hidden="true" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className={styles.meta}>Nothing needs attention.</p>
+          )}
+        </div>
+      )}
 
       {effort.team && sellers.length ? (
         <div className={styles.card}>
           <h3 className={styles.cardTitle}>Each seller</h3>
-          <SellerRows sellers={effort.sellers} onOpen={onOpen} />
+          <SellerRows sellers={effort.sellers} onOpen={onOpen} past={over} />
         </div>
       ) : null}
     </section>
   );
 }
 
+/** Of the connected calls, how many have a recording: "none", "4". */
+const recordedOf = (connected: number, missing: number) => {
+  const found = Math.max(0, connected - missing);
+  return found ? n(found) : "none";
+};
+
 /** Each seller's calls: a bar as long as their share of the team's calls, the
  *  part that connected filled in; most calls first, a tap opens their day. */
 export function SellerRows({
   sellers: all,
   face,
+  past = false,
+  recorded = false,
   onOpen,
 }: {
   sellers: readonly SellerEffort[];
   /** Each row's face, where the page has the room for it. */
   face?: (seller: SellerEffort) => ReactNode;
+  /** A month that is over: no more calls will come. */
+  past?: boolean;
+  /** Today: how many of the connected calls have a recording. */
+  recorded?: boolean;
   onOpen?: (seller: SellerEffort) => void;
 }) {
   const sellers = [...all].sort((a, b) => sellerCalls(b) - sellerCalls(a));
@@ -585,8 +616,12 @@ export function SellerRows({
                   </span>
                 </span>
                 <span className={styles.meta}>
-                  {n(tried)} attempted · {n(spoke)} connected ·{" "}
-                  {percent(tried, teamCalls)} of the team&apos;s calls
+                  {n(tried)} attempted · {n(spoke)} connected
+                  {recorded
+                    ? spoke
+                      ? ` · ${recordedOf(spoke, seller.missing_recordings)} recorded`
+                      : ""
+                    : ` · ${percent(tried, teamCalls)} of the team's calls`}
                 </span>
               </button>
             </li>
@@ -596,8 +631,8 @@ export function SellerRows({
       {idle ? (
         <p className={styles.meta}>
           {idle === sellers.length
-            ? "No calls yet."
-            : `${n(idle)} more ${idle === 1 ? "seller" : "sellers"} with no calls yet.`}
+            ? `No calls${past ? "" : " yet"}.`
+            : `${n(idle)} more ${idle === 1 ? "seller" : "sellers"} with no calls${past ? "" : " yet"}.`}
         </p>
       ) : null}
     </>
@@ -716,6 +751,12 @@ const monthDays = () =>
     }).format(new Date()),
   );
 
+/** The days from one in the past to today, both in. */
+const daysSince = (day: string) =>
+  Math.round(
+    (noonOf(indiaToday()).getTime() - noonOf(day).getTime()) / 86_400_000,
+  ) + 1;
+
 /** Calls made each day, oldest first, today last. */
 export async function readDailyCalls(
   days: number,
@@ -769,6 +810,16 @@ async function readRhythm(
       slots: hourSlots(items, timezone),
       byHour: true,
       partial: before !== null,
+    };
+  }
+  if (isPastMonth(period)) {
+    // Calls by day are kept for 90 days: an older month has none to draw.
+    const back = daysSince(`${period}-01`);
+    const slots = back > 90 ? [] : await readDailyCalls(back, team, signal);
+    return {
+      slots: slots.filter((slot) => slot.key.startsWith(period)),
+      byHour: false,
+      partial: false,
     };
   }
   const days = period === "7" ? 7 : monthDays();

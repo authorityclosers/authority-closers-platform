@@ -37,6 +37,30 @@ export const REMINDER_PRESETS: readonly {
   { key: "morning", label: "Tomorrow morning" },
 ];
 
+/** After a talk, the days customers name most, beside the owner's list. */
+export type LaterPreset = "evening" | "days2" | "week";
+
+const LATER_PRESETS: readonly { key: LaterPreset; label: string }[] = [
+  { key: "evening", label: "This evening" },
+  { key: "days2", label: "In 2 days" },
+  { key: "week", label: "Next week" },
+];
+
+const EVENING = 18;
+
+export function isLaterPreset(value: unknown): value is LaterPreset {
+  return LATER_PRESETS.some((item) => item.key === value);
+}
+
+/** Those still ahead: "This evening" only while 6 pm is an hour away. */
+export function laterPresets(now: Date = new Date()) {
+  return LATER_PRESETS.filter(
+    (item) =>
+      item.key !== "evening" ||
+      laterTime("evening", now).getTime() - now.getTime() >= 60 * 60_000,
+  );
+}
+
 const MINUTES: Record<Exclude<ReminderPreset, "morning">, number> = {
   m1: 1,
   m2: 2,
@@ -96,6 +120,22 @@ export function tomorrowMorning(
   now: Date = new Date(),
   hours: OpeningHours = null,
 ): Date {
+  return morningIn(1, now, hours);
+}
+
+/** The team's opening so many days from today (tomorrowMorning's clock). */
+export function morningIn(
+  days: number,
+  now: Date = new Date(),
+  hours: OpeningHours = null,
+): Date {
+  const { minutes, zone } = openingClock(hours);
+  const today = wall(now, zone);
+  return fromWall(today.year, today.month, today.day + days, minutes, zone);
+}
+
+/** When the team opens, in its own clock; 10:00 am here with no hours set. */
+function openingClock(hours: OpeningHours): { minutes: number; zone?: string } {
   const opening =
     hours &&
     (hours.days?.length ?? 1) > 0 &&
@@ -103,15 +143,29 @@ export function tomorrowMorning(
       ? hours.start
       : null;
   const [hour, minute] = (opening ?? "10:00").split(":").map(Number);
-  const zone = opening ? hours?.timezone : undefined;
-  const today = wall(now, zone);
-  return fromWall(
-    today.year,
-    today.month,
-    today.day + 1,
-    hour * 60 + minute,
+  return {
+    minutes: hour * 60 + minute,
+    zone: opening ? hours?.timezone : undefined,
+  };
+}
+
+/** A day named without a time ("2026-12-26"): the team's opening that day, the
+ *  one clock for it everywhere. Null when it is no date. */
+export function openingOn(
+  day: string,
+  hours: OpeningHours = null,
+): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(day);
+  if (!match) return null;
+  const { minutes, zone } = openingClock(hours);
+  const at = fromWall(
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3]),
+    minutes,
     zone,
   );
+  return Number.isNaN(at.getTime()) ? null : at;
 }
 
 /** When a preset reminds, counted from ``now`` (to the second: "In 1 min"
@@ -125,6 +179,17 @@ export function presetTime(
   const at = new Date(now.getTime() + MINUTES[key] * 60_000);
   at.setMilliseconds(0);
   return at;
+}
+
+/** This evening at 6; In 2 days and Next week at the team's opening, the
+ *  same clock as Tomorrow morning. */
+export function laterTime(
+  key: LaterPreset,
+  now: Date = new Date(),
+  hours: OpeningHours = null,
+): Date {
+  if (key !== "evening") return morningIn(key === "week" ? 7 : 2, now, hours);
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), EVENING);
 }
 
 const pad = (value: number) => String(value).padStart(2, "0");

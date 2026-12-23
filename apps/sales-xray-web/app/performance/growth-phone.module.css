@@ -156,7 +156,7 @@
   vector-effect: non-scaling-stroke;
 }
 
-.stream > a {
+.stream > :is(a, div) {
   position: relative;
   display: grid;
   grid-column: 1 / -1;
@@ -169,7 +169,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.stream > a > svg {
+.stream > :is(a, div) > svg {
   color: var(--lx-home-emerald);
 }
 
@@ -184,14 +184,22 @@
   font-variant-numeric: tabular-nums;
 }
 
-.stream a > span {
+.stream > :is(a, div) > span {
   font-size: var(--sx-text-sm);
   font-weight: 600;
   line-height: var(--sx-leading-20);
 }
 
+/* The company's own name for a stage can be long: it slides inside the room
+   the other rows leave, and never widens the column. */
+.stream > :is(a, div) > span[data-own] {
+  width: 0;
+  min-width: 100%;
+  overflow: hidden;
+}
+
 /* No share beside it: the words take its room too. */
-.stream a > span:last-child {
+.stream > :is(a, div) > span:last-child {
   grid-column: 4 / -1;
 }
 
@@ -505,6 +513,7 @@
 
 /* ---------- Inbound and Cold: one glass, parted ---------- */
 .sides {
+  color: var(--sx-ink);
   position: relative;
   display: grid;
   grid-template-columns: var(--split) minmax(0, 1fr);
@@ -837,7 +846,7 @@
     animation: wing-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
-  .stream > a,
+  .stream > :is(a, div),
   .bubbles li {
     animation: part-in 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--in) both;
   }

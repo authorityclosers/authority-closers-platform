@@ -52,9 +52,9 @@ const reasons: Record<
     fix: "retry",
   },
   signed_out: {
-    title: "Sign in on this phone to upload calls",
+    title: "This phone was signed out",
     body: (calls) =>
-      `${waiting(calls)} They upload by themselves once Sales XRay is signed in here.`,
+      `${waiting(calls)} Turn uploads on below and they go by themselves.`,
     fix: "retry",
   },
   consent: {

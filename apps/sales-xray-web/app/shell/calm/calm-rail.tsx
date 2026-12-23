@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Bell,
   CircleHelp,
   ListChecks,
   LogIn,
@@ -57,8 +56,6 @@ export type CalmRailProps = {
   onToggle?: () => void;
   /** Signed in: What's new, Help, Alerts and You at the foot. */
   news?: { unseen: number; open: (anchor: HTMLElement) => void } | null;
-  /** The shell's notifications bell (updates-bell.tsx), labelled Alerts. */
-  bell?: ReactNode;
   account?: CalmAccount | null;
   /** The brand mark at the top (brand-lockup.tsx). */
   logo?: ReactNode;
@@ -129,7 +126,6 @@ export function CalmRail({
   onExpand,
   onToggle,
   news = null,
-  bell = null,
   account = null,
   logo = null,
   hover,
@@ -229,27 +225,19 @@ export function CalmRail({
           );
         })}
       </div>
-      {news || bell || account ? (
-        <RailYou news={news} bell={bell} account={account} />
-      ) : null}
+      {news || account ? <RailYou news={news} account={account} /> : null}
     </nav>
   );
 }
 
 /**
- * The rail's foot: You, and a small menu beside it with Alerts, What's new,
- * Help and the account. The shell's bell stays mounted here, out of sight,
- * so its own panel opens exactly as before; a dot on You says something is
- * unread (a new alert, by CSS, or news).
+ * The rail's foot: You, and a small menu beside it with What's new, Help and
+ * the account. The bell stands in the page's head, with its number; a dot on
+ * You says there is news.
  */
-function RailYou({
-  news,
-  bell,
-  account,
-}: Pick<CalmRailProps, "news" | "bell" | "account">) {
+function RailYou({ news, account }: Pick<CalmRailProps, "news" | "account">) {
   const [open, setOpen] = useState(false);
   const foot = useRef<HTMLDivElement>(null);
-  const bellSlot = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const away = (event: Event) => {
@@ -268,16 +256,6 @@ function RailYou({
   const unseen = news?.unseen ?? 0;
   return (
     <div className={styles.railFoot} ref={foot} data-calm-foot-menu="">
-      {bell ? (
-        // Out of sight, still mounted: its panel opens from the menu row.
-        <div
-          className={styles.railBellSlot}
-          ref={bellSlot}
-          data-calm-foot="alerts"
-        >
-          {bell}
-        </div>
-      ) : null}
       <button
         type="button"
         className={styles.railFootItem}
@@ -304,21 +282,6 @@ function RailYou({
           aria-label="You"
           data-sx-feature="shell_calm_rail_you_menu"
         >
-          {bell ? (
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.youRow}
-              data-sx-feature="shell_calm_rail_alerts"
-              onClick={() => {
-                setOpen(false);
-                bellSlot.current?.querySelector("button")?.click();
-              }}
-            >
-              <Bell size={16} strokeWidth={STROKE} aria-hidden="true" />
-              Alerts
-            </button>
-          ) : null}
           {news ? (
             <button
               type="button"

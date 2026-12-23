@@ -298,85 +298,37 @@
   box-shadow: var(--sx-focus-ring);
 }
 
-/* The lead's tags in one place on a phone (owner, live bench, 12 Dec 2026). */
+/* On a phone the lead's tags have a row of their own: every tag whole, a
+   pencil at the end; a tap anywhere on the row opens them. */
 .leadPencil {
-  display: none;
-}
-
-.leadRotor {
   display: none;
 }
 
 @media (max-width: 599.98px) {
   [data-lead-head] .leadLine[data-has-tags] {
     position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    flex: 0 1 38%;
-    max-width: 38%;
-    min-height: 44px;
-    box-sizing: border-box;
-    padding: 0 6px 0 6px;
-    gap: 4px;
-    border: 1px solid var(--sx-line);
-    border-radius: 12px;
-    background: var(--sx-surface);
-    overflow: hidden;
-  }
-
-  [data-lead-head] .leadLine[data-has-tags] > .leadRotor ~ * {
-    min-width: 0;
-  }
-
-  [data-lead-head] .leadLine[data-has-tags] > :first-child:not(.leadRotor) {
-    display: none;
-  }
-
-  [data-lead-head] .leadLine[data-has-tags] .leadRotor {
     display: flex;
+    flex: 1 1 100%;
     align-items: center;
     gap: 4px;
+    min-height: 32px;
+  }
+
+  [data-lead-head] .leadLine[data-has-tags] > :first-child {
+    flex: 1 1 0;
     min-width: 0;
   }
 
-  .leadTurn {
-    display: flex;
-    min-width: 0;
-    overflow: hidden;
-    animation: tag-turn 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  }
-
-  .leadTurn > * {
-    min-width: 0;
-    flex-wrap: nowrap;
-  }
-
-  .leadTurn :is(span) {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .leadMore {
-    flex: none;
-    padding: 2px 6px;
-    border-radius: var(--sx-radius-pill);
-    background: var(--sx-fill-soft, var(--sx-sunken));
-    color: var(--sx-ink-2);
-    font-size: var(--sx-text-xs);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* The whole place opens the tags; the button shows only a pencil. */
+  /* The whole row opens the tags; the button shows only a pencil. */
   [data-lead-head] .leadLine[data-has-tags] .leadEdit {
     position: static;
+    flex: none;
     width: 28px;
     min-height: 28px;
     padding: 0;
     border: 0;
     justify-content: center;
+    background: none;
     color: var(--sx-muted);
     font-size: 0;
   }
@@ -385,26 +337,10 @@
     display: block;
   }
 
+  /* 44 px to the thumb. */
   [data-lead-head] .leadLine[data-has-tags] .leadEdit::after {
     position: absolute;
-    inset: 0;
+    inset: -6px 0;
     content: "";
-  }
-}
-
-@keyframes tag-turn {
-  from {
-    transform: translateY(70%);
-    opacity: 0;
-  }
-  to {
-    transform: none;
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .leadTurn {
-    animation: none;
   }
 }

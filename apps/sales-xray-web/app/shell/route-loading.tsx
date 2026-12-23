@@ -83,6 +83,9 @@ const PersonLoading = dynamic(
   () => import("../organisation/people/[personId]/loading"),
   { loading: SharedWaiting },
 );
+const TeamDayLoading = dynamic(() => import("../organisation/team/loading"), {
+  loading: SharedWaiting,
+});
 const ProspectDetailLoading = dynamic(
   () => import("../prospects/[prospectId]/loading"),
   { loading: SharedWaiting },
@@ -121,6 +124,7 @@ export type RouteLoadingKind =
   | "insights"
   | "invites"
   | "person"
+  | "team-day"
   | "organisation"
   | "settings"
   | "account"
@@ -157,6 +161,7 @@ export function routeLoadingKind(pathname: string | null): RouteLoadingKind {
   if (under(route, "/organisation/insights")) return "insights";
   if (under(route, "/organisation/invites")) return "invites";
   if (under(route, "/organisation/people")) return "person";
+  if (under(route, "/organisation/team")) return "team-day";
   if (under(route, "/organisation")) return "organisation";
   if (under(route, "/settings")) return "settings";
   if (under(route, "/account")) return "account";
@@ -371,6 +376,11 @@ const TAPPED: Partial<Record<RouteLoadingKind, LatePart<object>>> = {
       ),
     SharedWaiting,
   ),
+  "team-day": late(
+    () =>
+      import("../organisation/team/loading").then((module) => module.default),
+    SharedWaiting,
+  ),
   prospect: late(
     () =>
       import("../prospects/[prospectId]/loading").then(
@@ -451,6 +461,8 @@ export function RouteLoading({ pathname }: { pathname?: string }) {
       return <OutlineLoading active="organisation" />;
     case "person":
       return <PersonLoading />;
+    case "team-day":
+      return <TeamDayLoading />;
     case "organisation":
       return <OrganisationLoading />;
     case "settings":

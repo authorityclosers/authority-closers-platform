@@ -22,10 +22,11 @@ import { leadsHref } from "../dashboard/seller-home";
 import { keepRoom } from "../shell/kept-rooms";
 import { tick } from "../ui/haptics";
 import styles from "./growth-quiet.module.css";
+import { isPastMonth, monthName } from "./growth-months";
 import { both, readDailyCalls, type GrowthPeriod } from "./growth-visual";
 import { readEffort, type Effort } from "./performance-client";
 
-const WORDS: Record<GrowthPeriod, string> = {
+const WORDS: Partial<Record<GrowthPeriod, string>> = {
   "1": "No calls yet today",
   "7": "No calls in the last 7 days",
   month: "No calls yet this month",
@@ -63,6 +64,7 @@ export function GrowthQuiet({
   children: (effort: Effort, day: string) => ReactNode;
 }) {
   const today = period === "1" && !day;
+  const past = isPastMonth(period);
   const yesterday = shiftDay(indiaToday(), -1);
   // "none": nobody called these seven days. "failed": the line stands alone.
   const [before, setBefore] = useState<Before | "wait" | "none" | "failed">(
@@ -91,8 +93,14 @@ export function GrowthQuiet({
         <span className={styles.icon} aria-hidden="true">
           <Phone size={20} strokeWidth={2.2} />
         </span>
-        <b>{day ? "No calls that day" : WORDS[period]}</b>
-        {day ? null : (
+        <b>
+          {day
+            ? "No calls that day"
+            : past
+              ? `No calls in ${monthName(period)}`
+              : WORDS[period]}
+        </b>
+        {day || past ? null : (
           <Link
             data-sx-feature="growth_quiet_who_to_call"
             href={leadsHref("inbound", { view: "to_call" })}

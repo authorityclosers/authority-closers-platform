@@ -468,8 +468,8 @@ it("renders a seeded sandbox page whole, labelled synthetic, without reading", a
   );
   const text = host.textContent ?? "";
   expect(text).toContain("Synthetic sandbox data");
-  expect(text).toContain("The sales story");
-  expect(text).toContain("Where calls move forward");
+  expect(text).toContain("calls won, ");
+  expect(text).toContain("was the most common ending");
   expect(text).not.toContain("quoted");
   expect(text).toContain("of calls agreed a next step");
   expect(text).toContain("Calls over time");

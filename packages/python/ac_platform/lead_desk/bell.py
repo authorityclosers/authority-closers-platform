@@ -43,6 +43,8 @@ NEW: Final = "lead_new"
 # Every lead line the bell keeps: they open a lead and go quiet with it.
 KINDS: Final = (KIND, NEW)
 PREFIX: Final = "/leads?lead="
+# A call's "Report ready" lines (report_push), one per call; shown only in its workspace.
+REPORT_KEY: Final = "call-report:"
 # Who hears a lead that waits for someone: everyone who may give leads out.
 WAITING_HEAR: Final = frozenset(roles_with("leads.manage"))
 # Who hears a new lead the rules already gave a seller.

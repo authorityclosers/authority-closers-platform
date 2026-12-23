@@ -13,10 +13,10 @@ from ac_platform.ask_dipak.chat_language import detect
     ("text", "language"),
     [
         ("customer says price is high", "en"),
-        ("ग्राहक कहता है कीमत बहुत ज्यादा है", "hi"),
-        ("ग्राहक म्हणतो किंमत खूप महाग आहे", "mr"),
-        ("customer bolta hai price bahut high hai", "hinglish"),
-        ("customer mhanto price mahag aahe", "mr"),
+        ("ग्राहक कीमत पर अटका है", "hi"),
+        ("ग्राहक किंमत ऐकून थांबला आहे", "mr"),
+        ("customer price sunke ruk gaya hai", "hinglish"),
+        ("customer price aikun thambla aahe", "mr"),
     ],
 )
 def test_price_diagnosis_in_each_language(text, language):

@@ -9,6 +9,23 @@
     min-width: 0;
   }
 
+  /* Inbound | Cold: a compact pair, as on the owner's own Home. */
+  :global(html[data-ui="calm"]) .me > [class*="sideWrap"] {
+    width: 300px;
+    justify-self: start;
+  }
+
+  :global(html[data-ui="calm"]) .me > [class*="sideWrap"] [role="radiogroup"] {
+    box-sizing: border-box;
+    height: 40px;
+    padding: 3px;
+  }
+
+  :global(html[data-ui="calm"]) .me > [class*="sideWrap"] [role="radio"] {
+    min-height: 32px;
+    padding: 0 10px;
+  }
+
   /* Next up: one quiet line, never a hero; calls happen on the phone. */
   :global(html[data-ui="calm"]) .nextUp {
     font: var(--sx-text-secondary);
@@ -440,7 +457,7 @@
     justify-content: flex-end;
     gap: 16px;
     margin-top: auto;
-    padding: 10px 4px 0;
+    padding: 10px 4px 12px;
     border-top: 1px solid var(--lx-line);
   }
 
@@ -465,7 +482,9 @@
     background: var(--sx-fill);
   }
 
-  :global(html[data-ui="calm"]) .pair [class*="cardAction"]:first-child {
+  :global(html[data-ui="calm"])
+    .pair
+    [class*="cardAction"]:first-child:not(:only-child) {
     margin-right: auto;
   }
 
