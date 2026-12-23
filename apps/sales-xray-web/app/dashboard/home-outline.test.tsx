@@ -179,6 +179,11 @@ it("keeps the shape of its own Home on a Classic computer", async () => {
   await draw(listing);
   expect(host.querySelector("[data-mode]")).toBeNull();
   expect(host.querySelector('[data-look="classic"]')).not.toBeNull();
+  expect(
+    host.querySelectorAll(
+      '[role="status"][aria-label="Loading your dashboard"]',
+    ),
+  ).toHaveLength(1);
   // Once the list says who is looking, theirs alone.
   await draw({
     ...listing,

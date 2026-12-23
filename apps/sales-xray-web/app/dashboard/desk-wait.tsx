@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { useHomeOutline, useDashboardTeam } from "./dashboard-body";
 import type { HomeRole } from "./home-shape";
 import css from "./desk-wait.module.css";
@@ -25,7 +27,7 @@ const Card = ({ at, rows = 0 }: { at: string; rows?: number }) => (
   </span>
 );
 /** `count` cards of one size, side by side. */
-const Set = ({ at, count }: { at: string; count: number }) => (
+const Row = ({ at, count }: { at: string; count: number }) => (
   <span className={css.set} data-at={at}>
     {Array.from({ length: count }, (_, card) => (
       <Card key={card} at="one" rows={1} />
@@ -36,7 +38,7 @@ const Pill = ({ at }: { at: string }) => (
   <i className={css.pill} data-at={at} />
 );
 
-const SHAPES: Record<Look, Record<"manager" | "seller", React.ReactNode>> = {
+const SHAPES: Record<Look, Record<"manager" | "seller", ReactNode>> = {
   calm: {
     manager: (
       <>
@@ -87,11 +89,11 @@ const SHAPES: Record<Look, Record<"manager" | "seller", React.ReactNode>> = {
               <Card at="rate" rows={1} />
             </div>
             <Card at="team" />
-            <Set at="figures" count={4} />
+            <Row at="figures" count={4} />
           </div>
           <div>
             <Card at="needs" rows={3} />
-            <Set at="sides" count={2} />
+            <Row at="sides" count={2} />
           </div>
         </div>
       </>
@@ -105,7 +107,7 @@ const SHAPES: Record<Look, Record<"manager" | "seller", React.ReactNode>> = {
         <Pill at="side" />
         <div className={css.today}>
           <i className={css.title} />
-          <Set at="counters" count={4} />
+          <Row at="counters" count={4} />
           <Card at="next" rows={2} />
         </div>
         <Card at="visits" rows={2} />
@@ -121,7 +123,12 @@ export function DeskWait() {
   // Known once the workspace list is in; else the stylesheet's guess.
   const known: HomeRole | null = team === null ? null : (live ?? "none");
   return (
-    <div className={css.wait} aria-hidden="true">
+    <div
+      className={css.wait}
+      role="status"
+      aria-busy="true"
+      aria-label="Loading your dashboard"
+    >
       {(["calm", "classic"] as const).map((look) =>
         (["manager", "seller"] as const).map((role) =>
           known === null || known === role ? (
