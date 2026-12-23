@@ -53,3 +53,15 @@ it("keeps the report switch's signs their own width on a computer", () => {
     /\.toolbar > button > svg \{\s*flex: none;/,
   );
 });
+
+it("draws Older's table as a card like Leads', not on the bare page", () => {
+  expect(css("shell/calm/older/older.module.css")).toMatch(
+    /\.tableWrap \{[^}]*background: var\(--sx-surface\);\s*box-shadow: var\(--sx-tile-depth\);/,
+  );
+});
+
+it("keeps Insights' period in place when Filter opens", () => {
+  expect(css("organisation/insights/insights.module.css")).toMatch(
+    /\.filters:has\(> \.filterDetails\[open\]\) \{\s*align-items: flex-start;/,
+  );
+});

@@ -1032,6 +1032,12 @@ a.callTitle:hover {
 .filterDetails {
   min-width: 0;
 }
+/* Open, the choices come under Filter: the period stays where it was. */
+@media (min-width: 701px) {
+  .filters:has(> .filterDetails[open]) {
+    align-items: flex-start;
+  }
+}
 .filterDetails summary {
   min-height: 44px;
   display: flex;

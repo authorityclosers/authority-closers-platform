@@ -95,7 +95,7 @@ it("says each reason's name, leads and amount, and opens its page", async () => 
     ["Never called", "60 leads", "₹1.9 L"],
     ["No way to pay in parts", "72 leads", "₹1.5 L"],
     ["First call came late", "120 leads · usually after 5 h 30 m", "₹1.2 L"],
-    ["Asking for the decision", "80 leads · 2 of 5", "₹90,000"],
+    ["Asking for the decision", "80 leads · scored 2 of 5", "₹90,000"],
     ["Promised call missed", "50 leads", "₹60,000"],
   ]);
   expect(list?.querySelector("a")?.getAttribute("href")).toBe(
