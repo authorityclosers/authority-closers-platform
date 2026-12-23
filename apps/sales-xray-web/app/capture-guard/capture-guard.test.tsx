@@ -437,6 +437,35 @@ it("carries the phone's hold reason into a lead's call row", async () => {
   expect(host.textContent).toContain("Waiting · complete your profile");
 });
 
+it("says on the call what the phone waits for, or why the server didn't take it", () => {
+  const held = (hold: string) =>
+    trackFor({ eventId: "event", state: "held", hold }, null);
+  const uploads = "/settings/call-uploads";
+  // Uploads by itself once agreed or allowed: never "by hand".
+  expect(held("terms")).toMatchObject({
+    label: "Waiting · agree to the new upload terms",
+    fix: { label: "Fix uploads", href: uploads },
+  });
+  expect(held("calls")).toMatchObject({
+    label: "Waiting · allow call history",
+    fix: { label: "Fix uploads", href: uploads },
+  });
+  // Found and not taken: the seller's own Upload is there.
+  for (const [hold, why] of [
+    ["hours", "outside work hours"],
+    ["before_lead", "made before this lead was added"],
+    ["no_lead", "no owner, or two leads share this number"],
+    ["pick", "not clear which call this recording is"],
+    ["refused", "not accepted by the server"],
+  ])
+    expect(held(hold)).toMatchObject({
+      label: `Not uploaded · ${why}`,
+      stuck: true,
+      recording: "arrived",
+      fix: { label: "Upload", href: uploads },
+    });
+});
+
 it("turning uploads on with an incomplete profile says so and links Profile", async () => {
   vi.mocked(autoCaptureStatus).mockResolvedValue({
     supported: true,
