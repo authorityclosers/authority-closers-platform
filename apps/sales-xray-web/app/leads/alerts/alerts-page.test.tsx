@@ -210,6 +210,9 @@ it("gives every seller the same figures, and says when a seller has none yet", a
   expect(
     rows[0].querySelector('a[data-figure="connected"]')?.getAttribute("href"),
   ).toBe("/analysis/calls?day=today&person=p1&outcome=connected");
+  expect(
+    rows[0].querySelector('a[data-figure="missing"]')?.getAttribute("href"),
+  ).toBe("/analysis/calls?day=today&person=p1&outcome=no_recording");
   expect(rows[1].querySelector("a")).toBeNull();
   expect(rows[0].textContent).not.toContain("Nothing yet");
   expect(rows[1].textContent).toContain("Nothing yet");
