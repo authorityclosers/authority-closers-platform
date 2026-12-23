@@ -15,6 +15,8 @@
     --xr-card: var(--lx-elevated);
     --xr-card-2: color-mix(in oklab, var(--lx-ink) 4%, var(--lx-elevated));
     --xr-card-3: color-mix(in oklab, var(--lx-ink) 8%, var(--lx-elevated));
+    --xr-line: color-mix(in oklab, var(--lx-ink) 10%, var(--lx-elevated));
+    --xr-line-2: color-mix(in oklab, var(--lx-ink) 16%, var(--lx-elevated));
   }
 }
 
@@ -880,6 +882,15 @@
   font-size: var(--sx-text-sm);
   padding: 18px 20px;
   text-align: center;
+}
+/* A computer: the clock stands on the words' line, at their size. */
+@media (min-width: 900px) {
+  .empty > svg {
+    width: 16px;
+    height: 16px;
+    margin-right: 4px;
+    vertical-align: -3px;
+  }
 }
 
 .detail {

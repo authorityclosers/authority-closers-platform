@@ -47,3 +47,9 @@ it("gives the report's cards one dark ground on a computer only", () => {
     /^@media \(min-width: 900px\) \{\s*$/,
   );
 });
+
+it("keeps the report switch's signs their own width on a computer", () => {
+  expect(css("report-modes.module.css")).toMatch(
+    /\.toolbar > button > svg \{\s*flex: none;/,
+  );
+});
