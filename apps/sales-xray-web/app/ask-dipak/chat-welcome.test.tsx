@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("./mark-sound", () => ({ playMarkSound: vi.fn() }));
 
-import { ChatWelcome, HELLO_QUESTIONS } from "./chat-welcome";
+import { ChatWelcome, HELLO_QUESTIONS, STARTERS } from "./chat-welcome";
 import { playMarkSound } from "./mark-sound";
 
 (
@@ -51,4 +51,35 @@ it("plays the mark's sound once and rolls to a new question, the first kept for 
   expect(shown()).toBe(HELLO_QUESTIONS[1]);
   expect(title.textContent).toContain(HELLO_QUESTIONS[0]);
   expect(host.textContent).toContain("Hey! Dipak this side.");
+});
+
+it("starts with the two objections every seller hears, asked in full", async () => {
+  const onAsk = vi.fn();
+  await act(async () =>
+    root.render(
+      <ChatWelcome
+        busy={false}
+        report={null}
+        history={[]}
+        onResume={() => undefined}
+        onAsk={onAsk}
+      />,
+    ),
+  );
+  const cards = [
+    ...host.querySelectorAll<HTMLButtonElement>(
+      '[data-sx-feature="askdipak_chat_welcome_ask"]',
+    ),
+  ];
+  expect(
+    cards.slice(0, 2).map((card) => card.querySelector("strong")!.textContent),
+  ).toEqual(["“I will get back to you”", "“Your price is too high”"]);
+  await act(async () => cards[0].click());
+  await act(async () => cards[1].click());
+  // The server knows these very words (tests/unit/ask_dipak/test_objections.py).
+  expect(onAsk.mock.calls.map(([text]) => text)).toEqual([
+    "The buyer says “I will get back to you”. What do I say?",
+    "The buyer says “Your price is too high”. What do I say?",
+  ]);
+  expect(STARTERS).toHaveLength(4);
 });

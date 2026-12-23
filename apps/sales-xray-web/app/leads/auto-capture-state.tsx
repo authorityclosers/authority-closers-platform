@@ -50,8 +50,9 @@ const holds: Record<string, { label: string; href: string; fix?: string }> = {
     href: "/settings/call-uploads",
   },
   signed_out: {
-    label: "Waiting · sign in on your phone",
+    label: "Waiting · this phone was signed out",
     href: "/settings/call-uploads",
+    fix: "Turn uploads on",
   },
   workspace: {
     label: "Waiting · switch to your organisation",
@@ -302,7 +303,7 @@ function folderTrack(
     return {
       ...base,
       label: "Automatic uploads are off",
-      fix: { label: "Check uploads", href: "/settings/call-uploads" },
+      fix: { label: "Turn uploads on", href: "/settings/call-uploads" },
     };
   if (health?.state === "not_recording" && health.cause === "recorder_off")
     return {

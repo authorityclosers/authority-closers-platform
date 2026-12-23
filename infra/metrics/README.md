@@ -33,7 +33,7 @@ each environment's postgres ──(read-only export, every 15 min)──▶ /srv
 ## AI budget alerts (19 Oct 2026)
 
 After each export, `ac-budget-alerts --apply` reads the store (production only unless
-`AC_BUDGET_ALERT_ENVIRONMENTS` says otherwise) and does four things:
+`AC_BUDGET_ALERT_ENVIRONMENTS` says otherwise) and does this:
 
 - **Owner task.** It keeps one AC Pulse task for the owner while a budget is at least 80% used or any call is waiting for budget. The task holds the one-click raise link, and it closes itself once usage is back under 80% with nothing waiting. Pulse is written only through `pulse.task_save` and `pulse.task_move`.
 - **Telegram.** It sends the owner one Telegram line when an alert opens or gets worse, also while
@@ -43,7 +43,12 @@ After each export, `ac-budget-alerts --apply` reads the store (production only u
   stopped before their report in the last day (also when their audio check failed, or their start
   was refused and isn't tried again), are still running after 20 minutes, or have a report without
   coaching scores after 30. More of them later get at most one line an hour. Counts only; the link
-  opens Admin's health page.
+  opens Admin's health page. A call whose audio check lies untaken for 20 minutes counts as still
+  running (23 Dec 2026).
+- **Numbers that stand still (23 Dec 2026).** One task and one line when the export's numbers are
+  missing or older than 30 minutes. The alerts run after every export, also when one environment's
+  export failed. The hold of `configure-metrics-collection.sh` (an empty `ExecStartPost`) still
+  stops them.
 
 **When Pulse or Telegram is away.** Each gets 30 seconds to answer; longer counts as away.
 

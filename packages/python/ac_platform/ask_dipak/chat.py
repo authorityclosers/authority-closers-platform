@@ -9,7 +9,7 @@ from functools import cache
 from importlib.resources import files
 from typing import Any, cast
 
-from ac_platform.ask_dipak import catalogue, library
+from ac_platform.ask_dipak import catalogue, library, objections
 from ac_platform.ask_dipak.chat_language import COPY, Choice, Language, detect
 
 AI_LABEL = "Dipak (AI) · Sample guidance"
@@ -208,9 +208,10 @@ def plan(
     suggestion_id: str | None = None,
     ai_first: bool = False,
 ) -> dict[str, Any]:
-    """Exact titles and offered choices answer from the stored lesson. With AI on
-    (ai_first), every other question goes to the model, grounded in the retrieved
-    lessons (owner, 12 Dec 2026: "whatever you ask it, it must answer")."""
+    """Exact titles, offered choices and the two everyday objections (objections.py)
+    answer from the stored lesson. With AI on (ai_first), every other question goes to the
+    model, grounded in the retrieved lessons (owner, 12 Dec 2026: "whatever you ask it, it
+    must answer")."""
     previous = next((m for m in reversed(history) if m.get("role") == "assistant"), {})
     normalized = normalize(text)
     ending_practice = declines_buyer_role(text) or bool(
@@ -272,6 +273,16 @@ def plan(
         return lesson_reply(code, language, served, answered)
     # Exact approved titles (including lessons about practice) stay stored-first.
     practising = practising or (not ending_practice and practice_requested(text))
+    # The two objections of every day are answered at once in the lesson's own words, with
+    # the AI on too. Asked again in the same chat, the AI goes further than the lesson.
+    objection = None if practising or suggestion_id else objections.recognize(text)
+    if (
+        objection
+        and objection.lesson in served.lessons
+        and not (ai_first and objection.lesson in answered)
+    ):
+        spoken = objection.language if choice == "auto" else None
+        return lesson_reply(objection.lesson, spoken or language, served, answered)
     price = re.search(
         r"price|expensive|costly|meh[ae]ng|mah[ae]ng|किंमत|मह[ँं]?ग|कीमत|महाग|प्राइस", normalized
     )

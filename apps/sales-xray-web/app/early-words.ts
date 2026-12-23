@@ -25,7 +25,12 @@ export type SaidLine = Readonly<{
   text: string;
 }>;
 
+/** One stretch of speech: who, and where in the call (0-1 of its length). */
+export type SpokenTurn = Readonly<{ voice: number; from: number; to: number }>;
+
 export type EarlyWords = Readonly<{
+  /** Who speaks when, in call order. */
+  turns: readonly SpokenTurn[];
   /** In call order. Empty when nothing said is long enough to read. */
   lines: readonly SaidLine[];
   /** How many people speak. */
@@ -74,8 +79,14 @@ export function wordsOf(transcript: Transcript): EarlyWords {
   const voices = voicesOf(transcript);
   const seen = new Set<string>();
   const lines: SaidLine[] = [];
+  const turns: SpokenTurn[] = [];
+  const share = (ms: number) =>
+    Math.min(1, Math.max(0, ms / Math.max(1, transcript.duration_ms)));
   for (const segment of transcript.segments) {
     const voice = Math.max(0, voices.indexOf(segment.speaker_id ?? "unknown"));
+    const from = share(segment.start_ms);
+    const to = share(segment.end_ms ?? segment.start_ms);
+    if (to > from) turns.push({ voice, from, to });
     sentences(segment.text).forEach((text, part) => {
       const same = text.toLowerCase();
       if (!worthReading(text) || seen.has(same)) return;
@@ -88,7 +99,12 @@ export function wordsOf(transcript: Transcript): EarlyWords {
       });
     });
   }
-  return { lines, voices: voices.length, durationMs: transcript.duration_ms };
+  return {
+    turns,
+    lines,
+    voices: voices.length,
+    durationMs: transcript.duration_ms,
+  };
 }
 
 /** The words, or null: not ready, not for this person, no connection. */

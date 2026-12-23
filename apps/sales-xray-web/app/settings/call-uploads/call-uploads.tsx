@@ -50,6 +50,7 @@ import {
   holdWords,
   unrecordedLine,
   rowTap,
+  type Headline,
   type Where,
 } from "./call-uploads-rules";
 import styles from "./call-uploads.module.css";
@@ -70,6 +71,8 @@ export function CallUploads() {
   const [setup, setSetup] = useState<SetupStatus | null>(null);
   const [items, setItems] = useState<AutoCaptureItem[]>([]);
   const [now, setNow] = useState(() => Date.now());
+  /** The phone has answered, or its time to answer has passed. */
+  const [answered, setAnswered] = useState(false);
   const [busy, setBusy] = useState(false);
   const [agreeing, setAgreeing] = useState(false);
   const [shareHelp, setShareHelp] = useState(false);
@@ -84,6 +87,7 @@ export function CallUploads() {
       setSetup(nextSetup);
       setItems(nextItems);
       setNow(Date.now());
+      setAnswered(true);
     });
   }, []);
 
@@ -136,7 +140,16 @@ export function CallUploads() {
   };
 
   if (where === null) return null;
-  const top = headline(where, status, setup, now);
+  // A small phone takes a few seconds to answer: until then nothing is claimed.
+  const asking = where === "android" && !answered;
+  const top: Headline = asking
+    ? {
+        tone: "off",
+        title: "Checking this phone",
+        line: "This takes a few seconds.",
+        action: null,
+      }
+    : headline(where, status, setup, now);
   const { today, waiting, failed } = counts(items, now);
   const wifiOnly = status?.wifiOnly ?? false;
   const Icon =
@@ -150,6 +163,9 @@ export function CallUploads() {
     switch (top.action) {
       case "turn_on":
         return void turnOn(wifiOnly);
+      case "again":
+        setAnswered(false);
+        return refresh();
       case "agree":
         return setAgreeing(true);
       case "notices":
@@ -177,6 +193,7 @@ export function CallUploads() {
   };
   const actionLabel: Record<string, string> = {
     turn_on: "Turn uploads on",
+    again: "Try again",
     agree: "Read and agree",
     notices: "Allow notices",
     calls: "Allow call history",

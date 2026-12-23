@@ -288,9 +288,23 @@
   color: var(--sx-accent);
   margin-bottom: 3px;
 }
+/* The words to say to the buyer, word for word: the line the eye finds first. */
+.say {
+  display: block;
+  margin: 10px 0 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--sx-good) 12%, var(--sx-surface));
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--lx-leading-devanagari);
+  text-wrap: pretty;
+}
 .better {
   margin: 14px 0 0;
-  padding: 10px 12px;
+  padding: 10px 14px;
+  border: 0;
   border-radius: 12px;
   background: color-mix(in oklab, var(--sx-accent) 8%, var(--sx-surface));
 }
@@ -2582,6 +2596,7 @@
 .starterGroup span {
   display: block;
   max-width: min(28ch, 72vw);
+  text-wrap: balance;
 }
 @keyframes adMarquee {
   to {

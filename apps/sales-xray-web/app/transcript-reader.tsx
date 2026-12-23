@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   BookOpen,
@@ -36,6 +43,7 @@ import {
 import { useSourceWaveform } from "./source-waveform";
 import styles from "./transcript-reader.module.css";
 import { useBackClose } from "./ui/back-close";
+import { quietStretches, type QuietStretch } from "./transcript-gaps";
 import { Picker } from "./ui/picker";
 
 const TRANSCRIPT_KINDS = [
@@ -306,6 +314,18 @@ export function TranscriptReader({
     return map;
   }, [findings]);
 
+  // Minutes without a word, by the segment they stand before.
+  const quiet = useMemo(
+    () =>
+      new Map(
+        quietStretches(
+          transcript?.segments ?? [],
+          transcript?.duration_ms ?? 0,
+        ).map((stretch) => [stretch.before, stretch]),
+      ),
+    [transcript],
+  );
+
   // Group consecutive segments into turns
   const turns = useMemo(() => {
     if (!transcript?.segments?.length) return [];
@@ -313,7 +333,11 @@ export function TranscriptReader({
     let current: GroupedTurn | null = null;
 
     for (const segment of transcript.segments) {
-      if (!current || current.speakerId !== segment.speaker_id) {
+      if (
+        !current ||
+        current.speakerId !== segment.speaker_id ||
+        quiet.has(segment.id)
+      ) {
         current = {
           id: `turn-${segment.id}`,
           speakerId: segment.speaker_id,
@@ -328,7 +352,7 @@ export function TranscriptReader({
       }
     }
     return grouped;
-  }, [transcript]);
+  }, [quiet, transcript]);
 
   // Filtered turns based on speaker
   const visibleTurns = useMemo(() => {
@@ -415,6 +439,8 @@ export function TranscriptReader({
 
   if (!isOpen) return null;
 
+  const playable = audioAvailable && onSeek ? handlePlay : undefined;
+  const atEnd = quiet.get(null);
   const matchCount = searchMatches.length;
   const currentMatch =
     searchMatches[Math.min(activeMatchIndex, Math.max(matchCount - 1, 0))];
@@ -627,127 +653,144 @@ export function TranscriptReader({
                   waveform.currentTimeMs <= turn.end_ms,
               );
 
+              const silence =
+                selectedSpeaker === "all"
+                  ? quiet.get(turn.segments[0].id)
+                  : undefined;
+
               return (
-                <article
-                  key={turn.id}
-                  id={turn.id}
-                  className={styles.turn}
-                  style={speakerStyle}
-                  data-active-turn={isTurnPlaying || undefined}
-                >
-                  <div className={styles.turnHeader}>
-                    <div className={styles.speakerInfo}>
-                      <span className={styles.speakerAvatar} aria-hidden="true">
-                        {initial}
-                      </span>
-                      <strong className={styles.speakerName}>{label}</strong>
-                      {role && <span className={styles.roleBadge}>{role}</span>}
+                <Fragment key={turn.id}>
+                  {silence ? (
+                    <QuietRow stretch={silence} onPlay={playable} />
+                  ) : null}
+                  <article
+                    id={turn.id}
+                    className={styles.turn}
+                    style={speakerStyle}
+                    data-active-turn={isTurnPlaying || undefined}
+                  >
+                    <div className={styles.turnHeader}>
+                      <div className={styles.speakerInfo}>
+                        <span
+                          className={styles.speakerAvatar}
+                          aria-hidden="true"
+                        >
+                          {initial}
+                        </span>
+                        <strong className={styles.speakerName}>{label}</strong>
+                        {role && (
+                          <span className={styles.roleBadge}>{role}</span>
+                        )}
+                      </div>
+
+                      <div className={styles.turnActions}>
+                        {audioAvailable && onSeek && (
+                          <button
+                            data-sx-feature="transcript_reader_main_play"
+                            type="button"
+                            className={styles.turnPlayBtn}
+                            onClick={() => handlePlay(turn.start_ms)}
+                            aria-label={`Play audio from ${formatTurnTime(turn.start_ms)}`}
+                          >
+                            <Play
+                              size={10}
+                              fill="currentColor"
+                              aria-hidden="true"
+                            />
+                            <span>Play</span>
+                          </button>
+                        )}
+                        <time
+                          className={styles.turnTimestamp}
+                          dateTime={`PT${Math.round(turn.start_ms / 1000)}S`}
+                        >
+                          {formatTurnTime(turn.start_ms)}
+                        </time>
+                      </div>
                     </div>
 
-                    <div className={styles.turnActions}>
-                      {audioAvailable && onSeek && (
-                        <button
-                          data-sx-feature="transcript_reader_main_play"
-                          type="button"
-                          className={styles.turnPlayBtn}
-                          onClick={() => handlePlay(turn.start_ms)}
-                          aria-label={`Play audio from ${formatTurnTime(turn.start_ms)}`}
-                        >
-                          <Play
-                            size={10}
-                            fill="currentColor"
-                            aria-hidden="true"
-                          />
-                          <span>Play</span>
-                        </button>
-                      )}
-                      <time
-                        className={styles.turnTimestamp}
-                        dateTime={`PT${Math.round(turn.start_ms / 1000)}S`}
-                      >
-                        {formatTurnTime(turn.start_ms)}
-                      </time>
-                    </div>
-                  </div>
+                    <div className={styles.turnBody}>
+                      {turn.segments.map((segment) => {
+                        const segFindings =
+                          findingsBySegmentId.get(segment.id) ?? [];
+                        const hasSearchMatch = query.trim()
+                          ? segment.text
+                              .toLowerCase()
+                              .includes(query.trim().toLowerCase())
+                          : false;
+                        const isCurrentSearchMatch =
+                          currentMatch && currentMatch.id === segment.id;
 
-                  <div className={styles.turnBody}>
-                    {turn.segments.map((segment) => {
-                      const segFindings =
-                        findingsBySegmentId.get(segment.id) ?? [];
-                      const hasSearchMatch = query.trim()
-                        ? segment.text
-                            .toLowerCase()
-                            .includes(query.trim().toLowerCase())
-                        : false;
-                      const isCurrentSearchMatch =
-                        currentMatch && currentMatch.id === segment.id;
-
-                      return (
-                        <div
-                          key={segment.id}
-                          className={styles.segmentRow}
-                          data-segment-id={segment.id}
-                        >
-                          <p className={styles.segmentText}>
-                            {query.trim() && hasSearchMatch ? (
-                              <HighlightedText
-                                text={segment.text}
-                                query={query.trim()}
-                                isCurrentMatch={Boolean(isCurrentSearchMatch)}
-                              />
-                            ) : (
-                              <RichText
-                                text={segment.text}
-                                kinds={TRANSCRIPT_KINDS}
-                                brandMarks={
-                                  roles?.prospect === segment.speaker_id
-                                }
-                              />
-                            )}
-                          </p>
-
-                          {/* Contextual report findings */}
-                          {segFindings.map((finding) => (
-                            <aside
-                              key={finding.id}
-                              className={styles.findingCallout}
-                              data-kind={finding.kind}
-                              aria-label={`${finding.badge}: ${finding.title}`}
-                            >
-                              <div className={styles.findingHeader}>
-                                <span className={styles.findingBadge}>
-                                  {finding.kind === "good" && (
-                                    <ThumbsUp size={11} aria-hidden="true" />
-                                  )}
-                                  {finding.kind === "objection" && (
-                                    <Hand size={11} aria-hidden="true" />
-                                  )}
-                                  {finding.kind === "missed" && (
-                                    <Eye size={11} aria-hidden="true" />
-                                  )}
-                                  {finding.kind === "change" && (
-                                    <Lightbulb size={11} aria-hidden="true" />
-                                  )}
-                                  <span>{finding.badge}</span>
-                                </span>
-                                <strong className={styles.findingTitle}>
-                                  {finding.title}
-                                </strong>
-                              </div>
-                              {finding.explanation && (
-                                <p className={styles.findingExplanation}>
-                                  {finding.explanation}
-                                </p>
+                        return (
+                          <div
+                            key={segment.id}
+                            className={styles.segmentRow}
+                            data-segment-id={segment.id}
+                          >
+                            <p className={styles.segmentText}>
+                              {query.trim() && hasSearchMatch ? (
+                                <HighlightedText
+                                  text={segment.text}
+                                  query={query.trim()}
+                                  isCurrentMatch={Boolean(isCurrentSearchMatch)}
+                                />
+                              ) : (
+                                <RichText
+                                  text={segment.text}
+                                  kinds={TRANSCRIPT_KINDS}
+                                  brandMarks={
+                                    roles?.prospect === segment.speaker_id
+                                  }
+                                />
                               )}
-                            </aside>
-                          ))}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </article>
+                            </p>
+
+                            {/* Contextual report findings */}
+                            {segFindings.map((finding) => (
+                              <aside
+                                key={finding.id}
+                                className={styles.findingCallout}
+                                data-kind={finding.kind}
+                                aria-label={`${finding.badge}: ${finding.title}`}
+                              >
+                                <div className={styles.findingHeader}>
+                                  <span className={styles.findingBadge}>
+                                    {finding.kind === "good" && (
+                                      <ThumbsUp size={11} aria-hidden="true" />
+                                    )}
+                                    {finding.kind === "objection" && (
+                                      <Hand size={11} aria-hidden="true" />
+                                    )}
+                                    {finding.kind === "missed" && (
+                                      <Eye size={11} aria-hidden="true" />
+                                    )}
+                                    {finding.kind === "change" && (
+                                      <Lightbulb size={11} aria-hidden="true" />
+                                    )}
+                                    <span>{finding.badge}</span>
+                                  </span>
+                                  <strong className={styles.findingTitle}>
+                                    {finding.title}
+                                  </strong>
+                                </div>
+                                {finding.explanation && (
+                                  <p className={styles.findingExplanation}>
+                                    {finding.explanation}
+                                  </p>
+                                )}
+                              </aside>
+                            ))}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </article>
+                </Fragment>
               );
             })}
+            {atEnd && selectedSpeaker === "all" ? (
+              <QuietRow stretch={atEnd} onPlay={playable} />
+            ) : null}
           </div>
         )}
       </main>
@@ -769,6 +812,36 @@ export function TranscriptReader({
       )}
     </div>,
     document.body,
+  );
+}
+
+/** "No words from 10:00 to 20:00", and that part to listen to. */
+function QuietRow({
+  stretch,
+  onPlay,
+}: {
+  stretch: QuietStretch;
+  onPlay?: (ms: number) => void;
+}) {
+  const from = formatClock(stretch.start_ms);
+  return (
+    <p className={styles.quiet}>
+      <span>
+        No words from {from} to {formatClock(stretch.end_ms)}
+      </span>
+      {onPlay ? (
+        <button
+          data-sx-feature="transcript_reader_quiet_play"
+          type="button"
+          className={styles.turnPlayBtn}
+          onClick={() => onPlay(stretch.start_ms)}
+          aria-label={`Play audio from ${from}`}
+        >
+          <Play size={10} fill="currentColor" aria-hidden="true" />
+          <span>Play</span>
+        </button>
+      ) : null}
+    </p>
   );
 }
 
