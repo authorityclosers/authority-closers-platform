@@ -8,7 +8,7 @@ import {
 } from "react";
 import { CircleHelp, PhoneOff, RefreshCwOff } from "lucide-react";
 
-import { Panel, SkeletonRow } from "../ui/kit";
+import { Panel } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
 import { CAPTURE_SETUP_PATH } from "../capture-setup/capture-setup-client";
 import styles from "./capture-guard.module.css";
@@ -161,6 +161,24 @@ export function CaptureCoverageView({
     </div>
   );
 }
+/** While they are read: the three windows where they will stand, their waves
+ *  still unfilled. */
+function CoverageWait({ title, days }: { title: string; days: string }) {
+  return (
+    <div className={styles.coverage} role="status" aria-label={title}>
+      <ul className={styles.coveragePeriods} aria-hidden="true">
+        {[7, 30, 90].map((window) => (
+          <li key={window}>
+            <span className={styles.coverageDays}>
+              {window} {days}
+            </span>{" "}
+            <i className={styles.coverageWait} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 /** No answered call in any window and nothing to say about them. */
 const nothing = ({ periods, notes }: CaptureCoverage) =>
   periods.every((period) => period.rate === null) &&
@@ -217,11 +235,7 @@ function OwnCoverage({ visual }: { visual: boolean }) {
         {value ? (
           <CaptureCoverageView value={value} language={language} compact />
         ) : value === undefined ? (
-          <div role="status" aria-label={copy.short.title}>
-            {Array.from({ length: 3 }, (_, index) => (
-              <SkeletonRow key={index} />
-            ))}
-          </div>
+          <CoverageWait title={copy.short.title} days={copy.days} />
         ) : (
           <p className={styles.note}>{copy.unavailable}</p>
         )}

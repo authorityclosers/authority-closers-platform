@@ -399,6 +399,15 @@
   line-height: var(--sx-leading-24);
 }
 
+/* The share while it is read: a quiet bar on the figure's own line. */
+.coverageWait {
+  width: 44px;
+  height: 16px;
+  margin: 4px 0;
+  border-radius: 6px;
+  background: var(--sx-fill);
+}
+
 .coverageDays {
   order: 1;
   font-weight: 600;
