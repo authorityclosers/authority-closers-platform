@@ -121,6 +121,7 @@ WAITS = {
         "Reports in this language aren't available yet. Send the call again with "
         'report_language "en".'
     ),
+    "same_recording": "This recording is already on another of the seller's calls.",
 }
 
 

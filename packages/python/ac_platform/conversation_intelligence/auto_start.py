@@ -23,9 +23,11 @@ as the phone's own quote and accept would do it:
 A call that can't start here is marked (``conversation.auto_analysis_waiting``) and keeps its
 tap. Refused for the moment (no room in the budget, another action on the call), it is tried
 again by itself after 1, 5, 15 and 30 minutes, every check read again each time; what waits
-for a person (consent, terms, the AI level, the report's language) is marked once. Nothing is
-made up: the actor is the session that uploaded the call; an upload recorded without its
-session (before this change) is left to the phone. Content-free: ids and codes only.
+for a person (consent, terms, the AI level, the report's language) is marked once. So is a
+recording the seller uploaded before that has its report or is being analysed: one recording
+is analysed once, and again only by a tap. Nothing is made up: the actor is the session that
+uploaded the call; an upload recorded without its session (before this change) is left to the
+phone. Content-free: ids and codes only.
 
 A call an organisation's API key uploaded for a seller (``conversation.api_upload_accepted``,
 API gap 2, 15 Nov 2026) starts here the same way, as that seller through the key
@@ -53,6 +55,7 @@ from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import AuditRepository
 from ac_platform.call_ai import auto_consent
 from ac_platform.conversation_intelligence import key_upload
+from ac_platform.conversation_intelligence.acquisition_library import heard_already
 from ac_platform.conversation_intelligence.acquisition_processing import upload_policy
 from ac_platform.conversation_intelligence.analysis_settings import NON_ENGLISH_DENIED
 from ac_platform.conversation_intelligence.application import (
@@ -89,8 +92,10 @@ BATCH: Final = 20
 # How long after each refusal a start is tried again by itself, inside ``FRESH``; after the
 # last one the call keeps its tap.
 AGAIN: Final = tuple(timedelta(minutes=minutes) for minutes in (1, 5, 15, 30))
+# The seller's same recording has its report, or is being analysed, as another upload.
+SAME_RECORDING: Final = "same_recording"
 # These wait for a person: never tried again by itself.
-FOR_A_PERSON: Final = frozenset({"consent", "terms", "ai_off", "report_language"})
+FOR_A_PERSON: Final = frozenset({"consent", "terms", "ai_off", "report_language", SAME_RECORDING})
 _LANGUAGES: Final = frozenset({"en", "hi-Deva+en", "mr-Deva+en"})
 
 
@@ -107,6 +112,10 @@ class Candidate:
     report_language: str | None = None
     # How often its start was refused for the moment so far.
     refused: int = 0
+
+
+class SameRecording(ConversationConflict):
+    """The seller's same recording has its report, or is being analysed (``heard_already``)."""
 
 
 def _stamp(moment: datetime) -> str:
@@ -369,6 +378,8 @@ class AutoStart:
                 try:
                     async with db.begin_nested():
                         plan = await self._accept(db, item, actor, authority)
+                except SameRecording:
+                    refusal = SAME_RECORDING
                 except (ConversationError, DomainError) as error:
                     refusal = (
                         "report_language"
@@ -405,6 +416,8 @@ class AutoStart:
         scope = await ownership.require_submission_owner(item.submission_id, actor=actor)
         if scope.recording_id != item.recording_id:
             raise ConversationConflict("This call's recording changed.")
+        if await heard_already(ownership, scope, actor=actor):
+            raise SameRecording("This recording is already on another call.")
         key = f"auto-start:{item.submission_id}:plan"
         continuation = await ownership.ensure_processing_continuation(
             item.submission_id, key=key, actor=actor

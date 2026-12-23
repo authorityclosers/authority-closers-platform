@@ -297,6 +297,21 @@ def test_an_organisation_key_sends_a_sellers_call_and_the_server_starts_it(
                 result = called.json()["result"]
                 shown = result.get("structuredContent") or json.loads(result["content"][0]["text"])
                 assert shown["state"] == expected
+
+                # The same recording sent as another call: heard once, and it says why.
+                setup.clock[0] += timedelta(seconds=1)
+                repeat = (await client.post(API, json=body, headers=bearer)).json()
+                sent = await client.put(
+                    repeat["upload_url"], content=data, headers=_file_headers(data)
+                )
+                assert sent.status_code == 202, sent.text
+                await _audio_checked(setup, UUID(repeat["id"]), data)
+                assert await starter.tick(now=setup.clock[0]) == ["waiting:same_recording"]
+                held = (await client.get(f"{API}/{repeat['id']}", headers=bearer)).json()
+                assert (held["state"], held["reason"]) == (
+                    "held",
+                    "This recording is already on another of the seller's calls.",
+                )
         finally:
             await setup.engine.dispose()
 

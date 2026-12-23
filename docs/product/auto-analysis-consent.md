@@ -71,6 +71,11 @@ the moment (no room in the budget, another action on the call), it is tried agai
 after 1, 5, 15 and 30 minutes, with every check made again; after that the call waits for
 its tap. The recordings API says `queued` meanwhile.
 
+One recording is analysed once by itself. Sent again by the same seller, while the first is
+being analysed or once it has its report, it is saved on its call and waits for its tap: the
+plan step answers 409 and the recordings API says `held`, both with the reason. One that
+failed doesn't count, and a tap always analyses the call.
+
 What gets recorded:
 
 - **The upload's consent receipt** includes the consent event, and an audit event
@@ -101,4 +106,5 @@ Any member, for themselves only, inside an organisation.
   - a plan is accepted without a tap only on one's own call with a current consent, and its
     start names the consent;
   - turning off stops new automatic starts;
-  - a start refused for the moment is tried again by itself.
+  - a start refused for the moment is tried again by itself;
+  - the same recording, sent again by its seller, waits for its tap.
