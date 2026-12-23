@@ -17,6 +17,11 @@
     --xr-card-3: color-mix(in oklab, var(--lx-ink) 8%, var(--lx-elevated));
     --xr-line: color-mix(in oklab, var(--lx-ink) 10%, var(--lx-elevated));
     --xr-line-2: color-mix(in oklab, var(--lx-ink) 16%, var(--lx-elevated));
+    /* The ground is lighter, so the words on it are too: small red, purple and
+       quiet words keep 4.5:1, on an open row and in a tinted pill as well. */
+    --xr-red: color-mix(in oklab, var(--lx-ink) 30%, var(--xr-red-mark));
+    --xr-purple: color-mix(in oklab, var(--lx-ink) 30%, var(--xr-purple-mark));
+    --xr-muted: color-mix(in oklab, var(--lx-ink) 15%, var(--lx-muted));
   }
 }
 

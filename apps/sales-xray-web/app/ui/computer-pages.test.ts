@@ -67,6 +67,17 @@ it("gives the report's cards one dark ground on a computer only", () => {
   );
 });
 
+it("lightens the report's small words with their ground in the dark", () => {
+  const dark = block(
+    css("xray-report/xray.module.css"),
+    ':global(:root[data-theme="dark"]) .xr {',
+  );
+  for (const word of ["red", "purple", "muted"])
+    expect(dark).toMatch(
+      new RegExp(`--xr-${word}: color-mix\\(in oklab, var\\(--lx-ink\\)`),
+    );
+});
+
 it("keeps the report switch's signs their own width on a computer", () => {
   expect(css("report-modes.module.css")).toMatch(
     /\.toolbar > button > svg \{\s*flex: none;/,
