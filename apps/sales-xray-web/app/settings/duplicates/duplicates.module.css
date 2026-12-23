@@ -679,6 +679,21 @@
 
 /* ---------- A computer ---------- */
 
+/* On a white card a phone's white pill has no edge of its own. */
+@media (max-width: 899.98px) {
+  .row > .back,
+  .calm > :is(button, a) {
+    border-color: transparent;
+    background: var(--sx-fill);
+    box-shadow: none;
+  }
+
+  .row > .back:focus-visible,
+  .calm > :is(button, a):focus-visible {
+    box-shadow: var(--sx-focus-ring);
+  }
+}
+
 @media (min-width: 900px) {
   .people,
   .fact {
