@@ -580,12 +580,14 @@
     border-top: 1px solid var(--sx-line);
   }
 
+  /* The last step's three ways on stand on one line. */
   .actions > * {
+    padding-inline: 16px;
     white-space: nowrap;
   }
 
   .actions > .quiet {
-    padding: 0 12px;
+    padding: 0 10px;
   }
 }
 

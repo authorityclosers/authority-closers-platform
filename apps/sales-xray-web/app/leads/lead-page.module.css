@@ -2609,15 +2609,18 @@ section.pane {
   .paneDock [data-dock-holds="log"] > .dockLog:not([data-news]) button {
     width: 100%;
     min-height: 56px;
-    padding: 0 18px;
+    padding: 0 14px;
     white-space: nowrap;
   }
 
+  /* Its words stand in the middle, so the room at its sides may be little:
+     both still fit the panel of a window 1100 px wide. */
   .dock [data-dock-holds="log"] > :not(.dockLog),
   .paneDock [data-dock-holds="log"] > :not(.dockLog) {
     flex: 999 1 0%;
     width: auto;
     min-width: fit-content;
+    padding-inline: 14px;
   }
 }
 
