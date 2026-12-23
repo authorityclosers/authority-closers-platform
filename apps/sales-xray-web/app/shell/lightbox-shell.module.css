@@ -3736,17 +3736,17 @@ span.homeName {
 }
 
 /* While leads are selected the floating + steps aside, so the selection's
-   own bar (Assign, Stage, Tag, More) is whole (live bench, 12 Dec 2026). Not
-   for a selection left on another tab (kept-tabs.tsx keeps it, unseen). */
-body:has([data-select-bar]):not(:has([data-select-bar][style*="display: none"]))
-  .barAdd[data-float] {
+   own bar (Assign, Stage, Tag, More) is whole (live bench, 12 Dec 2026). A
+   selection left on another tab left the document with it (kept-tabs.tsx).
+   Never [style] inside :has() here: every inline style written anywhere (each
+   row's depth, each frame of a scroll) then styles the whole page again. */
+body:has([data-select-bar]) .barAdd[data-float] {
   display: none;
 }
 
 /* On a lead's page Call is the action: the floating + steps aside so it
    never sits on the Call band (owner, live bench, 12 Dec 2026). */
-body:has([data-lead-head]):not(:has([data-lead-page][style*="display: none"]))
-  .barAdd[data-float] {
+body:has([data-lead-head]) .barAdd[data-float] {
   display: none;
 }
 

@@ -3470,7 +3470,7 @@ html:not([data-sx-app]) .sx-app-only {
   background: linear-gradient(
     100deg,
     transparent 20%,
-    color-mix(in srgb, currentcolor 30%, transparent) 50%,
+    color-mix(in srgb, currentcolor 22%, transparent) 50%,
     transparent 80%
   );
   transform: translateX(-100%);
