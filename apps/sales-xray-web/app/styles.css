@@ -3594,6 +3594,21 @@ html:not([data-sx-app]) .sx-app-only {
   initial-value: transparent;
 }
 
+/* Written on every frame of a scroll through the leads (lead-depth.ts), for the
+   one element that is moved: registered as its own, so the browser styles that
+   element and not everything inside it. */
+@property --lead-scale {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+@property --head-tilt {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
 /* Glass on Home's Team tiles (owner, live bench, 11 Dec 2026); the raised
    tiles themselves use the kit's --sx-tile-fill and --sx-lit-* tokens. */
 :root {

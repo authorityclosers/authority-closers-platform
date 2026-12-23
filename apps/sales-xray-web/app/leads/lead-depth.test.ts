@@ -38,7 +38,7 @@ it("gives that depth to a phone's cards only, and to nobody who turned motion of
 // A scroll on a small phone (24 Dec 2026): a row read after another one was
 // changed makes the browser lay out the list again for every row.
 it("reads every row before it changes one, and leaves a row that keeps its size", () => {
-  document.body.innerHTML = `<ul class="leadList">${"<li class='leadLine'></li>".repeat(4)}</ul>`;
+  document.body.innerHTML = `<ul class="leadList">${"<li class='leadLine'><div class='leadFace'><b></b></div></li>".repeat(4)}</ul>`;
   const rows = [...document.querySelectorAll<HTMLElement>("li")];
   const did: string[] = [];
   rows.forEach((row, index) => {
@@ -46,8 +46,9 @@ it("reads every row before it changes one, and leaves a row that keeps its size"
       did.push("read");
       return new DOMRect(0, index * 220, 300, 80);
     };
-    const set = row.style.setProperty.bind(row.style);
-    row.style.setProperty = (name: string, value: string | null) => {
+    const face = row.firstElementChild as HTMLElement;
+    const set = face.style.setProperty.bind(face.style);
+    face.style.setProperty = (name: string, value: string | null) => {
       did.push("change");
       set(name, value);
     };
@@ -62,10 +63,22 @@ it("reads every row before it changes one, and leaves a row that keeps its size"
   act(() => root.render(createElement(Depth)));
   frame(0);
   expect(did.lastIndexOf("read")).toBeLessThan(did.indexOf("change"));
-  expect(rows[0].style.getPropertyValue("--lead-scale")).not.toBe("");
+  const [face] = document.querySelectorAll<HTMLElement>(".leadFace");
+  expect(face.style.getPropertyValue("--lead-scale")).not.toBe("");
   did.length = 0;
   window.dispatchEvent(new Event("scroll"));
   frame(0);
   expect(did).toEqual(["read", "read", "read", "read"]);
   act(() => root.unmount());
+});
+
+it("tells its size to the card alone: what is inside it is not styled again", () => {
+  const sheet = readFileSync(join(process.cwd(), "app/styles.css"), "utf8");
+  for (const name of ["--lead-scale", "--head-tilt"])
+    expect(sheet).toMatch(
+      new RegExp(`@property ${name} \\{[^}]*inherits: false;`),
+    );
+  expect(css).toMatch(
+    /\.leadLine > \.leadFace \{\s*scale: var\(--lead-scale, 1\);/,
+  );
 });

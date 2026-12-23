@@ -1380,13 +1380,14 @@
 
 /* The end of the list: a small steaming cup of chai and two short lines,
    under a list that has leads (never an empty one). The cup rises in as it
-   scrolls into view and its steam drifts up. */
+   scrolls into view and its steam drifts up.
+   The list says so itself, by names no row carries: asked by class or by tag,
+   each row that comes or goes in a scroll had the whole list styled again. */
 .listEnd {
   display: none;
 }
 
-.splitList:has([class*="leadList"] > li):not(:has([class*="__more"] button))
-  > .listEnd {
+.splitList:has([data-has-leads]):not(:has([data-more-leads])) > .listEnd {
   display: grid;
   justify-items: center;
   gap: 2px;
@@ -1457,8 +1458,7 @@
   }
 
   @supports (animation-timeline: view()) {
-    .splitList:has([class*="leadList"] > li):not(:has([class*="__more"] button))
-      > .listEnd {
+    .splitList:has([data-has-leads]):not(:has([data-more-leads])) > .listEnd {
       animation: end-rise linear both;
       animation-range: entry 0% entry 80%;
       animation-timeline: view();
@@ -1502,7 +1502,7 @@
 
 /* Under the end note the list needs only a little room: the note itself
    clears the + button (owner, 15 Dec 2026: "still space here, remove it"). */
-.splitList:has([class*="leadList"] > li):not(:has([class*="__more"] button)) {
+.splitList:has([data-has-leads]):not(:has([data-more-leads])) {
   padding-bottom: 8px;
 }
 
