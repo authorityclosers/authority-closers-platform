@@ -200,38 +200,49 @@ function MergeRow({
   );
 }
 
-/** Rows on their way, as high as the rows. */
+/** Rows on their way: the rows' own lines, so nothing moves when they come. */
 export function DuplicatesOutline() {
   return (
-    <div className={styles.page} role="status" aria-label="Loading duplicates">
+    <div className={styles.part} role="status" aria-label="Loading duplicates">
       <div className={styles.head} aria-hidden="true">
         <span className={styles.ghostLine} />
+        <span className={styles.ghostPill} />
       </div>
       <ul
         className={`${family.card} ${styles.list}`}
         aria-hidden="true"
         data-card=""
       >
-        {[62, 48, 70].map((width) => (
-          <li key={width} className={`${family.row} ${styles.row}`}>
-            <span className={styles.faces}>
-              <span className={styles.ghostFace} />
-              <span className={styles.ghostFace} />
-            </span>
-            <span className={family.rowText}>
-              <span
-                className={styles.ghostLine}
-                style={{ width: `${width}%` }}
-              />
-              <span
-                className={styles.ghostLine}
-                style={{ width: `${width - 16}%` }}
-              />
-            </span>
+        {[74, 58, 82].map((width) => (
+          <li key={width} className={styles.fold}>
+            <div className={`${family.row} ${styles.row}`}>
+              <span className={styles.faces}>
+                <span className={styles.ghostFace} />
+                <span className={styles.ghostFace} />
+              </span>
+              <span className={family.rowText}>
+                <span className={styles.name}>
+                  <GhostWords width={width} />
+                </span>
+                <span className={styles.why}>
+                  <GhostWords width={width + 8} />
+                  {/* On a phone the reason takes a second line. */}
+                  <GhostWords width={width - 22} phone />
+                </span>
+              </span>
+            </div>
           </li>
         ))}
       </ul>
     </div>
+  );
+}
+
+function GhostWords({ width, phone }: { width: number; phone?: boolean }) {
+  return (
+    <span className={styles.ghostWords} data-phone={phone || undefined}>
+      <span className={styles.ghostLine} style={{ width: `${width}%` }} />
+    </span>
   );
 }
 
@@ -604,8 +615,7 @@ function Duplicates() {
         notify({
           id: `duplicate-${pairId}`,
           tone: "success",
-          title: "Two people",
-          message: "This pair won't come back.",
+          title: "Two people, won't ask again",
           timeout: 5_000,
         });
       }}
@@ -629,7 +639,7 @@ function Duplicates() {
         {failed ? (
           <DidntLoad
             what="Duplicates"
-            note="No lead was changed."
+            note="Your leads are safe."
             onRetry={() => {
               setFailed(false);
               setTurn((value) => value + 1);
@@ -692,7 +702,7 @@ function Duplicates() {
             </b>
           </span>
           <h2>No duplicates</h2>
-          <p>No two leads look like one person.</p>
+          <p>New leads are checked as they come in.</p>
           {lookButton}
         </section>
       )}

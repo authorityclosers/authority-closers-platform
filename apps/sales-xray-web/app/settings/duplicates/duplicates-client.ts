@@ -289,7 +289,7 @@ export type Fact = {
 };
 
 const phoneOf = (lead: DuplicateLead) =>
-  lead.phone ?? (lead.phone_last4 ? `••• ${lead.phone_last4}` : null);
+  lead.phone ?? (lead.phone_last4 ? `•• ${lead.phone_last4}` : null);
 
 const workOf = ({ activity }: DuplicateLead) =>
   activity === null || activity === undefined
@@ -345,6 +345,6 @@ export function pairFacts(
       dayWords(first.received_at, now),
       dayWords(second.received_at, now),
     ),
-    fact("work", "Worked on", workOf(first), workOf(second)),
+    fact("work", "Worked", workOf(first), workOf(second)),
   ].filter(({ first: one, second: other }) => one || other);
 }

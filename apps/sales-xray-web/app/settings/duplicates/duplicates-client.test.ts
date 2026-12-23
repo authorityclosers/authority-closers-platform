@@ -132,7 +132,7 @@ describe("two leads side by side", () => {
       "work",
     ]);
     const of = (key: string) => facts.find((fact) => fact.key === key)!;
-    expect(of("phone")).toMatchObject({ first: "••• 0142", same: true });
+    expect(of("phone")).toMatchObject({ first: "•• 0142", same: true });
     expect(of("city").same).toBe(true);
     expect(of("email")).toMatchObject({ first: null, same: false });
     expect(of("work")).toMatchObject({ first: "6 times", second: "Not yet" });

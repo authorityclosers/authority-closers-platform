@@ -24,6 +24,7 @@ import {
   type Merge,
 } from "./duplicates-client";
 import { DuplicatesSection } from "./duplicates";
+import styles from "./duplicates.module.css";
 // The sheet's code is here before a test taps a row.
 import "./pair-sheet";
 
@@ -317,7 +318,7 @@ it("says how many more follow the ones listed", async () => {
 it("stays calm when nothing waits, and looks again on a tap", async () => {
   pairs = [];
   await show();
-  expect(text()).toContain("No duplicates");
+  expect(text()).toContain("No duplicatesNew leads are checked");
   expect(text()).not.toContain("to check");
   expect(menu()).toBe("0");
   pairs = PAIRS.slice(1, 2);
@@ -364,6 +365,30 @@ it("says it didn't load, and loads on Try again", async () => {
   expect(text()).toContain("3 to check");
 });
 
+it("holds the rows' own lines open until they come, so nothing moves", async () => {
+  // The lines of the first row: where each stands, and what gives its height.
+  const lines = () =>
+    [...host.querySelectorAll("ul li:first-child *")]
+      .filter((node) =>
+        [styles.row, styles.name, styles.why].some((name) =>
+          node.classList.contains(name),
+        ),
+      )
+      .map((node) => node.className);
+  instead["GET /duplicates"] = "never";
+  await show();
+  const waiting = host.querySelector('[role="status"]')!;
+  expect(waiting.className).toBe(styles.part);
+  const held = lines();
+  expect(held).toHaveLength(3);
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  instead = {};
+  await show();
+  expect(host.querySelector('[role="status"]')).toBeNull();
+  expect(lines()).toEqual(held);
+});
+
 it("doesn't wait for ever on a line that never answers", async () => {
   instead["GET /duplicates"] = "never";
   await show();
@@ -390,7 +415,7 @@ it("sets the two people side by side: what is the same, what differs", async () 
     ["Seller", 2],
     ["From", 1],
     ["Came in", 1],
-    ["Worked on", 2],
+    ["Worked", 2],
   ]);
   expect(text()).toContain("6 times");
   expect(feature("lead_open").map((link) => link.getAttribute("href"))).toEqual(
@@ -432,7 +457,7 @@ it("keeps the lead and the seller the manager says", async () => {
   expect(rahul.getAttribute("aria-pressed")).toBe("true");
   await click(priya);
   const [, second] = feature("keep");
-  expect(second.textContent).toBe("Keep this one");
+  expect(second.textContent).toBe("Keep this");
   await click(second);
   expect(second.textContent).toBe("Stays");
   await click(feature("merge")[0]);
@@ -527,10 +552,7 @@ it("says they are two people, for good", async () => {
   await pass(500);
   expect(text()).toContain("2 to check");
   expect(said.notify).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      title: "Two people",
-      message: "This pair won't come back.",
-    }),
+    expect.objectContaining({ title: "Two people, won't ask again" }),
   );
 });
 

@@ -87,11 +87,8 @@
 }
 
 .fold .row {
-  overflow: hidden;
-}
-
-.row {
   min-height: 68px;
+  overflow: hidden;
 }
 
 .row:focus-visible {
@@ -113,6 +110,16 @@
 
 .faces > * + * {
   margin-left: -3px;
+}
+
+/* Two letters inside a small circle, also with a phone's large text. */
+.row > i,
+.faces > i {
+  font-size: var(--sx-text-xs);
+}
+
+:is(.sellerOf, .seller, .keeper, .choices) i {
+  font-size: var(--sx-text-2xs);
 }
 
 .name {
@@ -292,10 +299,16 @@
 
 .compare {
   display: grid;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
   /* Room for the ring around the one that stays. */
   padding-top: 6px;
+}
+
+/* What goes on below fades at the answers; at the end only the room under the
+   last line does. */
+[data-sheet-body]:has(> .compare) {
+  mask-image: linear-gradient(to bottom, black calc(100% - 16px), transparent);
 }
 
 /* The two people stand over their own values: a column for what is compared,
@@ -303,7 +316,7 @@
 .people,
 .fact {
   display: grid;
-  grid-template-columns: 78px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 77px minmax(0, 1fr) minmax(0, 1fr);
   gap: 0 6px;
   min-width: 0;
 }
@@ -417,13 +430,17 @@
 /* What both say is one green bar across the two; what differs, one each. */
 .facts {
   display: grid;
-  gap: 5px;
+  gap: 4px;
   margin: 0;
 }
 
+/* In line with the title above. */
 .fact dt {
   align-self: center;
+  padding-left: 6px;
   color: var(--sx-muted);
+  hyphens: auto;
+  overflow-wrap: anywhere;
   font-size: var(--sx-text-sm);
   line-height: var(--sx-leading-16);
 }
@@ -433,9 +450,9 @@
   align-items: center;
   justify-content: center;
   min-width: 0;
-  min-height: 36px;
+  min-height: 34px;
   margin: 0;
-  padding: 5px 8px;
+  padding: 5px 3px;
   border-radius: 10px;
   box-sizing: border-box;
   background: var(--sx-fill);
@@ -454,7 +471,6 @@
 
 /* An address is long, and two of them stand side by side. */
 .fact[data-fact="email"] dd:not(.both) {
-  padding-inline: 6px;
   font-size: var(--sx-text-xs);
   line-height: var(--sx-leading-16);
 }
@@ -516,6 +532,7 @@
 .keeper[data-ask] {
   flex-wrap: wrap;
   justify-content: space-between;
+  padding-left: 6px;
   color: var(--sx-ink);
   font-weight: 700;
 }
@@ -529,9 +546,9 @@
 .choices button {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-height: 44px;
-  padding: 0 14px 0 8px;
+  padding: 0 12px 0 7px;
   border: 1.5px solid transparent;
   border-radius: var(--sx-radius-pill);
   background: var(--sx-fill);
@@ -595,7 +612,7 @@
 
 .outline {
   display: grid;
-  gap: 14px;
+  gap: 12px;
 }
 
 .ghostFace {
@@ -610,13 +627,32 @@
   height: 52px;
 }
 
+/* It stands in a line of the real words, which keeps that line's height. */
 .ghostLine {
-  display: block;
+  display: inline-block;
   width: 84px;
   height: 12px;
-  margin: 4px 0;
   border-radius: 6px;
   background: var(--sx-fill-strong);
+  vertical-align: middle;
+}
+
+.ghostWords {
+  display: block;
+}
+
+/* A button on its way: "Look again", and the choice under each person. */
+.ghostPill {
+  flex: none;
+  width: 134px;
+  height: 40px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+}
+
+.person .ghostPill {
+  width: 84px;
+  height: 30px;
 }
 
 .fact dt[data-ghost] {
@@ -627,7 +663,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :is(.ghostFace, .ghostLine),
+  :is(.ghostFace, .ghostLine, .ghostPill),
   .fact [data-ghost] {
     animation: wait 1.4s ease-in-out infinite alternate;
   }
@@ -648,8 +684,45 @@
     gap: 0 8px;
   }
 
-  .row {
+  .compare,
+  .outline {
+    gap: 14px;
+  }
+
+  [data-sheet-body]:has(> .compare) {
+    mask-image: linear-gradient(
+      to bottom,
+      black calc(100% - 24px),
+      transparent
+    );
+  }
+
+  .facts {
+    gap: 5px;
+  }
+
+  .fact dt {
+    padding-left: 0;
+  }
+
+  .fact dd {
+    min-height: 36px;
+  }
+
+  .fact dd:not(.both) {
+    padding-inline: 8px;
+  }
+
+  .fact[data-fact="email"] dd:not(.both) {
+    padding-inline: 6px;
+  }
+
+  .fold .row {
     min-height: 64px;
+  }
+
+  .ghostWords[data-phone] {
+    display: none;
   }
 
   .sellers {

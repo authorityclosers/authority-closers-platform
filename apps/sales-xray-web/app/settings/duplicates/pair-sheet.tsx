@@ -93,7 +93,7 @@ function Person({
             Stays
           </>
         ) : (
-          "Keep this one"
+          "Keep this"
         )}
       </button>
     </div>
@@ -166,7 +166,7 @@ function Facts({ pair, ready }: { pair: DuplicatePair; ready: boolean }) {
       {/* How much each was worked on comes with the comparison itself. */}
       {ready ? null : (
         <div className={styles.fact} aria-hidden="true">
-          <dt>Worked on</dt>
+          <dt>Worked</dt>
           <dd data-ghost="" />
           <dd data-ghost="" />
         </div>
@@ -242,13 +242,18 @@ function Outline() {
       <div className={styles.people} aria-hidden="true">
         {[0, 1].map((side) => (
           <div key={side} className={styles.person}>
-            <span className={styles.ghostFace} />
-            <span className={styles.ghostLine} />
+            <span className={styles.who}>
+              <span className={styles.ghostFace} />
+              <strong>
+                <span className={styles.ghostLine} />
+              </strong>
+            </span>
+            <span className={styles.ghostPill} />
           </div>
         ))}
       </div>
       <dl className={styles.facts} aria-hidden="true">
-        {[0, 1, 2, 3, 4].map((row) => (
+        {[0, 1, 2, 3, 4, 5, 6, 7].map((row) => (
           <div key={row} className={styles.fact}>
             <dt data-ghost="" />
             <dd data-ghost="" />
@@ -362,7 +367,13 @@ export function PairSheet({
       onClose={onClose}
       wide="center"
       title="Same person?"
-      description={pair ? pairReason(pair, 2) : undefined}
+      description={
+        pair ? (
+          pairReason(pair, 2)
+        ) : failed ? undefined : (
+          <span className={styles.ghostLine} aria-hidden="true" />
+        )
+      }
       footer={
         <div className={styles.decide}>
           {compare ? (
