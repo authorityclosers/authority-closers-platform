@@ -926,6 +926,19 @@ class OrganisationService:
                 and not may_manage(acting, target.role)
             ):
                 raise AuthorizationDenied(_owner_only(target.role))
+            if acting not in {"owner", "operator"}:
+                # Adding them answers the invitation they already have, so its role counts too.
+                for waiting in await self.session.scalars(
+                    select(OrganisationInvite.role).where(
+                        OrganisationInvite.tenant_id == tenant_id,
+                        func.lower(OrganisationInvite.email_normalized).in_(
+                            {email.lower(), (person.email or email).lower()}
+                        ),
+                        OrganisationInvite.status == "pending",
+                    )
+                ):
+                    if not may_manage(acting, waiting):
+                        raise AuthorizationDenied(_owner_only(waiting))
             await self.add_member(
                 tenant_id,
                 person.id,
