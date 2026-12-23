@@ -289,6 +289,9 @@ def test_a_months_calls_are_as_many_as_their_number(postgres_harness: Any, tmp_p
                     )
                     assert answer.status_code == 200, answer.text
                     page = answer.json()
+                    # Growth has the month's numbers: no page counts them again.
+                    assert page["counts"] == {}
+                    assert page["last_call_at"] is None
                     found += [UUID(item["event_id"]) for item in page["items"]]
                     if page["next_before"] is None:
                         return found

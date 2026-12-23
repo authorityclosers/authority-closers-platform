@@ -3083,14 +3083,15 @@ class LeadDesk:
         2 Nov 2026), each read as Home counts it.
 
         ``month``: its first day; the calls a month's Growth counts and no others, or only
-        the ``connected`` ones (months.calls)."""
+        the ``connected`` ones (months.calls). Its pages carry no counts: Growth has them."""
         from ac_platform.lead_desk.activity_summary import activity_window, never_placed
 
         who = person or self.viewer.person_id
         limit = max(1, min(WORK_PAGE, limit))
         start = self._day_start()
         if month is not None:
-            after, upto = months.moments(month, self.now)
+            # Its calls are found below; an empty window, so no page counts the month again.
+            after = upto = months.moments(month, self.now)[0]
         elif day == "yesterday":
             after, upto = start - timedelta(days=1), start
         elif day == "recent":
