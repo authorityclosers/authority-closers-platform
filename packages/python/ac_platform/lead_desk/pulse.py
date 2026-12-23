@@ -74,12 +74,17 @@ async def read_mark(desk: LeadDesk) -> str:
     work = work_hours.parse(config)
     ladder = response_ladder.read(config)
     parts: list[Any] = [
+        # Whose leads: two workspaces have a mark each, before anything came in too.
+        desk.tenant_id,
+        desk.viewer.person_id,
         desk.viewer.role,
         desk._day_start(),
         revision,
         # New leads wait outside the work hours, and a row's response clock stops.
         work_hours.paused(work, desk.now),
         response_ladder.clock_state(work if ladder.working_hours_only else None, desk.now)[0],
+        # That clock's own steps: saved beside the settings, whose revision stays.
+        ladder.model_dump_json(),
         *await _names(desk),
         # The bell's lead lines come with the sides' numbers (sides.py).
         *(line["id"] for line in await lead_lines(desk.db, desk.viewer.person_id, desk.tenant_id)),

@@ -111,6 +111,14 @@ def test_the_mark_moves_with_what_the_seller_sees(postgres_harness: Any, tmp_pat
             assert missed.status_code == 200, missed.text
             await moved("a missed call from yesterday")
 
+            here.as_admin()
+            steps = await here.client.put(
+                f"{BASE}/response-ladder", json={"on": True}, headers=WRITE
+            )
+            assert steps.status_code == 200, steps.text
+            here.as_seller()
+            await moved("the rows' response clock switched on")
+
             await set_lead(here, other, owner_person_id=here.setup.state.person_id)
             now = await moved("a lead given away")
             badge = (await here.client.get(f"{BASE}/badge")).json()
@@ -135,6 +143,19 @@ def test_a_sellers_mark_stands_for_their_own_leads(postgres_harness: Any, tmp_pa
             assert (await ask(here))["mark"] != admin
             here.as_seller()
             assert (await ask(here))["mark"] == seller
+
+            # Someone in two workspaces, neither with a lead yet: a mark each.
+            async with here.setup.sessions() as db:
+                empty = [
+                    await pulse.read_mark(
+                        LeadDesk(
+                            db,
+                            Viewer(here.seller.person_id, uuid4(), "member", "Fictional Seller"),
+                        )
+                    )
+                    for _ in range(2)
+                ]
+            assert empty[0] != empty[1]
 
             # Only its own word is asked with.
             strange = await here.client.get(f"{BASE}/pulse", params={"since": "x"})
