@@ -5,7 +5,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { indiaToday, shiftDay } from "../dashboard/home-day";
-import { daysOf, isPastMonth, lastDay, monthName } from "./growth-months";
+import {
+  daysOf,
+  isPastMonth,
+  lastDay,
+  monthName,
+  monthOf,
+} from "./growth-months";
 import type { SideEffort } from "./performance-client";
 import { PerformanceView } from "./performance-view";
 
@@ -176,11 +182,16 @@ it("opens any month back to the first, each number with the leads it counts", as
     ["5Demo Done", "held"],
   ])
     expect(link(words!)).toBe(`/leads?tab=all&view=all&moved=${moved}&${span}`);
-  // How leads stand now is no number of a month that is over, and Calls has no
-  // list of one month's calls.
+  // How leads stand now is no number of a month that is over.
   expect(host.querySelector('[aria-label="Needs attention"]')).toBeNull();
   expect(host.textContent).not.toContain("Overdue");
-  expect(link("calls")).toBeUndefined();
+  // Its calls open that month's calls, and no others.
+  expect(link("40calls")).toBe(`/analysis/calls?day=${older}`);
+  expect(link("20connected")).toBe(
+    `/analysis/calls?day=${older}&outcome=connected`,
+  );
+  // Leads, not calls: no list of calls is as long.
+  expect(link("leads reached")).toBeUndefined();
 });
 
 it("says where a month's leads stand today, the nearest to a sale first", async () => {
@@ -201,6 +212,22 @@ it("says where a month's leads stand today, the nearest to a sale first", async 
     `/leads?tab=all&view=all&step=demo_done&${range}&side=all`,
   );
   expect(rows[3]!.getAttribute("href")).toContain("created=history");
+});
+
+it("knows a whole month from days that are none", () => {
+  const of = (from: string, to: string) =>
+    monthOf({
+      start: `${from}T00:00:00+05:30`,
+      end: `${shiftDay(to, 1)}T00:00:00+05:30`,
+    });
+  expect(of(`${older}-01`, lastDay(older))).toBe(older);
+  expect(of(`${older}-01`, `${older}-20`)).toBeNull();
+  expect(of(`${older}-02`, lastDay(older))).toBeNull();
+  expect(of(`${older}-01`, lastDay(last))).toBeNull();
+  expect(of(`${older}-01`, `${older}-01`)).toBeNull();
+  const today = indiaToday();
+  // So far, while it runs; its first day alone is that day.
+  expect(of(`${now}-01`, today)).toBe(today.endsWith("-01") ? null : now);
 });
 
 it("keeps the days where there is only this month", async () => {

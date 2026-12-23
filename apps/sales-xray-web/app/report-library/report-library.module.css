@@ -770,6 +770,11 @@
   cursor: pointer;
 }
 
+/* Beside "Clear dates", the month's own button starts the line. */
+.calendarFoot > .quiet:first-child:not(:last-child) {
+  margin-inline-start: 0;
+}
+
 /* The two buttons stay in reach while the sheet scrolls (section 22), from
    edge to edge and down to the sheet's own end: nothing scrolls past beside or
    under them. --edge-*: the sheet's own room around its words (ui/kit/sheet). */

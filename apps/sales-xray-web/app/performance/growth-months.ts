@@ -74,6 +74,19 @@ export function daysOf(
   return { from: DAY.format(start), to: DAY.format(end - 1) };
 }
 
+/** The whole month an answer counts, so far while it runs; null for days that
+ *  are no month. */
+export function monthOf(
+  effort: Pick<Effort, "start" | "end">,
+): MonthKey | null {
+  const days = daysOf(effort);
+  if (!days || days.from === days.to || !days.from.endsWith("-01")) return null;
+  const month = days.from.slice(0, 7) as MonthKey;
+  const today = indiaToday();
+  const end = month === today.slice(0, 7) ? today : lastDay(month);
+  return days.to === end ? month : null;
+}
+
 /** Several days that are over, a past month: how things stand now (overdue, not
  *  called yet) is none of its numbers. */
 export function isOver(effort: Pick<Effort, "start" | "end">): boolean {

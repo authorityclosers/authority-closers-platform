@@ -110,6 +110,18 @@ def test_the_after_call_sheet_api(postgres_harness: Any, tmp_path: Path) -> None
                     i["id"] for i in body["items"]
                 )
 
+                left = {"lead_id": str(lead_id), "open": "true"}
+                still = await client.get(f"{BASE}/commitments", params=left)
+                assert still.status_code == 200, still.text
+                assert {i["id"] for i in still.json()["items"]} == {i["id"] for i in body["items"]}
+                wrong = await client.get(
+                    f"{BASE}/commitments", params={"call_id": str(submission_id), "open": "true"}
+                )
+                assert wrong.status_code == 422
+                # Only the cards know "open"; the facts say so instead of leaving it out.
+                facts = await client.get(f"{BASE}/prospect-facts", params=left)
+                assert facts.status_code == 422
+
                 decide = f"{BASE}/commitments/{follow['id']}/decision"
                 command = {"command_id": str(uuid4()), "decision": "confirm"}
                 refused = await client.post(decide, json=command)
@@ -136,6 +148,9 @@ def test_the_after_call_sheet_api(postgres_harness: Any, tmp_path: Path) -> None
                     headers=WRITE,
                 )
                 assert not_auto.status_code == 409
+                # Answered: the lead asks about it no more.
+                still = await client.get(f"{BASE}/commitments", params=left)
+                assert follow["id"] not in {i["id"] for i in still.json()["items"]}
                 missing = await client.post(
                     f"{BASE}/commitments/{uuid4()}/decision", json=command, headers=WRITE
                 )

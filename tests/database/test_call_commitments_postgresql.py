@@ -101,7 +101,7 @@ def postgres_harness() -> Iterator[Engine]:
     yield from conversation_harness(ROOT)
 
 
-def _owned_call(postgres_harness: Engine) -> dict[str, Any]:
+def _owned_call(postgres_harness: Engine, said: dict[str, Any] = CALL) -> dict[str, Any]:
     """The call on a lead its seller owns, read by the fast pipeline."""
     seeded = _call(postgres_harness, lead_name="Amit Sharma")
     owner = seeded["owner"]
@@ -112,7 +112,7 @@ def _owned_call(postgres_harness: Engine) -> dict[str, Any]:
             .where(Lead.id == seeded["lead_id"])
             .values(owner_person_id=owner.person_id, assigned_at=now, stage="interested")
         )
-    line = _process(postgres_harness, seeded, FakeModel(CALL))
+    line = _process(postgres_harness, seeded, FakeModel(said))
     assert line["outcome"] == "succeeded", line
     return {
         **seeded,
@@ -445,6 +445,135 @@ def test_unanswered_cards_add_themselves_at_the_sellers_time_and_undo_in_one_tap
     assert after["commitment.seller_promise"]["state"] == "auto"
     with pytest.raises(commitments.CommitmentError, match="not_auto"):
         run(_in_session(postgres_harness, tap))
+
+
+def test_the_lead_keeps_what_its_calls_left_open(postgres_harness: Engine) -> None:
+    seeded = _owned_call(postgres_harness)
+    heard = _heard_at(postgres_harness, seeded)
+
+    def left(now: datetime) -> dict[str, dict[str, Any]]:
+        return _items(
+            _desk(
+                postgres_harness,
+                seeded["viewer"],
+                lambda desk: commitments.open_view(desk, seeded["lead_id"]),
+                now,
+            )
+        )
+
+    both = {"commitment.follow_up", "commitment.seller_promise"}
+    # Nobody answered: asked on the lead for a week, longer than the day's own cards.
+    assert set(left(heard + timedelta(minutes=5))) == both
+    assert {item["state"] for item in left(heard + timedelta(days=3)).values()} == {"expired"}
+    assert left(heard + timedelta(days=8)) == {}
+    # Added by itself: there for as long as its task is open, and it can be taken back.
+    assert _add(postgres_harness, heard + timedelta(minutes=16)) == 2
+    later = left(heard + timedelta(days=12))
+    assert {(item["state"], item["can_undo"]) for item in later.values()} == {("auto", True)}
+    assert set(later) == both
+
+    async def tap(database: AsyncSession) -> UUID:
+        return await commitments.undo(
+            LeadDesk(database, seeded["viewer"], now=heard + timedelta(minutes=19)),
+            UUID(later["commitment.follow_up"]["id"]),
+            uuid4(),
+        )
+
+    run(_in_session(postgres_harness, tap))
+    assert set(left(heard + timedelta(minutes=20))) == {"commitment.seller_promise"}
+    # Answered: gone.
+    promise = later["commitment.seller_promise"]["id"]
+    _answer(postgres_harness, seeded, promise, commitments.Answer(uuid4(), "confirm"))
+    assert left(heard + timedelta(minutes=30)) == {}
+
+
+def _left(postgres_harness: Engine, seeded: dict[str, Any], now: datetime) -> set[str]:
+    """The kinds of things the lead's calls leave open at ``now``."""
+    return set(
+        _items(
+            _desk(
+                postgres_harness,
+                seeded["viewer"],
+                lambda desk: commitments.open_view(desk, seeded["lead_id"]),
+                now,
+            )
+        )
+    )
+
+
+def test_the_lead_counts_what_the_calls_own_sheet_asks(postgres_harness: Engine) -> None:
+    """A promise with no time never adds itself. It stays beside the call back that did, for
+    as long as that one is open: the line on the lead says as many as its sheet shows."""
+    undated = {
+        **CALL,
+        "facts": [
+            {**fact, "value": {"text": "Send a case study"}}
+            if fact["type"] == "commitment.seller_promise"
+            else fact
+            for fact in CALL["facts"]
+        ],
+    }
+    seeded = _owned_call(postgres_harness, undated)
+    heard = _heard_at(postgres_harness, seeded)
+    assert _add(postgres_harness, heard + timedelta(minutes=16)) == 1
+    later = heard + timedelta(days=9)
+    sheet = _items(
+        _desk(
+            postgres_harness,
+            seeded["viewer"],
+            lambda desk: commitments.call_view(desk, seeded["submission_id"]),
+            later,
+        )
+    )
+    assert {kind: item["state"] for kind, item in sheet.items()} == {
+        "commitment.follow_up": "auto",
+        "commitment.seller_promise": "expired",
+    }
+    assert _left(postgres_harness, seeded, later) == set(sheet)
+
+
+def test_a_private_calls_later_recording_leaves_nothing_open(postgres_harness: Engine) -> None:
+    """The phone logs the call, its recording comes after and names it: what the seller says
+    of the call holds for both."""
+    seeded = _owned_call(postgres_harness)
+    heard = _heard_at(postgres_harness, seeded)
+    owner, phone_call = seeded["owner"], uuid4()
+
+    def add(kind: str, data: dict[str, Any], at: datetime, event_id: UUID) -> None:
+        with postgres_harness.begin() as connection:
+            connection.execute(
+                insert(LeadEvent).values(
+                    id=event_id,
+                    tenant_id=owner.tenant_id,
+                    lead_id=seeded["lead_id"],
+                    kind=kind,
+                    actor_person_id=owner.person_id,
+                    data=data,
+                    created_at=at,
+                )
+            )
+
+    add("call", {"via": "phone", "direction": "outgoing"}, heard - timedelta(minutes=9), phone_call)
+    with postgres_harness.begin() as connection:
+        connection.execute(
+            update(LeadEvent)
+            .where(LeadEvent.data["submission_id"].as_string() == str(seeded["submission_id"]))
+            .values(
+                data={
+                    "submission_id": str(seeded["submission_id"]),
+                    "recording": True,
+                    "for_call": str(phone_call),
+                }
+            )
+        )
+    soon = heard + timedelta(minutes=5)
+    both = {"commitment.follow_up", "commitment.seller_promise"}
+    assert _left(postgres_harness, seeded, soon) == both
+    said = {"private_call": str(phone_call), "private": True}
+    add("edited", said, heard + timedelta(minutes=1), uuid4())
+    assert _left(postgres_harness, seeded, soon) == set()
+    add("edited", {**said, "private": False}, heard + timedelta(minutes=2), uuid4())
+    assert _left(postgres_harness, seeded, soon) == both
 
 
 def _save_answer(

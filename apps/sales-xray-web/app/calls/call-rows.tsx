@@ -40,11 +40,13 @@ import { displayName } from "../display-name";
 import { AutoCaptureState } from "../leads/auto-capture-state";
 import { handOverLead } from "../leads/lead-handoff";
 import {
+  isCallsMonth,
   LeadsError,
   readActivity,
   readDayCalls,
   type ActivityItem,
   type ActivityPage,
+  type CallsMonth,
   type LeadEvent,
 } from "../leads/leads-client";
 import { clockTime } from "../leads/phone-call-text";
@@ -273,11 +275,11 @@ export function rowFromTheirs(
   };
 }
 
-/** Calls opened from a number (owner, 2 Nov 2026): one day's calls or the last
- *  7 days', the viewer's own, a seller's or the team's, one side's, with one
+/** Calls opened from a number (owner, 2 Nov 2026): one day's calls, the last
+ *  7 days' or a whole month's, the viewer's own, a seller's or the team's, one side's, with one
  *  outcome; the calls they missed, or the ones without a recording. */
 export type CallsFilter = {
-  day: "today" | "yesterday" | "week";
+  day: "today" | "yesterday" | "week" | CallsMonth;
   person: string | null;
   team: boolean;
   side: "inbound" | "cold" | null;
@@ -304,7 +306,9 @@ const OUTCOMES = [
 /** The filter in Calls' address, or null without one (the week's calls). */
 export function callsFilter(params: URLSearchParams): CallsFilter | null {
   const asked = params.get("day");
-  const day = DAYS.find((value) => value === asked);
+  const day = isCallsMonth(asked)
+    ? asked
+    : DAYS.find((value) => value === asked);
   if (!day) return null;
   const side = params.get("side");
   const outcome = params.get("outcome");
@@ -343,15 +347,28 @@ const OUTCOME_WORDS: Record<NonNullable<CallsFilter["outcome"]>, string> = {
   missed: "missed",
   no_recording: "no recording",
 };
-const DAY_WORDS: Record<CallsFilter["day"], string> = {
+const DAY_WORDS: Record<Exclude<CallsFilter["day"], CallsMonth>, string> = {
   today: "Today's calls",
   yesterday: "Yesterday's calls",
   week: "Calls in 7 days",
 };
 
+/** "Calls in October", with its year when that isn't this one. */
+function monthWords(month: CallsMonth): string {
+  const at = new Date(`${month}-15T12:00:00+05:30`);
+  const same = at.getFullYear() === new Date().getFullYear();
+  return `Calls in ${at.toLocaleDateString("en-GB", {
+    month: "long",
+    year: same ? undefined : "numeric",
+    timeZone: "Asia/Kolkata",
+  })}`;
+}
+
 /** "Today's calls · outcome unknown". */
 export function filterTitle(filter: CallsFilter): string {
-  const day = DAY_WORDS[filter.day];
+  const day = isCallsMonth(filter.day)
+    ? monthWords(filter.day)
+    : DAY_WORDS[filter.day];
   return filter.outcome ? `${day} · ${OUTCOME_WORDS[filter.outcome]}` : day;
 }
 
@@ -425,7 +442,7 @@ async function dayCalls(
   for (let page = 0; page < 5; page += 1) {
     const read: ActivityPage = await readDayCalls(
       filter.day,
-      filter,
+      { ...filter, connected: filter.outcome === "connected" },
       before,
       signal,
     );
@@ -441,10 +458,11 @@ function readCalls(
   day: CallsFilter["day"] | undefined,
   person: string | null,
   team: boolean,
+  outcome: CallsFilter["outcome"],
   signal: AbortSignal,
 ): Promise<ActivityPage> {
   return day
-    ? dayCalls({ day, person, team, side: null, outcome: null }, signal)
+    ? dayCalls({ day, person, team, side: null, outcome }, signal)
     : readActivity("week", null, signal);
 }
 
@@ -463,10 +481,15 @@ export function useWeekActivity(
   const day = filter?.day;
   const person = filter?.person ?? null;
   const team = filter?.team ?? false;
+  // A month is long: the server lists its connected calls alone.
+  const outcome =
+    isCallsMonth(day ?? null) && filter?.outcome === "connected"
+      ? "connected"
+      : null;
   const quiet = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    readCalls(day, person, team, controller.signal).then(
+    readCalls(day, person, team, outcome, controller.signal).then(
       (page) =>
         setState({
           status: "ready",
@@ -489,7 +512,7 @@ export function useWeekActivity(
       controller.abort();
       quiet.current?.abort();
     };
-  }, [attempt, day, person, team]);
+  }, [attempt, day, person, team, outcome]);
   const retry = useCallback(() => {
     setState({ status: "loading" });
     setAttempt((value) => value + 1);
@@ -498,7 +521,7 @@ export function useWeekActivity(
     quiet.current?.abort();
     const controller = new AbortController();
     quiet.current = controller;
-    readCalls(day, person, team, controller.signal).then(
+    readCalls(day, person, team, outcome, controller.signal).then(
       (page) => {
         if (controller.signal.aborted) return;
         const items = Array.isArray(page?.items)
@@ -518,13 +541,13 @@ export function useWeekActivity(
       },
       () => undefined,
     );
-  }, [day, person, team]);
+  }, [day, person, team, outcome]);
   /** The number's next calls, under the ones shown; throws when they fail. */
   const before = state.status === "ready" ? (state.before ?? null) : null;
   const next = useCallback(async () => {
     if (!day || !before) return;
     const page = await dayCalls(
-      { day, person, team, side: null, outcome: null },
+      { day, person, team, side: null, outcome },
       undefined,
       before,
     );
@@ -538,7 +561,7 @@ export function useWeekActivity(
           }
         : shown,
     );
-  }, [day, person, team, before]);
+  }, [day, person, team, outcome, before]);
   const reading =
     poll && state.status === "ready"
       ? soonestReading(

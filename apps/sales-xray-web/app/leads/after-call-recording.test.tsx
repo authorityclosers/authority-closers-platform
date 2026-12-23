@@ -22,6 +22,12 @@ const phone = vi.hoisted(() => ({
     vi.fn<() => Promise<import("./native-phone").CallLogStatus | null>>(),
   setupOpen: vi.fn<() => Promise<boolean>>(),
   upload: vi.fn<typeof import("./simulated-call").runRecordingUpload>(),
+  setup: vi.fn<() => Promise<import("./native-phone").SetupStatus | null>>(),
+  health:
+    vi.fn<() => Promise<import("./native-phone").RecordingHealth | null>>(),
+  recorderOpen: vi.fn<() => Promise<boolean>>(),
+  signals: new Set<(event: string) => void>(),
+  fix: vi.fn<() => Promise<void>>(),
 }));
 vi.mock("./simulated-call", async (load) => ({
   ...(await load<typeof import("./simulated-call")>()),
@@ -31,6 +37,10 @@ vi.mock("./simulated-call", async (load) => ({
     policy_sha256: currentTerms,
   }),
   runRecordingUpload: phone.upload,
+}));
+vi.mock("../capture-setup/recording-check", async (load) => ({
+  ...(await load<typeof import("../capture-setup/recording-check")>()),
+  fixRecording: phone.fix,
 }));
 vi.mock("../workspace-access", () => ({
   useWorkspaceAccess: () => ({ context: phone.account }),
@@ -46,6 +56,13 @@ vi.mock("./native-phone", async (load) => ({
   pendingRecordings: phone.pending,
   callLogStatus: phone.logStatus,
   setupOpen: phone.setupOpen,
+  setupStatus: phone.setup,
+  recordingHealth: phone.health,
+  recorderOpen: phone.recorderOpen,
+  onPhoneSignal: (listener: (event: string) => void) => {
+    phone.signals.add(listener);
+    return () => phone.signals.delete(listener);
+  },
   onPhoneCall: (listener: (call: NativeCall) => void) => {
     phone.listeners.add(listener);
     return () => phone.listeners.delete(listener);
@@ -54,7 +71,7 @@ vi.mock("./native-phone", async (load) => ({
 
 import { AfterCallRecording, recordingForCall } from "./after-call-recording";
 import { reportSaid, WrapUpFrame } from "./wrap-up";
-import { trackFor } from "./auto-capture-state";
+import { forgetRecorder, trackFor } from "./auto-capture-state";
 import { CallOutcome, LeadCard, LeadSheet } from "./lead-sheet";
 import type { LeadDetail, LeadEvent } from "./leads-client";
 
@@ -111,6 +128,12 @@ beforeEach(() => {
   phone.decline.mockReset().mockResolvedValue(true);
   phone.logStatus.mockReset().mockResolvedValue(null);
   phone.setupOpen.mockReset().mockResolvedValue(true);
+  phone.setup.mockReset().mockResolvedValue(null);
+  phone.health.mockReset().mockResolvedValue(null);
+  phone.recorderOpen.mockReset().mockResolvedValue(true);
+  phone.fix.mockReset().mockResolvedValue(undefined);
+  phone.signals.clear();
+  forgetRecorder();
   phone.upload.mockReset().mockImplementation(async ({ lead }) => lead);
   host = document.createElement("div");
   document.body.append(host);
@@ -409,6 +432,65 @@ describe("the after-call recording choice", () => {
     expect(host.textContent).toContain("Recording controls are unavailable.");
     expect(host.textContent).not.toContain("No recording found");
     expect(button()).toBeUndefined();
+  });
+  describe("with no recording for a call that is over", () => {
+    type Health = import("./native-phone").RecordingHealth;
+    const says = (health: Partial<Health>) =>
+      phone.health.mockImplementation(
+        async () => ({ checkedAt: Date.now(), ...health }) as Health,
+      );
+    const fix = (label: string) =>
+      [...host.querySelectorAll("button")].find((b) => b.textContent === label);
+    beforeEach(() => phone.read.mockResolvedValue([]));
+
+    it("says why and offers the one thing that fixes it", async () => {
+      says({ state: "not_recording", cause: "recorder_off" });
+      await show();
+      expect(host.querySelector('[role="status"]')?.textContent).toBe(
+        "No recording yet · Auto record is off",
+      );
+      expect(host.textContent).not.toContain("add the recording on the lead");
+      await act(async () => fix("Turn on Auto record")!.click());
+      expect(phone.recorderOpen).toHaveBeenCalledExactlyOnceWith("settings");
+      // Fixed and back in the app: the phone is asked again.
+      says({ state: "ok" as Health["state"] });
+      await act(async () => phone.signals.forEach((tell) => tell("resume")));
+      expect(host.textContent).toContain("No recording found yet.");
+      expect(fix("Turn on Auto record")).toBeUndefined();
+    });
+    it("opens a settings fix over the question, never away from it", async () => {
+      says({ state: "off" });
+      await show();
+      expect(host.textContent).toContain("Automatic uploads are off");
+      expect(host.querySelector("a")).toBeNull();
+      await act(async () => fix("Turn uploads on")!.click());
+      expect(phone.fix).toHaveBeenCalledOnce();
+    });
+    it("says a phone with no recorder has none", async () => {
+      says({ state: "no_recorder" });
+      await show();
+      expect(host.textContent).toContain("This phone has no call recorder");
+      expect(host.textContent).toContain("add the recording on the lead");
+    });
+    it("says nothing of it before the phone has answered", async () => {
+      let answer!: (health: Health | null) => void;
+      phone.health.mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      await show();
+      expect(host.textContent).toBe("Looking for the call recording…");
+      await act(async () => answer(null));
+      expect(host.textContent).toContain("No recording found yet.");
+    });
+    it("asks nothing while the phone still looks, or has the file", async () => {
+      await show({ ...call, final: false });
+      expect(phone.health).not.toHaveBeenCalled();
+      phone.read.mockResolvedValue([{ ...job }]);
+      await show({ ...call, appCallId: "pin-3" });
+      expect(phone.health).not.toHaveBeenCalled();
+    });
   });
   it("ignores a stale queue response after moving to another call and removes listeners on close", async () => {
     let finish!: (items: AutoCaptureItem[]) => void;

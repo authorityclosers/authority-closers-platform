@@ -1,11 +1,11 @@
 """Whole months for Growth: which months have anything to show, a month's own window, and the
-leads that reached a stage inside one, so a month's number opens the leads it counts. All in
-India time; reads only."""
+leads that reached a stage and the calls made inside one, so a month's number opens the leads
+or the calls it counts. All in India time; reads only."""
 
 from __future__ import annotations
 
 from collections.abc import Collection
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any, Final, Literal
 from uuid import UUID
 
@@ -27,6 +27,8 @@ if TYPE_CHECKING:
 ARRIVED: Final = func.coalesce(Lead.received_at, Lead.created_at)
 # As far back as the picker goes: three years, newest first.
 SHOWN: Final = 36
+# How many calls are read at a time to fill one page of a month's list.
+READ: Final = 400
 
 
 class MonthSeen(Model):
@@ -67,6 +69,54 @@ def window(month: date, today: date) -> tuple[date, date]:
     if month > today:
         raise DeskError(422, "That month has not begun.")
     return month, min(today, after(month) - timedelta(days=1))
+
+
+def moments(month: date, now: datetime) -> tuple[datetime, datetime]:
+    """When the month's calls begin and end: the month now running ends now, as the numbers
+    of its Growth do (store.effort)."""
+    first, last = window(month, now.astimezone(IST).date())
+    begin = datetime.combine(first, time.min, tzinfo=IST).astimezone(UTC)
+    until = datetime.combine(last + timedelta(days=1), time.min, tzinfo=IST).astimezone(UTC)
+    return begin, min(until, now + timedelta(seconds=1))
+
+
+async def calls(
+    desk: LeadDesk,
+    month: date,
+    *,
+    person: UUID | None,
+    team: bool,
+    connected: bool,
+    before: datetime | None,
+    limit: int,
+) -> tuple[list[UUID], bool]:
+    """One page of the calls a month's Growth counts, newest first, and whether there are
+    more: the calls out on counted leads, or those that connected. Read from the very calls
+    the number adds up (``_calls_page``), so the list is as long as the number. Calls at one
+    moment stay on one page, as the page's cursor is a moment."""
+    from ac_platform.lead_desk.store import call_answered, call_out
+
+    begin, until = moments(month, desk.now)
+    if before is not None:
+        until = min(until, before)
+    found: list[UUID] = []
+    last: datetime | None = None
+    older: tuple[datetime, UUID] | None = None
+    while True:
+        rows, older = await desk._calls_page(
+            begin, until, person=person, team=team, counted=True, limit=READ, older=older
+        )
+        for row in rows:
+            if row.actor is None or not call_out(row.data):
+                continue
+            if connected and not call_answered(row.data):
+                continue
+            if len(found) >= limit and row.at != last:
+                return found, True
+            found.append(row.event_id)
+            last = row.at
+        if older is None:
+            return found, False
 
 
 def compared(month: date, last: date) -> tuple[date, date]:

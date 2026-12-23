@@ -11,6 +11,12 @@ import {
   type AutoCaptureItem,
   type NativeCall,
 } from "./native-phone";
+import {
+  CaptureRepair,
+  forgetRecorder,
+  readPhoneReason,
+  type Track,
+} from "./auto-capture-state";
 import styles from "./wrap-up.module.css";
 
 /**
@@ -60,6 +66,11 @@ function duration(ms: number): string {
   const seconds = Math.round(ms / 1000);
   return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
+
+/** Settings pages would leave the question, which must be answered: the same
+ *  fix opens over it instead. */
+const overQuestion = (fix: Track["fix"]): Track["fix"] =>
+  fix?.href?.startsWith("/") ? { label: fix.label, sheet: true } : fix;
 
 export function AfterCallRecording({ call }: { call: NativeCall }) {
   const workspace = useWorkspaceAccess();
@@ -136,6 +147,32 @@ function RecordingControl({
     reply === null &&
     !cancelled &&
     !ambiguous;
+  // No file for a call that is over: the phone is asked why, and nothing is
+  // said of it before it has answered.
+  const missing =
+    !!read && !read.unavailable && !found && !cancelled && !ambiguous;
+  const why = missing && call.final;
+  const [reason, setReason] = useState<{ track: Track | null } | null>(null);
+  useEffect(() => {
+    if (!why) return;
+    let active = true;
+    const look = () =>
+      void readPhoneReason(identity).then(
+        (track) => active && setReason({ track }),
+        () => active && setReason({ track: null }),
+      );
+    look();
+    const stop = onPhoneSignal((event) => {
+      if (!["recordings", "resume", "folder", "setup"].includes(event)) return;
+      forgetRecorder();
+      look();
+    });
+    return () => {
+      active = false;
+      stop();
+    };
+  }, [why, identity]);
+  const track = why ? reason?.track : null;
   const decline = async () => {
     if (!job?.id || busy) return;
     setBusy(true);
@@ -155,11 +192,13 @@ function RecordingControl({
   else if (read?.unavailable)
     message =
       "Recording controls are unavailable. You can still use Undo on the phone's upload notification.";
-  else if (read && call.final) message = "No recording found yet.";
+  else if (why && reason) message = track?.label ?? "No recording found yet.";
   return (
     <section className={styles.recordingControl} aria-label="Call recording">
       <p role="status">{message}</p>
-      {ambiguous || (read && !found && !cancelled) ? (
+      {track?.fix ? <CaptureRepair fix={overQuestion(track.fix)} /> : null}
+      {ambiguous ||
+      (read && !found && !cancelled && !track?.fix && (reason || !why)) ? (
         <small>
           Save how the call went, then add the recording on the lead. No file is
           chosen for you.

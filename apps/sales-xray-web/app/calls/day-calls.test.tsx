@@ -331,3 +331,35 @@ it("a computer's own phone calls are all there, day by day", async () => {
   expect(container.querySelectorAll("section section")).toHaveLength(2);
   expect(container.querySelector('a[href="/leads?tab=work"]')).not.toBeNull();
 });
+
+it("lists a whole month's connected calls, asked for as the month's number counts them", async () => {
+  answer = (url) =>
+    json(
+      url.searchParams.get("before")
+        ? { items: connected.slice(60), next_before: null, counts: {} }
+        : {
+            items: connected.slice(0, 60),
+            next_before: "2025-10-18T09:00:00Z",
+            counts: {},
+          },
+    );
+  await open("/analysis/calls?day=2025-10&team=1&outcome=connected");
+  expect(asked).toHaveLength(2);
+  for (const each of asked) {
+    const params = new URL(each, "https://example.test").searchParams;
+    expect(params.get("of")).toBe("2025-10");
+    expect(params.get("outcome")).toBe("connected");
+    expect(params.get("kind")).toBe("call");
+    expect(params.get("team")).toBe("1");
+    expect(params.has("day")).toBe(false);
+  }
+  expect(rows()).toHaveLength(CONNECTED);
+  expect(container.querySelector("h2")?.textContent).toBe(
+    "Calls in October 2025 · connected",
+  );
+});
+
+it("reads no month from an address that names none", () => {
+  for (const day of ["2026-13", "2026-1", "1999-10", "october"])
+    expect(callsFilter(new URLSearchParams({ day }))).toBeNull();
+});
