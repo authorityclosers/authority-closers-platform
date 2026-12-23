@@ -146,6 +146,44 @@ it("keeps the views as text tabs on one line that scroll rather than wrap", asyn
   ]);
 });
 
+it("brings the chosen tab back into view when the counts widen the row, once", async () => {
+  // The row is 360 px; with their counts the four tabs are 430, All Leads last.
+  const box = (left: number, right: number) =>
+    ({ left, right, width: right - left }) as DOMRect;
+  const measured = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute("aria-selected") !== "true") return box(0, 360);
+      const row = this.closest('[role="tablist"]')!.parentElement!;
+      const end = this.textContent?.includes("—") ? 350 : 430;
+      return box(end - 100 - row.scrollLeft, end - row.scrollLeft);
+    });
+  const draw = async (all: number | null) =>
+    act(async () =>
+      root.render(
+        <ViewTabs
+          value="all"
+          onChange={vi.fn()}
+          counts={
+            all === null
+              ? null
+              : { to_call: 233, follow_ups: 40, interested: 12, all }
+          }
+        />,
+      ),
+    );
+  await draw(null);
+  const row = host.querySelector('[role="tablist"]')!.parentElement!;
+  expect(row.scrollLeft).toBe(0);
+  await draw(1178);
+  expect(row.scrollLeft).toBe(82);
+  // A finger moved it: newer counts leave it there.
+  row.scrollLeft = 0;
+  await draw(1179);
+  expect(row.scrollLeft).toBe(0);
+  measured.mockRestore();
+});
+
 it("splits Follow-ups into Due Today, Overdue and Upcoming", async () => {
   const onChange = vi.fn();
   await act(async () =>
