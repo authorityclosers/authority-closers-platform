@@ -623,6 +623,12 @@ a.row:focus-visible {
   }
 }
 
+/* As Home first draws, and in its outline, the blocks stand still: the page
+   takes its outline's place, and a second entrance would blink. */
+[data-still] .block {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .block {
     animation: none;
@@ -6535,6 +6541,52 @@ button.chip {
 .needsClear > button:focus-visible {
   outline: none;
   box-shadow: var(--sx-focus-ring);
+}
+
+/* The line while the day is being read, on a phone whose day had no calls yet
+   (home-shape.ts), in place of the numbers' outline. */
+.quietWait {
+  display: none;
+}
+
+.quietWait .quietDayIcon,
+.quietWait .quietDayGo {
+  background: var(--sx-fill);
+}
+
+.quietWait .quietDayGo {
+  width: 107px;
+  box-sizing: border-box;
+}
+
+.quietWait .quietDayWords {
+  gap: 8px;
+}
+
+.quietWait .quietDayWords > i {
+  width: 72%;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--sx-fill);
+}
+
+.quietWait .quietDayWords > i + i {
+  width: 44%;
+  height: 10px;
+}
+
+@media (max-width: 899.98px) {
+  .quietDay {
+    box-sizing: border-box;
+  }
+
+  :global(html[data-home-quiet]) .quietWait {
+    display: flex;
+  }
+
+  :global(html[data-home-quiet]) .quietWait + .topDeck {
+    display: none;
+  }
 }
 
 /* The New layout on a computer: the card beside the money is taller than one

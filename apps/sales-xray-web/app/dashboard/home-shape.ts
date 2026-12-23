@@ -1,0 +1,59 @@
+/**
+ * The shape Home had last on this device, for the outline it opens with. A day
+ * without calls is one line where the day's numbers would stand; Needs you now
+ * is its title alone, one job, or a job and a row of them. With the right
+ * outline nothing below it moves when the numbers come (23 Dec 2026: on a
+ * morning without calls the whole page jumped up). The root layout puts it on
+ * <html> before the first paint. Shapes only: never a number or a name.
+ */
+
+const KEY = "sx:home-shape";
+export const QUIET_ATTRIBUTE = "data-home-quiet";
+export const NEEDS_ATTRIBUTE = "data-home-needs";
+const NEEDS_ROW = "--home-needs-row";
+/** The day's first opening before this hour expects no calls yet. */
+const MORNING_ENDS = 11;
+
+export type NeedsShape = "clear" | "one" | "row";
+/** d: the day `q` (no calls yet) is about; n, h: Needs you now, its row's height. */
+type Shape = { d?: string; q?: boolean; n?: NeedsShape; h?: number };
+
+const today = (now: Date) =>
+  `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+
+/** For the root layout, before the page paints. */
+export function homeShapeInitScript(): string {
+  const names = JSON.stringify({
+    key: KEY,
+    quiet: QUIET_ATTRIBUTE,
+    needs: NEEDS_ATTRIBUTE,
+    row: NEEDS_ROW,
+    noon: MORNING_ENDS,
+  });
+  return `(function(){try{var n=${names},d=document.documentElement,t=new Date(),s=JSON.parse(localStorage.getItem(n.key)||"{}")||{};if(s.d===t.getFullYear()+"-"+(t.getMonth()+1)+"-"+t.getDate()?s.q:t.getHours()<n.noon)d.setAttribute(n.quiet,"");if(/^(clear|one|row)$/.test(s.n))d.setAttribute(n.needs,s.n);if(s.h>0&&s.h<200)d.style.setProperty(n.row,s.h+"px")}catch(e){}})();`;
+}
+
+function keep(next: Shape) {
+  try {
+    const kept = JSON.parse(
+      window.localStorage.getItem(KEY) || "{}",
+    ) as Shape | null;
+    window.localStorage.setItem(KEY, JSON.stringify({ ...kept, ...next }));
+  } catch {
+    // Not kept this time: the next opening guesses.
+  }
+}
+
+/** Today's numbers are here: whether the day has no calls yet. */
+export function noteHomeQuiet(quiet: boolean, now = new Date()) {
+  document.documentElement.toggleAttribute(QUIET_ATTRIBUTE, quiet);
+  keep({ d: today(now), q: quiet });
+}
+
+/** Needs you now is here, and how high its row stands. */
+export function noteHomeNeeds(shape: NeedsShape, row = 0) {
+  const root = document.documentElement;
+  root.setAttribute(NEEDS_ATTRIBUTE, shape);
+  if (row) root.style.setProperty(NEEDS_ROW, `${row}px`);
+  keep(row ? { n: shape, h: row } : { n: shape });
+}

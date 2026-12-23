@@ -7,6 +7,15 @@
   padding-bottom: 24px;
 }
 
+/* What closes the page stands as if it were the page's own next block. */
+.foot {
+  display: contents;
+}
+
+.foot[data-growth-foot="waits"] {
+  display: none;
+}
+
 /* At any text size the page is the screen's width: the period switch's words
    wrap inside their segments instead of holding the page wider than the phone
    (robot d6f8ac2c, 1 Nov 2026: at 200% text the Team table ran off the edge). */

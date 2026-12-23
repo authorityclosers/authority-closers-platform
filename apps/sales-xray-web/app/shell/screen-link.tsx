@@ -7,6 +7,7 @@ import { useAppRouter } from "./app-router";
 import { prefetchPlace } from "./route-prefetch";
 import {
   moveScreen,
+  noteAsked,
   pressScreen,
   releasePress,
   takePress,
@@ -67,6 +68,7 @@ export function ScreenLink({
         )
           return;
         prefetchPlace(router, href, true);
+        noteAsked(href);
         pressScreen(window.location.pathname, pathOf(href));
       }}
       onPointerCancel={(event: PointerEvent<HTMLAnchorElement>) => {
@@ -101,6 +103,7 @@ export function ScreenLink({
           navigate();
           return;
         }
+        noteAsked(href);
         if (moveScreen(navigate, window.location.pathname, to))
           event.preventDefault();
       }}

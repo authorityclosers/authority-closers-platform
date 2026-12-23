@@ -11,24 +11,26 @@
  * on arrival is the content filling in. Pages outside the app frame (sign
  * in, policies) get a quiet blank page instead of the app's frame.
  *
- * Only the shared outline, Leads' and a report's are part of every page's
- * code (a tapped report shows its own outline from the first frame); each
+ * Only the shared outline, Leads', Ask Dipak's and a report's are part of every
+ * page's code (a tapped one shows its own outline from the first frame); each
  * other page's outline loads on demand (the shared one holds its place).
  * A page whose outline lives inside its own big module (Insights, Invites,
  * Review) gets the shared outline in its place in the frame.
  */
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import type { ComponentType } from "react";
+import { useSyncExternalStore, type ComponentType } from "react";
 
 import { AcquisitionShell } from "../acquisition-shell";
 import { callIdFromPath } from "../analysis-routes";
 import { isShellRoute } from "../app-session";
+import { AskDipakOutline, opensAskHome } from "../ask-dipak/ask-dipak-outline";
 import { LeadsSkeleton } from "../leads/leads-skeleton";
 import { late, type LatePart } from "../ui/late";
 import { useWorkspaceAccess } from "../workspace-access";
 import { CallOpeningSkeleton } from "./call-opening-skeleton";
 import { PageSkeleton, type SkeletonVariant } from "./page-skeleton";
+import { lastAsked } from "./screen-transition";
 
 // Each page's own outline loads with that page's code, not with every page
 // (its styles were in front of every first paint: Leads cold load, owner
@@ -45,13 +47,6 @@ const NewAnalysisSkeleton = dynamic(
       (module) => module.NewAnalysisSkeleton,
     ),
   { loading: SharedWaiting },
-);
-const AskDipakLoading = dynamic(
-  () =>
-    import("../ask-dipak/ask-dipak-page").then(
-      (module) => module.AskDipakSkeleton,
-    ),
-  { loading: AskDipakWaiting },
 );
 const ReportsLoading = dynamic(() => import("../reports/loading"), {
   loading: ResultsWaiting,
@@ -215,8 +210,21 @@ function ResultsWaiting() {
 function GrowthWaiting() {
   return <OutlineLoading active="dashboard" pageName="Growth" />;
 }
+const isAskDipak = (path: string) => /^\/ask-dipak\/?$/.test(path);
+const subscribeNothing = () => () => {};
+
+/** Whether Ask Dipak opens on its home: what the address says where it is his
+ *  already (a cold start, Back), else what the pressed link says. */
+function askHomeOpens(): boolean {
+  if (isAskDipak(window.location.pathname))
+    return opensAskHome(window.location.search);
+  const href = lastAsked();
+  return !isAskDipak(href.split(/[?#]/)[0]) || opensAskHome(href);
+}
+
 function AskDipakWaiting() {
-  return <OutlineLoading pageName="Ask Dipak" />;
+  const home = useSyncExternalStore(subscribeNothing, askHomeOpens, () => true);
+  return <AskDipakOutline home={home} />;
 }
 /** Full screen on a phone, as Chats itself: no bars that then vanish. */
 function ChatsWaiting() {
@@ -240,13 +248,6 @@ const TAPPED: Partial<Record<RouteLoadingKind, LatePart<object>>> = {
         (module) => module.NewAnalysisSkeleton,
       ),
     SharedWaiting,
-  ),
-  ask: late(
-    () =>
-      import("../ask-dipak/ask-dipak-page").then(
-        (module) => module.AskDipakSkeleton,
-      ),
-    AskDipakWaiting,
   ),
   reports: late(
     () => import("../reports/loading").then((module) => module.default),
@@ -338,7 +339,7 @@ export function RouteLoading({ pathname }: { pathname?: string }) {
     case "growth":
       return <GrowthSkeleton />;
     case "ask":
-      return <AskDipakLoading />;
+      return <AskDipakWaiting />;
     case "reports":
       return <ReportsLoading />;
     case "leakage":

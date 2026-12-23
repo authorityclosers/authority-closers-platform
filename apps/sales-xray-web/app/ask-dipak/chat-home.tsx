@@ -26,7 +26,8 @@ import { ChatHistory } from "./chat-history";
 import { DsScope } from "../ds/scope";
 import { useWorkspaceAccess } from "../workspace-access";
 import { identityOf, readCallsList } from "../calls-cache";
-import { readGrowth, type Growth } from "./coaching-client";
+import { keepData, useKept } from "../shell/kept-data";
+import { readGrowth, type Growth, type Mission } from "./coaching-client";
 import { useAiConsent } from "./ai-consent";
 import { MentorComposer } from "./mentor-composer";
 import { ChatMessage } from "./chat-message";
@@ -52,9 +53,16 @@ import { go, handedAsk, takeAsk } from "./nav";
 import css from "./chat.module.css";
 import styles from "./places.module.css";
 
+/** The seller's pinned skills and how many may be pinned. */
+type Pins = { most: number | undefined; skills: readonly Mission[] };
+
 /** Less than this many pixels for the whole chat is little: a phone with its
     keyboard open, or on its side. */
 const SHORT = 520;
+/** The last conversation, by its name and number (kept-data.ts). */
+const LAST_CHAT = "ask:last";
+/** The pinned skills as they stood last. */
+const LAST_PINS = "ask:pins";
 
 export function ChatHome({
   personId,
@@ -119,6 +127,37 @@ export function ChatHome({
   const scroll = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const access = useWorkspaceAccess();
+  // Continue learning stands in its place from the first frame, from the last
+  // visit, so the cards under it never move down when the list comes.
+  const owner = identityOf(access?.context);
+  const lastChat = useKept<Pick<Summary, "id" | "title">>(owner, LAST_CHAT);
+  const [listed, setListed] = useState(false);
+  useEffect(() => {
+    if (!listed) return;
+    const [first] = history;
+    keepData(
+      owner,
+      LAST_CHAT,
+      first ? { id: first.id, title: first.title } : null,
+    );
+  }, [listed, owner, history]);
+  // So do the pinned skills. Until they are known their place waits: "Pin a
+  // skill" is never said to someone who has one.
+  const lastPins = useKept<Pins>(owner, LAST_PINS);
+  const [pinsRead, setPinsRead] = useState(false);
+  const pins: Pins | null = growth
+    ? {
+        most: growth.max_active,
+        skills: growth.missions?.filter((mission) => mission.active) ?? [],
+      }
+    : lastPins;
+  useEffect(() => {
+    if (growth)
+      keepData<Pins>(owner, LAST_PINS, {
+        most: growth.max_active,
+        skills: growth.missions?.filter((mission) => mission.active) ?? [],
+      });
+  }, [growth, owner]);
   const today = new Date().toISOString().slice(0, 10);
   const copy = recoveryCopy(
     state.pending?.language && state.pending.language !== "auto"
@@ -175,12 +214,11 @@ export function ChatHome({
         signal: controller.signal,
       }).then((body) => {
         // A question asked meanwhile has read a newer list already.
-        if (!controller.signal.aborted)
-          setHistory((now) =>
-            now.length && epoch !== viewEpoch.current
-              ? now
-              : body.conversations,
-          );
+        if (controller.signal.aborted) return;
+        setHistory((now) =>
+          now.length && epoch !== viewEpoch.current ? now : body.conversations,
+        );
+        setListed(true);
       }),
       chatRequest<{ conversations: Summary[] }>("/saved", {
         signal: controller.signal,
@@ -229,7 +267,10 @@ export function ChatHome({
       .then((body) => {
         if (!controller.signal.aborted) setGrowth(body);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setPinsRead(true);
+      });
     return () => {
       alive.current = false;
       disposed = true;
@@ -863,10 +904,12 @@ export function ChatHome({
           ) : lessons ? (
             <LearningHome
               busy={busy || waiting}
-              pinned={growth?.missions?.filter((mission) => mission.active)}
-              maxPinned={growth?.max_active}
+              pinned={pins?.skills ?? (pinsRead ? [] : undefined)}
+              maxPinned={pins?.most}
               report={report}
-              recent={history[0]}
+              recent={
+                history[0] ?? (listed ? undefined : (lastChat ?? undefined))
+              }
               onResume={(id) => void resume(id)}
               onAsk={(text) => void send(text)}
               challenge={
