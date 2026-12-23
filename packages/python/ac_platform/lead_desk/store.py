@@ -5721,7 +5721,7 @@ class LeadDesk:
         earlier call agreed for today is what this call was: it sets no next call again."""
         from ac_platform.lead_desk.models import LeadTask
 
-        agreed = await self.db.scalar(
+        agreed = await self.db.scalars(
             select(LeadTask)
             .where(
                 LeadTask.tenant_id == self.tenant_id,
@@ -5733,15 +5733,13 @@ class LeadDesk:
                 LeadTask.starts_at > self.now,
             )
             .order_by(LeadTask.starts_at, LeadTask.id)
-            .limit(1)
+            .limit(5)
         )
-        if (
-            agreed is not None
-            and agreed.starts_at < self._day_start() + timedelta(days=1)
-            and await self._called_since(lead, agreed)
-        ):
-            return None
-        return agreed
+        tomorrow = self._day_start() + timedelta(days=1)
+        for task in agreed.all():
+            if task.starts_at >= tomorrow or not await self._called_since(lead, task):
+                return task
+        return None
 
     async def _called_since(self, lead: Lead, agreed: Any) -> bool:
         """Whether the lead was called again after the call that agreed this call back: that
