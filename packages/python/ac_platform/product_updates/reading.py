@@ -321,12 +321,9 @@ class ProductUpdatesReading:
             # The capture reminder stays in the bell and names its day, older rows too,
             # with that day's count now: the calls it opens say the same (ph1-53).
             day = reminder_day(event.dedupe_key)
+            count, incoming = counts.get(day, (None, 0)) if day else (None, 0)
             title, urgent, href = as_bell(
-                event.dedupe_key,
-                event.title,
-                event.urgent,
-                event.href,
-                counts.get(day) if day else None,
+                event.dedupe_key, event.title, event.urgent, event.href, count, incoming
             )
             entries.append(
                 {
@@ -343,10 +340,13 @@ class ProductUpdatesReading:
         entries.sort(key=lambda entry: (entry["created_at"], entry["id"]), reverse=True)
         return {"notifications": entries[:50], "unread_count": unread}
 
-    async def _capture_counts(self, events: Sequence[Notification]) -> dict[date, int]:
+    async def _capture_counts(
+        self, events: Sequence[Notification]
+    ) -> dict[date, tuple[int | None, int]]:
         """Each capture reminder's day in this workspace, counted now as the Calls line counts
         it (call_ai.missing_recordings.calls_today): the seller's own connected calls with no
-        recording. Days older than the line reads (31) keep their stored words."""
+        recording, made and answered. Days older than the line reads (31) keep their stored
+        words."""
         from ac_platform.call_ai.missing_recordings import calls_today  # the store is heavy
 
         tenant = self.actor.tenant_id
@@ -361,7 +361,7 @@ class ProductUpdatesReading:
             and (day := reminder_day(event.dedupe_key)) is not None
             and timedelta(0) <= today - day <= timedelta(days=31)
         }
-        counts: dict[date, int] = {}
+        counts: dict[date, tuple[int | None, int]] = {}
         for day in sorted(days):
             found = await calls_today(
                 self.database,
@@ -371,7 +371,7 @@ class ProductUpdatesReading:
                 now=now,
                 day=day,
             )
-            counts[day] = found.missing.total
+            counts[day] = (found.missing.total, found.missing.incoming)
         return counts
 
     async def mark_read(self, ids: Sequence[str]) -> dict[str, int]:
