@@ -103,6 +103,7 @@ import {
 } from "./route-prefetch";
 import { ScreenLink } from "./screen-link";
 import { warmKept } from "./kept-data";
+import { CompanyName } from "./company-name";
 import { useComputerWindow } from "./computer-window";
 import { KeptTabs } from "./kept-tabs";
 import {
@@ -1726,20 +1727,8 @@ function LightboxShellFrame({
       <Plus size={18} strokeWidth={2.5} aria-hidden="true" />
     </button>
   );
-  const homeWords = (workspaceLabel ?? "").trim().split(/\s+/);
-  const homeNameTop =
-    homeWords.length > 1 ? homeWords.slice(0, -1).join(" ") : null;
-  const homeNameLast = homeWords[homeWords.length - 1] ?? "";
-  // Each line's length sizes it to the room beside the buttons, never cut.
-  const letters = (words: string) =>
-    ({ "--sx-home-chars": Math.max(1, words.length) }) as CSSProperties;
   const homeNameLines = workspaceLabel ? (
-    <span>
-      {homeNameTop ? (
-        <small style={letters(homeNameTop)}>{homeNameTop}</small>
-      ) : null}
-      <b style={letters(homeNameLast)}>{homeNameLast}</b>
-    </span>
+    <CompanyName name={workspaceLabel} />
   ) : null;
   const personalWorkspace = workspaces.find(
     (workspace) =>
