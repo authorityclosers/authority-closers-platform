@@ -429,6 +429,21 @@ describe("one lead as proof", () => {
     expect(plain(way.clock)).toBe("The clock started 3 Feb, 10:00 am");
   });
 
+  it("counts a sale's way by India's days: past midnight is another day", () => {
+    const took = (arrived_at: string, result_at: string) =>
+      plain(
+        wayOf({ ...lead, arrived_at, result_at }, "won_back", { asOf }).wait,
+      );
+    // 10 am and 6 pm in India.
+    expect(took("2026-02-03T04:30:00Z", "2026-02-03T12:30:00Z")).toBe(
+      "same day",
+    );
+    // 11 pm, then 9 am the next morning: two dates stand beside it.
+    expect(took("2026-02-03T17:30:00Z", "2026-02-04T03:30:00Z")).toBe("1 day");
+    // Written down before the enquiry came in: no length to tell.
+    expect(took("2026-02-04T03:30:00Z", "2026-02-01T03:30:00Z")).toBe("");
+  });
+
   it("leaves out a moment the answer doesn't have", () => {
     const bare = {
       ...lead,
