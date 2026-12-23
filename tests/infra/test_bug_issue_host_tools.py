@@ -5,9 +5,12 @@ from __future__ import annotations
 
 import importlib.machinery
 import importlib.util
+import json
 import subprocess
 from pathlib import Path
 from types import ModuleType
+
+import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "infra/application/scripts"
 
@@ -140,3 +143,54 @@ def test_a_pulse_task_names_the_screen_and_count_never_the_words() -> None:
     ]
     for absent in ("CPH2793", "Android", "organisation", "2026-10"):
         assert absent not in notes
+
+
+def test_a_finished_or_refused_task_never_stops_the_alerts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    alerts = load("ac-bug-alerts")
+    monkeypatch.setattr(alerts, "STATE", tmp_path)
+    # Pulse takes no change to a finished task; it refuses the second issue's task for now.
+    tasks = {"bug:issue-1": "done", "bug:issue-2": "refused"}
+    asked: list[dict] = []
+
+    def pulse(op: dict, *, dry: bool) -> dict | list:
+        asked.append(op)
+        if op["op"] == "ensure":
+            made = op["marker"] not in tasks
+            tasks.setdefault(op["marker"], "open")
+            return {"id": op["marker"], "created": made, "parentId": None}
+        if op["op"] == "state":
+            return [{"id": marker, "status": tasks[marker]} for marker in op["markers"]]
+        if op["op"] == "move":
+            tasks[op["id"]] = op["status"]
+        elif tasks[op["id"]] != "open":
+            raise RuntimeError("ac-pulse-tasks refused (exit 1)")
+        return {"id": op["id"]}
+
+    def issues(env: str, since: str) -> list[dict]:
+        windows.append(since)
+        return [
+            {"id": f"issue-{n}", "number": n, "screen": "/leads", "count": 1} for n in (1, 2, 3)
+        ]
+
+    windows: list[str] = []
+    monkeypatch.setattr(alerts, "pulse", pulse)
+    monkeypatch.setattr(alerts, "issues_since", issues)
+    (tmp_path / "staging.json").write_text(json.dumps({"since": "2026-01-02T03:04:05+00:00"}))
+    assert alerts.main(["staging"]) == 1
+    assert [op["id"] for op in asked if op["op"] == "move"] == ["bug:issue-1"]
+    said = capsys.readouterr().err
+    assert said == "ac-bug-alerts: bug:issue-2 skipped: ac-pulse-tasks refused (exit 1)\n"
+    state = json.loads((tmp_path / "staging.json").read_text())
+    assert state["counts"] == {"issue-1": 1, "issue-3": 1}
+    # The next run reads the same window again and tries only the refused one.
+    tasks["bug:issue-2"] = "open"
+    asked.clear()
+    assert alerts.main(["staging"]) == 0
+    assert windows == ["2026-01-02T03:04:05+00:00"] * 2
+    assert {op.get("marker", op.get("id")) for op in asked if op["op"] != "state"} == {
+        "bug:issue-2"
+    }
+    state = json.loads((tmp_path / "staging.json").read_text())
+    assert state["counts"]["issue-2"] == 1 and state["since"] > "2026-01-02T03:04:05+00:00"
