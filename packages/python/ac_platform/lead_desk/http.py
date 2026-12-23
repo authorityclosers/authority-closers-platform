@@ -53,6 +53,7 @@ from ac_platform.lead_desk import (
     older_leads,
     outreach,
     owner_alerts,
+    pulse,
     push,
     recording_guard,
     report_push,
@@ -1461,6 +1462,18 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         no_query(request)
         async with desk_for(request, response) as lead_desk:
             return await due_soon.soon(lead_desk)
+
+    @router.get("/pulse", response_model=pulse.Pulse, response_model_by_alias=True)
+    async def leads_pulse(
+        request: Request,
+        response: Response,
+        mark: str | None = Query(default=None, max_length=64),
+    ) -> pulse.Pulse:
+        """Has anything on my leads changed since ``mark``: the app's one question a minute,
+        with the badge when it has, and what is due within the hour."""
+        no_query(request, frozenset({"mark"}))
+        async with desk_for(request, response) as lead_desk:
+            return await pulse.read(lead_desk, mark)
 
     @router.get("/leads/{lead_id}/alert", response_model=AlertText, response_model_by_alias=True)
     async def alert_text(lead_id: UUID, request: Request, response: Response) -> AlertText:
