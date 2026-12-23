@@ -327,6 +327,7 @@ async def poll(
                 result["active_transcription_route"] = (
                     DEFAULT_TRANSCRIPTION_ROUTE if active is None else "/".join(active)
                 )
+                await plans.accounts_first(actor)
                 quote = await plans.quote(actor, recording_id, key=f"canary-quote:{submission_id}")
                 revision = quote.get("coaching_prompt_revision")
                 result["cost_paise"] = quote["max_cost_paise"]
