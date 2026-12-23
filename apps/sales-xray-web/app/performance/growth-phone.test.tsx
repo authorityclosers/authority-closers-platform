@@ -433,7 +433,8 @@ it("opens every number, the export and each seller on a phone's Performance", as
   ).toBe(true);
   // One tap opens a number's list.
   expect(
-    host.querySelector('dd[data-side="cold"] a[href*="to_call"]')?.textContent,
+    host.querySelector('dd[data-side="cold"] a[href*="stage=new"]')
+      ?.textContent,
   ).toBe("900");
 });
 

@@ -170,6 +170,11 @@ it("opens any month back to the first, each number with the leads it counts", as
   expect(window.location.search).toBe("?period=month");
   // A tube a month, newest first; a day's tubes step aside.
   expect(host.querySelectorAll('[aria-label="Month"] button')).toHaveLength(3);
+  // The tubes carry no count of their own beside the one below them.
+  for (const tube of host.querySelectorAll('[aria-label="Month"] button')) {
+    expect(tube.textContent).toMatch(/^20\d{2}[A-Z][a-z]{2}$/);
+    expect(tube.getAttribute("aria-label")).not.toMatch(/call|lead/);
+  }
   await press(monthName(older));
   expect(window.location.search).toBe(`?period=${older}`);
   expect(asked).toContain(`/performance/sellers?of=${older}`);

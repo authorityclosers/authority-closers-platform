@@ -261,7 +261,9 @@ export function needHref(
     return overdue === null || !effort.team
       ? leads("late", { tab: "all", due: "late" })
       : OVERDUE_HREF;
-  if (key === "backlog") return leads("backlog", { view: "to_call" });
+  // The leads still in the first stage, as the number counts them: To Call also
+  // holds follow-ups that are due.
+  if (key === "backlog") return leads("backlog", { tab: "all", stage: "new" });
   const links = tileLinks(effort, person, day);
   if (key === "recordings") return links.recordings;
   return links.missed ?? leadsHref("inbound", { view: "to_call" });

@@ -587,7 +587,7 @@ function morePairs(effort: EffortOf, past: boolean, late: Overdue) {
           },
           {
             row: pair("Not called yet", effort, (day) => day.backlog, {
-              href: leads({ view: "to_call" }),
+              href: leads({ tab: "all", stage: "new" }),
             }),
             of: (day: SideEffort) => day.backlog,
           },

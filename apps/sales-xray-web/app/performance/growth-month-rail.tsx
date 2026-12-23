@@ -2,7 +2,9 @@
 
 /**
  * Growth's months, each a glass tube filled by its calls, newest at the end:
- * tap one to see that whole month, back to the first lead or call.
+ * tap one to see that whole month, back to the first lead or call. The tubes
+ * carry no number: the one below is the count, with calls that were never
+ * placed left out, and two counts of one month would only raise a question.
  */
 import { useEffect, useRef, type CSSProperties } from "react";
 
@@ -16,9 +18,6 @@ const SHORT = new Intl.DateTimeFormat("en-GB", {
   month: "short",
   timeZone: "Asia/Kolkata",
 });
-
-const plural = (count: number, one: string) =>
-  `${count.toLocaleString("en-IN")} ${one}${count === 1 ? "" : "s"}`;
 
 export function MonthRail({
   months,
@@ -51,7 +50,7 @@ export function MonthRail({
       role="group"
       aria-label="Month"
     >
-      {months.map(({ month, calls, leads }) => {
+      {months.map(({ month, calls }) => {
         const key = month.slice(0, 7);
         return (
           <button
@@ -61,11 +60,7 @@ export function MonthRail({
             className={styles.tube}
             data-lit={key === chosen ? "" : undefined}
             aria-pressed={key === chosen}
-            aria-label={[
-              monthName(key),
-              ...(calls ? [plural(calls, "call")] : []),
-              ...(leads ? [plural(leads, "lead")] : []),
-            ].join(", ")}
+            aria-label={monthName(key)}
             onClick={() => {
               tick();
               onPeriod(key === now ? "month" : (key as GrowthPeriod));
@@ -78,9 +73,6 @@ export function MonthRail({
           >
             <span aria-hidden="true">{key.slice(0, 4)}</span>
             <b aria-hidden="true">{SHORT.format(noonOf(month)).slice(0, 3)}</b>
-            <small aria-hidden="true">
-              {calls ? calls.toLocaleString("en-IN") : ""}
-            </small>
           </button>
         );
       })}
