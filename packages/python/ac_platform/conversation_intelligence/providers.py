@@ -632,7 +632,7 @@ class BoundedProviders:
             )
 
         def send(
-            intervals: list[tuple[int, int]], *, recovery: bool
+            intervals: list[tuple[int, int]], *, recovery: bool, again: bool = False
         ) -> list[ProviderResult] | None:
             nonlocal asked_ms, on_flex
             if recovery and ceiling - self._monotonic() < gemini_audio.MIN_SPLIT_SECONDS:
@@ -670,23 +670,41 @@ class BoundedProviders:
                     )
                     for piece, (_, length) in zip(pieces, intervals, strict=True)
                 ]
-                results = []
-                failures = []
-                for (offset, length), future in zip(intervals, futures, strict=True):
+                answered: dict[int, ProviderResult] = {}
+                failures: dict[int, ProviderError] = {}
+                for position, future in enumerate(futures):
                     try:
-                        results.append((offset, with_duration(future.result(), length)))
+                        answered[position] = with_duration(future.result(), intervals[position][1])
                     except ProviderError as error:
-                        failures.append(error)
-                if any(gemini_audio.UNANSWERED_AUDIO_MS in result.usage for _, result in results):
-                    on_flex = False
-                if failures:
-                    failure = max(failures, key=_gemini_part_failure_priority)
-                    if not recovery or failure.failure_observation is None:
-                        raise failure
-                    # Preserve the original MAX_TOKENS response and any returned sibling usage.
-                    discarded.extend(results)
-                    return None
-            return [result for _, result in results]
+                        failures[position] = error
+            if any(gemini_audio.UNANSWERED_AUDIO_MS in new.usage for new in answered.values()):
+                on_flex = False
+            if failures:
+                failure = max(failures.values(), key=_gemini_part_failure_priority)
+                # The answers there are stay. Parts that were all refused, or never left, go
+                # once more while the step has time to hear them.
+                latest = self._clock() + ceiling - self._monotonic()
+                latest -= gemini_audio.MIN_SPLIT_SECONDS
+                waits = [
+                    self._refusal_wait(error, reservation, REFUSAL_WAITS_SECONDS[-1], latest)
+                    for error in failures.values()
+                ]
+                if answered and not again and None not in waits:
+                    time.sleep(max(wait or 0 for wait in waits))
+                    left = [intervals[position] for position in failures]
+                    try:
+                        more = send(left, recovery=recovery, again=True)
+                    except ProviderError as error:
+                        raise max(failure, error, key=_gemini_part_failure_priority) from None
+                    if more is not None:
+                        answered.update(zip(failures, more, strict=True))
+                        return [answered[position] for position in range(len(intervals))]
+                if not recovery or failure.failure_observation is None:
+                    raise failure
+                # Preserve the original MAX_TOKENS response and any returned sibling usage.
+                discarded.extend((intervals[at][0], new) for at, new in answered.items())
+                return None
+            return [answered[position] for position in range(len(intervals))]
 
         discarded: list[tuple[int, ProviderResult]] = []
 

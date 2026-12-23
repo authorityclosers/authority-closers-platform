@@ -804,14 +804,14 @@ def test_ambiguous_sibling_is_never_masked_and_only_a_flex_one_goes_once_more(
 
 
 @pytest.mark.parametrize(
-    ("disconnect", "code", "observed"),
+    ("disconnect", "code", "observed", "sends"),
     [
-        (httpx.ConnectError, "provider_http_503", True),
-        (httpx.RemoteProtocolError, "provider_transport_or_response_failed", False),
+        (httpx.ConnectError, "provider_http_503", True, 5),
+        (httpx.RemoteProtocolError, "provider_transport_or_response_failed", False, 2),
     ],
 )
 def test_refusal_followed_by_failed_retry_keeps_the_known_outcome_only(
-    synthetic_parts, disconnect, code, observed
+    synthetic_parts, disconnect, code, observed, sends
 ):
     sent = []
 
@@ -826,8 +826,81 @@ def test_refusal_followed_by_failed_retry_keeps_the_known_outcome_only(
 
     with pytest.raises(ProviderError, match=f"^{code}$") as caught:
         client(handler).transcribe(_grant(), AUDIO)
-    assert Counter(sent) == {0: 1, 600_000: 2}
+    assert Counter(sent) == {0: 1, 600_000: sends}
     assert (caught.value.failure_observation is not None) is observed
+
+
+def _busy_middle(outcomes, *, others=None):
+    """A half-hour call whose middle part gets these outcomes in turn, then its answer."""
+    sent = []
+
+    def handler(request):
+        offset = _part_offset(request)
+        sent.append(offset)
+        outcome = None
+        if offset == 600_000 and sent.count(offset) <= len(outcomes):
+            outcome = outcomes[sent.count(offset) - 1]
+        elif offset == 1_200_000:
+            outcome = others
+        if isinstance(outcome, int):
+            return httpx.Response(outcome, json={"error": {"code": outcome}})
+        if outcome is not None:
+            raise outcome("synthetic transport failure")
+        return httpx.Response(200, json=_response())
+
+    return handler, sent
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "waits"),
+    [
+        ((503, 503), [2, 10]),
+        ((429, 500, 503), [2, 10, 2]),
+        ((httpx.ConnectError,) * 3, [2, 10, 10]),
+    ],
+)
+def test_only_the_refused_part_goes_once_more_and_the_answered_ones_stay(
+    synthetic_parts, monkeypatch, outcomes, waits
+):
+    monkeypatch.setattr(gemini_audio, "speech_ms", lambda _: 30 * 60_000)
+    handler, sent = _busy_middle(outcomes)
+    result = client(handler).transcribe(_grant(), AUDIO)
+    assert Counter(sent) == {0: 1, 600_000: len(outcomes) + 1, 1_200_000: 1}
+    assert synthetic_parts == waits
+    assert [part["offset_ms"] for part in result.data["parts"]] == [0, 600_000, 1_200_000]
+    assert result.usage["promptTokenCount"] == 3 * 640
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "others", "code", "sends"),
+    [
+        ((503,) * 9, None, "provider_http_503", 4),
+        # A part without an answer is never sent again, nor is the rest of the call for it.
+        ((503,) * 9, httpx.ReadTimeout, "provider_transport_or_response_failed", 2),
+        ((503, 503, httpx.ReadTimeout), None, "provider_transport_or_response_failed", 3),
+        ((400,), None, "provider_http_400", 1),
+    ],
+)
+def test_a_part_that_stays_refused_or_got_no_answer_fails_the_call(
+    synthetic_parts, monkeypatch, outcomes, others, code, sends
+):
+    monkeypatch.setattr(gemini_audio, "speech_ms", lambda _: 30 * 60_000)
+    handler, sent = _busy_middle(outcomes, others=others)
+    with pytest.raises(ProviderError, match=f"^{code}$"):
+        client(handler).transcribe(_grant(), AUDIO)
+    assert Counter(sent) == {0: 1, 600_000: sends, 1_200_000: 1}
+
+
+def test_parts_all_refused_go_no_further_than_their_own_retry(synthetic_parts):
+    sent = []
+
+    def handler(request):
+        sent.append(_part_offset(request))
+        return httpx.Response(503, json={"error": {"code": 503}})
+
+    with pytest.raises(ProviderError, match="^provider_http_503$"):
+        client(handler).transcribe(_grant(), AUDIO)
+    assert Counter(sent) == {0: 2, 600_000: 2}
 
 
 def test_a_failed_part_fails_the_whole_transcription(monkeypatch) -> None:
