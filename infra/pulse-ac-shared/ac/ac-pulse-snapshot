@@ -6,6 +6,8 @@
 # as AC_PULSE_BACKUP_PASSPHRASE) -> AC Drive "AC Backups/pulse". Keeps 14 local and 30 days off-site.
 # Restore: ac-pulse-snapshot --fetch <name> <dir> fetches, decrypts and checks one copy; then
 # pulse-org-move.py import --bundle <dir>/bundle into a Pulse on the same release (see its manifest's migrations).
+# A run that fails says so in the log and in one Telegram line to the owner; so does a table that the export leaves out,
+# once, when it first happens.
 set -euo pipefail
 umask 077
 DIR=/srv/authority-closers/pulse/backups/scheduled
@@ -15,7 +17,9 @@ EA="pulsesync@187.53.141.187"
 RC=(rclone --config /root/ac-drive/rclone.conf)
 REMOTE="acdrive:AC Backups/pulse"
 LOG=/var/log/ac-pulse-snapshot.log
+NOTIFY=/usr/local/sbin/ac-notify-owner
 say() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG"; }
+tell() { timeout 60 "$NOTIFY" "$1" >/dev/null 2>&1 || say "the owner could not be told"; }
 [[ -r "$PASS" ]] || { say "no passphrase file"; exit 1; }
 if [[ "${1:-}" == "--fetch" ]]; then
   name="$2"; out="$3"; mkdir -p "$out"
@@ -31,18 +35,29 @@ if [[ "${1:-}" == "--fetch" ]]; then
 fi
 mkdir -p "$DIR"
 name="pulse-shared-$(date -u +%Y%m%dT%H%M%SZ)"
+finish() {
+  local code=$?
+  [[ $code -eq 0 ]] && return
+  # An empty file is no copy: it must not take the place of an older one.
+  [[ -s "$DIR/$name.tar" ]] || rm -f "$DIR/$name.tar"
+  say "$name: FAILED (exit $code), no new off-site copy"
+  tell "AC Pulse backup failed tonight ($name, exit $code): there is no new off-site copy. Why: journalctl -u ac-pulse-snapshot and $LOG"
+}
+trap finish EXIT
 ssh -i "$KEY" -o BatchMode=yes -o ConnectTimeout=20 -o UserKnownHostsFile=/etc/pulse/secrets/known_hosts \
   -o StrictHostKeyChecking=yes "$EA" export > "$DIR/$name.tar"
 [[ -s "$DIR/$name.tar" ]] || { say "$name: empty export"; exit 1; }
 # The bundle must match its own manifest before it counts as a backup.
-python3 - "$DIR/$name.tar" <<'PY' || { say "$name: export does not match its manifest"; exit 1; }
+left_out="$(python3 - "$DIR/$name.tar" <<'PY'
 import hashlib, json, sys, tarfile
 with tarfile.open(sys.argv[1]) as t:
     m = json.load(t.extractfile("bundle/manifest.json"))
     body = t.extractfile("bundle/bundle.sql").read()
 assert hashlib.sha256(body).hexdigest() == m["bundle_sha256"], "sha256"
 assert m["org"]["handle"] == "authorityclosers" and m["rows"] > 0, "organisation"
+print(", ".join(sorted(t["table"] for t in m["staying"] if t.get("undecided"))))
 PY
+)" || { say "$name: export does not match its manifest"; exit 1; }
 (cd "$DIR" && sha256sum "$name.tar" > "$name.tar.sha256")
 gpg --batch --quiet --yes --pinentry-mode loopback --passphrase-file "$PASS" --symmetric --cipher-algo AES256 -o "$DIR/$name.tar.gpg" "$DIR/$name.tar"
 "${RC[@]}" copy "$DIR/$name.tar.gpg" "$REMOTE/$name" --quiet
@@ -56,4 +71,8 @@ rm -f "$DIR/$name.tar.gpg"
 ls -1t "$DIR"/pulse-shared-*.tar 2>/dev/null | tail -n +15 | while read -r f; do rm -f "$f" "$f.sha256"; done
 "${RC[@]}" delete "$REMOTE" --min-age 30d --quiet || true
 "${RC[@]}" rmdirs "$REMOTE" --leave-root --quiet || true
-say "$name ok: AC-only export $(stat -c %s "$DIR/$name.tar") bytes, encrypted copy $local_size bytes off-site"
+say "$name ok: AC-only export $(stat -c %s "$DIR/$name.tar") bytes, encrypted copy $local_size bytes off-site${left_out:+; NOT SAVED: $left_out}"
+if [[ "$left_out" != "$(cat "$DIR/left-out" 2>/dev/null || true)" ]]; then
+  printf '%s' "$left_out" > "$DIR/left-out"
+  [[ -z "$left_out" ]] || tell "AC Pulse backup saved everything but $left_out: scripts/data-changes/pulse-org-move.py has no rule for it yet"
+fi

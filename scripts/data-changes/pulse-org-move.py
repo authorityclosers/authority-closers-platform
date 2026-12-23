@@ -66,6 +66,9 @@ EXCLUDE = {
     "pulse.login_session": "sessions: everyone signs in again at the new home",
     "pulse.auth_rate": "sign-in rate counters: short-lived",
     "pulse_priv.auth_link": "sign-in and reset links: used or expired; new ones come from the target",
+    # Access tokens stay under either schema's name.
+    "pulse.api_token": "access tokens: made again at the new home",
+    "pulse_priv.api_token": "access tokens: made again at the new home",
 }
 CREDENTIALS = {
     "pulse.login_credential": "password records (bcrypt hashes)",
@@ -226,8 +229,13 @@ def discover(pg: Pg, org: str) -> dict:
     return pg.one_json(sql)  # type: ignore[return-value]
 
 
-def plan_tables(info: dict, carry_passwords: bool) -> tuple[list[dict], list[dict]]:
-    """Which tables move, with which columns; and which stay behind, with why."""
+def plan_tables(
+    info: dict, carry_passwords: bool, backup: bool = False
+) -> tuple[list[dict], list[dict]]:
+    """Which tables move, with which columns; and which stay behind, with why.
+
+    A table nobody has decided on yet stops a move. A backup saves every other table and
+    marks this one "undecided", so that a new table never costs the copy of all the rest."""
     moving, staying = [], []
     exclude = dict(EXCLUDE)
     if not carry_passwords:
@@ -245,9 +253,11 @@ def plan_tables(info: dict, carry_passwords: bool) -> tuple[list[dict], list[dic
             staying.append({"table": name, "rows": rows, "why": exclude[name]})
             continue
         if not t["forced"]:
-            raise SystemExit(
-                f"{name} has org_id but no forced row-level security: decide on it before a move ({rows} rows)"
-            )
+            why = "has org_id but no forced row-level security"
+            if backup:
+                staying.append({"table": name, "rows": rows, "why": why, "undecided": True})
+                continue
+            raise SystemExit(f"{name} {why}: decide on it before a move ({rows} rows)")
         fresh = [c["name"] for c in t["columns"] if c["fresh"]] + list(FRESH_EXTRA.get(name, ()))
         clash = sorted(set(fresh) & set(t["referenced"]))
         if clash:
@@ -289,7 +299,7 @@ def cmd_export(args: argparse.Namespace) -> int:
     org = info.get("org")
     if not org:
         raise SystemExit(f"No organisation {args.org!r} in the source")
-    moving, staying = plan_tables(info, args.carry_passwords)
+    moving, staying = plan_tables(info, args.carry_passwords, args.backup)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=False, mode=0o700)
     os.chmod(out, 0o700)
@@ -330,6 +340,7 @@ def cmd_export(args: argparse.Namespace) -> int:
         "handles": info["handles"],
         "migrations": info["migrations"],
         "carry_passwords": args.carry_passwords,
+        "backup": args.backup,
         "tables": [
             {k: e[k] for k in ("table", "rows", "columns", "fresh", "all_columns")} for e in moving
         ],
@@ -348,7 +359,8 @@ def cmd_export(args: argparse.Namespace) -> int:
     print(f"  bundle {manifest['bundle_bytes']} bytes, sha256 {digest}")
     print(f"  migrations {len(info['migrations'])}, last {info['migrations'][-1]}")
     for s in staying:
-        print(f"  stays: {s['table']} ({s['rows']}): {s['why']}")
+        kind = "NOT SAVED, decide on it" if s.get("undecided") else "stays"
+        print(f"  {kind}: {s['table']} ({s['rows']}): {s['why']}")
     return 0
 
 
@@ -579,6 +591,9 @@ def cmd_import(args: argparse.Namespace) -> int:
     print(
         f"  {m['rows']} rows in {len(m['tables'])} tables; passwords {'carried' if m['carry_passwords'] else 'not carried'}"
     )
+    for s in m["staying"]:
+        if s.get("undecided"):
+            print(f"  not in this bundle: {s['table']} ({s['rows']} rows): {s['why']}")
     for p in problems:
         print("  blocks the move:", p)
     if problems:
@@ -771,6 +786,11 @@ def main(argv: list[str] | None = None) -> int:
     common(e, "docker exec -i pulse-postgres-1", "pulse_admin")
     e.add_argument("--org", required=True, help="id, slug or handle")
     e.add_argument("--out", required=True, help="a new directory (mode 700)")
+    e.add_argument(
+        "--backup",
+        action="store_true",
+        help="a copy for safe keeping: a table nobody has decided on is named and left out, not a reason to stop",
+    )
     e.add_argument(
         "--carry-passwords",
         action="store_true",
