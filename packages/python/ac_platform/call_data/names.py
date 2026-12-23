@@ -188,7 +188,8 @@ _US = _said(
     " main mera meri mere hum humara humari humare hamara hamari hamare hoon hu hun"
     " mi amhi aamhi amcha amchi amche aamcha aamchi aamche boltoy boltey"
     " मैं मेरा मेरी मेरे हम हमारा हमारी हमारे हूँ हूं"
-    " मी आम्ही आमचा आमची आमचे आमच्या बोलतोय बोलतेय"
+    " मी आम्ही आमचा आमची आमचे आमचं आमच्या माझा माझी माझे माझं बोलतोय बोलतेय"
+    " majha majhi majhe"
 )
 _THEM = _said(
     "you you're your yours aap aapka aapki aapke aapne tum tumhara tumhari tumhare tumne"
@@ -204,13 +205,25 @@ _CALLING = _said("call calling called")  # "I am calling you from Acme"
 # the customer's place and company.
 _FROM = _said("from based calling")  # before it
 _SE = _said("se से")  # right after it
-_TALKING = _said("calling speaking here based bol boltoy boltey बोल बोलतोय बोलतेय")  # after it
+# after it ("Acme Homes ki taraf se baat kar raha hoon")
+_TALKING = _said("calling speaking here based bol boltoy boltey taraf बोल बोलतोय बोलतेय तरफ")
 _BEING = _said("is are am i'm we're")  # "we are Acme Homes"
-_OFFICE = _said("office branch company firm ऑफिस कार्यालय शाखा कंपनी")
+_BEING_IN = _said("are am i'm we're located")  # "we are in Pune", "located in Pune"
+_IN = _said("in at")
+_MEIN = _said("mein me mai madhye में मध्ये")  # "hum Pune mein hain"
+_ARE = _said("hai hain hoon hu hun aahe aahot ahe ahot है हैं हूँ हूं आहे आहोत")
+# "Main kal Kothrud mein hoon": a visit, so the customer's place.
+_WHEN = _said("tomorrow today kal aaj parso udya parva कल आज परसों उद्या परवा")
+_PLACE = _said(
+    "office branch showroom shop store clinic centre center institute academy"
+    " project projects site property ऑफिस कार्यालय शाखा शोरूम दुकान प्रोजेक्ट"
+)
+_OFFICE = _PLACE | _said("company firm कंपनी")
 _OUR = _said(
     "our my mera meri mere humara humari humare hamara hamari hamare"
     " amcha amchi amche aamcha aamchi aamche"
-    " मेरा मेरी मेरे हमारा हमारी हमारे आमचा आमची आमचे आमच्या"
+    " मेरा मेरी मेरे हमारा हमारी हमारे आमचा आमची आमचे आमचं आमच्या"
+    " majha majhi majhe माझा माझी माझे माझं"
 )
 
 
@@ -236,14 +249,23 @@ def _whose(clause: Sequence[str]) -> bool | None:
 def _from_there(before: Sequence[str], after: Sequence[str], reach: int) -> bool:
     """Our words up to the value and after it say that we are, work or call from there."""
     line = {*before, *after}
+    pairs = set(zip(before, before[1:], strict=False))
+    # "We are in Pune", "located in Baner, Pune", "hum Pune mein hain".
+    near = zip(before[-3:], before[-2:], strict=False)
+    are_in = any(being in _BEING_IN and word in _IN for being, word in near) or (
+        _MEIN & set(after[reach - 1 : reach]) and _ARE & set(after[reach : reach + 1])
+    )
     return bool(
         _FROM & set(before)
         or _SE & set(after[:reach])
         or _TALKING & set(after)
         or (_OUR & line and _OFFICE & line)
         or {"have", "office"} <= line
+        or (("we", "have") in pairs and _PLACE & line)
+        or {("work", "for"), ("work", "with"), ("work", "at")} & pairs
         or _BEING & set(before[-1:])
-        or ("this", "is") in zip(before, before[1:], strict=False)
+        or (are_in and not _WHEN & line)
+        or ("this", "is") in pairs
     )
 
 

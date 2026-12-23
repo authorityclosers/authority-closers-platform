@@ -178,6 +178,9 @@ def test_the_day_the_ai_gave_is_checked_against_its_words(
         ("kal ya parso", 1),
         ("next week", 5),
         ("aaj ya kal", 0),
+        ("if not today, tomorrow", 0),
+        ("aaj nahi toh kal", 0),
+        ("kal nahi to parso", 1),
     ],
 )
 def test_a_day_the_words_allow_stays(words: str, given: int) -> None:
@@ -238,6 +241,11 @@ def test_a_day_counted_from_something_else_stays(words: str, day: str) -> None:
         ("kal nahi parso", 1, 2),
         ("aaj nahi, kal", 0, 1),
         ("not tomorrow, Monday", 1, 3),
+        ("tomorrow, after lunch", 0, 1),
+        ("tomorrow evening, after office hours", 0, 1),
+        ("isi hafte Saturday", 3, 1),
+        ("coming week Monday", 5, 3),
+        ("Saturday, end of the week", 4, 1),
     ],
 )
 def test_a_wrong_day_is_still_put_right(words: str, given: int, meant: int) -> None:

@@ -257,7 +257,10 @@ class RetainedC2ReuseService:
                 )
                 .order_by(ConversationRecording.created_at)
                 .limit(32)
-                .with_for_update(read=True)
+                # A copy whose own analysis is being saved right now is passed over: that step
+                # may be waiting for the budget this start holds, and waiting here for its row
+                # would make the two wait for each other.
+                .with_for_update(read=True, skip_locked=True)
             )
         ).all()
         for source in rows:

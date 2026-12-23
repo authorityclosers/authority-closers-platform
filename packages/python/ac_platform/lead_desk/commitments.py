@@ -362,16 +362,17 @@ _DATE_ITSELF: Final = re.compile(
 _COUNTED: Final = re.compile(
     r"\bday\s+after\s+(?!tomorrow)\w|\bdays\s+after\b|\bdays?\s+(?:from|before|later)\b"
     r"|\bnext to next\b|\bafter next\b|\bnext month\b"
-    r"|(?<!next )(?<!this )(?<!last )(?<!agle )"
+    r"|(?<!next )(?<!this )(?<!last )(?<!agle )(?<!is )(?<!isi )(?<!coming )(?<!of the )"
     r"\b(?:weeks?|months?|fortnights?|haft[ae]|mahin[ae])\b"
     r"|\b(?:first|second|third|fourth|last|alternate)\s+(?:mon|tue|wed|thu|fri|sat|sun)"
-    r"|,[^,]*\bafter\s+[a-z]"
+    r"|,[^,]*\bafter\s+(?!lunch|noon|work|office|breakfast|dinner)[a-z]"
 )
 # "Monday after Sankranti": that weekday in any later week.
 _AFTER_WHAT: Final = re.compile(r"\s+after\s+(?!\d{1,2}(?::\d\d)?\s*(?:am|pm|baje|o'clock|$))\w")
-# "Not today", "kal nahi": a day they rule out.
-_NOT: Final = re.compile(r"\bnot\s+(?:on\s+)?$")
-_NOT_IT: Final = re.compile(r"\s*(?:nahin?|nako|नहीं|नाही|नको)(?![a-z])")
+# "Not today", "kal nahi": a day they rule out. "If not today, tomorrow" and "kal nahi to
+# parso" leave both open.
+_NOT: Final = re.compile(r"(?<!if )\bnot\s+(?:on\s+)?$")
+_NOT_IT: Final = re.compile(r"\s*(?:nahin?|nako|नहीं|नाही|नको)(?![a-z])(?!\s+(?:toh?\b|तो|तर))")
 # "2-3 days": no one day.
 _SPAN: Final = re.compile(r"\d\s*(?:-|–|to|or|ya|se)\s*\d{1,3}\s*(?:days?|din|दिन|दिवस)")
 _BEFORE: Final = re.compile(r"\bbefore\s+(?:the\s+|this\s+|next\s+|coming\s+)?$")
