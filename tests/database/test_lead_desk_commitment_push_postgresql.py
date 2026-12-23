@@ -17,6 +17,7 @@ from sqlalchemy import Engine, insert, select
 
 from ac_platform.call_data import commitments
 from ac_platform.call_data.models import CallObject
+from ac_platform.conversation_intelligence.models import ConversationRecording
 from ac_platform.lead_desk import commitment_push, report_push
 from ac_platform.lead_desk.models import LeadDeskSettings, LeadDevice
 from ac_platform.lead_desk.store import LeadDesk
@@ -204,6 +205,76 @@ def test_commitment_pushes_once_each(postgres_harness: Engine) -> None:
         entries = commitment_push.ledger_entries(config)
         assert [entry["outcome"] for entry in entries] == ["sent", "sent"]
         assert "amit" not in repr(config.get(commitment_push.KEY)).lower()
+
+    from tests.database.test_conversation_postgresql import run
+
+    run(exercise())
+
+
+def test_two_calls_of_one_team_are_both_told(postgres_harness: Engine) -> None:
+    """Two calls whose things add themselves in the same minute: the second is told too."""
+    seeded = _owned_call(postgres_harness)
+    viewer = seeded["viewer"]
+    tenant = viewer.tenant_id
+    now = datetime.now(UTC)
+    _with_phone(postgres_harness, tenant, viewer.person_id, now)
+    other = uuid4()
+    with postgres_harness.begin() as connection:
+        heard = (
+            connection.execute(
+                select(CallObject.__table__).where(
+                    CallObject.lead_id == seeded["lead_id"],
+                    CallObject.type_key.like("commitment.%"),
+                )
+            )
+            .mappings()
+            .all()
+        )
+        assert heard
+        recording = (
+            connection.execute(
+                select(ConversationRecording.__table__).where(
+                    ConversationRecording.id == heard[0]["recording_id"]
+                )
+            )
+            .mappings()
+            .one()
+        )
+        connection.execute(
+            insert(ConversationRecording).values(
+                **{**recording, "id": other, "request_key": f"fictional-{other.hex}"}
+            )
+        )
+        for row in heard:
+            connection.execute(
+                insert(CallObject).values(**{**row, "id": uuid4(), "recording_id": other})
+            )
+
+    async def collect(at: datetime) -> list[str]:
+        async def work(database: Any) -> list[commitment_push.CommitmentAlert]:
+            return await commitment_push.collect(database, at, every=timedelta(0))
+
+        found = await _in_session(postgres_harness, work)
+        return [alert.reason for alert in found if alert.tenant_id == tenant]
+
+    async def exercise() -> None:
+        assert await collect(now + timedelta(minutes=3)) == ["things", "things"]
+
+        async def auto(database: Any) -> int:
+            return await commitments.add_unanswered(database, now + timedelta(minutes=20))
+
+        assert await _in_session(postgres_harness, auto) >= 2
+        await collect(now + timedelta(minutes=21))
+        with postgres_harness.connect() as connection:
+            config = connection.execute(
+                select(LeadDeskSettings.config).where(LeadDeskSettings.tenant_id == tenant)
+            ).scalar_one()
+        added = [
+            entry["key"]
+            for entry in commitment_push.ledger_entries(config)
+            if entry["key"].startswith("added:")
+        ]
+        assert len(added) == 2 and f"added:{other}" in added
 
     from tests.database.test_conversation_postgresql import run
 
