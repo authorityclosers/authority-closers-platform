@@ -100,3 +100,43 @@ it("has no band without a lead to call, or while Home reads", async () => {
   );
   expect(band()).toBeNull();
 });
+
+// 24 Dec 2026, live: the round button stood over a card nobody had reached yet.
+it("brings the round Call only once the card's own Call has gone past the top", async () => {
+  let tell: (entry: object) => void = () => {};
+  let asked: IntersectionObserverInit | undefined;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(
+        heard: (entries: object[]) => void,
+        options?: IntersectionObserverInit,
+      ) {
+        tell = (entry) => heard([entry]);
+        asked = options;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  await act(async () => root.render(<NextCall side="inbound" own={own()} />));
+  const away = () =>
+    /bandAway/.test(
+      document.querySelector("[data-call-band]")!.getAttribute("class") ?? "",
+    );
+  const at = (isIntersecting: boolean, height: number) =>
+    act(async () => tell({ isIntersecting, boundingClientRect: { height } }));
+  // Anything below the top bar is still ahead, also far under the fold.
+  expect(asked?.rootMargin).toBe("-96px 0px 100000px 0px");
+  expect(away()).toBe(true);
+  // Drawn while Home is still hidden: not passed either.
+  await at(false, 0);
+  expect(away()).toBe(true);
+  await at(true, 56);
+  expect(away()).toBe(true);
+  await at(false, 56);
+  expect(away()).toBe(false);
+  await at(true, 56);
+  expect(away()).toBe(true);
+  vi.unstubAllGlobals();
+});

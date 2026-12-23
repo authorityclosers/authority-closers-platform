@@ -883,6 +883,9 @@ export function NextCall({
   };
   // owner 15 Nov: one Call on screen at a time. While the card's own Call is in
   // sight the band waits; scrolled past, it pops in as a round call button.
+  // Seen counts everything below the top bar, however far down: a card still
+  // under the fold has not been passed, and one drawn while hidden is told
+  // again once it shows (24 Dec 2026: the button stood there from the start).
   const [cardCallSeen, setCardCallSeen] = useState(true);
   useEffect(() => {
     if (!lead) return;
@@ -890,8 +893,11 @@ export function NextCall({
     const target = card?.querySelector('[class*="capsule"]') ?? card;
     if (!target || typeof IntersectionObserver === "undefined") return;
     const io = new IntersectionObserver(
-      ([entry]) => setCardCallSeen(entry.isIntersecting),
-      { rootMargin: "-96px 0px -96px 0px" },
+      ([entry]) =>
+        setCardCallSeen(
+          entry.isIntersecting || !entry.boundingClientRect.height,
+        ),
+      { rootMargin: "-96px 0px 100000px 0px" },
     );
     io.observe(target);
     return () => io.disconnect();
