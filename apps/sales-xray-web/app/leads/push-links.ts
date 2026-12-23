@@ -9,9 +9,9 @@
  *   report route as it is, replacing this page, so Back never comes here to be
  *   sent on again. Only once the call is on that lead; any other id, or a lead
  *   that doesn't read, opens just the lead.
- * - `/leads#lead=<lead>&after_call=<call>` opens the lead with that call's
- *   after-call sheet on top (today's sheet; LeadSheet's `linkedCall`), when it
- *   is the lead's newest call; otherwise just the lead.
+ * - `/leads#lead=<lead>&after_call=<call>` opens the lead with what was agreed
+ *   in that call on top (LeadSheet's `linkedCall`, call-things.tsx), then "How
+ *   did it go?" when it is the lead's newest call without an answer yet.
  *
  * Each link acts once: after it, Back or a later visit to Leads with the same
  * address opens nothing. The same link opened again is a new one (lead-link.ts
