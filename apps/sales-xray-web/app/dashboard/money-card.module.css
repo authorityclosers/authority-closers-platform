@@ -462,19 +462,23 @@ a.rule::after {
   }
 }
 
-/* More room than a phone has: the rule beside the title, the four counts in one
-   row, two under each pane. */
+/* More room than a phone has: the four counts in one row, two under each
+   pane. */
 @container (min-width: 23.5rem) {
+  .cells {
+    grid-template-rows: auto;
+  }
+}
+
+/* The rule beside the title only where both fit with their icons, so the line
+   never drops when the card's own numbers arrive. */
+@container (min-width: 27rem) {
   .head {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
     gap: 2px 12px;
-  }
-
-  .cells {
-    grid-template-rows: auto;
   }
 }
 

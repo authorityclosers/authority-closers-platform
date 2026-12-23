@@ -241,6 +241,8 @@
 
   :global(html[data-ui="calm"]) .switch[data-look="home"] .option {
     font: var(--sx-text-secondary);
+    /* As strong as Inbound | Cold beside it. */
+    font-weight: 650;
     min-height: 34px;
     padding: 0 10px;
   }

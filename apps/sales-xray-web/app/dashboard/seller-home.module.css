@@ -2824,7 +2824,8 @@ a.nextName:active::after,
 
 .headPill[data-tone="late"] {
   background: var(--lx-danger);
-  color: white;
+  /* White on the light theme's red, dark on the dark theme's coral. */
+  color: var(--lx-surface);
 }
 
 .headPill[data-tone="violet"] {

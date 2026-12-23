@@ -60,4 +60,5 @@ it("asks for no colour, shadow or size by a name nobody sets", () => {
       .filter(({ name }) => !given.has(name))
       .map(({ name, where }) => `${where} asks for ${name}`),
   ).toEqual([]);
-});
+  // Every file of the app is read: slow where the whole suite runs at once.
+}, 30_000);

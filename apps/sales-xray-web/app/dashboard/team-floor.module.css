@@ -4458,7 +4458,7 @@ button.chip {
   padding: 4px 10px;
   border-radius: var(--sx-radius-pill);
   background: var(--lx-danger);
-  color: white;
+  color: var(--lx-surface);
   font-size: var(--sx-text-xs);
   font-weight: 800;
   line-height: var(--sx-leading-16);
@@ -6113,6 +6113,13 @@ button.chip {
 }
 
 @container (max-width: 380px) {
+  /* Its button stands under its words here: a third more than that. */
+  :global(html[data-ui="calm"])
+    .needsCard[data-look="todo"]
+    .needs:has(> li:only-child) {
+    max-height: 144px;
+  }
+
   :global(html[data-ui="calm"]) .needsCard[data-look="todo"] .need[data-first] {
     grid-template-areas:
       "count what"
@@ -6534,8 +6541,8 @@ button.chip {
     .floor:has(> .side > .moneyBlock > *)
     .quietDay[data-last] {
     display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
     grid-template-columns: 40px minmax(0, 1fr) auto;
-    align-content: space-between;
     gap: 12px;
     padding: 14px 18px 18px;
   }
@@ -6543,6 +6550,7 @@ button.chip {
   :global(html[data-ui="calm"])
     .floor:has(> .side > .moneyBlock > *)
     .quietDay[data-last="none"] {
+    grid-template-rows: none;
     grid-template-columns: minmax(0, 1fr);
     align-content: center;
     justify-items: center;
@@ -6555,8 +6563,10 @@ button.chip {
     --lx-home-emerald: var(--sx-ink-3);
     --lx-home-amber: var(--sx-ink-3);
 
+    /* A taller card gives its room to the day's lines, evenly. */
     display: grid;
     grid-column: 1 / -1;
+    align-content: space-between;
     gap: 10px;
     min-height: 122px;
     padding-top: 12px;
