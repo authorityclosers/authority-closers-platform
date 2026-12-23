@@ -13,11 +13,12 @@ import stat
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import perf_counter
 from typing import Any, Literal, TypeVar, cast
 from uuid import UUID
 
@@ -275,6 +276,12 @@ class Work:
     lease_token: UUID
     recovery_generation: int
     kind: str
+    taken_at: float = field(default_factory=perf_counter, compare=False, repr=False)
+
+    @property
+    def milliseconds(self) -> int:
+        """How long this worker has had the job."""
+        return round((perf_counter() - self.taken_at) * 1000)
 
 
 class OfflineConversationWorker:
@@ -1187,6 +1194,12 @@ class OfflineConversationWorker:
                     hold_reason=error.hold_reason,
                     now=datetime.now(UTC),
                 )
+            _LOGGER.info(
+                "conversation_job_held kind=%s job_id=%s ms=%d",
+                work.kind,
+                work.job_id,
+                work.milliseconds,
+            )
             # A fenced/started job is intentionally left to its existing
             # recovery path; this branch never refunds or rewrites run state.
             return True
@@ -1221,10 +1234,23 @@ class OfflineConversationWorker:
                     },
                     now=datetime.now(UTC),
                 )
-            _LOGGER.warning("conversation_local_job_failed code=%s job_id=%s", code, work.job_id)
+            _LOGGER.warning(
+                "conversation_local_job_failed kind=%s job_id=%s code=%s error=%s ms=%d",
+                work.kind,
+                work.job_id,
+                code,
+                type(error).__name__,
+                work.milliseconds,
+            )
             raise LocalJobFailed(
                 "The local conversation job failed; see its durable state."
             ) from None
+        _LOGGER.info(
+            "conversation_job_finished kind=%s job_id=%s ms=%d",
+            work.kind,
+            work.job_id,
+            work.milliseconds,
+        )
         return True
 
 

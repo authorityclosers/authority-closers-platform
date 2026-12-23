@@ -12,6 +12,7 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from ac_platform import __version__
+from ac_platform.application.logging_setup import configure_logging
 from ac_platform.application.loop_watchdog import DUMP_AFTER, LoopWatchdog, settle_startup_heap
 from ac_platform.application.request_warmup import warmup
 from ac_platform.application.settings import Settings, get_settings
@@ -141,6 +142,9 @@ def _extra_sign_in_providers(settings: Settings) -> dict[str, OAuthIdentityProvi
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    server = settings.environment in _LONG_RUNNING_ENVIRONMENTS
+    if server:
+        configure_logging(settings.log_level)
     logger.info(
         "application_started", release_id=settings.release_id, environment=settings.environment
     )
@@ -148,7 +152,6 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     # their startup objects out of full collections and dump the stacks of a stall of
     # 3 s or more (26 Oct 2026: a 3.7 s stall that nothing could name).
     await warmup(application, settings.metrics_store_root)
-    server = settings.environment in _LONG_RUNNING_ENVIRONMENTS
     if server:
         logger.info("startup_heap_frozen", objects=settle_startup_heap())
     watchdog = LoopWatchdog(dump_after=DUMP_AFTER if server else None)

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import timedelta
 
 import pytest
 
+from ac_platform.application.heartbeat import Heartbeat
 from ac_platform.conversation_intelligence.runner import (
     MAX_PROVIDER_CONSUMERS,
     LocalJobFailed,
@@ -270,3 +272,65 @@ def test_provider_consumers_are_bounded(value: object) -> None:
             _FakeComponent("inference", log),
             provider_consumers=value,  # type: ignore[arg-type]
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("part", ["local", "provider-0"])
+async def test_a_hung_step_ends_the_heartbeat_and_a_long_one_does_not(tmp_path, part) -> None:
+    now = 0.0
+    beat = tmp_path / "beat"
+    heartbeat = Heartbeat(beat, clock=lambda: now)
+    log: list[str] = []
+    stop = asyncio.Event()
+    offline = _FakeComponent("offline", log, True, block=part == "local")
+    inference = _FakeComponent("inference", log, True, block=part != "local")
+    busy = offline if part == "local" else inference
+    consumer = PipelinedConversationWorkerRunner(
+        _FakeComponent("retention", log),
+        offline,
+        _FakeComponent("plan", log),
+        inference,
+        idle_min=timedelta(milliseconds=10),
+        idle_max=timedelta(milliseconds=10),
+        heartbeat=heartbeat,
+    )
+    task = asyncio.create_task(consumer.run(stop))
+    await asyncio.wait_for(busy.started.wait(), 1)
+    # The slowest honest step is a provider call with its fallback: 860 seconds.
+    now = 900.0
+    assert heartbeat.beat() and beat.exists()
+    # The other part goes on all the while, and still the hung step shows.
+    now = 3700.0
+    await asyncio.sleep(0.05)
+    assert not heartbeat.beat()
+    stop.set()
+    busy.block = False
+    busy.release.set()
+    await asyncio.wait_for(task, 1)
+    assert heartbeat.beat()  # nothing runs any more, so nothing is late
+
+
+@pytest.mark.asyncio
+async def test_an_idle_worker_writes_no_line_and_keeps_its_heartbeat(tmp_path, caplog) -> None:
+    now = 0.0
+    log: list[str] = []
+    stop = asyncio.Event()
+    inference = _FakeComponent("inference", log)
+    inference.on_call = lambda: stop.set() if inference.calls > 20 else None
+    heartbeat = Heartbeat(tmp_path / "beat", clock=lambda: now)
+    consumer = PipelinedConversationWorkerRunner(
+        _FakeComponent("retention", log),
+        _FakeComponent("offline", log),
+        _FakeComponent("plan", log),
+        inference,
+        idle_min=timedelta(milliseconds=10),
+        idle_max=timedelta(milliseconds=10),
+        heartbeat=heartbeat,
+    )
+    with caplog.at_level(logging.DEBUG, logger="ac_platform"):
+        task = asyncio.create_task(consumer.run(stop))
+        await asyncio.sleep(0.05)
+        now = 1_000_000.0  # days without a call
+        assert heartbeat.beat()
+        await asyncio.wait_for(task, 5)
+    assert [record for record in caplog.records if record.name.startswith("ac_platform")] == []

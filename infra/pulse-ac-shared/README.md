@@ -15,10 +15,15 @@ servers are the source of truth; update this copy whenever one of them changes.
 | ea | `/home/pulsesync/.ssh/authorized_keys`, `/etc/sudoers.d/pulsesync` | one key per route from ac (187.127.163.77): `ac-pulse-org-export`, `ac-pulse-tasks`, `ac-pulse-forward`; the old `ac-pulse-sync` line is removed |
 | ac | `/usr/local/bin/ac-pulse-tasks` | the client of the task route (root: key `/etc/pulse/secrets/ac_tasks_ed25519`) |
 | ac | `/usr/local/sbin/ac-pulse-gold-bridge`, `/usr/local/sbin/ac-pulse-sample-watch` | the Sales Xray gold-review bridge and the sample watcher, through the task route |
-| ac | `/usr/local/sbin/ac-pulse-snapshot` (+ timer drop-in `nightly-shared-pulse.conf`, 21:40 UTC) | nightly AC-only export pulled from ea → gpg → AC Drive "AC Backups/pulse" (`pulse-shared-*`) |
+| ac | `/usr/local/sbin/ac-pulse-snapshot` (+ timer drop-in `nightly-shared-pulse.conf`, 21:40 UTC) | nightly AC-only export pulled from ea → gpg → AC Drive "AC Backups/pulse" (`pulse-shared-*`); a failed night and a table left out each send the owner one Telegram line |
 | ac | `ac-pulse-forward.service` | AC's own address: 127.0.0.1:8090, behind AC's Cloudflare tunnel for pulse.authorityclosers.com, is an SSH forward to the shared Pulse on ea (127.0.0.1:4002). The key `/etc/pulse/secrets/forward_ed25519` can only forward there (`restrict,port-forwarding,permitopen="127.0.0.1:4002"`, from ac, no shell) |
 | ac | `/usr/local/sbin/ac-pulse-redirect`, `ac-pulse-redirect.service` (disabled) | the 23 Oct interim 301 to https://ac-pulse.estateautopilots.com, replaced by the forward when the owner asked for AC's own domain |
 | ac | `rotate-db-passwords` (run once, from `/root/ac-org-move`) | rotated the old install's four login-role passwords without printing them |
+
+**Written on 23 Dec 2026, to be installed by hand** (a release does not carry these files), in this order:
+1. ea: `install -m 755 pulse-org-move.py /usr/local/lib/pulse-org-move/pulse-org-move.py`. Access tokens stay behind, and `export --backup` names a table it has no rule for and saves the rest. A move still stops there.
+2. ea: `install -m 755 pulse-org-export-root /usr/local/sbin/pulse-org-export-root` (it asks for `--backup`).
+3. ac: `install -m 755 ac-pulse-snapshot /usr/local/sbin/ac-pulse-snapshot`, then `systemctl start ac-pulse-snapshot` and read the last line of `/var/log/ac-pulse-snapshot.log`: it says `ok`, and `NOT SAVED` with the names of any tables left out.
 
 **The old install on ac** (compose project `pulse`, containers `pulse-pulse-1` and `pulse-postgres-1`) is frozen:
 - the web container is stopped (restart policy: no);

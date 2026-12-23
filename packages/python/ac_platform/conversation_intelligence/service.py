@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
 import os
 import re
 import signal
@@ -19,6 +20,8 @@ from pathlib import Path
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from ac_platform.application.heartbeat import Heartbeat
+from ac_platform.application.logging_setup import configure_logging
 from ac_platform.conversation_intelligence.hosted_runtime import PinnedApprovalLoader
 from ac_platform.conversation_intelligence.inference_broker import InfisicalLauncher
 from ac_platform.conversation_intelligence.provider_lanes import configure_provider_lanes
@@ -42,6 +45,8 @@ from ac_platform.conversation_intelligence.storage import PrivateLocalRecordingS
 from ac_platform.conversation_intelligence.worker import HostedConversationWorker
 from ac_platform.provider_hub.classic import HubLauncher
 
+# Named in full: run with ``python -m``, this module's own name is ``__main__``.
+_LOGGER = logging.getLogger("ac_platform.conversation_intelligence.service")
 _INSTALLED_RELEASE = Path("/app/.ac-release-id")
 _ALLOWED_ENV = frozenset(
     {
@@ -75,6 +80,14 @@ def safe_failure_code(error: BaseException) -> str | None:
     if _SAFE_FAILURE_CODE.fullmatch(candidate):
         return candidate
     return None
+
+
+def error_classes(error: BaseException) -> str:
+    """An error's class name, for a group with those of its errors; never a text."""
+    name = type(error).__name__
+    if isinstance(error, BaseExceptionGroup):
+        return f"{name}({', '.join(error_classes(item) for item in error.exceptions)})"
+    return name
 
 
 def validate_service_environment(environment: Mapping[str, str]) -> None:
@@ -121,7 +134,7 @@ def validate_bootstrap_configuration(config: WorkerServiceConfig) -> None:
 
 
 async def run_service(
-    config: WorkerServiceConfig, stop: asyncio.Event
+    config: WorkerServiceConfig, stop: asyncio.Event, heartbeat: Heartbeat | None = None
 ) -> ConversationWorkerRunnerSummary:
     """Compose bounded local and provider consumers with durable stage handoffs."""
     if config.bootstrap_only:
@@ -190,6 +203,7 @@ async def run_service(
                     reporting.inference,
                     wakeups=wakeups,
                     provider_consumers=config.provider_consumers,
+                    heartbeat=heartbeat,
                 )
                 return await runner.run(stop)
         finally:
@@ -200,16 +214,23 @@ async def run_service(
         await engine.dispose()
 
 
-async def serve(config: WorkerServiceConfig) -> ConversationWorkerRunnerSummary:
+async def serve(
+    config: WorkerServiceConfig, heartbeat: Heartbeat | None = None
+) -> ConversationWorkerRunnerSummary:
     loop = asyncio.get_running_loop()
     stop = asyncio.Event()
     installed: list[signal.Signals] = []
+    # It also beats while the worker starts, waits for its approval or finishes accepted work.
+    beat = None if heartbeat is None else asyncio.create_task(heartbeat.run(), name="heartbeat")
     try:
         for item in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(item, stop.set)
             installed.append(item)
-        return await run_service(config, stop)
+        return await run_service(config, stop, heartbeat)
     finally:
+        if beat is not None:
+            beat.cancel()
+            await asyncio.gather(beat, return_exceptions=True)
         for item in installed:
             loop.remove_signal_handler(item)
 
@@ -226,6 +247,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--prepare-storage",
         action="store_true",
         help="Initialize new private roots through the storage adapter; no DB/provider execution",
+    )
+    parser.add_argument(
+        "--heartbeat",
+        type=Path,
+        help="File this worker keeps young while it gets on, for a container's health check",
     )
     args = parser.parse_args(argv)
     try:
@@ -247,7 +273,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             PrivateLocalRecordingStorage(Path(config.sales_xray_scratch_root))
             print("worker_storage_prepared")
             return 0
-        asyncio.run(serve(config))
+        # This worker takes no settings from its environment, so the level is fixed.
+        configure_logging("INFO")
+        _LOGGER.info(
+            "conversation_worker_started environment=%s provider_consumers=%d bootstrap_only=%s",
+            config.environment,
+            config.provider_consumers,
+            config.bootstrap_only,
+        )
+        try:
+            asyncio.run(serve(config, args.heartbeat and Heartbeat(args.heartbeat)))
+        except Exception as error:
+            _LOGGER.error("conversation_worker_failed error=%s", error_classes(error))
+            raise
         print("worker_stopped")
         return 0
     except Exception as error:
