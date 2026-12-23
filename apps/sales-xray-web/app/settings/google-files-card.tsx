@@ -131,9 +131,7 @@ export function GoogleFilesCard() {
 
   const files = loaded;
   const copy = files.copy;
-  // The server tells only of a copy that is on, or one that stopped by itself.
-  const problem = copy?.problem ?? null;
-  const stopped = Boolean(problem && !copy?.on);
+  const problem = copy?.on ? copy.problem : null;
   // What a click anywhere on the card opens (IA-fix, 11 Dec 2026: a card like
   // the apps beside it, with their hover, opened only from its buttons):
   // Connect, else the Sheet, else the Drive folder, or Lead sources where
@@ -237,19 +235,6 @@ export function GoogleFilesCard() {
           </a>
         ) : (
           <>
-            {stopped ? (
-              <a
-                data-sx-feature="settings_google_files_card_connect"
-                href={GOOGLE_FILES_CONNECT}
-                className={styles.linkButton}
-                data-variant="tinted"
-                onClick={connectInApp}
-                data-card-main={opens ? "" : undefined}
-              >
-                <PlugZap size={15} aria-hidden="true" />
-                Connect
-              </a>
-            ) : null}
             {copy?.on && copy.url ? (
               <a
                 data-sx-feature="settings_google_files_card_open_the_sheet"
@@ -264,7 +249,7 @@ export function GoogleFilesCard() {
                 Open the Sheet
               </a>
             ) : null}
-            {files.folder_url && !stopped ? (
+            {files.folder_url ? (
               <a
                 data-sx-feature="settings_google_files_card_drive_folder"
                 href={files.folder_url}
