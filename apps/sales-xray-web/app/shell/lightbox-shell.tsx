@@ -1668,8 +1668,15 @@ function LightboxShellFrame({
   // word bold), the switch chevron; no page title. Other pages keep theirs.
   // Home's bar on every signed-in page (Leads part 02, 15 Nov 2026: one identity
   // mark, the workspace on two lines, the same tiles); a page's own title and
-  // action sit in the row under it (pageRow).
-  const homeBar = authenticated && !guest;
+  // action sit in the row under it (pageRow). It has that shape from the first
+  // paint, while the session is still being checked, so the page under it never
+  // moves when the answer comes (23 Dec 2026). A report's page keeps its own
+  // moment for it.
+  const readingReport =
+    /^\/(analysis\/calls\/[^/]+|analysis\/sample|review-fixture\/(report|shell))/.test(
+      shownPath ?? "",
+    );
+  const homeBar = readingReport ? authenticated && !guest : !guest;
   // Ask Dipak shows no title row: the tab bar already says it (owner, 17
   // Nov 2026: "no big Ask Dipak page title").
   // Leads shows none either; its Chats moves up into the bar (owner, live
@@ -1689,10 +1696,6 @@ function LightboxShellFrame({
   // Dec 2026); Ask Dipak's own box sits at the bottom, so it keeps the bar's.
   // A report is for reading: the + floated onto its words (Dipak's report
   // on a 360 px phone, 12 Dec 2026), so there it stays in the bar too.
-  const readingReport =
-    /^\/(analysis\/calls\/[^/]+|analysis\/sample|review-fixture\/(report|shell))/.test(
-      shownPath ?? "",
-    );
   const addFloats = phoneTab !== "ask" && !readingReport && !immersive;
   // A report on a phone: Back to Calls leads the bar, the workspace's mark
   // stays for context (its menu switches workspace), add, search and the bell

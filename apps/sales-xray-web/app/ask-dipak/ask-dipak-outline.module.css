@@ -1,0 +1,83 @@
+/* Ask Dipak's home in outline: its own head, then the lessons page's first
+   cards, each where chat.module.css and places.module.css draw it. */
+.home {
+  display: flex;
+  overflow: hidden;
+  width: 100%;
+  max-width: 820px;
+  height: calc(100dvh - 96px - env(safe-area-inset-bottom, 0px));
+  flex-direction: column;
+  margin-inline: auto;
+  background: var(--sx-chat-canvas);
+}
+
+/* The page's own rules, from the first frame: its head replaces the bar. */
+:global([data-shell-content]):has(.home) {
+  background: var(--sx-chat-canvas);
+}
+
+:global([data-shell-content]):has(.home) > :global(header) {
+  display: none;
+}
+
+:global(#main-content):has(.home) {
+  max-width: none;
+  padding: 0;
+}
+
+.head {
+  display: flex;
+  height: calc(56px + env(safe-area-inset-top, 0px));
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: env(safe-area-inset-top, 0px) 16px 0;
+}
+
+.body {
+  display: grid;
+  flex: none;
+  align-content: start;
+  padding: 16px 20px 0;
+}
+
+.body > :nth-child(1) {
+  margin-bottom: 14px;
+}
+
+.body > :nth-child(2) {
+  margin-bottom: 24px;
+}
+
+.pinned {
+  display: grid;
+  height: 66px;
+  align-content: start;
+  gap: 14px;
+  margin-bottom: 24px;
+  padding-top: 3px;
+}
+
+.topics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 13px;
+}
+
+@media (min-width: 900px) {
+  .topics {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.hear {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
