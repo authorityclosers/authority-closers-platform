@@ -8,7 +8,7 @@
  */
 
 import { Check, Clock } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   CallDataError,
@@ -59,6 +59,9 @@ export function LeadTasks({
   const [all, setAll] = useState(false);
   // Ticked here and not yet gone: struck through, its check filled.
   const [ticked, setTicked] = useState<string[]>([]);
+  // A second tap sends the same command: an Undo that did arrive, its answer
+  // lost on the way, is found done and not refused.
+  const undos = useRef(new Map<string, string>());
   const tasks = detail.tasks ?? [];
   if (tasks.length === 0) return null;
 
@@ -185,8 +188,10 @@ export function LeadTasks({
   // puts the seller's own next call back.
   const takeBack = async (task: TaskView, thing: Commitment) => {
     setBusy(task.task_id);
+    const command = undos.current.get(thing.id) ?? commandId();
+    undos.current.set(thing.id, command);
     try {
-      await takeBackCommitment(thing.id, commandId());
+      await takeBackCommitment(thing.id, command);
       notify({
         id: `lead-task-${task.task_id}`,
         tone: "success",

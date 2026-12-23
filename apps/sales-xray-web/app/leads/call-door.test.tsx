@@ -66,11 +66,16 @@ let detail: Record<string, unknown>;
 let left: ReturnType<typeof thing>[] | null;
 let sent: string[];
 let callReads: boolean;
+/** Each command as the server got it; the answers still to be lost on the way. */
+let commands: string[];
+let lost: number;
 beforeEach(() => {
   notices.length = 0;
   sent = [];
   left = [thing("one"), thing("two", { kind: "meeting", label: "Meeting" })];
   callReads = true;
+  commands = [];
+  lost = 0;
   lead = { stage: "interested", stage_label: "Interested" };
   detail = {};
   Element.prototype.scrollIntoView = () => undefined;
@@ -80,6 +85,8 @@ beforeEach(() => {
       const answered = /\/commitments\/([^/]+)\/(decision|undo)$/.exec(url);
       if (answered) {
         sent.push(`${answered[2]} ${answered[1]}`);
+        commands.push(JSON.parse(String(init?.body)).command_id);
+        if (lost-- > 0) throw new TypeError("Failed to fetch");
         left = (left ?? []).filter((item) => item.id !== answered[1]);
         return Response.json({ items: [] });
       }
@@ -285,4 +292,29 @@ it("says which task added itself, and takes it back in one tap", async () => {
   expect(sent.slice(0, 2)).toEqual(["undo auto", "read"]);
   expect(notices.at(-1)?.title).toBe("Taken off the plan");
   expect(document.body.textContent).not.toContain("Auto-added");
+});
+
+it("sends the same Undo again when its answer was lost on the way", async () => {
+  detail = { tasks: [task(TASK, "Call back Ravi")] };
+  left = [
+    thing("auto", {
+      state: "auto",
+      can_undo: true,
+      task: {
+        task_id: TASK,
+        starts_at: "2099-12-25T10:30:00Z",
+        status: "open",
+      },
+    }),
+  ];
+  await open();
+  lost = 1;
+  await act(async () => button("Undo").click());
+  await settle();
+  expect(notices.at(-1)?.title).toBe("Not undone");
+  await act(async () => button("Undo").click());
+  await settle();
+  expect(commands).toHaveLength(2);
+  expect(commands[1]).toBe(commands[0]);
+  expect(notices.at(-1)?.title).toBe("Taken off the plan");
 });
