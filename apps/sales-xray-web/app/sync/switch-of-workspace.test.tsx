@@ -4,7 +4,11 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { keptAccess, startAgainForTests } from "../last-access";
+import {
+  keptAccess,
+  LAST_ACCESS_KEY,
+  startAgainForTests,
+} from "../last-access";
 import { addOwnTask } from "../leads/leads-client";
 import type { SalesXrayWorkspaceChoices } from "../sales-xray-workspaces";
 import { updateShellState } from "../shell/shell-store";
@@ -43,6 +47,8 @@ const JOINED = company("org-joined", "Birch Homes");
 let root: Root;
 let host: HTMLDivElement;
 let directory: SalesXrayWorkspaceChoices;
+let person: string;
+let accountReads: number;
 let busy: boolean;
 let slowCheck: number;
 let slowSave: number;
@@ -75,6 +81,8 @@ beforeEach(() => {
   slowSave = 0;
   host = document.createElement("div");
   document.body.append(host);
+  person = "person-id";
+  accountReads = 0;
   directory = { selected_tenant_id: ONE.tenant_id, workspaces: [ONE, TWO] };
   updateShellState({
     selectedTenantId: null,
@@ -86,13 +94,15 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string, init?: RequestInit) => {
-      if (path === "/v1/me/workspaces")
+      if (path === "/v1/me/workspaces") {
+        accountReads += 1;
         return Response.json({
-          person_id: "person-id",
+          person_id: person,
           session_id: "session-id",
           selected_tenant_id: "operations-id",
           workspaces: [{ tenant_id: "operations-id", name: "Operations" }],
         });
+      }
       if (path === "/v1/me/sales-xray-workspaces") {
         const now = directory;
         if (slowCheck) await wait(slowCheck);
@@ -230,3 +240,42 @@ it("reads the account again for a company just joined", async () => {
   expect(shown()).toBe(JOINED.tenant_id);
   expect(keptAccess()?.selected_tenant_id).toBe(JOINED.tenant_id);
 });
+
+/** Another tab of this browser kept what it confirmed. */
+const keptElsewhere = (change: object) =>
+  act(async () => {
+    const kept = JSON.parse(window.localStorage.getItem(LAST_ACCESS_KEY)!);
+    const newValue = JSON.stringify({
+      ...kept,
+      choices: { ...kept.choices, ...change },
+    });
+    window.localStorage.setItem(LAST_ACCESS_KEY, newValue);
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: LAST_ACCESS_KEY, newValue }),
+    );
+  });
+
+it("follows another tab to its company, so what is saved here is filed there", async () => {
+  await open();
+  await pause(20);
+  busy = false;
+  directory = { ...directory, selected_tenant_id: TWO.tenant_id };
+  await keptElsewhere({ selected_tenant_id: TWO.tenant_id });
+  await pause(20);
+  expect(shown()).toBe(TWO.tenant_id);
+  await task("Ring the bank");
+  expect(filed).toEqual([`Ring the bank in ${TWO.tenant_id}`]);
+}, 15_000);
+
+it("reads the account again when somebody else signed in in another tab", async () => {
+  await open();
+  await pause(20);
+  person = "another-person";
+  directory = { selected_tenant_id: ONE.tenant_id, workspaces: [ONE] };
+  const before = accountReads;
+  await keptElsewhere({ person_id: person });
+  await pause(20);
+  expect(accountReads).toBe(before + 1);
+  expect(keptAccess()?.person_id).toBe(person);
+  expect(shown()).toBe(ONE.tenant_id);
+}, 15_000);

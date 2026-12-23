@@ -40,6 +40,7 @@ import { useInitialSession } from "./initial-session";
 import type { InitialSession } from "./server-reads";
 import { ConnectionNotice, retryDelay } from "./connection-notice";
 import {
+  LAST_ACCESS_KEY,
   forgetAccess,
   keptAccess,
   openingAccess,
@@ -758,6 +759,29 @@ function StandaloneStudioView({
     if (!opening || !listed(opening)) openingAnswered();
     setAttempt((value) => value + 1);
   };
+  // One browser has one session: when another tab moves it to another company,
+  // or somebody else signs in there, this tab follows. It would show that
+  // company's leads under this one's name, and what is saved here would wait.
+  useEffect(() => {
+    if (embedded || view.kind !== "ready") return;
+    const { person_id: person, selected_tenant_id: here } = view.choices;
+    const moved = (event: StorageEvent) => {
+      if (event.key !== LAST_ACCESS_KEY) return;
+      const now = keptAccess<WorkspaceChoices>();
+      if (!now?.selected_tenant_id) return;
+      if (now.person_id !== person) {
+        openingAnswered();
+        setView({ kind: "loading" });
+        setFrameRound((round) => round + 1);
+        setAttempt((value) => value + 1);
+      } else if (now.selected_tenant_id !== here) {
+        announceWorkspaceChange("arrived");
+        switched(now.selected_tenant_id);
+      }
+    };
+    window.addEventListener("storage", moved);
+    return () => window.removeEventListener("storage", moved);
+  });
   const selected = pending?.selection ?? null;
   const accountChoices =
     view.kind === "ready" ||
