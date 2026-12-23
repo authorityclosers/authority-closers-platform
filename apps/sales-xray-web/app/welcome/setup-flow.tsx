@@ -58,6 +58,7 @@ import {
   readTemplates,
   type TemplateView,
 } from "../leads/journey/journey-client";
+import { movedAccess } from "../last-access";
 import { newCallHref } from "../new-call-navigation";
 import { notify } from "../notice-center";
 import {
@@ -300,6 +301,7 @@ async function selectWorkspace(tenantId: string) {
     body: JSON.stringify({ tenant_id: tenantId }),
   });
   if (!response.ok) throw new Error("workspace_selection_rejected");
+  movedAccess(tenantId);
 }
 
 async function readPerson(

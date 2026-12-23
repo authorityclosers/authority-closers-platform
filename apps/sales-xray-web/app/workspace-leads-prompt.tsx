@@ -13,6 +13,7 @@
 import { useEffect, useRef } from "react";
 
 import { dropEarlyReads, earlyFetch } from "./early-reads";
+import { movedAccess } from "./last-access";
 import { dismissNotice, notify } from "./notice-center";
 import { firstPaint } from "./shell/after-first-paint";
 import type { SalesXrayWorkspace } from "./sales-xray-workspaces";
@@ -82,6 +83,7 @@ async function switchTo(tenantId: string) {
       body: JSON.stringify({ tenant_id: tenantId }),
     });
     ok = response.ok;
+    if (ok) movedAccess(tenantId);
   } catch {
     ok = false;
   }

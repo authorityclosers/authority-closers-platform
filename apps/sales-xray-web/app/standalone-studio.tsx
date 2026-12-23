@@ -738,17 +738,24 @@ function StandaloneStudioView({
     generation.current += 1;
     activeController.current?.abort();
     activeController.current = null;
-    setView((current) =>
-      current.kind === "ready" &&
-      current.choices.salesXrayWorkspaces?.some(
+    const listed = (choices: WorkspaceChoices) =>
+      choices.salesXrayWorkspaces?.some(
         (item) => item.tenant_id === tenantId,
-      )
+      ) === true;
+    setView((current) =>
+      current.kind === "ready" && listed(current.choices)
         ? {
             kind: "ready",
             choices: { ...current.choices, selected_tenant_id: tenantId },
           }
-        : current,
+        : { kind: "loading" },
     );
+    if (checked.kind === "ready" && listed(checked.choices)) return;
+    // The start's own check was still out, or this one is on no list yet (just
+    // joined): the account is read again, on the page's outline until then
+    // unless what the app opened on names it (movedAccess).
+    if (!opening || !listed(opening)) openingAnswered();
+    setAttempt((value) => value + 1);
   };
   const selected = pending?.selection ?? null;
   const accountChoices =

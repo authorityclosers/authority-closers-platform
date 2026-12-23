@@ -27,6 +27,8 @@
  *   lead as it is now (resendWrite) or closes it. Opening the lead keeps it.
  * - Changes belong to the person and workspace that made them, and are only
  *   sent again for them; logging out keeps them for the next sign-in here.
+ *   Each says whose it is (SENDER_HEADER), so the server saves it nowhere else,
+ *   and none is sent while a switch of workspace is under way.
  * - Only a seller's own entries wait (results, notes, stages, follow-ups,
  *   logged calls, new or edited leads, meetings, new tasks). Settings, bulk
  *   changes, assigning and deleting fail visibly as before: sending them hours
@@ -35,6 +37,8 @@
  */
 
 import { useSyncExternalStore } from "react";
+
+import { onWorkspaceChange } from "../workspace-change";
 
 const KEY = "sx-writes:v1";
 const DAY_MS = 24 * 3600 * 1000;
@@ -83,6 +87,9 @@ export type WriteResult =
   | { kind: "refused"; response: Response };
 
 let identity: string | null = null;
+/** From the tap on another workspace until its frame says who writes, or the
+ *  switch was given up: nothing that waits is sent. */
+let switching: "leaving" | "arrived" | null = null;
 /** False after the phone's storage refused the list (full, or blocked). */
 let storageOk = true;
 let cache: QueuedWrite[] | null = null;
@@ -300,10 +307,16 @@ function remove(id: string) {
 
 /** Who writes now ("person:workspace"); null while signed out. */
 export function setWriteIdentity(next: string | null) {
+  switching = null;
   if (next === identity) return;
   identity = next;
   emit();
 }
+
+onWorkspaceChange((_, stage) => {
+  switching = stage === "stayed" ? null : stage;
+  if (!switching) void replayWrites({ force: true });
+});
 
 const COMMAND_KEYS = ["command_id", "commandId"] as const;
 /** The moment of the tap: no part of what the change says. */
@@ -510,6 +523,15 @@ const JSON_HEADERS = {
   "content-type": "application/json",
 };
 
+/** Whose change it is: in anyone else's session, or in another workspace, the
+ *  server saves nothing and answers 425 (lead_desk/sender.py), so it waits. */
+export const SENDER_HEADER = "x-lead-desk-sender";
+
+const sentBy = (who: string, headers?: HeadersInit) => ({
+  ...Object.fromEntries(new Headers(headers)),
+  [SENDER_HEADER]: who,
+});
+
 /**
  * Send one write, keeping a seller's entry on this device until the server
  * says yes. "kept": it didn't arrive and waits to be sent again; "refused":
@@ -524,7 +546,8 @@ export async function sendWrite(
   const label = writeLabel(method, url);
   const parsed = label ? parseBody(init.body) : null;
   const command = parsed ? commandOf(parsed) : null;
-  const who = identity;
+  // Arrived in another workspace: the change is no longer the one's before.
+  const who = switching === "arrived" ? null : identity;
   if (!label || !parsed || !command || !who) {
     // One that stalls ends as one that fails does, so "Saving…" never hangs.
     const response =
@@ -577,9 +600,18 @@ export async function sendWrite(
     )
   )
     return inTurn(id, kept);
+  // On the way to another workspace: it waits, as the others do.
+  if (switching) {
+    later(id, 0);
+    return { kind: "kept", onDevice: kept };
+  }
   let response: Response;
   try {
-    ({ response } = await ask(url, { ...init, body }, SAVE_WAIT_MS));
+    ({ response } = await ask(
+      url,
+      { ...init, body, headers: sentBy(who, init.headers) },
+      SAVE_WAIT_MS,
+    ));
   } catch {
     // Kept on the phone, or, when its storage refused, held while the app runs
     // (a corner card says so, with Try again): never dropped.
@@ -640,7 +672,8 @@ let replaying: Promise<void> | null = null;
  */
 export function replayWrites({ force = false } = {}): Promise<void> {
   const who = identity;
-  if (!who || typeof window === "undefined") return Promise.resolve();
+  if (!who || switching || typeof window === "undefined")
+    return Promise.resolve();
   if (replaying) return replaying;
   // Cleared after it settles, even when it ends without waiting on anything.
   replaying = (async () => {
@@ -651,6 +684,8 @@ export function replayWrites({ force = false } = {}): Promise<void> {
         .filter((item) => item.identity === who && item.state === "waiting")
         .sort((a, b) => a.at - b.at);
       for (const { id } of due) {
+        // The person moved on meanwhile: the rest waits for their return.
+        if (switching || identity !== who) break;
         // As it is now: an earlier one's answer may have moved its version.
         const item = items().find((one) => one.id === id);
         if (!item || item.state !== "waiting") continue;
@@ -670,7 +705,7 @@ export function replayWrites({ force = false } = {}): Promise<void> {
               credentials: "same-origin",
               cache: "no-store",
               redirect: "error",
-              headers: JSON_HEADERS,
+              headers: sentBy(who, JSON_HEADERS),
             },
             RESEND_WAIT_MS,
           );
@@ -902,6 +937,7 @@ export function resetWrites() {
   cache = null;
   snapshot = null;
   identity = null;
+  switching = null;
   storageOk = true;
   sending = false;
   savedAt = 0;

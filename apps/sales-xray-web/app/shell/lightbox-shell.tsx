@@ -157,6 +157,7 @@ import { GuestSwitcher, WorkspaceSwitcher } from "./workspace-switcher";
 import { WorkspacePicker, WorkspaceTile } from "./workspace-picker";
 import { Sheet } from "../ui/sheet";
 import { allowEarlyConversationReads, dropEarlyReads } from "../early-reads";
+import { movedAccess } from "../last-access";
 import { announceWorkspaceChange, justArrived } from "../workspace-change";
 import { dropInvite, refreshInvites, useInvites } from "./invites-store";
 import {
@@ -1031,10 +1032,8 @@ function LightboxShellFrame({
         cache: "no-store",
         redirect: "error",
       });
-      if (!mounted.current) return false;
       if (res.ok) {
         const selected: unknown = await res.json();
-        if (!mounted.current) return false;
         if (
           typeof selected !== "object" ||
           selected === null ||
@@ -1042,6 +1041,9 @@ function LightboxShellFrame({
           selected.tenant_id !== tenantId
         )
           throw new Error("workspace_not_selected");
+        // The next start opens there too, also when this page is gone by now.
+        movedAccess(tenantId);
+        if (!mounted.current) return false;
         setSwitcherOpen(false);
         setRecentCalls([]);
         setRecentCallsContextKey(null);
