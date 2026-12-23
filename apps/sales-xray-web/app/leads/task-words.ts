@@ -105,6 +105,17 @@ export function onLeadPage(title: string, name?: string | null): string {
   return short || title;
 }
 
+/** Whose a task is when it isn't the viewer's own: "for Priya" (orchestrator, owner
+ *  bugs 218-219, 15 Nov 2026: a task added on a seller's lead stays the seller's). */
+export function forWhom(
+  task: { owner_person_id: string | null; owner_name?: string | null },
+  me: string | null | undefined,
+): string {
+  if (!me || !task.owner_person_id || task.owner_person_id === me) return "";
+  const first = task.owner_name?.trim().split(/\s+/)[0];
+  return first ? `for ${first}` : "";
+}
+
 /** The list's heading counts: "Overdue 3". */
 export function bucketLabel(
   bucket: { key: TaskBucket; label: string },

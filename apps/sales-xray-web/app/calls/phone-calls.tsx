@@ -18,7 +18,6 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { AddLeadDialog } from "../leads/capture-dialogs";
 import { handOverLead } from "../leads/lead-handoff";
 import { forgetUnknown } from "../leads/native-phone";
 import { PhoneLogCard } from "../leads/phone-log-card";
@@ -33,6 +32,7 @@ import { GhostRows } from "../report-library/reports-skeleton";
 import { useAppRouter } from "../shell/app-router";
 import { usePhoneHead } from "../shell/phone-head";
 import { stepBack } from "../shell/step-back";
+import { late } from "../ui/late";
 import {
   CallRows,
   dayLabel,
@@ -52,6 +52,13 @@ import { DayCallRows, DeskDayRows } from "./day-calls";
 import styles from "./phone-calls.module.css";
 
 export { callLine, callsFilter, dayLabel, weekCalls } from "./call-rows";
+
+// What Save opens on a call from a new number: its code comes once there is
+// one, never with the page (23 Dec 2026).
+const AddLeadDialog = late(() =>
+  import("../leads/capture-dialogs").then((module) => module.AddLeadDialog),
+);
+const SAVE_OPENS = [AddLeadDialog];
 
 /** Calls on the Calls page; the rest are in My work, with notes and moves. */
 export const SHOWN_CALLS = 6;
@@ -288,7 +295,9 @@ export function PhoneCalls({
               : "Show more calls"}
         </button>
       ) : null}
-      {narrowed ? null : <UnknownCallsCard onSave={setUnknown} />}
+      {narrowed ? null : (
+        <UnknownCallsCard onSave={setUnknown} opens={SAVE_OPENS} />
+      )}
       {unknown ? (
         <AddLeadDialog
           key={`unknown-${unknown}`}

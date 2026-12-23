@@ -60,7 +60,7 @@ import { displayName } from "../../display-name";
 import { ActionSheet } from "../../leads/action-sheet";
 import { AddTaskSheet } from "../../leads/add-task-sheet";
 import { useTasksChanged } from "../../leads/tasks-changed";
-import { forWhom } from "../../leads/tasks-view";
+import { forWhom } from "../../leads/task-words";
 import { useRowGestures } from "../../leads/gestures";
 import { trackControlGesture } from "../../telemetry-controls";
 import {

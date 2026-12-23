@@ -23,6 +23,10 @@ vi.mock("../calls/phone-calls", () => {
   asked.push("the Calls page");
   return { CallRowsSkeleton: () => null };
 });
+vi.mock("../leads/tasks-view", () => {
+  asked.push("the Tasks page");
+  return { forWhom: () => "" };
+});
 vi.mock("../leads/leads-client", async (original) => ({
   ...(await original<typeof import("../leads/leads-client")>()),
   readLeadAhead: vi.fn(),
@@ -46,7 +50,7 @@ afterEach(() => {
   host.remove();
 });
 
-it("opens Home with its own code: the lead's sheet and the Calls page are not in it", async () => {
+it("opens Home with its own code: the lead's sheet, the Calls page and the Tasks page are not in it", async () => {
   await import("./dashboard-view");
   expect(asked).toEqual([]);
 });
