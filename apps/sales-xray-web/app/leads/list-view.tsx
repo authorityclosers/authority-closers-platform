@@ -307,6 +307,7 @@ function NearRows({
   return (
     <ul
       className={styles.leadList}
+      data-has-leads={rows.length ? "" : undefined}
       aria-label="Leads"
       ref={list}
       style={{ position: "relative", height: tops[rows.length] }}
@@ -1701,6 +1702,7 @@ export function ListView({
                 className={styles.more}
                 ref={end}
                 data-sx-feature="leads_more"
+                data-more-leads=""
               >
                 <Button onClick={more} disabled={loadingMore || syncing}>
                   {syncing

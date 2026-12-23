@@ -512,7 +512,8 @@ it("comes with a kept tab the moment it is shown again", async () => {
 });
 
 it("changes its words in its own place when the last recording arrives", async () => {
-  vi.useFakeTimers();
+  // Midday in India: the minutes that pass here stay in one day.
+  vi.useFakeTimers({ now: new Date("2026-12-16T06:30:00Z") });
   try {
     await mount(1, 9);
     expect(words()).toBe("1 call today has no recording·Fix");

@@ -11,6 +11,8 @@
 - GET  /taxonomy                   every type the engine knows, for the web app
 - GET  /leads/{lead_id}/profile    the prospect profile, each field with where it came from
 - GET  /commitments?lead_id=|call_id=  the after-call sheet's cards: what the call committed
+- GET  /commitments?lead_id=&open=true  what the lead's calls still leave open: unanswered
+  cards of the last week and the tasks that added themselves
 - GET  /commitments/pending        the viewer's own unanswered cards, last day
 - POST /commitments/{id}/decision  confirm, change or no (idempotent by command id)
 - POST /commitments/{id}/undo      one tap undoes a card added by itself
@@ -29,10 +31,10 @@ import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID, uuid5
 
-from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -325,13 +327,16 @@ def install_call_data_http(application: FastAPI, ctx: RouteContext) -> None:
         response: Response,
         lead_id: UUID | None = None,
         call_id: UUID | None = None,
+        still_open: Annotated[bool, Query(alias="open")] = False,
     ) -> dict[str, Any]:
-        no_query(request, frozenset({"lead_id", "call_id"}))
-        if (lead_id is None) == (call_id is None):
+        no_query(request, frozenset({"lead_id", "call_id", "open"}))
+        if (lead_id is None) == (call_id is None) or (still_open and lead_id is None):
             raise HTTPException(422, "Ask for one lead or one call.", headers=PRIVATE)
         async with workspace(request, response) as (auth, viewer):
             desk = LeadDesk(auth.database, viewer)
             if lead_id is not None:
+                if still_open:
+                    return await commitments.open_view(desk, lead_id)
                 return await commitments.lead_view(desk, lead_id)
             assert call_id is not None
             return await commitments.call_view(desk, call_id)

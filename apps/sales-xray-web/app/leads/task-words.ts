@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { displayName } from "../display-name";
 import type { TaskBucket, TaskKind, TaskView } from "./leads-client";
 
 export const TASK_KINDS: { key: TaskKind; label: string; icon: LucideIcon }[] =
@@ -114,6 +115,22 @@ export function forWhom(
   if (!me || !task.owner_person_id || task.owner_person_id === me) return "";
   const first = task.owner_name?.trim().split(/\s+/)[0];
   return first ? `for ${first}` : "";
+}
+
+/** Who gave the viewer this task: "From Asha". Nothing on their own tasks, and
+ *  nothing on a teammate's (that row says whose it is). */
+export function fromWhom(
+  task: {
+    owner_person_id: string | null;
+    created_by_person_id?: string | null;
+    created_by_name?: string | null;
+  },
+  me: string | null | undefined,
+): string {
+  if (!me || task.owner_person_id !== me || task.created_by_person_id === me)
+    return "";
+  const first = task.created_by_name?.trim().split(/\s+/)[0];
+  return first ? `From ${displayName(first)}` : "";
 }
 
 /** The list's heading counts: "Overdue 3". */

@@ -36,7 +36,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Final, Literal
 from uuid import UUID, uuid4, uuid5
 
-from sqlalchemy import insert, select, text
+from sqlalchemy import insert, or_, select, text
 from sqlalchemy.exc import IntegrityError
 
 from ac_platform.call_data import engine, facts, taxonomy
@@ -63,6 +63,10 @@ NEXT_STEP: Final = "commitment.next_step"
 
 # A lead's cards: its calls of the last day. Older unanswered ones are "expired".
 SHOWN_FOR: Final = timedelta(hours=24)
+# What a call left unanswered is still asked about on its lead this long; a task that
+# added itself is there for as long as it is open.
+ASKED_FOR: Final = timedelta(days=7)
+LOOK_BACK: Final = timedelta(days=90)
 # Added by itself only while the call is fresh (a release never adds yesterday's).
 AUTO_FRESH: Final = timedelta(hours=2)
 # "Listening to the call": a recording this new without facts, or a talk this new with
@@ -668,6 +672,80 @@ async def lead_view(desk: LeadDesk, lead_id: UUID) -> dict[str, Any]:
         "reading": busy,
         "auto_minutes": minutes or None,
         "items": [item_view(card, plan, minutes, now) for card in cards],
+    }
+
+
+def _to_answer(card: Card) -> bool:
+    """What the call's own sheet still asks (the web's ``unanswered``)."""
+    if card.state == "auto":
+        return card.task is None or card.task.status == "open"
+    return card.state == "pending"
+
+
+def _still_open(cards: Iterable[Card], now: datetime) -> list[Card]:
+    """The cards of each call with something of the last week, or an open task that added
+    itself: all that its sheet asks, so the lead's count is what the sheet shows."""
+    left = [card for card in cards if _to_answer(card)]
+    asked = {
+        card.item.row.submission_id
+        for card in left
+        if card.state == "auto" or card.root_at > now - ASKED_FOR
+    }
+    return [card for card in left if card.item.row.submission_id in asked]
+
+
+async def open_view(desk: LeadDesk, lead_id: UUID) -> dict[str, Any]:
+    """What this lead's calls leave open, newest call first: cards of the last week nobody
+    answered, and the open tasks that added themselves (each can be taken back). Calls
+    marked private are left out."""
+    lead = await desk._lead(lead_id)
+    now = desk.now
+    on_lead = (
+        (CallObject.tenant_id == desk.tenant_id)
+        & (CallObject.lead_id == lead.id)
+        & (CallObject.created_at > now - LOOK_BACK)
+    )
+    empty = {"schema": SCHEMA, "lead_id": str(lead.id), "items": []}
+    # Most leads have none: one short read says so.
+    if not await desk.db.scalar(
+        select(CallObject.id).where(on_lead, CallObject.type_key.in_(TYPES)).limit(1)
+    ):
+        return empty
+    minutes = auto_minutes((await desk.settings())[1])
+    marked = await desk._private_calls(lead_id=lead.id)
+    private = (
+        set(
+            await desk.db.scalars(
+                select(LeadEvent.data["submission_id"].as_string()).where(
+                    LeadEvent.tenant_id == desk.tenant_id,
+                    LeadEvent.lead_id == lead.id,
+                    LeadEvent.kind == "call",
+                    # The call's own recording, or one that came later and names it.
+                    or_(
+                        LeadEvent.id.in_([UUID(one) for one in marked]),
+                        LeadEvent.data["for_call"].as_string().in_(sorted(marked)),
+                    ),
+                )
+            )
+        )
+        if marked
+        else set()
+    )
+
+    def read(session: Any) -> tuple[list[Card], LeadPlan]:
+        connection = session.connection()
+        cards = [
+            card
+            for card in _load(connection, desk.tenant_id, on_lead, now)
+            if str(card.item.row.submission_id) not in private
+        ]
+        _tasks(connection, desk.tenant_id, cards)
+        return cards, lead_plan(connection, desk.tenant_id, lead)
+
+    cards, plan = await desk.db.run_sync(read)
+    return {
+        **empty,
+        "items": [item_view(card, plan, minutes, now) for card in _still_open(cards, now)],
     }
 
 

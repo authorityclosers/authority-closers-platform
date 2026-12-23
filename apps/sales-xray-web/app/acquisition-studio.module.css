@@ -2271,6 +2271,7 @@
 .app.app[data-stage="processing"] .withProcessing,
 .app.app[data-stage="uploading"] .withBusy {
   grid-template-columns: minmax(0, 1fr);
+  width: 100%;
   max-width: none;
   margin-inline: 0;
 }

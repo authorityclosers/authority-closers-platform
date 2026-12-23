@@ -385,8 +385,9 @@
     flex-basis: 248px;
   }
 
+  /* As the board's own heads, so its first cards land where these stand. */
   .column > span {
-    min-height: 40px;
+    min-height: 48px;
   }
 
   .column > i {

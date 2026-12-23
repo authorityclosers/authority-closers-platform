@@ -606,6 +606,17 @@ def _distribution_words(moved: int, left: dict[str, int], *, preview: bool) -> s
     return said
 
 
+async def _given_already(desk: LeadDesk, command_id: UUID) -> Distribution | None:
+    """What this very request did before, if it did."""
+    seen = await desk._command_seen(command_id)
+    if seen is None:
+        return None
+    done = seen.data.get("distribution")
+    if not isinstance(done, dict):
+        raise DeskError(409, "This request was already used. Try again.")
+    return Distribution.model_validate(done)
+
+
 async def distribute_leads(desk: LeadDesk, command: DistributeLeads) -> Distribution:
     """Give chosen or unassigned leads out by a rule; a preview changes nothing (team
     engine, section 1). Each move is a manager's move, one history line each, and a retry
@@ -616,13 +627,8 @@ async def distribute_leads(desk: LeadDesk, command: DistributeLeads) -> Distribu
     by_group = command.rule in ("by_source", "by_city")
     if by_group and not any(command.groups.values()):
         raise DeskError(422, "Choose who takes each source or city.")
-    if not command.preview:
-        seen = await desk._command_seen(command.command_id)
-        if seen is not None:
-            done = seen.data.get("distribution")
-            if not isinstance(done, dict):
-                raise DeskError(409, "This request was already used. Try again.")
-            return Distribution.model_validate(done)
+    if not command.preview and (done := await _given_already(desk, command.command_id)):
+        return done
     reps = {rep.state.person_id: rep.state for rep in await desk._reps()}
     if by_group:
         people = list(
@@ -650,6 +656,9 @@ async def distribute_leads(desk: LeadDesk, command: DistributeLeads) -> Distribu
     if not command.preview:
         query = query.with_for_update()
     found = list((await desk.db.scalars(query)).all())
+    if not command.preview and (twin := await _given_already(desk, command.command_id)):
+        # The same request finished while this one waited for the leads.
+        return twin
     more = len(found) > spread.LIMIT
     found = found[: spread.LIMIT]
     gone = 0
@@ -714,11 +723,16 @@ async def distribute_leads(desk: LeadDesk, command: DistributeLeads) -> Distribu
     )
     if command.preview or not plan.moves:
         return view
+    from ac_platform.lead_desk import bulk_jobs  # it reaches the store, which imports us
+
     leads = {lead.id: lead for lead in found}
     reason = f"Distributed: {spread.RULE_WORDS[command.rule]}"
+    moved = []
     for index, move in enumerate(plan.moves):
+        lead = leads[move.lead_id]
+        before = bulk_jobs._snapshot(lead)
         event = await desk._set_owner(
-            leads[move.lead_id],
+            lead,
             move.to,
             reason,
             "distribute",
@@ -729,11 +743,12 @@ async def distribute_leads(desk: LeadDesk, command: DistributeLeads) -> Distribu
             if index == 0
             else uuid5(command.command_id, str(move.lead_id)),
         )
-        if index == 0:
-            event.data = {
-                **event.data,
-                "distribution": view.model_dump(mode="json", by_alias=True),
-            }
+        moved.append((lead, event, before))
+    # What was given out can be taken back for the rest of the day.
+    until = await bulk_jobs.given_out(desk, command.command_id, moved, selected=view.leads)
+    view = view.model_copy(update={"undo_until": until})
+    first = moved[0][1]
+    first.data = {**first.data, "distribution": view.model_dump(mode="json", by_alias=True)}
     await desk.db.flush()
     return view
 

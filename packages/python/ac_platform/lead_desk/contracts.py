@@ -577,6 +577,10 @@ class BulkJob(Model):
     undo_until: datetime
     undoable: bool
     undone_at: datetime | None = None
+    # Leads given out by a rule that were all one seller's: whose they were.
+    from_person_id: UUID | None = None
+    # Undone: how many went back.
+    restored: int | None = None
 
 
 class BulkJobs(Model):
@@ -1161,6 +1165,8 @@ class Distribution(Model):
     # More unassigned leads wait than one distribution takes.
     more: bool = False
     words: str
+    # Done: until when it can be taken back (POST /leads/bulk-jobs/{command_id}/undo).
+    undo_until: datetime | None = None
 
 
 class MergeLeads(Command):

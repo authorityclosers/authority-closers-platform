@@ -30,7 +30,7 @@ it.each(["me-desk", "team-floor"])(
       "utf8",
     ).replace(/\s+/g, " ");
     expect(sheet).toMatch(
-      /\.(pair|mineBlock):not\( ?:has\(> section:not\(\[data-quiet\]\) ~ section:not\(\[data-quiet\]\)\) ?\) > [^{]*\{ grid-column: 1 \/ -1;/,
+      /\.(pair|mineBlock):not\( ?:has\(> section:not\(\[data-quiet\]\) ~ section:not\(\[data-quiet\]\)\) ?\)(?: > section, [^{]*\{ grid-column: 1 \/ -1;| \{ --mine-span: 1 \/ -1; \} :global\(html\[data-ui="calm"\]\) \.mineBlock > :not\(dialog\) \{ grid-column: var\(--mine-span, auto\);)/,
     );
   },
 );

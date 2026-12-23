@@ -60,6 +60,9 @@ const inWords = (form: Intl.DateTimeFormat, iso: string) => {
 /** "5 Nov" and "2:38 pm", in the company's time. */
 export const dayOf = (iso: string) => inWords(DAY, iso);
 export const clockOf = (iso: string) => inWords(CLOCK, iso);
+/** The calendar day in India, with its year: only to compare two moments. */
+const dateKey = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 /** "5 Nov, 2:38 pm". */
 export const momentOf = (iso: string) => `${dayOf(iso)}, ${clockOf(iso)}`;
 /** A calendar day of the report, "2026-08-09": "9 Aug". */
@@ -106,6 +109,15 @@ export function sinceWords(iso: string, now: string): string {
   );
   if (passed < 1) return "today";
   return passed < 60 ? days(passed) : `${Math.round(passed / 30.4)} months`;
+}
+
+/** How long from one moment to a later one, by India's calendar: "same day" only
+ *  where both dates are one; nothing when the second came first. */
+function tookWords(from: string, to: string): string | null {
+  if (!(new Date(to).getTime() >= new Date(from).getTime())) return null;
+  if (dateKey(from) === dateKey(to)) return "same day";
+  const words = sinceWords(from, to);
+  return words === "today" ? days(1) : words;
 }
 
 /** What an amount is over: a month of these leads, or the picked time. */
@@ -183,7 +195,7 @@ export function reasonStory(
   if (SKILL_WORDS[key])
     return full.figure === null
       ? "This part of the call was weak."
-      : `This part of the call was weak, usually ${held(`${upToOne(full.figure)} of 5`)}.`;
+      : `This part of the call was weak, usually scored ${held(`${upToOne(full.figure)} of 5`)}.`;
   return "";
 }
 
@@ -232,7 +244,7 @@ export function personSentence(
   if (skill)
     return figure === null
       ? `${skill} was weak on ${many}.`
-      : `${skill} is usually ${held(`${upToOne(figure)} of 5`)}.`;
+      : `${skill} usually scores ${held(`${upToOne(figure)} of 5`)}.`;
   const words = reasonWords(key);
   return words ? `${many} ${words.leads}.` : "";
 }
@@ -629,6 +641,9 @@ export function wayOf(
   if (key === WON_BACK)
     return {
       ...way,
+      // How long they took in between, so the way says something.
+      wait:
+        asked && lead.result_at ? tookWords(asked.at, lead.result_at) : null,
       to: lead.result_at ? { word: "Bought", at: lead.result_at } : null,
     };
   if (now)

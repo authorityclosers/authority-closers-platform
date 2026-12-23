@@ -13,10 +13,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ac_platform.call_data import taxonomy
+from ac_platform.call_data.private_life import private_life
 from ac_platform.call_data.taxonomy import ObjectType
 from ac_platform.call_data.values import CallValueError, display, from_model, similar
 
 MAX_EVIDENCE = 3
+PERSONAL = "person.personal_context"
 MAX_QUOTE = 600
 MAX_FACTS = 60
 NO_EVIDENCE_CEILING = 0.6
@@ -274,6 +276,9 @@ def validate_response(
             value = from_model(kind_type, item.get("value"))
         except CallValueError as error:
             drop(error.code)
+            continue
+        if kind_type.key == PERSONAL and private_life(str(value.get("text") or "")):
+            drop("private_life")
             continue
         ids = item.get("segments")
         cited = _evidence(ids if isinstance(ids, list) else [], usable)

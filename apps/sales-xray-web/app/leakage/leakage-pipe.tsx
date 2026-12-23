@@ -229,7 +229,7 @@ const FIGURES: Record<string, (figure: string) => string | null> = {
   missed_promise: (figure) => `usually ${figure} late`,
 };
 
-/** "387 leads · usually after 7 h", or how a call was: "121 leads · 2 of 5". */
+/** "387 leads · usually after 7 h", or how a call was: "121 leads · scored 2 of 5". */
 function factLine(
   reason: LeakageReason,
   withLeads: boolean,
@@ -241,7 +241,7 @@ function factLine(
     figure === null
       ? null
       : reason.figure_kind === "score"
-        ? figure
+        ? `scored ${figure}`
         : (FIGURES[reason.key] ?? ((said) => `usually ${said}`))(figure);
   return [withLeads ? leadsText(reason.leads) : null, usual]
     .filter(Boolean)

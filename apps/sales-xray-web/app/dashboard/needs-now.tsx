@@ -151,7 +151,13 @@ export function NeedsNow({
           ? "row"
           : "one";
   useEffect(() => {
-    if (shape) noteHomeNeeds(shape, row.current?.offsetHeight);
+    if (!shape) return;
+    // With the next frame, when Home is laid out: read here, it was laid out
+    // once more for this alone.
+    const next = window.requestAnimationFrame(() =>
+      noteHomeNeeds(shape, row.current?.offsetHeight),
+    );
+    return () => window.cancelAnimationFrame(next);
   }, [shape, rest.length]);
   return (
     <div

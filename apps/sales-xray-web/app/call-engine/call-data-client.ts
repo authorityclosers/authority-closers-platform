@@ -142,7 +142,15 @@ export type Commitment = Readonly<{
   /** The next call the seller set by hand, when this is a call back. */
   seller_time: Readonly<{ at: string; same: boolean }> | null;
   /** What it became in the plan, by itself or by an answer. */
-  task?: Readonly<{ starts_at: string; status: string }> | null;
+  task?: Readonly<{
+    task_id?: string;
+    starts_at: string;
+    status: string;
+  }> | null;
+  /** The call it was agreed in. */
+  call?: Readonly<{ submission_id: string | null }>;
+  /** Added by itself, and one tap takes it back. */
+  can_undo?: boolean;
 }>;
 
 /** What was agreed in one call (its submission id). */
@@ -155,6 +163,28 @@ export async function readCommitments(
     { signal },
   );
   return Array.isArray(read.items) ? (read.items as Commitment[]) : [];
+}
+
+/** What a lead's calls still leave open: things nobody answered, and the open
+ *  tasks Sales XRay added by itself. */
+export async function readOpenCommitments(
+  leadId: string,
+  signal?: AbortSignal,
+): Promise<readonly Commitment[]> {
+  const read = await request<{ items?: unknown }>(
+    `/commitments?lead_id=${encodeURIComponent(leadId)}&open=true`,
+    { signal },
+  );
+  return Array.isArray(read.items) ? (read.items as Commitment[]) : [];
+}
+
+/** Takes back a task that added itself; the seller's own next call returns. */
+export function takeBackCommitment(id: string, command: string) {
+  return request<unknown>(`/commitments/${encodeURIComponent(id)}/undo`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ command_id: command }),
+  });
 }
 
 /** Right, another time, or No. The same command sent again changes nothing. */

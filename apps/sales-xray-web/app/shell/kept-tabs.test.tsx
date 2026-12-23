@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { LayoutRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import {
   PathnameContext,
@@ -19,6 +22,8 @@ import { renderToString } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 
 import ScreenError from "../error";
+import { LeadPageFrame } from "../leads/lead-page-frame";
+import { PhoneSelectTop } from "../leads/manage-bar";
 
 import { addressOf, KeptTabs, nextKept, type KeptState } from "./kept-tabs";
 import {
@@ -539,4 +544,50 @@ it("compares addresses without the phone apps' trailing slash", () => {
     owner: "a",
   });
   expect(leads.slots).toEqual([{ id: 1, place: "/leads", url: "/leads" }]);
+});
+
+// 24 Dec 2026: both are drawn straight into the body, so they stay in the
+// document when their tab is left; the floating + steps aside for them only
+// while they are seen (lightbox-shell.module.css).
+it("marks a lead's page and a selection's bar while their tab is left", async () => {
+  const noop = () => undefined;
+  const app = await mount(
+    "/settings",
+    <>
+      <LeadPageFrame open label="Asha Example" onClose={noop}>
+        <p data-lead-head="">Asha Example</p>
+      </LeadPageFrame>
+      <PhoneSelectTop
+        count={2}
+        busy={false}
+        allOnScreen
+        onClose={noop}
+        onSelectAll={noop}
+        banner={null}
+      />
+    </>,
+  );
+  await app.go("/leads");
+  const layers = document.querySelectorAll(
+    "[data-lead-page], [data-select-bar]",
+  );
+  expect(layers).toHaveLength(2);
+  const marked = () =>
+    [...layers].map((layer) => layer.hasAttribute("data-left-behind"));
+  expect(marked()).toEqual([false, false]);
+  // A call opened from the lead: the lead waits under it for Back.
+  await app.go("/analysis/calls/22222222-2222-4222-8222-222222222222");
+  for (const layer of layers) expect(layer.isConnected).toBe(true);
+  expect(marked()).toEqual([true, true]);
+  await app.go("/leads");
+  expect(marked()).toEqual([false, false]);
+  await app.unmount();
+  const css = readFileSync(
+    join(process.cwd(), "app/shell/lightbox-shell.module.css"),
+    "utf8",
+  );
+  expect(css).toContain("body:has([data-select-bar]:not([data-left-behind]))");
+  expect(css).toContain(
+    "body:has([data-lead-head]):not(:has([data-lead-page][data-left-behind]))",
+  );
 });

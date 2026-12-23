@@ -975,7 +975,13 @@ function OtherWays({
             <div className={styles.row}>
               <Button onClick={() => setAdding(null)}>Cancel</Button>
               <Button variant="primary" onClick={add} disabled={busy}>
-                {adding === "sheet" ? "Connect sheet" : "Create"}
+                {busy
+                  ? adding === "sheet"
+                    ? "Connecting…"
+                    : "Creating…"
+                  : adding === "sheet"
+                    ? "Connect sheet"
+                    : "Create"}
               </Button>
             </div>
           </div>

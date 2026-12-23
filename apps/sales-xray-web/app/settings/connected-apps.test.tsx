@@ -698,6 +698,26 @@ it("says what connecting gives instead of sending people to Settings, and names 
   );
 });
 
+it("shows no chip that counts nothing, on a computer too", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("min-width"),
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  routes["GET /v1/lead-desk/integrations/health"] = () =>
+    Response.json({
+      ...HEALTH,
+      apps: HEALTH.apps.filter((app) => app.state !== "problem"),
+    });
+  await act(async () => root.render(<ConnectedApps />));
+  await flush();
+  const chips = [
+    ...host.querySelectorAll('[aria-label="Show apps"] button'),
+  ].map((item) => item.textContent);
+  expect(chips.length).toBeGreaterThan(1);
+  expect(chips.filter((text) => text?.startsWith("0"))).toEqual([]);
+});
+
 // Owner bugs #43 and #45 (27 Oct 2026): the status sentence became chips that
 // count the apps and filter the cards; the filter lives in the address.
 it("filters the cards with the summary's status chips, kept in the address", async () => {

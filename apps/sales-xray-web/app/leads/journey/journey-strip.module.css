@@ -49,11 +49,9 @@
 }
 
 .text small {
-  overflow: hidden;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .chevron {

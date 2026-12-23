@@ -62,6 +62,7 @@ export function EditTaskSheet({
   const [at, setAt] = useState(() => localInput(new Date(task.starts_at)));
   const [note, setNote] = useState(task.note ?? "");
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const edit = editOf(task, { title, kind, at, note });
   const same = Object.keys(edit).length === 0;
   const shut = () => {
@@ -90,6 +91,7 @@ export function EditTaskSheet({
     if (busy || !title.trim()) return;
     if (same) return shut();
     setBusy(true);
+    setSaving(true);
     try {
       const after = await changeTask(task, edit);
       // Saved when what was sent came back, on a task that is still open.
@@ -112,6 +114,7 @@ export function EditTaskSheet({
       shut();
     } catch (reason) {
       setBusy(false);
+      setSaving(false);
       failed("Not saved", reason);
     }
   };
@@ -175,7 +178,7 @@ export function EditTaskSheet({
             disabled={busy || !title.trim()}
             onClick={() => void save()}
           >
-            Save
+            {saving ? "Saving…" : "Save"}
           </Button>
         </div>
       }

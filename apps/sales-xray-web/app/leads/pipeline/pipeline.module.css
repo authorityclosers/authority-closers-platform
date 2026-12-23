@@ -495,6 +495,13 @@
 /* ---------- computers: one width for every column, scrolled sideways ---------- */
 
 @media (min-width: 900px) {
+  /* The board ends with the window and each stage scrolls by itself: the way
+     to the later stages and the sideways bar stay in sight however many leads
+     a stage holds. */
+  .board {
+    max-height: max(440px, calc(100dvh - 200px));
+  }
+
   /* The column heads name every stage: the strip would only repeat them. The
      filter stays where the page gives it here (900 to 1100 px). */
   .strip,
@@ -526,15 +533,25 @@
   }
 
   .columnsWrap[data-fade-right] {
-    --fade-right: 112px;
+    --fade-right: 32px;
   }
 
+  /* A card reached by the keyboard stops under the name, not behind it. */
   .column {
     flex: 0 0 248px;
+    scroll-padding-top: 68px;
   }
 
+  /* Two lines of name fit, so every stage's first card starts level; the name
+     stays while its cards scroll. */
   .columnHead {
-    min-height: 40px;
+    position: sticky;
+    z-index: 1;
+    top: -12px;
+    min-height: 60px;
+    margin: -12px -8px 0;
+    padding: 12px 12px 0;
+    background: var(--sx-sunken);
   }
 
   /* The time, then where the lead came from on lines of its own. */

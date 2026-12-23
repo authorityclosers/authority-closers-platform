@@ -66,6 +66,7 @@ import styles from "./calm-shell.module.css";
 
 /** A row's icon, by its section and key. Sub rows have none. */
 const ICONS: Record<string, LucideIcon> = {
+  "home:team-day": Users,
   "home:follow-ups": CalendarClock,
   "home:never": PhoneCall,
   "home:board": Kanban,

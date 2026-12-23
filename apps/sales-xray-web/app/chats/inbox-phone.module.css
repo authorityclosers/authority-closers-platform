@@ -129,8 +129,10 @@
   transition: background-color 180ms ease-out;
 }
 
+/* A view with nothing in it says no number; its name stands level all the same. */
 .views > button > span {
   display: inline-flex;
+  min-height: calc(var(--sx-text-md) * var(--sx-leading-20));
   align-items: center;
   gap: 5px;
 }
@@ -170,8 +172,7 @@
   color: var(--lx-home-violet);
 }
 
-.views > [data-none] svg,
-.views > [data-none] strong {
+.views > [data-none] svg {
   color: var(--sx-muted);
 }
 

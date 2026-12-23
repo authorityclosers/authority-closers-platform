@@ -531,7 +531,7 @@ async def tick(
             return 0
         from ac_platform.ask_dipak import founders_brain_notice
         from ac_platform.call_ai import capture_stopped
-        from ac_platform.lead_desk import owner_alerts
+        from ac_platform.lead_desk import owner_alerts, task_given
 
         alerts: list[
             Alert
@@ -553,6 +553,7 @@ async def tick(
             *await report_push.collect(database, now),
             *await commitment_push.collect(database, now),
             *await task_push.collect_personal(database, now),
+            *await task_given.collect(database, now),
             *await founders_brain_notice.collect(database, now),
             *await capture_stopped.collect(database, now),
         ]

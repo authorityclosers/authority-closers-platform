@@ -31,3 +31,23 @@ it("puts the Call band aside while leads are being selected", () => {
   );
   expect(bar).toMatch(/aria-label="Selected leads"\s*data-select-bar=""/);
 });
+
+// 24 Dec 2026: asked for by class or by tag, every row that came or went in a
+// scroll had the whole list styled again on a small phone.
+it("knows a list with leads, and one with more to load, by names no row carries", () => {
+  const asked = [...css.matchAll(/\.splitList((?::has|:not)[^{]*)\{/g)].map(
+    (found) => found[1],
+  );
+  expect(asked.length).toBeGreaterThan(3);
+  for (const rule of asked) expect(rule).not.toMatch(/\[class|:has\(\s*\w/);
+  const read = (file: string) =>
+    readFileSync(join(process.cwd(), "app/leads", file), "utf8");
+  expect(read("list-view.tsx")).toMatch(
+    /data-has-leads=\{rows\.length \? "" : undefined\}/,
+  );
+  expect(read("list-view.tsx")).toMatch(/data-more-leads=""/);
+  for (const file of ["list-view.tsx", "day-groups.tsx", "desk-view.tsx"])
+    expect(read(file).match(/styles\.leadList\}/g)?.length).toBe(
+      read(file).match(/data-has-leads=/g)?.length,
+    );
+});

@@ -50,7 +50,7 @@ export function RevenueSplit({
   // Each side as wide as its share of the money, with room for its words.
   const part =
     first && second
-      ? Math.min(0.64, Math.max(0.36, first.won / Math.max(1, split.won)))
+      ? Math.min(0.6, Math.max(0.4, first.won / Math.max(1, split.won)))
       : 1;
   const at = 328 * part;
   const photo = new Map(

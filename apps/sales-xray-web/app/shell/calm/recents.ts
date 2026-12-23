@@ -101,3 +101,14 @@ export function recentAge(at: number, now = Date.now()) {
   if (minutes < 1440) return `${Math.round(minutes / 60)}h`;
   return `${Math.round(minutes / 1440)}d`;
 }
+
+/** What an element says to a reader: a name that measures itself keeps its
+ *  short form beside it, hidden, and that is no part of the name. */
+export function saidIn(node: Element | null): string | null {
+  if (!node) return null;
+  const copy = node.cloneNode(true) as Element;
+  copy
+    .querySelectorAll('[aria-hidden="true"]')
+    .forEach((part) => part.remove());
+  return (copy.textContent ?? "").replace(/\s+/g, " ").trim();
+}

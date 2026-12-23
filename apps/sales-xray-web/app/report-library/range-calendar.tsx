@@ -31,6 +31,10 @@ export function monthOf(day: string): CalendarMonth {
   return { year, month: month - 1 };
 }
 
+/** "October". */
+export const monthName = (at: CalendarMonth) =>
+  monthWords(at.year, at.month).split(" ")[0]!;
+
 export function shiftMonth(at: CalendarMonth, by: number): CalendarMonth {
   const index = at.year * 12 + at.month + by;
   return { year: Math.floor(index / 12), month: ((index % 12) + 12) % 12 };

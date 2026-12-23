@@ -213,6 +213,29 @@ it("shows the late, today's and coming tasks on one page, late ones first", asyn
   expect(today).toContain("Ravi Sample");
 });
 
+it("calls a call task's lead from its phone; other tasks keep a plain mark", async () => {
+  const called: string[] = [];
+  await act(async () => {
+    root.render(
+      <TasksView
+        onOpen={(leadId) => opened.push(leadId)}
+        onCall={(leadId) => called.push(leadId)}
+        now={() => NOW}
+      />,
+    );
+  });
+  const phones = container.querySelectorAll<HTMLButtonElement>(
+    '[data-sx-feature="tasks_call"]',
+  );
+  expect([...phones].map((phone) => phone.getAttribute("aria-label"))).toEqual([
+    "Call Asha Fictional",
+  ]);
+  await act(async () => phones[0].click());
+  expect(called).toEqual(["lead-t1"]);
+  expect(opened).toEqual([]);
+  expect(container.querySelector('[role="img"][title="Meeting"]')).toBeTruthy();
+});
+
 it("shows the first few of a long list of coming tasks and all on a tap", async () => {
   answer({
     upcoming: {
@@ -525,4 +548,28 @@ it("shows a task of your own without a lead to open", async () => {
   expect(container.querySelector("[data-lead-row]")).toBeNull();
   expect(button("Change: Renew the brochure print order")).toBeDefined();
   expect(button("Done: Renew the brochure print order")).toBeDefined();
+});
+
+it("says who gave a task that somebody else put on the list", async () => {
+  answer({
+    today: {
+      tasks: [
+        task("t1", {
+          lead_id: null,
+          lead_name: null,
+          title: "Practise the opening",
+          created_by_person_id: "boss",
+          created_by_name: "Asha Menon",
+        } as unknown as Partial<TaskView>),
+        task("t2", { title: "My own", created_by_person_id: "me" }),
+      ],
+      counts: { overdue: 0, today: 2, upcoming: 0 },
+    },
+  });
+  await act(async () => {
+    root.render(<TasksView onOpen={vi.fn()} me="me" now={() => NOW} />);
+  });
+  const rows = [...container.querySelectorAll("li")];
+  expect(rows[0].textContent).toContain("From Asha");
+  expect(rows[1].textContent).not.toContain("From");
 });

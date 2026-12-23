@@ -247,10 +247,11 @@ export function folderRecorder(
   };
 }
 export const HEALTH_MAX_AGE_MS = 2 * 60_000;
+type CallOnLead = Pick<CaptureCall, "lead_id" | "event_id">;
 function folderTrack(
   folder: FolderRecorder,
   now: number,
-  call: CaptureCall,
+  call: CallOnLead,
 ): Track {
   const snapshot = folder.health;
   const health =
@@ -335,7 +336,7 @@ function folderTrack(
  *  wait for a file to say it (the Saved screen). Null when it may still be coming. */
 export function knownReason(
   folder: FolderRecorder | null,
-  call: CaptureCall | null,
+  call: CallOnLead | null,
   now = Date.now(),
 ): Track | null {
   const health = folder?.health;
@@ -683,6 +684,24 @@ function readRecorder(): Promise<PhoneRecorder> {
 export function forgetRecorder(): void {
   recorderRevision++;
   recorderRead = null;
+}
+/**
+ * What this phone says stops the recording of the call just made, before the
+ * server knows the call (the question's own screen): the same reasons, in the
+ * same words, as the Saved screen. Null when it knows none, or didn't answer.
+ */
+export async function readPhoneReason(identity: string): Promise<Track | null> {
+  const [{ recorder, folder }, health] = await Promise.all([
+    readRecorder(),
+    recordingHealth(identity),
+  ]);
+  const call = { lead_id: "", event_id: "" };
+  const known = health ? { pick: folder?.pick ?? false, health } : folder;
+  if (known && health?.state === "no_recorder") {
+    const track = folderTrack(known, Date.now(), call);
+    if (track.noRecorder) return track;
+  }
+  return recorder ? privateTrack(recorder) : knownReason(known, call);
 }
 type Watch = {
   eventId: string;

@@ -145,6 +145,14 @@ def test_a_weekday_of_next_week_is_not_this_week() -> None:
         ("in 3 days", 2, 3),
         ("5 din baad", 6, 5),
         ("in 2 hours", 1, 0),
+        ("in two days", 5, 2),
+        ("after three days", 1, 3),
+        ("do din baad", 5, 2),
+        ("teen din ke baad", 1, 3),
+        ("don divas nantar", 4, 2),
+        ("दो दिन बाद", 5, 2),
+        ("ek ghante baad", 1, 0),
+        ("the day after", 5, 2),
     ],
 )
 def test_the_day_the_ai_gave_is_checked_against_its_words(
@@ -181,6 +189,14 @@ def test_the_day_the_ai_gave_is_checked_against_its_words(
         ("if not today, tomorrow", 0),
         ("aaj nahi toh kal", 0),
         ("kal nahi to parso", 1),
+        ("Sunday chhod ke kabhi bhi", 1),
+        ("any day except Sunday", 3),
+        ("रविवार छोड़ के", 1),
+        ("do teen din baad", 2),
+        ("two or three days", 3),
+        ("in two or three days", 2),
+        ("kal se do din baad", 3),
+        ("ek din baat karenge", 9),
     ],
 )
 def test_a_day_the_words_allow_stays(words: str, given: int) -> None:
@@ -265,6 +281,24 @@ def test_a_wrong_day_is_still_put_right(words: str, given: int, meant: int) -> N
     heard = {"text": words, "date": f"{at(0, days=given):%Y-%m-%d}", "time": "11:30"}
     right = {**heard, "date": f"{at(0, days=meant):%Y-%m-%d}"}
     assert settle(heard, at(13, 0)) == right
+
+
+def test_days_from_now_keep_the_time_they_said() -> None:
+    assert when_said("in two days at 5 pm", at(13, 0)) == at(17, 0, days=2)
+    assert when_said("after 2 days in the evening", at(13, 0)) == at(18, 0, days=2)
+    assert when_said("do din baad", at(13, 0)) == at(13, 0, days=2)
+    assert when_said("in two hours", at(13, 0)) == at(15, 0)
+    assert settle({"text": "do din baad shaam ko"}, at(13, 0)) == {
+        "text": "do din baad shaam ko",
+        "date": at(18, 0, days=2).date().isoformat(),
+        "time": "18:00",
+    }
+
+
+def test_a_day_they_rule_out_is_never_the_day() -> None:
+    assert settle({"text": "Sunday chhod ke kabhi bhi"}, at(13, 0)) == {
+        "text": "Sunday chhod ke kabhi bhi"
+    }
 
 
 def test_a_day_without_a_clock_time_takes_the_one_its_words_say() -> None:

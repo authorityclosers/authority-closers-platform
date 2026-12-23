@@ -20,6 +20,7 @@ import {
   createContext,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -52,14 +53,7 @@ export const WrapBack = createContext<
   ((back: (() => void) | null) => void) | null
 >(null);
 
-export function WrapUpFrame({
-  name,
-  line,
-  onLater,
-  asking = true,
-  call = null,
-  children,
-}: {
+type WrapUpFrameProps = {
   /** Still asking (not the Saved screen). */
   asking?: boolean;
   /** The exact call being answered; absent for manual/browser wrap-ups. */
@@ -71,9 +65,60 @@ export function WrapUpFrame({
   /** Back to the lead with the question on it; absent while it must be answered. */
   onLater?: () => void;
   children: ReactNode;
-}) {
+};
+
+/** Where the screen is put: over a lead opened as a sheet (Home), in that
+ *  sheet, else in the page. The browser draws an open sheet over the whole page
+ *  and lets nothing outside it be tapped: put in the page, the question stood
+ *  behind the lead, unseen (24 Dec 2026). */
+const placeFor = (): HTMLElement =>
+  document
+    .querySelector("[data-lead-over]")
+    ?.closest<HTMLDialogElement>("dialog[open]") ?? document.body;
+
+export function WrapUpFrame(props: WrapUpFrameProps) {
+  const [place, setPlace] = useState<HTMLElement | null>(null);
+  // Looked for once this is in the page, before anything is painted: the
+  // lead's sheet, drawn before this one, is open by then.
+  const find = useCallback((node: HTMLElement | null) => {
+    if (node) setPlace(placeFor());
+  }, []);
+  return place ? (
+    <WrapUpScreen {...props} place={place} />
+  ) : (
+    <span ref={find} hidden />
+  );
+}
+
+function WrapUpScreen({
+  name,
+  line,
+  onLater,
+  asking = true,
+  call = null,
+  children,
+  place,
+}: WrapUpFrameProps & { place: HTMLElement }) {
   const box = useRef<HTMLDivElement>(null);
   const scrim = useRef<HTMLDivElement>(null);
+  // In a sheet it is a popover, as the corner's cards are there: over the
+  // sheet and as large as the phone, whatever the sheet's own size.
+  const over = place !== document.body;
+  useLayoutEffect(() => {
+    if (!over) return;
+    try {
+      scrim.current?.showPopover();
+      // The corner's cards ("Not saved", Undo) stay over it, as in the page:
+      // of two popovers the one shown last is on top.
+      const cards = place.querySelector<HTMLElement>("[data-notice-stack]");
+      if (cards?.matches(":popover-open")) {
+        cards.hidePopover();
+        cards.showPopover();
+      }
+    } catch {
+      // Without popovers it still covers the sheet.
+    }
+  }, [over, place]);
   const [back, setBack] = useState<(() => void) | null>(null);
   const register = useCallback(
     (next: (() => void) | null) => setBack(() => next),
@@ -119,12 +164,12 @@ export function WrapUpFrame({
       view.removeEventListener("scroll", follow);
     };
   }, []);
-  if (typeof document === "undefined") return null;
   const onBack = back ?? onLater;
   return createPortal(
     <div
       ref={scrim}
       className={styles.scrim}
+      popover={over ? "manual" : undefined}
       // While it asks, the corner's news waits (notice-center.tsx); once
       // saved, the "Moved to" card with its Undo shows.
       data-after-call={asking ? "" : undefined}
@@ -163,7 +208,7 @@ export function WrapUpFrame({
         </WrapBack.Provider>
       </div>
     </div>,
-    document.body,
+    place,
   );
 }
 

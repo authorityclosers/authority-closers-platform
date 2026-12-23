@@ -148,7 +148,7 @@ export function AddSheet({
               icon={<UserPlus size={22} />}
               tone="lead"
               title="Add lead"
-              text="A name and a number is enough"
+              text="Just a name and a number"
               onClick={() => handOver("lead", onAddLead)}
             />
           ) : (
@@ -167,7 +167,7 @@ export function AddSheet({
             icon={<AudioLines size={22} />}
             tone="call"
             title="Add a call"
-            text="Record or upload a call for analysis"
+            text="Record it or upload a file"
             href={callHref}
             onClick={onClose}
           />
@@ -177,7 +177,7 @@ export function AddSheet({
               icon={<FileSpreadsheet size={22} />}
               tone="lead"
               title="Import leads"
-              text="A file of leads, up to 2,000 at once"
+              text="From a file, up to 2,000"
               href="/leads?import=file"
               onClick={onClose}
             />
@@ -188,7 +188,7 @@ export function AddSheet({
               icon={<ListChecks size={22} />}
               tone="task"
               title="Add task"
-              text="A reminder for the day and time you pick"
+              text="With a reminder on time"
               onClick={() => handOver("task", onAddTask)}
             />
           ) : null}

@@ -4,7 +4,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 type Said = { tone: string; title: string; message?: string };
-const said = vi.hoisted(() => [] as unknown[]) as Said[];
+const said = vi.hoisted(() => {
+  // Midday in India: near its midnight the test machine's day is another one.
+  vi.setSystemTime(new Date("2026-12-16T06:30:00Z"));
+  return [] as unknown[];
+}) as Said[];
 vi.mock("../notice-center", async (original) => ({
   ...(await original<typeof import("../notice-center")>()),
   notify: (notice: Said) => said.push(notice),
@@ -54,7 +58,6 @@ const lead = {
   source_label: "Meta Ads",
   why: "Interested",
   why_kind: "follow_up",
-  // Today, whatever the hour the test runs at.
   next_action_at: new Date().toISOString(),
   next_action_note: null,
   missed_at: null,

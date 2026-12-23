@@ -20,6 +20,19 @@
   overscroll-behavior: contain;
 }
 
+/* Over a lead opened as a sheet (wrap-up.tsx): the browser's own popover box
+   is cleared, so it covers the phone as it does in the page. */
+.scrim[popover] {
+  width: auto;
+  height: auto;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  overflow: visible;
+}
+
 .screen {
   --wrap-pad: 16px;
   --wrap-bg: var(--sx-surface);

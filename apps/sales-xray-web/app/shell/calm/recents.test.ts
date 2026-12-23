@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { RECENT_LIMIT, recentAge, recentKind, recordRecent } from "./recents";
+import {
+  RECENT_LIMIT,
+  recentAge,
+  recentKind,
+  recordRecent,
+  saidIn,
+} from "./recents";
 
 const stored = () =>
   JSON.parse(window.localStorage.getItem("sx.recents") ?? "[]") as {
@@ -19,6 +25,15 @@ describe("Recent (Home's panel)", () => {
     for (let i = 0; i < RECENT_LIMIT + 3; i += 1)
       recordRecent(`/p/${i}`, `P${i}`, "page");
     expect(stored()).toHaveLength(RECENT_LIMIT);
+  });
+
+  it("names a page once, without the short form a name measures itself by", () => {
+    const head = document.createElement("h1");
+    head.innerHTML =
+      '<span><span>Asha  Fictional</span><span aria-hidden="true">Asha F.</span></span>';
+    expect(saidIn(head)).toBe("Asha Fictional");
+    expect(head.textContent).toContain("Asha F.");
+    expect(saidIn(null)).toBeNull();
   });
 
   it("keeps one row for a page opened again with other filters", () => {

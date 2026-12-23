@@ -276,7 +276,7 @@ function Funnel({
 }: {
   effort: Effort;
   day: string | null;
-  /** A month that is over: Calls has no list of its calls alone. */
+  /** A month that is over: its leads reached are fewer than its calls. */
   over?: boolean;
 }) {
   const links = tileLinks(effort, null, day);
@@ -294,7 +294,7 @@ function Funnel({
       value: calls,
       words: calls === 1 ? "call" : "calls",
       rate: null,
-      href: over ? null : links.attempted,
+      href: links.attempted,
       Icon: Phone,
     },
     {
@@ -302,7 +302,7 @@ function Funnel({
       value: connected,
       words: "connected",
       rate: share(connected, known(effort.inbound) + known(effort.cold)),
-      href: over ? null : links.connected,
+      href: links.connected,
       Icon: PhoneCall,
     },
     {

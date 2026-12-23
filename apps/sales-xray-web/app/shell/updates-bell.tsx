@@ -22,6 +22,7 @@ import {
   BrainCircuit,
   CheckCheck,
   FileCheck2,
+  ListTodo,
   PauseCircle,
   Sparkles,
   UserPlus,
@@ -109,6 +110,14 @@ const KINDS: Record<
     button: "Open",
     verb: "Open lead",
     filter: "leads",
+  },
+  task_given: {
+    icon: ListTodo,
+    tone: "lead",
+    chip: "Task",
+    button: "Open",
+    verb: "Open tasks",
+    filter: "other",
   },
   founders_brain: {
     icon: BrainCircuit,
@@ -235,13 +244,15 @@ function Row({
   const source = lead ? (leadSource(entry).split(":")[0] ?? "").trim() : "";
   // A bare source word says where in a few plain words (v1.96 device polish:
   // every row read just "File").
-  const detail = (SOURCE_WORDS[source] ?? source) || entry.body || "";
+  const words = (SOURCE_WORDS[source] ?? source) || entry.body || "";
+  const detail = words.charAt(0).toUpperCase() + words.slice(1);
   return (
     <li data-unread={!entry.read}>
       <button
         type="button"
         className={styles.row}
         data-tone={kind.tone}
+        data-kind={entry.kind}
         data-sx-feature={lead ? "notice_row_opened" : `notice_row_${kind.tone}`}
         disabled={disabled}
         onClick={onOpen}

@@ -1,7 +1,8 @@
 /* The rows of every Settings screen on a phone (phone-rows.tsx): the card,
    icon and value of the first list (settings-index.module.css). Tokens only. */
 
-section > .label {
+/* Said twice: a page that resets its headings (Leads) must not take the gap. */
+section > .label.label {
   margin: 0 14px 6px;
   color: var(--sx-muted);
   font-size: var(--sx-text-sm);

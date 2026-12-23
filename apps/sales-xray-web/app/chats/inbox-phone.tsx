@@ -248,7 +248,9 @@ export function InboxBar({
               >
                 <span>
                   <Icon size={18} strokeWidth={2} aria-hidden="true" />
-                  <strong>{views[key].length}</strong>
+                  {views[key].length ? (
+                    <strong>{views[key].length}</strong>
+                  ) : null}
                 </span>
                 <small>{label}</small>
               </button>

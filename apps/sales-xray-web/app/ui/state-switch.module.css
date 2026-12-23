@@ -76,6 +76,18 @@
   background: var(--sx-warn);
 }
 
+/* The icon and the switch show the state already: no dot before the words on a
+   computer, as in a phone's Settings. */
+@media (min-width: 900px) {
+  .row .dot {
+    display: none;
+  }
+
+  :global([data-panel]) > .place {
+    padding-block: 8px;
+  }
+}
+
 /* The switch itself: iOS's 51 x 31, inside a 44 px target. */
 .switch {
   position: relative;
