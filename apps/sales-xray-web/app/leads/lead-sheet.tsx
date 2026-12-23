@@ -87,6 +87,7 @@ import { unsentWrites, useWrites } from "../sync/write-queue";
 import { rememberOpened } from "../pick-up";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderDetailLine } from "../shell/calm/older/bring-back";
+import { plainTap } from "../shell/step-back";
 import { useCanHere } from "../workspace-role";
 import { useWorkspaceAccess } from "../workspace-access";
 import {
@@ -264,6 +265,7 @@ import {
   type NativeRecording,
   type PendingRecording,
 } from "./native-phone";
+import { leaveAtRow, leftAtRow, useBackAtRow } from "./notes/left-at";
 import {
   pickSimulation,
   readUploadPolicy,
@@ -3710,6 +3712,11 @@ export function History({
   const list = useRef<HTMLOListElement>(null);
   const [all, setAll] = useState(false);
   const [pulse, setPulse] = useState(0);
+  // Back from a call's report opens the lead anew where its page wasn't kept
+  // (the Android app, the page the app was opened on): at the call it was
+  // opened from again, not at the lead's top.
+  const [leftAt] = useState(leftAtRow);
+  useBackAtRow(list, events.length > 0);
   // The lines past the first `shown` (and their day chips), for See more's
   // entrance and See less's exit (owner, live bench, 12 Dec 2026).
   const extraLines = () => {
@@ -3782,8 +3789,13 @@ export function History({
       (a, b) => Date.parse(b.at) - Date.parse(a.at) || a.index - b.index,
     );
   const days = items.length > 5;
-  // Opened at an older line (My work): all of it, so that line can show.
-  const asked = focusAt ? items.findIndex((item) => item.at === focusAt) : -1;
+  // Opened at an older line (My work, Back from its report): all of it, so
+  // that line can show.
+  const asked = items.findIndex((item) =>
+    focusAt
+      ? item.at === focusAt
+      : !!leftAt && !item.chat && events[item.index].submission_id === leftAt,
+  );
   const folded =
     shown !== undefined && items.length > shown && !all && asked < shown;
   const lines = folded ? items.slice(0, shown) : items;
@@ -3877,6 +3889,7 @@ export function History({
                 data-kind={event.kind}
                 data-at={event.at}
                 data-report={report ? "" : undefined}
+                data-left-row={report ?? undefined}
                 data-opens={
                   report || (event.touch && onTouches) ? "" : undefined
                 }
@@ -3932,7 +3945,13 @@ export function History({
                   ) : null}
                 </span>
                 {report ? (
-                  <Link className={page.tlAction} href={callHref(report)}>
+                  <Link
+                    className={page.tlAction}
+                    href={callHref(report)}
+                    onClick={(tap) => {
+                      if (plainTap(tap)) leaveAtRow(report);
+                    }}
+                  >
                     View report
                   </Link>
                 ) : event.touch && onTouches ? (
