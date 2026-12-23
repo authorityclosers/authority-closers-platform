@@ -1278,6 +1278,8 @@ def test_a_flex_hearing_without_an_answer_goes_once_more_on_standard_and_counts_
 
     def paise(model: str, *, planning: bool) -> int:
         usage = {**result.usage, **tokens}
+        if model == MODEL:  # The answered audio alone, at its full price.
+            del usage[gemini_audio.UNANSWERED_AUDIO_MS]
         return estimate_provider_usage("gemini", model, usage, planning=planning)["paise"]
 
     for planning in (True, False):
