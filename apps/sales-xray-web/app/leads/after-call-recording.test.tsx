@@ -684,6 +684,22 @@ describe("after-call queue correlation", () => {
     expect(recordingForCall([job], { ...call, durationSeconds: 0 })).toBeNull();
     expect(recordingForCall([job], { ...call, startedMs: 0 })).toBeNull();
   });
+
+  it("knows a short call's file, a few seconds longer than the talk", () => {
+    const short = { ...call, durationSeconds: 20 };
+    const file = (seconds: number) => ({ ...job, seconds });
+    expect(recordingForCall([file(26)], short)).toEqual(file(26));
+    expect(recordingForCall([file(13)], short)).toEqual(file(13));
+    // More than 8 seconds off, or less than half of the call: another call's file.
+    expect(recordingForCall([file(29)], short)).toBeNull();
+    expect(
+      recordingForCall([file(4)], { ...call, durationSeconds: 10 }),
+    ).toBeNull();
+    // A long call keeps its 15%.
+    expect(
+      recordingForCall([file(660)], { ...call, durationSeconds: 600 }),
+    ).toEqual(file(660));
+  });
 });
 
 describe("the saved report message after a local choice", () => {

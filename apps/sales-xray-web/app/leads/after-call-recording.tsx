@@ -13,6 +13,18 @@ import {
 } from "./native-phone";
 import styles from "./wrap-up.module.css";
 
+/**
+ * A recording runs from the ring or a little past the goodbye, so a short call's
+ * file can be seconds longer than the talk: 15% off, or up to 8 seconds with at
+ * least half of the call in the file.
+ */
+const NEAR_SECONDS = 8;
+
+function lengthFits(file: number, talk: number): boolean {
+  const off = Math.abs(file - talk);
+  return off <= talk * 0.15 || (off <= NEAR_SECONDS && file * 2 >= talk);
+}
+
 /** Never pick the nearest job among repeat calls or a job for another lead. */
 export function recordingForCall(
   items: AutoCaptureItem[],
@@ -38,7 +50,7 @@ export function recordingForCall(
     typeof job.seconds !== "number" ||
     !Number.isFinite(job.seconds) ||
     job.seconds <= 0 ||
-    Math.abs(job.seconds - seconds) > seconds * 0.15
+    !lengthFits(job.seconds, seconds)
   )
     return null;
   return job;
