@@ -308,9 +308,9 @@ it("answers Upload recording on a lead with no call: log the call first", async 
   expect(told).toEqual([]);
 });
 
-it("puts Add a phone number in the Call's place when there is no number", async () => {
+it("puts Add a number in the Call's place when there is no number", async () => {
   await show({ ...base, phone: null });
-  expect(named("Add a phone number")).toBeTruthy();
+  expect(named("Add a number")).toBeTruthy();
   expect(named("Call Shrikant")).toBeUndefined();
   const whatsapp = buttons().find((button) =>
     button.textContent?.includes("WhatsApp"),
@@ -546,4 +546,110 @@ it.each([
   expect(
     document.querySelectorAll('[aria-label="Ready messages"] button'),
   ).toHaveLength(2);
+});
+
+// 23 Dec 2026: the first screen answers who, what they want, what now.
+const talkedTo = {
+  ...base,
+  next_action_note: "Send the price list to Shrikant Fictional Patil",
+  lead: {
+    ...base.lead,
+    calls: 1,
+    attempts: 1,
+    connected_calls: 1,
+    last_activity_at: "2026-11-16T06:00:00Z",
+    next_action_at: "2026-11-16T09:00:00Z",
+    owner_name: "Asha Fictional",
+  },
+  events: [
+    {
+      kind: "result",
+      at: "2026-11-16T06:05:00Z",
+      connected: true,
+      stage_label: "Follow-up",
+      note: "Asked for the price list",
+      actor_name: "Asha Fictional",
+    },
+    {
+      kind: "call",
+      at: "2026-11-16T06:00:00Z",
+      connected: true,
+      via: "phone",
+      duration_seconds: 240,
+      actor_name: "Asha Fictional",
+    },
+  ],
+} as unknown as LeadDetail;
+
+it("says what they want, what was promised and how the last call went, in the head", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-17T06:00:00Z"));
+  await show(talkedTo);
+  const head = host.querySelector("[data-lead-head]")!;
+  const wants = head.querySelector("[data-lead-wants]")!;
+  expect(wants.querySelector("strong")?.textContent).toBe("Sales training");
+  const late = head.querySelector("[data-late]")!;
+  expect(late.textContent).toContain("Late");
+  expect(late.textContent).toContain("Send the price list");
+  // The lead's own name is not said again on its own page.
+  expect(late.textContent).not.toContain("Shrikant");
+  expect(head.textContent).toContain("Talked 4 min · Asked for the price list");
+  // In reading order: the want, the promise, the last call, the stage.
+  const order = [
+    wants,
+    late,
+    head.querySelector('[data-sx-feature="outreach_line"]')!,
+    head.querySelector('ol[aria-label="Stage"]')!,
+  ];
+  for (const [index, item] of order.entries())
+    if (index)
+      expect(
+        order[index - 1].compareDocumentPosition(item) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+});
+
+it("folds the details away on a phone and opens them to edit a row", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  await show(talkedTo);
+  const fold = (name: string) =>
+    host.querySelector<HTMLButtonElement>(
+      `section[aria-label="${name}"] > h3 > button`,
+    )!;
+  expect(fold("Conversation").getAttribute("aria-expanded")).toBe("true");
+  expect(fold("Details").getAttribute("aria-expanded")).toBe("false");
+  expect(fold("People").getAttribute("aria-expanded")).toBe("false");
+  // Everything the page had is still on it, inside its group.
+  const details = host.querySelector('section[aria-label="Details"]')!;
+  expect(details.textContent).toContain("Copy link");
+  expect(details.querySelector('section[aria-label="Timeline"]')).toBeTruthy();
+  expect(
+    host.querySelector('section[aria-label="People"] [aria-label="Owner"]'),
+  ).toBeTruthy();
+  const pencil = host.querySelector<HTMLButtonElement>(
+    'button[aria-label="Edit Phone"]',
+  )!;
+  await act(async () => pencil.click());
+  expect(fold("Details").getAttribute("aria-expanded")).toBe("true");
+  const field = details.querySelector<HTMLInputElement>("input")!;
+  expect(field.value).toContain("9876543210");
+  expect(document.activeElement).toBe(field);
+  vi.unstubAllGlobals();
+});
+
+it("opens the whole path from the slim one", async () => {
+  await show(base);
+  const track = host.querySelector<HTMLButtonElement>(
+    '[data-sx-feature="lead_stage_path"]',
+  )!;
+  expect(track.getAttribute("aria-label")).toBe("Step 2 of 4: show the path");
+  await act(async () => track.click());
+  expect(track.getAttribute("aria-expanded")).toBe("true");
+  expect(
+    host.querySelector('ol[aria-label="Stage"]')?.parentElement?.dataset.open,
+  ).toBe("");
 });
