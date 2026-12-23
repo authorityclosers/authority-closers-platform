@@ -79,6 +79,7 @@ import {
 import { CallRowsSkeleton } from "../calls/call-rows-skeleton";
 import { putAway, readGone } from "../leads/finish-row";
 import { CallBand } from "../leads/call-band";
+import { indiaToday } from "./home-day";
 import { HomeLeadHost, useHomeLead } from "./home-lead";
 import { LeadMeta } from "./lead-meta";
 import { ChosenDaySheet, DayInScopeRow, PastDayButton } from "./my-past-day";
@@ -359,6 +360,8 @@ export function useTodayTasks(withLate = false): {
   const [late, setLateShown] = useState<ListedTask[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // Home left open past midnight in India reads the new day's tasks.
+  const day = indiaToday();
   useEffect(() => {
     const controller = new AbortController();
     // The attempt is part of the key: a task just added is always read anew.
@@ -372,7 +375,7 @@ export function useTodayTasks(withLate = false): {
       (list) => {
         if (controller.signal.aborted) return;
         const overdue = list.counts.overdue ?? 0;
-        keepHome<Today>(TODAY_KEY, { tasks: list.tasks, overdue });
+        keepHome<Today>(TODAY_KEY, { tasks: list.tasks, overdue }, day);
         setShown(list.tasks);
         setOverdue(overdue);
       },
@@ -388,13 +391,13 @@ export function useTodayTasks(withLate = false): {
       list("overdue").then(
         (list) => {
           if (controller.signal.aborted) return;
-          keepHome<ListedTask[]>(LATE_KEY, list.tasks);
+          keepHome<ListedTask[]>(LATE_KEY, list.tasks, day);
           setLateShown(list.tasks);
         },
         () => undefined,
       );
     return () => controller.abort();
-  }, [attempt, withLate]);
+  }, [attempt, withLate, day]);
   const reload = useCallback(() => {
     setFailed(false);
     setAttempt((value) => value + 1);

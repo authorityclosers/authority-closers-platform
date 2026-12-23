@@ -76,6 +76,7 @@ import { CallRowsSkeleton } from "../../calls/call-rows-skeleton";
 import { putAway, readGone } from "../../leads/finish-row";
 import { CallBand } from "../../leads/call-band";
 import { HomeLeadHost, useHomeLead } from "../home-lead";
+import { indiaToday } from "../home-day";
 import { LeadMeta } from "../lead-meta";
 import { PastDayButton } from "./my-past-day";
 import {
@@ -284,6 +285,8 @@ export function useTodayTasks(withLate = false): {
   );
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // Home left open past midnight in India reads the new day's tasks.
+  const day = indiaToday();
   useEffect(() => {
     const controller = new AbortController();
     readTasks("today", controller.signal).then(
@@ -307,7 +310,7 @@ export function useTodayTasks(withLate = false): {
         () => undefined,
       );
     return () => controller.abort();
-  }, [attempt, withLate]);
+  }, [attempt, withLate, day]);
   const reload = useCallback(() => {
     setFailed(false);
     setAttempt((value) => value + 1);
