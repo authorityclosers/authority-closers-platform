@@ -19,7 +19,7 @@ from typing import Any, Final, Literal, NamedTuple
 from uuid import UUID, uuid4, uuid5
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, case, delete, false, func, or_, select, text, true, tuple_
+from sqlalchemy import and_, case, delete, false, func, or_, select, text, true
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -1938,8 +1938,9 @@ class LeadDesk:
 
         only = await self._counted_leads() if counted else ()
         if older is not None:
-            only = (*only, tuple_(LeadEvent.created_at, LeadEvent.id) < older)
-            end = min(end, older[0] + timedelta(microseconds=1))
+            last_at, last_id = older
+            end = min(end, last_at + timedelta(microseconds=1))
+            only = (*only, or_(LeadEvent.created_at < last_at, LeadEvent.id < last_id))
         joined = and_(Lead.id == LeadEvent.lead_id, Lead.tenant_id == LeadEvent.tenant_id)
         found = (
             await self.db.execute(
@@ -7338,10 +7339,9 @@ class LeadDesk:
         since: datetime | None = None,
         *,
         lead_id: UUID | None = None,
-        only: frozenset[str] | None = None,
     ) -> frozenset[str]:
         """Ids of the calls their sellers took out of the counts (call_marks.py; the newest
-        marker wins): private, never placed or made by mistake. With ``only``, just those.
+        marker wins): private, never placed or made by mistake.
 
         A marker always comes after its call, so markers since ``since`` cover the
         calls since then.
@@ -7352,7 +7352,7 @@ class LeadDesk:
             since=since,
             lead_ids=None if lead_id is None else (lead_id,),
         )
-        return frozenset(call for call, what in said.items() if only is None or what in only)
+        return frozenset(said)
 
     async def set_call_privacy(self, event_id: UUID, command: CallPrivacy) -> LeadDetail:
         """The seller hides a call their phone logged from everyone else, or shows it again;
