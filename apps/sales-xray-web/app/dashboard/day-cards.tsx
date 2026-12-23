@@ -76,7 +76,7 @@ export function TeamDayCard() {
                 name={row.name}
                 id={row.personId}
                 photo={row.photo}
-                size={40}
+                size={36}
               />
             ))}
           </span>

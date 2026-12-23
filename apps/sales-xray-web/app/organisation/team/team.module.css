@@ -56,6 +56,18 @@
   min-width: 0;
 }
 
+/* The summary's own row, on the line and at the tile size of the row below. */
+.links > li[data-section] {
+  gap: 12px;
+  padding-inline: 0;
+}
+
+.links > li[data-section] > [data-tone] {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+
 .sellers > li + li {
   border-top: 1px solid var(--sx-hairline);
 }

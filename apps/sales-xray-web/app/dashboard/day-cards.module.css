@@ -35,8 +35,9 @@
   display: flex;
 }
 
+/* Each face stands over the next one's edge only: every letter shows. */
 .faces > * + * {
-  margin-left: -12px;
+  margin-left: -6px;
 }
 
 .icon {
