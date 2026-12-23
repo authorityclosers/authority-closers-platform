@@ -535,9 +535,34 @@ describe("the after-call recording choice", () => {
     { on: true, terms: null, promised: false },
     { on: true, terms: "b".repeat(64), promised: false },
     { on: true, terms: currentTerms, consentOff: true, promised: false },
+    // On, and this phone doesn't allow what its uploads need: they wait.
+    {
+      on: true,
+      terms: currentTerms,
+      lacks: { callLogMatch: false },
+      promised: false,
+    },
+    {
+      on: true,
+      terms: currentTerms,
+      lacks: { notices: false },
+      promised: false,
+    },
+    {
+      on: true,
+      terms: currentTerms,
+      lacks: { recordings: false },
+      promised: false,
+    },
+    {
+      on: true,
+      terms: currentTerms,
+      lacks: { callLogSupported: false },
+      promised: false,
+    },
   ])(
-    "only promises native automatic upload for local status $on and current terms $promised",
-    async ({ on, terms, consentOff, promised }) => {
+    "only promises native automatic upload for local status $on, lacking $lacks, and current terms $promised",
+    async ({ on, terms, consentOff, promised, lacks }) => {
       Element.prototype.scrollIntoView = () => undefined;
       phone.status.mockResolvedValue(
         on === null
@@ -547,6 +572,7 @@ describe("the after-call recording choice", () => {
               on,
               wifiOnly: true,
               unanswered: true,
+              ...lacks,
             },
       );
       const found = {

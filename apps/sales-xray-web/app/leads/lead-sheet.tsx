@@ -228,6 +228,7 @@ import {
   type AutoAnalysis,
 } from "../settings/auto-analysis-client";
 import { AutoAnalysisSheet } from "../settings/auto-analysis-sheet";
+import { uploadsByItself } from "../settings/call-uploads/call-uploads-rules";
 import { resumeAfterAgreeing } from "../settings/resume-after-agreeing";
 import {
   MessageSetup,
@@ -4648,10 +4649,10 @@ function RecordingUpload({
       view.terms_sha256 !== terms.policy_sha256
     )
       return;
-    // The native queue owns dialler uploads and the Undo period.
+    // The native queue owns dialler uploads and the Undo period, where this
+    // phone allows all it needs; else the found recording stays one tap away.
     if (!readFound) {
-      if (capture?.on && (!capture.health || capture.health === "ok"))
-        setNativeCapture(true);
+      if (uploadsByItself(capture)) setNativeCapture(true);
       return;
     }
     setError(null);

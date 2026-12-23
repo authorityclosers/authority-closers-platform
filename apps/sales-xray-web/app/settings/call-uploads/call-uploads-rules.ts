@@ -87,6 +87,16 @@ export function gapHere(
   return null;
 }
 
+/** This phone's lead calls go up by themselves now: the switch is on, nothing holds them and nothing is missing. */
+export function uploadsByItself(status: AutoCaptureStatus | null): boolean {
+  return (
+    status?.on === true &&
+    (status.health ?? "ok") === "ok" &&
+    !withoutCallHistory(status) &&
+    !gapHere(status, null)
+  );
+}
+
 /** Holds a seller can fix with Retry here; the rest go by themselves or need the lead. */
 const RETRYABLE = new Set(["review", "access", "folder", "network", "other"]);
 /** The server did not take these by itself; the seller's own tap puts them on their lead. */
