@@ -99,10 +99,12 @@ it("asks every two minutes for a reviewer, every half hour for everyone else", a
     publishReviewBadge(badge(1));
     await act(async () => root.render(<ReviewBarChip live />));
     expect(await reads(60)).toBe(30);
-    publishReviewBadge({ ...badge(0), reviewer: false });
+    act(() => publishReviewBadge({ ...badge(0), reviewer: false }));
     expect(await reads(60)).toBe(2);
     // Someone who only sees the figures is asked as a reviewer is.
-    publishReviewBadge({ ...badge(0), reviewer: false, metrics: true });
+    act(() =>
+      publishReviewBadge({ ...badge(0), reviewer: false, metrics: true }),
+    );
     expect(await reads(60)).toBe(30);
   } finally {
     vi.useRealTimers();
