@@ -220,3 +220,22 @@ it("opens Lead sources from anywhere on the card when Google isn't set up", asyn
     "/settings/sources",
   );
 });
+
+it("says why a copy stopped by itself, and offers to connect again", async () => {
+  state = files({
+    copy: {
+      on: false,
+      url: "https://docs.google.com/spreadsheets/d/fictional",
+      sent: 3,
+      last_sent_at: null,
+      problem: "The person who connected Google left the team. Connect yours.",
+    },
+  });
+  await show();
+  expect(card().dataset.state).toBe("problem");
+  expect(host.querySelector('[role="status"]')?.textContent).toBe(
+    state.copy?.problem,
+  );
+  const links = [...host.querySelectorAll("a")].map((link) => link.textContent);
+  expect(links).toEqual(["Connect"]);
+});

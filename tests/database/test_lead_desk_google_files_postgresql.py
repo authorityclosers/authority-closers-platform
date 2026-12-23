@@ -20,6 +20,7 @@ from ac_platform.lead_desk.connectors import google_ads_api as gads
 from ac_platform.lead_desk.connectors import google_files
 from ac_platform.lead_desk.connectors.http import install_connectors_http
 from ac_platform.lead_desk.models import GoogleConnection, Lead, SheetRow
+from ac_platform.tenancy.models import Membership
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE, world
@@ -186,6 +187,55 @@ def test_google_sheets_and_drive_slice_one(
             await here.add("Fictional While Off", "98760 85013")
             here.as_admin()
             assert await send() == 0
+
+            # On again, and the person whose Google account it is leaves the team: no lead goes
+            # to their Drive any more, the card says why, and it can't be switched on again
+            # until someone else connects.
+            again = await here.client.post(f"{BASE}/google/sheet-copy", headers=WRITE)
+            assert again.json()["copy"]["on"], again.text
+            await here.add("Fictional After Leaving", "98760 85014")
+            async with here.setup.sessions() as db, db.begin():
+                row = await db.scalar(select(GoogleConnection))
+                assert row is not None
+                me = row.connected_by_person_id
+                member = await db.scalar(
+                    select(Membership).where(
+                        Membership.tenant_id == row.tenant_id,
+                        Membership.person_id == here.seller.person_id,
+                    )
+                )
+                assert member is not None
+                member.status, member.ended_at = "inactive", datetime.now(UTC)
+                row.connected_by_person_id = here.seller.person_id
+            here.as_admin()
+            assert await send() == 0
+            assert len(FakeFiles.appended) == 2
+            status = (await here.client.get(f"{BASE}/google/files")).json()
+            assert status["connected"] and not status["copy"]["on"]
+            assert status["copy"]["problem"] == google_files.LEFT
+            refused = await here.client.post(f"{BASE}/google/sheet-copy", headers=WRITE)
+            assert refused.status_code == 409 and refused.json()["detail"] == google_files.LEFT
+            async with here.setup.sessions() as db, db.begin():
+                cfg_now = gads.config()
+                row = await db.scalar(select(GoogleConnection))
+                assert cfg_now is not None and row is not None
+                granted = google_files.Granted(
+                    "refresh-1", "access-1", google_files.SCOPES, "other@example.com"
+                )
+                await google_files.keep(
+                    db,
+                    cfg_now,
+                    tenant_id=row.tenant_id,
+                    person_id=me,
+                    granted=granted,
+                    now=datetime.now(UTC),
+                )
+            status = (await here.client.get(f"{BASE}/google/files")).json()
+            # Another account: its own folder, and nothing left to say.
+            assert status["copy"]["problem"] is None and status["folder_url"] is None
+            assert (
+                await here.client.post(f"{BASE}/google/sheet-copy", headers=WRITE)
+            ).status_code == 200
 
             # Disconnect: Google is asked to forget the grant, and nothing is sent.
             gone = await here.client.post(f"{BASE}/google/files/disconnect", headers=WRITE)
