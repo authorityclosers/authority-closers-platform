@@ -501,10 +501,7 @@
     position: relative;
   }
 
-  /* Something unread: a new alert (the hidden bell shows its count) or news. */
-  :global([data-ui="calm"])
-    .railFoot:has(.railBellSlot button > span)
-    .railAvatar::after,
+  /* News nobody has read yet. */
   :global([data-ui="calm"])
     [data-calm-foot="you"][data-news]
     .railAvatar::after {
@@ -517,16 +514,6 @@
     background: var(--sx-tone-problem);
     box-shadow: 0 0 0 1.5px var(--lx-paper);
     content: "";
-  }
-
-  /* The bell stays mounted, out of sight; its panel opens from the menu. */
-  :global([data-ui="calm"]) .railBellSlot {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   :global([data-ui="calm"]) .youMenu {
