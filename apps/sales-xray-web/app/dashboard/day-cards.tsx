@@ -7,7 +7,7 @@
  */
 import { Check, ChevronRight, UsersRound } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 import { readTeam } from "../leads/leads-client";
 import { readMyTargets, readTeamTargets } from "../leads/team-engine-client";
@@ -20,6 +20,13 @@ import styles from "./day-cards.module.css";
 
 /** The faces the card shows; the page has everyone. */
 const FACES = 3;
+
+const everyMinute = (onChange: () => void) => {
+  const timer = window.setInterval(onChange, 30_000);
+  return () => window.clearInterval(timer);
+};
+const thisMinute = () => Math.floor(Date.now() / 60_000);
+const noMinute = () => 0;
 
 export function TeamDayCard() {
   // The Team page's own keys and rule, so its first group is this number.
@@ -34,8 +41,8 @@ export function TeamDayCard() {
     ready ? "team:targets" : "team:wait",
     async (signal) => (ready ? readTeamTargets(signal) : null),
   );
-  // The minute Home opened: the count does not tick on its own.
-  const [now] = useState(() => Date.now());
+  // The page's own clock: a Home open since the morning says what it says.
+  const minute = useSyncExternalStore(everyMinute, thisMinute, noMinute);
   const known =
     effort.value !== null &&
     (team.value !== null || team.failed) &&
@@ -47,10 +54,10 @@ export function TeamDayCard() {
             effort: effort.value,
             team: team.value,
             targets: aims.value?.sellers ?? [],
-            now,
+            now: minute * 60_000,
           })
         : [],
-    [known, effort.value, team.value, aims.value, now],
+    [known, effort.value, team.value, aims.value, minute],
   );
   const help = rows.filter((row) => row.needs.length);
   return (

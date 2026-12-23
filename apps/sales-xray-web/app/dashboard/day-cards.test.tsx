@@ -159,3 +159,22 @@ it("draws nothing for a seller with no targets", async () => {
   await draw(<MyTargetsCard />);
   expect(host.innerHTML).toBe("");
 });
+
+it("goes by the time it is now, as Team today does, not by when Home opened", async () => {
+  // A Tuesday, 10:05 in India.
+  vi.useFakeTimers({
+    toFake: ["Date", "setInterval", "clearInterval"],
+    now: new Date("2026-12-22T04:35:00Z"),
+  });
+  try {
+    await draw(<TeamDayCard />);
+    expect(host.textContent).toContain("Each seller's day and targets");
+    vi.setSystemTime(new Date("2026-12-22T08:35:00Z"));
+    await act(async () => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(host.textContent).toContain("2 sellers need your help");
+  } finally {
+    vi.useRealTimers();
+  }
+});

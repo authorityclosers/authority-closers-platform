@@ -293,3 +293,28 @@ it("offers another try when the day itself doesn't load", async () => {
   });
   expect(host.textContent).toContain("7 calls today");
 });
+
+it("sends another number as another request after an answer was lost", async () => {
+  people = [{ calls: 3 }];
+  await show("manager");
+  await act(async () => button("Set daily targets")!.click());
+  failing.add("/targets/team");
+  const save = async () => {
+    await act(async () => button("Save")!.click());
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 20));
+    });
+  };
+  await act(async () => button("Calls a day: 40")!.click());
+  await save();
+  // The same number again is the same request.
+  await save();
+  await act(async () => button("Calls a day: 60")!.click());
+  await save();
+  const ids = calls
+    .filter((call) => call.method === "PUT")
+    .map((call) => (call.body as { command_id: string }).command_id);
+  expect(ids).toHaveLength(3);
+  expect(ids[1]).toBe(ids[0]);
+  expect(ids[2]).not.toBe(ids[0]);
+});

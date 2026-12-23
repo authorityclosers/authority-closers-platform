@@ -218,9 +218,12 @@ export function TargetsSheet({
             key={keyOf(goal)}
             goal={goal}
             value={picked[keyOf(goal)] ?? shared(people, current, goal)}
-            onChange={(value) =>
-              setPicked((now) => ({ ...now, [keyOf(goal)]: value }))
-            }
+            onChange={(value) => {
+              setPicked((now) => ({ ...now, [keyOf(goal)]: value }));
+              // Another number is another request: under the old name the
+              // server would keep the first number and call it saved.
+              setId(commandId());
+            }}
           />
         ))}
       </div>

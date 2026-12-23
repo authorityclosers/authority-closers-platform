@@ -79,6 +79,56 @@ def test_a_question_with_facts_of_its_own_is_not_the_plain_objection(text):
     assert objections.recognize(text) is None
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "My rejection rate is so high. What should I do?",
+        "my conversion rate is too high to believe",
+        "connect rate kaafi high hai",
+        "meri rejection rate bahut high hai",
+        "मेरी रिजेक्शन रेट बहुत ज्यादा है",
+        "Is it expensive to use Sales XRay?",
+        "How do I charge so much without losing the client",
+        "Am I charging too much?",
+        "What do you think about it?",
+        "Can you tell me what you think about this",
+        "What should I think about this call?",
+        "what to think before a call",
+        "how to think like a closer",
+        "I want to think bigger",
+        "I think about this deal all day",
+        "I am not able to think about it clearly",
+        "how much time to think should I give",
+        "How can I get customers to think about it less and buy",
+        "how do i come back to you",
+        "soch samajh kar bolna kaise sikhu",
+        "बोलने से पहले सोच कर बोलना कैसे सीखूं",
+    ],
+)
+def test_the_sellers_own_numbers_and_thoughts_are_no_buyers_objection(text):
+    assert objections.recognize(text) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "lesson"),
+    [
+        ("let me think about it", "OB03"),
+        ("He says he needs time to think. What do I say?", "OB03"),
+        ("What do I say to I will think about it?", "OB03"),
+        ("customer says i think about it", "OB03"),
+        ("soch samajh kar batata hu", "OB03"),
+        ("customer bolta hai soch ke batata hu, kya bolna hai", "OB03"),
+        ("The customer says he will get back to me", "OB03"),
+        ("your rate is too high", "PB03"),
+        ("aapka rate bahut zyada hai", "PB03"),
+        ("They say we charge too much", "PB03"),
+    ],
+)
+def test_what_a_buyer_says_still_is(text, lesson):
+    found = objections.recognize(text)
+    assert found is not None and found.lesson == lesson
+
+
 def test_asked_again_the_ai_goes_further_than_the_lesson():
     served = library.bundled()
     first = chat.plan("Your price is too high", served, [], ai_first=True)

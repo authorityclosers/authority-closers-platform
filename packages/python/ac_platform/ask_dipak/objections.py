@@ -39,6 +39,23 @@ _OWN = re.compile(
     r"सिर्फ|अगले महीने|अगली तिमाही|पुढच्या महिन|पुढील तिमाही|कारण|परंतु|फक्त|हप्त|किस्त|"
     r"प्रतिस्पर्ध|तुलना|परवड|बजट|बजेट|फायदा|स्वस्त|सस्त|छूट|सवलत|पत्नी|पती|पार्टनर|मैसेज|मेसेज"
 )
+#: The same words about the seller themselves: their own numbers, their own thinking, this
+#: app. No buyer said them, so no lesson about a buyer answers them.
+_THEMSELVES = re.compile(
+    r"\b(?:conversion|connect\w*|talk|cancel\w*|reject\w*|show|drop\w*|response|reply|win|"
+    r"success|clos\w+|pick ?up|answer|bounce|churn) (?:ki |ka )?rate\b|"
+    r"\bsales ?x ?ray\b|\bam i\b|"
+    r"\b(?:what|how) (?:do|does|did|should|shall|can|could|would|to)(?: (?:i|you|we))? think\b|"
+    r"\byou think\b|\bi (?:keep|always|often) think|"
+    r"\bi think about (?:this|that|the|my) \w+|"
+    r"\bable to think\b|\bhow much time\b|"
+    r"\bthink(?:ing)? (?:before|like|big|bigger|faster|clearly)\b|"
+    r"\b(?:get|make|help|push|force) (?:\w+ ){1,2}(?:to )?think\b|"
+    r"\bhow (?:do|can|could|should|will) i (?:charge|ask|(?:get|come|circle) back)\b|"
+    r"\bsoch ?(?:samajh ?)?(?:kar|ke|kr) (?:bolna|bolne|baat)\b|"
+    r"(?:रिजेक्|कन्वर्|कनेक्|कैंसि|कैन्स|कॅन्स|टॉक|ड्रॉप|क्लोजिंग)\S* रेट|"
+    r"सोच ?(?:समझ ?)?(?:कर|के) (?:बोलना|बोलने|बात)|विचार करून बोलाय"
+)
 
 _THINK: tuple[tuple[Language | None, str], ...] = (
     (
@@ -126,6 +143,8 @@ def recognize(text: str) -> Objection | None:
     """The objection a message is about, when it is nothing but that objection."""
     words = _plain(text)
     if not words or len(words.split()) > LONGEST or _OWN.search(words):
+        return None
+    if _THEMSELVES.search(words):
         return None
     thinks, think_language = _said(words, _THINK)
     price, price_language = _said(words, _PRICE)

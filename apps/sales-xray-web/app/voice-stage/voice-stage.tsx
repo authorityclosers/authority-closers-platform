@@ -113,6 +113,12 @@ export function voiceStep(from: Values, to: Values, seconds: number): Values {
   };
 }
 
+/** Close enough that another frame would look the same. */
+const settled = (now: Values, to: Values) =>
+  (Object.keys(to) as (keyof Values)[]).every(
+    (key) => Math.abs(now[key] - to[key]) < 0.004,
+  );
+
 const TONES = [
   "var(--lx-home-emerald, var(--lx-teal))",
   "var(--lx-home-sky, var(--lx-info))",
@@ -314,6 +320,16 @@ export function VoiceStage({
         if (t === 1) turning = null;
       }
       field.draw(picture(now / 1_000), palette, share);
+      // A call that has stopped lies still: nothing is drawn again until
+      // something changes or a finger comes, however long the screen is open.
+      if (
+        aim.current.phase === "rest" &&
+        !turning &&
+        !pressed &&
+        finger[2] < 0.01 &&
+        settled(values, voiceAim("rest"))
+      )
+        return;
       frame = requestAnimationFrame(run);
     };
     const go = () => {
@@ -352,8 +368,9 @@ export function VoiceStage({
       go();
     });
     sizes.observe(box);
-    const seen = new IntersectionObserver(([entry]) => {
-      shown = entry.isIntersecting;
+    const seen = new IntersectionObserver((entries) => {
+      // Several changes can come at once: the last one is where it is now.
+      shown = entries.at(-1)?.isIntersecting ?? shown;
       if (shown) go();
     });
     seen.observe(box);
@@ -379,6 +396,7 @@ export function VoiceStage({
       finger[0] = event.clientX - rect.left;
       finger[1] = event.clientY - rect.top;
       pressed = 1;
+      if (!calm && field) go();
     };
     const leave = () => {
       pressed = 0;

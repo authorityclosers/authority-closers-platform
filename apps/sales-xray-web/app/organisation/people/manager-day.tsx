@@ -142,7 +142,12 @@ function HandOverSheet({
       setBusy(false);
     }
   };
-  const choice = (key: string, name: string, sub: string, face: RepView | null) => (
+  const choice = (
+    key: string,
+    name: string,
+    sub: string,
+    face: RepView | null,
+  ) => (
     <li key={key}>
       <button
         data-sx-feature="person_hand_over_to"
@@ -275,7 +280,9 @@ function TaskSheet({
 }) {
   const [title, setTitle] = useState("");
   const [when, setWhen] = useState<string | null>(null);
-  const [id, setId] = useState(commandId);
+  // Asked, and no answer came: the same task again is the same request, so it
+  // is never on the list twice; another task is another request.
+  const [asked, setAsked] = useState<{ id: string; what: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const times = taskTimes(now);
   const due = times.find((time) => time.key === when) ?? times[0];
@@ -288,14 +295,14 @@ function TaskSheet({
     const text = title.trim();
     if (busy || !text) return;
     setBusy(true);
+    const starts_at = due.at.toISOString();
+    const what = `${starts_at} ${text}`;
+    const id = asked?.what === what ? asked.id : commandId();
+    setAsked({ id, what });
     try {
-      await giveTask(
-        personId,
-        { kind: "other", title: text, starts_at: due.at.toISOString() },
-        id,
-      );
+      await giveTask(personId, { kind: "other", title: text, starts_at }, id);
       haptic("success");
-      setId(commandId());
+      setAsked(null);
       close();
       notify({
         id: "give-task",
@@ -592,14 +599,17 @@ export function ManagerDay({
               {count(row.late, "late follow-up")}
             </span>
           </span>
-          <button
-            data-sx-feature="person_hand_over_open"
-            type="button"
-            className={`${family.outline} ${styles.act}`}
-            onClick={() => setOpen("hand-over")}
-          >
-            Hand over
-          </button>
+          {/* Without the team's list nobody can be chosen. */}
+          {reps.value ? (
+            <button
+              data-sx-feature="person_hand_over_open"
+              type="button"
+              className={`${family.outline} ${styles.act}`}
+              onClick={() => setOpen("hand-over")}
+            >
+              Hand over
+            </button>
+          ) : null}
         </div>
       ) : null}
       <div className={styles.two}>
@@ -628,19 +638,8 @@ export function ManagerDay({
         people={[row]}
         who={firstName}
         current={targets}
-        onSaved={(sellers) =>
-          // One seller's answer: the others' targets stay as they were.
-          setSaved({
-            over: aims.value,
-            sellers: [
-              ...targets.filter(
-                (item) =>
-                  !sellers.some((one) => one.person_id === item.person_id),
-              ),
-              ...sellers,
-            ],
-          })
-        }
+        // The answer is the whole team's; whoever has no target is not in it.
+        onSaved={(sellers) => setSaved({ over: aims.value, sellers })}
       />
       <HandOverSheet
         open={open === "hand-over"}
