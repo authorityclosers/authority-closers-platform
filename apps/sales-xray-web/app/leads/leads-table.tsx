@@ -931,7 +931,9 @@ export function LeadsTable({
         ) : row.phone_last4 ? (
           <span className={styles.phone}>{`•• ${row.phone_last4}`}</span>
         ) : (
-          <span className={styles.quiet}>No number</span>
+          <span className={styles.quiet} title="No number">
+            None
+          </span>
         );
       case "stage":
         return nextWithStage ? (

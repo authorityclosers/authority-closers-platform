@@ -118,7 +118,8 @@ it("shows each lead on one line, with names capitalised and the columns asked fo
   expect(first.querySelector('[title="Swamini Fictional"]')).not.toBeNull();
   expect(first.textContent).toContain("Busy · 2 calls");
   const second = host.querySelectorAll("tbody tr")[1];
-  expect(second.textContent).toContain("No number");
+  // A narrow column: a short word that is never cut, the whole of it as a tip.
+  expect(second.querySelector('[title="No number"]')?.textContent).toBe("None");
   expect(second.textContent).toContain("No owner");
   expect(second.textContent).toContain("Not called");
   // A line's tap opens the lead; its name is the row key's stop.
