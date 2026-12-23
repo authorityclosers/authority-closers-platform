@@ -3068,6 +3068,8 @@ class LeadDesk:
         team: bool = False,
         limit: int = WORK_PAGE,
         calls: bool = False,
+        month: date | None = None,
+        connected: bool = False,
     ) -> ActivityPage:
         """What a seller did, newest first: calls, outcomes, notes, stage moves, meetings
         and messages, on the leads the viewer can see. A seller sees their own work; an
@@ -3078,13 +3080,18 @@ class LeadDesk:
         in, on the team's leads; private calls stay their sellers' own.
 
         ``calls``: the calls alone (Calls opened from a number on Home or Team, owner,
-        2 Nov 2026), each read as Home counts it."""
+        2 Nov 2026), each read as Home counts it.
+
+        ``month``: its first day; the calls a month's Growth counts and no others, or only
+        the ``connected`` ones (months.calls)."""
         from ac_platform.lead_desk.activity_summary import activity_window, never_placed
 
         who = person or self.viewer.person_id
         limit = max(1, min(WORK_PAGE, limit))
         start = self._day_start()
-        if day == "yesterday":
+        if month is not None:
+            after, upto = months.moments(month, self.now)
+        elif day == "yesterday":
             after, upto = start - timedelta(days=1), start
         elif day == "recent":
             after, upto = datetime(1970, 1, 1, tzinfo=UTC), self.now + timedelta(minutes=1)
@@ -3146,20 +3153,33 @@ class LeadDesk:
         page = [*window, LeadEvent.kind == "call"] if calls else [*window]
         if before is not None:
             page.append(LeadEvent.created_at < before)
+        found: list[UUID] = []
+        further = False
+        if month is not None:
+            found, further = await months.calls(
+                self,
+                month,
+                person=person,
+                team=team,
+                connected=connected,
+                before=before,
+                limit=limit,
+            )
+            page = [LeadEvent.tenant_id == self.tenant_id, LeadEvent.id.in_(found)]
         rows = (
             await self.db.execute(
                 select(LeadEvent, Lead)
                 .join(Lead, joined)
                 .where(*page)
                 .order_by(LeadEvent.created_at.desc(), LeadEvent.id.desc())
-                .limit(limit + 1)
+                .limit(len(found) if month is not None else limit + 1)
             )
         ).all()
-        more = len(rows) > limit
-        rows = rows[:limit]
+        more = further if month is not None else len(rows) > limit
+        rows = rows if month is not None else rows[:limit]
         # The public cursor is a timestamp. Include every event at the boundary
         # so a batch of synced calls with identical timestamps is never skipped.
-        if more and rows:
+        if more and rows and month is None:
             boundary = rows[-1][0].created_at
             ties = (
                 await self.db.execute(

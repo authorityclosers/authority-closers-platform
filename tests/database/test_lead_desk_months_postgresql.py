@@ -13,9 +13,10 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import Engine, update
 
-from ac_platform.lead_desk import months
+from ac_platform.lead_desk import months, store
 from ac_platform.lead_desk.hours import IST
 from ac_platform.lead_desk.models import Lead, LeadEvent
+from ac_platform.lead_desk.store import PRIVATE_CALL
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, world
@@ -213,5 +214,141 @@ def test_every_moved_number_is_as_long_as_its_list(postgres_harness: Any, tmp_pa
                     page = await read("/leads", view="all", side=side, **ask)
                     assert {UUID(row["lead_id"]) for row in page["leads"]} == leads, (what, side)
                     assert effort[side][what] == page["total"], (what, side)
+
+    run(exercise())
+
+
+def test_a_months_calls_are_as_many_as_their_number(postgres_harness: Any, tmp_path: Path) -> None:
+    """The calls a month's Growth counts are the ones its list holds, page after page: a call
+    in, a missed one, one made private, one on a test lead and the days beside the month are
+    in neither."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            today = datetime.now(IST).date()
+            month = months.before(months.before(today))
+            of = month.strftime("%Y-%m")
+            _, last = months.window(month, today)
+            begin = datetime.combine(month, time.min, tzinfo=IST).astimezone(UTC)
+            end = datetime.combine(last, time(23, 59, 59), tzinfo=IST).astimezone(UTC)
+            busy = begin + timedelta(days=9, hours=6)
+            lead, trial = [
+                UUID(await here.add(f"Fictional Calls {n}", f"98760 6825{n}")) for n in (1, 2)
+            ]
+            talked = {"via": "phone", "direction": "outgoing", "duration_seconds": 40}
+            rang = {"via": "phone", "direction": "outgoing", "duration_seconds": 0}
+            other = here.setup.state.person_id
+
+            def call(at: datetime, data: dict[str, Any], of_lead: UUID = lead, by: Any = None):
+                return LeadEvent(
+                    id=uuid4(),
+                    tenant_id=here.tenant_id,
+                    lead_id=of_lead,
+                    kind="call",
+                    actor_person_id=by or here.seller.person_id,
+                    data=dict(data),
+                    created_at=at,
+                )
+
+            # Four at one moment: they stay on one page.
+            made = [
+                *(call(busy + timedelta(minutes=n), talked if n % 3 else rang) for n in range(9)),
+                *(call(busy, talked) for _ in range(3)),
+                call(begin, talked),
+                call(end, rang),
+                call(busy, talked, by=other),
+            ]
+            hidden = call(busy + timedelta(hours=1), talked)
+            left_out = [
+                hidden,
+                call(begin - timedelta(seconds=1), talked),
+                call(end + timedelta(seconds=1), talked),
+                call(busy, {**talked, "direction": "incoming"}),
+                call(busy, {"via": "phone", "direction": "missed"}),
+                call(busy, talked, of_lead=trial),
+            ]
+            marker = LeadEvent(
+                id=uuid4(),
+                tenant_id=here.tenant_id,
+                lead_id=lead,
+                kind="edited",
+                actor_person_id=here.seller.person_id,
+                data={PRIVATE_CALL: str(hidden.id), "private": True},
+                created_at=busy + timedelta(hours=2),
+            )
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(update(Lead).where(Lead.id == trial).values(test_data=True))
+                db.add_all([*made, *left_out, marker])
+
+            async def listed(**query: str) -> list[UUID]:
+                found: list[UUID] = []
+                before: dict[str, str] = {}
+                for _ in range(20):
+                    answer = await here.client.get(
+                        f"{BASE}/activity", params={"kind": "call", "of": of, **query, **before}
+                    )
+                    assert answer.status_code == 200, answer.text
+                    page = answer.json()
+                    found += [UUID(item["event_id"]) for item in page["items"]]
+                    if page["next_before"] is None:
+                        return found
+                    before = {"before": page["next_before"]}
+                raise AssertionError("no last page")
+
+            async def number(who: UUID | None = None) -> tuple[int, int]:
+                answer = await here.client.get(f"{BASE}/performance/sellers", params={"of": of})
+                assert answer.status_code == 200, answer.text
+                seen = answer.json()
+                sides = (
+                    [seen["inbound"], seen["cold"]]
+                    if who is None
+                    else [
+                        seat[side]
+                        for seat in seen["sellers"]
+                        if seat["person_id"] == str(who)
+                        for side in ("inbound", "cold")
+                    ]
+                )
+                return (
+                    sum(side["attempted"] for side in sides),
+                    sum(side["connected"] for side in sides),
+                )
+
+            mine = [one for one in made if one.actor_person_id == here.seller.person_id]
+            connected = [one for one in made if one.data["duration_seconds"]]
+            monkeypatch = pytest.MonkeyPatch()
+            # Pages of four, read three at a time: the ends of both fall between the calls.
+            monkeypatch.setattr(store, "WORK_PAGE", 4)
+            monkeypatch.setattr(months, "READ", 3)
+            try:
+                here.as_admin()
+                every, answered = (
+                    await listed(team="1"),
+                    await listed(team="1", outcome="connected"),
+                )
+                assert sorted(every) == sorted(one.id for one in made)
+                assert sorted(answered) == sorted(one.id for one in connected)
+                assert await number() == (len(every), len(answered))
+                theirs = await listed(person=str(here.seller.person_id))
+                assert sorted(theirs) == sorted(one.id for one in mine)
+                assert (await number(here.seller.person_id))[0] == len(theirs)
+
+                here.as_seller()
+                own = await listed()
+                assert sorted(own) == sorted(one.id for one in mine)
+                assert await number() == (len(own), len(await listed(outcome="connected")))
+                refused = {"of": of, "kind": "call", "team": "1"}
+                answer = await here.client.get(f"{BASE}/activity", params=refused)
+                assert answer.status_code == 403
+                for bad in (
+                    {"of": of},
+                    {"kind": "call", "of": "2026-13"},
+                    {"kind": "call", "of": "2999-01"},
+                    {"kind": "call", "outcome": "connected"},
+                ):
+                    answer = await here.client.get(f"{BASE}/activity", params=bad)
+                    assert answer.status_code == 422, bad
+            finally:
+                monkeypatch.undo()
 
     run(exercise())
