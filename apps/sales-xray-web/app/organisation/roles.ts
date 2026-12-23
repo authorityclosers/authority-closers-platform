@@ -46,7 +46,7 @@ export const ROLE_HINT: Record<OrgRole, string> = {
   admin:
     "Runs the workspace: settings, apps, leads, and people up to Sales manager.",
   manager:
-    "Sees the whole team's leads, calls and reports, gives out leads, coaches. No billing, settings or deleting.",
+    "Sees the whole team's leads and calls, gives out leads, sets targets. No billing, settings or deleting.",
   member: "Works their own leads, calls and tasks. Sees nobody else's.",
   viewer: "Sees the team's work and changes nothing.",
   finance: "Pays and sees invoices. No leads or calls.",
