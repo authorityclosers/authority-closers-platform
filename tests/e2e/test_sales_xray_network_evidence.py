@@ -12,7 +12,10 @@ from typing import Any
 import pytest
 from playwright.sync_api import sync_playwright
 
-from tests.e2e.test_sales_xray_standalone_browser import _verify_cancelled_chunk
+from tests.e2e.test_sales_xray_standalone_browser import (
+    _navigation_cancelled_read,
+    _verify_cancelled_chunk,
+)
 
 CHUNK = "/_next/static/chunks/12345678abcd.js"
 STYLE = "/_next/static/chunks/12345678abcd.css"
@@ -198,6 +201,41 @@ def test_only_the_builds_own_files_count(
         )
         is None
     )
+
+
+READ = "/v1/me/consent"
+
+
+@pytest.mark.parametrize(
+    ("changes", "windows", "navigations", "accepted"),
+    [
+        # Within a second of a navigation, or inside one that was completed.
+        ({"failed_at": 5.5}, [], [{"at": 5.0, "path": "/"}], True),
+        ({"failed_at": 1.0}, WINDOWS, [{"at": 2.9, "path": "/"}], True),
+        ({"failed_at": 4.5}, WINDOWS, NAVIGATIONS, False),
+        ({"failed_at": 1.0}, WINDOWS, [{"at": 2.9, "path": "/login/"}], False),
+        ({"failed_at": 1.0}, [], [{"at": 2.9, "path": "/"}], False),
+        ({"method": "POST"}, WINDOWS, NAVIGATIONS, False),
+        ({"error": "net::ERR_FAILED"}, WINDOWS, NAVIGATIONS, False),
+        ({"origin": "http://elsewhere.test"}, WINDOWS, NAVIGATIONS, False),
+        ({"path": "/analysis/new/"}, WINDOWS, NAVIGATIONS, False),
+        ({"path": "/v1/me/broken"}, WINDOWS, NAVIGATIONS, False),
+    ],
+)
+def test_a_cancelled_read_belongs_to_a_navigation(
+    changes: dict[str, Any],
+    windows: list[dict[str, Any]],
+    navigations: list[dict[str, Any]],
+    accepted: bool,
+) -> None:
+    result = _navigation_cancelled_read(
+        {**failure(READ, resource_type="fetch"), **changes},
+        origin="http://127.0.0.1",
+        navigations=navigations,
+        server_errors={"/v1/me/broken"},
+        windows=windows,
+    )
+    assert (result is not None) is accepted
 
 
 def test_navigation_must_really_complete(tmp_path: Path) -> None:

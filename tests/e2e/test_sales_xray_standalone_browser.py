@@ -354,6 +354,27 @@ def _navigation_window(page: Any, windows: list[dict[str, Any]]) -> Iterator[Non
     windows.append(window)
 
 
+def _completed_window(
+    failure: dict[str, Any],
+    windows: list[dict[str, Any]],
+    navigations: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """The navigation this failure belongs to: one that really reached its destination."""
+    return next(
+        (
+            item
+            for item in windows
+            if item["started_at"] <= failure["failed_at"] <= item["completed_at"]
+            and any(
+                item["started_at"] <= navigation["at"] <= item["completed_at"]
+                and navigation["path"] == item["to"]
+                for navigation in navigations
+            )
+        ),
+        None,
+    )
+
+
 def _verify_cancelled_chunk(
     failure: dict[str, Any],
     *,
@@ -379,19 +400,7 @@ def _verify_cancelled_chunk(
         or not failure["main_frame"]
     ):
         return None
-    window = next(
-        (
-            item
-            for item in windows
-            if item["started_at"] <= failure["failed_at"] <= item["completed_at"]
-            and any(
-                item["started_at"] <= navigation["at"] <= item["completed_at"]
-                and navigation["path"] == item["to"]
-                for navigation in navigations
-            )
-        ),
-        None,
-    )
+    window = _completed_window(failure, windows, navigations)
     if window is None:
         return None
     local = (exported / failure["path"].lstrip("/")).resolve()
@@ -468,6 +477,7 @@ def _navigation_cancelled_read(
     origin: str,
     navigations: list[dict[str, Any]],
     server_errors: set[str],
+    windows: list[dict[str, Any]],
 ) -> dict[str, Any] | None:
     """Accept only a same-origin API GET that a main-frame navigation cancelled."""
     if (
@@ -482,6 +492,8 @@ def _navigation_cancelled_read(
         return None
     # The browser reports the cancelled read within milliseconds of the
     # navigation's commit (before it for a document, after it for a route).
+    # Where a page is left while its files still arrive, these reports queue
+    # behind theirs: there the completed navigation around it counts.
     navigation = next(
         (
             item
@@ -489,7 +501,7 @@ def _navigation_cancelled_read(
             if abs(item["at"] - failure["failed_at"]) <= NAVIGATION_CANCEL_SECONDS
         ),
         None,
-    )
+    ) or _completed_window(failure, windows, navigations)
     if navigation is None:
         return None
     return {"failure": failure["summary"], "query": failure["query"], "navigation": navigation}
@@ -1156,6 +1168,7 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
                     origin=backend.origin,
                     navigations=navigations + workspace_switches,
                     server_errors=server_errors,
+                    windows=navigation_windows,
                 )
                 if cancelled is not None:
                     cancelled_reads.append(cancelled)
