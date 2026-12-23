@@ -66,7 +66,7 @@ import { displayName } from "../display-name";
 import { ActionSheet } from "../leads/action-sheet";
 import { AddTaskSheet } from "../leads/add-task-sheet";
 import { useTasksChanged } from "../leads/tasks-changed";
-import { forWhom } from "../leads/task-words";
+import { forWhom, fromWhom } from "../leads/task-words";
 import { useRowGestures } from "../leads/gestures";
 import { trackControlGesture } from "../telemetry-controls";
 import {
@@ -1281,7 +1281,7 @@ export function TodayTasks({
                         : dayWhen(task.starts_at)}
                     </span>
                   ) : null}
-                  {task.lead_name || forWhom(task, me) ? (
+                  {task.lead_name || forWhom(task, me) || fromWhom(task, me) ? (
                     <span className={styles.listWho}>
                       {task.lead_name ? (
                         <span>
@@ -1292,6 +1292,9 @@ export function TodayTasks({
                           />
                           <SlideText>{displayName(task.lead_name)}</SlideText>
                         </span>
+                      ) : null}
+                      {fromWhom(task, me) ? (
+                        <span>{fromWhom(task, me)}</span>
                       ) : null}
                       {/* Whose task it is, as its own chip: their
                           initials and first name (owner, 11 Dec 2026). */}
@@ -1706,6 +1709,7 @@ export function hasOverdue(queue: HomeDesk["queue"], side: Side): boolean {
 export function TodaysList({
   side,
   own,
+  me = null,
   overdue = false,
   tasks,
   failed,
@@ -1715,6 +1719,8 @@ export function TodaysList({
 }: {
   side: Side;
   own: HomeSide | null;
+  /** Whose Home it is: a task somebody gave them says so. */
+  me?: string | null;
   /** Follow-ups of earlier days are still open on this side (hasOverdue). */
   overdue?: boolean;
   tasks: ListedTask[] | null;
@@ -1823,7 +1829,7 @@ export function TodaysList({
                 .toLowerCase()
                 .includes(displayName(task.lead_name).toLowerCase())
                 ? displayName(task.lead_name)
-                : null
+                : fromWhom(task, me) || null
             }
           />
         </SwipeRow>
@@ -2280,6 +2286,7 @@ export function SellerBlocks({
               <TodaysList
                 side={shown}
                 own={own}
+                me={desk.me?.person_id ?? null}
                 overdue={hasOverdue(desk.queue, shown)}
                 tasks={
                   tasks === null

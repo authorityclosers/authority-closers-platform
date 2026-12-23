@@ -299,7 +299,7 @@ async def words(desk: LeadDesk) -> tuple[AlertText, datetime] | None:
 
     found = (
         await desk.db.execute(
-            select(LeadTask, LeadTaskReminder.sent_at)
+            select(LeadTask, LeadTaskReminder.sent_at, LeadTaskReminder.for_due_at)
             .join(LeadTaskReminder, LeadTaskReminder.task_id == LeadTask.id)
             .where(
                 LeadTask.tenant_id == desk.tenant_id,
@@ -315,9 +315,14 @@ async def words(desk: LeadDesk) -> tuple[AlertText, datetime] | None:
     ).first()
     if found is None or found[1] is None:
         return None
-    task, sent_at = found
+    task, sent_at, for_due_at = found
     if await newer_lead(desk, sent_at):
         return None
+    if for_due_at == task.created_at:
+        from ac_platform.lead_desk import task_given
+
+        # Just given to them, not due yet (task_given.collect).
+        return await task_given.words(desk, task), sent_at
     given = task.created_by_person_id not in (None, task.owner_person_id)
     whose = "From your manager" if given else "Your own task"
     return (

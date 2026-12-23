@@ -1289,6 +1289,9 @@ export type TaskView = {
   owner_person_id: string | null;
   /** Whose task it is, by name (owner bugs 218-219). */
   owner_name?: string | null;
+  /** Who wrote it, and their name when that is somebody else than its owner. */
+  created_by_person_id?: string | null;
+  created_by_name?: string | null;
   /** Open and a minute past its due. */
   overdue: boolean;
   bucket: TaskBucket | null;

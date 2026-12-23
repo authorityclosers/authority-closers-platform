@@ -42,7 +42,14 @@ import {
   type ListedTask,
   type TaskSnoozeChoice,
 } from "./leads-client";
-import { BUCKETS, SNOOZES, dueWords, forWhom, kindOf } from "./task-words";
+import {
+  BUCKETS,
+  SNOOZES,
+  dueWords,
+  forWhom,
+  fromWhom,
+  kindOf,
+} from "./task-words";
 import {
   changedElsewhere,
   tasksChanged,
@@ -354,7 +361,7 @@ export function TasksView({
                       key={task.task_id}
                       task={task}
                       ticked={ticked.has(task.task_id)}
-                      whose={forWhom(task, me)}
+                      whose={forWhom(task, me) || fromWhom(task, me)}
                       due={dueWords(task, now())}
                       onDone={() => void done(task)}
                       onLater={() => setLater(task)}
@@ -439,7 +446,7 @@ function Row({
 }: {
   task: ListedTask;
   ticked: boolean;
-  /** "for Priya" when it isn't the viewer's own. */
+  /** "for Priya" when it isn't the viewer's own, "From Asha" when Asha gave it. */
   whose: string;
   due: string;
   onDone: () => void;
