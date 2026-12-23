@@ -10,6 +10,7 @@ import { PersonView } from "./person-view";
 import { fictionalCoaching } from "../../coaching/coaching.fixture";
 import { PersonCalls } from "./person-panels";
 import type { PersonActivity } from "./person-data";
+import { indiaToday } from "../../dashboard/home-day";
 
 const push = vi.hoisted(() => vi.fn());
 const replace = vi.hoisted(() => vi.fn());
@@ -263,12 +264,15 @@ it("shows a teammate's profile to an owner: who, figures, weekly charts, reports
       (link) => link.textContent,
     ),
   ).toContainEqual(expect.stringContaining("Discovery · Amit, Pixel Digital"));
-  // The existing Calls view filters its loaded rows to this person: the
-  // hero's one green button and the calls list both open it.
+  // Calls keeps this person's list of the month: the hero's one green button
+  // and the calls list both open it, never everyone's calls.
+  const month = indiaToday().slice(0, 7);
   expect(
-    [...host.querySelectorAll(`a[href="/analysis/calls?rep=${ashaId}"]`)].map(
-      (link) => link.textContent,
-    ),
+    [
+      ...host.querySelectorAll(
+        `a[href="/analysis/calls?day=${month}&person=${ashaId}"]`,
+      ),
+    ].map((link) => link.textContent),
   ).toEqual(["See Asha's calls", `Open in ${CALLS_PAGE_NAME}`]);
   // The existing shared reader decides whether their focus can be shown.
   expect(host.textContent).toContain("This coaching is not shared with you.");
@@ -718,7 +722,7 @@ async function showCalls(data = listedCalls()) {
           timeZone: "Asia/Kolkata",
           today: "2026-10-13",
         }}
-        callsHref={`/analysis/calls?rep=${ashaId}`}
+        callsHref={`/analysis/calls?day=2026-12&person=${ashaId}`}
       />,
     ),
   );

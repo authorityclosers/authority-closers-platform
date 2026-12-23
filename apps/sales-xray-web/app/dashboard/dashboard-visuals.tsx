@@ -247,7 +247,7 @@ export function AttentionAction({ count }: { count: number }) {
     <Link
       data-sx-feature="home_dashboard_visuals_review"
       className={styles.review}
-      href={`${CALLS_PATH}?status=attention`}
+      href={`${CALLS_PATH}?tab=review`}
     >
       Review
       <ChevronRight size={14} aria-hidden="true" />

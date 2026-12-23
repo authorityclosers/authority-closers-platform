@@ -181,7 +181,7 @@ export function standouts(data: ReportsData, manager = true): Standout[] {
         "attention",
         calls.needsAttention,
         calls.needsAttention === 1 ? "call needs a look" : "calls need a look",
-        `${CALLS_PATH}?status=attention`,
+        `${CALLS_PATH}?tab=review`,
       ),
     );
   return out.slice(0, 3);

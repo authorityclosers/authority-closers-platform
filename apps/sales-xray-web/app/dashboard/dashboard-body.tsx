@@ -232,7 +232,7 @@ export function DashboardBody({
                   <Link
                     data-sx-feature="home_dashboard_body_attention"
                     className={styles.attention}
-                    href={`${CALLS_PATH}?status=attention`}
+                    href={`${CALLS_PATH}?tab=review`}
                   >
                     <span className={styles.warnDot} aria-hidden="true" />
                     {summary.needsAttention === 1
