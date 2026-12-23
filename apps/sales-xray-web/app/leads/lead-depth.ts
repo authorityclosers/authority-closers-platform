@@ -14,6 +14,9 @@
 import { useEffect } from "react";
 
 const ROWS = 'ul[class*="leadList"] > li[class*="leadLine"]';
+/** The card in a row: what is drawn smaller, and the only thing told its size
+ *  (styles.css registers it as its own, so nothing inside is styled again). */
+const FACE = ':scope > [class*="leadFace"]';
 /** Full size within this share of the screen's half-height from its middle. */
 const FLAT = 0.45;
 const SMALLEST = 0.94;
@@ -47,6 +50,10 @@ export function useLeadDepth(on = true) {
         'nav[class*="bottomNav"]',
       );
       const edge = bar ? bar.getBoundingClientRect().top - 10 : null;
+      // Every row is read before one is changed: reading after a change makes
+      // the browser style and lay out the list again, row by row.
+      const changed: [HTMLElement, string][] = [];
+      let kissed = false;
       for (const row of document.querySelectorAll<HTMLElement>(ROWS)) {
         const box = row.getBoundingClientRect();
         if (edge !== null) {
@@ -59,14 +66,21 @@ export function useLeadDepth(on = true) {
           const now = performance.now();
           if (crossed && bar && now - lastKiss > 140) {
             lastKiss = now;
-            kissSide = !kissSide;
-            bar.dataset.kiss = kissSide ? "a" : "b";
+            kissed = true;
           }
         }
         if (box.bottom < -40 || box.top > height + 40) continue;
         const offset = (box.top + box.height / 2 - middle) / middle;
-        const { scale } = depthFor(offset);
-        row.style.setProperty("--lead-scale", scale.toFixed(4));
+        const scale = depthFor(offset).scale.toFixed(4);
+        const face = row.querySelector<HTMLElement>(FACE);
+        if (face && face.style.getPropertyValue("--lead-scale") !== scale)
+          changed.push([face, scale]);
+      }
+      for (const [face, scale] of changed)
+        face.style.setProperty("--lead-scale", scale);
+      if (kissed && bar) {
+        kissSide = !kissSide;
+        bar.dataset.kiss = kissSide ? "a" : "b";
       }
     };
     const ask = () => {

@@ -150,6 +150,21 @@ it("keeps the form open with its words when the save fails", async () => {
   });
 });
 
+it("says it is saving while the save runs, and Save again when it fails", async () => {
+  let fail = () => undefined as void;
+  calls.change.mockReturnValue(
+    new Promise((_, reject) => {
+      fail = () => reject(new LeadsError("No internet.", 0));
+    }),
+  );
+  await type("tasks_edit_title", "Site visit");
+  await act(async () => field("tasks_edit_save").click());
+  expect(field("tasks_edit_save").textContent).toBe("Saving…");
+  expect(field("tasks_edit_remove").textContent).toBe("Remove");
+  await act(async () => fail());
+  expect(field("tasks_edit_save").textContent).toBe("Save");
+});
+
 it("counts the server's own way to write a time and an emptied note as saved", async () => {
   const at = new Date(2026, 9, 25, 10, 0);
   calls.change.mockResolvedValue({

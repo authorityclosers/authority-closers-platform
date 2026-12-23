@@ -5162,13 +5162,31 @@ export function LeadCard({
           : undefined,
     );
   };
+  // More has closed by now and the limits are read first: the tap says so when
+  // that takes a moment, and a second one waits for the first (24 Dec 2026).
+  const emailing = useRef(false);
   const emailLead = async () => {
+    if (emailing.current) return;
+    emailing.current = true;
+    const slow = window.setTimeout(
+      () =>
+        notify({
+          id: "email-opening",
+          tone: "info",
+          title: "Opening your mail",
+          timeout: 20_000,
+        }),
+      300,
+    );
     let guard: OutreachGuard | null = null;
     try {
       guard = await readOutreach(lead.lead_id, "email");
     } catch {
       guard = null;
     }
+    emailing.current = false;
+    window.clearTimeout(slow);
+    dismissNotice("email-opening");
     if (guard && isHeld(guard)) {
       if (canPass(guard, detail.can_assign)) {
         setEmailHold(guard);
@@ -7937,7 +7955,7 @@ function PaneOrSheet({
         footer={footer ? <div className={now.overFoot}>{footer}</div> : null}
         className={styles.leadOverPage}
       >
-        <div className={styles.leadOverMenu} ref={menuSlot} />
+        <div className={styles.leadOverMenu} ref={menuSlot} data-lead-over="" />
         {/* Whose lead it is, beside the ⋯ and the X on a phone, where the
             lead's own page has its bar (the card's heading is for readers). */}
         <div className={now.overBar} aria-hidden="true">

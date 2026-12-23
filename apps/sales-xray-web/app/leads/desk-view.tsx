@@ -1005,7 +1005,11 @@ function Sections({
             {section.title}
             <small>{section.rows.length}</small>
           </h3>
-          <ul className={styles.leadList} aria-label={section.title}>
+          <ul
+            className={styles.leadList}
+            data-has-leads={section.rows.length ? "" : undefined}
+            aria-label={section.title}
+          >
             {section.rows.map((row) => (
               <LeadLine
                 key={row.lead_id}
@@ -1091,7 +1095,11 @@ export function DeskView({
         <div className={styles.deskMain} ref={lists}>
           {callBack.length ? (
             <Panel title="Call back" sub={`${callBack.length}`}>
-              <ul className={styles.leadList} aria-label="Call back">
+              <ul
+                className={styles.leadList}
+                data-has-leads=""
+                aria-label="Call back"
+              >
                 {callBack.map((row) => (
                   <LeadLine
                     key={row.lead_id}
@@ -1136,7 +1144,11 @@ export function DeskView({
           )}
           {upcoming.length ? (
             <Panel title="Coming up" sub={`${upcoming.length}`}>
-              <ul className={styles.leadList} aria-label="Coming up">
+              <ul
+                className={styles.leadList}
+                data-has-leads=""
+                aria-label="Coming up"
+              >
                 {upcoming.map((row) => (
                   <LeadLine
                     key={row.lead_id}

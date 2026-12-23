@@ -13,6 +13,7 @@
 import { useEffect } from "react";
 
 import { installFocusMode } from "./ui/focus-mode";
+import { watchWorking } from "./working-button";
 
 export const PRESS_DELAY_MS = 60;
 export const PRESS_SHOW_MS = 120;
@@ -116,9 +117,11 @@ export function watchPresses(doc: Document): () => void {
   };
 }
 
-/** Mounted once, in the root layout; it also keeps focus rings for keyboards. */
+/** Mounted once, in the root layout; it also shows a tapped button at work
+ *  (working-button.ts) and keeps focus rings for keyboards. */
 export function PressFeedback() {
   useEffect(() => watchPresses(document), []);
+  useEffect(() => watchWorking(document), []);
   useEffect(() => installFocusMode(document), []);
   return null;
 }

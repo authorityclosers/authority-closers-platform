@@ -15,6 +15,7 @@ import { ArrowLeft } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { useLeftBehind } from "../shell/left-behind";
 import { useBackClose } from "../ui/back-close";
 import { Avatar } from "../ui/kit";
 import { useLeadOpener } from "./lead-opener";
@@ -80,6 +81,7 @@ export function LeadPageFrame({
   const opener = useLeadOpener();
   const back = useRef<HTMLButtonElement>(null);
   const page = useRef<HTMLElement>(null);
+  useLeftBehind(page, open);
   // Where the list was scrolled when the lead opened (phones), till it closes.
   const listPlace = useRef<ListPlace | null>(null);
   const dock = useRef<HTMLDivElement>(null);

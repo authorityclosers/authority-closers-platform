@@ -3449,6 +3449,62 @@ html:not([data-sx-app]) .sx-app-only {
   opacity: 0.68;
 }
 
+/* The tapped button while its answer is on the way (working-button.ts): it
+   keeps its colour instead of turning grey, and a light in its own ink passes
+   over it. contain: paint keeps the light inside its rounded corners without
+   moving anything. */
+:root [data-sx-working][data-sx-working][data-sx-working][data-sx-working] {
+  opacity: 1;
+  cursor: progress;
+}
+
+:root [data-sx-working="light"][data-sx-working][data-sx-working] {
+  contain: paint;
+}
+
+:root [data-sx-working="light"][data-sx-working][data-sx-working]::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    color-mix(in srgb, currentcolor 22%, transparent) 50%,
+    transparent 80%
+  );
+  transform: translateX(-100%);
+  animation: sx-working-light 1.2s var(--lx-ease-scan) infinite;
+}
+
+:root [data-sx-working="breathe"][data-sx-working][data-sx-working] {
+  animation: sx-working-breathe 1.2s ease-in-out infinite;
+}
+
+@keyframes sx-working-light {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes sx-working-breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* Less motion: it stands still, a shade lighter; its words say the rest. */
+@media (prefers-reduced-motion: reduce) {
+  :root [data-sx-working][data-sx-working][data-sx-working][data-sx-working] {
+    opacity: 0.78;
+    animation: none;
+  }
+
+  :root [data-sx-working="light"][data-sx-working][data-sx-working]::after {
+    content: none;
+  }
+}
+
 /* Focus rings for keyboards only (owner, 25 Oct 2026: "a glowing green border
    around all buttons" after each click). ui/focus-mode.ts marks a page used by
    tap or click; there the shared ring and any focus outline fade. A key such
@@ -3536,6 +3592,21 @@ html:not([data-sx-app]) .sx-app-only {
   syntax: "<color>";
   inherits: true;
   initial-value: transparent;
+}
+
+/* Written on every frame of a scroll through the leads (lead-depth.ts), for the
+   one element that is moved: registered as its own, so the browser styles that
+   element and not everything inside it. */
+@property --lead-scale {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+@property --head-tilt {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
 }
 
 /* Glass on Home's Team tiles (owner, live bench, 11 Dec 2026); the raised

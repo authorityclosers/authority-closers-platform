@@ -165,7 +165,7 @@ function TargetsSheet({
           disabled={bad || busy}
           onClick={() => void save()}
         >
-          Save targets
+          {busy ? "Saving…" : "Save targets"}
         </button>
       }
     >
