@@ -109,6 +109,27 @@ it("counts one seller as one, and claims nothing when nobody needs help", async 
   expect(host.textContent).not.toContain("0");
 });
 
+it("reads the team only after the day's calls, so the first screen comes first", async () => {
+  const answers = globalThis.fetch;
+  let calls: () => void = () => {};
+  const waits = new Promise<void>((done) => (calls = done));
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+    if (String(input).includes("/performance/sellers")) {
+      asked.push("calls asked");
+      await waits;
+    }
+    return answers(input);
+  });
+  late = [4, 0];
+  await draw(<TeamDayCard />);
+  expect(asked).toEqual(["calls asked"]);
+  expect(host.querySelector("a")).not.toBeNull();
+  calls();
+  await draw(<TeamDayCard />);
+  expect(asked.some((url) => url.endsWith("/targets/team"))).toBe(true);
+  expect(host.textContent).toContain("1 seller needs your help");
+});
+
 it("keeps the way in when the numbers don't load", async () => {
   down = true;
   await draw(<TeamDayCard />);
@@ -129,9 +150,9 @@ it("shows a seller their targets as progress", async () => {
     "Meetings this week4 of 3",
   ]);
   // Past the target the bar is full, never longer.
-  expect(
-    lines.map((line) => line.querySelector("i")?.style.transform),
-  ).toEqual(["scaleX(0.3)", "scaleX(1)"]);
+  expect(lines.map((line) => line.querySelector("i")?.style.transform)).toEqual(
+    ["scaleX(0.3)", "scaleX(1)"],
+  );
 });
 
 it("draws nothing for a seller with no targets", async () => {
