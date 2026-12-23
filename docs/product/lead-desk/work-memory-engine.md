@@ -32,39 +32,40 @@ engine passes the acceptance list in section 10.
 
 ### 2.1 What exists and stays
 
-| Piece | Use in the engine |
-|---|---|
-| `lead_desk_events` (kinds `call`, `result`, `note`, `message`, `stage`, `meeting`, `scheduled`, `suggestion`, ...), `command_id`, `actor_person_id`, `ix_lead_desk_event_actor` | The one record. New kinds: `task` and `email` (migration A). Proposals use the existing `suggestion` kind. |
-| `Lead.next_action_at`, `next_action_note` | Kept as a **projection**: the earliest open task of the lead's owner. Written only by the task writer, so every reader and the push sender keep working. |
-| `Lead.alerted_due_at`, `LeadMeeting.reminded_for` | Replaced by the reminder ledger (2.3) once tasks ship. The old fields stay until a later clean-up. |
-| `lead_desk_meetings` | A meeting is a task of type `meeting` with start, end and location. The meeting row keeps its Lead OS rules (one scheduled meeting per lead), and its task is linked by `task_id`. |
-| `lead_desk_whatsapp_messages`, social messages | Messages already stored. The timeline shows each one (not one line a day), and the extractor reads their text. |
-| `hours.py` (work hours), `sla.py` (first response) | Quiet hours, and SLA facts for the ranker. |
-| `push.py` (FCM, data-only, words fetched on the seller's own session) | Reminder delivery, unchanged. |
-| Call Reports (AI, when on) | Their next steps become proposals of the same shape as the rules' proposals. |
+| Piece                                                                                                                                                                           | Use in the engine                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lead_desk_events` (kinds `call`, `result`, `note`, `message`, `stage`, `meeting`, `scheduled`, `suggestion`, ...), `command_id`, `actor_person_id`, `ix_lead_desk_event_actor` | The one record. New kinds: `task` and `email` (migration A). Proposals use the existing `suggestion` kind.                                                                         |
+| `Lead.next_action_at`, `next_action_note`                                                                                                                                       | Kept as a **projection**: the earliest open task of the lead's owner. Written only by the task writer, so every reader and the push sender keep working.                           |
+| `Lead.alerted_due_at`, `LeadMeeting.reminded_for`                                                                                                                               | Replaced by the reminder ledger (2.3) once tasks ship. The old fields stay until a later clean-up.                                                                                 |
+| `lead_desk_meetings`                                                                                                                                                            | A meeting is a task of type `meeting` with start, end and location. The meeting row keeps its Lead OS rules (one scheduled meeting per lead), and its task is linked by `task_id`. |
+| `lead_desk_whatsapp_messages`, social messages                                                                                                                                  | Messages already stored. The timeline shows each one (not one line a day), and the extractor reads their text.                                                                     |
+| `hours.py` (work hours), `sla.py` (first response)                                                                                                                              | Quiet hours, and SLA facts for the ranker.                                                                                                                                         |
+| `push.py` (FCM, data-only, words fetched on the seller's own session)                                                                                                           | Reminder delivery, unchanged.                                                                                                                                                      |
+| Call Reports (AI, when on)                                                                                                                                                      | Their next steps become proposals of the same shape as the rules' proposals.                                                                                                       |
 
 ### 2.2 `lead_desk_tasks` (migration A)
 
-| Column | Notes |
-|---|---|
-| `id` uuid, `tenant_id`, `lead_id` | `(tenant_id, lead_id)` references the lead. |
-| `owner_person_id` | Who must do it. It follows the lead's owner on reassignment, with a `task` event. |
-| `created_by_person_id`, `command_id` | Unique `(tenant_id, command_id)`: idempotency. |
-| `kind` | `call_back`, `whatsapp`, `email`, `send_file`, `meeting`, `other`. |
-| `title` | Made from the kind and the lead ("Call back Asha"); the seller may change it. |
-| `note` | Up to 1,000 characters. |
-| `starts_at`, `ends_at` | `starts_at` is the due time. `ends_at` is set only for meetings. Calendar-friendly. |
-| `location` | Meetings: a place name or a link. |
-| `status` | `open`, `done`, `cancelled`. |
-| `done_at`, `done_by_person_id` | Set when done. |
-| `original_due_at`, `snoozes`, `rollovers` | How far a task moved: for honesty in the ranker and reports. |
-| `source`, `source_event_id` | `seller`, `after_call`, `note`, `message`, `commitment`, `report`, `meeting`, `adopted` (from `next_action`), `rule`. |
-| `remind_before` | Minutes. A default per kind (2.4); the seller may change it. |
-| `calendar_uid`, `revision` | `revision` rises with every change; a calendar uses it as `SEQUENCE`. |
-| `client_at` | When the last change was made on the device (offline rules, section 3). |
-| `created_at`, `updated_at` | |
+| Column                                    | Notes                                                                                                                 |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `id` uuid, `tenant_id`, `lead_id`         | `(tenant_id, lead_id)` references the lead.                                                                           |
+| `owner_person_id`                         | Who must do it. It follows the lead's owner on reassignment, with a `task` event.                                     |
+| `created_by_person_id`, `command_id`      | Unique `(tenant_id, command_id)`: idempotency.                                                                        |
+| `kind`                                    | `call_back`, `whatsapp`, `email`, `send_file`, `meeting`, `other`.                                                    |
+| `title`                                   | Made from the kind and the lead ("Call back Asha"); the seller may change it.                                         |
+| `note`                                    | Up to 1,000 characters.                                                                                               |
+| `starts_at`, `ends_at`                    | `starts_at` is the due time. `ends_at` is set only for meetings. Calendar-friendly.                                   |
+| `location`                                | Meetings: a place name or a link.                                                                                     |
+| `status`                                  | `open`, `done`, `cancelled`.                                                                                          |
+| `done_at`, `done_by_person_id`            | Set when done.                                                                                                        |
+| `original_due_at`, `snoozes`, `rollovers` | How far a task moved: for honesty in the ranker and reports.                                                          |
+| `source`, `source_event_id`               | `seller`, `after_call`, `note`, `message`, `commitment`, `report`, `meeting`, `adopted` (from `next_action`), `rule`. |
+| `remind_before`                           | Minutes. A default per kind (2.4); the seller may change it.                                                          |
+| `calendar_uid`, `revision`                | `revision` rises with every change; a calendar uses it as `SEQUENCE`.                                                 |
+| `client_at`                               | When the last change was made on the device (offline rules, section 3).                                               |
+| `created_at`, `updated_at`                |                                                                                                                       |
 
 Indexes:
+
 - `(tenant_id, owner_person_id, starts_at) WHERE status = 'open'`: Tasks and reminders.
 - `(tenant_id, lead_id, status)`: the lead page.
 - `(tenant_id, updated_at)`: calendar sync.
@@ -79,14 +80,14 @@ the inbox show the same reminders.
 
 ### 2.4 Defaults per kind
 
-| Kind | Remind before | When no time is given | Doing it from its row |
-|---|---|---|---|
-| Call back | 5 min | In 1 hour | Places the call |
-| WhatsApp | 0 | In 1 hour | Opens WhatsApp with the note as the message |
-| Email | 0 | Today 17:00 | Opens mail with the subject |
-| Send brochure/file | 0 | In 1 hour | Opens the share sheet |
-| Meeting | 120 min if in person, 30 min if online | Has none (asks) | Opens the link or maps |
-| Other | 0 | Tomorrow 10:00 | Opens the lead |
+| Kind               | Remind before                          | When no time is given | Doing it from its row                       |
+| ------------------ | -------------------------------------- | --------------------- | ------------------------------------------- |
+| Call back          | 5 min                                  | In 1 hour             | Places the call                             |
+| WhatsApp           | 0                                      | In 1 hour             | Opens WhatsApp with the note as the message |
+| Email              | 0                                      | Today 17:00           | Opens mail with the subject                 |
+| Send brochure/file | 0                                      | In 1 hour             | Opens the share sheet                       |
+| Meeting            | 120 min if in person, 30 min if online | Has none (asks)       | Opens the link or maps                      |
+| Other              | 0                                      | Tomorrow 10:00        | Opens the lead                              |
 
 ### 2.5 `next_action`, backward compatible
 
@@ -114,6 +115,7 @@ the inbox show the same reminders.
 
 `lead_desk/tasks.py` holds `TaskBook` with `create`, `reschedule`, `snooze`, `done`,
 `undo`, `cancel`, `reassign` and `adopt`.
+
 - Each runs in the caller's transaction, locks the task row, writes the row and **one**
   `task` event with v1 keys: `action`, `task_id`, `kind`, `due_at`, `from_due_at`, `title`,
   `source`, `commitment` and `client_at`.
@@ -125,6 +127,7 @@ the inbox show the same reminders.
 
 **Offline and conflicts.** Each change carries `client_at` and the `revision` it saw. A
 change made on an older revision is merged by these rules, not refused:
+
 1. Same `command_id`: nothing new; the current state is answered.
 2. `done` versus `reschedule`/`snooze`: the change with the later `client_at` wins. The
    other is kept in the history as `superseded`.
@@ -136,12 +139,15 @@ change made on an older revision is merged by these rules, not refused:
 The web and the Android app already queue lead-desk writes durably (the builder's
 `sync/write-queue.ts`, 41b2e08d, owner P0): a write is stored on the phone before it is
 sent and retried until the server confirms, and a kept write answers `LeadsError.kept`.
-Task commands go through the same queue. The server's idempotency makes every retry
-safe, and a sheet treats a kept write as saved ("Saved on this phone, sending…").
+A new task goes through the same queue (23 Dec 2026); one whose time went by while it
+waited is due now. Done, undo, cancel and snooze are sent at once and say so when Sales
+XRay doesn't answer. The server's idempotency makes every retry safe, and a sheet treats
+a kept write as saved ("Saved on this phone, sending…").
 
 ## 4. Commitment extraction: rules first
 
 Input:
+
 - the outcome note after a call;
 - a typed note;
 - a WhatsApp message the seller sends or receives;
@@ -152,6 +158,7 @@ confidence, evidence (the span), source_event_id}`, stored as a `suggestion` eve
 for one-tap confirm or dismiss.
 
 Pipeline (pure, `lead_desk/commitments.py`):
+
 1. **Normalise.** Lowercase; Devanagari digits to ASCII; unify "5.30", "5:30" and "530";
    strip punctuation.
 2. **Kind cues**, a lexicon per language:
@@ -187,6 +194,7 @@ is not proposed again.
 
 Each due of an open task reminds **once** (orchestrator, 24 Oct 2026: "a promise at 5:30
 makes a reminder at 5:25, overdue at 5:31, one notification only"):
+
 - `before` at `starts_at - remind_before` when the kind has a lead time (a call back, a
   meeting);
 - else `due` at `starts_at`;
@@ -194,6 +202,7 @@ makes a reminder at 5:25, overdue at 5:31, one notification only"):
   work, saying it is overdue).
 
 Rules:
+
 - **Snooze** moves `starts_at` (by 15 min, 1 h, this evening or tomorrow), records
   `original_due_at` and re-plans. The ledger keys on `for_due_at`, so each due reminds once.
 - **Quiet hours:** a reminder that falls outside the seller's work hours is deferred to the
@@ -215,6 +224,7 @@ Rules:
 ## 6. The next best action (`lead_desk/next_best.py`, pure)
 
 Candidates for a seller:
+
 - open tasks that are overdue or due within 2 hours;
 - promised call-backs (`source = commitment`);
 - hot leads gone quiet (stage at or past "qualified", with the last contact older than the
@@ -224,16 +234,16 @@ Candidates for a seller:
 
 Score = Σ wᵢ · fᵢ, each fᵢ between 0 and 1, each with its words:
 
-| Factor | f | Words |
-|---|---|---|
-| Overdue | min(1, minutes overdue / 120) | "20 min overdue" |
-| A promise | 1 if from a commitment | "promised a 5:30 call" |
-| Due soon | 1 − minutes to due / 120, within 2 h | "due in 15 min" |
-| Missed caller | 1 | "called you, not reached" |
-| SLA | lead age / first-response target, capped at 1 | "new lead, 25 min waiting" |
+| Factor        | f                                             | Words                      |
+| ------------- | --------------------------------------------- | -------------------------- |
+| Overdue       | min(1, minutes overdue / 120)                 | "20 min overdue"           |
+| A promise     | 1 if from a commitment                        | "promised a 5:30 call"     |
+| Due soon      | 1 − minutes to due / 120, within 2 h          | "due in 15 min"            |
+| Missed caller | 1                                             | "called you, not reached"  |
+| SLA           | lead age / first-response target, capped at 1 | "new lead, 25 min waiting" |
 | Hot and quiet | min(1, (hours since contact / rot_hours) − 1) | "Interested, quiet 3 days" |
-| Stage weight | milestone rank / max rank | "Meeting booked" |
-| Just talked | −1 if contacted in the last 30 min | (pushes down) |
+| Stage weight  | milestone rank / max rank                     | "Meeting booked"           |
+| Just talked   | −1 if contacted in the last 30 min            | (pushes down)              |
 
 - Default weights: overdue 3, promise 3, missed caller 2.5, due soon 2, SLA 2, hot and
   quiet 1.5, stage 1, just talked 2.
@@ -329,6 +339,7 @@ Score = Σ wᵢ · fᵢ, each fᵢ between 0 and 1, each with its words:
     audit trail keeps the counts, not the words.
 
 **Beyond the list:**
+
 - Property tests:
   - the planner: any chain of snoozes and reschedules gives at most one reminder per
     (task, kind, due);

@@ -28,9 +28,9 @@
  * - Changes belong to the person and workspace that made them, and are only
  *   sent again for them; logging out keeps them for the next sign-in here.
  * - Only a seller's own entries wait (results, notes, stages, follow-ups,
- *   logged calls, new or edited leads, meetings). Settings, bulk changes,
- *   assigning and deleting fail visibly as before: sending them hours later
- *   could surprise someone.
+ *   logged calls, new or edited leads, meetings, new tasks). Settings, bulk
+ *   changes, assigning and deleting fail visibly as before: sending them hours
+ *   later could surprise someone.
  */
 
 import { useSyncExternalStore } from "react";
@@ -303,6 +303,8 @@ export function setWriteIdentity(next: string | null) {
 }
 
 const COMMAND_KEYS = ["command_id", "commandId"] as const;
+/** The moment of the tap: no part of what the change says. */
+const TAP_KEY = "client_at";
 
 function parseBody(body: BodyInit | null | undefined) {
   if (typeof body !== "string") return null;
@@ -333,12 +335,16 @@ function withCommand(body: Record<string, unknown>, id: string) {
 /** The body without its command id, keys in order: the same change compares equal. */
 function essence(body: Record<string, unknown>): string {
   const keys = Object.keys(body)
-    .filter((key) => !(COMMAND_KEYS as readonly string[]).includes(key))
+    .filter(
+      (key) =>
+        key !== TAP_KEY && !(COMMAND_KEYS as readonly string[]).includes(key),
+    )
     .sort();
   return JSON.stringify(keys.map((key) => [key, body[key]]));
 }
 
 const LEAD = /\/leads\/([0-9a-f-]{36})(?:\/|$)/i;
+const TASK = "A task";
 
 /** A seller's own entry, in words; null for a change that doesn't wait. */
 export function writeLabel(method: string, url: string): string | null {
@@ -357,6 +363,8 @@ export function writeLabel(method: string, url: string): string | null {
     if (/\/meetings\/[^/]+\/(done|not-held)$/.test(path))
       return "A meeting result";
     if (/\/lead-desk\/leads$/.test(path)) return "A new lead";
+    // A new one, on a lead or one's own.
+    if (/\/lead-desk\/(?:leads\/[^/]+\/)?tasks$/.test(path)) return TASK;
   }
   if (method === "PATCH" && /\/lead-desk\/leads\/[^/]+$/.test(path))
     return "A lead's details";
@@ -383,17 +391,33 @@ function onBase(body: Record<string, unknown>, revision: number) {
 /** The next call's time, as a call result, a stage change and a follow-up say it. */
 const NEXT_CALL_KEYS = ["follow_up_at", "next_action_at", "at"] as const;
 
+/** A time in a body, or NaN. */
+const timeIn = (value: unknown) =>
+  typeof value === "string" ? Date.parse(value) : NaN;
+
 /**
- * A next call that was ahead when it was picked (`since`) and went by while
- * the change waited here is due now: the server refuses a time gone by, and
- * with it the call's result.
+ * A next call that was ahead when it was picked and went by while the change
+ * waited here is due now: the server refuses a time gone by, and with it the
+ * call's result. A task whose start went by is due now too (the server takes
+ * none more than a day old), and one with an end keeps its length.
  */
-function dueByNow(body: Record<string, unknown>, since: number) {
+function dueByNow(
+  { label, at: since }: Pick<QueuedWrite, "label" | "at">,
+  body: Record<string, unknown>,
+) {
   const now = Date.now();
   const next = { ...body };
+  if (label === TASK) {
+    const starts = timeIn(next.starts_at);
+    if (starts < now) {
+      const lasts = timeIn(next.ends_at) - starts;
+      next.starts_at = new Date(now).toISOString();
+      if (lasts > 0) next.ends_at = new Date(now + lasts).toISOString();
+    }
+    return next;
+  }
   for (const key of NEXT_CALL_KEYS) {
-    const said = next[key];
-    const time = typeof said === "string" ? Date.parse(said) : NaN;
+    const time = timeIn(next[key]);
     if (time > since && time < now) next[key] = new Date(now).toISOString();
   }
   return next;
@@ -631,7 +655,7 @@ export function replayWrites({ force = false } = {}): Promise<void> {
             item.url,
             {
               method: item.method,
-              body: body ? JSON.stringify(dueByNow(body, item.at)) : item.body,
+              body: body ? JSON.stringify(dueByNow(item, body)) : item.body,
               credentials: "same-origin",
               cache: "no-store",
               redirect: "error",
@@ -719,7 +743,7 @@ export async function resendWrite(id: string): Promise<boolean> {
     body = onBase(body, revision);
   }
   const now = Date.now();
-  const again = JSON.stringify(dueByNow(body, item.at));
+  const again = JSON.stringify(dueByNow(item, body));
   update(id, (old) => ({
     ...old,
     body: again,
