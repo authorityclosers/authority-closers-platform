@@ -144,8 +144,13 @@ it("opens Ask Dipak on his home's own head, and a lesson under the bar", async (
   noteAsked("/ask-dipak?lesson=PB03");
   await show(HERE, <RouteLoading key="lesson" pathname="/ask-dipak" />);
   expect(outline()).toBeNull();
-  // Another link pressed before: nothing says it is the home.
+  // Another link pressed before: his home, as nearly every way in is.
   noteAsked("/leads");
   await show(HERE, <RouteLoading key="other" pathname="/ask-dipak" />);
+  expect(outline()).not.toBeNull();
+  // A cold start on a lesson: the address says so.
+  window.history.replaceState(null, "", "/ask-dipak?lesson=PB03");
+  await show(HERE, <RouteLoading key="cold" pathname="/ask-dipak" />);
   expect(outline()).toBeNull();
+  window.history.replaceState(null, "", "/");
 });

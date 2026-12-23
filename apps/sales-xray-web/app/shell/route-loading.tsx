@@ -19,7 +19,7 @@
  */
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import type { ComponentType } from "react";
+import { useSyncExternalStore, type ComponentType } from "react";
 
 import { AcquisitionShell } from "../acquisition-shell";
 import { callIdFromPath } from "../analysis-routes";
@@ -210,15 +210,21 @@ function ResultsWaiting() {
 function GrowthWaiting() {
   return <OutlineLoading active="dashboard" pageName="Growth" />;
 }
-/** The part of Ask Dipak a pressed link opens; by any other way in, the bar
- *  stays until the page itself says. */
-function AskDipakWaiting() {
+const isAskDipak = (path: string) => /^\/ask-dipak\/?$/.test(path);
+const subscribeNothing = () => () => {};
+
+/** Whether Ask Dipak opens on its home: what the address says where it is his
+ *  already (a cold start, Back), else what the pressed link says. */
+function askHomeOpens(): boolean {
+  if (isAskDipak(window.location.pathname))
+    return opensAskHome(window.location.search);
   const href = lastAsked();
-  return (
-    <AskDipakOutline
-      home={/^\/ask-dipak\/?(?:[?#]|$)/.test(href) && opensAskHome(href)}
-    />
-  );
+  return !isAskDipak(href.split(/[?#]/)[0]) || opensAskHome(href);
+}
+
+function AskDipakWaiting() {
+  const home = useSyncExternalStore(subscribeNothing, askHomeOpens, () => true);
+  return <AskDipakOutline home={home} />;
 }
 /** Full screen on a phone, as Chats itself: no bars that then vanish. */
 function ChatsWaiting() {

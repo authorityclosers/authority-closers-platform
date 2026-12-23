@@ -5,6 +5,8 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 import { AcquisitionShell } from "../acquisition-shell";
+import { identityOf } from "../calls-cache";
+import { useKeptReady } from "../shell/kept-data";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
 import { useWorkspaceAccess } from "../workspace-access";
 import { AskDipakOutline, opensAskHome } from "./ask-dipak-outline";
@@ -45,9 +47,15 @@ export function AskDipakRoute() {
     access?.authenticated === true && access.status === "ready"
       ? (access.context?.personId ?? null)
       : null;
-  if (personId) return <Signed personId={personId} />;
+  // It opens with the last conversation and the pinned skills this device
+  // keeps, so nothing pushes his topics down a moment later.
+  const kept = useKeptReady(identityOf(access?.context));
+  if (personId && kept) return <Signed personId={personId} />;
   const loading =
-    !access || access.authenticated === null || access.status === "loading";
+    personId !== null ||
+    !access ||
+    access.authenticated === null ||
+    access.status === "loading";
   if (loading) return <AskDipakOutline home={opensAskHome(query)} />;
   return (
     <AcquisitionShell

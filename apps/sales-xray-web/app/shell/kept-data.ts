@@ -105,7 +105,8 @@ let store: KeptStore = indexedStore();
 const memory = new Map<string, Entry>();
 const listeners = new Set<() => void>();
 /** Whose entries have been brought from the device, once per start. */
-let warmed: { owner: string; done: Promise<void> } | null = null;
+let warmed: { owner: string; done: Promise<void>; ready: boolean } | null =
+  null;
 /** Moves when everything is forgotten: a slower device read then stops. */
 let round = 0;
 
@@ -151,7 +152,8 @@ export function warmKept(owner: string | null | undefined): Promise<void> {
   if (!owner) return Promise.resolve();
   if (warmed?.owner === owner) return warmed.done;
   const asked = round;
-  const done = (async () => {
+  const started = { owner, done: Promise.resolve(), ready: false };
+  started.done = (async () => {
     const entries = await store.all().catch(() => [] as Entry[]);
     if (asked !== round) return;
     const stale = entries.filter(
@@ -163,10 +165,11 @@ export function warmKept(owner: string | null | undefined): Promise<void> {
       // Something newer from this visit stays.
       if (!memory.has(keyOf(entry))) memory.set(keyOf(entry), entry);
     }
+    started.ready = true;
     tell();
   })();
-  warmed = { owner, done };
-  return done;
+  warmed = started;
+  return started.done;
 }
 
 /** Memory, else the device: for code outside a component. */
@@ -210,6 +213,30 @@ export function useKept<T>(
   }, [owner]);
   if (asked === null) return null;
   return first?.key === asked ? first.value : now;
+}
+
+/** The longest a screen waits for the device before it draws without it. */
+export const KEPT_WAIT_MS = 400;
+
+/**
+ * True once this owner's screens are in memory (or the device takes too long):
+ * a screen that opens with what it showed last stands in its outline until
+ * then, so nothing is filled in between its first two frames.
+ */
+export function useKeptReady(owner: string | null | undefined): boolean {
+  const ready = useSyncExternalStore(
+    subscribe,
+    () => !owner || (warmed?.owner === owner && warmed.ready),
+    () => false,
+  );
+  const [late, setLate] = useState<string | null>(null);
+  useEffect(() => {
+    if (!owner) return;
+    void warmKept(owner);
+    const timer = setTimeout(() => setLate(owner), KEPT_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [owner]);
+  return ready || late === owner;
 }
 
 /** The longest log out waits for the device to answer that it is empty. */

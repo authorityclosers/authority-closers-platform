@@ -7,7 +7,7 @@ import { EMPTY_CHAT_STATE, saveState, storageKey } from "./chat-state";
 
 vi.mock("../workspace-access", () => ({ useWorkspaceAccess: () => null }));
 vi.mock("../calls-cache", () => ({
-  identityOf: () => ({}),
+  identityOf: () => '["consent-test","session","workspace"]',
   readCallsList: async () => ({ submissions: [] }),
 }));
 vi.mock("../notice-center", () => ({ notify: vi.fn() }));
