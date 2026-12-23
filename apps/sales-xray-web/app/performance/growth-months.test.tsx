@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -224,4 +226,12 @@ it("knows a month's days", () => {
     }),
   ).toEqual({ from: "2026-10-01", to: "2026-10-31" });
   expect(daysOf({ start: "", end: "" })).toBeNull();
+});
+
+it("keeps this month within reach however many months there are", () => {
+  // The rail runs from its right end: packed to the left by justify-content,
+  // the newest months stood outside what a computer can scroll to.
+  const css = readFileSync("app/performance/growth-days.module.css", "utf8");
+  for (const rule of css.matchAll(/\.rail[^{]*\{[^}]*\}/g))
+    expect(rule[0]).not.toContain("justify-content");
 });

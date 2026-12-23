@@ -160,3 +160,58 @@ def test_a_past_month_and_its_lists(postgres_harness: Any, tmp_path: Path) -> No
             assert page["view_counts"]["all"] == page["total"]
 
     run(exercise())
+
+
+def test_every_moved_number_is_as_long_as_its_list(postgres_harness: Any, tmp_path: Path) -> None:
+    """An archived lead, one in the Bin and an old one filed as history: each is in both the
+    number and the list it opens, or in neither."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            now = datetime.now(UTC)
+            today = now.astimezone(IST).date().isoformat()
+            plain, archived, binned, old, cold = [
+                UUID(await here.add(f"Fictional Moved {n}", f"98760 6815{n}")) for n in range(1, 6)
+            ]
+            mover = here.seller.person_id
+            async with here.setup.sessions() as db, db.begin():
+                for lead, values in (
+                    (archived, {"archived_at": now}),
+                    (binned, {"binned_at": now}),
+                    (old, {"pipeline": "history"}),
+                    (cold, {"pipeline": "cold"}),
+                ):
+                    await db.execute(update(Lead).where(Lead.id == lead).values(**values))
+                for stage in ("interested", "won"):
+                    for lead in (plain, archived, binned, old, cold):
+                        db.add(
+                            LeadEvent(
+                                id=uuid4(),
+                                tenant_id=here.tenant_id,
+                                lead_id=lead,
+                                kind="stage",
+                                actor_person_id=None if lead == old else mover,
+                                data={"stage": stage, "from_stage": "new"},
+                                created_at=now,
+                            )
+                        )
+            here.as_admin()
+
+            async def read(path: str, **query: str) -> dict[str, Any]:
+                answer = await here.client.get(f"{BASE}{path}", params=query)
+                assert answer.status_code == 200, answer.text
+                body: dict[str, Any] = answer.json()
+                return body
+
+            effort = await read("/performance/sellers", days="1")
+            report = await read("/reports/performance", days="1")
+            for what in ("interested", "won"):
+                ask = {"scope": "team", "moved": what, "moved_from": today, "moved_to": today}
+                whole = await read("/leads", view="all", **ask)
+                assert report["current"][what] == whole["total"] == 3, what
+                for side, leads in (("inbound", {plain, archived}), ("cold", {cold})):
+                    page = await read("/leads", view="all", side=side, **ask)
+                    assert {UUID(row["lead_id"]) for row in page["leads"]} == leads, (what, side)
+                    assert effort[side][what] == page["total"], (what, side)
+
+    run(exercise())

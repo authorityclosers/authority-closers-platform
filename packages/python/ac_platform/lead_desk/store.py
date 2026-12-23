@@ -2663,7 +2663,11 @@ class LeadDesk:
             # and L1 #166: "All Leads 1.8K" on both sides read as unscoped; All Leads listed
             # both sides from 2 Nov 2026 until then). A search also finds an old lead kept as
             # history: "this person enquired in June".
-            if side is not None:
+            if side is not None and moved is not None:
+                # The side Growth counted the lead on (lead_side), archived since or not.
+                old = func.coalesce(Lead.pipeline, "live").in_(NOT_INBOUND)
+                where.append(old if side == "cold" else ~old)
+            elif side is not None:
                 where.append(
                     or_(on_side(side), Lead.pipeline == HISTORY, Lead.archived_at.is_not(None))
                     if search
@@ -8040,6 +8044,7 @@ class LeadDesk:
                     func.coalesce(
                         wrote["from_stage"].as_string(), wrote["previous_stage"].as_string()
                     ).label("before"),
+                    Lead.binned_at,
                 )
                 .join(
                     Lead, and_(Lead.id == LeadEvent.lead_id, Lead.tenant_id == LeadEvent.tenant_id)
@@ -8188,6 +8193,8 @@ class LeadDesk:
                 into["away"] += row.away
                 into["reached"].add(row.lead_id)
         for move in moves:
+            if move.binned_at is not None:
+                continue  # In the Bin: in no list, so in no number that opens one.
             into = bucket(move.actor_person_id, sides.get(move.lead_id, "inbound"))
             if move.kind == "meeting":
                 if move.action == "scheduled":
@@ -8717,8 +8724,12 @@ class LeadDesk:
                     LeadEvent.kind.in_(("result", "stage")),
                     LeadEvent.created_at >= before,
                     LeadEvent.created_at < until,
-                    # An answer its seller undid moved nobody (ph1-40).
+                    # An answer its seller undid moved nobody (ph1-40), and an old lead filed
+                    # as history is no one's win; the Bin is in no list. As the lists these
+                    # numbers open (months.moved_leads).
                     not_undone(),
+                    LeadEvent.actor_person_id.is_not(None),
+                    Lead.binned_at.is_(None),
                     *await self._counted_leads(),
                 )
             )
@@ -8769,7 +8780,8 @@ class LeadDesk:
                 continue  # A merge's own move, or the stage list's: nobody's sale.
             tallies = tallies_at(actor, at)
             stage = data.get("stage")
-            if stage in ("interested", "won") and stage != data.get("from_stage"):
+            came = data.get("from_stage") or data.get("previous_stage")
+            if stage in ("interested", "won") and stage != came:
                 for tally in tallies:
                     tally[stage].add(lead_id)
 
