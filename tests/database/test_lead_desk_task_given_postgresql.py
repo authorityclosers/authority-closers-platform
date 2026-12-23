@@ -188,3 +188,25 @@ def test_no_alert_at_night_or_for_what_was_seen(postgres_harness: Any, tmp_path:
                 assert await db.scalar(sent) == 1
 
     run(exercise())
+
+
+def test_no_news_after_its_own_reminder(postgres_harness: Any, tmp_path: Path) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            await phone(here)
+            # Given at night, due at half past nine: its early reminder goes at half past
+            # eight, before the day in which news of it may ring.
+            opens = NIGHT.replace(hour=3, minute=30) + timedelta(days=1)
+            task = await give(here, "Meet the family", NIGHT, opens + timedelta(minutes=30))
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(LeadTask)
+                    .where(LeadTask.id == UUID(task))
+                    .values(kind="meeting", remind_before_minutes=60)
+                )
+            async with here.setup.sessions() as db, db.begin():
+                (reminder,) = await task_push.collect_personal(db, opens - timedelta(minutes=30))
+            assert [str(one) for one in reminder.task_ids] == [task]
+            assert await collect(here, opens) == []
+
+    run(exercise())

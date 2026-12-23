@@ -5,8 +5,9 @@
   like the Founders Brain's news (``ask_dipak.founders_brain_notice``); it shows only in its
   own workspace.
 - One phone alert, inside the team's work hours (9 to 8 where none are set): a task given at
-  night waits for the morning. None when the line was read by then, the task is done, or it is
-  due within ``SOON`` (its own reminder says it), and none to who switched every alert off.
+  night waits for the morning. None when the line was read by then, the task is done, its own
+  reminder went first or it is due within ``SOON`` (that reminder says it), and none to who
+  switched every alert off.
 
 The alert goes once: the pass writes a row to the reminder ledger first, kept under the moment
 the task was given, which no reminder uses (``task_push``). It carries ids only; the app reads
@@ -131,11 +132,10 @@ async def collect(db: AsyncSession, now: datetime) -> list[task_push.PersonalTas
                     Membership.status == "active",
                     Membership.ended_at.is_(None),
                 ),
+                # Told before, or its own reminder already went (an early one, for a meeting).
                 ~exists().where(
                     LeadTaskReminder.tenant_id == LeadTask.tenant_id,
                     LeadTaskReminder.task_id == LeadTask.id,
-                    LeadTaskReminder.kind == LEDGER,
-                    LeadTaskReminder.for_due_at == LeadTask.created_at,
                 ),
             )
             .order_by(LeadTask.created_at, LeadTask.id)
