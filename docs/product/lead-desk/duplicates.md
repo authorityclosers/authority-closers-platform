@@ -80,26 +80,41 @@ only add to the queue, never merge.
 - Its moves and the kept lead's stage move carry source `merge`. These are bookkeeping
   (`transitions.stages_changed`): never progress, an ad conversion or a seller's work. Partner
   webhooks never send stage moves.
-- **Moved with the lead:** history, meetings, tasks, WhatsApp and social messages, AI reply drafts,
-  and calls.
+- **Moved with the lead:** history, meetings, tasks, WhatsApp and social messages, e-mails, AI reply
+  drafts, and calls. Open tasks go to the list of whoever has the lead.
+- **Next call:** the sooner of the two, with its note. A lead nobody has called yet waits in To Call:
+  if it came in by an enquiry after the last thing done on the other lead, the next call is now.
+- **Where the person is:** the kept lead is on the desk when either lead was, and on Inbound when
+  either open lead was. An old lead kept as history joins the other lead's side.
+- **Sales:** a Won lead's amount goes with its Won, with the day it was won. Two Won leads that each
+  have an amount are two sales: Merge says so and changes nothing. If it was one sale, move one of
+  them out of Won first. A Won lead and an enquiry that came in after it was Won stay two leads until
+  that enquiry is closed.
 - **Kept where they were made:** ad conversions, partner events, SLA records and read marks.
 - **Two open meetings:** the merged lead's meeting is cancelled first, with a history line, so the
   kept lead has one.
 - **Numbers:** the merged lead's phone numbers go among the kept lead's more numbers, up to five;
   the history line says when one had no room. A call with any of them, from the phone's log, a
   recording or a dial made before the merge, is the kept lead's. An unmerge takes them off again.
+  Such a call keeps the merged lead's id in its own data (`merged_lead` in the call event, or in the
+  phone's line about a dial).
 - **Repeats:** a new record that matches the merged lead (its phone) joins the kept lead (`_live`
-  in the store).
-- **Unmerge:** moves every recorded row back. It restores the merged lead's stage, and the kept
-  lead's stage and owner if nobody changed them since. It clears the fields the merge filled where
-  they are unchanged, and reopens the task and meeting it cancelled.
+  in the store). So do its WhatsApp messages and a STOP, and Add lead names the kept lead.
+- **Unmerge:** moves every recorded row back, with the calls that name the merged lead, their
+  recordings, and the messages and replies from its number and address. Each lead has its own next
+  call, stage, "since" dates, side and amount again; what someone changed on the kept lead since
+  stays. It clears the fields the merge filled where they are unchanged, and reopens the task and
+  meeting it cancelled. Notes, results and tasks added in between stay on the kept lead.
+- **Order:** merges into one lead are taken back the last one first; an earlier one answers 409 and
+  names the one to take back before it.
 - **"Worked before":** a history line names the other sellers. Their view access to the kept lead
   comes with D4.
 
 ## 4. Who gets the merged lead
 
 - **One seller active:** the seller with the most recent human activity on either lead in the last 14
-  days.
+  days. A merge's own moves and a task handed over are nobody's activity, and only someone who still
+  sells here is counted.
 - **Two sellers active:** the review sheet asks the manager, defaulting to the most recent. The other
   seller is told, keeps view access, and sees a "worked before" note.
 - **Nobody active:** the earliest assignee.
@@ -118,7 +133,8 @@ only add to the queue, never merge.
 **As built (D4, `lead_desk/duplicate_queue.py`):**
 
 - `GET /v1/lead-desk/duplicates` (`?band=` optional): the pairs, the likeliest first (50 at
-  most), with counts by band. Owners and admins only; a seller gets 403.
+  most), with counts by band. Owners and admins only; a seller gets 403. A pair with a lead in the
+  Bin is left out, here and on the lead page, until that lead is restored.
 - `GET /duplicates/{pair_id}`: one pair side by side, each lead's own activity, the lead a
   merge keeps, who has it and the one-line reason. With two sellers active lately,
   `choose_owner` is true and `owner_choices` lists them (the most recent first).
