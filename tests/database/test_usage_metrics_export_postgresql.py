@@ -17,7 +17,9 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import select, text
 
+from ac_platform.audit.service import AuditRepository
 from ac_platform.call_ai.policy import FAILURE_CODES
+from ac_platform.conversation_intelligence import auto_start
 from ac_platform.conversation_intelligence.brain4_models import ConversationBrain4Job
 from ac_platform.conversation_intelligence.cost_metrics import SCHEMA, parse_export, price
 from ac_platform.conversation_intelligence.models import (
@@ -109,6 +111,92 @@ def test_export_reads_a_real_step_and_its_open_hold_read_only(
         assert reservation_id  # the same hold the settlement test settles
         written = json.dumps(document)
         assert prepared.data.hex()[:32] not in written  # no audio, only numbers and labels
+
+    run(exercise())
+
+
+def test_export_counts_the_calls_that_never_got_an_analysis(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """The audio check failed for good, or the start by itself was refused for good."""
+
+    async def exercise() -> None:
+        engine, sessions, prepared, _ = await _uncertain_hold(
+            postgres_harness, tmp_path, max_cost_paise=2_000
+        )
+        now = datetime.now(UTC)
+
+        async def failed() -> int:
+            found = (await _export_now(engine))["call_trouble"]
+            assert (found["stuck"], found["no_scores"]) == (0, 0)
+            return int(found["failed"])
+
+        async def audio_check(status: str, ended: datetime | None = None) -> None:
+            async with engine.begin() as connection:
+                changed = await connection.execute(
+                    text(
+                        "UPDATE jobs SET status = :status, dead_lettered_at = :ended,"
+                        " last_error = 'conversation_local_phase_failed'"
+                        " WHERE kind = 'conversation.inspect_local.v1'"
+                    ),
+                    {"status": status, "ended": ended},
+                )
+                assert changed.rowcount == 1
+
+        async def waiting(reason: str, **values: Any) -> None:
+            async with sessions() as db, db.begin():
+                await AuditRepository(db).append(
+                    tenant_id=prepared.state.tenant_id,
+                    actor_person_id=prepared.state.person_id,
+                    session_id=prepared.state.session_id,
+                    action=auto_start.WAITING,
+                    resource_type="conversation_recording",
+                    resource_id=prepared.recording_id,
+                    payload={"submission_id": str(uuid4()), "reason": reason, **values},
+                )
+
+        try:
+            assert await failed() == 0
+            await audio_check("dead_letter", now)
+            assert await failed() == 1
+            await audio_check("dead_letter", now - timedelta(days=2))
+            assert await failed() == 0
+            await audio_check("succeeded")
+            assert await failed() == 0
+
+            # Refused for the moment, it is tried again by itself; after the last time not.
+            await waiting("ConversationConflict", again_at=now.isoformat(timespec="seconds"))
+            assert await failed() == 0
+            await waiting("ConversationConflict")
+            assert await failed() == 1
+            for reason in sorted(auto_start.FOR_A_PERSON):
+                await waiting(reason)
+                assert await failed() == 0, reason
+            await waiting("ConversationConflict")
+            assert await failed() == 1
+
+            # Its person started it: the plan says how it goes from here.
+            async with sessions() as db, db.begin():
+                db.add(
+                    ConversationProcessingPlan(
+                        id=uuid4(),
+                        tenant_id=prepared.state.tenant_id,
+                        person_id=prepared.state.person_id,
+                        session_id=prepared.state.session_id,
+                        recording_id=prepared.recording_id,
+                        generation=1,
+                        manifest={},
+                        plan_sha256="a" * 64,
+                        state="quoted",
+                        expires_at=now + timedelta(hours=20),
+                        next_check_at=now,
+                        progress={},
+                        created_at=now,
+                    )
+                )
+            assert await failed() == 0
+        finally:
+            await engine.dispose()
 
     run(exercise())
 

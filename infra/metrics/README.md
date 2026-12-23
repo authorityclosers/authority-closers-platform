@@ -40,9 +40,10 @@ After each export, `ac-budget-alerts --apply` reads the store (production only u
   Pulse can't be reached; the task then follows.
 - **Ceiling changes.** It sends the owner one Telegram line (through `ac-notify-owner`) for each change of the AI budget ceiling or period in Admin. Cap raises send nothing.
 - **Calls that need a look (22 Dec 2026).** One more Pulse task and one Telegram line while calls
-  stopped before their report in the last day, are still running after 20 minutes, or have a report
-  without coaching scores after 30. More of them later get at most one line an hour. Counts only;
-  the link opens Admin's health page.
+  stopped before their report in the last day (also when their audio check failed, or their start
+  was refused and isn't tried again), are still running after 20 minutes, or have a report without
+  coaching scores after 30. More of them later get at most one line an hour. Counts only; the link
+  opens Admin's health page.
 
 **When Pulse or Telegram is away.** Each gets 30 seconds to answer; longer counts as away.
 
