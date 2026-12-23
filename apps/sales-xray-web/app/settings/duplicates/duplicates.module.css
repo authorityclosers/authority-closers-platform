@@ -32,8 +32,10 @@
   line-height: var(--sx-leading-24);
 }
 
+/* As wide as "Look again" also while it says "Looking…". */
 .look {
   flex: none;
+  min-width: calc(var(--sx-text-sm) * 5.26 + 55px);
 }
 
 .look svg {
@@ -154,9 +156,15 @@
   box-shadow: var(--sx-focus-ring);
 }
 
+/* "Taking back…" fits the room of "Take back", so nothing beside it moves. */
 .back {
   flex: none;
-  min-width: 104px;
+  min-width: max(104px, calc(var(--sx-text-sm) * 4.86 + 34px));
+}
+
+.back[aria-busy] {
+  padding: 0 4px;
+  font-size: var(--sx-text-xs);
 }
 
 .more {
