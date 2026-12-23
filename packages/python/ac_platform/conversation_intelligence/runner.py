@@ -25,6 +25,18 @@ _MAX_DELAY = timedelta(minutes=15)
 # Each provider consumer holds one database connection across its provider
 # call and starts one bounded provider child; keep the ceiling small.
 MAX_PROVIDER_CONSUMERS = 8
+# After a failed local job the next one starts at once. Several failures without one job done
+# in between point at the machine, not at a file: the pause then doubles up to the longest
+# one here, so that the calls in the queue keep their tries.
+_FAILED_PAUSE = timedelta(seconds=1)
+_FAILED_PAUSE_MAX = timedelta(seconds=30)
+
+
+class LocalJobFailed(RuntimeError):
+    """One inspection or erasure job failed, and its own record already says so.
+
+    The job keeps its attempts and its waiting time; the worker goes on with the next one.
+    """
 
 
 class ConversationRetentionStep(Protocol):
@@ -34,7 +46,8 @@ class ConversationRetentionStep(Protocol):
 
 class ConversationOfflineRunOnce(Protocol):
     async def run_once(self) -> bool:
-        """Run one bounded local inspection or erasure job."""
+        """Run one bounded local inspection or erasure job; ``LocalJobFailed`` once a job's
+        failure is committed."""
 
 
 class ConversationPlanStep(Protocol):
@@ -243,19 +256,25 @@ class PipelinedConversationWorkerRunner(ConversationWorkerRunner):
         async def consume(*, local: bool) -> None:
             nonlocal summary
             idle = self.idle_min
+            pause = timedelta(0)
             try:
                 while not stop.is_set() and not halted.is_set():
                     # Clear before checking durable work: a completion
                     # arriving during a scan must survive into the wait.
                     (local_wake if local else wake).clear()
+                    failed = False
                     try:
                         if local:
                             retention = await self._owned_call(self.retention.step, "retention")
                             offline = False
                             if not stop.is_set() and not halted.is_set():
-                                offline = await self._owned_call(
-                                    self.offline_worker.run_once, "offline worker"
-                                )
+                                try:
+                                    offline = await self._owned_call(
+                                        self.offline_worker.run_once, "offline worker"
+                                    )
+                                except LocalJobFailed:
+                                    # One call's own failure; any other error ends the worker.
+                                    failed = True
                             outcomes = (retention, offline, False, False)
                         else:
                             plan = await self._owned_call(
@@ -273,6 +292,14 @@ class PipelinedConversationWorkerRunner(ConversationWorkerRunner):
                         idle = self.idle_min
                         continue
                     summary = summary.append(outcomes)
+                    if failed:
+                        idle = self.idle_min
+                        if pause:
+                            await self._wait_for_handoff(stop, halted, None, pause)
+                        pause = min(max(_FAILED_PAUSE, pause * 2), _FAILED_PAUSE_MAX)
+                        continue
+                    if outcomes[1]:
+                        pause = timedelta(0)
                     if any(outcomes):
                         idle = self.idle_min
                         if local:
@@ -339,5 +366,6 @@ __all__ = [
     "ConversationRetentionStep",
     "ConversationWorkerRunner",
     "ConversationWorkerRunnerSummary",
+    "LocalJobFailed",
     "PipelinedConversationWorkerRunner",
 ]

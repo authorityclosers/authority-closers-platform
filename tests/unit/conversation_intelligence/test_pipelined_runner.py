@@ -9,6 +9,7 @@ import pytest
 
 from ac_platform.conversation_intelligence.runner import (
     MAX_PROVIDER_CONSUMERS,
+    LocalJobFailed,
     PipelinedConversationWorkerRunner,
 )
 
@@ -144,6 +145,60 @@ async def test_failure_drains_sibling_and_prevents_more_admission() -> None:
     with pytest.raises(ExceptionGroup) as raised:
         await asyncio.wait_for(task, 1)
     assert any(str(error) == "synthetic failure" for error in raised.value.exceptions)
+    assert offline.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_one_failed_local_job_leaves_the_next_call_and_the_ai_steps_running() -> None:
+    log: list[str] = []
+    stop = asyncio.Event()
+    inference = _FakeComponent("inference", log, True, block=True)
+
+    class Local(_FakeComponent):
+        async def run_once(self) -> bool:
+            if self.calls == 2:  # the failed file and the good one after it are both done
+                stop.set()
+                inference.release.set()
+            return await super().run_once()
+
+    offline = Local("offline", log, LocalJobFailed("synthetic unreadable file"), True)
+    asyncio.get_running_loop().call_later(0.5, inference.release.set)
+    # No pause and no five-second idle wait: the next call starts at once.
+    summary = await asyncio.wait_for(runner(log, offline, inference).run(stop), 2)
+    assert offline.calls == 3 and inference.calls == 1
+    assert summary.offline_work == summary.inference_work == 1
+
+
+@pytest.mark.asyncio
+async def test_failures_in_a_row_wait_longer_until_a_job_succeeds(monkeypatch) -> None:
+    log: list[str] = []
+    stop = asyncio.Event()
+    broken = LocalJobFailed("synthetic unavailable helper")
+    offline = _FakeComponent("offline", log, *[broken] * 8, True, broken, broken)
+    waits: list[float] = []
+
+    async def note(_stop, _halted, wake, delay) -> None:
+        if wake is None:
+            waits.append(delay.total_seconds())
+        elif offline.calls > 11:
+            stop.set()
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(PipelinedConversationWorkerRunner, "_wait_for_handoff", staticmethod(note))
+    consumer = runner(log, offline, _FakeComponent("inference", log))
+    summary = await asyncio.wait_for(consumer.run(stop), 5)
+    assert waits == [1, 2, 4, 8, 16, 30, 30, 1]
+    assert summary.offline_work == 1
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_local_error_still_ends_the_worker() -> None:
+    log: list[str] = []
+    offline = _FakeComponent("offline", log, RuntimeError("synthetic failure"), True)
+    consumer = runner(log, offline, _FakeComponent("inference", log))
+    with pytest.raises(ExceptionGroup) as raised:
+        await asyncio.wait_for(consumer.run(asyncio.Event()), 1)
+    assert [str(error) for error in raised.value.exceptions] == ["synthetic failure"]
     assert offline.calls == 1
 
 
