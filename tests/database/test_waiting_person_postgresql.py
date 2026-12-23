@@ -307,6 +307,22 @@ def test_a_phone_call_the_half_price_queue_never_answers_still_gets_its_transcri
                 assert (heard.requests, heard.inr, heard.priced) == (1, Decimal("1.7475"), True)
             export = parse_export("staging", await _export_now(setup.engine))
             assert [step.paise for step in export.steps if step.stage == "C2"] == [175]
+            # The same answer on the standard route, beside as much audio that got no answer
+            # there (a second hearing): both count at the standard price.
+            async with setup.sessions() as db, db.begin():
+                kept = await db.get(Job, job.id)
+                assert kept is not None and kept.provider_receipt is not None
+                kept.provider_receipt = {
+                    **kept.provider_receipt,
+                    "model": gemini_audio.MODEL,
+                    "usage": {**usage, gemini_audio.UNANSWERED_AUDIO_MS: 2 * minutes},
+                }
+            async with setup.sessions() as db:
+                spent = await ledger.read_async(db, setup.clock[0] - timedelta(days=1))
+                (heard,) = (row for row in spent if row.feature == "call_transcription")
+                assert (heard.inr, heard.priced) == (Decimal("2.33"), True)
+            export = parse_export("staging", await _export_now(setup.engine))
+            assert [step.paise for step in export.steps if step.stage == "C2"] == [233]
         finally:
             await setup.engine.dispose()
 
