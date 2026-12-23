@@ -232,6 +232,19 @@ def test_a_day_counted_from_something_else_stays(words: str, day: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("words", "day"),
+    [
+        ("coming month, on a Monday", "2027-01-04"),
+        ("Monday at the end of the month", "2026-12-28"),
+        ("Friday of the last week of the month", "2026-12-25"),
+    ],
+)
+def test_a_day_counted_in_the_month_stays(words: str, day: str) -> None:
+    heard = {"text": words, "date": day, "time": "11:30"}
+    assert settle(heard, datetime(2026, 12, 3, 17, 5, tzinfo=IST)) == heard
+
+
+@pytest.mark.parametrize(
     ("words", "given", "meant"),
     [
         ("tomorrow after his meeting", 0, 1),

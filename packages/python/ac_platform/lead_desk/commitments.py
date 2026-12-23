@@ -362,8 +362,9 @@ _DATE_ITSELF: Final = re.compile(
 _COUNTED: Final = re.compile(
     r"\bday\s+after\s+(?!tomorrow)\w|\bdays\s+after\b|\bdays?\s+(?:from|before|later)\b"
     r"|\bnext to next\b|\bafter next\b|\bnext month\b"
+    r"|(?<!next )(?<!this )(?<!last )(?<!agle )\b(?:months?|fortnights?|mahin[ae])\b"
     r"|(?<!next )(?<!this )(?<!last )(?<!agle )(?<!is )(?<!isi )(?<!coming )(?<!of the )"
-    r"\b(?:weeks?|months?|fortnights?|haft[ae]|mahin[ae])\b"
+    r"(?<!end of )\b(?:weeks?|haft[ae])\b"
     r"|\b(?:first|second|third|fourth|last|alternate)\s+(?:mon|tue|wed|thu|fri|sat|sun)"
     r"|,[^,]*\bafter\s+(?!lunch|noon|work|office|breakfast|dinner)[a-z]"
 )

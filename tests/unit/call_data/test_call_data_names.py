@@ -236,6 +236,7 @@ def test_the_workspaces_own_name_is_never_the_leads_company(heard: str) -> None:
         ("Hum Pune mein hain", "Pune"),
         ("I work for Acme Homes", "Acme Homes"),
         ("Main Rohan, Acme Homes ki taraf se baat kar raha hoon", "Acme Homes"),
+        ("Hamara Pune showroom kal khula hai", "Pune"),
     ],
 )
 def test_where_the_salesperson_calls_from_is_not_the_leads(quote: str, heard: str) -> None:
@@ -263,6 +264,10 @@ def test_where_the_salesperson_calls_from_is_not_the_leads(quote: str, heard: st
         ("We will come to Nagpur tomorrow", "Nagpur"),
         ("Main kal Kothrud aa jaunga", "Kothrud"),
         ("Main kal Kothrud mein hoon", "Kothrud"),
+        ("We are in Nagpur next week for the demo", "Nagpur"),
+        ("Our engineer will come to the clinic in Kothrud", "Kothrud"),
+        ("Our team will visit the shop in Nagpur", "Nagpur"),
+        ("Sharma Traders ki taraf se order aaya hai mere paas", "Sharma Traders"),
         ("Your showroom is in Nagpur", "Nagpur"),
         ("Aap Nagpur mein hain", "Nagpur"),
         ("I have saved Sharma Traders as the company", "Sharma Traders"),
