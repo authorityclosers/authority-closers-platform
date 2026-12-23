@@ -60,15 +60,14 @@ class Refusal:
     recorded: bool
 
 
-async def _leads(desk: LeadDesk, number: str, *, own: bool) -> list[Lead]:
-    """The leads this number names: the ones recording_call reads (``own``), else every lead
-    this person sees, one nobody owns yet included."""
+async def _lead(desk: LeadDesk, number: str) -> Lead | None:
+    """The one lead of mine this number names, as recording_call reads it, else None."""
     _, config = await desk.settings()
     country = str(config.get("default_country") or "91")
     phone = normalise_phone(number, default_country=country)
     if phone is None:
-        return []
-    return [
+        return None
+    found = [
         lead
         for lead in (
             await desk.db.scalars(
@@ -77,7 +76,7 @@ async def _leads(desk: LeadDesk, number: str, *, own: bool) -> list[Lead]:
                     desk._visible(),
                     number_candidates({phone}, default_country=country),
                     true()
-                    if desk.viewer.can_manage or not own
+                    if desk.viewer.can_manage
                     else Lead.owner_person_id == desk.viewer.person_id,
                 )
                 .order_by(Lead.id)
@@ -85,45 +84,6 @@ async def _leads(desk: LeadDesk, number: str, *, own: bool) -> list[Lead]:
         ).all()
         if phone in contact_numbers(lead.phone, lead.payload, default_country=country)
     ]
-
-
-async def _called(desk: LeadDesk, leads: list[Lead], command: RecordingCall) -> Lead | None:
-    """The one of these leads that holds this person's own call at the recording's time
-    (recording_call's own window), else None. A call they made private names no lead."""
-    if not leads:
-        return None
-    start = _utc(command.started_at)
-    calls = [
-        event
-        for event in (
-            await desk.db.scalars(
-                select(LeadEvent).where(
-                    LeadEvent.tenant_id == desk.tenant_id,
-                    LeadEvent.lead_id.in_([lead.id for lead in leads]),
-                    LeadEvent.actor_person_id == desk.viewer.person_id,
-                    LeadEvent.kind == "call",
-                    LeadEvent.created_at >= start - SLACK,
-                    LeadEvent.created_at
-                    <= start + timedelta(seconds=command.duration_seconds) + SLACK,
-                )
-            )
-        ).all()
-        if isinstance(event.data, Mapping)
-        and not event.data.get("recording")
-        and not event.data.get("simulated")
-    ]
-    if len({event.lead_id for event in calls}) != 1:
-        return None
-    lead = next(lead for lead in leads if lead.id == calls[0].lead_id)
-    private = await desk._private_calls(lead_id=lead.id)
-    return None if all(str(event.id) in private for event in calls) else lead
-
-
-async def _lead(desk: LeadDesk, command: RecordingCall, code: str) -> Lead | None:
-    """The one lead this recording belongs with, else None."""
-    if code == "lead_not_unique":
-        return await _called(desk, await _leads(desk, command.number, own=False), command)
-    found = await _leads(desk, command.number, own=True)
     return found[0] if len(found) == 1 else None
 
 
@@ -134,7 +94,11 @@ async def record(desk: LeadDesk, command: RecordingCall, error: DeskError) -> Re
     the call it holds, get no marker.
     A phone's retry of the same recording (its command id) adds nothing."""
     code = reason(error)
-    lead = None if code in {"number_or_time", "private"} else await _lead(desk, command, code)
+    lead: Lead | None = None
+    if code == "lead_not_unique":
+        lead = await _holding(desk, command)
+    elif code not in {"number_or_time", "private"}:
+        lead = await _lead(desk, command.number)
     if lead is None:
         return Refusal(code, error.status, None, False)
     key = uuid5(NAMESPACE, f"{desk.tenant_id}:{desk.viewer.person_id}:{command.command_id}")
@@ -156,6 +120,50 @@ async def record(desk: LeadDesk, command: RecordingCall, error: DeskError) -> Re
     )
     await desk.db.flush()
     return Refusal(code, error.status, lead.id, True)
+
+
+async def _holding(desk: LeadDesk, command: RecordingCall) -> Lead | None:
+    """When the number names no single lead of the seller's own: the one lead they see with
+    this number, one nobody owns yet included, that holds their own call at the recording's
+    time (recording_call's own window), else None. A call they made private names no lead."""
+    from .list_tools import contact_numbers, number_candidates
+
+    _, config = await desk.settings()
+    country = str(config.get("default_country") or "91")
+    phone = normalise_phone(command.number, default_country=country)
+    if phone is None:
+        return None
+    start = _utc(command.started_at)
+    rows = (
+        await desk.db.execute(
+            select(Lead, LeadEvent)
+            .join(
+                LeadEvent,
+                (LeadEvent.tenant_id == Lead.tenant_id) & (LeadEvent.lead_id == Lead.id),
+            )
+            .where(
+                desk._visible(),
+                number_candidates({phone}, default_country=country),
+                LeadEvent.actor_person_id == desk.viewer.person_id,
+                LeadEvent.kind == "call",
+                LeadEvent.created_at >= start - SLACK,
+                LeadEvent.created_at <= start + timedelta(seconds=command.duration_seconds) + SLACK,
+            )
+        )
+    ).all()
+    calls = [
+        (lead, event)
+        for lead, event in rows
+        if phone in contact_numbers(lead.phone, lead.payload, default_country=country)
+        and isinstance(event.data, Mapping)
+        and not event.data.get("recording")
+        and not event.data.get("simulated")
+    ]
+    if len({lead.id for lead, _ in calls}) != 1:
+        return None
+    lead = calls[0][0]
+    private = await desk._private_calls(lead_id=lead.id)
+    return None if all(str(event.id) in private for _, event in calls) else lead
 
 
 @dataclass(frozen=True, slots=True)
