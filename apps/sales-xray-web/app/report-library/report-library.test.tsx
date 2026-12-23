@@ -1373,12 +1373,12 @@ describe("a new start of the app", () => {
 
   it("keeps no full phone number on the device", async () => {
     api.acquisition.mockImplementation(async () =>
-      page([{ ...FIXTURES[2], title: "Call back on 90000 12345" }]),
+      page([{ ...FIXTURES[2], title: "Call back on 00000 12345" }]),
     );
     await open();
-    expect(host.textContent).toContain("90000 12345");
+    expect(host.textContent).toContain("00000 12345");
     expect(disk.size).toBe(1);
-    expect(JSON.stringify([...disk.values()])).not.toMatch(/90000 ?12345/);
+    expect(JSON.stringify([...disk.values()])).not.toMatch(/00000 ?12345/);
     api.acquisition.mockImplementation(onItsWay);
     await start();
     await open();

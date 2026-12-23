@@ -381,10 +381,10 @@ describe("a new start of the app", () => {
 
   it("writes no full phone number on the device", async () => {
     await open(ASHA, async () => ({
-      name: "98000 12345",
-      phone: "+919800012345",
+      name: "00000 12345",
+      phone: "+910000012345",
     }));
     expect(disk.size).toBe(1);
-    expect(JSON.stringify([...disk.values()])).not.toMatch(/98000 ?12345/);
+    expect(JSON.stringify([...disk.values()])).not.toMatch(/00000 ?12345/);
   });
 });

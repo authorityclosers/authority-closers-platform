@@ -23,8 +23,9 @@ const LEFT_OUT: ReadonlySet<string> = new Set([
 /** Fields a person never types in. */
 const MACHINE = /(?:^|_)(?:id|key|at|url|href)$|(?:Id|Key|At|Url|Href)$/;
 const ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-/** "2026-12-23", alone or with its time. */
-const DATE = /^\d{4}-\d{2}-\d{2}/;
+/** "2026-12-23", alone or with its time, and nothing after it. */
+const DATE =
+  /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}[\d:.]*(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 /** Digits with the marks people put between them, on their own in a text. */
 const DIGITS = /(^|[^A-Za-z0-9-])(\+?\d[\d\s().-]{8,}\d)(?![A-Za-z0-9-])/g;
 

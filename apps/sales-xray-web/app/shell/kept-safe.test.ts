@@ -7,12 +7,12 @@ it("leaves whole phone numbers, recordings' addresses and ready messages behind"
     forDevice({
       next_lead: {
         name: "Asha Rao",
-        phone: "+919800012345",
+        phone: "+910000012345",
         phone_last4: "2345",
-        phone_numbers: ["+919800012345"],
+        phone_numbers: ["+910000012345"],
       },
       call: { topic: "Site visit", audio_url: "https://example.test/a.m4a" },
-      templates: [{ key: "hello", text: "Call me on 98000 12345" }],
+      templates: [{ key: "hello", text: "Call me on 00000 12345" }],
     }),
   ).toEqual({
     next_lead: { name: "Asha Rao", phone_last4: "2345" },
@@ -23,16 +23,18 @@ it("leaves whole phone numbers, recordings' addresses and ready messages behind"
 it("keeps the last four digits of a number typed as a name or in a note", () => {
   expect(
     forDevice({
-      name: "+91 98000 12345",
-      title: "Call 98000-12345 about the flat",
-      topic: "Call_09800012345_in",
-      list: ["9800012345", "Pune"],
+      name: "+91 00000 12345",
+      title: "Call 00000-12345 about the flat",
+      topic: "Call_00000012345_in",
+      list: ["0000012345", "Pune"],
+      dated: "2026-12-23 call 00000 12345",
     }),
   ).toEqual({
     name: "••••2345",
     title: "Call ••••2345 about the flat",
     topic: "Call_••••2345_in",
     list: ["••••2345", "Pune"],
+    dated: "2026-12-23 call ••••2345",
   });
 });
 
@@ -45,6 +47,7 @@ it("never touches ids, keys, times, links, amounts or shorter numbers", () => {
     start: "2026-12-23T10:15:00.123456+05:30",
     day: "2026-12-23",
     due_at: "2026-12-23 10:15:00",
+    from: "2026-12-23T04:45:00Z",
     amount: 1234567890123,
     note: "Flat 1203, 2 BHK, 85 lakh, budget 2026-27",
     nothing: null,
