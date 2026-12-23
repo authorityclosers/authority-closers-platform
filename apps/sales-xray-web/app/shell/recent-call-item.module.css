@@ -74,7 +74,7 @@
 /* Nothing slides: the name takes the row's whole width, over two lines when it
    needs them, and the day and whose call it is stand under it. */
 @media (prefers-reduced-motion: reduce) {
-  .link {
+  .row .link {
     display: grid;
     grid-template-columns: auto auto minmax(0, 1fr);
     gap: 2px 8px;

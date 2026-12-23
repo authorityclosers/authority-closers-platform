@@ -2554,7 +2554,8 @@ section.pane {
 /* Wider than a phone too (23 Dec 2026): Log a call stands beside Call, one
    height, as it does on a phone. In two rows the foot took a quarter of the
    lead's own box on a small laptop. When both do not fit, Log a call takes a
-   row of its own above. */
+   row of its own above; so does the line that says what just happened
+   (data-news). */
 @media (min-width: 600px) {
   .dock [data-dock-holds="log"],
   .paneDock [data-dock-holds="log"] {
@@ -2567,17 +2568,35 @@ section.pane {
   .dock [data-dock-holds="log"] > .dockLog,
   .paneDock [data-dock-holds="log"] > .dockLog {
     flex: 1 1 auto;
-    justify-content: stretch;
     margin: 0;
   }
 
-  .dock [data-dock-holds="log"] > .dockLog > p,
-  .paneDock [data-dock-holds="log"] > .dockLog > p {
+  .dock [data-dock-holds="log"] > .dockLog[data-news],
+  .paneDock [data-dock-holds="log"] > .dockLog[data-news] {
+    flex-basis: 100%;
+  }
+
+  /* Someone who may only read the lead: Call alone. */
+  .dock [data-dock-holds="log"] > .dockLog:empty,
+  .paneDock [data-dock-holds="log"] > .dockLog:empty {
+    display: none;
+  }
+
+  .dock [data-dock-holds="log"] > .dockLog:not([data-news]) > p,
+  .paneDock [data-dock-holds="log"] > .dockLog:not([data-news]) > p {
     flex: 1 1 auto;
   }
 
-  .dock [data-dock-holds="log"] > .dockLog > p > span:first-child,
-  .paneDock [data-dock-holds="log"] > .dockLog > p > span:first-child {
+  .dock
+    [data-dock-holds="log"]
+    > .dockLog:not([data-news])
+    > p
+    > span:first-child,
+  .paneDock
+    [data-dock-holds="log"]
+    > .dockLog:not([data-news])
+    > p
+    > span:first-child {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -2586,8 +2605,8 @@ section.pane {
     white-space: nowrap;
   }
 
-  .dock [data-dock-holds="log"] > .dockLog button,
-  .paneDock [data-dock-holds="log"] > .dockLog button {
+  .dock [data-dock-holds="log"] > .dockLog:not([data-news]) button,
+  .paneDock [data-dock-holds="log"] > .dockLog:not([data-news]) button {
     width: 100%;
     min-height: 56px;
     padding: 0 18px;
@@ -2598,7 +2617,7 @@ section.pane {
   .paneDock [data-dock-holds="log"] > :not(.dockLog) {
     flex: 999 1 0%;
     width: auto;
-    min-width: max-content;
+    min-width: fit-content;
   }
 }
 
