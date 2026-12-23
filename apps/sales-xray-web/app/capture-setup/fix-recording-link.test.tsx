@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fix = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("./recording-check", () => ({ fixRecording: fix }));
+const iPhone = vi.hoisted(() => ({ on: false }));
+vi.mock("../in-app-client", () => ({ useIPhoneApp: () => iPhone.on }));
 
 import { leaveTo } from "../shell/leave-to";
 import { useFixRecordingLink } from "./fix-recording-link";
@@ -92,6 +94,18 @@ describe("the link to this phone's own fix", () => {
     document.documentElement.removeAttribute(PERMISSIONS_ATTRIBUTE);
     await wait(10_000);
     expect(fix).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens Leads alone in the iPhone app", async () => {
+    iPhone.on = true;
+    try {
+      at("/leads#fix-recording");
+      await show("/leads");
+      await wait(300);
+      expect(fix).not.toHaveBeenCalled();
+    } finally {
+      iPhone.on = false;
+    }
   });
 
   it("does nothing in a browser, or for Leads' other links", async () => {
