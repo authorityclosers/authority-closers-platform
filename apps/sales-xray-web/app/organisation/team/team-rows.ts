@@ -61,14 +61,21 @@ function indiaNow(now: number) {
   };
 }
 
+/** Today is no work day here: a weekly day off, or a holiday set. */
+export function dayOff(hours: Hours | null | undefined, now: number): boolean {
+  const set = hours ?? DEFAULT_HOURS;
+  const { date, day } = indiaNow(now);
+  return !set.days.includes(day) || set.days_off?.includes(date) === true;
+}
+
 /** Minutes of today's work gone by; null outside work hours. */
 export function workMinutes(
   hours: Hours | null | undefined,
   now: number,
 ): number | null {
   const set = hours ?? DEFAULT_HOURS;
-  const { date, day, minute } = indiaNow(now);
-  if (!set.days.includes(day) || set.days_off?.includes(date)) return null;
+  if (dayOff(set, now)) return null;
+  const { minute } = indiaNow(now);
   const start = minuteOf(set.start);
   return minute < start || minute >= minuteOf(set.end) ? null : minute - start;
 }
@@ -85,6 +92,7 @@ export function teamRows({
   now: number;
 }): TeamRow[] {
   const worked = workMinutes(team?.settings.work_hours, now);
+  const off = dayOff(team?.settings.work_hours, now);
   const reps = new Map(team?.reps.map((rep) => [rep.person_id, rep]));
   const aims = new Map(targets.map((item) => [item.person_id, item]));
   return (
@@ -130,7 +138,9 @@ export function teamRows({
           status: onLeave
             ? "On leave"
             : !last
-              ? "No calls yet today"
+              ? off
+                ? "Day off"
+                : "No calls yet today"
               : needs.includes("quiet")
                 ? `No call since ${clockOf(last)}`
                 : `Last call ${clockOf(last)}`,

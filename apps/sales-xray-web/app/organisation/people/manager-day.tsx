@@ -560,7 +560,7 @@ export function ManagerDay({
             <Target aria-hidden="true" />
           </span>
           <span className={family.rowText}>
-            <span className={family.rowTitle}>
+            <span className={`${family.rowTitle} ${styles.title}`}>
               {row.target
                 ? `${row.calls} of ${count(row.target, "call")} today`
                 : "No daily target"}
@@ -574,7 +574,7 @@ export function ManagerDay({
           <button
             data-sx-feature="person_targets_open"
             type="button"
-            className={family.outline}
+            className={`${family.outline} ${styles.act}`}
             onClick={() => setOpen("targets")}
           >
             {row.target || week ? "Change" : "Set"}
@@ -587,14 +587,14 @@ export function ManagerDay({
             <AlarmClock aria-hidden="true" />
           </span>
           <span className={family.rowText}>
-            <span className={family.rowTitle}>
+            <span className={`${family.rowTitle} ${styles.title}`}>
               {count(row.late, "late follow-up")}
             </span>
           </span>
           <button
             data-sx-feature="person_hand_over_open"
             type="button"
-            className={family.outline}
+            className={`${family.outline} ${styles.act}`}
             onClick={() => setOpen("hand-over")}
           >
             Hand over
@@ -605,7 +605,7 @@ export function ManagerDay({
         <button
           data-sx-feature="person_task_open"
           type="button"
-          className={family.neutral}
+          className={`${family.neutral} ${styles.act}`}
           onClick={() => setOpen("task")}
         >
           <ListChecks size={18} aria-hidden="true" />
@@ -614,7 +614,7 @@ export function ManagerDay({
         <button
           data-sx-feature="person_message_write"
           type="button"
-          className={family.neutral}
+          className={`${family.neutral} ${styles.act}`}
           onClick={() => setOpen("message")}
         >
           <WhatsAppLogo size={20} />

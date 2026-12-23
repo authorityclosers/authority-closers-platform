@@ -18,8 +18,22 @@
   border-top: 0;
 }
 
-.two button {
+/* A narrow phone with large text wraps the words, it never cuts them. */
+.title.title {
+  overflow: visible;
+  white-space: normal;
+  text-wrap: balance;
+}
+
+.act.act {
   min-width: 0;
+  min-height: 44px;
+  padding-inline: 14px;
+  line-height: var(--sx-leading-20);
+}
+
+.two .act.act {
+  white-space: normal;
 }
 
 .form {

@@ -202,3 +202,15 @@ describe("the team's rows", () => {
     expect(teamGroups([])).toEqual([]);
   });
 });
+
+it("says Day off on a day without work, and the last call to whoever worked", () => {
+  const rows = teamRows({
+    effort: effortOf([seller("a"), seller("b", 3)]),
+    team: teamOf(["a", "b"]),
+    targets: [],
+    now: Date.parse("2026-12-27T15:00:00+05:30"),
+  });
+  const said = Object.fromEntries(rows.map((row) => [row.personId, row.status]));
+  expect(said.a).toBe("Day off");
+  expect(said.b).toContain("Last call");
+});
