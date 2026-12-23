@@ -3,6 +3,7 @@ its lessons and coaching loop (ask_dipak/coaching_http.py), and the same for API
 connected apps (ask_dipak/integration.py, /v1/api/ask-dipak). Questions have a limit per
 person and per company (http/question_limits.py)."""
 
+import os
 from dataclasses import replace
 
 from fastapi import FastAPI
@@ -20,7 +21,12 @@ ORDER = 1620
 
 def install(app: FastAPI, ctx: RouteContext) -> None:
     install_ask_dipak_http(app, ctx)
-    limits = QuestionLimits(shared=ctx.settings.public_learner_tenant_id, kept=kept_questions)
+    limits = QuestionLimits(
+        shared=ctx.settings.public_learner_tenant_id,
+        kept=kept_questions,
+        # What uvicorn starts (infra/application/compose.yaml).
+        processes=max(1, int(os.environ.get("WEB_CONCURRENCY") or 1)),
+    )
     asking = replace(ctx, require_actor=limited(ctx.require_actor, limits))
     install_ask_dipak_chat_http(app, asking)
     install_ask_dipak_coaching_http(app, asking)

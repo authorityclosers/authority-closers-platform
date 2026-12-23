@@ -45,7 +45,9 @@ class Chats:
 class World:
     """The chat's routes over a signed-in person who changes from request to request."""
 
-    def __init__(self, *, shared: UUID | None = None, chats: Chats | None = None) -> None:
+    def __init__(
+        self, *, shared: UUID | None = None, chats: Chats | None = None, processes: int = 1
+    ) -> None:
         self.now = 0.0
         self.closed = 0
         self.tenant, self.person = uuid4(), uuid4()
@@ -53,6 +55,7 @@ class World:
             shared=shared,
             limiter=InMemoryTokenBucketLimiter(clock=lambda: self.now),
             kept=chats,
+            processes=processes,
         )
 
         async def scalar(_statement: Any) -> None:
@@ -204,3 +207,18 @@ def test_the_coaching_door_counts_the_same_questions() -> None:
     refused = world.client.post(MENTOR)
     assert refused.status_code == 429
     assert refused.json()["detail"].startswith("You have asked many questions today.")
+
+
+def test_the_coaching_door_has_one_limit_over_all_server_processes() -> None:
+    first = World(processes=3)
+    processes = [first, World(processes=3), World(processes=3)]
+    answered = 0
+    for world in processes:
+        world.tenant, world.person = first.tenant, first.person
+        for _ in range(PERSON_MINUTE.capacity):
+            answered += world.client.post(MENTOR).status_code == 200
+    assert 0 < answered <= PERSON_MINUTE.capacity
+    # A question in the chat counts once: the chats themselves are shared.
+    chat = World(processes=3)
+    asked = [chat.ask().status_code for _ in range(PERSON_MINUTE.capacity)]
+    assert asked == [200] * PERSON_MINUTE.capacity

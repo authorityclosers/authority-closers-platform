@@ -6,9 +6,10 @@ what a seller asks in a working day. Past them the question is answered with 429
 words, and the draft stays in the chat.
 
 Counted twice: in the server process (``InMemoryTokenBucketLimiter``), and in the chats
-themselves (``kept_questions``), which every server process shares. The routes stay as they
-are: ``limited`` wraps the signed-in dependency they already use, so a question is counted
-after sign-in and before any work.
+themselves (``kept_questions``), which every server process shares. A question at the
+coaching door is kept in no chat: in its own process it counts once for each process there
+is. The routes stay as they are: ``limited`` wraps the signed-in dependency they already
+use, so a question is counted after sign-in and before any work.
 """
 
 from __future__ import annotations
@@ -84,7 +85,8 @@ async def kept_questions(
 
 class QuestionLimits:
     """``shared`` is the Personal workspace, which many people share: only the person's own
-    limits count there. ``kept`` reads the questions the chats hold."""
+    limits count there. ``kept`` reads the questions the chats hold; ``processes`` is how
+    many server processes there are."""
 
     def __init__(
         self,
@@ -92,20 +94,23 @@ class QuestionLimits:
         shared: UUID | None = None,
         limiter: InMemoryTokenBucketLimiter | None = None,
         kept: Kept | None = None,
+        processes: int = 1,
     ) -> None:
         self.shared = shared
         self.limiter = limiter or InMemoryTokenBucketLimiter()
         self.kept = kept
+        self.processes = processes
 
-    async def ask(self, *, tenant_id: UUID, person_id: UUID) -> None:
+    async def ask(self, *, tenant_id: UUID, person_id: UUID, in_chat: bool = True) -> None:
         """One more question; 429 past the person's or the company's limit."""
         checks = [(PERSON_MINUTE, str(person_id)), (PERSON_DAY, str(person_id))]
         if tenant_id != self.shared:
             checks.append((COMPANY_DAY, str(tenant_id)))
         for rule, key in checks:
-            allowed, wait, _ = await self.limiter.consume(key, rule)
-            if not allowed:
-                raise self._refusal(rule, wait)
+            for _ in range(1 if in_chat else self.processes):
+                allowed, wait, _ = await self.limiter.consume(key, rule)
+                if not allowed:
+                    raise self._refusal(rule, wait)
 
     @staticmethod
     def _refusal(rule: RateLimitRule, wait: int) -> HTTPException:
@@ -155,9 +160,12 @@ def limited(require_actor: RequireActor, limits: QuestionLimits) -> RequireActor
             ):
                 # The chat signs in once more to keep a slow answer: still one question.
                 request.state.question_counted = True
-                await limits.ask(tenant_id=actor.tenant_id, person_id=actor.person_id)
+                in_chat = _IN_CHAT.fullmatch(request.url.path) is not None
+                await limits.ask(
+                    tenant_id=actor.tenant_id, person_id=actor.person_id, in_chat=in_chat
+                )
                 if limits.kept is not None:
-                    if _IN_CHAT.fullmatch(request.url.path):
+                    if in_chat:
                         # One question of a person at a time, as the chat itself takes them.
                         await auth.database.scalar(
                             select(Person.id).where(Person.id == actor.person_id).with_for_update()
