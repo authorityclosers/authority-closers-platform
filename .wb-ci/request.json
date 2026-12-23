@@ -1,0 +1,41 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "92cb47d2c907067c3b65867de046ab79d6e305fb",
+  "full": false,
+  "checks": [
+    "e2e"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/ask-dipak/ai-consent.test.tsx",
+    "apps/sales-xray-web/app/ask-dipak/ask-dipak-outline.module.css",
+    "apps/sales-xray-web/app/ask-dipak/ask-dipak-outline.tsx",
+    "apps/sales-xray-web/app/ask-dipak/ask-dipak-page.tsx",
+    "apps/sales-xray-web/app/ask-dipak/chat-home.tsx",
+    "apps/sales-xray-web/app/ask-dipak/chat.module.css",
+    "apps/sales-xray-web/app/ask-dipak/chat.test.tsx",
+    "apps/sales-xray-web/app/ask-dipak/learning-home.tsx",
+    "apps/sales-xray-web/app/ask-dipak/page.tsx",
+    "apps/sales-xray-web/app/leads/leads-table.module.css",
+    "apps/sales-xray-web/app/leads/leads-table.tsx",
+    "apps/sales-xray-web/app/leads/pipeline/pipeline.module.css",
+    "apps/sales-xray-web/app/leads/table-batch.test.tsx",
+    "apps/sales-xray-web/app/shell/bar-from-first-paint.test.tsx",
+    "apps/sales-xray-web/app/shell/cut-words.test.tsx",
+    "apps/sales-xray-web/app/shell/cut-words.ts",
+    "apps/sales-xray-web/app/shell/kept-data.ts",
+    "apps/sales-xray-web/app/shell/lightbox-shell.module.css",
+    "apps/sales-xray-web/app/shell/lightbox-shell.tsx",
+    "apps/sales-xray-web/app/shell/route-loading.tsx",
+    "apps/sales-xray-web/app/shell/screen-link.tsx",
+    "apps/sales-xray-web/app/shell/screen-transition.ts",
+    "apps/sales-xray-web/app/shell/workspace-switcher.module.css",
+    "docs/releases/v1.176.6.md",
+    "docs/releases/v1.176.7.md",
+    "tests/e2e/test_sales_xray_standalone_browser.py"
+  ],
+  "routes": [],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "sx-ship"
+}
