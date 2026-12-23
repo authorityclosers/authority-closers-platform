@@ -11,7 +11,6 @@
 
 import { Search } from "lucide-react";
 
-import styles from "./ask-dipak.module.css";
 import { COPY } from "./copy";
 import { go } from "./nav";
 
@@ -20,7 +19,7 @@ export function AskBarTools({ className }: { className: string }) {
     <button
       data-sx-feature="askdipak_ask_bar_tools_search_tool"
       type="button"
-      className={`${className} ${styles.barTool}`}
+      className={className}
       aria-label={COPY.searchTool}
       onClick={() => go({ kind: "search" })}
     >
