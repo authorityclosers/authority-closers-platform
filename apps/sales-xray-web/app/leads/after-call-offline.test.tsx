@@ -272,6 +272,77 @@ it("sets a held message's follow-up on this phone, and closes the sheet", async 
   expect(set()?.closest("dialog")?.open ?? false).toBe(false);
 });
 
+// The move is made with its own answer: the lead read again afterwards may fail
+// on a bad line, and the lead still shows where it went.
+it("says a lead moved, and shows its new stage, when it can't be read again yet", async () => {
+  online = true;
+  onServer = {
+    ...lead(3),
+    moves: [
+      {
+        step: "interested",
+        label: "Interested",
+        kind: "interested",
+        group: "active",
+        action: "move",
+        needs: [],
+        asks: [],
+        reasons: [],
+      },
+    ],
+  } as unknown as LeadDetail;
+  let reads = true;
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    if (String(url).endsWith("/stage")) {
+      reads = false;
+      return Response.json({
+        leadId: LEAD,
+        revision: 4,
+        stage: "interested",
+        step: "interested",
+        stepLabel: "Interested",
+        stageAt: "2026-12-23T04:30:00Z",
+        meetingId: null,
+      });
+    }
+    if (!reads) throw new TypeError("Failed to fetch");
+    return answer(url, init);
+  });
+  await open();
+  const stage = () =>
+    document
+      .querySelector('button[aria-label^="Stage: "]')
+      ?.getAttribute("aria-label");
+  expect(stage()).toMatch(/^Stage: New\b/);
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>('button[aria-label^="Stage: "]')!
+      .click(),
+  );
+  const press = (words: string) =>
+    act(async () =>
+      [...document.querySelectorAll<HTMLButtonElement>("dialog[open] button")]
+        .find((item) => item.textContent?.startsWith(words))!
+        .click(),
+    );
+  await press("Interested");
+  await press("Move to Interested");
+  await flush();
+  expect(notices.shown.map((notice) => notice.title)).toEqual([
+    "Moved to Interested",
+  ]);
+  expect(stage()).toMatch(/^Stage: Interested\b/);
+
+  // The rest comes by itself with the next read.
+  reads = true;
+  onServer = lead(4, { stage: "interested", stage_label: "Keen buyer" });
+  await act(async () => new Promise((done) => setTimeout(done, 400)));
+  await flush();
+  expect(stage() ?? document.body.textContent).toContain("Keen buyer");
+  expect(document.querySelector("dialog[open]")).toBeNull();
+});
+
 // The question is the whole screen: a card lay over the line that says why
 // (360 light, 22 Dec 2026), so the line says it all and carries the next step.
 it("says above Save why an answer wasn't taken, with Reload there and no card over it", async () => {

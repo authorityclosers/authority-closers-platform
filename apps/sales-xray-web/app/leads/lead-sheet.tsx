@@ -103,6 +103,7 @@ import {
   readAnswerState,
   type AnswerPicks,
 } from "./after-call-draft";
+import { noteLeadMoved } from "./lead-moves";
 import { noteStageUsed, usedMost } from "./used-stages";
 import { haptic } from "../ui/haptics";
 import { isPlaying, playSound } from "../sounds/player";
@@ -272,6 +273,7 @@ import { SuggestedStage, SuggestionHint } from "./journey/stage-suggestion";
 import { amountOf, RUPEES } from "./pipeline/blocks";
 import { inr } from "../dashboard/revenue-client";
 import { MeetingCard } from "./pipeline/meeting-card";
+import type { Moved } from "./pipeline/pipeline-client";
 import pipe from "./pipeline/pipeline.module.css";
 import { StageSheet } from "./pipeline/stage-sheet";
 import { sourceBadge } from "./pipeline/timeline";
@@ -5453,6 +5455,21 @@ export function LeadCard({
   };
   // A step tapped on the stage strip: the stage sheet opens on it.
   const [stageTarget, setStageTarget] = useState<string | null>(null);
+  // Moved, and the lead didn't come back: its new stage at once, here and in
+  // the lists; the rest as soon as it is read.
+  const movedUnread = (made: Moved) => {
+    const now: LeadRow = {
+      ...lead,
+      revision: made.revision,
+      stage: made.stage as Stage,
+      step: made.step,
+      stage_label: made.stepLabel,
+      stage_at: made.stageAt,
+    };
+    noteLeadMoved(now);
+    onChanged({ ...detail, lead: now });
+    notifyLeadEvidenceChanged(lead.lead_id);
+  };
   const [messaging, setMessaging] = useState<{
     round: number;
     preset: string | null;
@@ -6232,7 +6249,10 @@ export function LeadCard({
             setStaging(false);
             setStageTarget(null);
           }}
-          onMoved={onChanged}
+          onMoved={(next, made) => {
+            if (next) onChanged(next);
+            else if (made) movedUnread(made);
+          }}
         />
       ) : null}
 

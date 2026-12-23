@@ -47,7 +47,12 @@ import { noteLeadMoved } from "../lead-moves";
 import { answerAccount } from "../pending-answer";
 import { noteStageUsed, usedMost } from "../used-stages";
 import { useWorkspaceAccess } from "../../workspace-access";
-import { moveLead, type MoveInput, type MoveOption } from "./pipeline-client";
+import {
+  moveLead,
+  type Moved,
+  type MoveInput,
+  type MoveOption,
+} from "./pipeline-client";
 import styles from "./pipeline.module.css";
 import { finalLine, leadKind, moveVerb } from "./words";
 
@@ -62,7 +67,9 @@ export type StageSheetProps = {
   preset?: Partial<Draft>;
   via?: MoveInput["via"];
   onClose: () => void;
-  onMoved: (detail: LeadDetail) => void;
+  /** The lead as it is after its move. Null when the move was made and the lead
+   *  didn't come back: `made` says where it is, the rest is read again. */
+  onMoved: (detail: LeadDetail | null, made?: Moved) => void;
 };
 
 /** Milliseconds since a moment, or -1 when there was none. */
@@ -314,13 +321,17 @@ export function StageSheet({
     setSaving(true);
     try {
       // A reopen is a move too: the same lead, back to work, its history kept.
-      await moveLead(lead, move.step, { ...moveInput(move, draft), via });
+      const made = await moveLead(lead, move.step, {
+        ...moveInput(move, draft),
+        via,
+      });
       noteStageUsed(account, move.step, move.kind);
       forget();
-      const moved = await readLead(lead.lead_id);
+      // Moved from here on, whether or not the lead comes back.
+      const moved = await readLead(lead.lead_id).catch(() => null);
       // Every list and To call follow the move at once (lead-moves.ts).
-      noteLeadMoved(moved.lead);
-      onMoved(moved);
+      if (moved) noteLeadMoved(moved.lead);
+      onMoved(moved, made);
       tick();
       const to = leadKind(move.kind);
       if (to) {
@@ -371,7 +382,10 @@ export function StageSheet({
       });
       // Changed by a teammate: show the lead as it is now.
       if (reason instanceof LeadsError && reason.status === 409)
-        void readLead(lead.lead_id).then(onMoved, () => undefined);
+        void readLead(lead.lead_id).then(
+          (now) => onMoved(now),
+          () => undefined,
+        );
     } finally {
       setSaving(false);
     }
