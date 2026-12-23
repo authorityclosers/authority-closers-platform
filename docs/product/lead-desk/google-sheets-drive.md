@@ -39,7 +39,7 @@ Today Google Ads keeps a refresh token on each Ads account's lead source. Sheets
   - the Google account and who connected it;
   - what it's used for (Ads, Sheets, Drive);
   - **Disconnect**, which revokes the token at Google (`oauth2.googleapis.com/revoke`) and stops every use.
-- **If the person who connected leaves,** the connection keeps working until it's revoked. The card names them and offers "Reconnect as me".
+- **If the person who connected leaves,** importing keeps working until the connection is revoked. The copy Sheet lies in their Drive, so it stops; the card says so and offers Connect (23 Dec 2026).
 - **On the phone app,** Google refuses sign-in inside an app's web view, so Connect opens the phone's browser, as Google Ads and Meta already do. The Picker also opens there.
 
 ## 2. Google Sheets

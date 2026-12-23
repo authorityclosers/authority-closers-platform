@@ -499,6 +499,11 @@ class TaskBook:
         )
         self.db.add(task)
         await self.db.flush()
+        if whose != me:
+            from ac_platform.lead_desk import task_given
+
+            await task_given.tell(self.desk, task)
+            await self.db.flush()
         return (await views(self.db, [task], None, self.now))[0]
 
     async def _changing(self, task_id: UUID, command: TaskAction, action: Action) -> _Change:
@@ -561,6 +566,10 @@ class TaskBook:
         if change.lead is not None:
             await self.project(change.lead, closed=closed)
             await self.db.flush()
+        elif change.task.status != OPEN:
+            from ac_platform.lead_desk import task_given
+
+            await task_given.settled(self.db, change.task, self.now)
 
     async def done(self, task_id: UUID, command: TaskAction) -> TaskView:
         change = await self._changing(task_id, command, "done")

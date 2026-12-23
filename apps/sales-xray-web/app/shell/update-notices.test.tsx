@@ -325,6 +325,7 @@ it("sounds each bell line as its library moment, and What's new not at all", asy
     analysis_paused: "sx.upload_failed",
     invite_received: "sx.new_message",
     bug_solved: "sx.new_message",
+    task_given: "sx.new_message",
   });
   expect(LINE_SOUND.updates).toBeUndefined();
 });

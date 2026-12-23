@@ -115,6 +115,7 @@ function columnsFor(sellers: readonly SummarySeller[]): Column[] {
       head: "No recording",
       words: ["call without a recording", "calls without a recording"],
       value: (seller) => seller.no_recording,
+      outcome: "&outcome=no_recording",
     },
   ];
   return columns.filter((column) => column !== null);

@@ -27,6 +27,8 @@ let targets: unknown[];
 let refuse: string | null;
 let answered: unknown[] | null;
 let noTeam: boolean;
+let handed: Record<string, unknown>[];
+let undone: { restored: number; skipped: number };
 let sent: { url: string; method: string; body: Record<string, unknown> }[];
 let asked: string[];
 let host: HTMLDivElement;
@@ -74,6 +76,8 @@ function answer(url: string): unknown {
       missing_recordings: 0,
     };
   if (url === "/v1/lead-desk/targets/team") return { sellers: targets };
+  if (url.startsWith("/v1/lead-desk/leads/bulk-jobs?given_from="))
+    return { jobs: handed };
   if (url === "/v1/lead-desk/team" && noTeam) return null;
   if (url === "/v1/lead-desk/team")
     return {
@@ -117,6 +121,8 @@ beforeEach(() => {
   refuse = null;
   answered = null;
   noTeam = false;
+  handed = [];
+  undone = { restored: 5, skipped: 0 };
   sent = [];
   asked = [];
   notices.notify.mockClear();
@@ -147,7 +153,12 @@ beforeEach(() => {
             sources: {},
             cities: {},
             words: "",
+            undo_until: "2099-01-01T18:30:00+00:00",
           });
+        if (url.endsWith("/undo")) {
+          handed = [];
+          return json({ job_id: "x", ...undone });
+        }
         if (url.endsWith("/targets/team"))
           return json({
             sellers: answered ?? [
@@ -253,6 +264,67 @@ it("hands every late follow-up to one teammate, past the first page", async () =
   expect(notices.notify).toHaveBeenLastCalledWith(
     expect.objectContaining({ title: "5 leads with Meera Shah now" }),
   );
+});
+
+it("takes a hand-over back from its notice", async () => {
+  await draw();
+  await press("person_hand_over_open");
+  await press("person_hand_over_to", "Meera Shah");
+  await press("person_hand_over_save");
+  const { action } = notices.notify.mock.lastCall![0] as {
+    action: { label: string; run: () => void };
+  };
+  expect(action.label).toBe("Undo");
+  undone = { restored: 3, skipped: 2 };
+  await act(async () => action.run());
+  await settle();
+  // The very request that moved them is the one taken back.
+  expect(sent[1].url).toBe(
+    `/v1/lead-desk/leads/bulk-jobs/${sent[0].body.command_id}/undo`,
+  );
+  expect(notices.notify).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      title: "3 leads back with Asha",
+      message: "2 leads were worked on or moved since, so they stay.",
+    }),
+  );
+});
+
+it("keeps the way back on the seller's page for the day", async () => {
+  const job = (n: number, more = {}) => ({
+    job_id: lead(70 + n),
+    words: `${n} leads given to Meera Shah`,
+    undoable: true,
+    from_person_id: id(0),
+    ...more,
+  });
+  handed = [job(5), job(4, { undoable: false })];
+  await draw();
+  const lines = () =>
+    document.querySelectorAll('[data-sx-feature="person_hand_over_take_back"]');
+  expect(host.textContent).toContain("5 leads given to Meera Shah");
+  expect(lines()).toHaveLength(1);
+  await press("person_hand_over_take_back");
+  expect(sent[0].url).toBe(`/v1/lead-desk/leads/bulk-jobs/${lead(75)}/undo`);
+  expect(lines()).toHaveLength(0);
+});
+
+it("leaves the line when the leads could not come back", async () => {
+  handed = [
+    {
+      job_id: lead(75),
+      words: "5 leads given to Meera Shah",
+      undoable: true,
+      from_person_id: id(0),
+    },
+  ];
+  refuse = "Try again in a moment.";
+  await draw();
+  await press("person_hand_over_take_back");
+  expect(notices.notify).toHaveBeenLastCalledWith(
+    expect.objectContaining({ tone: "error", message: refuse }),
+  );
+  expect(host.textContent).toContain("5 leads given to Meera Shah");
 });
 
 it("shares them over the whole team, without whoever is away", async () => {

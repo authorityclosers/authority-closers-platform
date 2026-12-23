@@ -247,6 +247,12 @@ li[data-unread="false"] .words strong {
   -webkit-line-clamp: 5;
 }
 
+/* A task somebody gave: what it is, then when. */
+.row[data-kind="task_given"] .words small {
+  white-space: pre-line;
+  -webkit-line-clamp: 3;
+}
+
 .side {
   display: grid;
   justify-items: end;

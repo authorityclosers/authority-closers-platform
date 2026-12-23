@@ -22,6 +22,7 @@ import {
   BrainCircuit,
   CheckCheck,
   FileCheck2,
+  ListTodo,
   PauseCircle,
   Sparkles,
   UserPlus,
@@ -109,6 +110,14 @@ const KINDS: Record<
     button: "Open",
     verb: "Open lead",
     filter: "leads",
+  },
+  task_given: {
+    icon: ListTodo,
+    tone: "lead",
+    chip: "Task",
+    button: "Open",
+    verb: "Open tasks",
+    filter: "other",
   },
   founders_brain: {
     icon: BrainCircuit,
@@ -243,6 +252,7 @@ function Row({
         type="button"
         className={styles.row}
         data-tone={kind.tone}
+        data-kind={entry.kind}
         data-sx-feature={lead ? "notice_row_opened" : `notice_row_${kind.tone}`}
         disabled={disabled}
         onClick={onOpen}

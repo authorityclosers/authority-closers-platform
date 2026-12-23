@@ -145,11 +145,28 @@ def status(
             url=copy.get("url"),
             sent=int(copy.get("sent") or 0),
             last_sent_at=copy.get("last_sent_at"),
-            problem=copy.get("problem"),
+            # A copy someone switched off has nothing to say; one that stopped by itself does.
+            problem=copy.get("problem") if copy.get("on") or copy.get("left") else None,
         )
         if copy
         else None,
     )
+
+
+async def left(database: Any, connection: Any) -> bool:
+    """Whether the person whose Google account this is has left the organisation. Someone
+    who never was a member (an operator who set it up) hasn't."""
+    from ac_platform.tenancy.models import Membership, MembershipStatus
+
+    states = (
+        await database.scalars(
+            select(Membership.status).where(
+                Membership.tenant_id == connection.tenant_id,
+                Membership.person_id == connection.connected_by_person_id,
+            )
+        )
+    ).all()
+    return bool(states) and all(state == MembershipStatus.INACTIVE.value for state in states)
 
 
 # ----- OAuth ---------------------------------------------------------------------------
@@ -403,6 +420,17 @@ async def keep(
     current = await live(database, tenant_id, lock=True)
     sealed = seal(cfg, tenant_id, granted.refresh_token)
     if current is not None:
+        if granted.email != current.google_email:
+            # Another Google account can't write into the first one's folder: the next copy
+            # makes its own.
+            current.config = {
+                name: value for name, value in (current.config or {}).items() if name != "folder_id"
+            }
+        if ((current.config or {}).get("copy") or {}).get("left"):
+            current.config = {
+                **current.config,
+                "copy": {**current.config["copy"], "left": False, "problem": None},
+            }
         current.token = sealed
         current.scopes = list(granted.scopes)
         current.google_email = granted.email
@@ -427,6 +455,9 @@ async def keep(
 
 
 # ----- Keep a copy in Google Sheets ----------------------------------------------------------
+
+
+LEFT = "The person who connected Google left the team. Connect yours, then switch the copy on."
 
 
 def copy_of(connection: Any) -> dict[str, Any] | None:
@@ -469,6 +500,23 @@ async def send_copies(
                 copy = copy_of(connection)
                 if copy is None:
                     continue
+                # The Sheet lies in the Drive of the person who connected: once they have left
+                # the organisation, no lead goes there any more.
+                async with sessions() as database, database.begin():
+                    if await left(database, connection):
+                        current = await database.get(
+                            GoogleConnection, connection.id, with_for_update=True
+                        )
+                        if (
+                            current is not None
+                            and current.connected_by_person_id == connection.connected_by_person_id
+                        ):
+                            current.config = {
+                                **(current.config or {}),
+                                "copy": {**copy, "on": False, "left": True, "problem": LEFT},
+                            }
+                            current.updated_at = now
+                        continue
                 sheet_id = str(copy["sheet_id"])
                 started = datetime.fromisoformat(str(copy["started_at"]))
                 async with sessions() as database:

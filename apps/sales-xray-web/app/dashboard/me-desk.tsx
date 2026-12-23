@@ -14,6 +14,7 @@ import { ArrowRight, Check, ListChecks, Phone } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { displayName } from "../display-name";
+import { forWhom, fromWhom } from "../leads/task-words";
 import type { ListedTask, LeadRow } from "../leads/leads-client";
 import { initials } from "../ui/kit";
 import type { Side } from "../ui/side-selector";
@@ -100,7 +101,16 @@ function NextUp({ lead }: { lead: LeadRow | null }) {
   );
 }
 
-function Row({ row }: { row: InboxRow }) {
+/** Under a task: its lead, who gave it or whose it is, else that it is your own. */
+const taskWho = (
+  task: Extract<InboxRow, { kind: "task" }>["task"],
+  me: string | null,
+) =>
+  task.lead_name
+    ? displayName(task.lead_name)
+    : forWhom(task, me) || fromWhom(task, me) || "Personal task";
+
+function Row({ row, me }: { row: InboxRow; me: string | null }) {
   if (row.kind === "task") {
     const task = row.task;
     const href = task.lead_id ? leadHref(task.lead_id) : "/leads?tab=tasks";
@@ -115,9 +125,7 @@ function Row({ row }: { row: InboxRow }) {
           href={href}
         >
           <b>{task.title}</b>
-          <small>
-            {task.lead_name ? displayName(task.lead_name) : "Personal task"}
-          </small>
+          <small>{taskWho(task, me)}</small>
         </Link>
         <span className={row.late ? styles.tagLate : styles.tagTime}>
           {row.late ? `Late · ${clock(row.at)}` : clock(row.at)}
@@ -280,6 +288,7 @@ function WorkInbox({
   own,
   tasks,
   loading,
+  me,
   lateLeft = 0,
   onOther = null,
 }: {
@@ -290,6 +299,7 @@ function WorkInbox({
   own: HomeSide | null;
   tasks: ListedTask[] | null;
   loading: boolean;
+  me: string | null;
   /** Opens the other lead type, while someone waits for a call there. */
   onOther?: (() => void) | null;
 }) {
@@ -425,6 +435,7 @@ function WorkInbox({
               <Row
                 key={row.kind === "task" ? row.task.task_id : row.lead.lead_id}
                 row={row}
+                me={me}
               />
             ))}
           </ul>
@@ -442,7 +453,15 @@ function WorkInbox({
 /** Today's plan (owner, desktop bench, 12 Dec 2026: "today's plan wala ...
  *  achha card hai ... neeche daal sakte ho"): today's follow-ups and tasks on
  *  one time line, late ones first. */
-function TodaysPlan({ rows, waiting }: { rows: InboxRow[]; waiting: boolean }) {
+function TodaysPlan({
+  rows,
+  waiting,
+  me,
+}: {
+  rows: InboxRow[];
+  waiting: boolean;
+  me: string | null;
+}) {
   const shown = rows.slice(0, 8);
   return (
     <section className={styles.planCard} aria-labelledby="me-plan-title">
@@ -470,9 +489,7 @@ function TodaysPlan({ rows, waiting }: { rows: InboxRow[]; waiting: boolean }) {
               row.kind === "task" ? row.task.title : displayName(row.lead.name);
             const sub =
               row.kind === "task"
-                ? row.task.lead_name
-                  ? displayName(row.task.lead_name)
-                  : "Personal task"
+                ? taskWho(row.task, me)
                 : row.lead.next_action_note || row.lead.why;
             const href =
               row.kind === "task"
@@ -607,6 +624,7 @@ export function MeDesk({
           own={own}
           tasks={all}
           loading={desk === null}
+          me={desk?.me?.person_id ?? null}
           onOther={more ? () => chooseSide(beside) : null}
         />
         {desk ? (
@@ -619,7 +637,11 @@ export function MeDesk({
             {/* A day without a follow-up has no plan card: My tasks above holds
                 its tasks, and Done today takes the row. */}
             {today.some((row) => row.kind === "lead") ? (
-              <TodaysPlan rows={today} waiting={all === null} />
+              <TodaysPlan
+                rows={today}
+                waiting={all === null}
+                me={desk.me?.person_id ?? null}
+              />
             ) : null}
             <TodayPerformance
               side={shown}

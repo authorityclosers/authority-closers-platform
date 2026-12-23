@@ -1989,6 +1989,8 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
         Google account; every new lead from now on is added as a row."""
         async with desk_for(request, response) as desk:
             cfg, connection, refresh = await files_access(desk)
+            if await google_files.left(desk.db, connection):
+                raise DeskError(409, google_files.LEFT)
             folder = (connection.config or {}).get("folder_id")
             workspace = await desk.db.scalar(
                 select(Tenant.name).where(Tenant.id == desk.viewer.tenant_id)

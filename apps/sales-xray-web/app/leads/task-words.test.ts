@@ -5,6 +5,8 @@ import {
   bucketLabel,
   daysFrom,
   dueWords,
+  forWhom,
+  fromWhom,
   kindOf,
   localInput,
   onLeadPage,
@@ -44,6 +46,25 @@ describe("task words", () => {
     expect(dueWords({ starts_at: at(28, 10).toISOString() }, now)).toMatch(
       /28/,
     );
+  });
+
+  it("says who gave a task, only to the one who got it", () => {
+    const given = {
+      owner_person_id: "me",
+      owner_name: "Priya Sample",
+      created_by_person_id: "boss",
+      created_by_name: "asha menon",
+    };
+    expect(fromWhom(given, "me")).toBe("From Asha");
+    expect(forWhom(given, "me")).toBe("");
+    // The giver sees whose it is, not their own name.
+    expect(fromWhom(given, "boss")).toBe("");
+    expect(forWhom(given, "boss")).toBe("for Priya");
+    // Your own, one the app made, and an answer without the names.
+    expect(fromWhom({ ...given, created_by_person_id: "me" }, "me")).toBe("");
+    expect(fromWhom({ ...given, created_by_name: null }, "me")).toBe("");
+    expect(fromWhom({ owner_person_id: "me" }, "me")).toBe("");
+    expect(fromWhom(given, null)).toBe("");
   });
 
   it("leaves the lead's name out of a task on the lead's own page", () => {

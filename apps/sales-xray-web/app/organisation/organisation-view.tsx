@@ -124,7 +124,8 @@ import {
   useCaptureTeam,
 } from "./capture-setup-panel";
 import type { CaptureTeamRow } from "../capture-setup/capture-setup-client";
-import { readTeam, type RepView } from "../leads/leads-client";
+import { WhatsAppLogo } from "../leads/brand-glyphs";
+import { readTeam, whatsappHref, type RepView } from "../leads/leads-client";
 import family from "./family.module.css";
 import { Initials, memberFace, PillSwitch, Ring } from "./family";
 import { useCharacters } from "../people/characters";
@@ -1626,6 +1627,11 @@ export const sameName = (typed: string, name: string) =>
   typed.trim().replace(/\s+/g, " ").toLowerCase() ===
   name.trim().replace(/\s+/g, " ").toLowerCase();
 
+/** The invitation for a chat: the same link as in its mail. It opens for the
+ *  invited address only, so the chat says to sign in with that. */
+export const inviteWords = (organisation: string, inviteId: string): string =>
+  `Join ${organisation} on Sales XRay: ${window.location.origin}/organisation/invites?invite_id=${inviteId}\nSign in with the email address the invitation was sent to.`;
+
 /** One action in a member's More sheet. */
 type MemberAction = {
   key: string;
@@ -2279,6 +2285,25 @@ function MembersPanel({
                       message: "The new link works for 7 days.",
                     });
                   }),
+              });
+            // The mail is easily missed; the same invitation, where they do look.
+            if (
+              manageable &&
+              member.status === "invited" &&
+              mayManage(giver, member.role)
+            )
+              actions.push({
+                key: "whatsapp",
+                label: "Send on WhatsApp",
+                icon: <WhatsAppLogo size={20} />,
+                tone: "accent",
+                run: () => {
+                  window.open(
+                    whatsappHref("", inviteWords(orgName, member.inviteId)),
+                    "_blank",
+                    "noopener",
+                  );
+                },
               });
             // An invite is taken back by whoever may give its role.
             if (
