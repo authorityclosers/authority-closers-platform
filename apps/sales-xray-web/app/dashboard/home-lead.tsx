@@ -23,7 +23,7 @@ import {
 
 import { displayName } from "../display-name";
 import { takeHandedLead } from "../leads/lead-handoff";
-import { LeadSheet, type LeadIntent } from "../leads/lead-sheet";
+import type { LeadIntent } from "../leads/lead-sheet";
 import {
   readLeadAhead,
   readLeads,
@@ -33,8 +33,17 @@ import {
   type ListMore,
   type ListedTask,
 } from "../leads/leads-client";
+import { late } from "../ui/late";
+import { ReadyParts } from "../ui/ready-parts";
 import { Sheet } from "../ui/sheet";
 import styles from "./home-lead.module.css";
+
+// The lead's own sheet comes after Home, once Home is on screen and quiet
+// (23 Dec 2026): Home opens without it, and a tap finds it ready.
+const LeadSheet = late(() =>
+  import("../leads/lead-sheet").then((module) => module.LeadSheet),
+);
+const TAPPED = [LeadSheet];
 
 type Opener = {
   lead: (leadId: string, intent?: LeadIntent | null) => void;
@@ -155,7 +164,9 @@ export function HomeLeadHost({
     const anchor = (event.target as Element).closest?.('a[href*="lead="]');
     if (!(anchor instanceof HTMLAnchorElement)) return;
     const id = new URL(anchor.href, location.href).searchParams.get("lead");
-    if (id) readLeadAhead(id);
+    if (!id) return;
+    readLeadAhead(id);
+    void LeadSheet.load();
   };
   return (
     <HomeLead.Provider value={opener}>
@@ -184,6 +195,7 @@ export function HomeLeadHost({
           onChanged={onChanged}
         />
       ) : null}
+      <ReadyParts parts={TAPPED} />
     </HomeLead.Provider>
   );
 }

@@ -30,9 +30,9 @@ import { useEffect, useRef, useState } from "react";
 import { callHref, type LibrarySubmission } from "../acquisition-client";
 import { callTitle } from "../call-label";
 import { useGo } from "../calls/call-rows";
-import { CallRowsSkeleton } from "../calls/phone-calls";
+import { CallRowsSkeleton } from "../calls/call-rows-skeleton";
 import { displayName } from "../display-name";
-import { eventText } from "../leads/lead-sheet";
+import { eventText } from "../leads/event-text";
 import { handOverLead } from "../leads/lead-handoff";
 import { clockTime } from "../leads/phone-call-text";
 import {

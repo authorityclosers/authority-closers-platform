@@ -26,7 +26,6 @@ import { RecordedCallsCard } from "../leads/recorded-calls";
 import { UnknownCallsCard } from "../leads/unknown-calls-card";
 import { OldCallsCard } from "./old-calls/old-calls-card";
 import { CALLS_PATH } from "../analysis-routes";
-import { Skeleton } from "../ui/kit";
 import type { ActivityItem } from "../leads/leads-client";
 import { DayStrip } from "../report-library/call-parts";
 import list from "../report-library/report-library.module.css";
@@ -48,6 +47,7 @@ import {
   type CallsFilter,
 } from "./call-rows";
 import { useDesk } from "../ui/desk";
+import { CallRowsSkeleton } from "./call-rows-skeleton";
 import { DayCallRows, DeskDayRows } from "./day-calls";
 import styles from "./phone-calls.module.css";
 
@@ -67,29 +67,6 @@ function byDay(items: readonly ActivityItem[], now: Date) {
     else days.push({ label, items: [item] });
   }
   return days;
-}
-
-/** Three rows in the list's final shape while the calls load. */
-export function CallRowsSkeleton({
-  label,
-  rows = 3,
-}: {
-  label: string;
-  rows?: number;
-}) {
-  return (
-    <ol className={styles.list} aria-busy="true" aria-label={label}>
-      {Array.from({ length: rows }, (_, index) => (
-        <li key={index} className={styles.skeleton}>
-          <Skeleton width={36} height={36} radius="circle" />
-          <span>
-            <Skeleton width="55%" height={14} />
-            <Skeleton width="35%" height={12} />
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
 }
 
 export function PhoneCalls({

@@ -72,7 +72,7 @@ import {
   weekCalls,
   type WeekActivity,
 } from "../../calls/call-rows";
-import { CallRowsSkeleton } from "../../calls/phone-calls";
+import { CallRowsSkeleton } from "../../calls/call-rows-skeleton";
 import { putAway, readGone } from "../../leads/finish-row";
 import { CallBand } from "../../leads/work-views";
 import { HomeLeadHost, useHomeLead } from "../home-lead";
