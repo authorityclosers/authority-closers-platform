@@ -11,6 +11,20 @@ const opened = vi.hoisted(() => ({ steps: [] as Array<string | undefined> }));
 vi.mock("./capture-setup-gate", () => ({
   openCaptureSetup: (step?: string) => opened.steps.push(step),
 }));
+// The phone app's own answers; none in a browser.
+const phone = vi.hoisted(() => ({
+  setup: null as Record<string, unknown> | null,
+  capture: null as Record<string, unknown> | null,
+}));
+vi.mock("../leads/native-phone", async (original) => {
+  const real = await original<typeof import("../leads/native-phone")>();
+  return {
+    ...real,
+    inPhoneApp: () => phone.setup !== null,
+    setupStatus: async () => phone.setup && real.parseSetup(phone.setup),
+    captureForSetup: async () => phone.capture,
+  };
+});
 
 import { WorkspaceAccessContext } from "../workspace-access";
 import { NOT_NOW_KEY } from "../leads/auto-start";
@@ -49,6 +63,8 @@ let asked: string[];
 
 beforeEach(() => {
   opened.steps.length = 0;
+  phone.setup = null;
+  phone.capture = null;
   asked = [];
   host = document.createElement("div");
   document.body.append(host);
@@ -249,6 +265,66 @@ it("is one line whose count opens the calls and whose Fix opens the failing step
   await act(async () => button("Fix")!.click());
   for (let i = 0; i < 4; i++) await act(async () => await Promise.resolve());
   expect(opened.steps).toEqual(["phone"]);
+});
+
+it("Fix asks for call history where only that is missing, else opens the step that fails", async () => {
+  const setup = {
+    checks: {
+      calls: true,
+      notifications: true,
+      recordings: true,
+      recorder: true,
+      battery: true,
+      callLog: false,
+    },
+    device: "install-fictional-1",
+    folderPickSupported: true,
+    folderPicked: true,
+    recorderProfile: {
+      kind: "folder",
+      maker: "xiaomi",
+      dialerLabel: "Phone",
+      recording: "on",
+      folders: [],
+      newestMs: Date.UTC(2026, 9, 30, 4, 25),
+    },
+  };
+  const asks: unknown[] = [];
+  const listen = (event: Event) =>
+    asks.push((event as CustomEvent<unknown>).detail);
+  window.addEventListener("sx-permissions-open", listen);
+  const fix = async () => {
+    opened.steps.length = 0;
+    asks.length = 0;
+    await act(async () => button("Fix")!.click());
+    await settle();
+  };
+  phone.setup = setup;
+  phone.capture = { supported: true, on: true, callLogMatch: false };
+  await mount(2, 9);
+  await fix();
+  expect(asks).toEqual([{ step: "call_log" }]);
+  expect(opened.steps).toEqual([]);
+  // The folder is missing too: the recordings first.
+  phone.setup = { ...setup, folderPicked: false };
+  await fix();
+  expect([asks, opened.steps]).toEqual([[], ["recordings"]]);
+  // Allowed, or a build that has none: the setup's own steps.
+  phone.setup = setup;
+  for (const history of [{ callLogMatch: true }, { callLogSupported: false }]) {
+    phone.capture = { supported: true, on: false, ...history };
+    await fix();
+    expect([asks, opened.steps]).toEqual([[], ["uploads"]]);
+  }
+  // "I don't make calls on this phone": it is never asked for.
+  localStorage.setItem(
+    "sales-xray:setup-walk-no-calls:install-fictional-1",
+    "1",
+  );
+  phone.capture = { supported: true, on: true, callLogMatch: false };
+  await fix();
+  expect([asks, opened.steps]).toEqual([[], ["recordings"]]);
+  window.removeEventListener("sx-permissions-open", listen);
 });
 
 // QA robot reports 845, 846 and 857 (1 Nov 2026): rows and Call buttons sat

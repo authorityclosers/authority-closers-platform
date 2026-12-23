@@ -13,7 +13,8 @@
  * answered are counted beside them, and the line says how many came in. The
  * count opens the calls themselves, and a call whose recording the phone found
  * says so; Fix opens the setup at the step that fails on this phone
- * (capture-setup-rules.ts failingStep), unless every recording was found.
+ * (capture-setup-rules.ts failingStep), or phone setup's call history screen
+ * when only that is missing, unless every recording was found.
  *
  * The bell's reminder opens Calls at its own day, ?no-recording=2026-10-30
  * (phone personas ph1-27, 1 Nov 2026: its See why did nothing): the line then
@@ -56,10 +57,15 @@ import {
   type MissingRecordings,
 } from "./capture-setup-client";
 import { openCaptureSetup } from "./capture-setup-gate";
-import { failingStep, phoneFacts } from "./capture-setup-rules";
+import {
+  failingStep,
+  onlyCallHistoryMissing,
+  phoneFacts,
+} from "./capture-setup-rules";
 import own from "./capture-setup.module.css";
 import { unrecorded } from "./missing-words";
-import { askConsent } from "./permissions-gate";
+import { askConsent, openSetupStep } from "./permissions-gate";
+import { noCallsKey, readKey } from "./setup-walk-steps";
 
 const EVERY_MS = 120_000;
 /** After this the page is being read: a line that isn't there yet waits. */
@@ -166,12 +172,24 @@ export function ConsentNudge({
   );
 }
 
-/** Fix: the setup, at the step that fails on this phone; on the web, "open the app". */
-export async function fixRecording() {
+/**
+ * Fix: the setup, at the step that fails on this phone; on the web, "open the
+ * app". `company` is the workspace on screen: call history is asked for only
+ * there, and never on a phone its seller doesn't call from.
+ */
+export async function fixRecording(company = true) {
   const [status, capture] = inPhoneApp()
     ? await Promise.all([setupStatus(), captureForSetup()])
     : [null, null];
-  openCaptureSetup(failingStep(phoneFacts(status, capture)));
+  const phone = phoneFacts(status, capture);
+  if (
+    company &&
+    phone &&
+    onlyCallHistoryMissing(phone) &&
+    readKey(noCallsKey(phone.device)) !== "1"
+  )
+    openSetupStep("call_log");
+  else openCaptureSetup(failingStep(phone));
 }
 
 /** The calls made that the line counts: none beside Home's "Tried 0" today. */

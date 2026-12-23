@@ -218,6 +218,19 @@ export function failingStep(phone: PhoneFacts | null): CaptureStep {
   return "recordings";
 }
 
+/**
+ * Recordings work here and call history isn't allowed: no recording reaches its
+ * lead, whatever else is on. This flow has no step for it; phone setup's own
+ * screen asks (permissions-gate).
+ */
+export function onlyCallHistoryMissing(phone: PhoneFacts | null): boolean {
+  return (
+    phone?.captureSupported === true &&
+    phone.callHistory === false &&
+    recordingsReady(phone)
+  );
+}
+
 /** The steps, with the phone step a fix asked for in its place, even when this phone looks set. */
 export function stepsWith(
   steps: CaptureStep[],
