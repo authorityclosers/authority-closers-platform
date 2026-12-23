@@ -237,7 +237,7 @@ async def _send(
             db, client, lead, row.channel, ready.account_id, row.draft, now=now
         )
     except DeskError as error:
-        log.info("ai reply not sent: %s", error)
+        log.info("ai reply not sent: channel=%s status=%d", row.channel, error.status)
         row.outcome, row.reason = "failed", "window"
         return "failed"
     if getattr(message, "status", None) != "sent":

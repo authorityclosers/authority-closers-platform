@@ -149,15 +149,24 @@ def number_candidates(phones: set[str], *, default_country: str = "91") -> Any:
 
 
 def unique_number_leads(
-    leads: Sequence[Lead], phones: set[str], *, default_country: str = "91"
+    leads: Sequence[Lead],
+    phones: set[str],
+    *,
+    default_country: str = "91",
+    into: Mapping[UUID, Lead] | None = None,
 ) -> dict[str, Lead]:
-    """Unpinned evidence attaches only when a number has exactly one visible lead."""
-    matches: dict[str, list[Lead]] = {}
+    """Unpinned evidence attaches only when a number has exactly one visible lead. A lead
+    merged into another counts as that one (``into``, by the merged lead's id): the two are
+    one lead with all their numbers."""
+    matches: dict[str, dict[UUID, Lead]] = {}
     for lead in leads:
+        kept = (into or {}).get(lead.id, lead)
         for number in contact_numbers(lead.phone, lead.payload, default_country=default_country):
             if number in phones:
-                matches.setdefault(number, []).append(lead)
-    return {number: found[0] for number, found in matches.items() if len(found) == 1}
+                matches.setdefault(number, {})[kept.id] = kept
+    return {
+        number: next(iter(found.values())) for number, found in matches.items() if len(found) == 1
+    }
 
 
 def attribution(payload: Mapping[str, Any]) -> dict[str, str]:

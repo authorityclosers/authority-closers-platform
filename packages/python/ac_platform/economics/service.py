@@ -190,7 +190,7 @@ def measure(
     return found
 
 
-def routes_for(ids: Sequence[str], measured: dict[str, Any]) -> list[Route]:
+def routes_for(ids: Sequence[str], measured: dict[str, Any], *, now: datetime) -> list[Route]:
     routes: list[Route] = []
     for route_id in ids:
         if route_id == policy.MEASURED_ROUTE:
@@ -206,7 +206,7 @@ def routes_for(ids: Sequence[str], measured: dict[str, Any]) -> list[Route]:
             )
             continue
         plan = registry.plan(route_id)
-        projected = registry.project(plan, registry.REFERENCE_MIX)
+        projected = registry.project(plan, registry.REFERENCE_MIX, at=now)
         routes.append(
             Route(
                 id=route_id,
@@ -248,7 +248,7 @@ def build(
     fees = Fees(**config["fees"])
     body = economics(
         plans,
-        routes_for(config["routes"], measured),
+        routes_for(config["routes"], measured, now=now),
         audio_per_billed=measured["audio_per_billed"],
         fixed=fixed,
         fees=fees,

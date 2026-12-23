@@ -118,7 +118,7 @@ export function AutoAnalysisPanel() {
               }
             />
           )}
-          <UploadsRow consentOn={view.can_start} />
+          <UploadsRow choice={view.state} />
         </PhoneRows>
         {agree}
       </>
@@ -154,10 +154,7 @@ export function AutoAnalysisPanel() {
           />
         </div>
       )}
-      <AutoCapturePanel
-        consentOn={view.can_start}
-        consentGiven={view.state === "on"}
-      />
+      <AutoCapturePanel consentOn={view.can_start} choice={view.state} />
       {agree}
     </Panel>
   );

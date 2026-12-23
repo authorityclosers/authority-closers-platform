@@ -128,6 +128,10 @@ with a real sign-in on staging wait for the owner's synthetic workspace.
    - `sudo ac-bug-radar telemetry <env> [--dry-run]` runs this part alone;
    - until a release carries the module, it prints "no fix-next module in this release yet".
 
+A card that somebody closed by hand is opened again, with a note, before its text changes: Pulse changes no text on a
+finished task. When Pulse refuses one card, the run says so on stderr, goes on with the next and ends with exit code 1;
+what it saved before stays saved.
+
 Cards carry:
 - the check, the component and the pages;
 - the numbers, an example and the dev fixture link;

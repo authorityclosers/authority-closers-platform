@@ -20,7 +20,12 @@ from ac_platform.audit.service import append_audit_event
 from ac_platform.billing.ledger import BillingLedger
 from ac_platform.billing.models import OrganisationTrialClaim
 from ac_platform.identity.models import Person, PersonStatus
-from ac_platform.identity.person_emails import owner_of, verified_emails
+from ac_platform.identity.person_emails import (
+    canonical,
+    owner_of,
+    unchecked_main,
+    verified_emails,
+)
 from ac_platform.identity.services import normalize_email
 from ac_platform.kernel.errors import (
     AuthorizationDenied,
@@ -926,6 +931,19 @@ class OrganisationService:
                 and not may_manage(acting, target.role)
             ):
                 raise AuthorizationDenied(_owner_only(target.role))
+            if acting not in {"owner", "operator"}:
+                # Adding them answers the invitation they already have, so its role counts too.
+                for waiting in await self.session.scalars(
+                    select(OrganisationInvite.role).where(
+                        OrganisationInvite.tenant_id == tenant_id,
+                        func.lower(OrganisationInvite.email_normalized).in_(
+                            {email.lower(), (person.email or email).lower()}
+                        ),
+                        OrganisationInvite.status == "pending",
+                    )
+                ):
+                    if not may_manage(acting, waiting):
+                        raise AuthorizationDenied(_owner_only(waiting))
             await self.add_member(
                 tenant_id,
                 person.id,
@@ -1044,6 +1062,12 @@ class OrganisationService:
         )
         if invite is None:
             raise ResourceNotFound("Invitation not found.")
+        if invite.status == "pending" and canonical(
+            invite.email_normalized
+        ) == await unchecked_main(self.session, person):
+            raise AuthorizationDenied(
+                "Confirm your email first: sign out, then sign in with an email code."
+            )
         tenant_id = invite.tenant_id
         await self._organisation(tenant_id, lock=True)
         tenant = await self.session.scalar(

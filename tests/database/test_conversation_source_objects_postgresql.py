@@ -225,3 +225,121 @@ def test_last_release_fences_upload_and_recovers_unlink_rollback(
             await engine.dispose()
 
     run(exercise())
+
+
+def test_two_uploads_and_a_deletion_at_the_same_moment(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Three people of one workspace have the same audio. While the first one's call is deleted,
+    the other two arrive together, holding the storage at once as uploads do: whichever comes
+    first, both new calls keep their audio, stored once."""
+
+    async def exercise() -> None:
+        engine = create_async_engine(postgres_harness.url)
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        storage = PrivateLocalRecordingStorage(tmp_path / "objects")
+        worker = OfflineConversationWorker(
+            sessions,
+            storage=storage,
+            scratch=PrivateLocalRecordingStorage(tmp_path / "scratch"),
+            environment="test",
+        )
+        tenant: UUID | None = None
+        inside: list[UUID] = []
+        both, store = asyncio.Event(), asyncio.Event()
+        deleting, unlink = threading.Event(), threading.Event()
+        original_delete = storage.delete
+
+        def held_delete(item: Any) -> bool:
+            deleting.set()
+            assert unlink.wait(20), "the deletion was not let go"
+            return original_delete(item)
+
+        monkeypatch.setattr(storage, "delete", held_delete)
+
+        async def register(data: bytes) -> tuple[Any, UUID]:
+            nonlocal tenant
+            digest = hashlib.sha256(data).hexdigest()
+            state = replace(await seed(engine, tenant_id=tenant), source_sha256=digest)
+            tenant = state.tenant_id
+            async with sessions() as db, db.begin():
+                permission = await db.get(ConversationPermission, state.permission_id)
+                permission.source_sha256 = digest
+                result = await application(db, state).register(
+                    state.actor,
+                    state.recording_intent.model_copy(update={"source_bytes": len(data)}),
+                    key="register-same-moment",
+                )
+            return state, UUID(result["id"])
+
+        async def upload(data: bytes, state: Any, recording_id: UUID) -> None:
+            async with _FencedExecutor(storage.root, exclusive=False):
+                inside.append(recording_id)
+                if len(inside) == 2:
+                    both.set()
+                await store.wait()
+                async with sessions() as db, db.begin():
+                    await application(db, state).store_source(
+                        state.actor, recording_id, chunks=[data], storage=storage
+                    )
+
+        async def all_at_once(data: bytes, *, uploads_first: bool) -> bool:
+            """Whether the two new calls still have the very object the deleted one had."""
+            owner, gone = await register(data)
+            two = [await register(data) for _ in range(2)]
+            store.set()
+            await upload(data, owner, gone)
+            async with sessions() as db, db.begin():
+                await application(db, owner).request_deletion(
+                    owner.actor, gone, key=f"delete-{gone}"
+                )
+            work = await worker.claim()
+            assert work is not None
+            inside.clear()
+            for event in (both, store, deleting, unlink):
+                event.clear()
+
+            def start_uploads() -> list[asyncio.Task[None]]:
+                return [asyncio.create_task(upload(data, *each)) for each in two]
+
+            if uploads_first:
+                tasks = start_uploads()
+                await asyncio.wait_for(both.wait(), 20)
+                tasks.append(asyncio.create_task(worker._erase_job(work)))
+                await asyncio.sleep(0.1)
+                assert not deleting.is_set()  # it waits for both uploads
+            else:
+                tasks = [asyncio.create_task(worker._erase_job(work))]
+                assert await asyncio.to_thread(deleting.wait, 20)
+                tasks += start_uploads()
+                await asyncio.sleep(0.1)
+                assert inside == []  # both uploads wait for it
+            store.set()
+            unlink.set()
+            async with asyncio.timeout(20):
+                await asyncio.gather(*tasks)
+
+            digest = hashlib.sha256(data).hexdigest()
+            async with sessions() as db:
+                old = await db.get(Reference, gone)
+                assert old.released_at is not None
+                [kept] = {(await db.get(Reference, item)).source_object_id for _, item in two}
+                assert (await db.get(Object, kept)).deleted_at is None
+            assert tenant is not None
+            stored = storage.iter_bytes(SourceAudioKey(tenant, digest), expected_sha256=digest)
+            assert b"".join(stored) == data
+            assert not list(storage.root.rglob("*.tmp"))
+            return bool(old.source_object_id == kept)
+
+        try:
+            first = await seed(engine)
+            tenant = first.tenant_id
+            await _reconcile(sessions, first)
+            assert await all_at_once(b"fictional audio one", uploads_first=True)
+            assert not await all_at_once(b"fictional audio two", uploads_first=False)
+        finally:
+            store.set()
+            unlink.set()
+            await engine.dispose()
+
+    run(exercise())

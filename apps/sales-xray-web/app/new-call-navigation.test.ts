@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from "vitest";
+import { rememberSubmission } from "./acquisition-client";
 import {
   isNewCallRequested,
   linksToThisNewCall,
@@ -57,4 +58,17 @@ it("knows a link to this page's own new-call address, with or without the app's 
     linksToThisNewCall("/analysis/new", "22222222-2222-4222-8222-222222222222"),
   ).toBe(false);
   expect(linksToThisNewCall("/leads", shown)).toBe(false);
+});
+
+it("starts a new call at New analysis in the phone app's own copy too, and moves to that call's address", () => {
+  window.history.replaceState({ router: "kept" }, "", "/analysis/new/");
+  expect(isNewCallRequested()).toBe(true);
+  setNewCallRequested(true);
+  expect(window.location.search).toBe("");
+  const id = "11111111-1111-4111-8111-111111111111";
+  rememberSubmission(id);
+  expect(window.location.pathname).toBe(`/analysis/calls/${id}`);
+  expect(window.history.state).toEqual({ router: "kept" });
+  expect(isNewCallRequested()).toBe(false);
+  rememberSubmission(null);
 });

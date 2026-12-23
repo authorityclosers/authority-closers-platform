@@ -50,6 +50,7 @@ from ac_platform.conversation_intelligence.models import (
     ConversationRecording,
     ConversationRun,
 )
+from ac_platform.conversation_intelligence.runner import LocalJobFailed
 from ac_platform.conversation_intelligence.storage import (
     CHUNK_BYTES,
     ObjectKey,
@@ -788,7 +789,8 @@ def test_deletion_and_revocation_races_fence_publication_and_clean_scratch(
                         .values(revoked_at=datetime.now(UTC))
                     )
             release.set()
-            with pytest.raises(RuntimeError, match="local conversation job failed"):
+            # The job's own failure: the worker goes on with the next one (LocalJobFailed).
+            with pytest.raises(LocalJobFailed, match="local conversation job failed"):
                 await task
             _assert_scratch_empty(prepared.scratch)
             async with sessions() as database:

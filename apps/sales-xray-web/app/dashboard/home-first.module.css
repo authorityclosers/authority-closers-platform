@@ -1,0 +1,29 @@
+/* Home until the app has started (home-first.tsx, home-outline.tsx). The
+   page's first scripts know this computer's layout and who looked last
+   (html[data-ui], html[data-home-role]) before anything paints. */
+.pick,
+.role {
+  display: contents;
+}
+
+/* Both outlines are there while nobody has said who is looking: the one this
+   device had last shows, a seller's until it has had one. */
+.role[data-guess="manager"],
+:global(html[data-home-role="manager"]) .role[data-guess="seller"],
+:global(html[data-home-role="none"]) .role[data-guess="seller"] {
+  display: none;
+}
+:global(html[data-home-role="manager"]) .role[data-guess="manager"] {
+  display: contents;
+}
+
+/* A computer waits with desk-wait.tsx. What the server drew keeps its sizes,
+   so nothing in it measures wrong, but takes no room and is not seen. */
+@media (min-width: 900px) {
+  .pick[data-pending] {
+    display: block;
+    height: 0;
+    overflow: clip;
+    visibility: hidden;
+  }
+}

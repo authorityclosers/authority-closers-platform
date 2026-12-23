@@ -235,6 +235,7 @@ export type RowState =
   | "reading"
   | "uploading"
   | "done"
+  | "same"
   | "failed"
   | "stopped";
 
@@ -243,6 +244,7 @@ export const ROW_WORDS: Record<RowState, string> = {
   reading: "Getting it from your phone",
   uploading: "Uploading for analysis",
   done: "Analysis started",
+  same: "Already on another call",
   failed: "Didn't upload",
   stopped: "Stopped",
 };

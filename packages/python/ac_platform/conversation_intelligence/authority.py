@@ -31,6 +31,7 @@ from ac_platform.conversation_intelligence.activation_contract import (
     HostedApprovalBundle,
     StageApproval,
 )
+from ac_platform.conversation_intelligence.admission_lock import take_shared_budget_lock
 from ac_platform.conversation_intelligence.application import (
     BudgetCapReached,
     ConversationApplication,
@@ -313,7 +314,7 @@ class ConversationAuthority:
         db = app.database
         # Serialize first creation of the shared project budget, too. This is a
         # transaction-scoped advisory lock, not operational SQL data editing.
-        await db.execute(select(func.pg_advisory_xact_lock(bundle.budget_scope_id.int % (2**63))))
+        await take_shared_budget_lock(db, bundle.budget_scope_id)
         budget = await db.scalar(
             select(ConversationBudgetAccount)
             .where(ConversationBudgetAccount.scope_id == bundle.budget_scope_id)

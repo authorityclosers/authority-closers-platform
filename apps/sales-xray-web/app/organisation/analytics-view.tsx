@@ -33,6 +33,7 @@ import {
   type PeriodKey,
 } from "./analytics-data";
 import styles from "./analytics.module.css";
+import { useLeadLink } from "../leads/use-lead-link";
 const count = (value: number) => value.toLocaleString("en-IN");
 
 const coveredCount = (value: number, complete: boolean) =>
@@ -569,11 +570,12 @@ function whatHappened(item: ActivityItem): string {
   const event = item.event;
   if (event.kind === "call") {
     const seconds = event.duration_seconds ?? 0;
-    if (event.connected === true || seconds > 0)
+    if (event.connected === true)
       return seconds >= 60
         ? `Connected · ${Math.round(seconds / 60)} min`
         : "Connected";
-    return "Not connected";
+    // The phone never said: neither connected nor not, as in Calls.
+    return event.outcome === "unknown" ? "Outcome unknown" : "Not connected";
   }
   if (event.kind === "note") return event.note?.trim() || "Note";
   return event.stage_label ? `Moved to ${event.stage_label}` : "Stage moved";
@@ -600,6 +602,7 @@ function ActivityList({
   personId?: string;
   onClose: () => void;
 }) {
+  const leadLink = useLeadLink();
   // The rows belong to the number and period they were read for; another
   // number shows as loading until its own arrive.
   const opened = metric
@@ -732,7 +735,7 @@ function ActivityList({
                   <li key={item.event_id}>
                     <Link
                       data-sx-feature="org_analytics_leads_open"
-                      href={`/leads#lead=${encodeURIComponent(item.lead_id)}`}
+                      {...leadLink(item.lead_id)}
                     >
                       <span className={styles.listText}>
                         <strong>{displayName(item.lead_name)}</strong>

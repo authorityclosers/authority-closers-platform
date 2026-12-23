@@ -29,6 +29,7 @@ from ac_platform.identity.google_profile_photo import (
     _ImageGateBusy,
     _make_jpeg_off_loop,
 )
+from ac_platform.lead_desk import outbound
 from ac_platform.media.errors import MediaProcessingError
 from ac_platform.pulse.models import PersonPulseProfile
 from ac_platform.pulse.oidc import PulseClaims
@@ -112,7 +113,10 @@ async def fetch_pulse_photo(
             if http_client is not None:
                 return await fetch(http_client)
             async with httpx.AsyncClient(
-                follow_redirects=False, trust_env=False, timeout=5.0
+                follow_redirects=False,
+                trust_env=False,
+                timeout=5.0,
+                verify=await outbound.trusted(),
             ) as client:
                 return await fetch(client)
     except (TimeoutError, httpx.HTTPError, OSError):

@@ -10,7 +10,17 @@ from fastapi import Request, Response
 from starlette.middleware.base import RequestResponseEndpoint
 
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+# Addresses whose last part is a key of its own; the edge's log hides the same ones
+# (credential_uri_redaction in infra/application/edge/Caddyfile).
+_KEY_ADDRESS = re.compile(
+    r"^(/v1/lead-desk/email/unsubscribe/|/v1/api/leads/imports/upload/).+", re.DOTALL
+)
 logger = structlog.get_logger()
+
+
+def logged_path(path: str) -> str:
+    """The address as a log line may hold it."""
+    return _KEY_ADDRESS.sub(r"\1REDACTED", path)
 
 
 def safe_request_id(candidate: str | None) -> str:
@@ -36,7 +46,7 @@ async def request_context_middleware(
             "request_failed",
             request_id=request_id,
             method=request.method,
-            path=request.url.path,
+            path=logged_path(request.url.path),
             release_id=release_id,
             environment=environment,
         )
@@ -56,7 +66,7 @@ async def request_context_middleware(
         "request_completed",
         request_id=request_id,
         method=request.method,
-        path=request.url.path,
+        path=logged_path(request.url.path),
         status_code=response.status_code,
         duration_ms=duration_ms,
         release_id=release_id,

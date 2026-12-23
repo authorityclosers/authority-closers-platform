@@ -3,6 +3,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AutoCaptureStatus, CallLogStatus } from "../leads/native-phone";
+import {
+  WorkspaceAccessContext,
+  type WorkspaceAccessValue,
+} from "../workspace-access";
 import { UploadsBlockedBanner, UPLOADS_BLOCKED_ID } from "./uploads-blocked";
 import {
   bannerPage,
@@ -71,6 +75,23 @@ describe("which calls are held back, and why", () => {
     expect(words.message).toContain("wait on this phone");
   });
 
+  it("never asks for an update in Personal, where no app logs calls", () => {
+    const refused = log({ state: "refused" });
+    expect(uploadsBlocked(refused, null, false)).toBeNull();
+    expect(uploadsBlocked(refused, null, true)?.kind).toBe("update");
+    // A phone that is signed out still says so.
+    const capture = {
+      supported: true,
+      on: true,
+      wifiOnly: false,
+      held: { signed_out: 2 },
+    } as AutoCaptureStatus;
+    expect(uploadsBlocked(refused, capture, false)).toEqual({
+      kind: "sign_in",
+      calls: 2,
+    });
+  });
+
   it("asks to sign in again for a signed-out phone, counting waiting calls", () => {
     expect(uploadsBlocked(log({ state: "signed_out" }), null)).toEqual({
       kind: "sign_in",
@@ -136,6 +157,41 @@ describe("the banner", () => {
     root = createRoot(host);
     await act(async () => root.render(<UploadsBlockedBanner />));
     expect(phone.notices).toHaveLength(0);
+  });
+
+  it("follows the workspace: nothing in Personal, the update in a company", async () => {
+    const access = (tenantId: string) =>
+      ({
+        status: "ready",
+        authenticated: true,
+        workspaces: [
+          { tenant_id: "mine", kind: "personal" },
+          { tenant_id: "firm", kind: "organisation" },
+        ],
+        context: { personId: "p", sessionId: "s", tenantId },
+        retry: () => undefined,
+      }) as unknown as WorkspaceAccessValue;
+    const show = (tenantId: string) =>
+      act(async () =>
+        root.render(
+          <WorkspaceAccessContext.Provider value={access(tenantId)}>
+            <UploadsBlockedBanner />
+          </WorkspaceAccessContext.Provider>,
+        ),
+      );
+    phone.log = log({ state: "refused" });
+    await show("mine");
+    expect(phone.notices).toHaveLength(0);
+    await show("firm");
+    expect(phone.notices.map((notice) => notice.action?.label)).toEqual([
+      "Update the app",
+    ]);
+    // Back in Personal it goes, and in the company it comes again.
+    await show("mine");
+    expect(phone.dismissed).toContain(UPLOADS_BLOCKED_ID);
+    expect(phone.notices).toHaveLength(1);
+    await show("firm");
+    expect(phone.notices).toHaveLength(2);
   });
 
   it("stays off a call report page", async () => {

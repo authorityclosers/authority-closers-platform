@@ -13,7 +13,7 @@
     overflow-wrap: anywhere;
   }
 
-  .value[data-adds] {
+  .value.value[data-adds] {
     color: var(--sx-tone-good);
     font-weight: 650;
   }

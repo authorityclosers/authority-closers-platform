@@ -17,10 +17,13 @@ const reads = vi.hoisted(() => ({
   routing: vi.fn(),
   /** What the phone app says of its own uploads; null outside the app. */
   uploads: null as null | Record<string, unknown>,
+  /** What the phone app says of the phone itself. */
+  checklist: null as null | Record<string, unknown>,
 }));
 vi.mock("../leads/native-phone", async (original) => ({
   ...(await original<object>()),
   autoCaptureStatus: async () => reads.uploads,
+  setupStatus: async () => reads.checklist,
 }));
 vi.mock("../shell/layout-choice/layout-choice", () => ({
   LayoutChoice: () => <li data-layout-row="">Layout</li>,
@@ -118,6 +121,7 @@ beforeEach(() => {
   setKeptStoreForTests(noStore);
   forgetSettingValues();
   reads.uploads = null;
+  reads.checklist = null;
   // The small reads (settings-values.test.tsx) don't answer here.
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline")));
   reads.setup.mockResolvedValue(captureSetup());
@@ -222,6 +226,7 @@ it("gives an owner's computer the setup hero with a button for each step left, t
     "apps",
     "sources",
     "stages",
+    "duplicates",
     "ai-replies",
     "email",
   ]);
@@ -426,11 +431,12 @@ it("lists every setting on an owner's phone, leads first, with its value", async
     width(false);
     await act(async () => root.render(inOrg("owner")));
     await settle();
-    expect(phoneRows().slice(0, 10)).toEqual([
+    expect(phoneRows().slice(0, 11)).toEqual([
       "lead-rules",
       "apps",
       "sources",
       "stages",
+      "duplicates",
       "phones",
       "call-ai",
       "analysis-time",
@@ -546,6 +552,12 @@ it("stops saying a phone is ready once recording is turned off, for someone who 
     expect(phoneValue("notifications")).toBeNull();
     expect(phoneValue("call-uploads")).toEqual(["Off", false]);
     expect(phoneValue("devices")).toBeNull();
+    // New terms to agree to: the switch stays on, and its calls wait for you.
+    reads.setup.mockResolvedValue(
+      captureSetup({ required: false, consent: "ask" }),
+    );
+    await again("owner");
+    expect(phoneValue("call-uploads")).toEqual(["Look", true]);
   } finally {
     vi.unstubAllGlobals();
   }
@@ -594,6 +606,14 @@ it("says of Call uploads what this phone's own switch says, and nothing elsewher
     };
     await again("member");
     expect(phoneValue("call-uploads")).toEqual(["Look", true]);
+    // A Phone app that keeps its recordings to itself, as the page it opens says.
+    reads.uploads = { supported: true, on: true, wifiOnly: true };
+    reads.checklist = {
+      checks: {},
+      recorder: { kind: "private", recording: "private" },
+    };
+    await again("member");
+    expect(phoneValue("call-uploads")).toEqual(["By hand", false]);
     // No answer: no word, never the one from before.
     reads.uploads = null;
     await again("member");

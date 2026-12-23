@@ -14,8 +14,9 @@ from sqlalchemy.orm import Session
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import verify_audit_chain_sync
 from ac_platform.billing.order_models import BillingPeriod
-from ac_platform.identity.models import Person
+from ac_platform.identity.models import Person, PersonEmail, ProviderIdentity
 from ac_platform.identity.models import Session as IdentitySession
+from ac_platform.identity.person_emails import UNCHECKED_ISSUER
 from ac_platform.organisations.invite_email import (
     ORGANISATION_INVITATION_JOB,
     resolve_organisation_invitation_message,
@@ -26,6 +27,7 @@ from ac_platform.providers.ports import PermanentProviderError
 from ac_platform.providers.resend_email import render_email
 from ac_platform.tenancy.models import (
     Membership,
+    Organisation,
     OrganisationDomainSetting,
     OrganisationInvite,
     Tenant,
@@ -38,6 +40,7 @@ from tests.unit.http.test_workspaces import (  # noqa: F401
     HttpDatabase,
     workspace_state,
 )
+from tests.unit.organisations.test_service import seed_paid_seats
 
 ORIGIN = "https://learner.authorityclosers.test"
 
@@ -180,6 +183,94 @@ async def test_existing_person_must_choose_invite_even_when_domain_auto_join_is_
             == 1
         )
         assert verify_audit_chain_sync(db, state.tenant).valid
+
+
+@pytest.mark.parametrize("role", ["viewer", "finance"])
+async def test_a_viewer_or_finance_person_joins_another_company_from_their_own(state, role):
+    """Their answer to an invitation is their own, whichever workspace is open."""
+    second = state.tenants["Suspended"]
+    invite_id = uuid4()
+    with Session(state.engine) as db, db.begin():
+        db.get(Tenant, second).status = "active"
+        db.add(
+            Organisation(
+                tenant_id=second, creation_command_id=uuid4(), domain_verification_token="s" * 43
+            )
+        )
+        db.get(Membership, (state.tenant, state.other)).role = role
+        db.flush()
+        db.get(Membership, (second, state.person)).role = "owner"
+        await seed_paid_seats(HttpDatabase(db), second, state.person)
+        db.add(
+            OrganisationInvite(
+                id=invite_id,
+                tenant_id=second,
+                email_normalized="synthetic-other@example.test",
+                role="member",
+                command_id=uuid4(),
+                invited_by_person_id=state.person,
+            )
+        )
+    path = f"/invites/{invite_id}"
+    assert (await person_call(state, path, method="DELETE", key=uuid4())).status_code == 403
+    assert (
+        await person_call(state, path + "/resend", method="POST", key=uuid4())
+    ).status_code == 403
+    accepted = await person_call(state, path + "/accept", method="POST", key=uuid4())
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["tenant_id"] == str(second)
+    with Session(state.engine) as db:
+        assert db.get(Membership, (second, state.other)).role == "member"
+        assert db.get(Membership, (state.tenant, state.other)).role == role
+
+
+async def test_an_address_from_a_facebook_sign_up_is_confirmed_before_it_joins(state):
+    remove_other_membership(state)
+    path = f"/invites/{(await invite(state)).json()['invite_id']}/accept"
+    with Session(state.engine) as db, db.begin():
+        person = db.get(Person, state.other)
+        db.add(
+            ProviderIdentity(
+                person_id=person.id,
+                issuer=UNCHECKED_ISSUER,
+                subject="1001",
+                email=person.email,
+                created_at=person.created_at,
+            )
+        )
+    # They see the invitation, and joining says what to do first.
+    assert len((await person_call(state, "/invites")).json()["invites"]) == 1
+    refused = await person_call(state, path, method="POST", key=uuid4())
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["detail"] == (
+        "Confirm your email first: sign out, then sign in with an email code."
+    )
+    with Session(state.engine) as db, db.begin():
+        assert db.get(Membership, (state.tenant, state.other)).status == "inactive"
+        # What a right code does (identity/email_login.py).
+        db.get(Person, state.other).email_verified_at = datetime.now(UTC) + timedelta(minutes=1)
+    accepted = await person_call(state, path, method="POST", key=uuid4())
+    assert accepted.status_code == 200, accepted.text
+
+
+async def test_an_invitation_to_a_linked_address_is_listed_and_accepted(state):
+    remove_other_membership(state)
+    with Session(state.engine) as db, db.begin():
+        for email, verified in (("work@example.test", True), ("waiting@example.test", False)):
+            db.add(
+                PersonEmail(
+                    person_id=state.other,
+                    email=email,
+                    source="added",
+                    verified_at=datetime.now(UTC) if verified else None,
+                )
+            )
+    linked = UUID((await invite(state, email="work@example.test")).json()["invite_id"])
+    await invite(state, email="waiting@example.test")
+    listed = (await person_call(state, "/invites")).json()["invites"]
+    assert [row["invite_id"] for row in listed] == [str(linked)]
+    accepted = await person_call(state, f"/invites/{linked}/accept", method="POST", key=uuid4())
+    assert accepted.status_code == 200, accepted.text
 
 
 @pytest.mark.parametrize("replay_confirmation", [False, True])

@@ -184,6 +184,47 @@ describe("password email activity continuity", () => {
     expect(container.textContent).toContain("pending verification");
   });
 
+  it.each([
+    [undefined, false],
+    [null, false],
+    ["value+for/reset", true],
+  ])(
+    "offers a new password only when asked to (%s)",
+    async (value, offered) => {
+      vi.spyOn(apiModule, "createLearnerApi").mockReturnValue({
+        verifyPasswordEmail: vi.fn(async () => ({ choose_password: value })),
+      } as unknown as LearnerApi);
+
+      window.history.replaceState(null, "", `/verify-email#token=${token}`);
+      await mount(<VerifyEmailFlow courseIntent={course} />);
+      await act(async () => await Promise.resolve());
+
+      expect(container.querySelector("h2")?.textContent).toBe(
+        "Email verified.",
+      );
+      const links = [...container.querySelectorAll("a")].map((link) => [
+        link.textContent,
+        link.getAttribute("href"),
+      ]);
+      expect(links).toEqual([
+        ...(offered
+          ? [
+              [
+                "Choose a password",
+                `/reset-password?course=${course}#token=value%2Bfor%2Freset`,
+              ],
+            ]
+          : []),
+        ["Continue to onboarding", `/onboarding?course=${course}`],
+      ]);
+      expect(container.textContent).toContain(
+        offered
+          ? "You are signed in. Choose a password for next time."
+          : "Your email is verified and your secure session is ready.",
+      );
+    },
+  );
+
   it("keeps an invalid token in the unavailable-link state", async () => {
     const verifyPasswordEmail = vi.fn(async () => {
       throw new ApiError(400, "This verification link is invalid or expired.");
@@ -201,6 +242,11 @@ describe("password email activity continuity", () => {
     );
     expect(container.textContent).not.toContain("Check your inbox.");
     expect(container.textContent).toContain("invalid or expired");
+    // Opened by a mail filter before the person: the way to a new password.
+    const again = [...container.querySelectorAll("a")].find((link) =>
+      link.textContent?.startsWith("Already confirmed?"),
+    );
+    expect(again?.getAttribute("href")).toBe("/forgot-password");
   });
 
   it("uses neutral recovery confirmation and links pending verification to resend", async () => {

@@ -74,15 +74,15 @@ def retry_delay(failures: int) -> timedelta:
     return timedelta(seconds=min(3600, 30 * 2 ** max(0, failures - 1)))
 
 
-def not_undone() -> Any:
+def not_undone(event: Any = LeadEvent) -> Any:
     """A call's answer its seller undid (store.undo_result) reached no stage: never a
     conversion. The undo is a later history line naming the answer; the answer stays."""
     undone = aliased(LeadEvent)
     return ~exists().where(
-        undone.tenant_id == LeadEvent.tenant_id,
-        undone.lead_id == LeadEvent.lead_id,
+        undone.tenant_id == event.tenant_id,
+        undone.lead_id == event.lead_id,
         undone.kind == "edited",
-        undone.data[UNDONE_RESULT].as_string() == cast(LeadEvent.id, String),
+        undone.data[UNDONE_RESULT].as_string() == cast(event.id, String),
     )
 
 

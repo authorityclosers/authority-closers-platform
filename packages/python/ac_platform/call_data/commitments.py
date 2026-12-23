@@ -35,7 +35,7 @@ from uuid import UUID, uuid4, uuid5
 from sqlalchemy import insert, select, text
 from sqlalchemy.exc import IntegrityError
 
-from ac_platform.call_data import facts, taxonomy
+from ac_platform.call_data import engine, facts, taxonomy
 from ac_platform.call_data.engine import IST
 from ac_platform.call_data.models import CallDataRun, CallObject, CallObjectDecision
 from ac_platform.call_data.values import CallValueError, display, validate_value
@@ -183,21 +183,26 @@ def task_command(root_id: UUID) -> UUID:
     return uuid5(root_id, TASK_KEY)
 
 
-def _moment(when: Mapping[str, Any] | None, at: datetime) -> datetime | None:
+def _moment(
+    when: Mapping[str, Any] | None, at: datetime, *, typed: bool = False
+) -> datetime | None:
+    """The moment a heard time means, said at ``at``: its words settle the day
+    (``promises.settle``). ``typed``: a person gave this date and time; it stays."""
     if not isinstance(when, Mapping):
         return None
+    if not typed:
+        when = promises.settle(when, at)
     day = when.get("date")
-    if isinstance(day, str):
-        try:
-            hour, minute = 10, 0
-            clock = when.get("time")
-            if isinstance(clock, str):
-                hour, minute = (int(part) for part in clock.split(":")[:2])
-            return datetime.combine(date.fromisoformat(day), time(hour, minute), tzinfo=IST)
-        except ValueError:
-            return None
-    words = when.get("text")
-    return promises.when_said(words, at) if isinstance(words, str) and words.strip() else None
+    if not isinstance(day, str):
+        return None
+    try:
+        hour, minute = 10, 0
+        clock = when.get("time")
+        if isinstance(clock, str):
+            hour, minute = (int(part) for part in clock.split(":")[:2])
+        return datetime.combine(date.fromisoformat(day), time(hour, minute), tzinfo=IST)
+    except ValueError:
+        return None
 
 
 def _kind(type_key: str, value: Mapping[str, Any]) -> Kind:
@@ -246,6 +251,10 @@ def _load(connection: Any, tenant_id: UUID, where: Any, now: datetime) -> list[C
         .order_by(CallObjectDecision.created_at)
     ).all():
         answers.setdefault(row.object_id, []).append(row)
+    # "Tomorrow at 10" counts from the call, however late a phone uploaded it.
+    made = engine.call_moments(
+        connection, tenant_id, {item.row.recording_id: item.row.submission_id for item in found}
+    )
     context: dict[UUID, list[str]] = {}
     for item in items:
         if item.row.type_key in (CONTEXT, NEXT_STEP) and item.status != "rejected":
@@ -286,7 +295,11 @@ def _load(connection: Any, tenant_id: UUID, where: Any, now: datetime) -> list[C
                 who="they" if type_key == PROSPECT_PROMISE else "we",
                 text=heard,
                 purpose=purpose if isinstance(purpose, str) and purpose.strip() else None,
-                due_at=_moment(when, call_at),
+                due_at=_moment(
+                    when,
+                    made.get(item.row.recording_id, call_at),
+                    typed=item.status == "edited",
+                ),
                 answer=answer,
                 context=extra[:3],
             )

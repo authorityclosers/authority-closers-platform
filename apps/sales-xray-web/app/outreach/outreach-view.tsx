@@ -59,6 +59,7 @@ import {
   statusWords,
   teamDay,
   whatWords,
+  whenParts,
   whenWords,
 } from "./outreach-words";
 import styles from "./outreach.module.css";
@@ -271,6 +272,18 @@ const fromWords = (row: OutreachLeadRow) =>
       ? `Added by ${row.added_by_name}`
       : `From ${row.added_by_name}`;
 
+/** When the last one went, in words that a narrow column sets day over time. */
+function When({ at }: { at: string }) {
+  const { day, comma, clock } = whenParts(at);
+  return (
+    <>
+      {day}
+      {comma ? <span className={styles.leadComma}>{comma}</span> : null}{" "}
+      <span className={styles.leadClock}>{clock}</span>
+    </>
+  );
+}
+
 function LeadCard({ row }: { row: OutreachLeadRow }) {
   const channels = channelCounts(row);
   const used =
@@ -315,7 +328,7 @@ function LeadCard({ row }: { row: OutreachLeadRow }) {
             {channels ? null : <span>{row.touches}</span>}
           </span>
           <span className={styles.leadWhen}>
-            {row.last_touch_at ? whenWords(row.last_touch_at) : "Not yet"}
+            {row.last_touch_at ? <When at={row.last_touch_at} /> : "Not yet"}
           </span>
           <span className={styles.leadBy}>
             {senders.length ? (

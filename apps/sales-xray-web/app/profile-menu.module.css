@@ -29,9 +29,10 @@
 }
 
 /* The top bar's account control: the avatar alone, one fixed size, so the
-   bar never moves when the name or photo arrives. */
+   bar never moves when the name or photo arrives. A block of its own: as a
+   word on a line, a photo stood 3 px above the buttons beside it. */
 .headerTrigger {
-  display: inline-flex;
+  display: flex;
   width: 32px;
   height: 32px;
   flex: none;

@@ -50,7 +50,9 @@ from ac_platform.conversation_intelligence.acquisition_library import (
     account_library_summary,
     call_leads,
     earlier_report_submission_id,
+    heard_already,
 )
+from ac_platform.conversation_intelligence.acquisition_models import ConversationAcquisitionUsage
 from ac_platform.conversation_intelligence.acquisition_processing import (
     AcquisitionProcessing,
     upload_policy,
@@ -821,6 +823,7 @@ def install_submission_http(
         actor_binding: tuple[UUID, UUID, UUID | None] | None = None
         standing_consent: UUID | None = None
         async with asynccontextmanager(current_owner)(request) as owner:
+            workspace = owner.ownership.tenant_id
             await require_sales_xray_write_profile(owner.ownership.database, owner.actor)
             _capture_binding(owner, request)
             actor_binding = _actor_binding(owner.actor)
@@ -863,7 +866,10 @@ def install_submission_http(
             raise fail(429, "Another recording is uploading. Retry shortly.") from None
         try:
             # The whole file is received into private scratch first (22 Dec 2026): a slow phone
-            # holds nobody up. The storage fence is taken only to check and keep the file.
+            # holds nobody up. The storage fence is taken only to check and keep the file, and
+            # shared, as AI steps hold it: only a deletion has the storage to itself, and a call
+            # sent again, which waits here for its own AI step, before it takes any row. The
+            # audio helper takes one check at a time, so uploads take turns for it.
             with tempfile.TemporaryDirectory(prefix="work-", dir=runtime.scratch.root) as folder:
                 path = Path(folder) / "source.media"
                 received = 0
@@ -906,15 +912,32 @@ def install_submission_http(
                         await stream.aclose()
                 if received != int(lengths[0]):
                     raise fail(422, "The complete recording was not received.")
-                async with _FencedExecutor(runtime.storage.root) as fenced:
+                # The audio check comes first, under its own lock: whoever waits for the storage
+                # never waits for another call's check.
+                async with _FencedExecutor(runtime.scratch.root) as turn:
                     bounded_preflight = _preflight_with_deadline(
                         preflight,
                         deadline=request_deadline,
                         now=asyncio.get_running_loop().time,
                     )
-                    measured = await fenced.run(
+                    measured = await turn.run(
                         bounded_preflight.measure, path, submission_id, hashes[0]
                     )
+
+                async def is_kept() -> bool:
+                    async with sessions() as database:
+                        found = await database.scalar(
+                            select(ConversationAcquisitionUsage.id).where(
+                                ConversationAcquisitionUsage.tenant_id == workspace,
+                                ConversationAcquisitionUsage.submission_id == submission_id,
+                            )
+                        )
+                    return found is not None
+
+                async def keep() -> tuple[dict[str, Any], _Owner | None]:
+                    """The whole call in one transaction. Without an owner: an imported call
+                    that is here already, answered as it is."""
+                    nonlocal standing_consent
                     async with asynccontextmanager(current_owner)(request) as owner:
                         await require_sales_xray_write_profile(
                             owner.ownership.database, owner.actor
@@ -929,7 +952,7 @@ def install_submission_http(
                                 policy_sha256=policies[0],
                             )
                             if reused is not None:
-                                return reused
+                                return reused, None
                         if consents == ["standing"]:
                             # Turned off while the bytes streamed: this call waits for a tap.
                             standing_consent = await _standing_consent(owner, policies[0])
@@ -951,7 +974,7 @@ def install_submission_http(
                                 storage=runtime.storage,
                             )
                         accepted = await service.enqueue(actor, quote)
-                        upload_result = {
+                        return {
                             "submission_id": str(submission_id),
                             "source_sha256": measured.source.source_sha256,
                             "duration_ms": measured.source.duration_ms,
@@ -959,8 +982,26 @@ def install_submission_http(
                                 **owner.arguments
                             ),
                             **accepted,
-                        }
-                        lookup_token, lookup_actor = owner.token, owner.actor
+                        }, owner
+
+                alone = await is_kept()
+                while True:
+                    async with _FencedExecutor(runtime.storage.root, exclusive=alone):
+                        if not alone and await is_kept():
+                            # The same call, sent twice, was kept a moment ago: from here on
+                            # this is a call sent again, which waits for its own AI step.
+                            alone = True
+                            continue
+                        try:
+                            upload_result, keeper = await keep()
+                        except DBAPIError as error:
+                            if not _is_postgres_deadlock(error):
+                                raise
+                            # Nothing of it was kept; the received file is still here.
+                            upload_result, keeper = await keep()
+                    break
+                if keeper is None:
+                    return upload_result
             earlier_report_id: str | None = None
             try:
                 # Commit the upload before taking the library's read fences. A
@@ -970,8 +1011,8 @@ def install_submission_http(
                         ownership(database),
                         submission_id=submission_id,
                         source_sha256=measured.source.source_sha256,
-                        token=lookup_token,
-                        actor=lookup_actor,
+                        token=keeper.token,
+                        actor=keeper.actor,
                         shared_identity_locks=True,
                     )
             except (ConversationError, SQLAlchemyError):
@@ -1346,8 +1387,10 @@ def install_submission_http(
             and latest.state == "held"
             and latest.progress.get("failure_code") in call_ai_policy.FAILURE_CODES
         )
-        if stopped and call.source != "upgrade":
-            now = datetime.now(UTC)
+        now = datetime.now(UTC)
+        stopped_before = None if latest is None else latest.progress.get("current_stage")
+        upgraded = stopped and call.source != "upgrade"
+        if upgraded:
             await call_ai_store.record_upgrade(
                 database,
                 tenant_id=scope.tenant_id,
@@ -1356,6 +1399,25 @@ def install_submission_http(
                 actor_person_id=owner.actor.person_id,
                 now=now,
             )
+        elif not stopped and not (
+            # The same request again after the plan was prepared: the retry's own
+            # receipt answers it, and refuses anything else.
+            call.source == "upgrade" and latest is not None and latest.state == "quoted"
+        ):
+            raise fail(409, "This call isn't waiting for a full report.")
+        from ac_platform.conversation_intelligence.acquisition_retry import prepare_analysis_retry
+
+        prepared = await prepare_analysis_retry(
+            owner.ownership,
+            runtime,
+            submission_id,
+            key=key,
+            token=owner.token,
+            actor=owner.actor,
+            allow_organisation_start=True,
+        )
+        if upgraded:
+            # Last: the new plan takes the budget and the minutes, which come before the log.
             await AuditRepository(database).append(
                 tenant_id=scope.tenant_id,
                 actor_person_id=owner.actor.person_id,
@@ -1367,29 +1429,11 @@ def install_submission_http(
                     "recording_id": str(scope.recording_id),
                     "call_owner_person_id": None if call.person_id is None else str(call.person_id),
                     "level": call.level,
-                    "stopped_before": latest.progress.get("current_stage")
-                    if latest is not None
-                    else None,
+                    "stopped_before": stopped_before,
                 },
                 now=now,
             )
-        elif not stopped and not (
-            # The same request again after the plan was prepared: the retry's own
-            # receipt answers it, and refuses anything else.
-            call.source == "upgrade" and latest is not None and latest.state == "quoted"
-        ):
-            raise fail(409, "This call isn't waiting for a full report.")
-        from ac_platform.conversation_intelligence.acquisition_retry import prepare_analysis_retry
-
-        return await prepare_analysis_retry(
-            owner.ownership,
-            runtime,
-            submission_id,
-            key=key,
-            token=owner.token,
-            actor=owner.actor,
-            allow_organisation_start=True,
-        )
+        return prepared
 
     @router.post("/submissions/{submission_id}/plan/quote", status_code=201)
     async def quote_plan(
@@ -1492,8 +1536,22 @@ def install_submission_http(
             standing_consent = await _standing_consent(
                 owner, upload_policy(runtime.policy)["policy_sha256"]
             )
+            if await heard_already(owner.ownership, scope, actor=owner.actor):
+                # As the server's own start (auto_start): once by itself, again by a tap.
+                raise fail(
+                    409,
+                    "This recording is already on another of your calls. Tap Analyse the call "
+                    "to analyse it again.",
+                )
+        plans = ConversationProcessingPlans(
+            ConversationApplication(owner.ownership.database), runtime.authority, runtime.storage
+        )
         await owner.ownership.ensure_processing_continuation(
-            submission_id, key=key, **owner.arguments, allow_organisation_start=True
+            submission_id,
+            key=key,
+            **owner.arguments,
+            allow_organisation_start=True,
+            accounts_first=plans.accounts_first,
         )
         actor = await owner.ownership.resolve_processing_actor(
             submission_id, **owner.arguments, allow_organisation_start=True
@@ -1510,9 +1568,7 @@ def install_submission_http(
             )
             is not None
         )
-        accepted = await ConversationProcessingPlans(
-            ConversationApplication(owner.ownership.database), runtime.authority, runtime.storage
-        ).accept(actor, scope.recording_id, payload, key=key)
+        accepted = await plans.accept(actor, scope.recording_id, payload, key=key)
         if accepted_before:
             return accepted
         if standing_consent is not None and owner.actor is not None:

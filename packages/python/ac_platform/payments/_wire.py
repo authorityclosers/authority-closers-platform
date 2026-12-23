@@ -15,6 +15,7 @@ from typing import Any
 
 import httpx
 
+from ac_platform.lead_desk import outbound
 from ac_platform.payments.ports import (
     MAX_WEBHOOK_BODY_BYTES,
     AmbiguousPaymentOutcomeError,
@@ -64,7 +65,9 @@ async def send(
 
     try:
         if client is None:
-            async with httpx.AsyncClient(timeout=request_timeout, follow_redirects=False) as owned:
+            async with httpx.AsyncClient(
+                timeout=request_timeout, follow_redirects=False, verify=await outbound.trusted()
+            ) as owned:
                 response = await owned.request(method, url, **request)
         else:
             response = await client.request(method, url, **request)

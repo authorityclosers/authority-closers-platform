@@ -33,7 +33,7 @@ export type MapCard = {
 
 /** A phone: owners, admins and managers. */
 export const MAP_OWNER: readonly MapCard[] = [
-  { ids: ["lead-rules", "apps", "sources", "stages"] },
+  { ids: ["lead-rules", "apps", "sources", "stages", "duplicates"] },
   { ids: ["phones", "call-ai", "analysis-time"] },
   { ids: ["team", "day-summary", "organisation", "plan"] },
   { ids: ["ai-replies", "email"] },
@@ -62,7 +62,15 @@ export const MAP_PERSONAL: readonly MapCard[] = [
 
 const LEADS: MapCard = {
   label: "Leads",
-  ids: ["lead-rules", "apps", "sources", "stages", "ai-replies", "email"],
+  ids: [
+    "lead-rules",
+    "apps",
+    "sources",
+    "stages",
+    "duplicates",
+    "ai-replies",
+    "email",
+  ],
 };
 const CALLS: MapCard = {
   label: "Calls",
@@ -136,6 +144,7 @@ const TONE: Partial<Record<SettingsSectionId, SettingTone>> = {
   apps: "leads",
   sources: "leads",
   stages: "leads",
+  duplicates: "leads",
   "ai-replies": "leads",
   email: "leads",
   selling: "leads",

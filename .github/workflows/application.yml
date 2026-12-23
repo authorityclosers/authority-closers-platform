@@ -108,6 +108,8 @@ jobs:
         run: pnpm --filter @ac/admin-web exec vitest run --root ../.. packages/typescript/operations-web/src/organisations-api.test.ts
       - name: Build frontend packages
         run: pnpm -r --if-present build
+      - name: Check what the key Sales Xray pages load
+        run: node --test scripts/ci/page_weight_lib.test.mjs && node scripts/ci/page_weight.mjs
 
   validate-sales-xray-acquisition-browser:
     needs: ci-prerequisites

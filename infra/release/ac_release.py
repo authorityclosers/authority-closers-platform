@@ -4455,10 +4455,10 @@ class Engine:
                 f"{project}-{service}-1", image, healthy, sha if release_env else None, log
             )
         if self.activation_path(environment, sha).is_file():
-            # The hosted worker has no health check; a bad activation shows up
-            # only as a restart loop, so it must stay up on the release image.
+            # A bad activation shows up as a restart loop, or as a worker whose
+            # own health check never passes (a release from before it had one has none).
             worker = f"{project}-sales-xray-worker-1"
-            self.wait_for_container(worker, images.get("AC_API_IMAGE"), False, None, log)
+            self.wait_for_container(worker, images.get("AC_API_IMAGE"), None, None, log)
             self.require_steady(worker, log)
         suffix = "-staging" if environment == "staging" else ""
         self.expect_http(
@@ -4476,8 +4476,15 @@ class Engine:
         )
 
     def wait_for_container(
-        self, container: str, image: str | None, healthy: bool, release: str | None, log: Path
+        self,
+        container: str,
+        image: str | None,
+        healthy: bool | None,
+        release: str | None,
+        log: Path,
     ) -> None:
+        """Wait until it runs on the image; `healthy` None: also healthy if it can say so."""
+
         if not image:
             raise ReleaseError(f"release manifest has no image for {container}")
         fmt = "{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{.Image}}"
@@ -4487,7 +4494,8 @@ class Engine:
             last = result.stdout.strip()
             state, _, rest = last.partition("|")
             health, _, actual = rest.partition("|")
-            if state == "running" and actual == image and (not healthy or health == "healthy"):
+            well = health == "healthy" or not (healthy or (healthy is None and health))
+            if state == "running" and actual == image and well:
                 break
             self.sleep(5)
         else:

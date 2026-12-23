@@ -19,18 +19,50 @@ SCRIPT = ROOT / "infra/application/scripts/ac-bug-radar"
 SERVICE = ROOT / "infra/application/systemd/ac-bug-radar.service"
 TIMER = ROOT / "infra/application/systemd/ac-bug-radar.timer"
 
-# A fake ac-pulse-tasks: logs every request, answers ensure with a task per marker.
+# A fake ac-pulse-tasks: logs every request and keeps one task per marker, as Pulse does. Pulse
+# takes no change to a finished task; "stuck" is a task it always refuses.
 PULSE = """
-import json, sys
+import json, os, sys
 request = json.loads(sys.stdin.read())
 with open(sys.argv[0] + ".log", "a") as log:
     log.write(json.dumps(request) + "\\n")
+kept = sys.argv[0] + ".tasks"
+tasks = json.load(open(kept)) if os.path.exists(kept) else {}
+done = ("done", "cancelled")
+
+def refuse(why):
+    print(json.dumps({"error": why, "committed": False}))
+    raise SystemExit(1)
+
 results = []
 for op in request["ops"]:
     if op["op"] == "ensure":
-        results.append({"r": {"id": "task-" + op["marker"], "created": True, "parentId": None}})
+        task = "task-" + op["marker"]
+        made = task not in tasks
+        tasks.setdefault(task, "open")
+        results.append({"r": {"id": task, "created": made, "parentId": None}})
+    elif op["op"] == "state":
+        found = [{"marker": m, "id": "task-" + m, "status": tasks["task-" + m], "parent": True}
+                 for m in op["markers"] if "task-" + m in tasks]
+        results.append({"r": found})
+    elif op["op"] == "save":
+        if tasks.get(op["id"]) in (*done, "stuck"):
+            refuse("a finished task takes no change")
+        results.append({"r": {"id": op["id"]}})
+    elif op["op"] == "move":
+        tasks[op["id"]] = op["status"]
+        results.append({"r": {"ok": True}})
+    elif op["op"] == "close":
+        task = "task-" + op["marker"]
+        if tasks.get(task) == "stuck":
+            refuse("not this one")
+        moved = tasks.get(task, "done") not in done
+        tasks[task] = op["status"]
+        results.append({"r": {"moved": int(moved)}})
     else:
         results.append({"r": {"ok": True}})
+if not request["dry"]:
+    json.dump(tasks, open(kept, "w"))
 print(json.dumps({"results": results}))
 """
 
@@ -60,6 +92,13 @@ def _load(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
 def _requests(tmp_path: Path) -> list[dict]:
     log = tmp_path / "pulse.log"
     return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+
+def _set_task(tmp_path: Path, marker: str, status: str) -> None:
+    """Somebody changes the task in Pulse itself."""
+    kept = tmp_path / "pulse.tasks"
+    tasks = json.loads(kept.read_text()) if kept.exists() else {}
+    kept.write_text(json.dumps({**tasks, f"task-{marker}": status}))
 
 
 def _ops(tmp_path: Path, name: str) -> list[dict]:
@@ -222,6 +261,78 @@ def test_a_later_run_cards_new_groups_and_closes_fixed_ones_only_where_checked(
     assert json.loads((tmp_path / "state/state.json").read_text())["groups"]["a"]["came_back"] == 1
 
 
+def test_a_finished_task_is_opened_before_its_text_changes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    radar = _load(monkeypatch, tmp_path)
+    # The parent was finished by a person and a card of an earlier state was cancelled.
+    _set_task(tmp_path, "radar:parent", "done")
+    _set_task(tmp_path, "radar:a", "cancelled")
+    radar.ingest(_run(tmp_path, "r1", [_group("a", "high")]), baseline=False, cards=10, dry=False)
+    assert [(op["id"], op["status"]) for op in _ops(tmp_path, "move")] == [
+        ("task-radar:parent", "open"),
+        ("task-radar:a", "open"),
+    ]
+    assert [op["id"] for op in _ops(tmp_path, "save")] == ["task-radar:parent", "task-radar:a"]
+    state = json.loads((tmp_path / "state/state.json").read_text())
+    assert state["groups"]["a"]["status"] == "open" and radar.REFUSED == []
+
+
+def test_one_refused_card_never_holds_the_others_back(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    radar = _load(monkeypatch, tmp_path)
+    pages = [_page("leads-all"), _page("leads-desk")]
+    old = [_group(gid, "high") for gid in ("x", "y", "z")]
+    radar.ingest(_run(tmp_path, "r1", old, pages), baseline=False, cards=10, dry=False)
+    # Night 2: x and y are fixed, but Pulse refuses to close x; of the new ones it refuses b.
+    _set_task(tmp_path, "radar:x", "stuck")
+    _set_task(tmp_path, "radar:b", "stuck")
+    capsys.readouterr()
+    new = [_group(gid, "high") for gid in ("a", "b", "c")]
+    radar.ingest(_run(tmp_path, "r2", [*new, old[2]], pages), baseline=False, cards=10, dry=False)
+    assert radar.REFUSED == ["radar:b", "radar:x"]
+    said = capsys.readouterr().err.splitlines()
+    assert [line.split(": ")[1] for line in said] == ["radar:b skipped", "radar:x skipped"]
+    state = json.loads((tmp_path / "state/state.json").read_text())["groups"]
+    assert {gid: state[gid]["status"] for gid in "abcxyz"} == {
+        "a": "open",
+        "b": "waiting",
+        "c": "open",
+        "x": "open",
+        "y": "fixed",
+        "z": "open",
+    }
+    # Night 3: Pulse takes them.
+    radar.REFUSED.clear()
+    _set_task(tmp_path, "radar:x", "open")
+    _set_task(tmp_path, "radar:b", "open")
+    radar.ingest(_run(tmp_path, "r3", [*new, old[2]], pages), baseline=False, cards=10, dry=False)
+    state = json.loads((tmp_path / "state/state.json").read_text())["groups"]
+    assert state["b"]["status"] == "open" and state["x"]["status"] == "fixed"
+    assert radar.REFUSED == []
+
+
+def test_what_a_stopped_run_already_carded_is_kept(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    radar = _load(monkeypatch, tmp_path)
+    ensure = radar.ensure_task
+
+    def stops_at_b(marker: str, *args, **kwargs):
+        if marker == "radar:b":
+            raise KeyboardInterrupt
+        return ensure(marker, *args, **kwargs)
+
+    monkeypatch.setattr(radar, "ensure_task", stops_at_b)
+    groups = [_group("a", "high"), _group("b", "high")]
+    with pytest.raises(KeyboardInterrupt):
+        radar.ingest(_run(tmp_path, "r1", groups), baseline=False, cards=10, dry=False)
+    state = json.loads((tmp_path / "state/state.json").read_text())
+    assert state["groups"]["a"]["task"] == "task-radar:a"
+    assert state["parent"] == "task-radar:parent"
+
+
 def test_a_night_cards_at_most_its_cap_and_the_rest_follow_later(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -356,6 +467,18 @@ def test_slow_screens_become_speed_cards_and_close_when_fast(
     )
     assert counts["reopened"] == 1
     assert _ops(tmp_path, "move")[0]["id"] == "task-perf:leads:lead_open"
+    # Night 4: a person closed that card by hand, and it got worse: the same card opens again.
+    (tmp_path / "pulse.log").unlink()
+    _set_task(tmp_path, "perf:leads:lead_open", "done")
+    worse = [_slow("leads", "lead_open", 2600, "builder")]
+    counts = radar.speed_ingest(
+        _speed(tmp_path, "r4", worse, measured), {**run, "stamp": "r4"}, state, dry=False
+    )
+    assert counts["updated"] == 1 and radar.REFUSED == []
+    [moved] = _ops(tmp_path, "move")
+    assert moved["id"] == "task-perf:leads:lead_open" and moved["status"] == "open"
+    [saved] = _ops(tmp_path, "save")
+    assert saved["fields"]["title"].endswith("for the builder")
 
 
 @pytest.mark.parametrize("command", ["nightly", "check"])

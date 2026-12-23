@@ -9,7 +9,8 @@
  * opens that step in the phone app (an organisation's seller); `&agreed=1` shows
  * the consent step for someone who agreed before; `?step=done-private` is the
  * last screen on a phone whose Phone app is Google's (recordings not working:
- * Set up recording or Not now, never finished). `?step=web` is the web's
+ * Set up recording or Not now, never finished); `&calls=yes|no` is an app that
+ * reads call history, allowed or not. `?step=web` is the web's
  * last step, `?step=update` an app too old, `?step=personal` a personal
  * workspace's first screen, and `?view=team` Team's Call capture list.
  * `?view=walk&step=welcome|alerts|calls|recordings|battery|analyse|test_call|all_set`
@@ -55,6 +56,12 @@ const TEAM = [
   ["306", "Rohan Fictional", "recording_off", NOW - DAY, "Redmi 13"],
 ] as const;
 
+/** Today's calls without a recording: the ones they made, and the ones they answered. */
+const UNRECORDED: Readonly<Record<string, object>> = {
+  "305": { missing_today: 1, incoming_today: 2, refused_today: 2 },
+  "306": { missing_today: 3, incoming_today: 1 },
+};
+
 function answer(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -71,6 +78,7 @@ function phone(step: string) {
   const recorderOff = step === "recorder";
   const google = step === "private" || step === "done-private";
   const folder = !["recordings", "private"].includes(step);
+  const calls = read("calls");
   const battery = !["background", "recordings", "recorder", "private"].includes(
     step,
   );
@@ -113,7 +121,7 @@ function phone(step: string) {
       folderPickSupported: true,
       folderPicked: folder,
       truecaller: false,
-      callLogSupported: false,
+      callLogSupported: calls !== null,
       store: "play",
       blocked: {},
     },
@@ -122,6 +130,7 @@ function phone(step: string) {
       on: step === "done" || step === "done-private",
       wifiOnly: false,
       health: "off",
+      ...(calls ? { callLogMatch: calls === "yes" } : {}),
     },
   };
 }
@@ -143,6 +152,7 @@ function install() {
           state,
           at: at ? new Date(at).toISOString() : null,
           phone: model,
+          ...UNRECORDED[id],
           ...(state === "recording_off"
             ? {
                 phones: ["Redmi 13", "Nord CE 2 5G"],
@@ -174,6 +184,8 @@ function install() {
               }
             : {}),
         })),
+        missing_today: 4,
+        incoming_today: 3,
       });
     if (url.includes("/capture-setup"))
       return answer({ ...setupFor(step), consent: "on" });
@@ -589,6 +601,8 @@ function MissingFixture({ day }: { day: string | null }) {
         onFix={() => undefined}
         missing={{
           calls: 2,
+          incoming: 1,
+          refused: 1,
           tried: 9,
           latest_at: new Date(NOW - 40 * 60_000).toISOString(),
           items: [
@@ -598,6 +612,15 @@ function MissingFixture({ day }: { day: string | null }) {
               lead_name: "Rohan Fictional",
               at: new Date(NOW - 40 * 60_000).toISOString(),
               seconds: 95,
+            },
+            {
+              event_id: "00000000-0000-4000-8000-000000000503",
+              lead_id: "00000000-0000-4000-8000-000000000403",
+              lead_name: "Meera Fictional",
+              at: new Date(NOW - 95 * 60_000).toISOString(),
+              seconds: 61,
+              incoming: true,
+              refused: true,
             },
             {
               event_id: "00000000-0000-4000-8000-000000000502",

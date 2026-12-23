@@ -12,8 +12,9 @@ from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
-from ac_platform.call_data import engine, taxonomy
+from ac_platform.call_data import commitments, engine, taxonomy
 from ac_platform.call_data.extraction import Segment, build_prompt
+from ac_platform.call_data.values import on_call_day
 
 FRIDAY_CALL = datetime(2026, 10, 30, 7, 50, 54, tzinfo=UTC)  # Friday 13:20 in India
 SUNDAY_UPLOAD = datetime(2026, 11, 1, 7, 35, tzinfo=UTC)  # Sunday 13:05 in India
@@ -84,3 +85,43 @@ def test_loading_a_call_reads_when_its_lead_call_was_made() -> None:
     assert call.call_date().startswith("Friday 30 October 2026")
     nowhere = engine.load(FakeConnection(None), _call())
     assert nowhere.started_at is None and nowhere.call_date().startswith("Sunday 01 November")
+
+
+def test_a_day_given_to_a_lead_later_never_moves_the_call() -> None:
+    # The recording was put on a lead two days after its upload: the call is not younger.
+    assert _call(started_at=datetime(2026, 11, 3, 7, 0, tzinfo=UTC)).said_at == SUNDAY_UPLOAD
+
+
+FOLLOW_UP = taxonomy.TYPES["commitment.follow_up"]
+PROMISE = taxonomy.TYPES["commitment.seller_promise"]
+
+
+def test_the_agreed_day_is_counted_from_the_call_where_it_is_saved() -> None:
+    call = _call(started_at=FRIDAY_CALL)
+    heard = {"text": "Tomorrow at 6 PM", "date": "2026-11-02", "time": "18:00", "purpose": "Price"}
+    assert on_call_day(FOLLOW_UP, heard, call.said_at) == {**heard, "date": "2026-10-31"}
+    assert heard["date"] == "2026-11-02"  # the heard value itself is left alone
+    # A promise's due time by the same rule, with the clock time only its words say.
+    due = {"text": "Send the brochure", "due": {"text": "Monday evening", "date": "2026-11-03"}}
+    assert on_call_day(PROMISE, due, call.said_at) == {
+        "text": "Send the brochure",
+        "due": {"text": "Monday evening", "date": "2026-11-02", "time": "18:00"},
+    }
+    # No date heard: the words give it, so the lead's next call can be set from it.
+    assert on_call_day(FOLLOW_UP, {"text": "kal 11 baje"}, call.said_at) == {
+        "text": "kal 11 baje",
+        "date": "2026-10-31",
+        "time": "11:00",
+    }
+    for kept in ({"text": "Send a case study"}, {"text": "Call", "due": {"text": "soon"}}):
+        assert on_call_day(PROMISE, kept, call.said_at) == kept
+    assert on_call_day(taxonomy.TYPES["person.name"], {"text": "Asha"}, call.said_at) == {
+        "text": "Asha"
+    }
+
+
+def test_a_date_a_person_typed_stays_whatever_the_words_say() -> None:
+    typed = {"text": "Tomorrow", "date": "2026-11-04", "time": "12:30"}
+    at = datetime(2026, 11, 4, 12, 30, tzinfo=engine.IST)
+    assert commitments._moment(typed, FRIDAY_CALL, typed=True) == at
+    assert commitments._moment(typed, FRIDAY_CALL) == at.replace(month=10, day=31)

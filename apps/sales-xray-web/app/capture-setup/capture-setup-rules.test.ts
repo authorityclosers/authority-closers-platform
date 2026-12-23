@@ -7,6 +7,7 @@ import {
   finishedPhone,
   isGatedRoute,
   markRecordingsLater,
+  onlyCallHistoryMissing,
   phoneFacts,
   phoneReady,
   recordingsReady,
@@ -390,6 +391,27 @@ describe("stepsFor", () => {
     const off = phoneFacts(status({}), { ...on, on: false })!;
     expect(stepsFor(personal, off)).toEqual(["consent", "done"]);
     expect(stepsFor(personal, null)).toEqual(["consent"]);
+  });
+});
+
+describe("onlyCallHistoryMissing", () => {
+  const without = { ...ready, callHistory: false };
+  it("is said once the recordings work, before the battery and the switch", () => {
+    expect(onlyCallHistoryMissing(without)).toBe(true);
+    expect(
+      onlyCallHistoryMissing({ ...without, battery: false, uploadsOn: false }),
+    ).toBe(true);
+    for (const facts of [
+      null,
+      ready,
+      { ...ready, callHistory: true },
+      // The recordings themselves come first.
+      { ...without, folderPicked: false },
+      { ...without, recorderOff: true },
+      { ...without, privateDialler: true },
+      { ...without, captureSupported: false },
+    ])
+      expect(onlyCallHistoryMissing(facts)).toBe(false);
   });
 });
 

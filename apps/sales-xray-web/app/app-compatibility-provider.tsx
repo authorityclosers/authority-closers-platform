@@ -38,6 +38,8 @@ export function FeatureGate({
 export const PLAY_LISTING =
   "https://play.google.com/store/apps/details?id=com.authorityclosers.salesxray";
 const REMINDER_KEY = "sx-app-update-remind-after";
+/** How often an open app asks for its settings; it also asks on every return. */
+const CONFIG_EVERY_MS = 5 * 60 * 1000;
 const NAME = "Sales XRay";
 
 /** The product's name never splits at its hyphen (orchestrator, 29 Oct 2026). */
@@ -141,9 +143,9 @@ export function AppCompatibilityProvider({
         /* An unreachable config must not block the app. */
       }
     }
-    // The first read after the page's first paint (then every minute).
+    // The first read after the page's first paint, then every five minutes.
     const cancel = afterFirstPaint(() => void refresh());
-    const timer = window.setInterval(() => void refresh(), 60_000);
+    const timer = window.setInterval(() => void refresh(), CONFIG_EVERY_MS);
     const focus = () => void refresh();
     window.addEventListener("focus", focus);
     return () => {

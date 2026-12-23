@@ -791,12 +791,16 @@
 
 /* Home's finish on Leads (owner, 15 Nov 2026): the one Call in Home's glossy
    green, pressing in like Home's buttons. */
-.callBandButton,
+.callBandButton.callBandButton,
 .callNextButton {
   background: var(--sx-gloss);
   box-shadow: var(--sx-gloss-depth);
   color: var(--sx-gloss-ink);
   transition: transform 140ms ease-out;
+}
+
+.callBandButton.callBandButton:focus-visible {
+  box-shadow: var(--sx-focus-ring);
 }
 
 .callBandButton:active,

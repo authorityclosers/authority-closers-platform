@@ -165,7 +165,7 @@ def test_password_email_routes_forward_sales_context_with_deterministic_preceden
             del token_secret
 
         async def register(self, **_values: object) -> SimpleNamespace:
-            return SimpleNamespace(created=True, challenge=challenge)
+            return SimpleNamespace(created=True, challenge=challenge, mark="m" * 43)
 
         async def begin_reset(self, *, email: str) -> SimpleNamespace:
             del email

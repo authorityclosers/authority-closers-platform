@@ -24,6 +24,7 @@ from ac_platform.tenancy.roles import (
     CAPABILITIES as ROLE_CAPABILITIES,
 )
 
+INVITE = "0b0f0f7a-1c2d-4e3f-8a9b-0c1d2e3f4a5b"
 CAPABILITIES = (
     "org.manage",
     "members.manage",
@@ -99,6 +100,15 @@ def test_ownership_is_never_given_by_a_role_change() -> None:
         # A prefix is a whole path segment.
         ("viewer", "POST", "/v1/contextual", True),
         ("viewer", "POST", "/v1/feedbacks", True),
+        # Their own yes to another company's invitation, and nothing else about invitations.
+        ("viewer", "POST", f"/v1/organisation/invites/{INVITE}/accept", False),
+        ("finance", "POST", f"/v1/organisation/invites/{INVITE}/accept", False),
+        ("viewer", "DELETE", f"/v1/organisation/invites/{INVITE}", True),
+        ("finance", "DELETE", f"/v1/organisation/invites/{INVITE}/accept", True),
+        ("viewer", "POST", f"/v1/organisation/invites/{INVITE}/resend", True),
+        ("viewer", "POST", f"/v1/organisation/invites/{INVITE}/accept/x", True),
+        ("viewer", "POST", "/v1/organisation/invites/x/accept", True),
+        ("viewer", "POST", "/v1/organisation/members", True),
         # Finance pays.
         ("finance", "POST", "/v1/checkout", False),
         ("finance", "POST", "/v1/orders/1/verify", False),

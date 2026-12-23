@@ -23,7 +23,9 @@ import {
   UserPlus,
   type LucideIcon,
 } from "lucide-react";
+import { useRef } from "react";
 
+import { useSlide } from "../shell/use-slide";
 import styles from "./lead-meta.module.css";
 
 type Chip = { icon: LucideIcon; text: string; tone: string; title?: string };
@@ -100,6 +102,19 @@ function storyChip(part: string): Chip {
   return { icon: CircleDashed, text: p, tone: "quiet" };
 }
 
+/** A chip's words on one line: a list's name longer than the card slides to its
+ *  end and back on a phone; with reduced motion it stands on more lines. */
+function Words({ text }: { text: string }) {
+  const room = useRef<HTMLSpanElement>(null);
+  const words = useRef<HTMLSpanElement>(null);
+  useSlide(room, words, text);
+  return (
+    <span ref={room} className={styles.words}>
+      <span ref={words}>{text}</span>
+    </span>
+  );
+}
+
 /** "Website: /programme" and "Try again · did not pick · 1 try" as chips. */
 export function LeadMeta({
   source,
@@ -127,7 +142,7 @@ export function LeadMeta({
             style={{ animationDelay: `${n * 15}ms` }}
           >
             <Icon size={14} strokeWidth={2.2} aria-hidden="true" />
-            <span>{chip.text}</span>
+            <Words text={chip.text} />
           </li>
         );
       })}

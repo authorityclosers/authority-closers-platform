@@ -44,6 +44,9 @@ const SHELL_ROUTES = new Set([
   "/leads/notes",
   // Archived and the Bin, each with Restore (owner's M3-A, 17 Nov 2026).
   "/leads/shelf",
+  // Older, in the New layout's list; without it the page never got its
+  // workspace and stayed a skeleton (23 Dec 2026).
+  "/leads/older",
   // An owner alert's list and the day's summary (competitor teardown 19 and
   // 20, 1 Nov 2026); without them they stayed a skeleton, as Performance did.
   "/leads/alerts",

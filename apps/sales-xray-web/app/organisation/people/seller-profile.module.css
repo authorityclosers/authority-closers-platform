@@ -196,7 +196,7 @@
 }
 
 @media (max-width: 599px) {
-  .tabs {
+  .tabs.tabs {
     display: flex;
     justify-self: stretch;
     min-width: 0;

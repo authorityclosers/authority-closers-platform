@@ -30,9 +30,14 @@ import {
 import { resetBackCloseForTests } from "../ui/back-close";
 import { keepDraft, readDraft } from "./drafts";
 import { LeadSheet, NoteBox } from "./lead-sheet";
-import type { LeadDetail } from "./leads-client";
+import { KEPT_MESSAGE, type LeadDetail } from "./leads-client";
 import type { NativeCall } from "./native-phone";
-import { callToAnswer, rememberCallToAnswer } from "./pending-answer";
+import {
+  callToAnswer,
+  leadOpened,
+  leadStaysShut,
+  rememberCallToAnswer,
+} from "./pending-answer";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -86,6 +91,7 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   localStorage.clear();
+  leadOpened(LEAD);
   resetWrites();
   setWriteIdentity("person-1:tenant-1");
   notices.shown.length = 0;
@@ -188,6 +194,27 @@ it("lets the seller go once the answer is safe on the phone, and tells where the
   expect(said?.action?.label).toBe("Undo");
 });
 
+// Android may close the app during the call: it starts again without internet,
+// and the called lead isn't on the phone to draw its question on.
+it("lets the seller go while the called lead doesn't open, and asks by itself once it does", async () => {
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
+  rememberCallToAnswer(ACCOUNT, ended());
+  await open();
+  expect(document.body.textContent).toContain("This lead didn't open");
+  // Nothing is answered by it: the call still waits.
+  const call = callToAnswer(ACCOUNT)!;
+  expect(call.leadId).toBe(LEAD);
+  expect(leadStaysShut(call)).toBe(true);
+
+  vi.mocked(fetch).mockImplementation(answer);
+  await act(async () => window.dispatchEvent(new Event("online")));
+  await flush();
+  expect(document.body.textContent).toContain("How did the call with");
+  // On screen, it holds the seller as always.
+  expect(leadStaysShut(call, Date.now() + 60_000)).toBe(false);
+});
+
 it("opens the question after a call at its top, with the lead's name in view", async () => {
   const moved = vi.fn();
   Element.prototype.scrollIntoView = moved;
@@ -231,6 +258,154 @@ it("empties the note box once the note waits on the phone", async () => {
   expect(readDraft(`note:${LEAD}`)).toBe("");
   expect(host.textContent).toContain("Saved on this phone");
   expect(host.querySelector('[role="alert"]')).toBeNull();
+});
+
+it.each([true, false])(
+  "keeps what is typed while a note saves (internet: %s)",
+  async (reaches) => {
+    online = reaches;
+    const type = (words: string) =>
+      act(async () => {
+        const box = host.querySelector("textarea")!;
+        Object.getOwnPropertyDescriptor(
+          HTMLTextAreaElement.prototype,
+          "value",
+        )!.set!.call(box, words);
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    let arrive = () => undefined as void;
+    vi.mocked(fetch).mockImplementationOnce(async (url, init) => {
+      await new Promise<void>((resolve) => {
+        arrive = resolve;
+      });
+      return answer(url, init);
+    });
+    await act(async () =>
+      root.render(<NoteBox leadId={LEAD} onSaved={() => undefined} />),
+    );
+    await type("Wants the weekend batch");
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>('button[aria-label="Add note"]')!
+        .click(),
+    );
+    await type("Wants the weekend batch and a parking space");
+    await act(async () => arrive());
+    await flush();
+    expect(host.querySelector("textarea")!.value).toBe("and a parking space");
+    expect(readDraft(`note:${LEAD}`)).toBe("and a parking space");
+  },
+);
+
+// A message on hold offers the next call for when it is OK again: kept on this
+// phone it is set, and the sheet closes as after a save.
+it("sets a held message's follow-up on this phone, and closes the sheet", async () => {
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, init) =>
+    String(url).includes("/outreach")
+      ? Response.json({
+          channel: "whatsapp",
+          verdict: "block",
+          reasons: [],
+          words: "Last touched today",
+          next_ok_at: new Date(Date.now() + 86_400_000).toISOString(),
+        })
+      : answer(url, init),
+  );
+  await open();
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>('button[aria-label^="WhatsApp"]')!
+      .click(),
+  );
+  await flush();
+  const set = () =>
+    [...document.querySelectorAll<HTMLButtonElement>("button")].find((item) =>
+      item.textContent?.startsWith("Set follow-up for"),
+    );
+  await act(async () => set()!.click());
+  await flush();
+  expect(unsentWrites()).toEqual([
+    expect.objectContaining({ label: "A follow-up", state: "waiting" }),
+  ]);
+  expect(notices.shown.at(-1)).toMatchObject({
+    tone: "info",
+    message: KEPT_MESSAGE,
+  });
+  expect(notices.shown.at(-1)?.title).toMatch(/^Follow-up set for /);
+  expect(set()?.closest("dialog")?.open ?? false).toBe(false);
+});
+
+// The move is made with its own answer: the lead read again afterwards may fail
+// on a bad line, and the lead still shows where it went.
+it("says a lead moved, and shows its new stage, when it can't be read again yet", async () => {
+  online = true;
+  onServer = {
+    ...lead(3),
+    moves: [
+      {
+        step: "interested",
+        label: "Interested",
+        kind: "interested",
+        group: "active",
+        action: "move",
+        needs: [],
+        asks: [],
+        reasons: [],
+      },
+    ],
+  } as unknown as LeadDetail;
+  let reads = true;
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    if (String(url).endsWith("/stage")) {
+      reads = false;
+      return Response.json({
+        leadId: LEAD,
+        revision: 4,
+        stage: "interested",
+        step: "interested",
+        stepLabel: "Interested",
+        stageAt: "2026-12-23T04:30:00Z",
+        meetingId: null,
+      });
+    }
+    if (!reads) throw new TypeError("Failed to fetch");
+    return answer(url, init);
+  });
+  await open();
+  const stage = () =>
+    document
+      .querySelector('button[aria-label^="Stage: "]')
+      ?.getAttribute("aria-label");
+  expect(stage()).toMatch(/^Stage: New\b/);
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>('button[aria-label^="Stage: "]')!
+      .click(),
+  );
+  const press = (words: string) =>
+    act(async () =>
+      [...document.querySelectorAll<HTMLButtonElement>("dialog[open] button")]
+        .find((item) => item.textContent?.startsWith(words))!
+        .click(),
+    );
+  await press("Interested");
+  await press("Move to Interested");
+  await flush();
+  expect(notices.shown.map((notice) => notice.title)).toEqual([
+    "Moved to Interested",
+  ]);
+  expect(stage()).toMatch(/^Stage: Interested\b/);
+
+  // The rest comes by itself with the next read.
+  reads = true;
+  onServer = lead(4, { stage: "interested", stage_label: "Keen buyer" });
+  await act(async () => new Promise((done) => setTimeout(done, 400)));
+  await flush();
+  expect(stage() ?? document.body.textContent).toContain("Keen buyer");
+  expect(document.querySelector("dialog[open]")).toBeNull();
 });
 
 // The question is the whole screen: a card lay over the line that says why

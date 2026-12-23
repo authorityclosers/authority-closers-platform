@@ -42,6 +42,21 @@ def test_nudge_names_its_day_and_one_plain_fix():
     assert words(0, date(2026, 10, 30))[0] == "30 Oct: every call has its recording now"
 
 
+def test_answered_calls_in_are_counted_with_the_ones_made_and_named():
+    day = date(2026, 10, 30)
+    assert words(3, day, 2)[0] == "30 Oct: 5 calls had no recording, 2 of them incoming"
+    assert words(0, day, 2)[0] == "30 Oct: 2 incoming calls had no recording"
+    assert words(0, day, 1)[0] == "30 Oct: 1 incoming call had no recording"
+    assert words(3, day, 0) == words(3, day)
+    # The bell reads the day again: the same two numbers.
+    key = reminder_key(TENANT, day)
+    assert as_bell(key, "30 Oct: 4 calls had no recording", False, None, 0, 1) == (
+        "30 Oct: 1 incoming call had no recording",
+        False,
+        calls_href(day),
+    )
+
+
 def test_the_bell_never_pops_the_reminder_and_names_older_rows_by_their_day():
     key = reminder_key(TENANT, date(2026, 10, 30))
     assert key == f"capture-missing:{TENANT}:2026-10-30"

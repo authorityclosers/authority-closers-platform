@@ -31,15 +31,21 @@ export function bannerPage(pathname: string): boolean {
   );
 }
 
+/**
+ * `company` is the workspace on screen (company-call-log.ts): Personal has no
+ * leads to log calls on, so the server says no there to every app, a current
+ * one too, and no update would change it.
+ */
 export function uploadsBlocked(
   log: CallLogStatus | null,
   capture: AutoCaptureStatus | null,
+  company: boolean | null = null,
 ): UploadsBlocked {
   const held = capture?.held ?? {};
   const signedOut =
     (held.signed_out ?? 0) ||
     (capture?.health === "signed_out" ? (capture.healthCalls ?? 0) : 0);
-  if (log?.on && log.state === "refused")
+  if (log?.on && log.state === "refused" && company !== false)
     return { kind: "update", calls: signedOut };
   if (
     (log?.on && log.state === "signed_out") ||

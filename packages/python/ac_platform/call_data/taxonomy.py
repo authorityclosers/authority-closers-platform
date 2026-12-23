@@ -140,6 +140,8 @@ class ObjectType:
 _SIMPLE = AutoFill(min_confidence=0.85, min_mentions=1, simple=True)
 
 LEAD_NAME = "person.name"
+COMPANY_NAME = "company.name"
+COMPANY_PLACE = "company.location"
 
 _TYPES: tuple[ObjectType, ...] = (
     # People
@@ -188,7 +190,7 @@ _TYPES: tuple[ObjectType, ...] = (
     ),
     # Company
     ObjectType(
-        "company.name",
+        COMPANY_NAME,
         "company",
         "Company",
         "text",
@@ -232,7 +234,7 @@ _TYPES: tuple[ObjectType, ...] = (
         prospect_field="turnover",
     ),
     ObjectType(
-        "company.location",
+        COMPANY_PLACE,
         "company",
         "City",
         "text",

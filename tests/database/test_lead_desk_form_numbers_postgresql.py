@@ -94,6 +94,17 @@ def test_every_website_lead_is_kept_or_refused_in_words(
                 five = {"id": 77, "name": "Fictional Five", "email": "five@example.test"}
                 assert (await send(course, **five))["outcome"] == "created"
 
+                # One left only a phone, the next only an email, under the same number: two
+                # people, with no names and with the same first name. Each sent again is known.
+                short = await form("Short form")
+                for number, name in ((5, {}), (6, {"name": "Asha"})):
+                    phone = {"id": number, **name, "phone": f"98000 0041{number}"}
+                    email = {"id": number, **name, "email": f"short{number}@example.test"}
+                    assert (await send(short, **phone))["outcome"] == "created"
+                    assert (await send(short, **phone))["outcome"] == "known"
+                    for outcome in ("created", "known"):
+                        assert (await send(short, **email))["outcome"] == outcome
+
                 empty = await site.post(contact[0], headers=contact[1], json={"message": "Hello"})
                 assert empty.status_code == 422
                 assert "no name, phone number or email" in empty.json()["detail"]
@@ -107,7 +118,7 @@ def test_every_website_lead_is_kept_or_refused_in_words(
                             LeadEvent.tenant_id == tenant, LeadEvent.kind == "repeat"
                         )
                     ),
-                ) == (5, 1)
+                ) == (9, 1)
         finally:
             await setup.engine.dispose()
 

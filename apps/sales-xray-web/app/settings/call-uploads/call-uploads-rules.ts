@@ -48,12 +48,19 @@ export function agoText(at: number, now: number): string {
 }
 
 /** An app build without call history has no automatic uploads: its calls are uploaded by hand. */
-function withoutCallHistory(status: AutoCaptureStatus): boolean {
+export function withoutCallHistory(status: AutoCaptureStatus): boolean {
   return !status.supported || status.callLogSupported === false;
 }
 
 /** What automatic uploads need on this phone, the first one missing first. */
 export type Gap = "notices" | "calls" | "folder";
+
+/** Phone setup's own screen for what is missing: it says what Android will ask, then asks. */
+export const GAP_STEP = {
+  notices: "alerts",
+  calls: "call_log",
+  folder: "recordings",
+} as const satisfies Record<Gap, string>;
 
 /**
  * Uploads run only with notices (the 60-second Undo), call history (which call a recording is) and the phone's
@@ -78,6 +85,16 @@ export function gapHere(
   if (status?.recordings === false || checks?.recordings === false)
     return "folder";
   return null;
+}
+
+/** This phone's lead calls go up by themselves now: the switch is on, nothing holds them and nothing is missing. */
+export function uploadsByItself(status: AutoCaptureStatus | null): boolean {
+  return (
+    status?.on === true &&
+    (status.health ?? "ok") === "ok" &&
+    !withoutCallHistory(status) &&
+    !gapHere(status, null)
+  );
 }
 
 /** Holds a seller can fix with Retry here; the rest go by themselves or need the lead. */
@@ -167,7 +184,10 @@ export function counts(items: readonly AutoCaptureItem[], now: number): Counts {
   };
 }
 
-const GAPS: Readonly<Record<Gap, Readonly<{ title: string; line: string }>>> = {
+/** What to say while it is missing. */
+export const GAPS: Readonly<
+  Record<Gap, Readonly<{ title: string; line: string }>>
+> = {
   notices: {
     title: "Allow upload notices",
     line: "Each call shows a notice with 60 seconds to Undo. Calls wait until notices are allowed.",

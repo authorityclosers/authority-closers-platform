@@ -20,7 +20,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 
-from ac_platform.conversation_intelligence.admin_pricing import FX_USD_TO_INR, PRICING_SNAPSHOTS
+from ac_platform.conversation_intelligence.admin_pricing import FX_USD_TO_INR, snapshot_on
 from ac_platform.integrations import sealed
 from ac_platform.provider_hub import envelope, plans
 from ac_platform.provider_hub.adapters import Adapter, Connection, Failure, Request
@@ -34,14 +34,17 @@ def digest(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def reservation_usd(request: Request, target: plans.Candidate) -> Decimal:
-    """Planning hold, never a bill: known worst-case token estimate or ₹10 unknown.
+def reservation_usd(
+    request: Request, target: plans.Candidate, at: datetime | None = None
+) -> Decimal:
+    """Planning hold, never a bill: known worst-case token estimate or ₹10 unknown, at the
+    list price of the day the request is asked for (``at``, now when none is given).
 
     One UTF-8 byte per input token plus protocol overhead overestimates ordinary
     text. Use the highest snapshot rate across context tiers; caches never reduce
     a reservation. The ledger keeps unknown holds until reconciliation.
     """
-    price = PRICING_SNAPSHOTS.get((target.provider, target.model))
+    price = snapshot_on(target.provider, target.model, at)
     if (
         price is None
         or price.input_usd_per_million_tokens is None
@@ -106,7 +109,9 @@ class Runtime:
             return None
         if len(route.targets) != 1:
             raise Failure("route_invalid")
-        expires = int((datetime.now(UTC) + timedelta(minutes=10)).timestamp())
+        # One price for the whole request, also when it goes out after a price change.
+        asked = datetime.now(UTC)
+        expires = int((asked + timedelta(minutes=10)).timestamp())
         bound_source = plans.Source(tenant, feature, source)
         authority = digest([str(route.id), route.revision, route.targets, source])
 
@@ -119,10 +124,10 @@ class Runtime:
             selected = latest(db, self.tenant, self.environment, feature)
             if selected is None or selected.id != route.id:
                 raise Failure("route_settings_changed")
-            reserve = reservation_usd(request, target)
+            reserve = reservation_usd(request, target, asked)
             if ceiling_usd is not None and reserve > ceiling_usd:
                 raise Failure("route_budget_exhausted")
-            price = PRICING_SNAPSHOTS.get((target.provider, target.model))
+            price = snapshot_on(target.provider, target.model, asked)
             return plans.Grant(
                 authority,
                 expires,

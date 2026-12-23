@@ -22,7 +22,10 @@ vi.mock("next/link", () => ({
   },
 }));
 
+import { sayWaiting } from "../../settings/duplicates/duplicates-client";
+import { WorkspaceAccessContext } from "../../workspace-access";
 import { pressScreen, takePress } from "../screen-transition";
+import type { CalmViewer } from "./calm-areas";
 import { CalmSidebar } from "./calm-sidebar";
 
 (
@@ -96,4 +99,60 @@ it("keeps a row of the panel the pointer opened until its click", () => {
   });
   expect(sections()).toContain("leads");
   expect(host.querySelector("[data-calm-panel][data-peek]")).toBeNull();
+});
+
+/* ---------- Manage: the pairs that wait in Duplicates ---------- */
+
+const drawFor = async (role: CalmViewer["role"], shown: string) => {
+  await act(async () =>
+    root.render(
+      <WorkspaceAccessContext.Provider
+        value={{
+          status: "ready",
+          authenticated: true,
+          context: { personId: "p", sessionId: "s", tenantId: "t" },
+          retry: () => {},
+        }}
+      >
+        <CalmSidebar
+          viewer={{ kind: "organisation", role }}
+          pathname={shown}
+          homeHref="/dashboard"
+          uploadHref="/analysis/new"
+          toggle={() => {}}
+          collapsed={false}
+          leadsLive={false}
+          reviewLive={false}
+        />
+      </WorkspaceAccessContext.Provider>,
+    ),
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10);
+  });
+};
+const duplicates = () =>
+  host.querySelector('[data-calm-row="leads:duplicates"]')?.textContent;
+
+it("counts them for whoever runs the leads, and follows the page", async () => {
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+    asked.push(String(input));
+    return Response.json({ pairs: [], total: 4 });
+  });
+  // Home asks for none of it, and a viewer's Manage neither.
+  await drawFor("owner", "/dashboard");
+  await drawFor("viewer", "/settings/team");
+  expect(asked.filter((path) => path.includes("duplicates"))).toEqual([]);
+  await drawFor("manager", "/settings/stages");
+  expect(asked.filter((path) => path.includes("duplicates"))).toEqual([
+    "/v1/lead-desk/duplicates",
+  ]);
+  expect(duplicates()).toBe("Duplicates4");
+  // Decided on the page: the row counts down with it, and the last one goes.
+  const me = JSON.stringify(["p", "s", "t"]);
+  act(() => sayWaiting(me, 3));
+  expect(duplicates()).toBe("Duplicates3");
+  act(() => sayWaiting(me, 0));
+  expect(duplicates()).toBe("Duplicates");
 });

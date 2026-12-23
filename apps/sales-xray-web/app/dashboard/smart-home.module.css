@@ -119,7 +119,6 @@
 
 .marks {
   grid-area: marks;
-  margin-top: 6px;
 }
 
 /* A tappable tile's chevron, after its number, in muted ink (seller Flow 1,
@@ -180,6 +179,18 @@ a.counter:active::after,
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  min-height: 16px;
+  margin-top: 6px;
+}
+
+/* The boxes' place before today's tasks are here: held where this device's last
+   Home had some (home-shape.ts), so the tiles keep their height. */
+.taskMarks[data-wait] {
+  display: none;
+}
+
+:global(html[data-home-tasks]) .taskMarks[data-wait] {
+  display: flex;
 }
 
 .taskMarks i {

@@ -78,11 +78,13 @@ type At = {
   path: string | null;
   /** False while a tapped place's outline stands in for its page. */
   settled: boolean;
+  /** Where Back leads while a view inside a tab is on its way. */
+  up?: string;
 };
 
 /** Back in a computer's top bar, on a page one step down. */
-export function DeskBack({ path, settled }: At) {
-  const { up, words } = useDeskHead(path, settled);
+export function DeskBack({ path, settled, up: waiting }: At) {
+  const { up = waiting, words } = useDeskHead(path, settled);
   return up ? (
     <BackLink
       up={up}
@@ -124,6 +126,7 @@ function BarName({ name }: { name: string }) {
 export function PhoneLead({
   path,
   settled,
+  up: waiting,
   title,
   children,
 }: At & {
@@ -138,9 +141,9 @@ export function PhoneLead({
     if (settled) markStep();
   }, [path, settled]);
   // Inside a tab only a view with its own Back takes the bar.
-  if (!place && !words?.onBack) return children;
+  if (!place && !words?.onBack && !waiting) return children;
   const name = words?.title ?? place?.title ?? title ?? "";
-  const up = words?.up ?? place?.up ?? "/dashboard";
+  const up = words?.up ?? place?.up ?? waiting ?? "/dashboard";
   return (
     <div className={styles.lead} data-phone-head="">
       <BackLink

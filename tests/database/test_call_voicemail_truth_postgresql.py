@@ -6,8 +6,9 @@ counts it not connected, the lead's history says so, the call's own event and th
 revision stay as they were, and a second run adds nothing.
 
 G2: a recording the server refuses leaves a trail: a log line with its reason (never the
-number) and a marker on the one lead its number names, so missing recordings and capture
-health say "found, not attached". Fictional leads and numbers only.
+number) and a marker on the one lead its number names, or that holds the seller's call at
+that time when nobody owns it yet, so missing recordings and capture health say "found, not
+attached". Fictional leads and numbers only.
 """
 
 from __future__ import annotations
@@ -303,5 +304,85 @@ def test_a_refused_recording_leaves_a_trail(postgres_harness: Any, tmp_path: Pat
                 if person["person_id"] == str(here.seller.person_id)
             )
             assert seller["refused_today"] == 1 and seller["missing_today"] == 1
+
+    run(exercise())
+
+
+def test_a_refused_recording_marks_the_lead_that_holds_the_call(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """A lead the seller added that nobody owns yet: the phone logs the call on it, the
+    recording is refused, and the mark stands on the lead that holds that call."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            lead = await here.add("Fictional Unowned", "+12025550161")
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead)
+                    .where(Lead.id == UUID(lead))
+                    .values(
+                        owner_person_id=None,
+                        assigned_at=None,
+                        created_by_person_id=here.seller.person_id,
+                        created_at=datetime.now(UTC) - timedelta(hours=2),
+                    )
+                )
+            start = datetime.now(UTC) - timedelta(minutes=10)
+            logged = await here.client.post(
+                f"{BASE}/phone-log",
+                json={
+                    "device_id": str(uuid4()),
+                    "calls": [
+                        {
+                            "log_id": "fictional-unowned-1",
+                            "number": "+12025550161",
+                            "started_at": start.isoformat(),
+                            "duration_seconds": 30,
+                            "direction": "outgoing",
+                        }
+                    ],
+                },
+                headers=WRITE,
+            )
+            assert logged.status_code == 200, logged.text
+            assert (await here.stored(lead)).owner_person_id is None
+
+            async def refuse(at: datetime) -> list[dict[str, Any]]:
+                with capture_logs() as logs:
+                    refused = await here.client.post(
+                        f"{BASE}/recording-call",
+                        json={
+                            "command_id": str(uuid4()),
+                            "number": "+12025550161",
+                            "started_at": at.isoformat(),
+                            "duration_seconds": 30,
+                        },
+                        headers=WRITE,
+                    )
+                assert refused.status_code == 409, refused.text
+                assert refused.json()["detail"] == (
+                    "This number must match exactly one of your leads."
+                )
+                return [dict(line) for line in logs if line["event"] == "recording_call_refused"]
+
+            # No call of theirs at that time: no lead is named.
+            [other] = await refuse(start - timedelta(hours=1))
+            assert (other["lead_id"], other["trail"]) == (None, False)
+            [line] = await refuse(start + timedelta(seconds=5))
+            assert (line["reason"], line["lead_id"], line["trail"]) == (
+                "lead_not_unique",
+                lead,
+                True,
+            )
+            settings = here.setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()})
+            install_capture_setup_http(
+                here.setup.app,
+                RouteContext(settings, here.setup.require_actor, here.setup.sessions),
+            )
+            missing = await here.client.get(f"{CAPTURE}/missing")
+            assert missing.status_code == 200, missing.text
+            assert missing.json()["refused"] == 1
+            assert [item["refused"] for item in missing.json()["items"]] == [True]
 
     run(exercise())

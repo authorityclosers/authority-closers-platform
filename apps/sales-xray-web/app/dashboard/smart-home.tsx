@@ -125,6 +125,11 @@ export function TaskMarks({
   );
 }
 
+/** The boxes' place while today's tasks are on the way. */
+export const TaskMarksWait = () => (
+  <span className={styles.taskMarks} data-wait="" aria-hidden="true" />
+);
+
 /** A time as the picture writes it: "11:30 am", in India time. */
 const CLOCK = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",

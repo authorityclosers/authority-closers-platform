@@ -64,6 +64,22 @@ export function CaptureGuardPreview() {
           </div>
         </Panel>
       ) : null}
+      {panel === "holds" ? (
+        <Panel title="Calls held on the phone">
+          <div className={guardStyles.content}>
+            <ul className={styles.calls}>
+              {["terms", "calls", "before_lead", "no_lead", "pick"].map(
+                (hold, index) => (
+                  <li key={hold}>
+                    <strong>Lead call {index + 1}</strong>
+                    <CaptureStateLabel state="held" hold={hold} />
+                  </li>
+                ),
+              )}
+            </ul>
+          </div>
+        </Panel>
+      ) : null}
       {panel === "all" || panel === "setup" ? (
         <Panel title="Calls">
           <div className={guardStyles.content}>

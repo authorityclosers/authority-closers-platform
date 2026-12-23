@@ -22,8 +22,8 @@ import {
 } from "react";
 
 import { displayName } from "../display-name";
-import { takeHandedLead } from "../leads/lead-handoff";
-import { LeadSheet, type LeadIntent } from "../leads/lead-sheet";
+import { takeHandedLead, type LeadShown } from "../leads/lead-handoff";
+import type { LeadIntent } from "../leads/lead-sheet";
 import {
   readLeadAhead,
   readLeads,
@@ -33,11 +33,26 @@ import {
   type ListMore,
   type ListedTask,
 } from "../leads/leads-client";
+import { late } from "../ui/late";
+import { ReadyParts } from "../ui/ready-parts";
 import { Sheet } from "../ui/sheet";
+import { onWorkspaceChange } from "../workspace-change";
+import { plainPath } from "../plain-path";
 import styles from "./home-lead.module.css";
 
+// The lead's own sheet comes after Home, once Home is on screen and quiet
+// (23 Dec 2026): Home opens without it, and a tap finds it ready.
+const LeadSheet = late(() =>
+  import("../leads/lead-sheet").then((module) => module.LeadSheet),
+);
+const TAPPED = [LeadSheet];
+
 type Opener = {
-  lead: (leadId: string, intent?: LeadIntent | null) => void;
+  lead: (
+    leadId: string,
+    intent?: LeadIntent | null,
+    shown?: LeadShown | null,
+  ) => void;
   list: (title: string, href: string) => void;
 };
 
@@ -47,6 +62,10 @@ const HomeLead = createContext<Opener | null>(null);
 export function useHomeLead(): Opener | null {
   return useContext(HomeLead);
 }
+
+/** An address of the Leads page, as Home's sheets ask for it; null for any other page. */
+const leadsAddress = (url: URL) =>
+  plainPath(url.pathname) === "/leads" ? `/leads${url.search}` : null;
 
 /** The list a Leads address stands for: its side, view and stage. */
 function moreFrom(href: string): ListMore | "tasks" {
@@ -75,16 +94,17 @@ export function HomeLeadHost({
   const [lead, setLead] = useState<{
     id: string;
     intent: LeadIntent | null;
+    shown: LeadShown | null;
   } | null>(null);
   const [list, setList] = useState<{ title: string; href: string } | null>(
     null,
   );
   const opener = useMemo<Opener>(
     () => ({
-      lead: (id, intent = null) => {
+      lead: (id, intent = null, shown = null) => {
         readLeadAhead(id);
         setList(null);
-        setLead({ id, intent });
+        setLead({ id, intent, shown });
       },
       list: (title, href) => setList({ title, href }),
     }),
@@ -99,12 +119,13 @@ export function HomeLeadHost({
     const anchor = (event.target as Element).closest?.("a[href]");
     if (!(anchor instanceof HTMLAnchorElement)) return;
     const url = new URL(anchor.href, location.href);
-    if (url.pathname !== "/leads") return;
+    const list = leadsAddress(url);
+    if (list === null) return;
     if (anchor.hasAttribute("data-card")) {
       event.preventDefault();
       const label =
         anchor.querySelector(":scope > span:nth-child(2)")?.textContent ?? "";
-      opener.list(label.trim() || "Leads", url.pathname + url.search);
+      opener.list(label.trim() || "Leads", list);
       return;
     }
     const id = url.searchParams.get("lead");
@@ -121,6 +142,7 @@ export function HomeLeadHost({
               ? "log"
               : null
           : null,
+        handed?.leadId === id ? handed : null,
       );
     }, 0);
   };
@@ -131,11 +153,8 @@ export function HomeLeadHost({
       for (const tile of area.current?.querySelectorAll<HTMLAnchorElement>(
         "a[data-card]",
       ) ?? []) {
-        const url = new URL(tile.href, location.href);
-        if (url.pathname === "/leads")
-          void readTileList(url.pathname + url.search, calm).catch(
-            () => undefined,
-          );
+        const list = leadsAddress(new URL(tile.href, location.href));
+        if (list !== null) void readTileList(list, calm).catch(() => undefined);
       }
       const seen = new Set<string>();
       for (const anchor of area.current?.querySelectorAll<HTMLAnchorElement>(
@@ -155,7 +174,9 @@ export function HomeLeadHost({
     const anchor = (event.target as Element).closest?.('a[href*="lead="]');
     if (!(anchor instanceof HTMLAnchorElement)) return;
     const id = new URL(anchor.href, location.href).searchParams.get("lead");
-    if (id) readLeadAhead(id);
+    if (!id) return;
+    readLeadAhead(id);
+    void LeadSheet.load();
   };
   return (
     <HomeLead.Provider value={opener}>
@@ -172,7 +193,7 @@ export function HomeLeadHost({
         title={list?.title ?? ""}
         href={list?.href ?? null}
         onClose={() => setList(null)}
-        onLead={(id, intent) => opener.lead(id, intent)}
+        onLead={opener.lead}
       />
       {lead ? (
         <LeadSheet
@@ -180,20 +201,29 @@ export function HomeLeadHost({
           leadId={lead.id}
           me={me}
           intent={lead.intent}
+          shown={lead.shown}
           onClose={() => setLead(null)}
           onChanged={onChanged}
         />
       ) : null}
+      <ReadyParts parts={TAPPED} />
     </HomeLead.Provider>
   );
 }
 
-type Row = { id: string; leadId: string | null; name: string; line: string };
+type Row = LeadShown & {
+  id: string;
+  leadId: string | null;
+  name: string;
+  line: string;
+};
 type List = { rows: Row[]; total: number };
 
 /** Each tile's list, read once when Home opens and kept a minute, so a tap
  *  shows it at once (owner, 15 Nov 2026: "it should feel snappy"). */
 const lists = new Map<string, { at: number; read: Promise<List> }>();
+// They are this workspace's leads.
+onWorkspaceChange(() => lists.clear());
 
 export function readTileList(href: string, fresh = false): Promise<List> {
   const key = fresh ? `fresh:${href}` : href;
@@ -219,13 +249,16 @@ export function readTileList(href: string, fresh = false): Promise<List> {
           rows: page.leads.map((row: LeadRow) => ({
             id: row.lead_id,
             leadId: row.lead_id,
+            revision: row.revision,
             name: displayName(row.name),
             line: [row.stage_label, row.source_label, row.why]
               .filter(Boolean)
               .join(" · "),
           })),
         }));
-  read.catch(() => lists.delete(key));
+  read.catch(() => {
+    if (lists.get(key)?.read === read) lists.delete(key);
+  });
   lists.set(key, { at: Date.now(), read });
   return read;
 }
@@ -241,7 +274,7 @@ function TileSheet({
   title: string;
   href: string | null;
   onClose: () => void;
-  onLead: (leadId: string, intent: LeadIntent | null) => void;
+  onLead: Opener["lead"];
 }) {
   // What came back, for which list; set only when a read lands.
   const calm = useDesktopUi();
@@ -302,7 +335,7 @@ function TileSheet({
                 type="button"
                 className={styles.row}
                 disabled={!row.leadId}
-                onClick={() => row.leadId && onLead(row.leadId, null)}
+                onClick={() => row.leadId && onLead(row.leadId)}
               >
                 <span className={styles.face} aria-hidden="true">
                   {row.name.slice(0, 1)}
@@ -318,7 +351,7 @@ function TileSheet({
                   type="button"
                   className={styles.call}
                   aria-label={`Call ${row.name}`}
-                  onClick={() => row.leadId && onLead(row.leadId, "call")}
+                  onClick={() => row.leadId && onLead(row.leadId, "call", row)}
                 >
                   <Phone size={18} aria-hidden="true" />
                 </button>

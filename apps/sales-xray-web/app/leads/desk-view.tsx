@@ -361,6 +361,8 @@ export function LeadLine({
   index?: number;
   count?: number;
   kind?: string;
+  /** Moves on in a minute without news, so a kept row's "5 min ago" does too. */
+  minute?: number;
   /** Dipak's handoff (31 Oct 2026, items 74-79): the name, "Stage · Source",
    *  the next action, Call and WhatsApp (bug 156, 3 Nov 2026). */
   compact?: boolean;

@@ -5,6 +5,7 @@ import {
   forgetAccess,
   keptAccess,
   LAST_ACCESS_FOR_MS,
+  movedAccess,
   openingAccess,
   openingAnswered,
   rememberAccess,
@@ -62,6 +63,25 @@ it("opens a start of the app on it once, until the check answers", () => {
   expect(openingAccess()).toBeNull();
   // A log out leaves nothing for the next start.
   forgetAccess();
+  startAgainForTests();
+  expect(openingAccess()).toBeNull();
+});
+
+it("opens the next start in the workspace the person moved to", () => {
+  const both = {
+    ...choices,
+    workspaces: [{ tenant_id: "t1" }, { tenant_id: "t2" }],
+  };
+  rememberAccess(both);
+  startAgainForTests();
+  expect(openingAccess()).toEqual(both);
+  // This start's own check is still out: what it opened on moves along.
+  movedAccess("t2");
+  expect(openingAccess()).toEqual({ ...both, selected_tenant_id: "t2" });
+  startAgainForTests();
+  expect(openingAccess()).toEqual({ ...both, selected_tenant_id: "t2" });
+  // Just joined, on no kept list yet: the next start waits for the check.
+  movedAccess("t3");
   startAgainForTests();
   expect(openingAccess()).toBeNull();
 });

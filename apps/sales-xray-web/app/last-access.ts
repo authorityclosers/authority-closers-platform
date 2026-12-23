@@ -61,8 +61,31 @@ export function keptAccess<T extends Choices>(now = Date.now()): T | null {
   return null;
 }
 
+/**
+ * The server has moved this person into another workspace: the next start, and
+ * this one while its check is still out, open there. With one the kept list
+ * doesn't name yet (just joined), the next start waits for the check.
+ */
+export function movedAccess(tenantId: string): void {
+  const kept = keptAccess();
+  if (
+    !kept?.workspaces.some(
+      (item) =>
+        (item as { tenant_id?: unknown } | null)?.tenant_id === tenantId,
+    )
+  )
+    return forgetKeptAccess();
+  const moved = { ...kept, selected_tenant_id: tenantId };
+  if (opening) opening = moved;
+  rememberAccess(moved);
+}
+
 export function forgetAccess(): void {
   opening = null;
+  forgetKeptAccess();
+}
+
+function forgetKeptAccess(): void {
   try {
     window.localStorage.removeItem(LAST_ACCESS_KEY);
   } catch {

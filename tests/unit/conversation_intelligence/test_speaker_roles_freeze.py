@@ -158,6 +158,7 @@ async def test_advance_carries_frozen_roles_and_marker_across_polls(case, monkey
         )
 
     service._enqueue = enqueue
+    service.accounts_first = AsyncMock()
     service._account_profile_hold_stage = AsyncMock(return_value=hold)
     # AI on calls reads the seller's level from the database; this fake has none.
     monkeypatch.setattr(
@@ -173,3 +174,5 @@ async def test_advance_carries_frozen_roles_and_marker_across_polls(case, monkey
     assert row.progress["speaker_roles_frozen"] is True
     assert row.progress["current_stage"] == "C5"
     customer.assert_awaited_once()
+    # Before the labels, once: a look at a report that is on its way takes no accounts.
+    service.accounts_first.assert_awaited_once()

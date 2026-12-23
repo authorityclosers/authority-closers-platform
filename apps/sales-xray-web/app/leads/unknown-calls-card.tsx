@@ -13,6 +13,8 @@ import { useEffect, useState } from "react";
 
 import { lengthWords } from "../report-library/call-words";
 import { Button } from "../ui/kit";
+import type { Loads } from "../ui/late";
+import { ReadyParts } from "../ui/ready-parts";
 import { displayPhone, when } from "./leads-client";
 import {
   ignoreNumber,
@@ -38,9 +40,12 @@ export function unknownLine(call: UnknownCall, now: Date = new Date()): string {
 
 export function UnknownCallsCard({
   onSave,
+  opens,
 }: {
   /** Opens Add lead with this number. */
   onSave: (number: string) => void;
+  /** What that opens, fetched while there is a number to save. */
+  opens?: readonly Loads[];
 }) {
   const [calls, setCalls] = useState<UnknownCall[]>([]);
 
@@ -94,6 +99,7 @@ export function UnknownCallsCard({
       {calls.length > SHOWN ? (
         <p className={styles.hint}>And {calls.length - SHOWN} more.</p>
       ) : null}
+      {opens ? <ReadyParts parts={opens} /> : null}
     </section>
   );
 }

@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import type { SourceView } from "./leads-client";
 import { googleLine, SourcesView, type GoogleAccount } from "./sources-view";
 
 vi.mock("next/navigation", () => ({
@@ -30,6 +31,7 @@ let host: HTMLDivElement;
 let calls: { url: string; method: string }[];
 let accounts: GoogleAccount[];
 let configured: boolean;
+let sources: SourceView[];
 
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -40,6 +42,7 @@ const json = (body: unknown) =>
 beforeEach(() => {
   calls = [];
   configured = true;
+  sources = [];
   accounts = [account({ active: false, forms: null, sending: null })];
   vi.stubGlobal(
     "fetch",
@@ -54,7 +57,7 @@ beforeEach(() => {
       }
       if (url.endsWith("/meta/status"))
         return json({ configured: false, pages: [] });
-      return json({ sources: [], meta: "not_configured" });
+      return json({ sources, meta: "not_configured" });
     }),
   );
   host = document.createElement("div");
@@ -235,4 +238,46 @@ it("explains connecting another Facebook account or Page", async () => {
   // Bug report #8: a way to sign in with another account, not a dead end.
   expect(html).toContain("/v1/lead-desk/meta/connect?switch=1");
   expect(html).toContain("Add a Page again");
+});
+
+const sheet = (extra: Partial<SourceView> = {}): SourceView => ({
+  source_id: "sheet-1",
+  kind: "sheet",
+  label: "Google Sheet",
+  active: true,
+  received: 4,
+  last_received_at: null,
+  endpoint: null,
+  sheet_url: "https://docs.google.com/spreadsheets/d/made-up",
+  token: null,
+  problem: null,
+  ...extra,
+});
+
+const otherWays = () => host.querySelector("details") as HTMLDetailsElement;
+
+it("says why a connected sheet isn't read, with the section open", async () => {
+  const share =
+    "Sales XRay can't open this sheet. In Google Sheets, choose Share, then sync again.";
+  sources = [sheet({ problem: share })];
+  await render();
+  expect(otherWays().open).toBe(true);
+  expect(otherWays().querySelector('[role="status"]')?.textContent).toBe(share);
+
+  // Closed by hand it stays closed: only a new read with a problem opens it.
+  await act(async () => {
+    otherWays().open = false;
+    otherWays().dispatchEvent(new Event("toggle"));
+  });
+  expect(otherWays().open).toBe(false);
+});
+
+it("keeps the section closed while every sheet is read", async () => {
+  sources = [
+    sheet(),
+    sheet({ source_id: "sheet-2", active: false, problem: "Old words." }),
+  ];
+  await render();
+  expect(otherWays().open).toBe(false);
+  expect(otherWays().textContent).not.toContain("Old words.");
 });

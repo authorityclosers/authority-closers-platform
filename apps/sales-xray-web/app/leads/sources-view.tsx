@@ -805,6 +805,11 @@ function OtherSource({
           </Button>
         </span>
       </div>
+      {source.active && source.problem ? (
+        <p className={styles.error} role="status">
+          {source.problem}
+        </p>
+      ) : null}
       {details && address ? (
         <div className={styles.otherDetails}>
           <CopyLine value={address} label="address" />
@@ -852,12 +857,17 @@ function OtherWays({
   const [url, setUrl] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Open by itself while a connected sheet needs a look; a tap on the heading decides after.
+  const [open, setOpen] = useState(false);
 
   const load = () =>
     readSources()
-      .then((data) =>
-        setSources(data.sources.filter((source) => source.kind !== "meta")),
-      )
+      .then((data) => {
+        const others = data.sources.filter((source) => source.kind !== "meta");
+        setSources(others);
+        if (others.some((source) => source.active && source.problem))
+          setOpen(true);
+      })
       .catch(() => setSources([]));
   useEffect(() => {
     void load();
@@ -908,7 +918,11 @@ function OtherWays({
   };
 
   return (
-    <details className={styles.otherWays}>
+    <details
+      className={styles.otherWays}
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
       <summary>
         Other ways to add leads
         <ChevronDown size={16} aria-hidden="true" />
@@ -971,7 +985,10 @@ function OtherWays({
             {sources.map((source) => (
               <OtherSource
                 key={source.source_id}
-                source={fresh[source.source_id] ?? source}
+                source={{
+                  ...(fresh[source.source_id] ?? source),
+                  problem: source.problem,
+                }}
                 onChanged={(next, message) => {
                   if (next)
                     setFresh((current) => ({

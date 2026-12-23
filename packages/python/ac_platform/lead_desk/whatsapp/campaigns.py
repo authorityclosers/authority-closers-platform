@@ -67,6 +67,7 @@ STOP_WORDS: Final[dict[str, str]] = {
     "stage": "moved stage",
     "said_stop": "asked not to be messaged",
     "gone": "left Lead Desk",
+    "merged": "merged into another lead",
     "ended": "campaign ended",
 }
 SKIP_WORDS: Final[dict[str, str]] = {
@@ -177,7 +178,12 @@ async def _proof(
 async def audience(desk: LeadDesk, filters: Mapping[str, Any]) -> list[Lead]:
     """The leads a broadcast's filters choose (stages, sources, owners, named leads, a city,
     arrived since), never binned ones; at most 5,000."""
-    query = select(Lead).where(Lead.tenant_id == desk.tenant_id, Lead.binned_at.is_(None))
+    # A lead merged into another is reached through that one, which has its STOP too.
+    query = select(Lead).where(
+        Lead.tenant_id == desk.tenant_id,
+        Lead.binned_at.is_(None),
+        Lead.merged_into_id.is_(None),
+    )
     stages = [str(s) for s in filters.get("stages") or []][:20]
     sources = [str(s) for s in filters.get("sources") or []][:20]
     owners = [UUID(str(o)) for o in filters.get("owners") or []][:50]
@@ -430,6 +436,7 @@ async def enrol(db: AsyncSession, *, now: datetime) -> int:
             Lead.tenant_id == campaign.tenant_id,
             Lead.phone.is_not(None),
             Lead.binned_at.is_(None),
+            Lead.merged_into_id.is_(None),
             ~already.exists(),
         )
         if trigger.get("on") == "stage":
@@ -713,6 +720,8 @@ async def _stop_reason(
 ) -> str | None:
     if lead is None or lead.binned_at is not None or lead.tenant_id != campaign.tenant_id:
         return "gone"
+    if lead.merged_into_id is not None:
+        return "merged"
     if await inbox.said_no(db, lead):
         return "said_stop"
     if cloud.wa_id(lead.phone) is None:

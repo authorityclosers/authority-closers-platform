@@ -56,6 +56,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ac_platform.audit.service import AuditRepository
 from ac_platform.identity.models import Person
 from ac_platform.lead_desk import hours as work_hours
+from ac_platform.lead_desk import merging
 from ac_platform.lead_desk.capture import first_email, normalise_phone
 from ac_platform.lead_desk.contracts import (
     BulkGuard,
@@ -669,13 +670,14 @@ def _state(lead: Lead) -> Literal["live", "archived", "history", "bin", "test"]:
 
 
 async def opt_outs(db: AsyncSession, tenant_id: UUID, lead_id: UUID) -> frozenset[str]:
-    """The channels this lead said STOP on: its newest word per channel stands."""
+    """The channels this lead said STOP on: its newest word per channel stands. A merged
+    lead's word is also the one said on the lead it went into."""
     rows = (
         await db.scalars(
             select(LeadEvent.data)
             .where(
                 LeadEvent.tenant_id == tenant_id,
-                LeadEvent.lead_id == lead_id,
+                LeadEvent.lead_id.in_(await merging.spoken_on(db, lead_id)),
                 LeadEvent.kind == "edited",
             )
             .order_by(LeadEvent.created_at.desc())

@@ -2,12 +2,23 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { readDraft } from "../leads/drafts";
 import { takeHandedLead } from "../leads/lead-handoff";
-import type { LeadDetail } from "../leads/leads-client";
+import { KEPT_MESSAGE, type LeadDetail } from "../leads/leads-client";
+import {
+  resetWrites,
+  setWriteIdentity,
+  unsentWrites,
+} from "../sync/write-queue";
 import { LeadPanel } from "./lead-panel";
 
 const push = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("../shell/app-router", () => ({ useAppRouter: () => ({ push }) }));
+const said = vi.hoisted(() => [] as { title: string }[]);
+vi.mock("../notice-center", async (original) => ({
+  ...(await original<typeof import("../notice-center")>()),
+  notify: (notice: { title: string }) => said.push(notice),
+}));
 
 const LEAD = "11111111-1111-4111-8111-111111111111";
 let root: Root;
@@ -74,6 +85,7 @@ const json = (body: unknown) =>
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   calls = [];
+  said.length = 0;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -116,6 +128,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  resetWrites();
   localStorage.clear();
   vi.unstubAllGlobals();
 });
@@ -155,6 +168,73 @@ it("opens the full lead so that its Back comes back to the chat", async () => {
   );
   expect(takeHandedLead()).toMatchObject({ leadId: LEAD, back: true });
   expect(push).toHaveBeenCalledWith("/leads");
+});
+
+const type = (words: string) =>
+  act(async () => {
+    const box = host.querySelector<HTMLTextAreaElement>("textarea")!;
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )!.set!.call(box, words);
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+it("keeps a note on this phone without internet, once, and empties the box", async () => {
+  setWriteIdentity("person-1:tenant-1");
+  await act(async () =>
+    root.render(<LeadPanel leadId={LEAD} onClose={() => undefined} />),
+  );
+  await settle();
+  await type("Visit on Saturday.");
+  vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
+  const save = [...host.querySelectorAll("button")].find(
+    (button) => button.textContent === "Save note",
+  )!;
+  // Two taps in one moment are one note.
+  await act(async () => {
+    save.click();
+    save.click();
+  });
+  await settle();
+  expect(unsentWrites()).toHaveLength(1);
+  expect(unsentWrites()[0].body).toContain("Visit on Saturday.");
+  expect(host.querySelector("textarea")!.value).toBe("");
+  expect(readDraft(`note:${LEAD}`)).toBe("");
+  expect(said).toEqual([
+    expect.objectContaining({
+      tone: "info",
+      title: "Note saved on this phone",
+      message: KEPT_MESSAGE,
+    }),
+  ]);
+});
+
+it("keeps what is typed while a note saves", async () => {
+  await act(async () =>
+    root.render(<LeadPanel leadId={LEAD} onClose={() => undefined} />),
+  );
+  await settle();
+  await type("Visit on Saturday.");
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  let arrive = () => undefined as void;
+  vi.mocked(fetch).mockImplementationOnce(async (input, init) => {
+    await new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    return answer(input, init);
+  });
+  await act(async () =>
+    [...host.querySelectorAll("button")]
+      .find((button) => button.textContent === "Save note")!
+      .click(),
+  );
+  await type("Visit on Saturday. Brings her brother.");
+  await act(async () => arrive());
+  await settle();
+  expect(host.textContent).toContain("Visit on Saturday.");
+  expect(host.querySelector("textarea")!.value).toBe("Brings her brother.");
+  expect(readDraft(`note:${LEAD}`)).toBe("Brings her brother.");
 });
 
 it("adds a note and moves the lead to another seller", async () => {

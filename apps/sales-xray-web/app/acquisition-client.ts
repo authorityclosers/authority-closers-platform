@@ -1,4 +1,5 @@
 import { earlyFetch, forgetSharedReads } from "./early-reads";
+import { herePath } from "./plain-path";
 import { isReleaseHold } from "./release-hold";
 import {
   callIdFromPath,
@@ -318,6 +319,10 @@ const FILE_REFUSAL_DETAILS = new Map<
   ["Choose an audio or video file up to 100 MB.", "source_too_big"],
   ["This file has no sound track.", "source_silent"],
 ]);
+/** A start without a tap on a recording that is already analysed as another call (409, the
+ *  server's exact words): one recording is analysed once by itself, and again by a tap. */
+export const SAME_RECORDING =
+  "This recording is already on another of your calls. Tap Analyse the call to analyse it again.";
 const FILE_REFUSALS: Readonly<Record<string, string>> = {
   source_unsupported:
     "This file type can’t be read. Choose an MP3 or M4A copy of the call.",
@@ -325,6 +330,7 @@ const FILE_REFUSALS: Readonly<Record<string, string>> = {
     "This file is too big: the most is 100 MB. Choose a shorter recording, or an MP3 or M4A copy (they’re smaller).",
   source_silent: "This file has no sound. Choose the call’s audio recording.",
   call_too_long: CALL_TOO_LONG,
+  same_recording: SAME_RECORDING,
 };
 
 /** The server's two ends of the free trial (owner, 25 Nov 2026: "fifteen days or
@@ -365,7 +371,8 @@ export class AcquisitionError extends Error {
       | "source_unsupported"
       | "source_too_big"
       | "source_silent"
-      | "call_too_long",
+      | "call_too_long"
+      | "same_recording",
     readonly requestId?: string,
   ) {
     const message =
@@ -554,6 +561,16 @@ export async function acquisition(
         sourceReason ?? FILE_REFUSAL_DETAILS.get(detail),
         requestId,
       );
+    }
+    if (response.status === 409) {
+      const body: unknown = await response.json().catch(() => null);
+      if (
+        body &&
+        typeof body === "object" &&
+        "detail" in body &&
+        body.detail === SAME_RECORDING
+      )
+        throw new AcquisitionError(409, "same_recording", requestId);
     }
     throw new AcquisitionError(response.status, undefined, requestId);
   }
@@ -979,7 +996,7 @@ export function rememberSubmission(id: string | null) {
     id &&
     UUID.test(id) &&
     typeof window !== "undefined" &&
-    window.location.pathname === NEW_ANALYSIS_PATH
+    herePath() === NEW_ANALYSIS_PATH
   )
     window.history.replaceState(window.history.state, "", callPath(id));
 }

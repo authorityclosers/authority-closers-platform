@@ -33,6 +33,7 @@ from ac_platform.http.identity_provider import (
     IdentityProviderUnavailable,
 )
 from ac_platform.identity.services import VerifiedProviderAssertion
+from ac_platform.lead_desk import outbound
 
 # The scopes a person's sign-in asks for (contract, section 1).
 SIGN_IN_SCOPES = "openid profile email pulse.orgs"
@@ -212,7 +213,10 @@ class PulseClient:
                     method, url, timeout=self._timeout, follow_redirects=False, **kwargs
                 )
             async with httpx.AsyncClient(
-                timeout=self._timeout, follow_redirects=False, trust_env=False
+                timeout=self._timeout,
+                follow_redirects=False,
+                trust_env=False,
+                verify=await outbound.trusted(),
             ) as client:
                 return await client.request(method, url, **kwargs)
         except httpx.HTTPError as exc:

@@ -463,6 +463,10 @@ def test_export_sql_is_one_read_only_statement_without_call_content() -> None:
         "verdict",
         "verdict",
         "verdict",
+        # When a refused start is tried again, and the code of why it was refused: they only
+        # choose which calls are counted.
+        "again_at",
+        "reason",
     ]
     # No organisation or person name, and person ids only inside the HMAC (20 Oct 2026).
     assert "'name'" not in body and "t.name" not in body

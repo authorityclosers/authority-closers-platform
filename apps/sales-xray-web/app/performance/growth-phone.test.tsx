@@ -9,7 +9,7 @@ vi.mock("../shell/calm/desktop-ui", async (original) => ({
   useDesktopUi: () => desktopUi.calm,
 }));
 
-import { indiaToday, shiftDay } from "../dashboard/home-day";
+import { dayName, indiaToday, shiftDay } from "../dashboard/home-day";
 import { SideGlass, speedTurn } from "./growth-phone";
 import type { Effort, SellerEffort, SideEffort } from "./performance-client";
 import { PerformanceView } from "./performance-view";
@@ -563,6 +563,63 @@ it("keeps the line when yesterday can't be read or had no calls either", async (
   await mount();
   expect(host.textContent).toContain("No calls yet today");
   expect(host.textContent).not.toContain("Yesterday");
+});
+
+// 23 Dec 2026: after a Sunday the grey room for yesterday closed again and the
+// page under it jumped up; the week's last working day fills it now.
+it("shows after a day off the last day someone called, and waits in its place the next time", async () => {
+  width(390);
+  noCallsYet(team);
+  const answer = globalThis.fetch;
+  const last = shiftDay(indiaToday(), -1);
+  const saturday = shiftDay(indiaToday(), -2);
+  let called: string | null = saturday;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url.includes(`on=${last}`)) {
+        asked.push(url);
+        return Response.json({ ...team, inbound: side(), cold: side() });
+      }
+      if (url.includes("/activity/summary")) {
+        asked.push(url);
+        return Response.json({
+          start: shiftDay(indiaToday(), -6),
+          today: indiaToday(),
+          people: [{ daily: called ? [{ day: called, calls: 9 }] : [] }],
+        });
+      }
+      return answer(input, init);
+    }),
+  );
+  const room = () =>
+    document.documentElement.style.getPropertyValue("--sx-room-growthquiet");
+  const tall = vi
+    .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.querySelector("h3") ? 290 : 0;
+    });
+  await mount();
+  await settle();
+  const quiet = named("From calls to meetings")!;
+  expect(quiet.querySelector("h3")?.textContent).toBe(dayName(saturday));
+  expect(words(quiet)).toContain("100calls");
+  // Its calls are not yesterday's: no step says they are.
+  expect(quiet.querySelector('a[href*="day=yesterday"]')).toBeNull();
+  expect(reads().some((url) => url.includes(`on=${saturday}`))).toBe(true);
+  expect(room()).toBe("290px");
+
+  // Nobody called all week: no room is held on the next opening.
+  called = null;
+  await act(async () => root.render(<PerformanceView key="again" visual />));
+  await settle();
+  await settle();
+  expect(named("From calls to meetings")!.querySelector("h3")).toBeNull();
+  expect(room()).toBe("1px");
+  tall.mockRestore();
+  document.documentElement.style.removeProperty("--sx-room-growthquiet");
+  window.localStorage.removeItem("sx:rooms");
 });
 
 it("shows a computer no empty cards before the first call", async () => {

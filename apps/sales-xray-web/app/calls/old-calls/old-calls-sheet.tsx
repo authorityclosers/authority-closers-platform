@@ -31,8 +31,10 @@ import { clockTime } from "../../leads/phone-call-text";
 import { Sheet } from "../../leads/sheet-frame";
 import {
   readUploadPolicy,
+  SameRecording,
   runRecordingUpload,
 } from "../../leads/simulated-call";
+import { notify } from "../../notice-center";
 import {
   readAutoAnalysis,
   type AutoAnalysis,
@@ -185,6 +187,12 @@ export function OldCallsSheet({
           markHandled([call.eventId]);
         } catch (reason) {
           if (controller.signal.aborted) break;
+          // On its lead now, and analysed before as another call: on to the next one.
+          if (reason instanceof SameRecording) {
+            mark("same");
+            markHandled([call.eventId]);
+            continue;
+          }
           // Standing consent went off meanwhile: stop and ask, never carry on.
           if (
             how === "standing" &&
@@ -340,6 +348,12 @@ export function OldCallsSheet({
       markHandled([source]);
       setPlaced((current) => new Set([...current, source]));
     } catch (reason) {
+      if (reason instanceof SameRecording) {
+        saySame(reason);
+        markHandled([source]);
+        setPlaced((current) => new Set([...current, source]));
+        return;
+      }
       setSendProblem(
         reason instanceof LeadsError
           ? reason.message
@@ -843,6 +857,11 @@ function AssignPanel({
       );
       onPlaced(item);
     } catch (reason) {
+      if (reason instanceof SameRecording) {
+        saySame(reason);
+        onPlaced(item);
+        return;
+      }
       setProblem(
         reason instanceof LeadsError
           ? reason.message
@@ -894,6 +913,15 @@ function AssignPanel({
     </section>
   );
 }
+
+/** The recording is on its lead now; analysed before as another call, it waits for a tap. */
+const saySame = (reason: SameRecording) =>
+  notify({
+    id: "old-calls-same",
+    tone: "info",
+    title: "Already on another call",
+    message: reason.message,
+  });
 
 /** Uploads a recording the phone couldn't place onto this lead (Assign to a lead, and Before you added them). */
 async function placeRecording(

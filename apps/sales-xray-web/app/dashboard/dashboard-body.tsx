@@ -23,6 +23,7 @@ import {
 } from "./dashboard-data";
 import { DashboardGreeting } from "./dashboard-greeting";
 import { FirstRun } from "./first-run";
+import { keptHomeRole, noteHomeRole } from "./home-shape";
 import {
   DayBars,
   DayBarsSkeleton,
@@ -79,15 +80,6 @@ export function useSalesRole(): "manager" | "seller" | null {
   return inOrganisation && team !== null ? (team ? "manager" : "seller") : null;
 }
 
-const ROLE_KEY = "sx:home-role";
-const readKeptRole = (): string | null => {
-  try {
-    return window.localStorage.getItem(ROLE_KEY);
-  } catch {
-    return null;
-  }
-};
-
 /**
  * Which Home to outline while the workspace list loads (home-outline.tsx): the
  * role this device saw last, a seller's until it has seen one, and none where
@@ -99,14 +91,9 @@ export function useHomeOutline(): "manager" | "seller" | null {
   const team = useDashboardTeam();
   const live = useSalesRole();
   const listed = team !== null && access?.workspaces !== undefined;
-  const kept = useSyncExternalStore(subscribeNothing, readKeptRole, () => null);
+  const kept = useSyncExternalStore(subscribeNothing, keptHomeRole, () => null);
   useEffect(() => {
-    if (!listed) return;
-    try {
-      window.localStorage.setItem(ROLE_KEY, live ?? "none");
-    } catch {
-      // Not kept this time; the next visit outlines a seller's Home.
-    }
+    if (listed) noteHomeRole(live ?? "none");
   }, [listed, live]);
   if (team !== null) return live;
   return kept === "none" ? null : kept === "manager" ? "manager" : "seller";

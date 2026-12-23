@@ -68,8 +68,7 @@
   color: var(--sx-muted);
 }
 
-.tool[aria-current="page"],
-.barTool[aria-current="page"] {
+.tool[aria-current="page"] {
   color: var(--xr-green);
 }
 

@@ -264,22 +264,24 @@ export function LeadBrief({
   const book = async () => {
     if (!nextAt || !onChanged) return;
     setBooking(true);
+    const card = `brief-booked-${lead.lead_id}`;
+    const title = `Next call booked for ${when(nextAt.toISOString())}`;
     try {
       onChanged(await setFollowUp(lead, nextAt));
-      notify({
-        id: `brief-booked-${lead.lead_id}`,
-        tone: "success",
-        title: `Next call booked for ${when(nextAt.toISOString())}`,
-      });
+      notify({ id: card, tone: "success", title });
     } catch (reason) {
-      notify({
-        id: `brief-booked-${lead.lead_id}`,
-        tone: "error",
-        title:
-          reason instanceof LeadsError
-            ? reason.message
-            : "Not booked. Try again.",
-      });
+      if (reason instanceof LeadsError && reason.kept)
+        // Kept on this phone, it goes by itself: booked as far as they go.
+        notify({ id: card, tone: "info", title, message: reason.message });
+      else
+        notify({
+          id: card,
+          tone: "error",
+          title:
+            reason instanceof LeadsError
+              ? reason.message
+              : "Not booked. Try again.",
+        });
     } finally {
       setBooking(false);
     }

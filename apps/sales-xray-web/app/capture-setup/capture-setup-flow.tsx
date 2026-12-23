@@ -1219,6 +1219,16 @@ function DoneStep({
       facts.battery && (!facts.autostartNeeded || facts.autostart),
       "Not yet. Calls upload when you open Sales XRay.",
     ],
+    // Which lead a recording belongs to: only a company's calls upload by themselves.
+    ...(personal || facts.callHistory === null
+      ? []
+      : ([
+          [
+            "Call history allowed",
+            facts.callHistory,
+            "Not yet. Calls wait on your phone until you allow it in Settings, Call uploads.",
+          ],
+        ] as [string, boolean, string][])),
     ...(personal
       ? []
       : ([

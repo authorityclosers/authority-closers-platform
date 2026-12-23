@@ -7,7 +7,7 @@ from dataclasses import replace
 import httpx
 import pytest
 
-from ac_platform.conversation_intelligence import providers
+from ac_platform.conversation_intelligence import inference_broker, providers
 from ac_platform.conversation_intelligence.checkpoints import SourceBinding, canonical
 from ac_platform.conversation_intelligence.entitlements import (
     ExecutionPermission,
@@ -272,7 +272,7 @@ def test_result_and_failures_never_retain_provider_content_or_credentials():
     assert sensitive_value in result.data["private_prompt"]
 
 
-@pytest.mark.parametrize("status", [302, 401, 403, 429, 500])
+@pytest.mark.parametrize("status", [302, 401, 403])
 def test_no_redirect_or_retry_and_no_error_body_disclosure(status):
     seen = []
 
@@ -529,58 +529,132 @@ def test_transport_failure_has_no_http_observation():
     assert caught.value.failure_observation is None
 
 
-def _openai_answers(monkeypatch, *answers):
-    """The waits taken and the requests sent for a text request answered in turn."""
-    waits, sent, turns = [], [], iter(answers)
-    monkeypatch.setattr(providers.time, "sleep", waits.append)
+TEXT_ROUTES = ("gpt-6-luna", "gemini-2.5-flash")
+FLEX_TEXT_ROUTES = ("gpt-6-luna:flex", "gemini-3.8-flash:flex")
+
+
+def _text_answers(monkeypatch, model, *answers, takes=0):
+    """The waits taken and the tiers asked for a text request answered in turn; every
+    request but the last takes ``takes`` seconds."""
+    waits, sent, turns, now = [], [], list(answers), [200.0]
+
+    def sleep(seconds):
+        waits.append(seconds)
+        now[0] += seconds
+
+    monkeypatch.setattr(providers.time, "sleep", sleep)
+    provider = "openai" if model.startswith("gpt") else "gemini"
 
     def handler(request):
-        sent.append(request)
-        answer = next(turns)
+        sent.append(json.loads(request.read()).get("service_tier"))
+        answer = turns.pop(0)
+        if turns:
+            now[0] += takes
         if isinstance(answer, type):
             raise answer("synthetic")
+        if isinstance(answer, httpx.Response):
+            return answer
         if answer != 200:
             return httpx.Response(answer, json={"error": {"message": "synthetic"}})
         return httpx.Response(200, json={"output": [], "usage": {}})
 
-    request_body = prepare_openai_body(
-        {
-            "model": "gpt-6-luna",
-            "max_completion_tokens": 256,
-            "messages": [
-                {"role": "system", "content": OVERVIEW_MARKER + " synthetic"},
-                {"role": "user", "content": "Synthetic-only input"},
-            ],
-        },
-        task="coaching",
+    request_body = (
+        prepare_openai_body(
+            {
+                "model": model,
+                "max_completion_tokens": 256,
+                "messages": [
+                    {"role": "system", "content": OVERVIEW_MARKER + " synthetic"},
+                    {"role": "user", "content": "Synthetic-only input"},
+                ],
+            },
+            task="coaching",
+        )
+        if provider == "openai"
+        else body()
     )
-    source = grant(canonical(request_body), provider="openai", model="gpt-6-luna")
-    return waits, sent, lambda: client(handler).generate(source, request_body)
+    source = grant(canonical(request_body), provider=provider, model=model)
+    quote = replace(source.quote, expires_at_epoch=5_000)
+    permission = replace(
+        source.permission, quote_fingerprint=quote.fingerprint, expires_at_epoch=5_000
+    )
+    source = replace(source, quote=quote, permission=permission)
+    adapter = client(handler)
+    monkeypatch.setattr(adapter, "_clock", lambda: now[0])
+    return waits, sent, lambda: adapter.generate(source, request_body)
 
 
+@pytest.mark.parametrize("model", TEXT_ROUTES)
 @pytest.mark.parametrize("refused", [429, 500, 503, httpx.ConnectError, httpx.ConnectTimeout])
-def test_a_refused_or_unsent_text_request_is_sent_again_by_itself(monkeypatch, refused):
-    waits, sent, send = _openai_answers(monkeypatch, refused, 200)
+def test_a_refused_or_unsent_text_request_is_sent_again_by_itself(monkeypatch, model, refused):
+    waits, sent, send = _text_answers(monkeypatch, model, refused, 200)
     assert send().data == {"output": [], "usage": {}}
     assert (waits, len(sent)) == ([2], 2)
 
 
+@pytest.mark.parametrize("model", TEXT_ROUTES)
 @pytest.mark.parametrize(
     "answer", [502, 504, 520, 402, 400, httpx.ReadTimeout, httpx.RemoteProtocolError]
 )
-def test_a_text_request_that_may_have_been_answered_is_sent_once(monkeypatch, answer):
-    waits, sent, send = _openai_answers(monkeypatch, answer, 200)
+def test_a_text_request_that_may_have_been_answered_is_sent_once(monkeypatch, model, answer):
+    waits, sent, send = _text_answers(monkeypatch, model, answer, 200)
     with pytest.raises(ProviderError):
         send()
     assert (waits, len(sent)) == ([], 1)
 
 
-def test_a_text_request_refused_every_time_stops_with_the_last_refusal(monkeypatch):
-    waits, sent, send = _openai_answers(monkeypatch, 503, 429, 503, 200)
+@pytest.mark.parametrize("model", TEXT_ROUTES)
+def test_a_text_request_refused_every_time_stops_with_the_last_refusal(monkeypatch, model):
+    waits, sent, send = _text_answers(monkeypatch, model, 503, 429, 503, 200)
     with pytest.raises(ProviderError, match="^provider_http_503$") as caught:
         send()
     assert (waits, len(sent)) == ([2, 10], 3)
     assert caught.value.failure_observation is not None
+
+
+def test_a_busy_gemini_text_request_waits_as_long_as_google_asks(monkeypatch):
+    busy = {
+        "code": 429,
+        "message": "Synthetic quota refusal. Please check your plan and billing details.",
+        "details": [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "7.001s"}],
+    }
+    answers = (httpx.Response(429, json={"error": busy}), 200)
+    waits, sent, send = _text_answers(monkeypatch, "gemini-2.5-flash", *answers)
+    assert send().data == {"output": [], "usage": {}}
+    assert (waits, len(sent)) == ([8], 2)
+
+
+@pytest.mark.parametrize("model", FLEX_TEXT_ROUTES)
+@pytest.mark.parametrize("first", [503, httpx.ReadTimeout, httpx.ConnectError])
+def test_a_half_price_text_request_goes_on_at_normal_speed_and_is_sent_again_when_refused(
+    monkeypatch, model, first
+):
+    waits, sent, send = _text_answers(monkeypatch, model, first, 429, httpx.ConnectError, 200)
+    result = send()
+    assert [tier == "flex" for tier in sent] == [True, False, False, False]
+    assert waits == [2, 10]
+    assert result.usage["serviceTierFlex"] == result.usage["flexFellBack"] == 1
+
+
+@pytest.mark.parametrize("model", FLEX_TEXT_ROUTES)
+def test_a_half_price_text_request_without_an_answer_twice_is_never_sent_a_third_time(
+    monkeypatch, model
+):
+    lost = httpx.ReadTimeout
+    waits, sent, send = _text_answers(monkeypatch, model, lost, lost, 200)
+    with pytest.raises(ProviderError, match="^provider_transport_or_response_failed$"):
+        send()
+    assert (waits, len(sent)) == ([], 2)
+
+
+def test_a_text_request_goes_again_only_while_the_step_has_time_for_it(monkeypatch):
+    # Ten minutes for an answer that never came leave time for one request at normal speed.
+    lost, model = httpx.ReadTimeout, "gpt-6-luna:flex"
+    waits, sent, send = _text_answers(monkeypatch, model, lost, 503, 200, takes=600)
+    with pytest.raises(ProviderError, match="^provider_http_503$"):
+        send()
+    assert (waits, len(sent)) == ([], 2)
+    assert providers.TEXT_REQUEST_SECONDS < inference_broker.MAX_TIMEOUT_SECONDS
 
 
 def test_response_bound():

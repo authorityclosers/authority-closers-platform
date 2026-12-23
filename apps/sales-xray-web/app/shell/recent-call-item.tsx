@@ -25,7 +25,12 @@ import {
 import { acquisition, record, submissionPath } from "../acquisition-client";
 import { renameCall } from "../call-label-client";
 import { clearCallFacts } from "../call-facts";
-import { clearPromisesDone } from "../call-signals";
+import { forgetCall } from "../calls-cache";
+import { herePath, plainPath } from "../plain-path";
+import { clearPromisesDone } from "../promises-done";
+// The report's own looks stay here, so the order of the styles stays as it is.
+import "../call-signals.module.css";
+import "../report-entities.module.css";
 import { clearSpeakerProfiles } from "../speaker-profiles";
 import type { ShellRecentCall } from "./shell-store";
 import { useSlide } from "./use-slide";
@@ -110,15 +115,12 @@ export function RecentCallItem({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   // The open call's row is highlighted; the path is read on every render.
-  const pathname = useSyncExternalStore(
-    noSubscription,
-    () => window.location.pathname,
-    () => null,
-  );
+  const pathname = useSyncExternalStore(noSubscription, herePath, () => null);
   const current =
     pathname !== null &&
     href.includes(call.id) &&
-    pathname === new URL(href, "https://sales-xray.invalid").pathname;
+    pathname ===
+      plainPath(new URL(href, "https://sales-xray.invalid").pathname);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -283,11 +285,11 @@ export function RecentCallItem({
       clearCallFacts(call.id);
       clearSpeakerProfiles(call.id);
       clearPromisesDone(call.id);
+      await forgetCall(call.id);
       setMenuOpen(false);
       // A full navigation discards the deleted report and its playback state.
       if (
-        window.location.pathname ===
-        new URL(href, window.location.origin).pathname
+        herePath() === plainPath(new URL(href, window.location.origin).pathname)
       )
         window.location.replace("/analysis/calls");
       onChange(null);

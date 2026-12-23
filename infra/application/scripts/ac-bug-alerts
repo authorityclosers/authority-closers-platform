@@ -53,7 +53,7 @@ def issues_since(env: str, since: str) -> list[dict] | None:
     return json.loads(done.stdout.strip().splitlines()[-1])["issues"]
 
 
-def pulse(op: dict, *, dry: bool) -> dict:
+def pulse(op: dict, *, dry: bool) -> dict | list:
     request = {"actor": "ac-bug-alerts", "dry": dry, "ops": [op]}
     done = subprocess.run(  # noqa: S603 - fixed argv
         [PULSE, "--batch", "-"],
@@ -67,6 +67,24 @@ def pulse(op: dict, *, dry: bool) -> dict:
         raise RuntimeError(f"ac-pulse-tasks refused (exit {done.returncode})")
     answer = json.loads(done.stdout)
     return answer.get("results", [{}])[0].get("r", answer)
+
+
+def keep_task(marker: str, title: str, notes: str) -> str | None:
+    """The issue's one task, made or brought up to date; its id. Pulse takes no change to a finished task, so one that
+    is done or cancelled is opened first."""
+    fields = {"title": title, "notes": notes}
+    found = pulse({"op": "ensure", "marker": marker, "fields": fields}, dry=False)
+    task = found.get("id")
+    if not task:
+        return None
+    if not found.get("created"):
+        cards = pulse({"op": "state", "markers": [marker]}, dry=False)
+        if any(card["id"] == task and card["status"] in ("done", "cancelled") for card in cards):
+            pulse({"op": "move", "id": task, "status": "open", "note": "New reports came in."}, dry=False)
+    if found.get("created") or not found.get("parentId"):
+        fields = {**fields, "parentId": PARENT}
+    pulse({"op": "save", "id": task, "fields": fields}, dry=False)
+    return task
 
 
 def task_text(env: str, issue: dict) -> tuple[str, str]:
@@ -105,6 +123,12 @@ def main(argv: list[str]) -> int:
         return 0
     counts: dict[str, int] = state.get("counts", {})
     tasks: dict[str, str] = state.get("tasks", {})
+    refused = 0
+
+    def save(since: str) -> None:
+        STATE.mkdir(parents=True, exist_ok=True)
+        state_file.write_text(json.dumps({"since": since, "counts": counts, "tasks": tasks}, indent=1))
+
     for issue in issues:
         known = counts.get(issue["id"])
         if known is not None and issue["count"] <= known:
@@ -113,32 +137,22 @@ def main(argv: list[str]) -> int:
         if dry:
             print(json.dumps({"marker": f"bug:{issue['id']}", "title": title}, ensure_ascii=False))
             continue
-        found = pulse(
-            {
-                "op": "ensure",
-                "marker": f"bug:{issue['id']}",
-                "fields": {"title": title, "notes": notes},
-            },
-            dry=False,
-        )
-        task = found.get("id")
+        try:
+            task = keep_task(f"bug:{issue['id']}", title, notes)
+        except RuntimeError as error:
+            # One refused task never holds the others back; the next run tries it again.
+            refused += 1
+            print(f"ac-bug-alerts: bug:{issue['id']} skipped: {error}", file=sys.stderr)
+            continue
         if task:
-            fields = {"title": title, "notes": notes}
-            if found.get("created") or not found.get("parentId"):
-                fields["parentId"] = PARENT
-            pulse({"op": "save", "id": task, "fields": fields}, dry=False)
             tasks[issue["id"]] = task
         counts[issue["id"]] = issue["count"]
+        save(since)
     if not dry:
-        STATE.mkdir(parents=True, exist_ok=True)
         # Overlap the next window by two minutes: a report made during this run is not missed.
-        state = {
-            "since": (now - timedelta(minutes=2)).isoformat(),
-            "counts": counts,
-            "tasks": tasks,
-        }
-        state_file.write_text(json.dumps(state, indent=1))
-    return 0
+        # After a refusal the window stays, so that the refused issue is read again.
+        save(since if refused else (now - timedelta(minutes=2)).isoformat())
+    return 1 if refused else 0
 
 
 if __name__ == "__main__":

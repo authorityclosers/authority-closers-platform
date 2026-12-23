@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -387,6 +388,7 @@ class GuestOwnership:
         token: str | None = None,
         actor: ActorContext | None = None,
         allow_organisation_start: bool = False,
+        accounts_first: Callable[[ProcessingActor], Awaitable[None]] | None = None,
     ) -> UUID | None:
         """Append one short owner grant when a saved call's lease has expired.
 
@@ -394,6 +396,9 @@ class GuestOwnership:
         only an owner-authenticated renewal of the right to quote and accept
         one exact saved source; the existing plan/budget/request gates still
         run before any provider work.
+
+        ``accounts_first`` (``ConversationProcessingPlans.accounts_first``) is for a
+        transaction that goes on to reserve: the grant writes to the company's log.
         """
         if not isinstance(key, str) or re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", key) is None:
             raise ConversationError("A valid Idempotency-Key is required.")
@@ -552,6 +557,8 @@ class GuestOwnership:
         )
         if existing is not None:
             return existing.id
+        if accounts_first is not None:
+            await accounts_first(processing_actor)
         grant = ConversationProcessingContinuation(
             id=uuid4(),
             tenant_id=self.tenant_id,

@@ -65,7 +65,7 @@ from ac_platform.http.identity_provider import (
 )
 from ac_platform.http.identity_provider_apple import apple_user_name
 from ac_platform.http.problem import problem_response
-from ac_platform.http.rate_limits import WrongTries, client_identity
+from ac_platform.http.rate_limits import CodeTries, WrongTries, client_identity
 from ac_platform.http.sales_xray_home import sales_xray_home
 from ac_platform.identity.application import (
     AccountDeletionPrivacyHook,
@@ -74,9 +74,11 @@ from ac_platform.identity.application import (
     ResolvedActorContext,
 )
 from ac_platform.identity.email_login import (
+    EMAIL_LOGIN_ATTEMPT_LIMIT,
     EMAIL_LOGIN_CODE_TTL,
     EMAIL_LOGIN_REQUEST_EVENT,
     EMAIL_LOGIN_RESEND_AFTER,
+    EMAIL_LOGIN_SEND_WINDOW,
     EmailLoginCodeService,
 )
 from ac_platform.identity.google_profile import (
@@ -176,6 +178,7 @@ _LOGGER = logging.getLogger(__name__)
 _NATIVE_SIGN_IN_LOG = structlog.get_logger(__name__)
 
 SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
+REGISTRATION_COOKIE_SECONDS = 30 * 24 * 60 * 60
 SESSION_COOKIE_VALUE_PATTERN = re.compile(r"[A-Za-z0-9_-]{43,512}\Z")
 OAUTH_TRANSACTION_COOKIE_VALUE_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,4000}\.[A-Za-z0-9_-]{43}\Z")
 OAUTH_TRANSACTION_COOKIE_SUFFIX_PATTERN = re.compile(r"[A-Za-z0-9_-]{22}\Z")
@@ -539,6 +542,12 @@ class PasswordSessionResponse(BaseModel):
     display_name: str | None
 
 
+class PasswordVerifiedResponse(PasswordSessionResponse):
+    # Set when the link was opened in another browser than the one that registered: the
+    # value for the reset page, to choose this account's password now.
+    choose_password: str | None = None
+
+
 class EmailLoginCodeConfigResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -734,6 +743,28 @@ class EmailLoginCodeRejectedResponse(DomainError):
     code = "email_login_code_rejected"
     title = "The email code is no longer valid"
     status = 400
+
+
+class EmailCodesUsedUp(DomainError):
+    """The hour's emails for one address are sent; the newest code still works. The answer
+    is the same whether or not the address has an account."""
+
+    code = "email_codes_used_up"
+    title = "Too many codes for this email"
+    status = 429
+
+
+class EmailCodeTriesUsedUp(DomainError):
+    """The tries at one address's codes, or this sender's own, are used up for this hour."""
+
+    code = "email_code_tries_used_up"
+    title = "Too many wrong codes"
+    status = 429
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Too many wrong codes. Choose another way to sign in, or try again in an hour."
+        )
 
 
 class LearnerConsentRequired(DomainError):
@@ -1326,6 +1357,23 @@ def _set_session_cookie(response: Response, token: str, settings: Settings) -> N
         settings.session_cookie_name,
         token,
         max_age=SESSION_MAX_AGE_SECONDS,
+        httponly=True,
+        secure=settings.secure_cookies,
+        samesite="lax",
+        path="/",
+    )
+
+
+def _registration_cookie(settings: Settings) -> str:
+    return f"{settings.session_cookie_name}_registered"
+
+
+def _set_registration_cookie(response: Response, mark: str, settings: Settings) -> None:
+    """The browser that registers keeps this for its confirm link."""
+    response.set_cookie(
+        _registration_cookie(settings),
+        mark,
+        max_age=REGISTRATION_COOKIE_SECONDS,
         httponly=True,
         secure=settings.secure_cookies,
         samesite="lax",
@@ -1966,6 +2014,9 @@ def install_identity_http(
     token_pepper = settings.session_token_pepper.get_secret_value()
     challenge_secret = settings.email_challenge_secret.get_secret_value()
     password_tries = WrongTries(most=PASSWORD_TRIES, seconds=PASSWORD_TRIES_SECONDS)
+    code_tries = CodeTries(
+        most=EMAIL_LOGIN_ATTEMPT_LIMIT, seconds=EMAIL_LOGIN_SEND_WINDOW.total_seconds()
+    )
     router = APIRouter(prefix="/v1", tags=["identity"])
     application.add_exception_handler(IdentityServiceError, identity_error_handler)  # type: ignore[arg-type]
 
@@ -2280,14 +2331,16 @@ def install_identity_http(
         _require_surface_host(request, settings, body.surface)
         _email_login_return_path(body.surface, body.return_path)
         consent_version = (settings.learner_consent_version or "").strip() or None
+        codes: EmailLoginCodeService | None = None
         if settings.public_learner_tenant_id is not None and consent_version is not None:
             try:
                 async with sessions() as database, database.begin():
-                    issue = await EmailLoginCodeService(
+                    codes = EmailLoginCodeService(
                         database,
                         challenge_secret=challenge_secret,
                         audit_tenant_id=settings.operations_tenant_id,
-                    ).begin(
+                    )
+                    issue = await codes.begin(
                         email=body.email,
                         consent_accepted=body.consent,
                         age_attested=body.age_attested,
@@ -2315,6 +2368,13 @@ def install_identity_http(
                 # Malformed addresses and ineligible accounts receive the same
                 # public acknowledgement as a queued sign-in email.
                 pass
+        if codes is not None and codes.used_up == "tries":
+            raise EmailCodeTriesUsedUp
+        if codes is not None and codes.used_up == "sent":
+            raise EmailCodesUsedUp(
+                "Too many codes for this email. Use the newest one. If it no longer works, "
+                "choose another way to sign in or try again in an hour."
+            )
         response.headers["cache-control"] = "no-store"
         response.headers["pragma"] = "no-cache"
         return EmailLoginCodeRequestResponse(
@@ -2338,6 +2398,11 @@ def install_identity_http(
         consent_version = (settings.learner_consent_version or "").strip() or None
         if settings.public_learner_tenant_id is None or consent_version is None:
             raise EmailLoginCodeRejectedResponse("The email code is no longer valid.")
+        sender = hashlib.sha256(
+            f"{body.email.strip().lower()}\n{_client_address(request)}".encode()
+        ).hexdigest()
+        if code_tries.begin(sender):
+            raise EmailCodeTriesUsedUp
         verified = None
         issued = None
         profile_complete = False
@@ -2347,6 +2412,7 @@ def install_identity_http(
                     database,
                     challenge_secret=challenge_secret,
                     audit_tenant_id=settings.operations_tenant_id,
+                    first_wrong=lambda window: code_tries.first(sender, window),
                 ).verify(
                     email=body.email,
                     code=body.code,
@@ -2424,6 +2490,7 @@ def install_identity_http(
             verified = None
         if verified is None or verified.person is None or issued is None:
             raise EmailLoginCodeRejectedResponse("The email code is no longer valid.")
+        code_tries.right(sender)
         _set_session_cookie(response, issued.token, settings)
         response.headers["cache-control"] = "no-store"
         response.headers["pragma"] = "no-cache"
@@ -2468,6 +2535,7 @@ def install_identity_http(
                     whatsapp_number=body.whatsapp_number,
                     password=body.password,
                     consent_version=consent_version,
+                    mark=request.cookies.get(_registration_cookie(settings)),
                 )
                 if registration.created and registration.challenge is not None:
                     await enqueue_password_email(
@@ -2482,6 +2550,7 @@ def install_identity_http(
         except (PasswordAuthError, ValueError) as error:
             raise PasswordRequestInvalid(str(error)) from error
         # Deliberately identical for new and existing addresses.
+        _set_registration_cookie(response, registration.mark, settings)
         response.headers["cache-control"] = "no-store"
         return PasswordRegistrationResponse(status="verification_required")
 
@@ -2609,19 +2678,23 @@ def install_identity_http(
         response.headers["cache-control"] = "no-store"
         return PasswordRecoveryResponse(accepted=True)
 
-    @router.post("/auth/password/verify", response_model=PasswordSessionResponse)
+    @router.post("/auth/password/verify", response_model=PasswordVerifiedResponse)
     async def verify_password_email(
         request: Request,
         response: Response,
         body: PasswordVerifyRequest,
-    ) -> PasswordSessionResponse:
+    ) -> PasswordVerifiedResponse:
         require_safe_origin(request, settings)
         try:
             async with sessions() as database, database.begin():
-                person = await PasswordIdentityService(
-                    database, token_secret=challenge_secret
-                ).consume_verification(body.token)
+                passwords = PasswordIdentityService(database, token_secret=challenge_secret)
+                person = await passwords.consume_verification(body.token)
                 tenant_id = await ensure_public_learner(database, person.id)
+                choose_password = await passwords.settle_registered_password(
+                    person,
+                    request.cookies.get(_registration_cookie(settings)),
+                    audit_tenant_id=settings.operations_tenant_id or tenant_id,
+                )
                 identity = _identity(database)
                 issued = await identity.issue_authenticated_session(
                     person.id,
@@ -2633,11 +2706,12 @@ def install_identity_http(
             raise PasswordChallengeRejected(str(error)) from error
         _set_session_cookie(response, issued.token, settings)
         response.headers["cache-control"] = "no-store"
-        return PasswordSessionResponse(
+        return PasswordVerifiedResponse(
             authenticated=True,
             person_id=person.id,
             email=person.email or "",
             display_name=person.display_name,
+            choose_password=choose_password,
         )
 
     @router.post("/auth/password/reset", response_model=PasswordResetResponse)

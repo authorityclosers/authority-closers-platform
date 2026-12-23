@@ -32,7 +32,8 @@ with no lead in it (``nudge_push``).
 So do the day's 10:00 digest and the two-hourly sweep, counts only (``digest_push``).
 So do revenue milestones, half and all of the month's target (``revenue_push``).
 So do owners' and admins' alerts and their 7 PM summary, counts only (``owner_alerts``).
-So does "Report ready" for the seller who made a call, once per call (``report_push``).
+So do "Report ready" and "Report didn't finish" for the seller who made a call, once per call
+(``report_push``).
 So do a call's commitments: ready and unanswered, then added by themselves (``commitment_push``).
 
 A second run of the same loop sends gold review alerts to the same phones (``review_push``).

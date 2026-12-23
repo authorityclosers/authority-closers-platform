@@ -177,6 +177,42 @@ async def test_an_invite_is_taken_back_by_whoever_may_give_its_role(state):
 
 
 @pytest.mark.asyncio
+async def test_an_admin_adds_nobody_over_an_invitation_only_the_owner_gives(state):
+    """Adding a person answers the invitation waiting for them, so its role counts too."""
+    team = await _team(state)
+    email = "worker@example.test"
+    add = state.service.request_member
+    sent = await add(
+        team.tenant_id,
+        email,
+        "finance",
+        uuid4(),
+        actor_person_id=state.owner_id,
+        require_acceptance=True,
+    )
+    with pytest.raises(AuthorizationDenied, match="Only the owner"):
+        await add(team.tenant_id, email, "member", uuid4(), actor_person_id=team.admin)
+    invite = state.session.get(OrganisationInvite, UUID(str(sent["invite_id"])))
+    state.session.refresh(invite)
+    assert (invite.role, invite.status) == ("finance", "pending")
+    assert state.session.get(Membership, (team.tenant_id, state.worker_id)) is None
+    # A Seller's invitation is one an Admin may answer for them.
+    await state.service.revoke_invite(
+        team.tenant_id, invite.id, uuid4(), actor_person_id=state.owner_id
+    )
+    await add(
+        team.tenant_id,
+        email,
+        "member",
+        uuid4(),
+        actor_person_id=state.owner_id,
+        require_acceptance=True,
+    )
+    await add(team.tenant_id, email, "viewer", uuid4(), actor_person_id=team.admin)
+    assert _role(state, team.tenant_id, state.worker_id) == ("viewer", "active")
+
+
+@pytest.mark.asyncio
 async def test_removal_revokes_their_keys_and_app_connections_only_here(state):
     team = await _team(state)
     other = await create_org(state, name="Another Example")

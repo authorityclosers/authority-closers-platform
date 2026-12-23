@@ -3,7 +3,13 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../ui/kit";
+import { openSetupStep } from "../capture-setup/permissions-gate";
 import { notify } from "../notice-center";
+import {
+  GAP_STEP,
+  GAPS,
+  gapHere,
+} from "../settings/call-uploads/call-uploads-rules";
 import {
   setupStatus,
   setupOpen,
@@ -103,7 +109,7 @@ const reasons: Record<
   expired: {
     title: "Some calls were too old to upload",
     body: () =>
-      "Recordings older than 3 days are not uploaded by themselves. Open the lead to add one by hand.",
+      "Recordings that waited too long are not uploaded by themselves. Open the lead to add one by hand.",
     fix: "leads",
   },
 };
@@ -119,13 +125,31 @@ export function CaptureAttention({
   onFolder: () => void;
   onBattery?: () => void;
 }) {
-  const reason = status?.health ? reasons[status.health] : undefined;
+  // Uploads are on and this phone doesn't allow what they need: said and asked for as on Call uploads.
+  const gap = status?.on ? gapHere(status, null) : null;
+  if (gap === "notices" || gap === "calls")
+    return (
+      <div className={styles.attention} role="status" data-reason={gap}>
+        <span>
+          <strong>{GAPS[gap].title}</strong>
+          <small>{GAPS[gap].line}</small>
+        </span>
+        <Button
+          data-sx-feature="capture_guard_health_allow"
+          variant="ghost"
+          onClick={() => openSetupStep(GAP_STEP[gap])}
+        >
+          {gap === "notices" ? "Allow notices" : "Allow call history"}
+        </Button>
+      </div>
+    );
+  const reason = reasons[gap ?? status?.health ?? ""];
   if (!reason) return null;
   return (
     <div
       className={styles.attention}
       role="status"
-      data-reason={status?.health}
+      data-reason={gap ?? status?.health}
     >
       <span>
         <strong>{reason.title}</strong>

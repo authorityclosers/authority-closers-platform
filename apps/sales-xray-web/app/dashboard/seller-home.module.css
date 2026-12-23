@@ -662,6 +662,15 @@ a.nextName:active::after,
   animation-delay: 48ms;
 }
 
+/* As Home first draws, and in its outline, the blocks stand still, as the
+   team's do: the page takes its outline's place. The cards and the next lead
+   slide in once the person turns to the other lead type (.turned). */
+[data-still] .me > [data-area],
+.me:not(.turned) .cards > li,
+.me:not(.turned) .next {
+  animation: none;
+}
+
 @keyframes area-in {
   from {
     opacity: 0;
@@ -955,14 +964,9 @@ a.nextName:active::after,
 
 /* Home's Call band (the owner's pick, 13 Nov 2026: "Call band above tab
    bar"): Leads' own band, on a phone only; a computer has Next action's Call
-   in sight. Its room at the page's end, as Leads' list keeps. */
-.bandRoom {
-  height: 80px;
-}
-
+   in sight. The page's own foot keeps its room. */
 @media (min-width: 900px) {
-  .homeBand[class],
-  .bandRoom {
+  .homeBand[class] {
     display: none;
   }
 }
@@ -1397,9 +1401,6 @@ a.nextName:active::after,
   .homeBand.bandAway button {
     pointer-events: none;
   }
-  .bandRoom {
-    height: 24px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .homeBand[class],
@@ -1791,7 +1792,7 @@ a.nextName:active::after,
 /* Dipak's phone, 17 Nov 2026 (bug 222): a long list name ("Pune _ Consolidated
    Partner Leads _ 4 Categories") made its chip, and so the card's one column, wider
    than the card, and Start Cold Calling ran out past its edge. The column keeps the
-   card's width and the chip's words end in "...". */
+   card's width and the chip's words slide to their end (lead-meta.module.css). */
 .next {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -1825,12 +1826,68 @@ a.nextName:active::after,
     inset 0 0 0 0.5px color-mix(in oklab, var(--lx-danger) 14%, transparent);
 }
 
-/* the title and the Past days pill on one line */
+/* On their way: the button, the words, the two chips and the note of a row. */
+.rowsWait {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 13px;
+  padding: 0;
+  list-style: none;
+}
+
+.rowsWait > li {
+  display: grid;
+  grid-template-columns: 44px 88px 103px;
+  grid-template-rows: 16px 26px 12px;
+  gap: 9px 6px;
+  align-items: center;
+  align-content: center;
+  box-sizing: border-box;
+  height: 98px;
+  padding: 0 10px;
+  border-radius: 18px;
+  background: color-mix(in oklab, var(--sx-ink) 3.2%, var(--sx-elevated));
+  box-shadow: inset 0 0 0 0.5px
+    color-mix(in oklab, var(--sx-ink) 6%, transparent);
+}
+
+.rowsWait i {
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+}
+
+.rowsWait i:nth-child(1) {
+  grid-row: 1 / -1;
+  width: 40px;
+  height: 40px;
+}
+
+.rowsWait i:nth-child(2) {
+  grid-column: 2 / -1;
+  height: 100%;
+}
+
+.rowsWait i:nth-child(3),
+.rowsWait i:nth-child(4) {
+  height: 100%;
+}
+
+.rowsWait i:nth-child(5) {
+  grid-column: 2 / -1;
+  width: 66%;
+  height: 100%;
+}
+
+/* the title and the Past days pill on one line, as high before the pill is here */
 .overview {
   display: flex !important;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.overview[data-pill] {
+  min-height: 36px;
 }
 
 /* Next action, livelier (owner, live bench, 11 Dec 2026: "so blunt and
@@ -1923,6 +1980,26 @@ a.nextName:active::after,
 .next[data-lead] > :last-child {
   grid-area: call;
   margin-top: 16px;
+}
+
+/* Waiting: the face, the name, one row of chips and the Call, each in its place. */
+.next[data-lead="wait"] > .nextFace {
+  background: var(--sx-fill);
+  box-shadow: none;
+}
+
+.next[data-lead="wait"] > .nextName {
+  align-self: center;
+  width: 62%;
+  height: 20px;
+}
+
+.next[data-lead="wait"] > .nextWhy {
+  grid-area: meta;
+  width: 78%;
+  height: 28px;
+  margin: 4px 0 0;
+  border-radius: var(--sx-radius-pill);
 }
 
 /* Nothing to call: caught up, said kindly, with the way on. */

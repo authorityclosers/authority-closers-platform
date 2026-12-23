@@ -22,7 +22,8 @@
  * - Forgotten at log out, on a signed-out answer, on a change of company and
  *   by Refresh app data; older than a day counts as nothing.
  * - Never keep what is only allowed for a moment: a full phone number, a
- *   recording's address, a sign-in code.
+ *   recording's address, a sign-in code. An answer that may hold one goes
+ *   through forDevice (kept-safe.ts) first.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 
@@ -32,8 +33,8 @@ const DATABASE = "sx-kept";
 const STORE = "screens";
 /** Older than this, a kept screen is not worth a first look. */
 export const KEPT_FOR_MS = 24 * 60 * 60 * 1000;
-/** Per owner; the oldest goes first. */
-export const KEPT_MOST = 40;
+/** Per owner; the oldest goes first. Home alone keeps some thirty. */
+export const KEPT_MOST = 80;
 
 type Entry = { owner: string; name: string; at: number; value: unknown };
 
@@ -131,6 +132,41 @@ export function keepData<T>(
   void store.put(entry).catch(() => undefined);
   if (over.length) void store.drop(over).catch(() => undefined);
   tell();
+}
+
+/**
+ * Change what is kept under this name, in memory and on the device: done once
+ * the device has it too. It stays as old as it was.
+ */
+export async function changeKept<T>(
+  name: string,
+  change: (value: T) => T,
+): Promise<void> {
+  // The start's first moments: the device's copy is still on its way.
+  await warmed?.done;
+  const kept = [...memory.values()].filter(
+    (entry) => entry.name === name && entry.value !== null,
+  );
+  if (!kept.length) return;
+  const writes = kept.map((entry) => {
+    const next: Entry = { ...entry, value: change(entry.value as T) };
+    memory.set(keyOf(entry), next);
+    return store.put(next).catch(() => undefined);
+  });
+  tell();
+  await Promise.all(writes);
+}
+
+/** Let go of everything whose name starts so, in memory and on the device. */
+export async function dropKept(start: string): Promise<void> {
+  await warmed?.done;
+  const gone = [...memory.values()].filter((entry) =>
+    entry.name.startsWith(start),
+  );
+  if (!gone.length) return;
+  for (const entry of gone) memory.delete(keyOf(entry));
+  tell();
+  await store.drop(gone).catch(() => undefined);
 }
 
 /** What is kept in memory right now, or null. */

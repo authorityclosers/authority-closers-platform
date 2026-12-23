@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from ac_platform.lead_desk import outbound
 from ac_platform.providers.ports import (
     AmbiguousDeliveryProviderError,
     ApprovedTemplateRegistry,
@@ -970,6 +971,7 @@ class ResendEmailAdapter:
                 async with httpx.AsyncClient(
                     timeout=self._timeout,
                     follow_redirects=False,
+                    verify=await outbound.trusted(),
                 ) as client:
                     response = await client.post(
                         RESEND_EMAIL_ENDPOINT,

@@ -28,17 +28,6 @@
   margin: 0;
 }
 
-.headSkeleton {
-  display: grid;
-  gap: 8px;
-}
-
-.tilesSkeleton {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
 .notice {
   display: flex;
   align-items: center;
@@ -1470,10 +1459,6 @@ a.repName {
 }
 
 @container (max-width: 600px) {
-  .tilesSkeleton {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .leadButton {
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 10px;
@@ -8734,6 +8719,13 @@ fieldset.form {
   gap: 12px;
   min-height: 88px;
   padding: 10px 12px;
+}
+
+/* A computer's row is 79 px high (work-views.module.css). */
+@media (min-width: 900px) {
+  .listLoadingRow {
+    min-height: 79px;
+  }
 }
 
 .listLoadingText {

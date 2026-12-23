@@ -82,7 +82,8 @@ export type Health = {
     state: string;
     since: string | null;
     kind: "plan" | "run" | "call";
-    /** A lead call with no recording: whose and how long (never the lead's name or number). */
+    /** A lead call with no recording, or with one its phone found and the server refused:
+     *  whose and how long (never the lead's name or number). */
     workspace?: string;
     seller?: string;
     seconds?: number;
@@ -189,7 +190,8 @@ export function normalizeHealth(raw: unknown): Health {
         return {
           id: read.string(row.event_id),
           recordingId: null,
-          state: "no recording",
+          state:
+            row.reason === "refused" ? "recording refused" : "no recording",
           since: read.optionalString(row.at),
           kind: "call" as const,
           workspace: read.string(row.workspace, "Workspace"),

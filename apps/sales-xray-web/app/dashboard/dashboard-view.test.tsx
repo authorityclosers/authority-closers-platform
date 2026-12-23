@@ -7,7 +7,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WorkspaceAccessContext } from "../workspace-access";
 import type { SalesXrayWorkspace } from "../sales-xray-workspaces";
 import { DashboardView as DashboardPage } from "./dashboard-view";
+import { resetHomeReads } from "./home-load";
 import { InitialSessionProvider } from "../initial-session";
+import { setKeptStoreForTests, type KeptStore } from "../shell/kept-data";
 
 /** The session the server read this document's data for. */
 const SERVED = {
@@ -35,6 +37,7 @@ const base = "/v1/conversation/acquisition";
 async function renderPage(
   authenticated: boolean,
   workspaces?: readonly SalesXrayWorkspace[],
+  tenantId = "tenant-1",
 ) {
   await act(async () => {
     root.render(
@@ -47,7 +50,7 @@ async function renderPage(
             ? {
                 personId: "person-1",
                 sessionId: "session-1",
-                tenantId: "tenant-1",
+                tenantId,
               }
             : null,
           retry: () => {},
@@ -61,6 +64,9 @@ async function renderPage(
 }
 
 beforeEach(() => {
+  // Every case starts from nothing kept.
+  resetHomeReads();
+  setKeptStoreForTests(null);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -816,4 +822,113 @@ it("shows the sandbox card from the server's read, from the first paint", async 
           Node.DOCUMENT_POSITION_PRECEDING,
       ),
   ).toBe(true);
+});
+
+// 23 Dec 2026: after a new start of the app a personal Home was an outline
+// until its four reads had answered.
+it("draws a personal Home as it was when the app starts again, for that company alone", async () => {
+  type Kept = Awaited<ReturnType<KeptStore["all"]>>[number];
+  const disk = new Map<string, Kept>();
+  const start = async () => {
+    await act(async () => root.render(null));
+    resetHomeReads();
+    setKeptStoreForTests({
+      all: async () => [...disk.values()],
+      put: async (entry) => {
+        disk.set(`${entry.owner} ${entry.name}`, entry);
+      },
+      drop: async (entries) => {
+        for (const { owner, name } of entries) disk.delete(`${owner} ${name}`);
+      },
+      clear: async () => disk.clear(),
+    });
+  };
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-23T18:00:00+05:30"));
+  await start();
+  routeReads({
+    "/submissions/summary": () =>
+      Response.json({
+        total: 9,
+        processing: 1,
+        completed: 7,
+        needs_attention: 1,
+      }),
+    "/activity": () =>
+      Response.json({
+        timezone: "Asia/Kolkata",
+        analysed_last_30_days: 41,
+        analysed_previous_30_days: 30,
+        days: Array.from({ length: 30 }, (_, back) => ({
+          date: new Date(Date.UTC(2026, 10, 24 + back))
+            .toISOString()
+            .slice(0, 10),
+          analysed: back === 29 ? 12 : 1,
+          analysed_seconds: 300,
+        })),
+      }),
+    "/session": () =>
+      Response.json({
+        allowance: {
+          allowance_seconds: 6000,
+          committed_seconds: 1800,
+          available_seconds: 4200,
+          unlimited: false,
+        },
+      }),
+    "/submissions?include_owners=true&order=reports_first&include_summary=true&include_leads=true":
+      () =>
+        Response.json({
+          submissions: [
+            {
+              submission_id: "00000000-0000-4000-8000-000000000001",
+              created_at: "2026-12-23T06:30:00Z",
+              duration_seconds: 300,
+              state: "completed",
+              has_report: true,
+              display_name: "Asha about the flat",
+              display_name_revision: 1,
+            },
+          ],
+          next_cursor: null,
+        }),
+  });
+  await renderPage(true);
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain("Asha about the flat"),
+  );
+  const before = host.textContent;
+  expect(before).toContain("41");
+  expect(before).toContain("1 call needs a look");
+
+  // Nothing has answered yet: the page stands as it was.
+  fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+  await start();
+  await renderPage(true);
+  expect(host.textContent).toBe(before);
+  expect(host.querySelector('[aria-busy="true"]')).toBeNull();
+  // The reads behind it fail: it stands, and says so.
+  fetchMock.mockImplementation(async () => new Response("{}", { status: 503 }));
+  await start();
+  await renderPage(true);
+  await vi.waitFor(() =>
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "Some dashboard numbers could not load",
+    ),
+  );
+  expect(host.textContent).toContain("Asha about the flat");
+  // The next India day waits for its own numbers.
+  fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+  vi.setSystemTime(new Date("2026-12-24T07:00:00+05:30"));
+  await start();
+  await renderPage(true);
+  expect(host.textContent).not.toContain("41");
+  // Another company never sees any of it.
+  vi.setSystemTime(new Date("2026-12-23T19:00:00+05:30"));
+  await start();
+  await renderPage(true, undefined, "tenant-2");
+  expect(host.textContent).not.toContain("41");
+  expect(host.textContent).not.toContain("Asha about the flat");
+  expect(disk.size).toBe(0);
+  vi.useRealTimers();
 });
