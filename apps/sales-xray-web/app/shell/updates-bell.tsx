@@ -277,6 +277,21 @@ function Row({
   );
 }
 
+/**
+ * Opens a notification's page at once and tells the server it was read behind
+ * it: the tap used to wait for that answer, then for the whole list again,
+ * before anything opened. One that doesn't reach the server stays unread.
+ */
+export function openNotification(
+  entry: UpdateNotification,
+  open: (href: string) => void,
+  markRead: (ids: string[]) => Promise<void>,
+) {
+  if (!isRelativeUpdateHref(entry.href)) return;
+  if (!entry.read) void markRead([entry.id]).catch(() => undefined);
+  open(entry.href);
+}
+
 export function UpdatesBell({
   notifications,
   unreadCount,

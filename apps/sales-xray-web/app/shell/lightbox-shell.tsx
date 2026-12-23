@@ -169,7 +169,7 @@ import { AccountAvatarImage } from "../speaker-avatar";
 import { afterFirstPaint } from "./after-first-paint";
 import { FrameReads } from "./frame-reads";
 import { useShellUpdates } from "./updates-store";
-import { UpdatesBell } from "./updates-bell";
+import { UpdatesBell, openNotification } from "./updates-bell";
 import { UpdateNotices } from "./update-notices";
 import {
   isRelativeUpdateHref,
@@ -515,18 +515,10 @@ function LightboxShellFrame({
     updatesContextKey ? updates.unread_count : 0,
     navigateEvent,
   );
-  const navigationContext = useRef(updatesContextKey);
-  useEffect(() => {
-    navigationContext.current = updatesContextKey;
-  }, [updatesContextKey]);
   const openEvent = useCallback(
-    async (entry: UpdateNotification) => {
-      if (!isRelativeUpdateHref(entry.href)) return;
-      await markRead([entry.id]);
-      if (navigationContext.current === updatesContextKey)
-        navigateEvent(entry.href);
-    },
-    [markRead, navigateEvent, updatesContextKey],
+    async (entry: UpdateNotification) =>
+      openNotification(entry, navigateEvent, markRead),
+    [markRead, navigateEvent],
   );
   const bell = updatesContextKey ? (
     <UpdatesBell
