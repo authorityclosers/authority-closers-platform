@@ -342,6 +342,26 @@ def provider_failure_code(error: BaseException) -> str:
     return "conversation_provider_execution_unresolved"
 
 
+def _note_failure(
+    work: Work,
+    run_id: UUID | None,
+    stage: str | None,
+    failure_code: str,
+    error: BaseException | None,
+) -> None:
+    """One line per failed try: ids, stage, code and the error's class, never its text."""
+    _LOGGER.warning(
+        "conversation_job_failed kind=%s job_id=%s run_id=%s stage=%s code=%s error=%s ms=%d",
+        work.kind,
+        work.job_id,
+        run_id,
+        stage,
+        failure_code,
+        type(error).__name__,
+        work.milliseconds,
+    )
+
+
 @dataclass
 class Scope:
     task: ConversationInferenceTask
@@ -1045,7 +1065,8 @@ class ConversationInferenceWorker:
             )
             raise
 
-    async def _dispatch(self, work: Work) -> None:
+    async def _dispatch(self, work: Work) -> tuple[UUID, str] | None:
+        """Run the job's provider stage; its run and stage, None for an acknowledgement."""
         # Both media erasure and inference hold this fence BEFORE locking DB rows.
         async with _FencedExecutor(self.storage.root, exclusive=False) as fenced:
             async with self.sessions() as db, db.begin():
@@ -1057,7 +1078,7 @@ class ConversationInferenceWorker:
                     # A validated receipt means the checkpoint and run were
                     # committed together; only acknowledgement may be left.
                     await JobRepository(db).complete(job, work.lease_token)
-                    return
+                    return None
                 if job.dispatch_started_at is not None and not retry:
                     raise ConversationConflict("A previous provider dispatch needs reconciliation.")
                 scope = await self._scope(db, job)
@@ -1395,6 +1416,7 @@ class ConversationInferenceWorker:
             # A crash here only loses acknowledgement, never the saved provider result.
             async with self.sessions() as db, db.begin():
                 await JobRepository(db).complete(work.job_id, work.lease_token)
+            return scope.task.run_id, scope.task.stage
 
     async def _finish_failed_task(
         self,
@@ -1489,9 +1511,8 @@ class ConversationInferenceWorker:
                 .with_for_update()
                 .execution_options(populate_existing=True)
             )
-            detail = build_failure_detail(
-                error, stage=None if task is None else task.stage, failure_code=failure_code
-            )
+            run_id, stage = (None, None) if task is None else (task.run_id, task.stage)
+            detail = build_failure_detail(error, stage=stage, failure_code=failure_code)
             prior_detail = job.failure_detail
             if prior_detail is not None and _gemini_audio_retry_pending(job, prior_detail):
                 # The receipt already proves MAX_TOKENS, including when the failure
@@ -1509,6 +1530,7 @@ class ConversationInferenceWorker:
                     await JobRepository(db).fail(
                         job, work.lease_token, failure_code, preserve_dispatch=True
                     )
+                    _note_failure(work, run_id, stage, failure_code, error)
                     return
             rejected = _gemini_audio_retry_pending(job, detail)
             if task is not None:
@@ -1544,13 +1566,31 @@ class ConversationInferenceWorker:
                         if dimension in PROSPECT_DIMENSION_IDS
                     ],
                 }
+        _note_failure(work, run_id, stage, failure_code, error)
+
+    async def _record_failure(self, work: Work, *, failure_code: str, error: BaseException) -> None:
+        """Finish the failed job even while this worker is being stopped."""
+        cleanup = asyncio.create_task(self._fail(work, failure_code=failure_code, error=error))
+        await _drain(cleanup)
+        lost = None if cleanup.cancelled() else cleanup.exception()
+        if lost is not None:
+            # A failed cleanup may itself be fenced by restore/lease loss. The
+            # dispatch marker still quarantines the job on the next claim.
+            _LOGGER.warning(
+                "conversation_job_failure_not_recorded kind=%s job_id=%s code=%s error=%s lost=%s",
+                work.kind,
+                work.job_id,
+                failure_code,
+                type(error).__name__,
+                type(lost).__name__,
+            )
 
     async def run_once(self) -> bool:
         work = await self.claim()
         if work is None:
             return False
         try:
-            await self._dispatch(work)
+            finished = await self._dispatch(work)
         except ConversationExecutionPaused:
             if self.org_lane_cap is not None:
                 async with self.sessions() as db, db.begin():
@@ -1591,22 +1631,31 @@ class ConversationInferenceWorker:
                         and job.dispatch_started_at is not None
                     )
                 if started:
-                    cleanup = asyncio.create_task(
-                        self._fail(
-                            work,
-                            failure_code="conversation_account_profile_changed_after_dispatch",
-                            error=error,
-                        )
+                    await self._record_failure(
+                        work,
+                        failure_code="conversation_account_profile_changed_after_dispatch",
+                        error=error,
                     )
-                    await _drain(cleanup)
+            else:
+                _LOGGER.info(
+                    "conversation_job_held kind=%s job_id=%s ms=%d",
+                    work.kind,
+                    work.job_id,
+                    work.milliseconds,
+                )
             return True
         except BaseException as error:
-            # A failed cleanup may itself be fenced by restore/lease loss. The
-            # dispatch marker still quarantines the job on the next claim.
-            cleanup = asyncio.create_task(
-                self._fail(work, failure_code=provider_failure_code(error), error=error)
-            )
-            await _drain(cleanup)
+            await self._record_failure(work, failure_code=provider_failure_code(error), error=error)
             if isinstance(error, (asyncio.CancelledError, KeyboardInterrupt, SystemExit)):
                 raise
+        else:
+            run_id, stage = finished or (None, None)
+            _LOGGER.info(
+                "conversation_job_finished kind=%s job_id=%s run_id=%s stage=%s ms=%d",
+                work.kind,
+                work.job_id,
+                run_id,
+                stage,
+                work.milliseconds,
+            )
         return True

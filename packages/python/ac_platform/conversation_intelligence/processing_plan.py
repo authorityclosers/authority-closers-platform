@@ -1890,6 +1890,16 @@ def due_plan_statement(
     )
 
 
+def _note_ended(row: ConversationProcessingPlan) -> None:
+    """One line for a plan with no further step: its id, state and stable code."""
+    _LOGGER.info(
+        "conversation_plan_ended plan_id=%s state=%s code=%s",
+        row.id,
+        row.state,
+        row.progress.get("failure_code"),
+    )
+
+
 class ProcessingPlanScheduler:
     """Bounded database-driven coordinator; no browser or provider credentials."""
 
@@ -1944,6 +1954,7 @@ class ProcessingPlanScheduler:
                 await ReportMinutes(db).release_plan(row)
                 if row.processing_lease_id is not None and row.state in {"held", "cancelled"}:
                     row.progress = {**row.progress, "minute_outcome_checked": True}
+                _note_ended(row)
                 return True
             actor = actor_from_row(candidate)
             plans: ConversationProcessingPlans | None = None
@@ -1976,6 +1987,8 @@ class ProcessingPlanScheduler:
                     await ReportMinutes(db).release_plan(row)
                     if row.processing_lease_id is not None and row.state in {"held", "cancelled"}:
                         row.progress = {**row.progress, "minute_outcome_checked": True}
+                    if row.state != "active":
+                        _note_ended(row)
             except BudgetCapReached:
                 # Out of AI budget (owner, 19 Oct 2026): the call waits instead of being
                 # held, rechecked every minute until its plan expires, and continues by
@@ -2033,6 +2046,12 @@ class ProcessingPlanScheduler:
                     }
                     if plans is not None and plans.failure_diagnostic_code is not None:
                         row.progress["diagnostic_code"] = plans.failure_diagnostic_code
+                    _LOGGER.warning(
+                        "conversation_plan_held plan_id=%s code=%s error=%s",
+                        identifier,
+                        row.progress["failure_code"],
+                        type(error).__name__,
+                    )
                     await ReportMinutes(db).release_plan(row)
                     if row.processing_lease_id is not None and row.state in {"held", "cancelled"}:
                         row.progress = {**row.progress, "minute_outcome_checked": True}

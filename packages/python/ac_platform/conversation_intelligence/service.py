@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
 import os
 import re
 import signal
@@ -43,6 +44,8 @@ from ac_platform.conversation_intelligence.storage import PrivateLocalRecordingS
 from ac_platform.conversation_intelligence.worker import HostedConversationWorker
 from ac_platform.provider_hub.classic import HubLauncher
 
+# Named in full: run with ``python -m``, this module's own name is ``__main__``.
+_LOGGER = logging.getLogger("ac_platform.conversation_intelligence.service")
 _INSTALLED_RELEASE = Path("/app/.ac-release-id")
 _ALLOWED_ENV = frozenset(
     {
@@ -76,6 +79,14 @@ def safe_failure_code(error: BaseException) -> str | None:
     if _SAFE_FAILURE_CODE.fullmatch(candidate):
         return candidate
     return None
+
+
+def error_classes(error: BaseException) -> str:
+    """An error's class name, for a group with those of its errors; never a text."""
+    name = type(error).__name__
+    if isinstance(error, BaseExceptionGroup):
+        return f"{name}({', '.join(error_classes(item) for item in error.exceptions)})"
+    return name
 
 
 def validate_service_environment(environment: Mapping[str, str]) -> None:
@@ -250,7 +261,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         # This worker takes no settings from its environment, so the level is fixed.
         configure_logging("INFO")
-        asyncio.run(serve(config))
+        _LOGGER.info(
+            "conversation_worker_started environment=%s provider_consumers=%d bootstrap_only=%s",
+            config.environment,
+            config.provider_consumers,
+            config.bootstrap_only,
+        )
+        try:
+            asyncio.run(serve(config))
+        except Exception as error:
+            _LOGGER.error("conversation_worker_failed error=%s", error_classes(error))
+            raise
         print("worker_stopped")
         return 0
     except Exception as error:
