@@ -49,10 +49,10 @@ import {
   weekCalls,
   type WeekActivity,
 } from "../../calls/call-rows";
-import { CallRowsSkeleton } from "../../calls/phone-calls";
+import { CallRowsSkeleton } from "../../calls/call-rows-skeleton";
 import { displayName } from "../../display-name";
 import { useIPhoneApp } from "../../in-app-client";
-import { eventText } from "../../leads/lead-sheet";
+import { eventText } from "../../leads/event-text";
 import { handOverLead } from "../../leads/lead-handoff";
 import { ago, type ActivityItem } from "../../leads/leads-client";
 import { callLogStatus, inPhoneApp } from "../../leads/native-phone";

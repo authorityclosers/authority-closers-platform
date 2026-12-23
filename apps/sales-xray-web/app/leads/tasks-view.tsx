@@ -42,7 +42,7 @@ import {
   type ListedTask,
   type TaskSnoozeChoice,
 } from "./leads-client";
-import { BUCKETS, SNOOZES, dueWords, kindOf } from "./task-words";
+import { BUCKETS, SNOOZES, dueWords, forWhom, kindOf } from "./task-words";
 import {
   changedElsewhere,
   tasksChanged,
@@ -52,6 +52,8 @@ import {
 import { useKeepTasksRoom } from "./tasks-room";
 import styles from "./tasks-page.module.css";
 import sheet from "./tasks.module.css";
+
+export { forWhom };
 
 const AddTaskSheet = late(() =>
   import("./add-task-sheet").then((module) => module.AddTaskSheet),
@@ -71,17 +73,6 @@ const LEAVES = 420;
 /** A write the phone kept counts as made: it goes when Sales X-Ray answers. */
 function kept(reason: unknown): reason is LeadsError {
   return reason instanceof LeadsError && reason.kept === true;
-}
-
-/** Whose a task is when it isn't the viewer's own: "for Priya" (orchestrator, owner
- *  bugs 218-219, 15 Nov 2026: a task added on a seller's lead stays the seller's). */
-export function forWhom(
-  task: { owner_person_id: string | null; owner_name?: string | null },
-  me: string | null | undefined,
-): string {
-  if (!me || !task.owner_person_id || task.owner_person_id === me) return "";
-  const first = task.owner_name?.trim().split(/\s+/)[0];
-  return first ? `for ${first}` : "";
 }
 
 export function TasksView({

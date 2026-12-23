@@ -60,7 +60,7 @@ import { displayName } from "../../display-name";
 import { ActionSheet } from "../../leads/action-sheet";
 import { AddTaskSheet } from "../../leads/add-task-sheet";
 import { useTasksChanged } from "../../leads/tasks-changed";
-import { forWhom } from "../../leads/tasks-view";
+import { forWhom } from "../../leads/task-words";
 import { useRowGestures } from "../../leads/gestures";
 import { trackControlGesture } from "../../telemetry-controls";
 import {
@@ -72,9 +72,9 @@ import {
   weekCalls,
   type WeekActivity,
 } from "../../calls/call-rows";
-import { CallRowsSkeleton } from "../../calls/phone-calls";
+import { CallRowsSkeleton } from "../../calls/call-rows-skeleton";
 import { putAway, readGone } from "../../leads/finish-row";
-import { CallBand } from "../../leads/work-views";
+import { CallBand } from "../../leads/call-band";
 import { HomeLeadHost, useHomeLead } from "../home-lead";
 import { LeadMeta } from "../lead-meta";
 import { PastDayButton } from "./my-past-day";

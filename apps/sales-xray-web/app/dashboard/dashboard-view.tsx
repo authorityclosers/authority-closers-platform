@@ -43,6 +43,8 @@ import {
   rememberCallsPage,
   rememberPanel,
 } from "../calls-cache";
+import { indiaToday } from "./home-day";
+import { homeFailed, keepHome, useHomeKept } from "./home-load";
 import { HomeOutline } from "./home-outline";
 import { SalesHome } from "./sales-home";
 
@@ -52,6 +54,18 @@ import { SalesHome } from "./sales-home";
  * rest shows and that panel keeps its own placeholder.
  */
 const REVEAL_WITHIN_MS = 2500;
+
+/** A personal Home's panels as this device keeps them (home-load.ts). */
+const SUMMARY = "panel:summary";
+const ACTIVITY = "panel:activity";
+const ALLOWANCE = "panel:allowance";
+const RECENT = "panel:recent";
+
+/** A panel's own read, else what it showed last today. */
+const orLast = <T,>(state: ReadState<T>, last: T | null): ReadState<T> =>
+  state.status === "ready" || last === null
+    ? state
+    : { status: "ready", value: last };
 
 export function DashboardView({
   initial = null,
@@ -143,29 +157,35 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
   );
   // A cancelled read (unmount, or a re-run of the effect) must not paint
   // "Not loaded": only the live request may change a panel.
-  const loadSummary = useCallback(
-    (signal?: AbortSignal) =>
-      void settle(readCallSummary(signal)).then((result) => {
-        if (!signal?.aborted) setSummaryState(toState(result));
-      }),
-    [],
-  );
+  const loadSummary = useCallback((signal?: AbortSignal) => {
+    const day = indiaToday();
+    void settle(readCallSummary(signal)).then((result) => {
+      if (signal?.aborted) return;
+      if (result.ok) keepHome(SUMMARY, result.value, day);
+      else homeFailed(SUMMARY, result);
+      setSummaryState(toState(result));
+    });
+  }, []);
 
-  const loadActivity = useCallback(
-    (signal?: AbortSignal) =>
-      void settle(readCallActivity(signal)).then((result) => {
-        if (!signal?.aborted) setActivityState(toState(result));
-      }),
-    [],
-  );
+  const loadActivity = useCallback((signal?: AbortSignal) => {
+    const day = indiaToday();
+    void settle(readCallActivity(signal)).then((result) => {
+      if (signal?.aborted) return;
+      if (result.ok) keepHome(ACTIVITY, result.value, day);
+      else homeFailed(ACTIVITY, result);
+      setActivityState(toState(result));
+    });
+  }, []);
 
-  const loadAllowance = useCallback(
-    (signal?: AbortSignal) =>
-      void settle(readAllowance(signal)).then((result) => {
-        if (!signal?.aborted) setAllowanceState(toState(result));
-      }),
-    [],
-  );
+  const loadAllowance = useCallback((signal?: AbortSignal) => {
+    const day = indiaToday();
+    void settle(readAllowance(signal)).then((result) => {
+      if (signal?.aborted) return;
+      if (result.ok) keepHome(ALLOWANCE, result.value, day);
+      else homeFailed(ALLOWANCE, result);
+      setAllowanceState(toState(result));
+    });
+  }, []);
 
   // Home's read of the list is the Calls list's first page too: Calls then
   // opens with its rows (calls-cache.ts).
@@ -213,6 +233,18 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
   // Home shows none of them, so it reads none (22 Dec 2026). It reads the
   // saved calls, which Calls then opens with.
   const figures = team !== null && !salesRole;
+  // A new start of the app draws what this Home showed last today, kept on
+  // this device for this person alone; its reads only refresh it.
+  useEffect(() => {
+    if (figures && recentState.status === "ready")
+      keepHome(RECENT, recentState.value);
+    if (recentState.status === "error" && recentState.forbidden)
+      keepHome(RECENT, null);
+  }, [figures, recentState]);
+  const summary = orLast(summaryState, useHomeKept<CallSummary>(SUMMARY));
+  const activity = orLast(activityState, useHomeKept<CallActivity>(ACTIVITY));
+  const allowance = orLast(allowanceState, useHomeKept<Allowance>(ALLOWANCE));
+  const recent = orLast(recentState, useHomeKept<LibrarySubmission[]>(RECENT));
 
   useEffect(() => {
     if (seed.recent) return;
@@ -300,7 +332,9 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
     const timer = window.setTimeout(() => setWaited(true), REVEAL_WITHIN_MS);
     return () => window.clearTimeout(timer);
   }, []);
-  const answered = states.every((state) => state.status !== "loading");
+  const answered = (
+    salesRole ? [recent] : [summary, activity, allowance, recent]
+  ).every((state) => state.status !== "loading");
   // Server-read pages (dev) start shown, so their HTML already has the data.
   const [revealed, setRevealed] = useState(() => answered && team !== null);
   // Once shown it stays: a retry reloads only its own panel.
@@ -351,10 +385,10 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
           team={team}
           sandbox={sandbox}
           salesDrawn={salesDrawn}
-          summary={summaryState}
-          activity={activityState}
-          allowance={allowanceState}
-          recent={recentState}
+          summary={summary}
+          activity={activity}
+          allowance={allowance}
+          recent={recent}
           viewerId={access?.context?.personId ?? null}
           hiddenRecent={hiddenRecent}
           onHiddenChange={setHiddenRecent}

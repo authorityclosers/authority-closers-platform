@@ -37,9 +37,9 @@ import {
 import styles from "./call-signals.module.css";
 import { RichText } from "./report-entities";
 import { useReportDocument } from "./report-reading-context";
+import { clearPromisesDone, DONE_EVENT, doneKey } from "./promises-done";
 
-const DONE_EVENT = "sales-xray:promises-done";
-const doneKey = (callId: string) => `ac.xray.promises-done.v1:${callId}`;
+export { clearPromisesDone };
 
 function readDone(callId: string | null): string {
   if (!callId) return "[]";
@@ -83,17 +83,6 @@ export function usePromisesDone(callId: string | null): ReadonlySet<string> {
     () => "[]",
   );
   return useMemo(() => new Set<string>(JSON.parse(raw) as string[]), [raw]);
-}
-
-/** Removes this call's ticked promises after server deletion succeeds. */
-export function clearPromisesDone(callId: string): boolean {
-  try {
-    localStorage.removeItem(doneKey(callId));
-  } catch {
-    return false;
-  }
-  window.dispatchEvent(new Event(DONE_EVENT));
-  return true;
 }
 
 const seconds = (ms: number) =>

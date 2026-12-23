@@ -13,7 +13,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { inr } from "../dashboard/revenue-client";
 import { LeadsError } from "../leads/leads-client";
-import { amountOf } from "../leads/pipeline/blocks";
+import { amountOf } from "../leads/pipeline/amount";
 import { notify } from "../notice-center";
 import { DaysOff } from "../organisation/setup/days-off";
 import { clock, dayWords } from "../organisation/setup/work-hours-card";

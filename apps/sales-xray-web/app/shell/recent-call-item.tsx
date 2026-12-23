@@ -25,7 +25,10 @@ import {
 import { acquisition, record, submissionPath } from "../acquisition-client";
 import { renameCall } from "../call-label-client";
 import { clearCallFacts } from "../call-facts";
-import { clearPromisesDone } from "../call-signals";
+import { clearPromisesDone } from "../promises-done";
+// The report's own looks stay here, so the order of the styles stays as it is.
+import "../call-signals.module.css";
+import "../report-entities.module.css";
 import { clearSpeakerProfiles } from "../speaker-profiles";
 import type { ShellRecentCall } from "./shell-store";
 import { useSlide } from "./use-slide";

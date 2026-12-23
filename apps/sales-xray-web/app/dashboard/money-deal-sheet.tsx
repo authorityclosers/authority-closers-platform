@@ -8,7 +8,7 @@
 
 import { useState } from "react";
 
-import { amountOf } from "../leads/pipeline/blocks";
+import { amountOf } from "../leads/pipeline/amount";
 import { LeadsError } from "../leads/leads-client";
 import { notify } from "../notice-center";
 import { Button } from "../ui/kit";

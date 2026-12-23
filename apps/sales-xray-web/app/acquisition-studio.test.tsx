@@ -1,7 +1,7 @@
 import { CALLS_PAGE_NAME } from "./calls-page-name";
 import { act, Fragment, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 const { navigateToAccount, replaceToLogin } = vi.hoisted(() => ({
   navigateToAccount: vi.fn(),
   replaceToLogin: vi.fn(),
@@ -643,6 +643,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
   localStorage.clear();
 });
+// What + opens comes on its own: it is here before the page around it closes.
+afterAll(() => vi.dynamicImportSettled());
 
 it("keeps the new account home clear of empty recent-call panels", async () => {
   await mountWithAccountAccess();

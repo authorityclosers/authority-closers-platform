@@ -1,0 +1,35 @@
+{
+  "about": "The most KB of script and of style, compressed, a page may load as it opens: its built size when this was last set, plus 15 %. scripts/ci/page_weight.mjs stops a build with a page over its limit; a page that grows on purpose sets its new one here (--write).",
+  "pages": {
+    "/dashboard": {
+      "name": "Home",
+      "script": 689,
+      "style": 263
+    },
+    "/leads": {
+      "name": "Leads",
+      "script": 595,
+      "style": 183
+    },
+    "/analysis/calls": {
+      "name": "Calls",
+      "script": 609,
+      "style": 187
+    },
+    "/analysis/calls/[callId]": {
+      "name": "A call's report",
+      "script": 532,
+      "style": 159
+    },
+    "/analysis/new": {
+      "name": "New analysis",
+      "script": 876,
+      "style": 278
+    },
+    "/settings": {
+      "name": "Settings",
+      "script": 561,
+      "style": 182
+    }
+  }
+}

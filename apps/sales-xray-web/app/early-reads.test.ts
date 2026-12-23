@@ -16,10 +16,14 @@ import {
   earlySides,
   forgetSharedReads,
 } from "./early-reads";
+import { rememberAccess } from "./last-access";
+import { reportsListPath } from "./report-library/report-rows";
 
 type EarlyWindow = Window & { __sxEarly?: Record<string, unknown> };
 const early = () => (window as EarlyWindow).__sxEarly;
 const A = "/v1/conversation/acquisition";
+/** The first read Calls makes. */
+const CALLS = A + reportsListPath(null);
 
 let network: ReturnType<typeof vi.fn>;
 
@@ -52,9 +56,11 @@ it("names each page's first reads, exactly as the page asks for them", () => {
     "/v1/me/sales-xray-workspaces",
     `${A}/submissions?include_owners=true&order=reports_first&include_summary=true&include_leads=true`,
   ]);
-  expect(earlyReadsFor("/analysis/calls/")).toContain(
-    `${A}/submissions?include_owners=true&order=reports_first&include_summary=true&include_leads=true`,
-  );
+  expect(earlyReadsFor("/analysis/calls/")).toEqual([
+    "/v1/me/workspaces",
+    "/v1/me/sales-xray-workspaces",
+    CALLS,
+  ]);
   const id = "0000000A-0000-4000-8000-000000000500";
   expect(earlyReadsFor(`/analysis/calls/${id}`)).toEqual([
     "/v1/me/workspaces",
@@ -131,9 +137,7 @@ it("keeps the server's headers on the answer it hands out", async () => {
     Response.json({ ok: true }, { headers: { "x-request-id": "req-1" } }),
   );
   boot("/analysis/calls");
-  const response = await earlyFetch(
-    `${A}/submissions?include_owners=true&order=reports_first&include_summary=true&include_leads=true`,
-  );
+  const response = await earlyFetch(CALLS);
   expect(response.headers.get("x-request-id")).toBe("req-1");
   expect(response.headers.get("content-type")).toContain("application/json");
   expect(await response.json()).toEqual({ ok: true });
@@ -149,7 +153,7 @@ it("starts only the session reads until this device has seen Sales XRay on", () 
 
 it("answers the page's read from the early one, once", async () => {
   boot("/analysis/calls");
-  const url = `${A}/submissions?include_owners=true&order=reports_first&include_summary=true&include_leads=true`;
+  const url = CALLS;
   const first = await earlyFetch(url, { method: "GET" });
   expect(await first.json()).toEqual({ url });
   expect(network).toHaveBeenCalledTimes(3);
@@ -209,7 +213,7 @@ it("shares nothing but the page's early answers", async () => {
 
 it("keeps the answer for the next reader when the first is cancelled (double mount)", async () => {
   boot("/analysis/calls");
-  const url = `${A}/submissions?include_owners=true&order=reports_first&include_summary=true&include_leads=true`;
+  const url = CALLS;
   const cancelled = new AbortController();
   const read = earlyFetch(url, { signal: cancelled.signal });
   cancelled.abort();
@@ -440,6 +444,95 @@ it("starts the sides' numbers on any Leads entry, exactly as the page asks for t
   network.mockClear();
   expect(await readSides("team")).toEqual(numbers);
   expect(network).not.toHaveBeenCalled();
+});
+
+// 23 Dec 2026: most of an organisation's Home waits for the desk, which was
+// asked for only once the app had started.
+it("starts the desk with an organisation's Home, and asks none for a personal account", async () => {
+  const DESK = "/v1/lead-desk";
+  const directory = (kind: "organisation" | "personal", enabled = true) => ({
+    selected_tenant_id: "cedar",
+    workspaces: [
+      {
+        tenant_id: "maple",
+        kind: kind === "personal" ? "organisation" : "personal",
+        name: "Maple Example",
+        role: "owner",
+        sales_xray_enabled: true,
+      },
+      {
+        tenant_id: "cedar",
+        kind,
+        name: "Cedar Example",
+        role: kind === "personal" ? null : "member",
+        sales_xray_enabled: enabled,
+      },
+    ],
+  });
+  let answer: (value: unknown) => void;
+  const start = async (kept?: ReturnType<typeof directory>, at?: number) => {
+    window.localStorage.clear();
+    network.mockClear();
+    network.mockImplementation(async (url: string) =>
+      Response.json(
+        url === "/v1/me/sales-xray-workspaces"
+          ? await new Promise((resolve) => (answer = resolve))
+          : { url },
+      ),
+    );
+    forgetSharedReads();
+    delete (window as EarlyWindow).__sxEarly;
+    if (kept) rememberAccess(kept, at);
+    boot("/dashboard");
+    return desks();
+  };
+  const desks = () =>
+    network.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.startsWith(DESK));
+  const settle = async () => {
+    for (let n = 0; n < 5; n++) await new Promise((r) => setTimeout(r, 0));
+  };
+  // The organisation this device confirmed last: at once, and only once.
+  expect(await start(directory("organisation"))).toEqual([DESK]);
+  answer!(directory("organisation"));
+  await settle();
+  expect(desks()).toEqual([DESK]);
+  // Home takes it instead of asking again, before or after the directory.
+  network.mockClear();
+  expect(await (await earlyFetch(DESK)).json()).toEqual({ url: DESK });
+  expect(network).not.toHaveBeenCalled();
+  await start(directory("organisation"));
+  await (await earlyFetch(DESK)).json();
+  answer!(directory("organisation"));
+  await settle();
+  expect(desks()).toEqual([DESK]);
+  // A personal account has no desk, whatever else the person is in.
+  expect(await start(directory("personal"))).toEqual([]);
+  answer!(directory("personal"));
+  await settle();
+  expect(desks()).toEqual([]);
+  // Nothing confirmed here for a day: once the directory names an organisation.
+  for (const kept of [undefined, Date.now() - 25 * 60 * 60 * 1000]) {
+    expect(
+      await start(kept ? directory("organisation") : undefined, kept),
+    ).toEqual([]);
+    answer!(directory("organisation"));
+    await settle();
+    expect(desks()).toEqual([DESK]);
+  }
+  // Sales XRay is off there: nothing.
+  expect(await start(directory("organisation", false))).toEqual([]);
+  answer!(directory("organisation", false));
+  await settle();
+  expect(desks()).toEqual([]);
+  // The new desktop layout: its own desk.
+  document.documentElement.setAttribute("data-ui", "calm");
+  try {
+    expect(await start(directory("organisation"))).toEqual([earlyDesk(true)]);
+  } finally {
+    document.documentElement.removeAttribute("data-ui");
+  }
 });
 
 it("names All leads' first page exactly as the list asks for it", async () => {

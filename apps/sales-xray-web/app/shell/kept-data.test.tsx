@@ -110,7 +110,7 @@ it("drops a device read that comes back after a log out", async () => {
   expect(keptNow(ASHA, "home")).toBeNull();
 });
 
-it("counts anything older than a day as nothing, and keeps the newest forty", async () => {
+it("counts anything older than a day as nothing, and keeps only the newest", async () => {
   keepData(ASHA, "old", 1, Date.now() - KEPT_FOR_MS - 1);
   expect(keptNow(ASHA, "old")).toBeNull();
   await forgetKept();
