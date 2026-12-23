@@ -6,12 +6,14 @@ No network: the HTTPS connection and the infisical child are local fakes.
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from ac_platform.ai_spend import probe_cli
+from ac_platform.conversation_intelligence import admin_pricing
 
 
 class FakeResponse:
@@ -45,6 +47,29 @@ class FakeConnection:
 def _serve(monkeypatch: pytest.MonkeyPatch, status: int, body: dict[str, Any]) -> None:
     FakeConnection.requests = []
     monkeypatch.setattr(probe_cli, "_connection", lambda host: FakeConnection(status, body))
+
+
+def _on(monkeypatch: pytest.MonkeyPatch, moment: datetime) -> None:
+    """The price sheet reads this as now."""
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> Clock:
+            return cls.fromtimestamp(moment.timestamp(), tz)
+
+    monkeypatch.setattr(admin_pricing, "datetime", Clock)
+
+
+@pytest.mark.parametrize(("year", "paise"), [(2026, 3), (2027, 5)])
+def test_the_probe_costs_the_price_of_its_day(
+    monkeypatch: pytest.MonkeyPatch, year: int, paise: int
+) -> None:
+    _on(monkeypatch, datetime(year, 12, 23, 9, tzinfo=UTC))
+    _serve(
+        monkeypatch, 200, {"usageMetadata": {"promptTokenCount": 200, "candidatesTokenCount": 16}}
+    )
+    # 200 x $0.75 and 16 x $3.75 a million are 2.1 paise; twice that from 1 January 2027.
+    assert probe_cli.probe_gemini("gemini-3.8-flash", "test-key")["cost_paise"] == paise
 
 
 def test_gemini_probe_costs_about_a_paisa(monkeypatch: pytest.MonkeyPatch) -> None:
