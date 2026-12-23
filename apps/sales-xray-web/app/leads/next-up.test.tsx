@@ -833,3 +833,55 @@ it("keeps the Call band when the question waits on the lead", async () => {
   expect(document.body.textContent).toContain("How did the call with Ravi go?");
   expect(document.querySelector("[data-call-band]")).not.toBeNull();
 });
+
+const sentBody = () => JSON.parse(String(disposeCalls()[0]?.[1]?.body));
+/** The lead as a server that reads `follow_up_chosen` (or not) gives it. */
+function serve(reads: boolean) {
+  const served = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, init) =>
+    String(url).endsWith(`/leads/${ONE}`) && !init?.method
+      ? Response.json({
+          ...detail(ONE, "Ravi Kulkarni"),
+          ...(reads ? { takes_follow_up_chosen: true } : {}),
+        })
+      : served(url, init),
+  );
+}
+
+// The next call's time left as the question opened gives way to a day the
+// customer named on the call: the answer says nobody chose it.
+it("says the next call's time was left as it opened, or was picked", async () => {
+  serve(true);
+  await openQuestion();
+  await act(async () => tile("We talked").click());
+  await act(async () => tile("Save").click());
+  await flush();
+  expect(sentBody()).toMatchObject({
+    connected: true,
+    follow_up_chosen: false,
+  });
+});
+
+it("sends a picked time as the seller's own, This evening's days included", async () => {
+  serve(true);
+  await openQuestion();
+  await act(async () => tile("We talked").click());
+  await act(async () => tile("In 2 days").click());
+  await act(async () => tile("Save").click());
+  await flush();
+  const body = sentBody();
+  expect(body.follow_up_chosen).toBeUndefined();
+  const wanted = new Date();
+  wanted.setDate(wanted.getDate() + 2);
+  wanted.setHours(10, 0, 0, 0);
+  expect(new Date(body.follow_up_at).getTime()).toBe(wanted.getTime());
+});
+
+it("says nothing of it to a server that doesn't read it yet", async () => {
+  serve(false);
+  await openQuestion();
+  await act(async () => tile("We talked").click());
+  await act(async () => tile("Save").click());
+  await flush();
+  expect(sentBody()).not.toHaveProperty("follow_up_chosen");
+});

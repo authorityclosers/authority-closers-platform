@@ -287,6 +287,9 @@ export type LeadEvent = {
 };
 
 export type LeadDetail = {
+  /** The server reads `follow_up_chosen` on an after-call answer (an older one
+   *  refuses a field it doesn't know, so it is sent only when this says so). */
+  takes_follow_up_chosen?: boolean;
   lead: LeadRow;
   phone: string | null;
   email: string | null;
@@ -1893,6 +1896,9 @@ export type Disposition = {
   /** One of the business's own stages (Lead stages); its kind goes as `stage`. */
   step?: string;
   follow_up_at?: string;
+  /** False: the time the question opened with, left as it stood, so a day the
+   *  customer named on the call may set the next call instead. */
+  follow_up_chosen?: boolean;
   remark?: string;
   deal_value?: string;
   /** Why an open lead is still open (Open Leads: Discussion Incomplete, Call Later),

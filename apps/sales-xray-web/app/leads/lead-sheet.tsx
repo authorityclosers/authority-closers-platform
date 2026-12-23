@@ -178,8 +178,11 @@ import { LeadEmail } from "../email/lead-email";
 import { AddTaskSheet } from "./add-task-sheet";
 import { ReminderTime, reminderAt } from "./reminder-time";
 import {
+  isLaterPreset,
   isReminderPreset,
+  laterTime,
   tomorrowMorning,
+  type LaterPreset,
   type ReminderPreset,
 } from "./reminder-times";
 import { AskDipakSheet } from "../shell/ask-deepak";
@@ -337,7 +340,7 @@ const NO_RETRY = new Set([
 type Talk = "talked" | "missed" | null;
 /** A follow-up's time: the shared reminder presets (owner, 22 Nov 2026), an
  *  older chip ("This evening", "Next week"), or a picked date and time. */
-type Pick = CallTime | ReminderPreset | "custom";
+type Pick = CallTime | ReminderPreset | LaterPreset | "custom";
 
 const MISSED: { key: string; label: string }[] = [
   { key: "did_not_pick", label: "No answer" },
@@ -438,6 +441,7 @@ function timeOf(
   if (pick === null) return null;
   if (pick === "custom" || isReminderPreset(pick))
     return reminderAt(pick, custom, now, hours);
+  if (isLaterPreset(pick)) return laterTime(pick, now, hours);
   return nextCallTime(pick, now);
 }
 
@@ -449,6 +453,7 @@ function TimePicker({
   hours,
   onPick,
   onCustom,
+  later = false,
 }: {
   label: string;
   pick: Pick;
@@ -456,6 +461,8 @@ function TimePicker({
   hours: TeamHours | null;
   onPick: (pick: Pick) => void;
   onCustom: (value: string) => void;
+  /** After a talk: This evening, In 2 days and Next week too. */
+  later?: boolean;
 }) {
   return (
     <div className={styles.outcomeStep}>
@@ -467,6 +474,7 @@ function TimePicker({
         other={timeOf(pick, custom, hours)}
         onPick={onPick}
         onCustom={onCustom}
+        onLater={later ? onPick : undefined}
       />
     </div>
   );
@@ -948,6 +956,7 @@ function WrapTime({
   hours,
   onPick,
   onCustom,
+  later = false,
 }: {
   label?: string;
   pick: Pick | null;
@@ -955,6 +964,8 @@ function WrapTime({
   hours: TeamHours | null;
   onPick: (pick: Pick) => void;
   onCustom: (value: string) => void;
+  /** After a talk: This evening, In 2 days and Next week too. */
+  later?: boolean;
 }) {
   return (
     <div className={wrap.time}>
@@ -966,6 +977,7 @@ function WrapTime({
         other={timeOf(pick, custom, hours)}
         onPick={onPick}
         onCustom={onCustom}
+        onLater={later ? onPick : undefined}
       />
     </div>
   );
@@ -981,6 +993,7 @@ const KEPT_PICKS: ReadonlySet<string> = new Set([
   "hour",
   "evening",
   "morning",
+  "days2",
   "week",
   "someday",
   "m1",
@@ -1418,6 +1431,16 @@ export function CallOutcome({
   const [next, setNext] = useState<Pick>(
     (restored?.next as Pick | undefined) ?? firstTalked?.pick ?? "morning",
   );
+  // Whether the seller set that time. Left as the question opened, it gives way
+  // to a day the customer named on the call. Picks kept before this was asked
+  // count as set.
+  const [nextChosen, setNextChosen] = useState(
+    restored ? (restored.nextChosen ?? true) : false,
+  );
+  const pickNext = (pick: Pick) => {
+    setNext(pick);
+    setNextChosen(true);
+  };
   // The wrap-up chooses a missed call's next try in the working day (v1.93).
   const [firstRetry] = useState(() => {
     const said = heard?.connected === false ? missedReason(heard.result) : null;
@@ -1450,6 +1473,7 @@ export function CallOutcome({
     const chosen = talkedNext(new Date(), teamHours);
     setCustom(chosen.custom);
     setNext(chosen.pick);
+    setNextChosen(false);
   };
   // The after-call note, kept on the phone until saved (ph2-19).
   const draftKey = `after-call:${detail.lead.lead_id}`;
@@ -1496,6 +1520,7 @@ export function CallOutcome({
           stage,
           step,
           next,
+          nextChosen,
           retry,
           custom,
           closeReason,
@@ -1529,6 +1554,7 @@ export function CallOutcome({
     stage,
     step,
     next,
+    nextChosen,
     retry,
     custom,
     closeReason,
@@ -1578,6 +1604,7 @@ export function CallOutcome({
       if (found.stage !== undefined) setStage(found.stage as Stage | null);
       if (found.step !== undefined) setStep(found.step);
       if (found.next !== undefined) setNext(found.next as Pick);
+      setNextChosen(found.nextChosen ?? true);
       if (found.retry !== undefined) setRetry(found.retry as Pick | null);
       if (found.custom !== undefined) setCustom(found.custom);
       if (found.closeReason !== undefined) setCloseReason(found.closeReason);
@@ -2031,6 +2058,10 @@ export function CallOutcome({
                 }
               : undefined,
           follow_up_at: nextAt ?? undefined,
+          follow_up_chosen:
+            needsTime && nextAt && !nextChosen && detail.takes_follow_up_chosen
+              ? false
+              : undefined,
           remark: note.trim() || undefined,
           deal_value: worth !== null ? String(worth) : deal.trim() || undefined,
           interest:
@@ -2763,8 +2794,9 @@ export function CallOutcome({
               pick={next}
               custom={custom}
               hours={teamHours}
-              onPick={setNext}
+              onPick={pickNext}
               onCustom={setCustom}
+              later
             />
           ) : needsTime ? (
             <TimePicker
@@ -2772,8 +2804,9 @@ export function CallOutcome({
               pick={next}
               custom={custom}
               hours={teamHours}
-              onPick={setNext}
+              onPick={pickNext}
               onCustom={setCustom}
+              later
             />
           ) : null}
           {closes ? (
