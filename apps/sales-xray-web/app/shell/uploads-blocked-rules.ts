@@ -14,8 +14,10 @@
 import type { AutoCaptureStatus, CallLogStatus } from "../leads/native-phone";
 
 export type UploadsBlocked = Readonly<{
-  /** sign_in: the phone has no session; update: the server refuses this app. */
-  kind: "sign_in" | "update";
+  /** sign_in: the phone has no session; turn_on: signing out switched its
+   *  uploads off, and signing in again does not switch them on; update: the
+   *  server refuses this app. */
+  kind: "sign_in" | "turn_on" | "update";
   /** Calls known to wait on the phone (0: not known, or call logging only). */
   calls: number;
 }> | null;
@@ -47,6 +49,8 @@ export function uploadsBlocked(
     (capture?.health === "signed_out" ? (capture.healthCalls ?? 0) : 0);
   if (log?.on && log.state === "refused" && company !== false)
     return { kind: "update", calls: signedOut };
+  if (capture?.health === "signed_out" && !capture.on)
+    return { kind: "turn_on", calls: signedOut };
   if (
     (log?.on && log.state === "signed_out") ||
     signedOut > 0 ||
@@ -55,6 +59,9 @@ export function uploadsBlocked(
     return { kind: "sign_in", calls: signedOut };
   return null;
 }
+
+/** Where that banner's button goes; the page itself needs no banner. */
+export const TURN_ON_PAGE = "/settings/call-uploads";
 
 export type BlockedWords = Readonly<{
   title: string;
@@ -71,6 +78,12 @@ export function blockedWords(
       : blocked.calls > 1
         ? `${blocked.calls} lead calls wait on this phone.`
         : "Your lead calls wait on this phone.";
+  if (blocked.kind === "turn_on")
+    return {
+      title: "Uploads stopped when you signed out",
+      message: `${waiting} Turn uploads on and they go by themselves.`,
+      action: "Turn uploads on",
+    };
   return blocked.kind === "update"
     ? {
         title: "Calls aren't reaching your leads",

@@ -22,7 +22,11 @@ const phone = vi.hoisted(() => ({
   inApp: true,
   log: null as CallLogStatus | null,
   capture: null as AutoCaptureStatus | null,
-  notices: [] as { id: string; title: string; action?: { label: string } }[],
+  notices: [] as {
+    id: string;
+    title: string;
+    action?: { label: string; href?: string };
+  }[],
   dismissed: [] as string[],
 }));
 
@@ -115,6 +119,22 @@ describe("which calls are held back, and why", () => {
     );
   });
 
+  it("uploads that a sign-out switched off are turned on, not tried again", () => {
+    const capture = {
+      supported: true,
+      on: false,
+      wifiOnly: false,
+      health: "signed_out",
+      healthCalls: 2,
+    } as AutoCaptureStatus;
+    const blocked = uploadsBlocked(log({ state: "signed_out" }), capture);
+    expect(blocked).toEqual({ kind: "turn_on", calls: 2 });
+    const words = blockedWords(blocked!);
+    expect(words.title).toContain("signed out");
+    expect(words.message).toContain("2 lead calls wait on this phone.");
+    expect(words.action).toBe("Turn uploads on");
+  });
+
   it("shows only where sellers work, never on a call report", () => {
     expect(bannerPage("/")).toBe(true);
     expect(bannerPage("/dashboard")).toBe(true);
@@ -192,6 +212,28 @@ describe("the banner", () => {
     expect(phone.notices).toHaveLength(1);
     await show("firm");
     expect(phone.notices).toHaveLength(2);
+  });
+
+  it("opens Call uploads for the switch, and stays off that page itself", async () => {
+    phone.capture = {
+      supported: true,
+      on: false,
+      wifiOnly: false,
+      health: "signed_out",
+    } as AutoCaptureStatus;
+    await act(async () => root.render(<UploadsBlockedBanner />));
+    expect(phone.notices.map((notice) => notice.action)).toEqual([
+      expect.objectContaining({
+        label: "Turn uploads on",
+        href: "/settings/call-uploads",
+      }),
+    ]);
+    act(() => root.unmount());
+    phone.notices = [];
+    window.history.replaceState(null, "", "/settings/call-uploads");
+    root = createRoot(host);
+    await act(async () => root.render(<UploadsBlockedBanner />));
+    expect(phone.notices).toHaveLength(0);
   });
 
   it("stays off a call report page", async () => {

@@ -12,6 +12,8 @@ import type {
 const phone = vi.hoisted(() => ({
   inApp: true,
   status: null as AutoCaptureStatus | null,
+  /** Set: the phone answers only when this is done. */
+  slow: null as Promise<void> | null,
   setup: null as SetupStatus | null,
   items: [] as AutoCaptureItem[],
   retryOne: vi.fn(async () => null),
@@ -29,7 +31,10 @@ vi.mock("../../capture-setup/capture-setup-gate", () => ({
 }));
 vi.mock("../../leads/native-phone", () => ({
   inPhoneApp: () => phone.inApp,
-  autoCaptureStatus: async () => phone.status,
+  autoCaptureStatus: async () => {
+    if (phone.slow) await phone.slow;
+    return phone.status;
+  },
   setupStatus: async () => phone.setup,
   autoCaptureStates: async () => phone.items,
   autoCaptureRetry: async () => phone.status,
@@ -206,9 +211,26 @@ describe("call uploads rules", () => {
     expect(say({ on: false, health: "off", recordings: false }).action).toBe(
       "turn_on",
     );
-    expect(say({ on: false, health: "signed_out" }).line).toContain(
-      "signed out",
-    );
+  });
+
+  it("a phone that was signed out says so and turns uploads on", () => {
+    for (const on of [false, true]) {
+      const out = headline(
+        "android",
+        status({ on, health: "signed_out", healthCalls: 2 }),
+        setup("folder"),
+        NOW,
+      );
+      expect(out.title).toContain("signed out");
+      expect(out.action).toBe("turn_on");
+    }
+    expect(holdWords("signed_out")).toBe("This phone was signed out");
+  });
+
+  it("never offers the Android app inside the Android app", () => {
+    const silent = headline("android", null, null, NOW);
+    expect(silent.action).toBe("again");
+    expect(silent.title).not.toContain("Android app");
   });
 
   it("an app build without call history offers the upload by hand, never a permission it can't ask for", () => {
@@ -408,6 +430,32 @@ describe("<CallUploads>", () => {
     expect(phone.retryOne).toHaveBeenCalledWith("2");
     // One failed call has its own Retry: a second button for "all" would do the same.
     expect(host.textContent).not.toContain("Try all again");
+  });
+
+  it("a slow phone: checking, then its answer; no answer can be tried again", async () => {
+    let answer = () => {};
+    phone.slow = new Promise((done) => {
+      answer = done;
+    });
+    phone.status = null;
+    phone.setup = null;
+    phone.items = [];
+    await render();
+    expect(host.textContent).toContain("Checking this phone");
+    expect(host.textContent).not.toContain("Android app");
+    answer();
+    await act(async () => new Promise((done) => setTimeout(done, 0)));
+    expect(host.textContent).toContain("Your phone didn't answer in time");
+    expect(host.textContent).not.toContain("Android app");
+    phone.slow = null;
+    phone.status = status();
+    phone.setup = setup("folder");
+    const again = [...host.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Try again"),
+    );
+    await act(async () => again?.click());
+    await act(async () => new Promise((done) => setTimeout(done, 0)));
+    expect(host.textContent).not.toContain("didn't answer");
   });
 
   it("says how many lead calls have no recording, incoming ones too", async () => {
