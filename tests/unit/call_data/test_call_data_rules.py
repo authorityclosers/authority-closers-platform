@@ -202,6 +202,30 @@ def test_quotes_come_from_the_transcript_and_unsupported_facts_are_dropped() -> 
     assert parse_roles(raw, SEGMENTS) == {"speaker_0": "salesperson", "speaker_1": "prospect"}
 
 
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("Travelling to Goa next week", True),
+        ("Wants more time with the family", True),
+        ("Runs a health insurance agency", True),
+        ("Daughter's wedding in January", True),
+        ("Still thinks it over", True),
+        ("His father is in hospital", False),
+        ("Has diabetes, tired in the evening", False),
+        ("Papa bimar hain", False),
+        ("आई आजारी आहे", False),
+        ("Mentioned his caste", False),
+        ("Works for a political party", False),
+    ],
+)
+def test_health_faith_and_politics_are_not_kept_as_personal_context(text: str, kept: bool) -> None:
+    raw = {"facts": [fact("person.personal_context", {"text": text}, ["s2"], 0.9)]}
+    types = [taxonomy.TYPES["person.personal_context"]]
+    drafts, dropped = validate_response(raw, SEGMENTS, types=types)
+    assert [d.display for d in drafts] == ([text] if kept else [])
+    assert dropped == ({} if kept else {"private_life": 1})
+
+
 def test_withheld_segments_are_never_quoted() -> None:
     raw = {"facts": [fact("need.primary_pain", {"text": "All sales sit with Amit"}, ["s3"])]}
     drafts, dropped = validate_response(
