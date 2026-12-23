@@ -267,6 +267,7 @@
   font-size: var(--sx-text-sm);
   font-weight: 650;
   line-height: var(--sx-leading-20);
+  text-align: start;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;

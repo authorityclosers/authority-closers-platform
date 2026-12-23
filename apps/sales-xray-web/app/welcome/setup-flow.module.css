@@ -486,9 +486,11 @@
     transform 120ms ease;
 }
 
+/* The app's own green button, the same in light and dark. */
 .primary {
-  background: var(--sx-accent);
-  color: var(--sx-accent-ink);
+  background: var(--sx-gloss);
+  box-shadow: var(--sx-gloss-depth);
+  color: var(--sx-gloss-ink);
 }
 
 .secondary {
@@ -570,13 +572,20 @@
     margin-bottom: 28px;
   }
   .actions {
-    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     margin: 24px -32px 0;
     padding: 18px 32px 24px;
     border-top: 1px solid var(--sx-line);
-    background: transparent;
-    grid-auto-flow: column;
-    justify-content: start;
+  }
+
+  .actions > * {
+    white-space: nowrap;
+  }
+
+  .actions > .quiet {
+    padding: 0 12px;
   }
 }
 

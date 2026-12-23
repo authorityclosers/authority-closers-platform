@@ -1523,7 +1523,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                 className={styles.quiet}
                 onClick={() => exit("done", newCallHref("/"))}
               >
-                Analyse a recorded call instead
+                Analyse a call
               </button>
             )}
           </footer>

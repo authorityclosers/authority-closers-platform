@@ -3140,6 +3140,7 @@ button.chip {
 }
 
 .sellers[data-look="b"] .previewName {
+  grid-template-columns: minmax(0, 1fr);
   flex: 1;
   gap: 4px;
   overflow-wrap: break-word;
