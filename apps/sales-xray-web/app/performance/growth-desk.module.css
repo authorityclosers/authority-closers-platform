@@ -103,13 +103,105 @@
   }
 }
 
-/* The dial grows with its card. */
+/* ---------- While the first numbers load ---------- */
+.wait i {
+  display: block;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--sx-fill);
+}
+
+/* As far apart as the phone's own parts (performance.module.css, .phone). */
+.waitPhone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+
+.waitNeeds > span {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  height: 54px;
+}
+
+.waitNeeds > span + span {
+  border-inline-start: 1px solid var(--sx-hairline);
+}
+
+.waitNeeds i:first-child {
+  width: 56px;
+  height: 20px;
+  border-radius: 10px;
+}
+
+.waitNeeds i:last-child {
+  width: 76px;
+  height: 10px;
+}
+
+/* The stream without its colour, the rows' words still to come. It stands
+   still: the pour is for the numbers. */
+.wait .waitStream > svg {
+  opacity: 0.35;
+  filter: grayscale(1);
+  animation: none;
+}
+
+.waitStream > span {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: var(--water) 52px 18px minmax(0, 1fr) auto;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.waitStream i:first-child {
+  grid-column: 2;
+  width: 44px;
+  height: 20px;
+  border-radius: 10px;
+}
+
+.waitStream i:nth-child(2) {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+}
+
+.waitStream i:last-child {
+  width: 96px;
+  max-width: 100%;
+}
+
+.waitFacts > i {
+  width: 88px;
+  height: 32px;
+  border-radius: 10px;
+}
+
+/* The dial takes the card's width: its ends' words stay under its ends. */
 @media (min-width: 1360px) {
-  .card[data-at="speed"] > section:first-child > svg {
-    width: 262px;
+  .card[data-at="speed"] > section:first-child > svg,
+  .card[data-at="speed"] > section:first-child > span:last-child {
+    width: min(100%, 336px);
   }
 
   .card[data-at="speed"] > section:first-child > span:last-child {
-    column-gap: 22px;
+    grid-template-columns:
+      minmax(min-content, 14%)
+      minmax(0, 1fr)
+      minmax(min-content, 14%);
+    margin-top: 6px;
+  }
+
+  .card[data-at="speed"] > section:first-child > strong:not([data-quiet]) {
+    bottom: 36px;
+  }
+
+  .card[data-at="speed"] > section:first-child > strong[data-quiet] {
+    bottom: 34px;
+    font-size: var(--sx-text-xl);
   }
 }

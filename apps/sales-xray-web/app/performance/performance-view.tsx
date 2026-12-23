@@ -36,7 +36,13 @@ import {
 } from "./growth-visual";
 import { GrowthOutcomes, GrowthReach } from "./growth-more";
 import { GrowthDays } from "./growth-days";
-import { GrowthDesk, GrowthPhone, SideGlass } from "./growth-phone";
+import {
+  GrowthDesk,
+  GrowthDeskWait,
+  GrowthPhone,
+  GrowthPhoneWait,
+  SideGlass,
+} from "./growth-phone";
 import { RevenueSplit } from "./revenue-split";
 import { SellerDay } from "./seller-day";
 import { ExportSellers, SellerTable } from "./seller-table";
@@ -253,24 +259,48 @@ type State =
  * The view's shape while its numbers load: about a screen tall where the
  * numbers will be (and the period switch's room, before the page has it), so
  * nothing moves when they arrive (robot 2ac64000, 3 Nov 2026). On a phone: the
- * seven days, the dial, then the counts.
+ * seven days, the dial, then the counts. Growth on a computer: its own cards.
  */
 export function PerformanceLoading({
   withPeriod = false,
+  visual = false,
 }: {
   withPeriod?: boolean;
+  /** Growth. */
+  visual?: boolean;
 }) {
   const card = (
-    <section
-      className={styles.card}
-      data-loading=""
-      role="status"
-      aria-label="Counting the calls…"
-    >
-      {Array.from({ length: 6 }, (_, index) => (
-        <SkeletonRow key={index} />
-      ))}
-    </section>
+    <>
+      <div
+        className={styles.phoneWait}
+        data-loading=""
+        role="status"
+        aria-label="Counting the calls…"
+      >
+        <GrowthPhoneWait />
+      </div>
+      {visual ? (
+        <div
+          className={styles.deskWait}
+          data-loading=""
+          role="status"
+          aria-label="Counting the calls…"
+        >
+          <GrowthDeskWait />
+        </div>
+      ) : (
+        <section
+          className={styles.card}
+          data-loading=""
+          role="status"
+          aria-label="Counting the calls…"
+        >
+          {Array.from({ length: 6 }, (_, index) => (
+            <SkeletonRow key={index} />
+          ))}
+        </section>
+      )}
+    </>
   );
   return withPeriod ? (
     <div className={styles.page} data-growth-page="">
@@ -310,8 +340,13 @@ export function PerformanceView({
     answer.status !== "loading" && answer.of !== of
       ? { status: "loading" }
       : answer;
-  // The last numbers, on screen on a phone while another day is read.
-  const [last, setLast] = useState<Effort | null>(null);
+  // The last numbers and what they count: on screen, stepped back and under
+  // their own words, while another day or period is read.
+  const [last, setLast] = useState<{
+    effort: Effort;
+    period: Period;
+    day: string | null;
+  } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     const asked = PERIODS.find((item) => item.key === period) ?? PERIODS[0];
@@ -322,7 +357,7 @@ export function PerformanceView({
       day ?? undefined,
     ).then(
       (effort) => {
-        setLast(effort);
+        setLast({ effort, period, day });
         setState({ status: "ready", of, effort });
       },
       (reason: unknown) => {
@@ -342,9 +377,11 @@ export function PerformanceView({
   const effort =
     state.status === "ready"
       ? state.effort
-      : phone && state.status === "loading"
-        ? last
+      : state.status === "loading"
+        ? (last?.effort ?? null)
         : null;
+  const shown = state.status === "loading" && last ? last : { period, day };
+  const counted = PERIODS.find((item) => item.key === shown.period) ?? chosen;
   const change = (next: Period) => {
     // The period already shown stays: no read follows a tap on it, so loading
     // would never end (Redmi QA on the owner's production build, 13 Nov 2026:
@@ -364,7 +401,7 @@ export function PerformanceView({
         <GrowthDays
           period={period}
           day={day}
-          team={last?.team ?? null}
+          team={last?.effort.team ?? null}
           // A chosen day stays in the address under 7 days or the month: a
           // second tap on those goes back to it.
           onPeriod={change}
@@ -386,7 +423,7 @@ export function PerformanceView({
         />
       )}
       {state.status === "loading" && !effort ? (
-        <PerformanceLoading />
+        <PerformanceLoading visual={visual} />
       ) : state.status === "error" || !effort ? (
         <p className={styles.quiet} role="alert">
           {visual ? "Growth" : "Performance"} didn&apos;t load.{" "}
@@ -403,22 +440,23 @@ export function PerformanceView({
           </button>
         </p>
       ) : (
-        <>
+        <div
+          className={styles.kept}
+          aria-busy={state.status === "loading" || undefined}
+        >
           {phone ? (
-            <div
-              className={styles.phone}
-              aria-busy={state.status === "loading" || undefined}
-            >
+            <div className={styles.phone}>
               <GrowthPhone
                 effort={effort}
                 period={period}
                 day={day}
+                of={shown}
                 every={!visual}
                 sellersAction={
                   visual ? null : (
                     <ExportSellers
                       sellers={effort.sellers}
-                      file={`performance-${day ?? chosen.file}.csv`}
+                      file={`performance-${shown.day ?? counted.file}.csv`}
                     />
                   )
                 }
@@ -437,15 +475,21 @@ export function PerformanceView({
             <GrowthDesk
               effort={effort}
               period={period}
+              of={shown.period}
+              // Before the first call, today against all of yesterday reads as
+              // a loss.
               outcomes={
-                effort.team ? <GrowthOutcomes days={chosen.days} waves /> : null
+                effort.team &&
+                !(period === "1" && !both(effort, "attempted")) ? (
+                  <GrowthOutcomes days={chosen.days} waves />
+                ) : null
               }
               onOpen={setOpened}
             />
           ) : (
             <>
               <SpeedTile effort={effort} />
-              <GrowthReach effort={effort} label={chosen.label} />
+              <GrowthReach effort={effort} label={counted.label} />
               {GROWTH_VIEWS.map((view) =>
                 view === "tiles" ? (
                   <PulseTiles key={view} effort={effort} onOpen={setOpened} />
@@ -463,7 +507,7 @@ export function PerformanceView({
             // One row a seller, for owners and managers (teardown #18).
             <SellerTable
               sellers={effort.sellers}
-              file={`performance-${chosen.file}.csv`}
+              file={`performance-${counted.file}.csv`}
               onOpen={setOpened}
             />
           ) : null}
@@ -477,7 +521,7 @@ export function PerformanceView({
                   aria-label="Your breaks"
                 >
                   <h2>Breaks</h2>
-                  <Breaks seller={seller} day={day} />
+                  <Breaks seller={seller} day={shown.day} />
                   <dl className={styles.pairs}>
                     <div>
                       <dt>Follow-ups done</dt>
@@ -498,14 +542,14 @@ export function PerformanceView({
               <SellerDay
                 key={opened?.person_id ?? "none"}
                 seller={opened}
-                day={day}
+                day={shown.day}
                 when={
-                  period === "7"
+                  shown.period === "7"
                     ? "Last 7 days"
-                    : period === "month"
+                    : shown.period === "month"
                       ? "This month"
-                      : day
-                        ? dayName(day)
+                      : shown.day
+                        ? dayName(shown.day)
                         : null
                 }
                 onClose={() => setOpened(null)}
@@ -514,7 +558,7 @@ export function PerformanceView({
                   <SellerCard
                     seller={opened}
                     days={effort.days}
-                    day={day}
+                    day={shown.day}
                     every={!visual}
                   />
                 ) : null}
@@ -535,7 +579,7 @@ export function PerformanceView({
               the seller came back to the app.
             </p>
           ) : null}
-        </>
+        </div>
       )}
     </div>
   );

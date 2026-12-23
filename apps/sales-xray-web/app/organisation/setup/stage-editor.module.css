@@ -90,7 +90,7 @@
 
 .previewToggle > svg:first-child {
   flex: none;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 .previewToggle span {
@@ -258,7 +258,7 @@
   height: 32px;
   border-radius: var(--sx-radius-sm);
   background: var(--sx-accent-soft);
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 /* ---------- the rows ---------- */
@@ -497,7 +497,7 @@
 }
 
 .chip svg {
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 .quiet {
@@ -509,7 +509,7 @@
   padding: 0 4px;
   border: 0;
   background: none;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
   font: inherit;
   font-size: var(--sx-text-sm);
   font-weight: 600;
@@ -751,7 +751,7 @@
   padding: 0 4px;
   border: 0;
   background: none;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
   font: inherit;
   font-size: var(--sx-text-sm);
   font-weight: 600;

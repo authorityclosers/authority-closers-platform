@@ -23,7 +23,7 @@
 }
 
 .status li[data-tone="ok"] svg {
-  color: var(--lx-teal);
+  color: var(--sx-primary-ink);
 }
 
 .status li[data-tone="warn"] svg {
@@ -135,7 +135,7 @@
 .notice svg {
   flex: none;
   margin-top: 2px;
-  color: var(--lx-teal);
+  color: var(--sx-primary-ink);
 }
 
 .error {
