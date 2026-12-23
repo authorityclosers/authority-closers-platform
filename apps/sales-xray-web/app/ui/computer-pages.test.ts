@@ -1,0 +1,49 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+
+/** What the pages around Home and Leads keep on a computer: read from their
+ *  own style sheets, so a later change to one of them says so. */
+const css = (file: string) =>
+  readFileSync(join(process.cwd(), "app", file), "utf8");
+const block = (text: string, start: string) => {
+  const at = text.indexOf(start);
+  expect(at, start).toBeGreaterThan(-1);
+  return text.slice(at, text.indexOf("\n}\n", at));
+};
+
+it("ends the board with the window and keeps each stage's name in sight", () => {
+  const board = css("leads/pipeline/pipeline.module.css");
+  expect(board).toMatch(/\.board \{\s*max-height: max\(440px, calc\(100dvh/);
+  expect(board).toMatch(/\.columnHead \{\s*position: sticky;/);
+});
+
+it("stands Upcoming under Overdue where the tasks have two columns", () => {
+  expect(
+    block(
+      css("leads/tasks-page.module.css"),
+      "@container tasks-page (min-width: 44rem)",
+    ),
+  ).toMatch(/\[data-bucket="today"\] \{\s*grid-row: 1 \/ span 2;/);
+});
+
+it("floats no Ask over the topics on a computer", () => {
+  expect(css("ask-dipak/places.module.css")).toMatch(
+    /@media \(min-width: 900px\) \{\s*\.askDock \{\s*display: none;/,
+  );
+});
+
+it("tells an unread notice by weight and colour, with no dot", () => {
+  const bell = css("shell/updates-bell.module.css");
+  expect(bell).not.toMatch(/data-unread="true"\] \.icon::after/);
+  expect(bell).toMatch(/data-unread="false"\] \.words strong/);
+});
+
+it("gives the report's cards one dark ground on a computer only", () => {
+  const report = css("xray-report/xray.module.css");
+  const dark = report.indexOf(':global(:root[data-theme="dark"]) .xr {');
+  expect(dark).toBeGreaterThan(-1);
+  expect(report.slice(report.lastIndexOf("@media", dark), dark)).toMatch(
+    /^@media \(min-width: 900px\) \{\s*$/,
+  );
+});

@@ -440,3 +440,12 @@
     display: none;
   }
 }
+
+/* The New layout's page begins under its own title, as every other page does,
+   not in the middle of what is left beside the menu. */
+@media (min-width: 900px) {
+  :global(html[data-ui="calm"]) .shell.shell {
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+}

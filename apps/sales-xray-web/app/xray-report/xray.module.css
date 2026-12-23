@@ -8,6 +8,16 @@
   min-width: 0;
 }
 
+/* A computer in the dark: every card of the report has one ground, the same
+   as its score and its new cards. A phone's report stays as it is. */
+@media (min-width: 900px) {
+  :global(:root[data-theme="dark"]) .xr {
+    --xr-card: var(--lx-elevated);
+    --xr-card-2: color-mix(in oklab, var(--lx-ink) 4%, var(--lx-elevated));
+    --xr-card-3: color-mix(in oklab, var(--lx-ink) 8%, var(--lx-elevated));
+  }
+}
+
 /* ── Tones: one class sets the accent for a mark, chip or card. ── */
 .green {
   --tone: var(--xr-green);
@@ -1598,10 +1608,14 @@
    about it (simplify pass, owner approved 2 Nov 2026). */
 @media (max-width: 760px) {
   .partHead .square,
-  .partHead .headSub,
-  .partNumber {
+  .partHead .headSub {
     display: none;
   }
+}
+
+/* The first part shows no head, so a "2." would stand alone at any width. */
+.partNumber {
+  display: none;
 }
 
 .origin {
