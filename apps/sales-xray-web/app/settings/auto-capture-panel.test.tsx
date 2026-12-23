@@ -163,6 +163,25 @@ describe.each([
   });
 });
 
+it("on a wide screen says calls wait while something is missing, and that they upload once nothing is", async () => {
+  width(true);
+  phone.status = { ...phone.status!, callLogMatch: false };
+  await open(view({}));
+  expect(host.textContent).toContain("Allow call history");
+  expect(host.textContent).toContain(
+    "On, but lead calls wait on this phone. The check above says why.",
+  );
+  expect(host.textContent).not.toContain("upload in the background");
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  phone.status = { ...phone.status!, callLogMatch: true };
+  await open(view({}));
+  expect(host.textContent).toContain(
+    "On: matched lead calls upload in the background",
+  );
+  expect(host.textContent).not.toContain("Allow call history");
+});
+
 it("agreeing to the new terms leaves uploads on and sends the waiting calls at once", async () => {
   width(false);
   phone.status = { ...phone.status!, health: "terms", healthCalls: 2 };

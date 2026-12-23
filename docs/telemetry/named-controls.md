@@ -745,6 +745,7 @@ The screen headings describe where the control is defined. Shared controls repor
 
 | Name                                               | Kind                             | Values        |
 | -------------------------------------------------- | -------------------------------- | ------------- |
+| `capture_guard_health_allow`                       | `tap`                            | —             |
 | `capture_guard_health_check_again`                 | `tap`                            | —             |
 | `capture_guard_health_choose_folder`               | `tap`                            | —             |
 | `capture_guard_health_fix_battery`                 | `tap`                            | —             |

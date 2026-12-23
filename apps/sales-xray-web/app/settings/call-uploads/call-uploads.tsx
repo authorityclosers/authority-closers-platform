@@ -44,22 +44,15 @@ import {
   canRetry,
   counts,
   folderLine,
+  GAP_STEP,
   gapHere,
   headline,
   holdWords,
   unrecordedLine,
   rowTap,
-  type Gap,
   type Where,
 } from "./call-uploads-rules";
 import styles from "./call-uploads.module.css";
-
-/** Phone setup's own screen for what is missing: it says what Android will ask, then asks. */
-const GAP_STEP = {
-  notices: "alerts",
-  calls: "call_log",
-  folder: "recordings",
-} as const satisfies Record<Gap, string>;
 
 function whereAmI(): Where {
   if (inPhoneApp()) return "android";

@@ -29,6 +29,11 @@ import {
 } from "../leads/native-phone";
 import { AutoCapturePanel } from "../settings/auto-capture-panel";
 
+const gate = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock("../capture-setup/permissions-gate", async (original) => ({
+  ...(await original<typeof import("../capture-setup/permissions-gate")>()),
+  openSetupStep: gate.open,
+}));
 vi.mock("../leads/capture-guard-client", () => ({ readCaptureGuard: vi.fn() }));
 vi.mock("../workspace-access", async (original) => ({
   ...(await original<typeof import("../workspace-access")>()),
@@ -320,6 +325,67 @@ it("a blocked background network offers the battery fix", async () => {
     (host.querySelector("button") as HTMLButtonElement).click();
   });
   expect(battery).toHaveBeenCalledOnce();
+});
+it("while uploads are on, names what this phone doesn't allow and opens its setup screen", async () => {
+  for (const [extra, title, tap, step] of [
+    // An app that calls itself fine and says only that call history isn't allowed.
+    [
+      { health: "ok", callLogMatch: false },
+      "Allow call history",
+      "Allow call history",
+      "call_log",
+    ],
+    [
+      { health: "calls", callLogMatch: false },
+      "Allow call history",
+      "Allow call history",
+      "call_log",
+    ],
+    [
+      { health: "notices", notices: false },
+      "Allow upload notices",
+      "Allow notices",
+      "alerts",
+    ],
+  ] as const) {
+    await render(
+      <CaptureAttention
+        status={{ supported: true, on: true, wifiOnly: true, ...extra }}
+        onFolder={() => {}}
+      />,
+    );
+    expect(host.querySelector("strong")?.textContent).toBe(title);
+    expect(host.textContent).toContain("Calls wait until");
+    expect(host.textContent).not.toContain("turned off");
+    const fix = host.querySelector("button") as HTMLButtonElement;
+    expect(fix.textContent).toBe(tap);
+    await act(async () => fix.click());
+    expect(gate.open).toHaveBeenLastCalledWith(step);
+    await act(async () => root?.unmount());
+    host.remove();
+  }
+  root = undefined;
+});
+it("blocked notices that turned uploads off say to turn them on again", async () => {
+  await render(
+    <CaptureAttention
+      status={{ supported: true, on: false, wifiOnly: true, health: "notices" }}
+      onFolder={() => {}}
+    />,
+  );
+  expect(host.textContent).toContain("Automatic uploads turned off");
+  expect(host.textContent).toContain("then turn uploads on below");
+});
+it("a recording that waited too long is added by hand, with no number of days", async () => {
+  await render(
+    <CaptureAttention
+      status={{ supported: true, on: true, wifiOnly: true, health: "expired" }}
+      onFolder={() => {}}
+    />,
+  );
+  expect(host.querySelector("small")?.textContent).toBe(
+    "Recordings that waited too long are not uploaded by themselves. Open the lead to add one by hand.",
+  );
 });
 it("says nothing when all is well, uploads are off or the app is older", async () => {
   for (const health of ["ok", "off", undefined]) {

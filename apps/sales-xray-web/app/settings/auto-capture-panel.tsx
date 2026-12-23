@@ -135,7 +135,9 @@ export function AutoCapturePanel({
       </p>
       <p>
         {status.on && consentOn
-          ? "On: matched lead calls upload in the background after a 60-second Undo window."
+          ? uploadsWord(status, choice)?.wants
+            ? "On, but lead calls wait on this phone. The check above says why."
+            : "On: matched lead calls upload in the background after a 60-second Undo window."
           : status.on
             ? "Agree to automatic analysis to resume uploads. You can still choose a recording to analyse."
             : status.offSinceMs

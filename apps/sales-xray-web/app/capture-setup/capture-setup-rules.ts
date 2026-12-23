@@ -70,6 +70,8 @@ export type PhoneFacts = Readonly<{
   newestDurationMs: number | null;
   /** A call placed from the app found its recording (the phone's own check). */
   testCall: boolean;
+  /** Call history is allowed; null when this build has none, or the phone doesn't say. */
+  callHistory: boolean | null;
 }>;
 
 export function phoneFacts(
@@ -104,6 +106,10 @@ export function phoneFacts(
     newestMs: recorder?.newestMs ?? null,
     newestDurationMs: recorder?.newestDurationMs ?? null,
     testCall: setup.checks.testCall === true,
+    callHistory:
+      setup.callLogSupported === false || capture?.callLogSupported === false
+        ? null
+        : (capture?.callLogMatch ?? null),
   };
 }
 
