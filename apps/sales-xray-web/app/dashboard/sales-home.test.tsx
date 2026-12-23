@@ -592,6 +592,55 @@ it("shows a computer how the last day went until today's first call, and opens i
   }
 });
 
+// 23 Dec 2026: after a day off the days before it were asked one after another.
+it("asks yesterday first, then the days before it together, and has the day at once next time", async () => {
+  desktopUi.calm = true;
+  const ago = (days: number) => shiftDay(indiaToday(), -days);
+  const seller = "/v1/lead-desk/performance/sellers?days=1";
+  const back = () =>
+    asked()
+      .filter((path) => path.includes("&on="))
+      .map((path) => path.split("&on=")[1]);
+  const shown = () =>
+    host.querySelector('[aria-label^="Today\'s calls"] dl')?.textContent;
+  try {
+    answer({
+      "/v1/lead-desk?fresh=1": owner(desk([])),
+      "/v1/lead-desk/team": team({ new: 4 }),
+      [seller]: effort(false),
+      [`${seller}&on=${ago(1)}`]: effort(false),
+      [`${seller}&on=${ago(3)}`]: effort(true),
+      ...counts("all", 4, 7, 2),
+    });
+    const network = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    // The nearer of the days before yesterday answers last.
+    let nearer!: () => void;
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith(`&on=${ago(2)}`)) {
+        await new Promise<void>((resolve) => (nearer = resolve));
+        return new Response(JSON.stringify(effort(false)));
+      }
+      return network(input, init);
+    });
+    await mount(true);
+    await settle();
+    expect(back()).toEqual([ago(1), ago(2), ago(3), ago(4)]);
+    expect(shown()).toBe("");
+    await act(async () => nearer());
+    await settle();
+    expect(shown()).toContain("Connected7");
+    const before = shown();
+    // Home left and opened again: that day stands there from the first moment.
+    await act(async () => root.unmount());
+    host.remove();
+    vi.mocked(globalThis.fetch).mockImplementation(() => new Promise(() => {}));
+    await mount(true);
+    expect(shown()).toBe(before);
+  } finally {
+    desktopUi.calm = false;
+  }
+});
+
 it("looks back four days at most, and a phone asks for none of them", async () => {
   const seller = "/v1/lead-desk/performance/sellers";
   const routes = {

@@ -85,7 +85,7 @@ import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderNotice } from "../shell/calm/older/older-notice";
 import { shortCount } from "../performance/short-count";
 import { NeedsNow, clearWords } from "./needs-now";
-import { useHomeRead } from "./home-load";
+import { keepHome, useHomeKept, useHomeRead } from "./home-load";
 import { dayName, indiaToday, shiftDay, useHomeDay } from "./home-day";
 import { COUNT_ONLY, LATE_LEADS } from "./overdue";
 import { watchCarouselSwipe } from "../telemetry-controls";
@@ -1979,32 +1979,52 @@ const DAYS_LOOKED = 4;
 type LastDay = { side: FloorSide; day: string; effort: Effort };
 
 /** The last day before today with calls on the lead type shown: what today has
- *  to beat before its first call. "wait" while it is read, null without one. */
+ *  to beat before its first call. "wait" while it is read, null without one.
+ *  Read once today, it is there at once the next time. */
 function useLastDay(side: FloorSide, on: boolean): LastDay | "wait" | null {
   const today = indiaToday();
-  const [last, setLast] = useState<LastDay | "wait" | null>("wait");
+  const kept = `last-day:${side}`;
+  const before = useHomeKept<LastDay>(kept);
+  const [last, setLast] = useState<LastDay | "wait" | "failed" | null>("wait");
   useEffect(() => {
     if (!on) return;
     const controller = new AbortController();
     const { signal } = controller;
-    void (async () => {
-      for (let back = 1; back <= DAYS_LOOKED; back += 1) {
-        const day = shiftDay(today, -back);
-        const effort = await readEffort(1, signal, false, day);
-        if (signal.aborted) return;
-        if (teamDay(effort, side)?.attempted) {
-          setLast({ side, day, effort });
-          return;
-        }
+    const read = async (back: number): Promise<LastDay | null> => {
+      const day = shiftDay(today, -back);
+      const effort = await readEffort(1, signal, false, day);
+      return teamDay(effort, side)?.attempted ? { side, day, effort } : null;
+    };
+    const find = async (): Promise<LastDay | null> => {
+      const yesterday = await read(1);
+      if (yesterday || signal.aborted) return yesterday;
+      // After a day off: the days before it together, and the nearest one.
+      const earlier = Array.from({ length: DAYS_LOOKED - 1 }, (_, index) =>
+        read(index + 2),
+      );
+      void Promise.allSettled(earlier);
+      for (const day of earlier) {
+        const found = await day;
+        if (found) return found;
       }
-      setLast(null);
-    })().catch(() => {
-      // The line stands without that day.
-      if (!signal.aborted) setLast(null);
-    });
+      return null;
+    };
+    find().then(
+      (found) => {
+        if (signal.aborted) return;
+        keepHome(kept, found, today);
+        setLast(found);
+      },
+      () => {
+        // The line stands without that day, or with what it said before.
+        if (!signal.aborted) setLast("failed");
+      },
+    );
     return () => controller.abort();
-  }, [on, side, today]);
-  return last && last !== "wait" && last.side !== side ? "wait" : last;
+  }, [kept, on, side, today]);
+  if (last === "failed") return before;
+  if (last === "wait" || (last && last.side !== side)) return before ?? "wait";
+  return last;
 }
 
 /** A day with no calls on the lead type shown: one line that says so and the
