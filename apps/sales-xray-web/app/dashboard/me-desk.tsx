@@ -307,8 +307,8 @@ function WorkInbox({
     ...follows.filter((row) => row.late),
     ...taskRows.filter((row) => row.late),
     ...firsts,
+    // A task still to come stands in My tasks right below, not here too.
     ...follows.filter((row) => !row.late && !afterToday(row)),
-    ...taskRows.filter((row) => !row.late),
   ];
   const lists: Record<Tab, InboxRow[]> = {
     priority,
@@ -596,6 +596,7 @@ export function MeDesk({
             own={own}
             inbound={desk?.sides?.inbound ?? null}
             onSide={chooseSide}
+            short
           />
         ) : null}
         <NextUp lead={own?.next_lead ?? null} />
@@ -615,9 +616,9 @@ export function MeDesk({
         ) : null}
         {desk ? (
           <div className={styles.plan}>
-            {/* An empty day has no plan card: My tasks above says so, with
-                Add task, and Done today takes the row. */}
-            {all === null || today.length ? (
+            {/* A day without a follow-up has no plan card: My tasks above holds
+                its tasks, and Done today takes the row. */}
+            {today.some((row) => row.kind === "lead") ? (
               <TodaysPlan rows={today} waiting={all === null} />
             ) : null}
             <TodayPerformance

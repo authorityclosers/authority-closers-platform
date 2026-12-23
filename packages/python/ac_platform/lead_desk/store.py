@@ -1563,6 +1563,7 @@ class LeadDesk:
         for key in {journeys.pipeline_of(lead) for lead in leads}:
             await self._labels(key)
         names = await self._names(lead.owner_person_id for lead in leads)
+        photos = await person_photos.photo_urls(self.db, (lead.owner_person_id for lead in leads))
         day_end = self._day_start() + timedelta(days=1)
         full = bool((await self.settings())[1].get("show_full_phones"))
         kinds = await self._next_task_kinds(leads)
@@ -1582,6 +1583,9 @@ class LeadDesk:
                 update={
                     **summaries[lead.id].model_dump(exclude={"sla"}),
                     "sla": summaries[lead.id].sla,
+                    "owner_photo_url": photos.get(lead.owner_person_id)
+                    if lead.owner_person_id
+                    else None,
                 }
             )
             for lead in leads

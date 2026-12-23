@@ -353,13 +353,13 @@ function Funnel({
           value={talkTime(connected ? talked / connected : 0)}
           words="a call"
         />
-        <Fact
-          Icon={Crosshair}
-          value={
-            share(effort.cold.leads_attempted, effort.cold.eligible) ?? "0%"
-          }
-          words="cold called"
-        />
+        {effort.cold.eligible ? (
+          <Fact
+            Icon={Crosshair}
+            value={share(effort.cold.leads_attempted, effort.cold.eligible)!}
+            words="cold called"
+          />
+        ) : null}
       </div>
     </section>
   );

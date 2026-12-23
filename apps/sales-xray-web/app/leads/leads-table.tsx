@@ -974,7 +974,12 @@ export function LeadsTable({
       case "owner":
         return row.owner_name ? (
           <span className={styles.owner} title={displayName(row.owner_name)}>
-            <Avatar name={row.owner_name} size={20} />
+            <Avatar
+              key={row.owner_photo_url ?? row.owner_name}
+              name={row.owner_name}
+              photoUrl={row.owner_photo_url ?? undefined}
+              size={20}
+            />
             <span className={styles.ownerWord}>
               {displayName(row.owner_name).split(" ")[0]}
             </span>

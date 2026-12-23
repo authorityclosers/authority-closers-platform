@@ -11481,7 +11481,7 @@ fieldset.form {
   min-width: 0;
 }
 
-.indexRow [data-mode="inline"] > button {
+.filterIndex .indexRow [data-mode="inline"] > button {
   padding-right: 14px;
   border-bottom: 0;
 }
