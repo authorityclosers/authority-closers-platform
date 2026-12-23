@@ -98,6 +98,32 @@ it("leaves switches, signing in and the call report alone", async () => {
   expect(works("save")).toBeNull();
 });
 
+it("leaves signing in and out, agreeing and plans alone wherever they stand", async () => {
+  for (const feature of [
+    "settings_signin_emails_send_code",
+    "shell_settings_menu_sign_out",
+    "settings_index_sign_out",
+    "account_delete_delete_my_account",
+    "askdipak_ai_consent_agree",
+    "connect_person_consent_allow",
+    "capture_setup_flow_i_agree",
+    "consent_renewal_main_accept",
+    "settings_plan_overview_yes_stop_renewal",
+    "plans_checkout_drawer_pay",
+    "billing_main_cancel_renewal",
+  ]) {
+    at("save").setAttribute("data-sx-feature", feature);
+    at("save").click();
+    await busy("save", "Saving…");
+    expect([feature, works("save")]).toEqual([feature, null]);
+    await free("save", "Save");
+  }
+  at("save").setAttribute("data-sx-feature", "leads_assigning_in_save");
+  at("save").click();
+  await busy("save", "Saving…");
+  expect(works("save")).toBe("light");
+});
+
 it("only fades a button that draws its own layer", async () => {
   at("save").innerHTML = 'Save<span style="position: absolute"></span>';
   at("save").click();

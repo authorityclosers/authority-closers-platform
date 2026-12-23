@@ -23,8 +23,10 @@ export const WORKING = "data-sx-working";
 
 const BUTTON = 'button, a[href], [role="button"], [role="menuitem"]';
 const CHOICE = '[role="switch"], [role="tab"], [role="radio"], [role="option"]';
+/** By name, wherever they stand: Settings has its own sign out and plan, and
+ *  each screen that asks for a yes its own words. */
 const OWN_LOOK =
-  /^(signin|account_delete|account_settings|billing|plans|consent)_/;
+  /^(account_delete|account_settings|billing|plans|settings_plan_overview)_|(^|_)(sign_?in|sign_?out|consent|i_agree)(_|$)/;
 const OWN_PAGE = /^\/(login|signup|auth|plans|account|billing)(\/|$)/;
 
 /** Answered by the server with another site's page. */
