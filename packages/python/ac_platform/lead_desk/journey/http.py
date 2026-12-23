@@ -51,7 +51,7 @@ from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
 from ac_platform.lead_desk import meetings as meeting_rows
-from ac_platform.lead_desk import outbound, routing_rules, visit_tools
+from ac_platform.lead_desk import outbound, routing_rules, sender, visit_tools
 from ac_platform.lead_desk.contracts import (
     DEAL_AMOUNT_MAX,
     Board,
@@ -564,6 +564,8 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
                 request
             ) as auth:
                 actor = auth.resolved.actor
+                if write:
+                    sender.require_same(request, actor)
                 tenant_id = actor.tenant_id
                 if (
                     tenant_id is None
