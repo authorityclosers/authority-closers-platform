@@ -27,7 +27,9 @@ import {
  * where to work (/welcome?pick=1); a brand-new account (no organisation, no
  * calls) goes to /welcome once; someone already in a business who has never
  * added a role or a photo is asked for those two (/welcome?about=1, owner,
- * 10 Dec 2026). Everyone else, and every later visit, stays.
+ * 10 Dec 2026). Everyone else, and every later visit, stays. On the website
+ * only two companies make a question: everyone has their own calls beside
+ * theirs, and a member of one company would be asked at every sign-in.
  * While it decides, the page carries data-sx-first-run, so "Set up this phone"
  * waits and the two never open together (one flow, owner 25 Oct 2026).
  *
@@ -45,8 +47,11 @@ export function FirstRunGate({ website = false }: { website?: boolean }) {
   const organisations = access?.workspaces
     ? access.workspaces.filter((item) => item.kind === "organisation").length
     : null;
-  const enabled = access?.workspaces
-    ? access.workspaces.filter((item) => item.sales_xray_enabled).length
+  const places = access?.workspaces
+    ? access.workspaces.filter(
+        (item) =>
+          item.sales_xray_enabled && (!website || item.kind === "organisation"),
+      ).length
     : null;
 
   useEffect(() => {
@@ -58,7 +63,7 @@ export function FirstRunGate({ website = false }: { website?: boolean }) {
       return;
     }
     holdFirstRun(true);
-    if (needsPick(enabled ?? 0)) {
+    if (needsPick(places ?? 0)) {
       forgetFreshSignIn();
       window.location.replace(PICK_PATH);
       return;
@@ -110,7 +115,7 @@ export function FirstRunGate({ website = false }: { website?: boolean }) {
       controller.abort();
       holdFirstRun(false);
     };
-  }, [personId, organisations, enabled, website, upload]);
+  }, [personId, organisations, places, website, upload]);
 
   return null;
 }

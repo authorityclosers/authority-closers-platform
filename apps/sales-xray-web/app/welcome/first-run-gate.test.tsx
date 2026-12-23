@@ -138,7 +138,7 @@ it("asks nothing of someone who comes to Home long after the sign-in", async () 
 
 it("asks nothing on Home while a recording is being sent", async () => {
   const two = [
-    workspace("00000000-0000-4000-8000-000000000002", "personal"),
+    workspace("00000000-0000-4000-8000-000000000002", "organisation"),
     workspace("00000000-0000-4000-8000-000000000003", "organisation"),
   ];
   sending = { getSnapshot: () => ({ phase: "uploading" }) };
@@ -196,7 +196,7 @@ it("asks nothing of a member who has a photo", async () => {
 
 it("asks on the website's Home too, where a sign-in lands, not in the phone apps", async () => {
   const two = [
-    workspace("00000000-0000-4000-8000-000000000002", "personal"),
+    workspace("00000000-0000-4000-8000-000000000002", "organisation"),
     workspace("00000000-0000-4000-8000-000000000003", "organisation"),
   ];
   noteFreshSignIn();
@@ -213,4 +213,16 @@ it("asks on the website's Home too, where a sign-in lands, not in the phone apps
   root = createRoot(host);
   await mount(two, <FirstRunGate website />);
   expect(replace).toHaveBeenCalledWith(PICK_PATH);
+});
+
+// Everyone has a workspace for their own calls: a member of one company is not
+// asked where to work at every sign-in on the website.
+it("asks a member of one company nothing on the website", async () => {
+  noteFreshSignIn();
+  await mount(
+    [workspace("a", "personal"), workspace("b", "organisation")],
+    <FirstRunGate website />,
+  );
+  expect(replace).not.toHaveBeenCalled();
+  expect(readSetupMark(PERSON)).toBe("not-needed");
 });
