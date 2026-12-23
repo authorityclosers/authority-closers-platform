@@ -25,7 +25,6 @@ import {
   UserRoundCheck,
   type LucideIcon,
 } from "lucide-react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 
@@ -38,6 +37,7 @@ import { displayName } from "../display-name";
 import { SlideText } from "../report-library/call-parts";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { tick } from "../ui/haptics";
+import { late } from "../ui/late";
 import desk from "./growth-desk.module.css";
 import styles from "./growth-phone.module.css";
 import { GrowthQuiet } from "./growth-quiet";
@@ -68,11 +68,11 @@ const turn = (index: number) =>
   ({ "--in": `${index * 55}ms` }) as CSSProperties;
 
 // The floor's cards and faces come from Home, loaded when Growth shows them.
-const SellerCards = dynamic(
+const SellerCards = late(
   () => import("../dashboard/team-floor").then((module) => module.SellerCards),
-  { loading: () => <div className={styles.cardsRoom} aria-hidden="true" /> },
+  () => <div className={styles.cardsRoom} aria-hidden="true" />,
 );
-const Face = dynamic(() =>
+const Face = late(() =>
   import("../dashboard/team-floor").then((module) => module.Face),
 );
 

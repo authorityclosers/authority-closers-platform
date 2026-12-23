@@ -71,9 +71,25 @@
       calc(var(--i, 0) * 0.4s) infinite;
   }
 }
+/* Nothing slides: the name takes the row's whole width, over two lines when it
+   needs them, and the day and whose call it is stand under it. */
 @media (prefers-reduced-motion: reduce) {
+  .row .link {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    gap: 2px 8px;
+  }
   .name {
+    grid-column: 2 / -1;
+    overflow-wrap: anywhere;
     white-space: normal;
+  }
+  .link .date {
+    grid-area: 2 / 2;
+  }
+  .link .owner {
+    grid-area: 2 / 3;
+    justify-self: start;
   }
 }
 @keyframes recent-name {
@@ -400,6 +416,23 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  /* The name has the first line to itself: ⋯ opens beside the day instead of
+     over it. */
+  .more {
+    top: auto;
+    bottom: 3px;
+    transform: none;
+  }
+  .row:hover .more,
+  .row:focus-within .more,
+  .row[data-menu-open] .more {
+    transform: none;
+  }
+  .row:hover .date,
+  .row:focus-within .date,
+  .row[data-menu-open] .date {
+    opacity: 1;
+  }
   .row,
   .mark i {
     animation: none;

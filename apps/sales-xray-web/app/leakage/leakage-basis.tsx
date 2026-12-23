@@ -18,7 +18,6 @@ import {
   ListChecks,
   type LucideIcon,
 } from "lucide-react";
-import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -26,12 +25,13 @@ import { inr } from "../dashboard/revenue-client";
 import { clock, dayWords } from "../organisation/setup/work-hours-card";
 import { STEP_KEY } from "../shell/step-back";
 import { Button } from "../ui/kit";
+import { late } from "../ui/late";
 import { Sheet } from "../ui/sheet";
 import styles from "./leakage-basis.module.css";
 import type { LeakageBasis, LeakageReport } from "./leakage-types";
 import { dateOf } from "./reason-words";
 
-const LeakageSettingsSheet = dynamic(() =>
+const LeakageSettingsSheet = late(() =>
   import("./leakage-settings").then((module) => module.LeakageSettingsSheet),
 );
 

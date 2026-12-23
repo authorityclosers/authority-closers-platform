@@ -433,9 +433,9 @@ it("gives an owner both lead types first, then either one alone", async () => {
   expect(buttons).toContain("Controls");
   expect(buttons).toContain("Me");
   // The team's size comes from the day's own read.
-  expect(
-    host.querySelector('a[href="/organisation?tab=team"]')?.textContent,
-  ).toBe("1Your team");
+  expect(host.querySelector('a[href="/settings/team"]')?.textContent).toBe(
+    "1Your team",
+  );
   expect(host.querySelector('a[href="/reports"]')).not.toBeNull();
   // The owner's own work, none today: one line with Add task, no empty cards.
   const own = host.querySelector('[aria-label="My tasks"]');

@@ -6077,9 +6077,10 @@ export function LeadCard({
   // With no call to answer, the question is "Called from another phone? Log
   // a call": it waits under the brief, the first screen being the lead's.
   const idleLog = isValidElement(outcome) && outcome.type === LogThis;
-  const logCall = idleLog
-    ? (outcome.props as Parameters<typeof LogThis>[0]).onOpen
+  const logThis = idleLog
+    ? (outcome.props as Parameters<typeof LogThis>[0])
     : null;
+  const logCall = logThis?.onOpen ?? null;
   // The dock says what it holds, so its phone layout needs no :has() (Dipak's
   // Xiaomi, 18 Dec 2026: the Call pill still took three lines): "log" with
   // Log a call beside Call, "round" with Log a call in a calling round.
@@ -6224,8 +6225,13 @@ export function LeadCard({
                 <>
                   {/* "Called elsewhere? · Log a call" with the band, so a
                       notice over the dock never covers it (Leads part 06). */}
-                  {idleLog ? (
-                    <div className={page.dockLog}>{question}</div>
+                  {logThis ? (
+                    <div
+                      className={page.dockLog}
+                      data-news={logThis.hint ? "" : undefined}
+                    >
+                      {question}
+                    </div>
                   ) : null}
                   {primaryAction}
                 </>,

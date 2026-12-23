@@ -9856,11 +9856,23 @@ fieldset.form {
     margin-right: 8px;
   }
 
+  /* Never past the strip's end: a long stage takes a second line. */
   .leadLine > .leadFace[data-compact] .leadSubWords > .leadStage {
     order: 2;
     flex: 1 0 auto;
+    max-width: calc(100% - 50px);
     padding: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
     line-height: var(--sx-leading-24);
+  }
+
+  /* With no next step the strip ends in a chevron, beside the stage. */
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]:not(:has(.leadWhy))
+    .leadStage {
+    max-width: calc(100% - 76px);
   }
 
   .leadLine > .leadFace[data-compact] .leadSub[data-aged] > .leadWhy {
@@ -11622,6 +11634,58 @@ fieldset.form {
     flex: none;
     margin-left: -8px;
     white-space: nowrap;
+  }
+
+  /* A long source (a file's own list name, "Facebook Leads 18 Dec") gives way
+     instead: its end fades out before the time, so when the lead came and
+     whose it is are always there. The fade lies in the gap, so words that fit
+     are never dimmed. */
+  .leadLine > .leadFace[data-compact] .leadSub[data-aged] .leadMeta[data-long] {
+    flex-wrap: nowrap;
+    gap: 16px;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta[data-long]
+    > .leadSourcePart {
+    flex: 0 1 auto;
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta[data-long]
+    > .leadSourcePart
+    .leadSource {
+    margin-right: -10px;
+    padding-right: 10px;
+    text-overflow: clip;
+    -webkit-mask-image: linear-gradient(to left, transparent, black 10px);
+    mask-image: linear-gradient(to left, transparent, black 10px);
+  }
+
+  .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta[data-long]
+    > .leadSourcePart
+    > .leadSourceMark {
+    flex: none;
+  }
+}
+
+/* Beside a long source the owner's face says whose it is; a wide phone has
+   room for the name too. */
+@media (max-width: 399.98px) {
+  .leadFace[data-compact] .leadMeta[data-long] > .leadOwnerWord > .ownerName {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 

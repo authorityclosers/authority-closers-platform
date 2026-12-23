@@ -424,7 +424,7 @@
   .row {
     min-height: 48px;
   }
-  .logOut {
+  .logOut.logOut {
     min-height: 40px;
   }
 }

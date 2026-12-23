@@ -117,6 +117,17 @@ async function open({
   // Only the first rows open it here, however slow this machine is today
   // (the wait itself: after-first-paint.test.ts).
   (await scheduler?.())?.resetFirstPaintForTests(false, 60_000);
+  // What is asked together is answered together: with a clock each, a few
+  // milliseconds apart, a machine could draw between the desk's answer and the
+  // list's (seen once on CI, 23 Dec 2026).
+  let next: Promise<void> | null = null;
+  const together = () =>
+    (next ??= new Promise((done) =>
+      window.setTimeout(() => {
+        next = null;
+        done();
+      }, delay),
+    ));
   function Spy() {
     // Installed while the first render runs: before any effect reads.
     useState(() => {
@@ -134,18 +145,14 @@ async function open({
         // The sides' numbers, a little late (the fixture keeps them for the
         // desktop layout's fresh=1 only).
         if (path.startsWith("/v1/lead-desk/sides"))
-          return new Promise((resolve) =>
-            window.setTimeout(() => {
-              sidesAt = Date.now();
-              resolve(Response.json(SIDES));
-            }, delay),
-          );
-        return new Promise((resolve, reject) =>
-          window.setTimeout(() => {
-            if (path.startsWith("/v1/lead-desk/leads?")) listAnswered = true;
-            inner(input, init).then(resolve, reject);
-          }, delay),
-        );
+          return together().then(() => {
+            sidesAt = Date.now();
+            return Response.json(SIDES);
+          });
+        return together().then(() => {
+          if (path.startsWith("/v1/lead-desk/leads?")) listAnswered = true;
+          return inner(input, init);
+        });
       };
       return true;
     });

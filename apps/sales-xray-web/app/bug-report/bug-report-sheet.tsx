@@ -38,7 +38,6 @@ import {
   Vibrate,
   X,
 } from "lucide-react";
-import dynamic from "next/dynamic";
 import {
   useCallback,
   useEffect,
@@ -55,6 +54,7 @@ import { notify } from "../notice-center";
 import { useCommandSource } from "../ui/command-registry";
 import { tick } from "../ui/haptics";
 import { Button } from "../ui/kit";
+import { late } from "../ui/late";
 import { Sheet } from "../ui/sheet";
 import {
   BugReportError,
@@ -110,9 +110,8 @@ import { enterSends, keySendAsks, stopAskingOnKeySend } from "./key-send";
 import type { AdvancedSeed } from "./advanced-reporter";
 
 // The large editor loads only when someone opens it.
-const AdvancedReporter = dynamic(
-  () => import("./advanced-reporter").then((module) => module.AdvancedReporter),
-  { ssr: false },
+const AdvancedReporter = late(() =>
+  import("./advanced-reporter").then((module) => module.AdvancedReporter),
 );
 
 /** Screens that can show call details or messages: no picture unless chosen. */

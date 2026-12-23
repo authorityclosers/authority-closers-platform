@@ -37,7 +37,6 @@ import {
   Users,
   UsersRound,
 } from "lucide-react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
@@ -97,9 +96,14 @@ import {
   ReportsGlyph,
 } from "./nav-glyphs";
 import { RailTip } from "./rail-tip";
-import { usePlacePrefetch, useHoverPrefetch } from "./route-prefetch";
+import {
+  PREFETCH_PLACES,
+  usePlacePrefetch,
+  useHoverPrefetch,
+} from "./route-prefetch";
 import { ScreenLink } from "./screen-link";
 import { warmKept } from "./kept-data";
+import { CompanyName } from "./company-name";
 import { useComputerWindow } from "./computer-window";
 import { KeptTabs } from "./kept-tabs";
 import {
@@ -118,7 +122,7 @@ import {
 import { LEAKAGE_HREF, LeakyPipe } from "../leakage/leaky-pipe";
 import { can } from "../organisation/roles";
 import { warmCallsList } from "../calls-cache";
-import { RouteLoading } from "./route-loading";
+import { readyOutline, RouteLoading } from "./route-loading";
 import {
   claimShell,
   releaseShell,
@@ -186,6 +190,7 @@ import { pagePlaceOf } from "./page-place";
 import { DeskBack, DeskName, PhoneLead } from "./phone-lead";
 import { plainTap } from "./step-back";
 import { haptic, tick } from "../ui/haptics";
+import { late } from "../ui/late";
 import { inNextFrame, watchSizes } from "../ui/on-resize";
 import { DueSoonWatch } from "../leads/due-soon";
 import { PushKeeper } from "./push-keeper";
@@ -317,43 +322,33 @@ const SWITCH_LAND_MS = 320;
  */
 // Out of the start: each loads once the page is quiet, or when first opened
 // (orchestrator, 24 Oct 2026: mid-tier phones took ~4.7 s to show Home).
-const BugReportHost = dynamic(
-  () =>
-    import("../bug-report/bug-report-sheet").then(
-      (module) => module.BugReportHost,
-    ),
-  { ssr: false },
+const BugReportHost = late(() =>
+  import("../bug-report/bug-report-sheet").then(
+    (module) => module.BugReportHost,
+  ),
 );
-const FeedbackHost = dynamic(
-  () =>
-    import("../feedback/feedback-prompt").then((module) => module.FeedbackHost),
-  { ssr: false },
+const FeedbackHost = late(() =>
+  import("../feedback/feedback-prompt").then((module) => module.FeedbackHost),
 );
-const SettingsMenu = dynamic(
-  () => import("./settings-menu").then((module) => module.SettingsMenu),
-  { ssr: false },
+const SettingsMenu = late(() =>
+  import("./settings-menu").then((module) => module.SettingsMenu),
 );
-const CommandBar = dynamic(
-  () => import("../ui/command-bar").then((module) => module.CommandBar),
-  { ssr: false },
+const CommandBar = late(() =>
+  import("../ui/command-bar").then((module) => module.CommandBar),
 );
-const CreateOrganisationDialog = dynamic(
-  () =>
-    import("./create-organisation-dialog").then(
-      (module) => module.CreateOrganisationDialog,
-    ),
-  { ssr: false },
+const CreateOrganisationDialog = late(() =>
+  import("./create-organisation-dialog").then(
+    (module) => module.CreateOrganisationDialog,
+  ),
 );
 
 const loadCaptureDialogs = () => import("../leads/capture-dialogs");
-const AddLeadDialog = dynamic(
-  () => loadCaptureDialogs().then((module) => module.AddLeadDialog),
-  { ssr: false },
+const AddLeadDialog = late(() =>
+  loadCaptureDialogs().then((module) => module.AddLeadDialog),
 );
 const loadAddTask = () => import("../leads/add-task-sheet");
-const AddTaskSheet = dynamic(
-  () => loadAddTask().then((module) => module.AddTaskSheet),
-  { ssr: false },
+const AddTaskSheet = late(() =>
+  loadAddTask().then((module) => module.AddTaskSheet),
 );
 
 const RAIL_NAME_STYLE: CSSProperties = {
@@ -719,11 +714,13 @@ function LightboxShellFrame({
   }, []);
   useGlide(railRef, `.${styles.areaActive} .${styles.railPill}`, litArea);
   useGlide(tabBarRef, `[aria-current="page"] .${styles.tabPill}`, litTab);
-  // ...and, once quiet, the calls list Home and Calls open with.
+  // ...and, once quiet, those places' outlines, and the calls list Home and
+  // Calls open with.
   usePlacePrefetch(authenticated && !loading, () => {
+    PREFETCH_PLACES.forEach(readyOutline);
     void warmCallsList(recentContextKey);
   });
-  useHoverPrefetch(authenticated);
+  useHoverPrefetch(authenticated, readyOutline);
 
   const toggleCollapsed = () => {
     const next = !collapsed;
@@ -1451,7 +1448,7 @@ function LightboxShellFrame({
               icon: <MailPlus size={17} />,
               keywords: "member team invite",
               tone: "rose" as const,
-              run: () => go("/organisation?tab=members&invite=1"),
+              run: () => go("/settings/team?invite=1"),
             },
           ]
         : []),
@@ -1730,20 +1727,8 @@ function LightboxShellFrame({
       <Plus size={18} strokeWidth={2.5} aria-hidden="true" />
     </button>
   );
-  const homeWords = (workspaceLabel ?? "").trim().split(/\s+/);
-  const homeNameTop =
-    homeWords.length > 1 ? homeWords.slice(0, -1).join(" ") : null;
-  const homeNameLast = homeWords[homeWords.length - 1] ?? "";
-  // Each line's length sizes it to the room beside the buttons, never cut.
-  const letters = (words: string) =>
-    ({ "--sx-home-chars": Math.max(1, words.length) }) as CSSProperties;
   const homeNameLines = workspaceLabel ? (
-    <span>
-      {homeNameTop ? (
-        <small style={letters(homeNameTop)}>{homeNameTop}</small>
-      ) : null}
-      <b style={letters(homeNameLast)}>{homeNameLast}</b>
-    </span>
+    <CompanyName name={workspaceLabel} />
   ) : null;
   const personalWorkspace = workspaces.find(
     (workspace) =>
@@ -2830,13 +2815,12 @@ function LightboxShellFrame({
           open
           onClose={() => setCreateOpen(false)}
           onCreated={(tenantId) =>
-            void handleSelectWorkspace(
-              tenantId,
-              "/organisation?tab=members",
-            ).then((moving) => {
-              // Created, but the switch failed: its corner card offers a retry.
-              if (!moving) setCreateOpen(false);
-            })
+            void handleSelectWorkspace(tenantId, "/settings/team").then(
+              (moving) => {
+                // Created, but the switch failed: its corner card offers a retry.
+                if (!moving) setCreateOpen(false);
+              },
+            )
           }
         />
       ) : null}

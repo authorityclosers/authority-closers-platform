@@ -757,8 +757,8 @@ export function CaptureSetupPanel() {
           total={rows?.length ?? 0}
           label={rows ? readyLine : "Checking"}
         >
-          <b>{rows ? `${ready.length} of ${rows.length}` : "…"}</b>
-          <small>ready</small>
+          <b>{rows ? ready.length : "…"}</b>
+          <small>{rows ? `of ${rows.length}` : "phones"}</small>
         </Ring>
         <div className={family.heroBody}>
           <h2 id="org-capture-setup" className={family.heroTitle}>

@@ -58,7 +58,7 @@ export function usePurchaseCheckout(
     if (inFlight.current) return;
     if (access?.authenticated !== true) {
       if (access?.requestAccountSignIn) access.requestAccountSignIn();
-      else router.push(`/login?returnTo=${encodeURIComponent(signInReturnTo)}`);
+      else router.push(`/login?next=${encodeURIComponent(signInReturnTo)}`);
       return;
     }
     inFlight.current = true;

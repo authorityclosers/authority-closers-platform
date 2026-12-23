@@ -366,7 +366,7 @@ export function CallAiSettingsSection() {
                 icon={Users}
                 tone="company"
                 title="One seller's level"
-                href="/organisation?tab=team"
+                href="/settings/team"
               />
             ) : null}
           </PhoneRows>
@@ -446,7 +446,7 @@ export function CallAiSettingsSection() {
           // walk, ph1-24, 1 Nov 2026: the old way landed on Match leads).
           <Link
             data-sx-feature="call_ai_settings_foot"
-            href="/organisation?tab=team"
+            href="/settings/team"
             className={styles.foot}
           >
             <span>

@@ -741,7 +741,7 @@ function TeamHero({ rows }: { rows: readonly CaptureTeamRow[] | null }) {
       <div className={family.hero} aria-busy="true">
         <Ring done={0} total={0} label="Checking phones">
           <b>…</b>
-          <small>ready</small>
+          <small>phones</small>
         </Ring>
         <div className={family.heroBody}>
           <h2 className={family.heroTitle}>Checking phones…</h2>
@@ -766,8 +766,8 @@ function TeamHero({ rows }: { rows: readonly CaptureTeamRow[] | null }) {
         total={rows.length}
         label={`${ready} of ${rows.length} phones ready`}
       >
-        <b>{`${ready} of ${rows.length}`}</b>
-        <small>ready</small>
+        <b>{ready}</b>
+        <small>{`of ${rows.length}`}</small>
       </Ring>
       <div className={family.heroBody}>
         <h2 className={family.heroTitle}>
@@ -1220,7 +1220,7 @@ function CallsTable({
         <Link
           data-sx-feature="org_organisation_calls_open"
           className={styles.textLink}
-          href="/calls"
+          href="/analysis/calls"
           prefetch={false}
         >
           Open {CALLS_PAGE_NAME}

@@ -22,7 +22,6 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -42,6 +41,8 @@ import { markStep } from "../shell/step-back";
 import { DidntLoad } from "../ui/didnt-load";
 import { tick } from "../ui/haptics";
 import { Avatar, Empty, PageHeader } from "../ui/kit";
+import { late } from "../ui/late";
+import { ReadyParts } from "../ui/ready-parts";
 import { useWorkspaceAccess } from "../workspace-access";
 import {
   agoWords,
@@ -86,21 +87,33 @@ import {
 const TITLE = "Revenue leakage";
 const BACK = { href: "/reports", label: "Results" };
 
-const ReasonPage = dynamic(() =>
-  import("./reason-page").then((module) => module.ReasonPage),
+const ReasonPage = late(
+  () => import("./reason-page").then((module) => module.ReasonPage),
+  LeakageOutline,
 );
-const ReasonSkeleton = dynamic(() =>
-  import("./reason-page").then((module) => module.ReasonSkeleton),
+const ReasonSkeleton = late(
+  () => import("./reason-page").then((module) => module.ReasonSkeleton),
+  LeakageOutline,
 );
-const PersonPage = dynamic(() =>
-  import("./leakage-person").then((module) => module.PersonPage),
+const PersonPage = late(
+  () => import("./leakage-person").then((module) => module.PersonPage),
+  LeakageOutline,
 );
-const PersonSkeleton = dynamic(() =>
-  import("./leakage-person").then((module) => module.PersonSkeleton),
+const PersonSkeleton = late(
+  () => import("./leakage-person").then((module) => module.PersonSkeleton),
+  LeakageOutline,
 );
-const BasisSheet = dynamic(() =>
+const BasisSheet = late(() =>
   import("./leakage-basis").then((module) => module.BasisSheet),
 );
+/** What a tap on the report opens, and what stands there while it is read. */
+const NEXT = [
+  ReasonSkeleton,
+  PersonSkeleton,
+  ReasonPage,
+  PersonPage,
+  BasisSheet,
+];
 
 const turn = (index: number) =>
   ({ "--in": `${index * 55}ms` }) as CSSProperties;
@@ -851,6 +864,7 @@ export function LeakageView({
         <span>How we work this out</span>
         <ChevronRight size={18} strokeWidth={2.2} aria-hidden="true" />
       </button>
+      <ReadyParts parts={NEXT} />
       {basis === null ? null : (
         <BasisSheet
           report={report}
@@ -973,6 +987,11 @@ function Report() {
   const now = params.get("now") === "1";
   const person = params.get("seller") === "1" ? filters.person : null;
   const read = useLeakage(filters);
+  // A link straight to one: its page is here by the time the report is read.
+  useEffect(() => {
+    if (reason) void ReasonPage.load();
+    else if (person) void PersonPage.load();
+  }, [reason, person]);
   // A reason and a person are pages of their own on this address: each is a
   // step for the app's own Back, as another address would be (step-back.ts).
   // The same page for everyone again takes its own place.

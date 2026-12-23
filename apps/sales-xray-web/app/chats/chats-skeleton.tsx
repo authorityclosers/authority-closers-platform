@@ -15,6 +15,7 @@ import { Skeleton, SkeletonRow } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
 import styles from "./chats.module.css";
 import { InboxBarSkeleton } from "./inbox-phone";
+import { useNoChatsYet } from "./none-yet";
 
 /** The list beside the open chat (and, on wide screens, the lead). */
 export function ChatsFrame({
@@ -107,6 +108,18 @@ export function ThreadListSkeleton({ rows = 8 }: { rows?: number }) {
   );
 }
 
+/** The whole list pane while the chats are read. */
+export function ChatListSkeleton({ manages }: { manages: boolean }) {
+  const none = useNoChatsYet();
+  return (
+    <>
+      <InboxBarSkeleton manages={manages} none={none} />
+      <FiltersSkeleton scopes={manages} />
+      {none ? null : <ThreadListSkeleton />}
+    </>
+  );
+}
+
 export function ChatsSkeleton() {
   // Unknown yet: keep the row's place (most who open Chats on a team manage it).
   const manages = useManagesChats();
@@ -120,13 +133,7 @@ export function ChatsSkeleton() {
     >
       <ChatsFrame
         open={false}
-        list={
-          <>
-            <InboxBarSkeleton manages={manages !== false} />
-            <FiltersSkeleton scopes={manages !== false} />
-            <ThreadListSkeleton />
-          </>
-        }
+        list={<ChatListSkeleton manages={manages !== false} />}
         thread={<PickHint />}
       />
     </AcquisitionShell>

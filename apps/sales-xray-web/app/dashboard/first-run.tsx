@@ -67,7 +67,7 @@ export function FirstRun({ team }: { team: FirstRunTeam }) {
               data-sx-feature="home_setup_team_open"
               className={styles.step}
               prefetch={false}
-              href="/organisation?tab=team"
+              href="/settings/team?invite=1"
             >
               <Step
                 icon={<UsersRound size={20} />}

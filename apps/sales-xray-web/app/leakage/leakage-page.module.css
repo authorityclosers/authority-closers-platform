@@ -1080,6 +1080,11 @@
     line-height: var(--sx-leading-36);
   }
 
+  /* Beside a figure this size, one small space reads as none. */
+  .kind small {
+    margin-left: 3px;
+  }
+
   .kind:not(:disabled):hover {
     background: linear-gradient(
       180deg,

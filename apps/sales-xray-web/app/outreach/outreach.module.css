@@ -681,6 +681,21 @@
   }
 }
 
+/* A narrow phone (360 px): the seller's face stands at the end of the lead's
+   own line, so when it went out keeps one line beside every channel (the open
+   row says the name). */
+@container outreach (max-width: 345px) {
+  .leadByName {
+    display: none;
+  }
+
+  .leadDetails summary:not([data-replied]) {
+    grid-template-areas:
+      "face name name by chev"
+      "face sent when when chev";
+  }
+}
+
 /* "No reply" is what most rows say, so where it has no column of its own only
    an answer is said. */
 @container outreach (max-width: 619.98px) {

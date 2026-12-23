@@ -34,10 +34,11 @@ const ALLOWED = new Set([
   "app/shell/phone-lead.module.css | font-size: min(var(--sx-text-xl), 22px, var(--sx-bar-fit))",
   // The workspace's name fits its line on a phone, never cut (owner, 13 Nov 2026).
   "app/shell/lightbox-shell.module.css | font-size: max(11px, min(var(--sx-text-2xs), var(--sx-ws-fit)))",
-  // The same for its two lines beside the company's mark (22 Dec 2026).
-  "app/shell/lightbox-shell.module.css | font-size: min(var(--sx-text-xs), var(--sx-home-fit))",
-  "app/shell/lightbox-shell.module.css | font-size: min(var(--sx-text-xl), 19px, var(--sx-home-fit))",
-  "app/shell/lightbox-shell.module.css | font-size: min(var(--sx-text-xl), 17px, var(--sx-home-fit))",
+  // The same for its two lines beside the company's mark (22 Dec 2026), never under the
+  // scale's smallest step: a line still too long slides (23 Dec 2026).
+  "app/shell/lightbox-shell.module.css | font-size: max( var(--sx-home-least), min(var(--sx-text-xs), var(--sx-home-fit)) )",
+  "app/shell/lightbox-shell.module.css | font-size: max( var(--sx-home-least), min(var(--sx-text-xl), 19px, var(--sx-home-fit)) )",
+  "app/shell/lightbox-shell.module.css | font-size: max( var(--sx-home-least), min(var(--sx-text-xl), 17px, var(--sx-home-fit)) )",
 ]);
 /** The call Report's printable document keeps its own document scale (owner, 3 Nov 2026). */
 const ALLOWED_FILES = new Set(["app/report-document.module.css"]);

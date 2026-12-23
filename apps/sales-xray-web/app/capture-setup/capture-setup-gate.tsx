@@ -21,7 +21,6 @@
  * recording check opens again at the next open, a day after a Not now.
  */
 
-import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
@@ -56,12 +55,11 @@ import {
   type CaptureStep,
 } from "./capture-setup-rules";
 import { PERMISSIONS_ATTRIBUTE } from "./permissions-rules";
+import { late } from "../ui/late";
 
 // The flow loads when it opens: most starts never show it.
-const CaptureSetupFlow = dynamic(
-  () =>
-    import("./capture-setup-flow").then((module) => module.CaptureSetupFlow),
-  { ssr: false },
+const CaptureSetupFlow = late(() =>
+  import("./capture-setup-flow").then((module) => module.CaptureSetupFlow),
 );
 
 const OPEN_EVENT = "sx-capture-setup-open";

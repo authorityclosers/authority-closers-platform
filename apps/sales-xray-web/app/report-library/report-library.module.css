@@ -2323,7 +2323,9 @@
     display: none;
   }
 
-  .row .rowMeta::after {
+  /* The seller stands after the time. A seller's own list names nobody, so
+     nothing follows and the time ends the line. */
+  .row .rowMeta[data-owned]::after {
     content: " ·";
   }
 

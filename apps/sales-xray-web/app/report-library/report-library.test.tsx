@@ -509,6 +509,28 @@ describe("Calls page", () => {
     expect(names).toEqual(["calls-2026-11-13-to-2026-11-13.csv"]);
   });
 
+  it("ends a call's line at its time when it names no seller", async () => {
+    api.acquisition.mockImplementation(async () => ({
+      submissions: [
+        {
+          ...submission(FIXTURES[0]!),
+          owner_person_id: id(77),
+          owner_name: "Fictional Seller",
+        },
+        submission(FIXTURES[1]!),
+      ],
+      next_cursor: null,
+    }));
+    await open();
+    const lines = all('[class*="rowMeta"]');
+    // The dot after the time is drawn only for a line with a seller after it.
+    expect(lines.map((line) => line.hasAttribute("data-owned"))).toEqual([
+      true,
+      false,
+    ]);
+    expect(all('[class*="chipOwner"]')).toHaveLength(1);
+  });
+
   it("writes one plain row a call", () => {
     expect(
       callsCsv(

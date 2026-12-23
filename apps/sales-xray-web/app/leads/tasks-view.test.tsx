@@ -16,10 +16,10 @@ vi.mock("../notice-center", () => ({
 }));
 // Both forms load on demand; here stand-ins say which one opened and answer as
 // the real ones do.
-vi.mock("next/dynamic", async () => {
+vi.mock("../ui/late", async () => {
   const { createElement, Fragment } = await import("react");
   return {
-    default: (load: () => unknown) => {
+    late: (load: () => unknown) => {
       const edits = String(load).includes("edit-task-sheet");
       return function FormStandIn({
         open,

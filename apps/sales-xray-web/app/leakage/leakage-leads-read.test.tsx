@@ -10,7 +10,9 @@ const desk = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
-vi.mock("next/dynamic", () => ({ default: () => () => null }));
+vi.mock("../ui/late", () => ({
+  late: () => Object.assign(() => null, { load: async () => {} }),
+}));
 vi.mock("../workspace-access", () => ({
   useWorkspaceAccess: () => ({
     authenticated: true,

@@ -349,7 +349,7 @@ export function startSteps(
       key: "team",
       title: "Add your team",
       hint: "Invite your sellers",
-      href: "/organisation?tab=team",
+      href: "/settings/team?invite=1",
       icon: UsersRound,
       done: false,
     });

@@ -292,7 +292,7 @@ export function SummaryView() {
       ) : (
         <div className={listStyles.empty}>
           <p>No sellers in this workspace yet.</p>
-          <Link className={listStyles.retry} href="/organisation?tab=team">
+          <Link className={listStyles.retry} href="/settings/team?invite=1">
             Invite your team
           </Link>
         </div>

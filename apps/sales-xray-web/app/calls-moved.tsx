@@ -15,7 +15,8 @@ import { useAppRouter } from "./shell/app-router";
 export function CallsMoved() {
   const router = useAppRouter();
   useEffect(() => {
-    const today = `${CALLS_PATH}${window.location.search}`;
+    const { search, hash } = window.location;
+    const today = `${CALLS_PATH}${search}${hash}`;
     if (router) router.replace(today);
     else window.location.replace(today);
   }, [router]);

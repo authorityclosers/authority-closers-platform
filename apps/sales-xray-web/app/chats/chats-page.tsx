@@ -42,23 +42,22 @@ import {
 } from "./chats-client";
 import { refreshChats, useChats } from "./chats-store";
 import {
+  ChatListSkeleton,
   ChatsFrame,
   ChatsSkeleton,
-  FiltersSkeleton,
   PickHint,
-  ThreadListSkeleton,
   useManagesChats,
 } from "./chats-skeleton";
 import { ThreadFilters, ThreadList } from "./thread-list";
 import {
   InboxBar,
-  InboxBarSkeleton,
   inboxOf,
   NO_INBOX_FILTER,
   type InboxFilter,
 } from "./inbox-phone";
 import { LeadPanel, LeadSheetDialog } from "./lead-panel";
 import { readPanelChoice, savePanelChoice, useMedia } from "./media";
+import { noteChats } from "./none-yet";
 import { ThreadView } from "./thread-view";
 
 const CLOCK_EVERY_MS = 30 * 1000;
@@ -190,6 +189,10 @@ export function ChatsRoute() {
   }, []);
 
   const threads = useMemo(() => list?.threads ?? [], [list]);
+  // The next outline knows whether there was anything to show.
+  useEffect(() => {
+    if (list) noteChats(contextKey, !list.threads.length);
+  }, [contextKey, list]);
   const openThread =
     (opened &&
       threads.find((thread) =>
@@ -355,11 +358,7 @@ export function ChatsRoute() {
               />
             </>
           ) : (
-            <>
-              <InboxBarSkeleton manages={canManage} />
-              <FiltersSkeleton scopes={canManage} />
-              <ThreadListSkeleton />
-            </>
+            <ChatListSkeleton manages={canManage} />
           )
         }
         thread={

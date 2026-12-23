@@ -10,11 +10,14 @@ const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 const handOver = vi.hoisted(() => vi.fn());
 const read = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("next/dynamic", () => ({
-  default: () =>
-    function Player({ evidence }: { evidence: { quote: string } }) {
-      return <li data-player="">{evidence.quote}</li>;
-    },
+vi.mock("../ui/late", () => ({
+  late: () =>
+    Object.assign(
+      function Player({ evidence }: { evidence: { quote: string } }) {
+        return <li data-player="">{evidence.quote}</li>;
+      },
+      { load: async () => {} },
+    ),
 }));
 vi.mock("../leads/lead-handoff", () => ({ handOverLead: handOver }));
 vi.mock("./leakage-client", async (original) => ({

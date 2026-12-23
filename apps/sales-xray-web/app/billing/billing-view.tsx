@@ -379,7 +379,7 @@ export function BillingView({
                 <Link
                   data-sx-feature="billing_main_analyse_a_call"
                   className={styles.ghost}
-                  href="/new-analysis"
+                  href="/analysis/new"
                 >
                   Analyse a call
                 </Link>

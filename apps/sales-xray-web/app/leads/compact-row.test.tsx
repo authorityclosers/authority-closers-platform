@@ -551,3 +551,30 @@ it("puts the seller's own photo by their name, and their initial without one", a
   );
   expect(face.textContent).toBe("· Fictional");
 });
+
+// A file's own list name can be longer than the row has room for: it gives way
+// to the time and the owner on a phone (leads.module.css, data-long).
+it("marks a long source, so the time and the owner keep their place", async () => {
+  const meta = () => host.querySelector('[class*="leadMeta"]');
+  const draw = (source_label: string) =>
+    act(async () =>
+      root.render(
+        <ul>
+          <LeadLine
+            row={{ ...row, source: "csv", source_label }}
+            onOpen={() => {}}
+            showOwner
+            compact
+          />
+        </ul>,
+      ),
+    );
+  await draw("Expo list");
+  expect(meta()?.hasAttribute("data-long")).toBe(false);
+  await draw("Fictional expo list, day two");
+  expect(meta()?.hasAttribute("data-long")).toBe(true);
+  // The whole name is there to read, with the time and the owner after it.
+  expect(meta()?.textContent).toContain("Fictional expo list, day two");
+  expect(meta()?.querySelector("[data-lead-age]")).not.toBeNull();
+  expect(meta()?.textContent).toContain("Fictional");
+});

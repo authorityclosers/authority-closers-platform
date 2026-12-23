@@ -146,7 +146,7 @@ it("uses live on-sale prices, retains the display fallback and signs in before c
   expect(text()).toContain("Subtotal (1 seat)");
   await click("Review total");
   expect(checkout).not.toHaveBeenCalled();
-  expect(push).toHaveBeenCalledWith("/login?returnTo=%2Fplans");
+  expect(push).toHaveBeenCalledWith("/login?next=%2Fplans");
   await render(
     <PlansPurchase
       client={{
