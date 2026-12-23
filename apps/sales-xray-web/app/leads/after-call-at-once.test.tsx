@@ -28,9 +28,17 @@ vi.mock("./native-phone", async (original) => ({
   },
 }));
 
+// Whose phone this is, for what it keeps of the answers saved on it.
+const who = vi.hoisted(() => ({ access: null as unknown }));
+vi.mock("../workspace-access", async (original) => ({
+  ...(await original<typeof import("../workspace-access")>()),
+  useWorkspaceAccess: () => who.access,
+}));
+
 import { resetBackCloseForTests } from "../ui/back-close";
 import { LeadSheet, rememberAppCall } from "./lead-sheet";
 import type { LeadDetail } from "./leads-client";
+import { answeredCallFor } from "./pending-answer";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -82,6 +90,7 @@ beforeEach(() => {
   localStorage.clear();
   phone.listeners.clear();
   phone.forgotten = [];
+  who.access = null;
   Element.prototype.scrollIntoView = () => undefined;
   vi.stubGlobal(
     "fetch",
@@ -231,4 +240,22 @@ it("doesn't ask again when the phone reports a call answered already", async () 
     endedMs: Date.now() + 60_000,
   });
   expect(document.querySelector("[data-wrap-up]")).not.toBeNull();
+});
+
+it("doesn't ask again on a lead opened anew, when the report came after the next lead's answer", async () => {
+  who.access = { context: { personId: "person-1", tenantId: "tenant-1" } };
+  await open();
+  dialled();
+  await back();
+  await act(async () => tile("Not connected").click());
+  await flush();
+  expect(answers()).toHaveLength(1);
+  answeredCallFor("tenant-1:person-1", "another-lead");
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await open();
+  await report(talked);
+  expect(document.querySelector("[data-wrap-up]")).toBeNull();
+  expect(document.body.textContent).not.toContain("How did the call");
+  expect(phone.forgotten).toContain(LEAD);
 });

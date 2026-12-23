@@ -546,6 +546,60 @@ def test_an_answer_saved_late_keeps_the_day_the_call_agreed(postgres_harness: En
     assert chosen.lead.next_action_at == opened_with
 
 
+def test_the_call_back_promised_for_today_is_not_set_again_by_the_call_that_made_it(
+    postgres_harness: Engine,
+) -> None:
+    """Agreed in the first call: call back today. The seller answers it, calls back a
+    little early and leaves the next call as it stood: not the hour just called at."""
+    seeded = _owned_call(postgres_harness)
+    heard = _heard_at(postgres_harness, seeded)
+    assert _add(postgres_harness, heard + timedelta(minutes=16)) == 2
+    lead_id, tenant = seeded["lead_id"], seeded["owner"].tenant_id
+    noon = datetime.combine(
+        datetime.now(IST).date() + timedelta(days=1), datetime.min.time().replace(hour=12), IST
+    )
+    with postgres_harness.begin() as connection:
+        connection.execute(
+            update(LeadTask)
+            .where(LeadTask.lead_id == lead_id, LeadTask.kind == "call_back")
+            .values(starts_at=noon + timedelta(minutes=10), created_at=noon - timedelta(hours=2))
+        )
+
+    def answer(at: datetime) -> Any:
+        return _desk(
+            postgres_harness,
+            seeded["viewer"],
+            lambda desk: desk.dispose(
+                lead_id,
+                Disposition(
+                    command_id=uuid4(),
+                    expected_revision=_lead(postgres_harness, lead_id).revision,
+                    connected=True,
+                    stage="interested",
+                    follow_up_at=noon + timedelta(hours=22),
+                    follow_up_chosen=False,
+                ),
+            ),
+            at,
+        )
+
+    # The call that agreed it, answered late: its hour stands.
+    first = answer(noon - timedelta(minutes=90))
+    assert first.lead.next_action_at == noon + timedelta(minutes=10)
+    with postgres_harness.begin() as connection:
+        connection.execute(
+            insert(LeadEvent).values(
+                id=uuid4(),
+                tenant_id=tenant,
+                lead_id=lead_id,
+                kind="call",
+                data={"direction": "out", "seconds": 90},
+                created_at=noon - timedelta(minutes=3),
+            )
+        )
+    assert answer(noon).lead.next_action_at == noon + timedelta(hours=22)
+
+
 def test_a_day_agreed_without_a_time_is_at_the_teams_opening(postgres_harness: Engine) -> None:
     seeded = _owned_call(postgres_harness)
     tenant = seeded["owner"].tenant_id

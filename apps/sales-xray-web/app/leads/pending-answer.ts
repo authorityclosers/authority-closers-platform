@@ -38,8 +38,9 @@ type Store = {
   account: string;
   pending: PendingAnswer | null;
   answered: string[];
-  /** The last answer saved here, for a call the phone reports after it. */
-  last?: { leadId: string; at: number };
+  /** When each lead's last answer was saved here, newest first, for a call the
+   *  phone reports after it (also after the next lead's answer). */
+  saved: { leadId: string; at: number }[];
 };
 
 /** A little room for the phone's clock on when the call ended. */
@@ -63,7 +64,8 @@ export function answerAccount(
     : null;
 }
 
-const stamp = (call: PendingAnswer) => `${call.leadId}:${call.startedMs}`;
+const stamp = (call: Pick<PendingAnswer, "leadId" | "startedMs">) =>
+  `${call.leadId}:${call.startedMs}`;
 
 function read(account: string): Store {
   try {
@@ -81,17 +83,18 @@ function read(account: string): Store {
         answered: Array.isArray(raw.answered)
           ? raw.answered.filter((item) => typeof item === "string")
           : [],
-        ...(raw.last &&
-        typeof raw.last.leadId === "string" &&
-        typeof raw.last.at === "number"
-          ? { last: raw.last }
-          : {}),
+        saved: Array.isArray(raw.saved)
+          ? raw.saved.filter(
+              (item) =>
+                typeof item?.leadId === "string" && typeof item.at === "number",
+            )
+          : [],
       };
     }
   } catch {
     // Storage blocked or unreadable: nothing is held.
   }
-  return { account, pending: null, answered: [] };
+  return { account, pending: null, answered: [], saved: [] };
 }
 
 function write(store: Store) {
@@ -102,6 +105,24 @@ function write(store: Store) {
   }
   if (typeof window !== "undefined")
     window.dispatchEvent(new CustomEvent(PENDING_ANSWER_EVENT));
+}
+
+/** Whether this call has its answer, by what was saved on this phone. */
+const isIn = (
+  store: Store,
+  call: Pick<NativeCall, "leadId" | "startedMs" | "endedMs">,
+) =>
+  store.answered.includes(stamp(call)) ||
+  store.saved.some(
+    (item) => item.leadId === call.leadId && endedBefore(call.endedMs, item.at),
+  );
+
+/** This call was answered on this phone, however late the phone reports it. */
+export function callAnswered(
+  account: string | null,
+  call: Pick<NativeCall, "leadId" | "startedMs" | "endedMs">,
+): boolean {
+  return !!account && isIn(read(account), call);
 }
 
 /**
@@ -125,12 +146,7 @@ export function rememberCallToAnswer(
     startedMs: call.startedMs,
     ...(call.appCallId ? { appCallId: call.appCallId } : {}),
   };
-  if (store.answered.includes(stamp(next))) return false;
-  if (
-    store.last?.leadId === call.leadId &&
-    endedBefore(call.endedMs, store.last.at)
-  )
-    return false;
+  if (isIn(store, call)) return false;
   if (
     store.pending?.leadId === next.leadId &&
     store.pending.startedMs === next.startedMs
@@ -161,14 +177,17 @@ export function answeredCallFor(
 ) {
   if (!account) return;
   const store = read(account);
-  const last = { leadId, at: now };
+  const saved = [
+    { leadId, at: now },
+    ...store.saved.filter((item) => item.leadId !== leadId),
+  ].slice(0, KEEP_ANSWERED);
   if (store.pending?.leadId !== leadId) {
-    write({ ...store, last });
+    write({ ...store, saved });
     return;
   }
   write({
     account,
-    last,
+    saved,
     pending: null,
     answered: [stamp(store.pending), ...store.answered].slice(0, KEEP_ANSWERED),
   });

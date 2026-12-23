@@ -5702,10 +5702,11 @@ class LeadDesk:
         return await self.detail(lead.id)
 
     async def _agreed_call(self, lead: Lead) -> Any:
-        """The open call back a call on this lead agreed in the last day, still ahead."""
+        """The open call back a call on this lead agreed in the last day, still ahead. One an
+        earlier call agreed for today is what this call was: it sets no next call again."""
         from ac_platform.lead_desk.models import LeadTask
 
-        return await self.db.scalar(
+        agreed = await self.db.scalar(
             select(LeadTask)
             .where(
                 LeadTask.tenant_id == self.tenant_id,
@@ -5719,6 +5720,66 @@ class LeadDesk:
             .order_by(LeadTask.starts_at, LeadTask.id)
             .limit(1)
         )
+        if (
+            agreed is not None
+            and agreed.starts_at < self._day_start() + timedelta(days=1)
+            and await self._called_since(lead, agreed)
+        ):
+            return None
+        return agreed
+
+    async def _called_since(self, lead: Lead, agreed: Any) -> bool:
+        """Whether the lead was called again after the call that agreed this call back: that
+        call has its answer already, or a newer call is on the history."""
+        source = await self.db.scalar(
+            select(LeadEvent.data["submission_id"].as_string())
+            .where(
+                LeadEvent.tenant_id == self.tenant_id,
+                LeadEvent.lead_id == lead.id,
+                LeadEvent.kind == "task",
+                LeadEvent.data["task_id"].as_string() == str(agreed.id),
+                LeadEvent.data["action"].as_string() == "created",
+            )
+            .limit(1)
+        )
+        calls = (
+            await self.db.scalars(
+                select(LeadEvent).where(
+                    LeadEvent.tenant_id == self.tenant_id,
+                    LeadEvent.lead_id == lead.id,
+                    LeadEvent.kind == "call",
+                )
+            )
+        ).all()
+        own = {
+            str(call.data.get("for_call") or call.id)
+            for call in calls
+            if source is not None and call.data.get("submission_id") == source
+        }
+        made = min(
+            (call.created_at for call in calls if str(call.id) in own), default=agreed.created_at
+        )
+        if any(
+            call.created_at > agreed.created_at
+            and not call.data.get("for_call")
+            and str(call.id) not in own
+            for call in calls
+        ):
+            return True
+        answers = (
+            await self.db.scalars(
+                select(LeadEvent.id).where(
+                    LeadEvent.tenant_id == self.tenant_id,
+                    LeadEvent.lead_id == lead.id,
+                    LeadEvent.kind == "result",
+                    LeadEvent.created_at > made,
+                )
+            )
+        ).all()
+        for answer in answers:
+            if not await self._answer_undone(answer):
+                return True
+        return False
 
     async def _answer_undone(self, event_id: UUID) -> bool:
         return (

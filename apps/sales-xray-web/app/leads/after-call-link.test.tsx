@@ -275,3 +275,24 @@ it.each([
   expect(document.body.textContent).toContain("Ravi Kulkarni");
   expect(document.querySelector("[data-wrap-up]")).toBeNull();
 });
+
+it("shows the lead as it is now after leaving what was agreed half answered", async () => {
+  agreed = [thing("one"), thing("two", { kind: "meeting", label: "Meeting" })];
+  await open(NEWEST);
+  await act(async () => button("Right").click());
+  await settle();
+  const reads = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(([url]) => String(url).endsWith(`/leads/${ONE}`))
+      .length;
+  const before = reads();
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>('[data-sx-feature="wrap_up_later"]')!
+      .click(),
+  );
+  await settle();
+  expect(document.querySelector("[data-wrap-up]")).toBeNull();
+  expect(reads()).toBe(before + 1);
+});
