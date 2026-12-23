@@ -47,6 +47,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import {
+  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -116,6 +117,7 @@ import {
   useHomeKept,
 } from "./home-load";
 import { LaterSheet, SwipeRow, type Later } from "./home-swipe";
+import { noteHomeTasks } from "./home-shape";
 import { breakLength } from "./home-today";
 import { Count } from "./metric-pager";
 import type { HomeDesk, HomeSide } from "./my-day-client";
@@ -132,6 +134,7 @@ import {
   DoneToday,
   SmartCounter,
   TaskMarks,
+  TaskMarksWait,
   TickMark,
   TodayList,
   TodayRow,
@@ -613,8 +616,8 @@ export function SellerOutline({ access }: { access: SidesAccess | null }) {
           ) : null,
         cards: <TodayCards side={side} own={null} tasks={null} />,
         next: <NextCall side={side} own={null} state="loading" />,
-        list: null,
-        done: null,
+        list: <ListWait />,
+        done: <TodayPerformance side={side} own={null} />,
       }}
     />
   );
@@ -647,6 +650,11 @@ export function TodayCards({
   const cold = side === "cold";
   const counts = own?.counts;
   const dayInRow = useContext(DayInScopeRow);
+  // A box per task, where the day has any; the next opening holds their place.
+  const boxes = taskMarks ? taskMarks.done + taskMarks.open > 0 : null;
+  useEffect(() => {
+    if (boxes !== null) noteHomeTasks(boxes);
+  }, [boxes]);
   const cards: {
     key: string;
     label: string;
@@ -707,7 +715,7 @@ export function TodayCards({
   ];
   return (
     <section className={styles.block} aria-labelledby="today-title">
-      <div className={styles.overview}>
+      <div className={styles.overview} data-pill={dayInRow ? undefined : ""}>
         <h2 id="today-title">Today&apos;s overview</h2>
         {own ? (
           dayInRow ? (
@@ -746,7 +754,9 @@ export function TodayCards({
                 unknown={failed && card.value == null}
                 href={card.href}
                 marks={
-                  card.key === "tasks" && taskMarks ? (
+                  card.key !== "tasks" || failed ? null : !taskMarks ? (
+                    <TaskMarksWait />
+                  ) : boxes ? (
                     <TaskMarks done={taskMarks.done} open={taskMarks.open} />
                   ) : null
                 }
@@ -855,7 +865,7 @@ export function NextCall({
         key={side}
         data-side={side}
         className={styles.next}
-        data-lead={lead ? "" : undefined}
+        data-lead={lead ? "" : state === "loading" ? "wait" : undefined}
         aria-labelledby="next-title"
         aria-busy={state === "loading" || undefined}
         {...(bind as unknown as HTMLAttributes<HTMLElement>)}
@@ -875,11 +885,12 @@ export function NextCall({
           ) : null}
         </div>
         {state === "loading" ? (
-          <>
+          <Fragment key="wait">
+            <span className={styles.nextFace} data-wait="" aria-hidden="true" />
             <span className={styles.nextName} data-wait="" aria-hidden="true" />
             <span className={styles.nextWhy} data-wait="" aria-hidden="true" />
             <span className={styles.slot} data-wait="" aria-hidden="true" />
-          </>
+          </Fragment>
         ) : state === "error" ? (
           <>
             <p className={styles.nextName}>Leads didn&apos;t load</p>
@@ -1844,9 +1855,7 @@ export function TodaysList({
       rows={waiting ? [] : rows}
       empty={
         failed ? null : waiting ? (
-          <p className={styles.listQuiet} role="status">
-            Loading tasks…
-          </p>
+          <RowsWait />
         ) : overdue ? (
           <StillDue side={side} due={due} overdue />
         ) : typeof queueLate === "number" && queueLate > 0 ? (
@@ -1855,9 +1864,7 @@ export function TodaysList({
           <StillDue side={side} due={due} overdue={false} />
         ) : queueLate === "wait" ? (
           // The Work queue below is on its way: no "All clear" before it.
-          <p className={styles.listQuiet} role="status">
-            Loading tasks…
-          </p>
+          <RowsWait />
         ) : (
           // A next call is offered only when a lead is waiting for one.
           <AllClear side={side} call={Boolean(own?.next_lead)} />
@@ -1899,6 +1906,33 @@ export function TodaysList({
     />
   );
 }
+
+/** The list's rows on the way: a follow-up's button, words and chips, twice. */
+function RowsWait() {
+  return (
+    <ul className={styles.rowsWait} role="status" aria-label="Loading tasks…">
+      {[0, 1].map((row) => (
+        <li key={row} aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+          <i />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Today's list before the desk is read. */
+const ListWait = () => (
+  <TodayList
+    id="list-title"
+    title="Today's list"
+    rows={[]}
+    empty={<RowsWait />}
+  />
+);
 
 /** The calls on one side's leads, or all of them without a side (Swamini,
  *  4 Nov 2026, #170: Inbound's Recent calls listed Cold calls); a lead with
@@ -2221,7 +2255,9 @@ export function SellerBlocks({
                 onRetry={reload}
                 onMoved={reload}
               />
-            ) : null,
+            ) : state === "error" ? null : (
+              <ListWait />
+            ),
             done: ready ? (
               <div className={styles.doneAndFace}>
                 <TodayPerformance
@@ -2233,14 +2269,11 @@ export function SellerBlocks({
                 />
                 <ChooseFaceLine />
               </div>
-            ) : null,
+            ) : state === "error" ? null : (
+              <TodayPerformance side={shown} own={null} />
+            ),
           }}
         />
-        {/* The page's end keeps the Call band's room, so its last block
-          scrolls clear of it, as Leads' list does. */}
-        {ready && own?.next_lead ? (
-          <div className={styles.bandRoom} aria-hidden="true" />
-        ) : null}
       </>
     </HomeLeadHost>
   );

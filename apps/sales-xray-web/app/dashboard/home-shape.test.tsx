@@ -11,7 +11,9 @@ import {
   noteHomeNeeds,
   noteHomeQuiet,
   noteHomeRole,
+  noteHomeTasks,
 } from "./home-shape";
+import { SellerOutline, TodayCards } from "./seller-home";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -23,6 +25,7 @@ function open(at: Date) {
   html.removeAttribute("data-home-quiet");
   html.removeAttribute("data-home-needs");
   html.removeAttribute("data-home-role");
+  html.removeAttribute("data-home-tasks");
   html.style.removeProperty("--home-needs-row");
   vi.setSystemTime(at);
   new Function(homeShapeInitScript())();
@@ -39,6 +42,7 @@ afterEach(() => {
   vi.useRealTimers();
   html.removeAttribute("data-home-quiet");
   html.removeAttribute("data-home-needs");
+  html.removeAttribute("data-home-tasks");
   html.style.removeProperty("--home-needs-row");
 });
 
@@ -84,13 +88,60 @@ it("keeps the shape of Needs you now beside the day, and its row's height", () =
 });
 
 it("opens as ever where the kept shape can't be read", () => {
-  for (const kept of ["{", "null", '{"n":"<b>","h":"9000"}', "[]"]) {
+  for (const kept of ["{", "null", '{"n":"<b>","h":"9000","t":1}', "[]"]) {
     window.localStorage.setItem("sx:home-shape", kept);
     expect(() => open(AFTERNOON)).not.toThrow();
     expect(quiet()).toBe(false);
     expect(html.hasAttribute("data-home-needs")).toBe(false);
     expect(html.style.getPropertyValue("--home-needs-row")).toBe("");
+    expect(html.hasAttribute("data-home-tasks")).toBe(false);
   }
+});
+
+it("holds the place of a seller's task boxes where their last Home had some", () => {
+  vi.setSystemTime(AFTERNOON);
+  noteHomeTasks(true);
+  open(MORNING);
+  expect(html.hasAttribute("data-home-tasks")).toBe(true);
+  noteHomeTasks(false);
+  open(MORNING);
+  expect(html.hasAttribute("data-home-tasks")).toBe(false);
+});
+
+// 23 Dec 2026: a seller's first Home of the day moved down twice when its
+// numbers came: the Past days pill made its title row higher, and an empty row
+// for the day's task boxes made all four tiles higher.
+it("keeps a seller's tiles and Next action in their places while the numbers come", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root: Root = createRoot(host);
+  await act(async () => root.render(<SellerOutline access={null} />));
+  const row = () => host.querySelector("#today-title")?.parentElement;
+  const tile = () => host.querySelector('[data-card="tasks"]')!;
+  expect(row()?.hasAttribute("data-pill")).toBe(true);
+  expect(tile().querySelector("[data-wait]")).not.toBeNull();
+  // Next action waits as the card it becomes: face, name, chips, the Call.
+  const next = host.querySelector('[data-lead="wait"]');
+  expect(next?.querySelectorAll(":scope > [data-wait]")).toHaveLength(4);
+
+  const cards = (open: number) => (
+    <TodayCards
+      side="inbound"
+      own={null}
+      tasks={open}
+      taskMarks={{ done: 0, open }}
+    />
+  );
+  await act(async () => root.render(cards(0)));
+  expect(row()?.hasAttribute("data-pill")).toBe(true);
+  // No task, no row for its box; the next opening holds none either.
+  expect(tile().children).toHaveLength(4);
+  expect(html.hasAttribute("data-home-tasks")).toBe(false);
+  await act(async () => root.render(cards(2)));
+  expect(tile().querySelectorAll("i")).toHaveLength(2);
+  expect(html.hasAttribute("data-home-tasks")).toBe(true);
+  await act(async () => root.unmount());
+  host.remove();
 });
 
 it("draws both outlines of the day, the round Controls button's place, and one of the two by the stylesheet", async () => {
