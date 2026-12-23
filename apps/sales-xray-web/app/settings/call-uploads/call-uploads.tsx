@@ -12,6 +12,7 @@ import {
   CircleCheck,
   CircleSlash,
   ChevronRight,
+  Smartphone,
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -73,21 +74,26 @@ export function CallUploads() {
   const [now, setNow] = useState(() => Date.now());
   /** The phone has answered, or its time to answer has passed. */
   const [answered, setAnswered] = useState(false);
+  /** Its list of calls is read: until then there are no figures, never a 0. */
+  const [listed, setListed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [agreeing, setAgreeing] = useState(false);
   const [shareHelp, setShareHelp] = useState(false);
 
   const refresh = useCallback(() => {
-    void Promise.all([
-      autoCaptureStatus(),
-      setupStatus(),
-      autoCaptureStates(),
-    ]).then(([nextStatus, nextSetup, nextItems]) => {
-      setStatus(nextStatus);
-      setSetup(nextSetup);
-      setItems(nextItems);
+    // The list takes a slow phone much longer: what is wrong doesn't wait for it.
+    void Promise.all([autoCaptureStatus(), setupStatus()]).then(
+      ([nextStatus, nextSetup]) => {
+        setStatus(nextStatus);
+        setSetup(nextSetup);
+        setNow(Date.now());
+        setAnswered(true);
+      },
+    );
+    void autoCaptureStates().then((next) => {
+      setItems(next);
       setNow(Date.now());
-      setAnswered(true);
+      setListed(true);
     });
   }, []);
 
@@ -144,7 +150,7 @@ export function CallUploads() {
   const asking = where === "android" && !answered;
   const top: Headline = asking
     ? {
-        tone: "off",
+        tone: "blocked",
         title: "Checking this phone",
         line: "This takes a few seconds.",
         action: null,
@@ -152,8 +158,9 @@ export function CallUploads() {
     : headline(where, status, setup, now);
   const { today, waiting, failed } = counts(items, now);
   const wifiOnly = status?.wifiOnly ?? false;
-  const Icon =
-    top.tone === "ok"
+  const Icon = asking
+    ? Smartphone
+    : top.tone === "ok"
       ? CircleCheck
       : top.tone === "blocked"
         ? CircleSlash
@@ -280,6 +287,7 @@ export function CallUploads() {
         ) : null}
         {where === "android" &&
         status?.supported &&
+        listed &&
         (top.tone === "ok" || top.tone === "attention") ? (
           <dl className={styles.figures}>
             <div>
