@@ -1,13 +1,17 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, expect, it, vi } from "vitest";
 
-import { depthFor } from "./lead-depth";
+import { depthFor, useLeadDepth } from "./lead-depth";
 
 const css = readFileSync(
   join(process.cwd(), "app/leads/leads.module.css"),
   "utf8",
 );
+afterEach(() => vi.unstubAllGlobals());
+
 /** The @media a rule stands in: the last one opened before it. */
 const mediaOf = (rule: string) => {
   const at = css.indexOf(rule);
@@ -29,4 +33,39 @@ it("gives that depth to a phone's cards only, and to nobody who turned motion of
   const media = mediaOf("scale: var(--lead-scale, 1)");
   expect(media).toContain("(max-width: 899.98px)");
   expect(media).toContain("(prefers-reduced-motion: no-preference)");
+});
+
+// A scroll on a small phone (24 Dec 2026): a row read after another one was
+// changed makes the browser lay out the list again for every row.
+it("reads every row before it changes one, and leaves a row that keeps its size", () => {
+  document.body.innerHTML = `<ul class="leadList">${"<li class='leadLine'></li>".repeat(4)}</ul>`;
+  const rows = [...document.querySelectorAll<HTMLElement>("li")];
+  const did: string[] = [];
+  rows.forEach((row, index) => {
+    row.getBoundingClientRect = () => {
+      did.push("read");
+      return new DOMRect(0, index * 220, 300, 80);
+    };
+    const set = row.style.setProperty.bind(row.style);
+    row.style.setProperty = (name: string, value: string | null) => {
+      did.push("change");
+      set(name, value);
+    };
+  });
+  let frame: FrameRequestCallback = () => undefined;
+  vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => {
+    frame = run;
+    return 1;
+  });
+  const Depth = () => (useLeadDepth(), null);
+  const root = createRoot(document.createElement("div"));
+  act(() => root.render(createElement(Depth)));
+  frame(0);
+  expect(did.lastIndexOf("read")).toBeLessThan(did.indexOf("change"));
+  expect(rows[0].style.getPropertyValue("--lead-scale")).not.toBe("");
+  did.length = 0;
+  window.dispatchEvent(new Event("scroll"));
+  frame(0);
+  expect(did).toEqual(["read", "read", "read", "read"]);
+  act(() => root.unmount());
 });

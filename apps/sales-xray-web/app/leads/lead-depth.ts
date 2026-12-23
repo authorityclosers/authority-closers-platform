@@ -47,6 +47,10 @@ export function useLeadDepth(on = true) {
         'nav[class*="bottomNav"]',
       );
       const edge = bar ? bar.getBoundingClientRect().top - 10 : null;
+      // Every row is read before one is changed: reading after a change makes
+      // the browser style and lay out the list again, row by row.
+      const changed: [HTMLElement, string][] = [];
+      let kissed = false;
       for (const row of document.querySelectorAll<HTMLElement>(ROWS)) {
         const box = row.getBoundingClientRect();
         if (edge !== null) {
@@ -59,14 +63,20 @@ export function useLeadDepth(on = true) {
           const now = performance.now();
           if (crossed && bar && now - lastKiss > 140) {
             lastKiss = now;
-            kissSide = !kissSide;
-            bar.dataset.kiss = kissSide ? "a" : "b";
+            kissed = true;
           }
         }
         if (box.bottom < -40 || box.top > height + 40) continue;
         const offset = (box.top + box.height / 2 - middle) / middle;
-        const { scale } = depthFor(offset);
-        row.style.setProperty("--lead-scale", scale.toFixed(4));
+        const scale = depthFor(offset).scale.toFixed(4);
+        if (row.style.getPropertyValue("--lead-scale") !== scale)
+          changed.push([row, scale]);
+      }
+      for (const [row, scale] of changed)
+        row.style.setProperty("--lead-scale", scale);
+      if (kissed && bar) {
+        kissSide = !kissSide;
+        bar.dataset.kiss = kissSide ? "a" : "b";
       }
     };
     const ask = () => {
