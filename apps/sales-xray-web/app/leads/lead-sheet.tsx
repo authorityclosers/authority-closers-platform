@@ -1135,6 +1135,22 @@ const answerWaits = (leadId: string | null) =>
 /** The moment an answer was kept: its save is looked for from then on. */
 const keptAt = () => Date.now();
 
+/** How long Save waits for the call's own answer to be confirmed; the result
+ *  is saved then, whatever became of the confirmation. */
+export const CONFIRM_WAIT_MS = 3_000;
+
+/** Done once `step` is, or after `ms`: a line that stalls holds nothing up. */
+async function atMost(step: Promise<unknown>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    step.catch(() => undefined),
+    new Promise((resolve) => {
+      timer = setTimeout(resolve, ms);
+    }),
+  ]);
+  clearTimeout(timer);
+}
+
 /** An answer kept on this phone, in the words the Saved screen says. */
 export type KeptAnswer = Readonly<{
   talked: boolean;
@@ -1972,11 +1988,16 @@ export function CallOutcome({
         // stays. The answer always goes on the revision the sheet has, never
         // the newer one the confirmation hands back: the server lets the
         // phone's own writes through and still refuses over a person's change.
-        await confirmPhoneCall(
-          current.lead.lead_id,
-          unconfirmed.event_id,
-          talk === "talked",
-        ).catch(() => undefined);
+        // Nor does one that gets no answer: the result is on this phone, or on
+        // the server, a few seconds after the tap on a line that stalls too.
+        await atMost(
+          confirmPhoneCall(
+            current.lead.lead_id,
+            unconfirmed.event_id,
+            talk === "talked",
+          ),
+          CONFIRM_WAIT_MS,
+        );
       }
       const saved = await dispose(
         current.lead,
