@@ -14,7 +14,8 @@
  *   ?state=seller    a seller opened the address
  *   &decide=fail     a decision doesn't go through
  *   &decide=slow     a decision takes its time
- *   &pair=<id>       opens that pair, as a lead's page does (PAIR_IDS)
+ *   &pair=<id>       opens that pair, as a lead's page does
+ *   &compare=waiting the two side by side never answer (failed: with an error)
  */
 import { useSearchParams } from "next/navigation";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
@@ -258,6 +259,7 @@ function install() {
   const query = new URLSearchParams(window.location.search);
   const state = query.get("state") ?? "few";
   const decide = query.get("decide");
+  const compare = query.get("compare");
   let pairs = [
     ...(state === "none" ? [] : state === "one" ? PAIRS.slice(1, 2) : PAIRS),
   ];
@@ -274,7 +276,18 @@ function install() {
       status,
       headers: { "content-type": "application/json" },
     });
-  const list = () => json({ pairs, total: pairs.length + more, counts: {} });
+  // How much each was worked on comes with the comparison only.
+  const listed = ({ first, second, ...said }: DuplicatePair) => ({
+    ...said,
+    first: { ...first, activity: null },
+    second: { ...second, activity: null },
+  });
+  const list = () =>
+    json({
+      pairs: pairs.map(listed),
+      total: pairs.length + more,
+      counts: {},
+    });
   const wait = (ms: number) =>
     new Promise((done) => window.setTimeout(done, ms));
   window.fetch = async (input, init) => {
@@ -297,6 +310,8 @@ function install() {
         if (state === "failed") return json({}, 503);
         return list();
       }
+      if (compare === "waiting") return new Promise<Response>(() => undefined);
+      if (compare === "failed") return json({}, 503);
       const one = PAIRS.find((item) => item.pair_id === rest.slice(1));
       await wait(250);
       return one

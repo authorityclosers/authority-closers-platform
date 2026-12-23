@@ -423,6 +423,24 @@ it("sets the two people side by side: what is the same, what differs", async () 
   );
 });
 
+it("says first that a pair didn't load, and loads it on Try again", async () => {
+  instead[`GET /duplicates/${uuid(2)}`] = "offline";
+  await show();
+  await open(1);
+  const failure = host.querySelector('[role="alert"]')!;
+  expect(failure.textContent).toContain("This pair didn't load");
+  // Above what the list already said of the two.
+  const said = host.querySelector("dl")!;
+  expect(
+    failure.compareDocumentPosition(said) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(feature("merge")[0].disabled).toBe(true);
+  instead = {};
+  await click(failure.querySelector("button")!);
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(feature("merge")[0].disabled).toBe(false);
+});
+
 it("merges with one tap: the row leaves, and the merge can be taken back", async () => {
   await show();
   await open(1);

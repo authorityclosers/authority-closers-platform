@@ -658,6 +658,8 @@
 .fact dt[data-ghost] {
   width: 48px;
   height: 10px;
+  margin-left: 6px;
+  padding: 0;
   border-radius: 5px;
   background: var(--sx-fill-strong);
 }
@@ -703,6 +705,10 @@
 
   .fact dt {
     padding-left: 0;
+  }
+
+  .fact dt[data-ghost] {
+    margin-left: 0;
   }
 
   .fact dd {

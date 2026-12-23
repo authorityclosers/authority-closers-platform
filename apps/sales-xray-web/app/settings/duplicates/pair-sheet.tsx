@@ -438,7 +438,7 @@ export function PairSheet({
       }
     >
       <div className={styles.compare}>
-        {body}
+        {/* First: below what the list already said it would be out of sight. */}
         {failed ? (
           <DidntLoad
             what="This pair"
@@ -449,6 +449,7 @@ export function PairSheet({
             }}
           />
         ) : null}
+        {body}
       </div>
     </Sheet>
   );
