@@ -280,7 +280,9 @@ function TaskSheet({
 }) {
   const [title, setTitle] = useState("");
   const [when, setWhen] = useState<string | null>(null);
-  const [id, setId] = useState(commandId);
+  // Asked, and no answer came: the same task again is the same request, so it
+  // is never on the list twice; another task is another request.
+  const [asked, setAsked] = useState<{ id: string; what: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const times = taskTimes(now);
   const due = times.find((time) => time.key === when) ?? times[0];
@@ -293,14 +295,14 @@ function TaskSheet({
     const text = title.trim();
     if (busy || !text) return;
     setBusy(true);
+    const starts_at = due.at.toISOString();
+    const what = `${starts_at} ${text}`;
+    const id = asked?.what === what ? asked.id : commandId();
+    setAsked({ id, what });
     try {
-      await giveTask(
-        personId,
-        { kind: "other", title: text, starts_at: due.at.toISOString() },
-        id,
-      );
+      await giveTask(personId, { kind: "other", title: text, starts_at }, id);
       haptic("success");
-      setId(commandId());
+      setAsked(null);
       close();
       notify({
         id: "give-task",

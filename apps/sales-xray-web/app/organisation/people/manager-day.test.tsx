@@ -429,3 +429,19 @@ it("offers no hand over while the team's list didn't load", async () => {
     document.querySelector('[data-sx-feature="person_hand_over_open"]'),
   ).toBeNull();
 });
+
+it("asks for the same task as one request, and for another as another", async () => {
+  await draw();
+  refuse = "The server is busy. Try again.";
+  await press("person_task_open");
+  await press("person_task_ready", "Call every late follow-up first");
+  await press("person_task_save");
+  await press("person_task_save");
+  await press("person_task_ready", "Practise your opening");
+  refuse = null;
+  await press("person_task_save");
+  const ids = sent.map((item) => item.body.command_id);
+  expect(ids).toHaveLength(3);
+  expect(ids[1]).toBe(ids[0]);
+  expect(ids[2]).not.toBe(ids[0]);
+});
