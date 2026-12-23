@@ -7,8 +7,10 @@ import hashlib
 import hmac
 import re
 import secrets
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 from uuid import UUID, uuid4
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -144,7 +146,12 @@ def _exact_consent(value: str | None, required: str | None) -> str | None:
 
 
 class EmailLoginCodeService:
-    """Transactional numeric email-code issue and consume operations."""
+    """Transactional numeric email-code issue and consume operations.
+
+    ``first_wrong`` says whether a wrong code is its sender's first in this send window
+    (http/rate_limits.py ``CodeTries``): the code counts each sender once, and the sender's
+    own few tries are counted in front of it. Without it every wrong code counts.
+    """
 
     def __init__(
         self,
@@ -152,10 +159,15 @@ class EmailLoginCodeService:
         *,
         challenge_secret: bytes | str,
         audit_tenant_id: UUID | None = None,
+        first_wrong: Callable[[str], bool] | None = None,
     ) -> None:
         self.session = session
         self.challenge_secret = challenge_secret
         self.audit_tenant_id = audit_tenant_id
+        self.first_wrong = first_wrong
+        # Set by ``begin`` when this address gets no further email in this send window:
+        # "sent" while its newest code still works, "tries" when wrong codes ended it.
+        self.used_up: Literal["sent", "tries"] | None = None
 
     async def _has_privileged_membership(self, person_id: UUID) -> bool:
         """Reject platform staff while allowing organisation administrators."""
@@ -204,43 +216,41 @@ class EmailLoginCodeService:
         if owner.pending:
             return None
         person = owner.person
-        linked = owner.row
         accepted_consent = (
             _exact_consent(submitted_consent_version, required_consent_version)
-            if consent_accepted
+            if consent_accepted and age_attested is True
             else None
         )
-        if person is not None:
-            if person.status != PersonStatus.ACTIVE.value:
-                if challenge is not None and challenge.consumed_at is None:
-                    challenge.consumed_at = current
-                    await self.session.flush()
-                return None
-            if await self._has_privileged_membership(person.id):
-                if challenge is not None and challenge.consumed_at is None:
-                    challenge.consumed_at = current
-                    await self.session.flush()
-                return None
-            # Existing AC identities do not have their consent record rewritten
-            # by a sign-in challenge. An unverified pre-registration identity
-            # is the exception: mailbox proof may reclaim its untrusted password
-            # only after this challenge binds the current explicit consent. An
-            # extra address proves only itself, never the main one.
-            unverified_main = linked is None and person.email_verified_at is None
-            account_consent = accepted_consent if unverified_main else None
-            if unverified_main and (account_consent is None or age_attested is not True):
-                return None
+        # Existing AC identities do not have their consent record rewritten by a sign-in
+        # challenge. An unverified pre-registration identity is the exception: mailbox proof
+        # may reclaim its untrusted password only after this challenge binds the current
+        # explicit consent. An extra address proves only itself, never the main one.
+        account_consent = (
+            accepted_consent
+            if person is None or (owner.row is None and person.email_verified_at is None)
+            else None
+        )
+        if person is None:
+            mailed = accepted_consent is not None
+        elif person.status != PersonStatus.ACTIVE.value or await self._has_privileged_membership(
+            person.id
+        ):
+            mailed, account_consent = False, None
         else:
-            if accepted_consent is None or age_attested is not True:
-                return None
-            account_consent = accepted_consent
-
+            mailed = (
+                owner.row is not None
+                or person.email_verified_at is not None
+                or accepted_consent is not None
+            )
+        # Every request counts, whoever the address belongs to, so the answers are the same
+        # for all. A code that is not mailed signs nobody in (``verify`` looks again).
         return await self._issue(
             challenge,
             normalized_email,
             current,
             account_consent=account_consent,
             age_attested=age_attested,
+            mailed=mailed,
         )
 
     async def begin_link(
@@ -300,10 +310,12 @@ class EmailLoginCodeService:
             return None
         candidate = _code_hash(self.challenge_secret, normalized_email, code)
         if not hmac.compare_digest(candidate, challenge.token_hash):
-            challenge.failed_attempts += 1
-            if challenge.failed_attempts >= EMAIL_LOGIN_ATTEMPT_LIMIT:
-                challenge.consumed_at = current
-            await self.session.flush()
+            window = f"{challenge.id}:{challenge.send_window_started_at.isoformat()}"
+            if self.first_wrong is None or self.first_wrong(window):
+                challenge.failed_attempts += 1
+                if challenge.failed_attempts >= EMAIL_LOGIN_ATTEMPT_LIMIT:
+                    challenge.consumed_at = current
+                await self.session.flush()
             return None
         return challenge
 
@@ -315,23 +327,48 @@ class EmailLoginCodeService:
         *,
         account_consent: str | None,
         age_attested: bool,
+        mailed: bool = True,
     ) -> IssuedEmailLoginCode | None:
+        """A new code to mail, or None when none goes out. ``mailed`` False only counts the
+        request: a code already in the mailbox stays as it is."""
+
         if challenge is not None:
-            if current < challenge.issued_at + EMAIL_LOGIN_RESEND_AFTER:
+            # The requests so far came without the consent and mailed nothing: with it, this
+            # person gets their first email now, whatever was counted.
+            first_email = account_consent is not None and challenge.consent_version is None
+            if not first_email and current < challenge.issued_at + EMAIL_LOGIN_RESEND_AFTER:
                 return None
             if current < challenge.send_window_started_at + EMAIL_LOGIN_SEND_WINDOW:
-                if (
-                    challenge.sends_in_window >= EMAIL_LOGIN_SEND_LIMIT
-                    or challenge.failed_attempts >= EMAIL_LOGIN_ATTEMPT_LIMIT
-                ):
+                if challenge.failed_attempts >= EMAIL_LOGIN_ATTEMPT_LIMIT:
+                    self.used_up = "tries"
                     return None
                 send_count = challenge.sends_in_window + 1
                 window_started_at = challenge.send_window_started_at
                 failed_attempts = challenge.failed_attempts
+                if send_count > EMAIL_LOGIN_SEND_LIMIT:
+                    self.used_up = "sent"
+                    if not mailed:
+                        return None
+                    if not first_email:
+                        if challenge.consumed_at is None:
+                            # The newest email's code works on from now, for this request.
+                            challenge.expires_at = current + EMAIL_LOGIN_CODE_TTL
+                            challenge.consent_version = account_consent
+                            challenge.age_attested = age_attested is True
+                            await self.session.flush()
+                        return None
+                    send_count = EMAIL_LOGIN_SEND_LIMIT
             else:
                 send_count = 1
                 window_started_at = current
                 failed_attempts = 0
+            if not mailed and challenge.consumed_at is None and current < challenge.expires_at:
+                challenge.issued_at = current
+                challenge.sends_in_window = send_count
+                challenge.send_window_started_at = window_started_at
+                challenge.failed_attempts = failed_attempts
+                await self.session.flush()
+                return None
             challenge_id = challenge.id
         else:
             challenge_id = uuid4()
@@ -394,6 +431,8 @@ class EmailLoginCodeService:
             challenge.send_window_started_at = window_started_at
             challenge.sends_in_window = send_count
             await self.session.flush()
+        if not mailed:
+            return None
         return IssuedEmailLoginCode(challenge_id=challenge_id, generation_id=generation_id)
 
     async def verify(

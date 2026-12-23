@@ -390,12 +390,12 @@ def test_email_login_code_concurrently_provisions_one_account_and_commits_failur
             )
             assert no_full_ack.status_code == 202
             with Session(postgres_harness.engine) as database:
-                assert (
-                    database.scalar(
-                        select(EmailLoginCode).where(EmailLoginCode.normalized_email == email)
-                    )
-                    is None
+                # The request is counted; it carries no consent and mails nothing.
+                counted = database.scalar(
+                    select(EmailLoginCode).where(EmailLoginCode.normalized_email == email)
                 )
+                assert counted is not None
+                assert counted.consent_version is None
                 assert (
                     database.scalar(
                         select(func.count()).select_from(Person).where(Person.email == email)
@@ -726,12 +726,12 @@ def test_email_login_requires_age_attestation_for_eligibility_but_not_verified_s
             assert denied is None
 
         with Session(postgres_harness.engine) as database:
-            assert (
-                database.scalar(
-                    select(EmailLoginCode).where(EmailLoginCode.normalized_email == new_email)
-                )
-                is None
+            counted = database.scalar(
+                select(EmailLoginCode).where(EmailLoginCode.normalized_email == new_email)
             )
+            assert counted is not None
+            assert counted.consent_version is None
+            assert counted.age_attested is False
             credential_before = database.scalar(
                 select(PasswordCredential).where(PasswordCredential.person_id == pending_person_id)
             )
@@ -1131,6 +1131,16 @@ def test_email_login_never_authenticates_privileged_membership(postgres_harness:
             base_url=origin,
         )
         try:
+
+            def mailed() -> int:
+                with Session(postgres_harness.engine) as database:
+                    return database.scalar(
+                        select(func.count())
+                        .select_from(OutboxEvent)
+                        .where(OutboxEvent.event_type == EMAIL_LOGIN_REQUEST_EVENT)
+                    )
+
+            before = mailed()
             privileged_request = await client.post(
                 "/v1/auth/email-code/request",
                 headers={"Origin": origin},
@@ -1138,20 +1148,23 @@ def test_email_login_never_authenticates_privileged_membership(postgres_harness:
             )
             assert privileged_request.status_code == 202
             with Session(postgres_harness.engine) as database:
+                # The request is counted as for every address, and nothing is mailed.
                 assert (
                     database.scalar(
-                        select(EmailLoginCode).where(
-                            EmailLoginCode.normalized_email == privileged_email
-                        )
+                        select(func.count())
+                        .select_from(EmailLoginCode)
+                        .where(EmailLoginCode.normalized_email == privileged_email)
                     )
-                    is None
+                    == 1
                 )
+            assert mailed() == before
             pending_request = await client.post(
                 "/v1/auth/email-code/request",
                 headers={"Origin": origin},
                 json={"email": pending_email, "surface": "sales_xray"},
             )
             assert pending_request.status_code == 202
+            assert mailed() == before + 1
             with Session(postgres_harness.engine) as database:
                 pending_challenge = database.scalar(
                     select(EmailLoginCode).where(EmailLoginCode.normalized_email == pending_email)

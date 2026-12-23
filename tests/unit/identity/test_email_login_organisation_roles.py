@@ -177,4 +177,11 @@ async def test_operations_admin_membership_still_blocks_email_code_sign_in(
     )
 
     assert issued is None
-    assert state.session.query(EmailLoginCode).count() == 0
+    # The request counts as for every address; its code is not mailed and signs nobody in.
+    row = state.session.query(EmailLoginCode).one()
+    code = decrypt_email_login_code(_SECRET, row, generation_id=row.generation_id)
+    verified = await service.verify(
+        email="org-admin@example.test", code=code, required_consent_version=None, now=_NOW
+    )
+    assert verified.person is None
+    assert row.consumed_at is not None
