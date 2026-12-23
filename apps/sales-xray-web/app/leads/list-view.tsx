@@ -67,7 +67,7 @@ import {
   type ManageActions,
   type Selection,
 } from "./manage-bar";
-import { LoadingRows } from "./leads-skeleton";
+import { LoadingRows, TableWait } from "./leads-skeleton";
 import { TagSheet } from "./tag-sheet";
 import {
   DeleteLeadsSheet,
@@ -103,6 +103,7 @@ import {
   rowWindow,
   scrollParent,
 } from "./row-window";
+import { forgetPulse } from "./pulse";
 import { LEAD_SPLIT_HREF } from "../settings/lead-split-line";
 import { useDesk } from "../ui/desk";
 import styles from "./leads.module.css";
@@ -328,7 +329,7 @@ const BulkSheet = late(() =>
   import("./bulk-sheet").then((module) => module.BulkSheet),
 );
 
-// While its code loads, the table's place shows the rows' outline, never an
+// While its code loads, the table's place shows the table's outline, never an
 // empty card under "Show more (50 of 74)" (v1.93: a slow first load at 1440
 // showed Sort and the pager with no table between them).
 const LeadsTable = late(
@@ -340,7 +341,7 @@ const LeadsTable = late(
       aria-busy="true"
       aria-label="Loading leads"
     >
-      <LoadingRows />
+      <TableWait />
     </div>
   ),
 );
@@ -386,6 +387,7 @@ export function ListView({
   query,
   onOpen,
   version,
+  minute,
   actions,
   onChanged,
   onCounts,
@@ -463,6 +465,8 @@ export function ListView({
   query: string;
   onOpen: (leadId: string) => void;
   version: number;
+  /** Quiet minutes passed: the rows' times move on, nothing is read. */
+  minute?: number;
   actions?: RowActions;
   /** Leads were deleted: the desk's counts read again. */
   onChanged?: () => void;
@@ -968,6 +972,7 @@ export function ListView({
       })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
+        forgetPulse();
         setFailed({
           key,
           message:
@@ -1344,6 +1349,7 @@ export function ListView({
     <CachedLeadLine
       key={row.lead_id}
       row={row}
+      minute={minute}
       onOpen={openRow}
       // The owner's name only on someone else's lead.
       showOwner={scope !== "mine" && row.owner_person_id !== me}
@@ -1579,8 +1585,8 @@ export function ListView({
             aria-busy="true"
             aria-label="Loading leads"
           >
-            {/* The row's own outline (Leads part 05). */}
-            <LoadingRows />
+            {/* The row's own outline (Leads part 05), or the table's. */}
+            {asTable ? <TableWait /> : <LoadingRows />}
           </div>
         ) : rows.length === 0 ? (
           <EmptyList
@@ -1651,6 +1657,7 @@ export function ListView({
                     <CachedLeadLine
                       key={row.lead_id}
                       row={row}
+                      minute={minute}
                       onOpen={openRow}
                       showOwner={scope !== "mine" && row.owner_person_id !== me}
                       compact

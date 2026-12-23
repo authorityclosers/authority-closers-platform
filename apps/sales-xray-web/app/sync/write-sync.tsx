@@ -15,6 +15,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { when } from "../leads/leads-client";
+import { tasksChanged } from "../leads/tasks-changed";
 import { dismissNotice, notify } from "../notice-center";
 import { useAppRouter } from "../shell/app-router";
 import { leaveTo } from "../shell/leave-to";
@@ -29,6 +31,7 @@ import {
   retryStorage,
   setWriteIdentity,
   useWrites,
+  writtenTime,
   writtenWords,
   type QueuedWrite,
 } from "./write-queue";
@@ -46,26 +49,34 @@ const leadHref = (leadId: string) =>
 const mayGoAgain = (item: QueuedWrite) =>
   item.status === 409 || item.status === null || item.status === 0;
 
+/** Given to somebody else, or deleted: there is no lead to open here. */
+const leadGone = (item: QueuedWrite) =>
+  item.lead !== null && item.status === 404;
+
 function refusedMessage(item: QueuedWrite, looked: boolean): string {
-  const why =
-    item.status === 409
+  const why = leadGone(item)
+    ? "This lead isn't on your desk any more."
+    : item.status === 409
       ? "The lead changed before this could be sent."
       : item.status === null || item.status === 0
         ? "It waited too long to be sent."
         : "Sales XRay didn't accept it.";
   const words = writtenWords(item);
-  const next = !item.lead
-    ? mayGoAgain(item)
-      ? ""
-      : " Enter it again."
-    : !mayGoAgain(item)
-      ? " Open the lead and enter it again."
-      : looked
-        ? " Still right? Send it again."
-        : " Look at the lead, then send it again.";
+  const time = writtenTime(item);
+  const next = leadGone(item)
+    ? ""
+    : !item.lead
+      ? mayGoAgain(item)
+        ? ""
+        : " Enter it again."
+      : !mayGoAgain(item)
+        ? " Open the lead and enter it again."
+        : looked
+          ? " Still right? Send it again."
+          : " Look at the lead, then send it again.";
   return `${why}${next}${
     words
-      ? ` You wrote: “${words.length > 140 ? `${words.slice(0, 140)}…` : words}”`
+      ? ` You wrote: “${words.length > 140 ? `${words.slice(0, 140)}…` : words}”${time ? `, ${when(time)}` : ""}`
       : ""
   }`;
 }
@@ -162,6 +173,8 @@ export function WriteSync() {
     if (shown.current > 0) {
       shown.current = 0;
       dismissNotice(WAITING_NOTICE);
+      // A task that waited here is on the list now.
+      tasksChanged();
       // Saved only when nothing is left: a refused change has its own card.
       if (!check.length)
         notify({
@@ -234,8 +247,7 @@ export function WriteSync() {
     for (const item of mine) {
       const id = `writes-check-${item.id}`;
       cards.current.add(id);
-      // A lead this workspace doesn't have (404) has nothing to open here.
-      const lead = item.lead && item.status !== 404 ? item.lead : null;
+      const lead = leadGone(item) ? null : item.lead;
       const again = mayGoAgain(item) && (!lead || looked.has(item.id));
       const sendAgain = () => {
         void resendWrite(item.id).then((sent) => {

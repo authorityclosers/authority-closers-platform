@@ -538,6 +538,11 @@
   text-underline-offset: 3px;
 }
 
+/* "2 of them incoming" goes to the next line whole. */
+.missingLine button [data-part] {
+  white-space: nowrap;
+}
+
 .missingLine button[data-fix] {
   color: var(--sx-accent);
   font-weight: 600;
@@ -550,33 +555,39 @@
   outline-offset: 2px;
 }
 
+/* The times end where Fix ends. */
 .missingLine ul {
   display: grid;
   margin: 0;
-  padding: 0 0 0 14px;
+  padding: 0 12px 0 14px;
   list-style: none;
 }
 
 .missingLine li {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 0 12px;
   min-height: 36px;
 }
 
+/* A long name slides in the room the time leaves it. */
 .missingLine li a {
   overflow: hidden;
   color: var(--sx-ink);
-  text-overflow: ellipsis;
+  text-decoration: none;
   white-space: nowrap;
 }
 
 .missingLine li small {
-  flex: none;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
   font-variant-numeric: tabular-nums;
+}
+
+.missingLine li small[data-why] {
+  grid-column: 1 / -1;
 }
 
 @media (pointer: coarse) {

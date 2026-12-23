@@ -10,13 +10,16 @@
  * page, not only while that lead is open. While the answer is missing, every
  * move away from that lead brings the seller back to its question, the same
  * one Home's Finish row opens (handOverAnswer). It draws nothing of its own.
- * In a browser, or once the answer is saved, it does nothing.
+ * In a browser, or once the answer is saved, it does nothing. Nor while that
+ * lead doesn't open here (pending-answer.ts): it is read out of sight until it
+ * does, and then its question comes back.
  */
 
 import { useCallback, useEffect, useRef } from "react";
 
 import { restoreAnswerStates } from "../leads/after-call-draft";
 import { handOverAnswer } from "../leads/lead-handoff";
+import { LeadsError, readLead } from "../leads/leads-client";
 import {
   inPhoneApp,
   onPhoneCall,
@@ -32,12 +35,25 @@ import {
   callToAnswer,
   dialledLead,
   forgetDial,
+  leadAskedFor,
+  leadOpened,
+  leadStaysShut,
   rememberCallToAnswer,
 } from "../leads/pending-answer";
 import { useWorkspaceAccess } from "../workspace-access";
 
 /** How often a lead closed in place (no navigation event) is noticed. */
 const LOOK_MS = 1500;
+/** How often a lead that didn't open is read again. */
+const READ_AGAIN_MS = 30_000;
+
+/** Whether the lead opens now: it can be read, or it is no longer this
+ *  seller's (its own page says so, and lets the call go). */
+const opens = (leadId: string) =>
+  readLead(leadId).then(
+    () => true,
+    (reason: unknown) => reason instanceof LeadsError && reason.status === 404,
+  );
 
 /** Is this lead open on its own sheet right now? */
 export function showingLead(location: Location, leadId: string): boolean {
@@ -61,6 +77,8 @@ export function AfterCallGuard({
   // The last lead it brought the seller back to, and when: one hand-over per
   // look, so a slow Leads page isn't asked twice at once.
   const sent = useRef<{ leadId: string; at: number } | null>(null);
+  // When a lead that didn't open was last read again.
+  const readAt = useRef(0);
 
   const hold = useCallback(() => {
     if (document.visibilityState !== "visible") return;
@@ -71,12 +89,22 @@ export function AfterCallGuard({
       return;
     }
     const now = Date.now();
+    if (leadStaysShut(pending)) {
+      if (now - readAt.current < READ_AGAIN_MS) return;
+      readAt.current = now;
+      // Once it opens, the next look brings the seller back to it.
+      void opens(pending.leadId).then((yes) => {
+        if (yes) leadOpened(pending.leadId);
+      });
+      return;
+    }
     if (
       sent.current?.leadId === pending.leadId &&
       now - sent.current.at < LOOK_MS * 2
     )
       return;
     sent.current = { leadId: pending.leadId, at: now };
+    leadAskedFor(pending);
     handOverAnswer(pending.leadId);
     open.current(`/leads?lead=${encodeURIComponent(pending.leadId)}`);
   }, [account]);
@@ -118,17 +146,23 @@ export function AfterCallGuard({
       });
     };
     const stopCalls = onPhoneCall(take);
+    // Back in the app, or back online: a lead that didn't open may open now.
+    const back = () => {
+      readAt.current = 0;
+      catchUp();
+    };
     const stopSignal = onPhoneSignal((event) => {
-      if (event === "resume") catchUp();
+      if (event === "resume") back();
     });
     const onEvent = () => {
       hold();
       if (!callToAnswer(account)) catchUp();
     };
     const onVisible = () => {
-      if (document.visibilityState === "visible") catchUp();
+      if (document.visibilityState === "visible") back();
     };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", back);
     window.addEventListener("popstate", onEvent);
     window.addEventListener(PENDING_ANSWER_EVENT, onEvent);
     const look = window.setInterval(hold, LOOK_MS);
@@ -138,6 +172,7 @@ export function AfterCallGuard({
       stopCalls();
       stopSignal();
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", back);
       window.removeEventListener("popstate", onEvent);
       window.removeEventListener(PENDING_ANSWER_EVENT, onEvent);
       window.clearInterval(look);

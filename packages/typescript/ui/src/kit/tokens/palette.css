@@ -128,6 +128,9 @@
   --lx-home-rose-soft: #fde7ee;
   --lx-home-sky: #0b5cad;
   --lx-home-sky-soft: #e4f0fd;
+  /* Cold's fill under white words, one blue in both themes, as home-primary
+     is one green. */
+  --lx-home-cold: #0b5cad;
   --lx-danger: #c0261b;
   --lx-danger-soft: #fdebe9;
   --lx-danger-edge: #f3c6c1;

@@ -24,6 +24,7 @@ from ac_platform.conversation_intelligence.admin_pricing import (
     FX_SET_ON,
     FX_USD_TO_INR,
     PRICING_SNAPSHOTS,
+    snapshot_on,
 )
 from ac_platform.conversation_intelligence.provider_registry import DEFAULT_PROVIDER_CATALOG
 from ac_platform.provider_hub.catalogue import BY_ID, KIND_LABEL, PROVIDERS, Provider
@@ -113,13 +114,15 @@ class OpenRouterCatalogue:
 CATALOGUE = OpenRouterCatalogue()
 
 
-def _sheet_rows(registry_id: str) -> list[dict[str, Any]]:
+def _sheet_rows(registry_id: str, at: datetime | None = None) -> list[dict[str, Any]]:
+    """The price sheet's models at the price of the day (``at``, today when none is given)."""
     rows: list[dict[str, Any]] = []
-    for (provider, model), snapshot in PRICING_SNAPSHOTS.items():
+    for (provider, model), first in PRICING_SNAPSHOTS.items():
         # A Gemini Flex route is a tier of a model already listed, chosen on the One pass
         # page (conversation_intelligence.gemini_tiers), not a model of its own here.
         if provider != registry_id or model.endswith(":flex"):
             continue
+        snapshot = snapshot_on(provider, model, at) or first
         per_hour = snapshot.usd_per_hour
         if per_hour is None and snapshot.usd_per_minute is not None:
             per_hour = snapshot.usd_per_minute * 60

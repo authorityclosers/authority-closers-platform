@@ -70,10 +70,11 @@
   padding-left: 12px;
 }
 
+/* A button that reads as the line's other links (home-v2's .more). */
 .all {
   border: 0;
   background: none;
-  font: inherit;
+  font-family: inherit;
   cursor: pointer;
 }
 

@@ -14,7 +14,8 @@
  *   is the lead's newest call; otherwise just the lead.
  *
  * Each link acts once: after it, Back or a later visit to Leads with the same
- * address opens nothing; a new link (a hash change) acts again.
+ * address opens nothing. The same link opened again is a new one (lead-link.ts
+ * gives each its turn) and acts again.
  */
 
 import { useEffect, useState } from "react";
@@ -44,7 +45,7 @@ export function markPushLink(hash: string) {
   if (isPushLink(hash)) done.add(hash);
 }
 
-/** A new address arrived (a hash change): links may act again. */
+/** Tests only: no link has acted yet. */
 export function forgetPushLinks() {
   done.clear();
 }

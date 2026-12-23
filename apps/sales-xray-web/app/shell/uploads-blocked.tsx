@@ -6,7 +6,8 @@
  * a signed-in seller, it reads the phone at start, on return to the app and
  * when the phone logs calls, and shows a notice card on Home, Leads and
  * Settings only (never over a call report). "Update the app" opens Google
- * Play; "Try again" asks the phone to look again at once. The X keeps it away
+ * Play, and is asked only in a company's workspace, where calls are logged;
+ * "Try again" asks the phone to look again at once. The X keeps it away
  * for this app open. In a browser, or an app too old to say, it does nothing:
  * there the server's minimum-version card (app-compatibility-provider.tsx)
  * asks for the update.
@@ -15,6 +16,7 @@
 import { useEffect, useRef } from "react";
 
 import { PLAY_LISTING } from "../app-compatibility-provider";
+import { inCompanyWorkspace } from "../capture-setup/company-call-log";
 import {
   autoCaptureRetry,
   autoCaptureStatus,
@@ -24,6 +26,7 @@ import {
   onPhoneSignal,
 } from "../leads/native-phone";
 import { dismissNotice, notify } from "../notice-center";
+import { useWorkspaceAccess } from "../workspace-access";
 import {
   bannerPage,
   blockedWords,
@@ -38,6 +41,7 @@ export function UploadsBlockedBanner() {
   // Closed with its X: not again for this kind until the app opens again.
   const closed = useRef<Set<string>>(new Set());
   const shown = useRef<string | null>(null);
+  const company = inCompanyWorkspace(useWorkspaceAccess());
 
   useEffect(() => {
     if (!inPhoneApp()) return;
@@ -95,7 +99,7 @@ export function UploadsBlockedBanner() {
         callLogStatus(),
         autoCaptureStatus(),
       ]);
-      if (live) show(uploadsBlocked(log, capture));
+      if (live) show(uploadsBlocked(log, capture, company));
     }
     void read();
     const stop = onPhoneSignal((event) => {
@@ -111,8 +115,9 @@ export function UploadsBlockedBanner() {
       window.clearInterval(look);
       window.removeEventListener("popstate", moved);
       if (shown.current) dismissNotice(UPLOADS_BLOCKED_ID);
+      shown.current = null;
     };
-  }, []);
+  }, [company]);
 
   return null;
 }

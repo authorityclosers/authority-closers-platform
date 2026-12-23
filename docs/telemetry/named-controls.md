@@ -745,6 +745,7 @@ The screen headings describe where the control is defined. Shared controls repor
 
 | Name                                               | Kind                             | Values        |
 | -------------------------------------------------- | -------------------------------- | ------------- |
+| `capture_guard_health_allow`                       | `tap`                            | —             |
 | `capture_guard_health_check_again`                 | `tap`                            | —             |
 | `capture_guard_health_choose_folder`               | `tap`                            | —             |
 | `capture_guard_health_fix_battery`                 | `tap`                            | —             |
@@ -2003,6 +2004,16 @@ The screen headings describe where the control is defined. Shared controls repor
 | `settings_dev_card_open`                         | `tap`                               | —                                                                                                                   |
 | `settings_developers_copied`                     | `tap`                               | —                                                                                                                   |
 | `settings_developers_read_the_docs`              | `tap`                               | —                                                                                                                   |
+| `settings_duplicates_all_settings`               | `tap`                               | —                                                                                                                   |
+| `settings_duplicates_keep`                       | `tap`                               | —                                                                                                                   |
+| `settings_duplicates_lead_open`                  | `tap`                               | —                                                                                                                   |
+| `settings_duplicates_look_again`                 | `tap`                               | —                                                                                                                   |
+| `settings_duplicates_merge`                      | `tap`                               | —                                                                                                                   |
+| `settings_duplicates_pair`                       | `tap`, `open`, `close`              | —                                                                                                                   |
+| `settings_duplicates_pair_open`                  | `tap`                               | —                                                                                                                   |
+| `settings_duplicates_seller`                     | `change`                            | `custom`                                                                                                            |
+| `settings_duplicates_take_back`                  | `tap`                               | —                                                                                                                   |
+| `settings_duplicates_two_people`                 | `tap`                               | —                                                                                                                   |
 | `settings_email_audience_search`                 | `tap`, `searched`, `search_cleared` | —                                                                                                                   |
 | `settings_email_lead_cancel_queued_email`        | `tap`                               | —                                                                                                                   |
 | `settings_email_lead_check_sent_folder`          | `tap`                               | —                                                                                                                   |

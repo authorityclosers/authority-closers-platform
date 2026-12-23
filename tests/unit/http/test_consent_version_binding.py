@@ -56,7 +56,7 @@ def _client(
         async def register(self, **values: Any) -> SimpleNamespace:
             calls.append("password_registration")
             recorded_versions.append(values["consent_version"])
-            return SimpleNamespace(created=False, challenge=None)
+            return SimpleNamespace(created=False, challenge=None, mark="m" * 43)
 
     class IdentityApplication:
         def __init__(self, _database: object, *, token_pepper: str) -> None:

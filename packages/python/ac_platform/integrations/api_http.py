@@ -15,6 +15,7 @@ Base address: ``https://<sales x-ray host>/v1/api``.
                             would have it (leads:read; owners and admins). Merging stays in
                             Sales XRay, with a person.
 - POST /leads               add a lead; the same ``external_id`` again changes nothing
+                            (an id another person already has is a lead of its own)
                             (leads:write). An app's lead shows the app's name as its source.
 - POST /leads/imports       up to 10,000 leads at once, filed in the background through the
                             app's own file import; ``Idempotency-Key`` (leads:write;
@@ -89,7 +90,7 @@ Sensitive (withheld) segments are never quoted. Errors are JSON
 from __future__ import annotations
 
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -100,6 +101,7 @@ from fastapi import APIRouter, FastAPI, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select, tuple_
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.audit.service import AuditRepository
@@ -125,7 +127,7 @@ from ac_platform.integrations.models import IntegrationOAuthClient
 from ac_platform.integrations.scopes import CONSENT_GIVES, MANAGER_SCOPES
 from ac_platform.kernel.authz import ActorContext
 from ac_platform.lead_desk import duplicate_queue, tags
-from ac_platform.lead_desk.capture import CaptureError
+from ac_platform.lead_desk.capture import CaptureError, extract
 from ac_platform.lead_desk.contracts import (
     LeadPage,
     LeadRow,
@@ -133,6 +135,7 @@ from ac_platform.lead_desk.contracts import (
     TaskKind,
     TaskSnoozeChoice,
 )
+from ac_platform.lead_desk.intake import caller_ref, ids_in_turn
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.journey import pipelines
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
@@ -1242,12 +1245,20 @@ class Reader:
         record.update(lead_imports.other_fields(body.other))
         try:
             app = await self.app_name()
-            found, outcome = await self._desk().ingest(
+            desk = self._desk()
+            ref = None
+            if body.external_id:
+                _, config = await desk.settings()
+                person = extract(record, None, default_country=config["default_country"])
+                own_id = f"api:{body.external_id}"
+                await ids_in_turn(desk, own_id)
+                ref = await caller_ref(desk, "webhook", own_id, person)
+            found, outcome = await desk.ingest(
                 record,
                 source="webhook",
                 # An app's lead says where it came from: "Pulse", not its client id.
                 source_label=app or f"API key {self.key.prefix}",
-                source_ref=f"api:{body.external_id}" if body.external_id else None,
+                source_ref=ref,
             )
         except CaptureError as error:
             raise ApiError(422, "lead_size", str(error)) from None
@@ -1381,6 +1392,18 @@ def make_opener(ctx: RouteContext) -> Any:
             )
 
     return open_reader
+
+
+async def once_more[T](change: Callable[[], Awaitable[T]]) -> T:
+    """A change to many leads, in a transaction of its own. When PostgreSQL ends it because
+    another change needs the same rows (40P01), nothing of it was kept: it is made again,
+    once, and its request_id keeps it one change."""
+    try:
+        return await change()
+    except DBAPIError as error:
+        if getattr(error.orig, "sqlstate", None) != "40P01":
+            raise
+    return await change()
 
 
 async def _any_lead(_: Any, __: UUID) -> bool:
@@ -1651,14 +1674,22 @@ def install_integrations_api(application: FastAPI, ctx: RouteContext) -> None:
 
     @router.post("/leads/bulk")
     async def bulk_leads(body: BulkBody, request: Request) -> JSONResponse:
-        async with open_reader(request) as reader:
-            answer, _ = await reader.bulk(body)
-            return done(answer)
+        async def change() -> dict[str, Any]:
+            async with open_reader(request) as reader:
+                answer: dict[str, Any]
+                answer, _ = await reader.bulk(body)
+                return answer
+
+        return done(await once_more(change))
 
     @router.post("/changes/undo-request")
     async def undo_request(body: UndoRequestBody, request: Request) -> JSONResponse:
-        async with open_reader(request) as reader:
-            return done(await reader.undo_request(body))
+        async def change() -> dict[str, Any]:
+            async with open_reader(request) as reader:
+                answer: dict[str, Any] = await reader.undo_request(body)
+                return answer
+
+        return done(await once_more(change))
 
     # Recordings an app sends for its person (integrations/app_uploads.py).
     upload_root = app_uploads.inbox_root(ctx.settings.sales_xray_storage_root)

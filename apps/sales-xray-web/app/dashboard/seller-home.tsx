@@ -47,6 +47,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import {
+  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -63,7 +64,7 @@ import { displayName } from "../display-name";
 import { ActionSheet } from "../leads/action-sheet";
 import { AddTaskSheet } from "../leads/add-task-sheet";
 import { useTasksChanged } from "../leads/tasks-changed";
-import { forWhom } from "../leads/tasks-view";
+import { forWhom } from "../leads/task-words";
 import { useRowGestures } from "../leads/gestures";
 import { trackControlGesture } from "../telemetry-controls";
 import {
@@ -75,15 +76,16 @@ import {
   weekCalls,
   type WeekActivity,
 } from "../calls/call-rows";
-import { CallRowsSkeleton } from "../calls/phone-calls";
+import { CallRowsSkeleton } from "../calls/call-rows-skeleton";
 import { putAway, readGone } from "../leads/finish-row";
-import { CallBand } from "../leads/work-views";
+import { CallBand } from "../leads/call-band";
+import { indiaToday } from "./home-day";
 import { HomeLeadHost, useHomeLead } from "./home-lead";
 import { LeadMeta } from "./lead-meta";
 import { ChosenDaySheet, DayInScopeRow, PastDayButton } from "./my-past-day";
 import {
   handOverAnswer,
-  handOverLead,
+  handOverCall,
   handOverRound,
 } from "../leads/lead-handoff";
 import {
@@ -91,7 +93,6 @@ import {
   deskRequest,
   nextCallTime,
   readTasks,
-  setFollowUp,
   snoozeTask,
   taskAction,
   type TaskSnoozeChoice,
@@ -108,8 +109,16 @@ import { SIDE_WORD, type FloorSide } from "./home-side";
 import { ChooseFaceLine } from "../people/choose-face-once";
 import { SlotLayout } from "../ui/slots/slot-layout";
 import { SELLER_HOME } from "./home-slots/plans";
-import { homeKept, keepHome, retryHome, sharedRead } from "./home-load";
+import { moveNextCall } from "./home-later";
+import {
+  homeFailed,
+  keepHome,
+  retryHome,
+  sharedRead,
+  useHomeKept,
+} from "./home-load";
 import { LaterSheet, SwipeRow, type Later } from "./home-swipe";
+import { noteHomeTasks } from "./home-shape";
 import { breakLength } from "./home-today";
 import { Count } from "./metric-pager";
 import type { HomeDesk, HomeSide } from "./my-day-client";
@@ -126,6 +135,7 @@ import {
   DoneToday,
   SmartCounter,
   TaskMarks,
+  TaskMarksWait,
   TickMark,
   TodayList,
   TodayRow,
@@ -137,13 +147,14 @@ import { talkOrDash } from "./talk-time";
 /** Which lead types this seller works: GET /sides (Leads session, 31 Oct). */
 type SidesAccess = { inbound: boolean; cold: boolean };
 const SIDES_KEY = "sides:mine";
+const INBOUND_ALONE: SidesAccess = { inbound: true, cold: false };
 
 /** Both types, until an owner access setting exists (handoff: owner decides). */
 export function useSidesAccess(enabled = true): SidesAccess | null {
   // What it was last time, at once; the read only refreshes it.
-  const [access, setAccess] = useState<SidesAccess | null>(() =>
-    homeKept<SidesAccess>(SIDES_KEY),
-  );
+  const last = useHomeKept<SidesAccess>(SIDES_KEY);
+  const [access, setAccess] = useState<SidesAccess | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
@@ -160,14 +171,13 @@ export function useSidesAccess(enabled = true): SidesAccess | null {
         setAccess(next);
       },
       () => {
-        // Not known: Inbound alone, the default, with no selector.
-        if (!controller.signal.aborted)
-          setAccess((known) => known ?? { inbound: true, cold: false });
+        if (!controller.signal.aborted) setFailed(true);
       },
     );
     return () => controller.abort();
   }, [enabled]);
-  return access;
+  // Not known: Inbound alone, the default, with no selector.
+  return access ?? last ?? (failed ? INBOUND_ALONE : null);
 }
 
 /** What a follow-up is for. The app's own "Call back Asha Rao" under Asha Rao
@@ -323,6 +333,7 @@ export function useTaskList(withLate = false) {
 
 const TODAY_KEY = "tasks:today";
 const LATE_KEY = "tasks:late";
+const NONE_LATE: ListedTask[] = [];
 type Today = { tasks: ListedTask[]; overdue: number };
 
 /** The Tasks page's Today, and how many are overdue: one truth with Tasks
@@ -339,19 +350,18 @@ export function useTodayTasks(withLate = false): {
   setLate: (next: ListedTask[]) => void;
   reload: () => void;
 } {
-  // What Today showed last in this workspace, so a return to Home draws the
-  // tasks at once and the read only refreshes them (QA robot 27a7dd88).
-  const [tasks, setShown] = useState<ListedTask[] | null>(
-    () => homeKept<Today>(TODAY_KEY)?.tasks ?? null,
-  );
-  const [overdue, setOverdue] = useState<number | null>(
-    () => homeKept<Today>(TODAY_KEY)?.overdue ?? null,
-  );
-  const [late, setLateShown] = useState<ListedTask[]>(() =>
-    withLate ? (homeKept<ListedTask[]>(LATE_KEY) ?? []) : [],
-  );
+  // What Today showed last in this workspace, so a return to Home (QA robot
+  // 27a7dd88) and a new start of the app draw the tasks at once, and the read
+  // only refreshes them.
+  const last = useHomeKept<Today>(TODAY_KEY);
+  const lastLate = useHomeKept<ListedTask[]>(LATE_KEY);
+  const [tasks, setShown] = useState<ListedTask[] | null>(null);
+  const [overdue, setOverdue] = useState<number | null>(null);
+  const [late, setLateShown] = useState<ListedTask[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // Home left open past midnight in India reads the new day's tasks.
+  const day = indiaToday();
   useEffect(() => {
     const controller = new AbortController();
     // The attempt is part of the key: a task just added is always read anew.
@@ -365,12 +375,15 @@ export function useTodayTasks(withLate = false): {
       (list) => {
         if (controller.signal.aborted) return;
         const overdue = list.counts.overdue ?? 0;
-        keepHome<Today>(TODAY_KEY, { tasks: list.tasks, overdue });
+        keepHome<Today>(TODAY_KEY, { tasks: list.tasks, overdue }, day);
         setShown(list.tasks);
         setOverdue(overdue);
       },
-      () => {
-        if (!controller.signal.aborted) setFailed(true);
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        homeFailed(TODAY_KEY, error);
+        homeFailed(LATE_KEY, error);
+        setFailed(true);
       },
     );
     // The late ones are extra: when they don't load, Today's still shows.
@@ -378,13 +391,13 @@ export function useTodayTasks(withLate = false): {
       list("overdue").then(
         (list) => {
           if (controller.signal.aborted) return;
-          keepHome<ListedTask[]>(LATE_KEY, list.tasks);
+          keepHome<ListedTask[]>(LATE_KEY, list.tasks, day);
           setLateShown(list.tasks);
         },
         () => undefined,
       );
     return () => controller.abort();
-  }, [attempt, withLate]);
+  }, [attempt, withLate, day]);
   const reload = useCallback(() => {
     setFailed(false);
     setAttempt((value) => value + 1);
@@ -392,13 +405,14 @@ export function useTodayTasks(withLate = false): {
   // A task added anywhere (the header's +, a lead) shows at once (218, 219).
   useTasksChanged(reload);
   // A task ticked here is kept as ticked.
-  const setTasks = useCallback((next: ListedTask[]) => {
-    setShown(next);
-    keepHome<Today>(TODAY_KEY, {
-      tasks: next,
-      overdue: homeKept<Today>(TODAY_KEY)?.overdue ?? 0,
-    });
-  }, []);
+  const lastOverdue = last?.overdue ?? 0;
+  const setTasks = useCallback(
+    (next: ListedTask[]) => {
+      setShown(next);
+      keepHome<Today>(TODAY_KEY, { tasks: next, overdue: lastOverdue });
+    },
+    [lastOverdue],
+  );
   const setLate = useCallback(
     (next: ListedTask[]) => {
       setLateShown(next);
@@ -406,7 +420,15 @@ export function useTodayTasks(withLate = false): {
     },
     [withLate],
   );
-  return { tasks, late, overdue, failed, setTasks, setLate, reload };
+  return {
+    tasks: tasks ?? last?.tasks ?? null,
+    late: late ?? (withLate ? lastLate : null) ?? NONE_LATE,
+    overdue: overdue ?? last?.overdue ?? null,
+    failed,
+    setTasks,
+    setLate,
+    reload,
+  };
 }
 
 function Head({
@@ -451,7 +473,7 @@ export function PendingAction({
 }: {
   calls: readonly Unanswered[] | null | undefined;
   /** Opens the lead on "How did the call go?". */
-  onFinish: (leadId: string) => void;
+  onFinish: (leadId: string, calledAt: string) => void;
   now?: Date;
 }) {
   const hydrated = useSyncExternalStore(
@@ -502,7 +524,7 @@ export function PendingAction({
         type="button"
         className={styles.pendingGo}
         aria-label={`Complete call activity: ${displayName(call.name)}`}
-        onClick={() => onFinish(call.lead_id)}
+        onClick={() => onFinish(call.lead_id, call.called_at)}
       >
         <span className={styles.pendingLine}>
           <b>{displayName(call.name)}</b>
@@ -597,8 +619,8 @@ export function SellerOutline({ access }: { access: SidesAccess | null }) {
           ) : null,
         cards: <TodayCards side={side} own={null} tasks={null} />,
         next: <NextCall side={side} own={null} state="loading" />,
-        list: null,
-        done: null,
+        list: <ListWait />,
+        done: <TodayPerformance side={side} own={null} />,
       }}
     />
   );
@@ -631,6 +653,11 @@ export function TodayCards({
   const cold = side === "cold";
   const counts = own?.counts;
   const dayInRow = useContext(DayInScopeRow);
+  // A box per task, where the day has any; the next opening holds their place.
+  const boxes = taskMarks ? taskMarks.done + taskMarks.open > 0 : null;
+  useEffect(() => {
+    if (boxes !== null) noteHomeTasks(boxes);
+  }, [boxes]);
   const cards: {
     key: string;
     label: string;
@@ -691,7 +718,7 @@ export function TodayCards({
   ];
   return (
     <section className={styles.block} aria-labelledby="today-title">
-      <div className={styles.overview}>
+      <div className={styles.overview} data-pill={dayInRow ? undefined : ""}>
         <h2 id="today-title">Today&apos;s overview</h2>
         {own ? (
           dayInRow ? (
@@ -730,7 +757,9 @@ export function TodayCards({
                 unknown={failed && card.value == null}
                 href={card.href}
                 marks={
-                  card.key === "tasks" && taskMarks ? (
+                  card.key !== "tasks" || failed ? null : !taskMarks ? (
+                    <TaskMarksWait />
+                  ) : boxes ? (
                     <TaskMarks done={taskMarks.done} open={taskMarks.open} />
                   ) : null
                 }
@@ -808,30 +837,13 @@ export function NextCall({
   // call-back or an Inbound lead dials at once.
   const call = () =>
     lead &&
-    (cold && !missed
-      ? handOverRound(lead.lead_id)
-      : handOverLead(lead.lead_id, true));
+    (cold && !missed ? handOverRound(lead.lead_id) : handOverCall(lead));
   const move = async (time: Later) => {
     setLater(false);
     if (!lead) return;
     const at = nextCallTime(time);
-    try {
-      await setFollowUp(lead, at);
-      notify({
-        id: "home-later",
-        tone: "success",
-        title: `Moved to ${whenDay(at.toISOString())}`,
-        timeout: 3000,
-      });
-      retryHome();
-    } catch {
-      notify({
-        id: "home-later",
-        tone: "error",
-        title: "Not moved",
-        message: "Try again.",
-      });
-    }
+    const words = whenDay(at.toISOString());
+    if ((await moveNextCall(lead, at, words)) === "saved") retryHome();
   };
   // owner 15 Nov: one Call on screen at a time. While the card's own Call is in
   // sight the band waits; scrolled past, it pops in as a round call button.
@@ -854,7 +866,7 @@ export function NextCall({
         key={side}
         data-side={side}
         className={styles.next}
-        data-lead={lead ? "" : undefined}
+        data-lead={lead ? "" : state === "loading" ? "wait" : undefined}
         aria-labelledby="next-title"
         aria-busy={state === "loading" || undefined}
         {...(bind as unknown as HTMLAttributes<HTMLElement>)}
@@ -874,11 +886,12 @@ export function NextCall({
           ) : null}
         </div>
         {state === "loading" ? (
-          <>
+          <Fragment key="wait">
+            <span className={styles.nextFace} data-wait="" aria-hidden="true" />
             <span className={styles.nextName} data-wait="" aria-hidden="true" />
             <span className={styles.nextWhy} data-wait="" aria-hidden="true" />
             <span className={styles.slot} data-wait="" aria-hidden="true" />
-          </>
+          </Fragment>
         ) : state === "error" ? (
           <>
             <p className={styles.nextName}>Leads didn&apos;t load</p>
@@ -929,7 +942,7 @@ export function NextCall({
                 // a cold round still runs through the Leads list.
                 if (here && !(cold && !missed)) {
                   event.preventDefault();
-                  here.lead(lead.lead_id, "call");
+                  here.lead(lead.lead_id, "call", lead);
                   return;
                 }
                 call();
@@ -1000,7 +1013,7 @@ export function NextCall({
                   className={`${styles.homeBand} ${cardCallSeen ? styles.bandAway : ""}`}
                   onStart={() => {
                     if (here && !(cold && !missed)) {
-                      here.lead(lead.lead_id, "call");
+                      here.lead(lead.lead_id, "call", lead);
                       return;
                     }
                     call();
@@ -1524,7 +1537,7 @@ function FollowRow({
           when: followUpsDay(lead.next_action_at),
         })}
         aria-label={`Call ${displayName(lead.name)}`}
-        onClick={() => handOverLead(lead.lead_id, true)}
+        onClick={() => handOverCall(lead)}
       >
         <Phone size={18} aria-hidden="true" />
       </Link>
@@ -1552,24 +1565,9 @@ export function UpcomingFollowUps({
   const move = async (lead: Upcoming, time: Later) => {
     setLater(null);
     const at = nextCallTime(time);
-    try {
-      await setFollowUp(lead, at);
-      setMoved((ids) => [...ids, lead.lead_id]);
-      notify({
-        id: "home-later",
-        tone: "success",
-        title: `Moved to ${whenDay(at.toISOString())}`,
-        timeout: 3000,
-      });
-      retryHome();
-    } catch {
-      notify({
-        id: "home-later",
-        tone: "error",
-        title: "Not moved",
-        message: "Try again.",
-      });
-    }
+    const done = await moveNextCall(lead, at, whenDay(at.toISOString()));
+    if (done) setMoved((ids) => [...ids, lead.lead_id]);
+    if (done === "saved") retryHome();
   };
   return (
     <section
@@ -1740,24 +1738,9 @@ export function TodaysList({
   const moveLead = async (lead: Upcoming, time: Later) => {
     setLaterLead(null);
     const at = nextCallTime(time);
-    try {
-      await setFollowUp(lead, at);
-      setMoved((ids) => [...ids, lead.lead_id]);
-      notify({
-        id: "home-later",
-        tone: "success",
-        title: `Moved to ${whenDay(at.toISOString())}`,
-        timeout: 3000,
-      });
-      retryHome();
-    } catch {
-      notify({
-        id: "home-later",
-        tone: "error",
-        title: "Not moved",
-        message: "Try again.",
-      });
-    }
+    const done = await moveNextCall(lead, at, whenDay(at.toISOString()));
+    if (done) setMoved((ids) => [...ids, lead.lead_id]);
+    if (done === "saved") retryHome();
   };
   const rows = items.map((item) => {
     if (item.kind === "task") {
@@ -1824,7 +1807,7 @@ export function TodaysList({
         done="Call"
         late={behind}
         onDone={() => {
-          handOverLead(lead.lead_id, true);
+          handOverCall(lead);
           go(href);
         }}
         onLater={() => setLaterLead(lead)}
@@ -1837,7 +1820,7 @@ export function TodaysList({
             <CallMark
               href={href}
               label={`Call ${name}`}
-              onClick={() => handOverLead(lead.lead_id, true)}
+              onClick={() => handOverCall(lead)}
             />
           }
           title={
@@ -1873,9 +1856,7 @@ export function TodaysList({
       rows={waiting ? [] : rows}
       empty={
         failed ? null : waiting ? (
-          <p className={styles.listQuiet} role="status">
-            Loading tasks…
-          </p>
+          <RowsWait />
         ) : overdue ? (
           <StillDue side={side} due={due} overdue />
         ) : typeof queueLate === "number" && queueLate > 0 ? (
@@ -1884,9 +1865,7 @@ export function TodaysList({
           <StillDue side={side} due={due} overdue={false} />
         ) : queueLate === "wait" ? (
           // The Work queue below is on its way: no "All clear" before it.
-          <p className={styles.listQuiet} role="status">
-            Loading tasks…
-          </p>
+          <RowsWait />
         ) : (
           // A next call is offered only when a lead is waiting for one.
           <AllClear side={side} call={Boolean(own?.next_lead)} />
@@ -1929,6 +1908,33 @@ export function TodaysList({
   );
 }
 
+/** The list's rows on the way: a follow-up's button, words and chips, twice. */
+function RowsWait() {
+  return (
+    <ul className={styles.rowsWait} role="status" aria-label="Loading tasks…">
+      {[0, 1].map((row) => (
+        <li key={row} aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+          <i />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Today's list before the desk is read. */
+const ListWait = () => (
+  <TodayList
+    id="list-title"
+    title="Today's list"
+    rows={[]}
+    empty={<RowsWait />}
+  />
+);
+
 /** The calls on one side's leads, or all of them without a side (Swamini,
  *  4 Nov 2026, #170: Inbound's Recent calls listed Cold calls); a lead with
  *  no side is Inbound, as on the server. */
@@ -1953,7 +1959,7 @@ export function RecentCalls({ side = null }: { side?: Side | null }) {
   useEffect(() => {
     if (read.status === "ready") keepHome<WeekActivity>(WEEK_KEY, read);
   }, [read]);
-  const shown = homeKept<WeekActivity>(WEEK_KEY);
+  const shown = useHomeKept<WeekActivity>(WEEK_KEY);
   const week = read.status === "loading" && shown ? shown : read;
   const [now] = useState(() => new Date());
   if (week.status === "off") return null;
@@ -2172,8 +2178,8 @@ export function SellerBlocks({
             finish: desk ? (
               <PendingAction
                 calls={desk.unanswered}
-                onFinish={(leadId) => {
-                  handOverAnswer(leadId);
+                onFinish={(leadId, calledAt) => {
+                  handOverAnswer(leadId, calledAt);
                   go("/leads");
                 }}
               />
@@ -2250,7 +2256,9 @@ export function SellerBlocks({
                 onRetry={reload}
                 onMoved={reload}
               />
-            ) : null,
+            ) : state === "error" ? null : (
+              <ListWait />
+            ),
             done: ready ? (
               <div className={styles.doneAndFace}>
                 <TodayPerformance
@@ -2262,14 +2270,11 @@ export function SellerBlocks({
                 />
                 <ChooseFaceLine />
               </div>
-            ) : null,
+            ) : state === "error" ? null : (
+              <TodayPerformance side={shown} own={null} />
+            ),
           }}
         />
-        {/* The page's end keeps the Call band's room, so its last block
-          scrolls clear of it, as Leads' list does. */}
-        {ready && own?.next_lead ? (
-          <div className={styles.bandRoom} aria-hidden="true" />
-        ) : null}
       </>
     </HomeLeadHost>
   );

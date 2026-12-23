@@ -10,6 +10,7 @@ from ac_platform.provider_hub.catalogue import BY_ID, PROVIDERS, find
 from ac_platform.provider_hub.models import (
     REFRESH,
     OpenRouterCatalogue,
+    _sheet_rows,
     hub_view,
     models_for,
     normalize_openrouter,
@@ -110,6 +111,16 @@ def test_each_provider_lists_its_models_and_what_the_pipeline_runs_on_them() -> 
     assert pipeline_state(BY_ID["gemini"]) == "ready"
     assert pipeline_state(BY_ID["anthropic"]) == "planned"
     assert pipeline_state(BY_ID["mistral"]) == "none"
+
+
+def test_the_price_sheets_models_show_the_price_of_the_day() -> None:
+    def flash(at: datetime) -> tuple[float, float]:
+        (row,) = [row for row in _sheet_rows("gemini", at) if row["id"] == "gemini-3.8-flash"]
+        return row["usd_in_per_million"], row["usd_out_per_million"]
+
+    new_year = datetime(2026, 12, 31, 18, 30, tzinfo=UTC)  # midnight in India
+    assert flash(new_year - timedelta(seconds=1)) == (0.75, 3.75)
+    assert flash(new_year) == (1.5, 7.5)
 
 
 def test_the_hub_lists_every_provider_and_one_providers_models() -> None:

@@ -9,11 +9,22 @@ from typing import Any
 
 import httpx
 import pytest
+from pydantic import SecretStr
 
+from ac_platform.conversation_intelligence.acquisition_challenge import UploadChallenge
+from ac_platform.conversation_intelligence.application import ConversationDenied
+from ac_platform.fx.store import fetch_text
+from ac_platform.identity.google_profile_photo import fetch_google_profile_photo
 from ac_platform.lead_desk import outbound
 from ac_platform.lead_desk.connectors import google_ads_api, google_files, meta
 from ac_platform.lead_desk.social import graph
 from ac_platform.lead_desk.whatsapp import cloud
+from ac_platform.partner_events import delivery
+from ac_platform.payments import _wire
+from ac_platform.provider_hub.http import fetch_json
+from ac_platform.provider_hub.keys import FREE_READS, free_read
+from ac_platform.pulse.oidc import PulseClient
+from ac_platform.pulse.profile import fetch_pulse_photo
 
 
 @pytest.fixture
@@ -78,18 +89,44 @@ def test_a_client_the_caller_brings_is_used_as_it_is(wire: dict[str, Any]) -> No
     assert request.extensions["timeout"]["read"] == 3
 
 
+def test_sign_in_payments_photos_and_admin_reads_share_the_certificates(
+    wire: dict[str, Any],
+) -> None:
+    issuer, some = "https://id.example.test", "made-up"
+    photo = "https://lh3.googleusercontent.com/a/made-up=s96-c"
+    pulse = PulseClient(issuer=issuer, client_id=some, client_secret=some)
+    check = UploadChallenge(secret=SecretStr(some), hostname="app.example.test")
+    limit = httpx.Timeout(3)
+
+    async def calls() -> None:
+        for _ in range(2):
+            await pulse.request("GET", f"{issuer}/keys")
+            await fetch_pulse_photo(f"{issuer}/photo", issuer=issuer)
+            await fetch_google_profile_photo(photo)
+            await _wire.send(None, "GET", issuer, provider=some, request_timeout=limit)
+            await fetch_text("https://rates.example.test/")
+            await fetch_json("https://models.example.test/")
+            await free_read(FREE_READS["groq"], some)
+            with pytest.raises(ConversationDenied):  # the made-up answer passes no check
+                await check.verify(some)
+            async with await delivery.http_client() as client:
+                await client.get(issuer)
+
+    asyncio.run(calls())
+    assert (wire["clients"], wire["certificates"], len(wire["requests"])) == (18, 1, 18)
+
+
 def test_every_client_uses_the_certificates_read_once() -> None:
     """A client made without them reads the whole list again while nobody else is answered."""
     package = Path(outbound.__file__).parents[1]
     without = []
-    for part in ("lead_desk", "http"):
-        for file in sorted((package / part).rglob("*.py")):
-            for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
-                if (
-                    isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Attribute)
-                    and node.func.attr == "AsyncClient"
-                    and not {"verify", "transport"} & {word.arg for word in node.keywords}
-                ):
-                    without.append(f"{file.relative_to(package)}:{node.lineno}")
+    for file in sorted(package.rglob("*.py")):
+        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute | ast.Name)
+                and getattr(node.func, "attr", getattr(node.func, "id", None)) == "AsyncClient"
+                and not {"verify", "transport"} & {word.arg for word in node.keywords}
+            ):
+                without.append(f"{file.relative_to(package)}:{node.lineno}")
     assert without == []

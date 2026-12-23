@@ -656,7 +656,7 @@ async def _run(
     cache: dict[str, Any] = {}
     deadline = time.monotonic() + arguments.seconds
     own_client = client is None and arguments.apply and routes is None
-    client = client or (http_client() if own_client else None)
+    client = client or (await http_client() if own_client else None)
     try:
         async with engine.connect() as lock:
             if arguments.apply and not await try_run_lock(lock):
@@ -742,7 +742,7 @@ async def _test_event(
     if endpoint.secret_ref_next and len(secrets) == 1:
         summary["rotation"] = "next_not_set"  # signed with the current secret only
     own_client = client is None
-    client = client or http_client()
+    client = client or await http_client()
     try:
         outcome = await post(
             client,

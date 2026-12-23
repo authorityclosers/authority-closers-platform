@@ -296,13 +296,40 @@ scores_xml AS (
   $scores$, false, false, '') AS x
   WHERE to_regclass('conversation_brain4_jobs') IS NOT NULL
 ),
+not_started AS (
+  -- Calls that stopped in the last day before any analysis: their newest audio check failed
+  -- for good, or their start by itself was refused and is not tried again. Waiting for a
+  -- person is not one of them (the reasons are auto_start.FOR_A_PERSON).
+  SELECT c.recording_id::text AS call_id FROM (
+    SELECT DISTINCT ON (n.recording_id) n.recording_id, j.status
+    FROM conversation_runs n JOIN jobs j ON j.id = n.job_id
+    WHERE j.kind = 'conversation.inspect_local.v1'
+      AND coalesce(j.dead_lettered_at, j.created_at) >= now() - interval '24 hours'
+    ORDER BY n.recording_id, n.created_at DESC
+  ) c WHERE c.status = 'dead_letter'
+  UNION
+  SELECT w.resource_id FROM (
+    SELECT DISTINCT ON (e.resource_id) e.resource_id, e.payload
+    FROM audit_events e
+    WHERE e.action = 'conversation.auto_analysis_waiting'
+      AND e.occurred_at >= now() - interval '24 hours'
+    ORDER BY e.resource_id, e.occurred_at DESC, e.sequence_no DESC
+  ) w WHERE w.payload ->> 'again_at' IS NULL
+    AND coalesce(w.payload ->> 'reason', '') NOT IN (
+      'consent', 'terms', 'ai_off', 'report_language', 'same_recording')
+),
 trouble AS (
   -- Calls that need a look, counts only (ac-budget-alerts tells the owner once): held on an
-  -- error in the last day with no report since; under way for longer than any call takes;
-  -- and reports still without their coaching scores after half an hour. A call held on
-  -- purpose (AI off or short), waiting for its person's tap, or made by a release check is
-  -- not one of them.
+  -- error in the last day with no report since, or stopped before any analysis; under way
+  -- for longer than any call takes; and reports still without their coaching scores after
+  -- half an hour. A call held on purpose (AI off or short), waiting for its person's tap, or
+  -- made by a release check is not one of them.
   SELECT
+    (SELECT count(*) FROM conversation_recordings r
+      WHERE r.id::text IN (SELECT call_id FROM not_started) AND r.deleted_at IS NULL
+        AND r.source_sha256 NOT IN (SELECT sha FROM fixture)
+        AND NOT EXISTS (SELECT 1 FROM conversation_processing_plans p WHERE p.recording_id = r.id)
+    ) +
     (SELECT count(*) FROM conversation_processing_plans p
       JOIN conversation_recordings r ON r.id = p.recording_id AND r.deleted_at IS NULL
       WHERE p.state = 'held' AND p.erased_at IS NULL

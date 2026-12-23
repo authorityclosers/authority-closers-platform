@@ -93,6 +93,7 @@ import {
 } from "./lead-handoff";
 import type { LeadIntent } from "./lead-sheet";
 import { publishBadge } from "./leads-badge";
+import { forgetPulse, onPulse, QUIET_MINUTES } from "./pulse";
 import { useImportAsked } from "./import-asked";
 import { ExportLeadsSheet } from "./export-leads";
 import { filterOf } from "./manage-bar";
@@ -138,14 +139,10 @@ import {
   type WorkView,
 } from "./leads-client";
 import { MessageSetup } from "./message-context";
-import {
-  forgetPushLinks,
-  markPushLink,
-  pushLinkDone,
-  useReportLink,
-} from "./push-links";
+import { markPushLink, pushLinkDone, useReportLink } from "./push-links";
+import { linkWords, onLinkWords } from "./lead-link";
 import { forgetUnknown, onPhoneSignal } from "./native-phone";
-import { LeadsSkeleton } from "./leads-skeleton";
+import { INSIDE_LEADS, insideWait, LeadsSkeleton } from "./leads-skeleton";
 import { useServerSeedAllowed } from "../initial-session";
 import { sidesFor, type ServerLeads } from "./leads-seed";
 import { legacyLeadSettings } from "./legacy-settings";
@@ -258,33 +255,11 @@ import { LEADS_SIDES_WAIT_MS, useSideNumbers } from "./side-numbers";
 
 type Manage = "team" | "sources" | "stages" | "numbers";
 
-const MANAGE_TITLE: Record<Manage, string> = {
-  team: "Team",
-  sources: "Lead sources",
-  stages: "Lead stages",
-  // The owner's one page of numbers (owner Analytics, 2 Nov 2026).
-  numbers: "Analytics",
-};
-
-// The desk reads itself again when the app comes back, and every minute.
-const REFRESH_EVERY_MS = 60 * 1000;
+// The desk reads itself again when the app comes back, and every minute that
+// something on it has changed (pulse.ts), or that can't be known; at the latest
+// in the fifth quiet minute (QUIET_MINUTES).
 const REFRESH_GAP_MS = 15 * 1000;
 const subscribeHydrated = () => () => undefined;
-
-// The handed-over lead is read once, then wiped from the address at once, so it
-// never sits in the address bar or the browser's history.
-let handedOver: string | null = null;
-const readHash = () => (handedOver ??= window.location.hash);
-const onHashChange = (change: () => void) => {
-  const listener = () => {
-    handedOver = null;
-    // A new address: a push's report or after-call link may act again.
-    forgetPushLinks();
-    change();
-  };
-  window.addEventListener("hashchange", listener);
-  return () => window.removeEventListener("hashchange", listener);
-};
 
 /** The address of a view on this page: the desk, a stage (in one pipeline, when
  * picked; whose leads and a search, when set), or a settings page. A stage's
@@ -448,17 +423,26 @@ const PhoneAppBanner = late(() =>
 const PhoneAppDialog = late(() =>
   import("./phone-app").then((m) => m.PhoneAppDialog),
 );
-const MyWork = late(() => import("./my-work").then((m) => m.MyWork));
-const TasksView = late(() => import("./tasks-view").then((m) => m.TasksView));
+const MyWork = late(
+  () => import("./my-work").then((m) => m.MyWork),
+  insideWait("work"),
+);
+const TasksView = late(
+  () => import("./tasks-view").then((m) => m.TasksView),
+  insideWait("tasks"),
+);
 const ShareOut = late(() => import("./assign-sheet").then((m) => m.ShareOut));
 const DeskChats = late(() =>
   import("../chats/desk-chats").then((m) => m.DeskChats),
 );
-const PipelineBoard = late(() =>
-  import("./pipeline/board").then((module) => module.PipelineBoard),
+const PipelineBoard = late(
+  () => import("./pipeline/board").then((module) => module.PipelineBoard),
+  insideWait("board"),
 );
-const PipelineDashboard = late(() =>
-  import("./pipeline/dashboard").then((module) => module.PipelineDashboard),
+const PipelineDashboard = late(
+  () =>
+    import("./pipeline/dashboard").then((module) => module.PipelineDashboard),
+  insideWait("numbers"),
 );
 
 // Route splitting (launch readiness, 23 Oct 2026: /leads was 467 KB of
@@ -533,7 +517,9 @@ export function LeadsRoute({
   }, [legacySettings, router]);
   // A lead handed over by the Chrome extension opens Add lead, filled in. It
   // travels after "#", so the lead's details never reach a server or its logs.
-  const hash = useSyncExternalStore(onHashChange, readHash, () => "");
+  // Read once per link (lead-link.ts), then wiped from the address at once, so
+  // it never sits in the address bar or the browser's history.
+  const hash = useSyncExternalStore(onLinkWords, linkWords, () => "");
   const shared = sharedLead(new URLSearchParams(hash.replace(/^#/, "")));
   const linked = linkedLead(hash);
   const [linkDone, setLinkDone] = useState<string | null>(null);
@@ -629,7 +615,17 @@ export function LeadsRoute({
   const [opener, setOpener] = useState<LeadOpener | null>(null);
   useEffect(() => setLeadOpener(opener), [opener]);
   useEffect(() => () => setLeadOpener(null), []);
-  const [intent, setIntent] = useState<LeadIntent | null>(null);
+  // What the open lead opens for, and what a button on another page showed.
+  const [opened, setOpened] = useState<{
+    intent: LeadIntent | null;
+    shown: HandedLead | null;
+  }>({ intent: null, shown: null });
+  const intent = opened.intent;
+  const setIntent = useCallback(
+    (next: LeadIntent | null, shown: HandedLead | null = null) =>
+      setOpened({ intent: next, shown }),
+    [],
+  );
   // Opened from My work: the history line to show.
   const [focusAt, setFocusAt] = useState<string | null>(null);
   const [holding, setHolding] = useState<LeadRow | null>(null);
@@ -640,6 +636,9 @@ export function LeadsRoute({
   const waiters = useRef<(() => void)[]>([]);
   const readAhead = useRef(false);
   const lastRead = useRef(0);
+  // The mark this page's leads answer to (pulse.ts), and the quiet minutes since.
+  const known = useRef<{ mark: string; quiet: number } | null>(null);
+  const [minute, setMinute] = useState(0);
   // Start calling asked from outside the list (the command palette, a nudge):
   // Call Next's round starts once the list is there (StartWhenAsked), so a
   // lead opens one way, the lead page (orchestrator, 9 Nov 2026).
@@ -696,6 +695,19 @@ export function LeadsRoute({
   // Kept as state, never refs: the round's handlers pass these on, and a ref
   // passed on during render is a lint error (react-hooks/refs).
   const [book, setBook] = useState<RoundBook>(NO_ROUND);
+  // A link that comes while a lead is open takes that lead's place, as a lead
+  // handed over does.
+  const [linkSeen, setLinkSeen] = useState(hash);
+  if (linkSeen !== hash) {
+    setLinkSeen(hash);
+    if (linked && openLead) {
+      setOpenLead(null);
+      setIntent(null);
+      setFocusAt(null);
+      setReturnTo(null);
+      setOpener(null);
+    }
+  }
   const [tried, setTried] = useState<readonly string[]>([]);
   // A settings page opened from the menu is a step of its own: Leads goes back.
   const pushedSettings = useRef(false);
@@ -803,11 +815,13 @@ export function LeadsRoute({
       if (!handed) return;
       setHolding(null);
       // Home's Finish row opens the lead on its after-call question (teardown 3).
-      setIntent(handed.call ? "call" : handed.log ? "log" : null);
+      setIntent(handed.call ? "call" : handed.log ? "log" : null, handed);
       // A call handed over from Home starts a round: Save & Next Lead goes on
       // through this list (Dipak's handoff, items 16-17). Home's Start cold
       // calling starts one at its card, which dials only on Call (ph2-33).
-      if (handed.call || handed.round) setQueue(new Set([handed.leadId]));
+      // One whose Back returns to its page (a chat's Call) is that call alone.
+      if ((handed.call && !handed.back) || handed.round)
+        setQueue(new Set([handed.leadId]));
       if (handed.round) {
         setBook({ ...NO_ROUND, on: true });
       }
@@ -821,7 +835,7 @@ export function LeadsRoute({
     const onAdded = () => show(takeHandedLead());
     window.addEventListener(LEAD_ADDED_EVENT, onAdded);
     return () => window.removeEventListener(LEAD_ADDED_EVENT, onAdded);
-  }, [refresh]);
+  }, [refresh, setIntent]);
   // The open lead is in the address (orchestrator, 1 Nov 2026): ?lead=<id> on
   // the lead's own Back entry, so Back closes it, and Forward or a reload opens
   // it again with its note draft (the robot: Add a note lost on Back). Written
@@ -970,6 +984,7 @@ export function LeadsRoute({
             ? reason
             : new LeadsError("Your leads didn't load. Try again.", 0),
         );
+        forgetPulse();
         setDeskState((previous) => deskReadFailed(previous, identity));
         settle();
       });
@@ -985,7 +1000,7 @@ export function LeadsRoute({
     calm,
   ]);
 
-  // Back in the app or the tab, an alert while open, or a minute gone: read again.
+  // Back in the app or the tab, an alert while open, or a minute with news: read again.
   useEffect(() => {
     if (!authenticated) return;
     const again = (force = false) => {
@@ -997,7 +1012,21 @@ export function LeadsRoute({
     // Back online: at once (Redmi QA, 10 Nov 2026: after the network came
     // back, Leads stayed on its error until Try again).
     const onOnline = () => again(true);
-    const timer = window.setInterval(() => again(true), REFRESH_EVERY_MS);
+    const stopPulse = onPulse((pulse) => {
+      if (document.visibilityState !== "visible") return;
+      const before = known.current;
+      if (
+        pulse &&
+        before?.mark === pulse.mark &&
+        ++before.quiet < QUIET_MINUTES
+      ) {
+        // The leads are as they were; only "5 min ago" moves on.
+        setMinute((value) => value + 1);
+        return;
+      }
+      known.current = pulse && { mark: pulse.mark, quiet: 0 };
+      refresh();
+    });
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
     window.addEventListener("online", onOnline);
@@ -1006,7 +1035,7 @@ export function LeadsRoute({
         again(event !== "resume");
     });
     return () => {
-      window.clearInterval(timer);
+      stopPulse();
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
       window.removeEventListener("online", onOnline);
@@ -1159,13 +1188,13 @@ export function LeadsRoute({
   // A view inside Leads (Tasks, My work, Analytics) has one head, the top bar:
   // Back and its name, and on a phone the settings too.
   const inside = manage
-    ? MANAGE_TITLE[manage]
+    ? INSIDE_LEADS[manage]
     : tasks
-      ? "Tasks"
+      ? INSIDE_LEADS.tasks
       : board
-        ? "Board"
+        ? INSIDE_LEADS.board
         : work
-          ? "My work"
+          ? INSIDE_LEADS.work
           : view === TEST
             ? "Test leads"
             : null;
@@ -1379,7 +1408,9 @@ export function LeadsRoute({
             value: page.stage_counts,
           });
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!controller.signal.aborted) forgetPulse();
+      });
     return () => controller.abort();
   }, [
     authenticated,
@@ -1440,7 +1471,9 @@ export function LeadsRoute({
     const controller = new AbortController();
     readLeads(toCallAsk, controller.signal)
       .then((page) => setToCallAtStage({ ask: toCallAsk, total: page.total }))
-      .catch(() => undefined);
+      .catch(() => {
+        if (!controller.signal.aborted) forgetPulse();
+      });
     return () => controller.abort();
   }, [toCallAsk, workView, stepShown, version]);
   // The work views' counts for the same filters ("To Call 7"), from a side's
@@ -1746,7 +1779,7 @@ export function LeadsRoute({
     const loading =
       !access || access.authenticated === null || access.status === "loading";
     return loading ? (
-      <LeadsSkeleton />
+      <LeadsSkeleton tab={requested} />
     ) : (
       <AcquisitionShell
         authenticated={access?.authenticated === true}
@@ -1811,7 +1844,7 @@ export function LeadsRoute({
   }
 
   if (!current || !desk || legacySettings || !sidesSettled)
-    return <LeadsSkeleton />;
+    return <LeadsSkeleton tab={requested} />;
 
   // A phone alert's lead opens once; closing it leaves the desk.
   const fromLink =
@@ -2406,6 +2439,7 @@ export function LeadsRoute({
         leadId={shownLead}
         me={desk.me}
         intent={shownIntent}
+        shown={openLead ? opened.shown : null}
         linkedCall={!openLead && fromLink ? afterCallLink : null}
         focusAt={openLead ? focusAt : null}
         onClose={closeLead}
@@ -2456,7 +2490,7 @@ export function LeadsRoute({
               <div className={styles.wideOnly}>
                 {/* The bar says the name and has Back; the tools stay here. */}
                 <header className={styles.viewTools}>
-                  <h1 className={styles.srOnly}>{MANAGE_TITLE[manage]}</h1>
+                  <h1 className={styles.srOnly}>{INSIDE_LEADS[manage]}</h1>
                   {desk.sandbox ? (
                     <Badge>Test leads</Badge>
                   ) : desk.call_mode === "simulated" ? (
@@ -2872,6 +2906,7 @@ export function LeadsRoute({
                   query={query}
                   onOpen={(leadId) => open(leadId)}
                   version={version}
+                  minute={minute}
                   actions={rowActions}
                   onChanged={refresh}
                   onCounts={onCounts}

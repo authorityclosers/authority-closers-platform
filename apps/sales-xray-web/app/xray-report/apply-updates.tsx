@@ -160,7 +160,7 @@ export function useApplyUpdates({
             preset={opened.preset}
             onClose={() => finish(false)}
             onMoved={(moved) => {
-              onChanged(moved);
+              if (moved) onChanged(moved);
               finish(true);
             }}
           />

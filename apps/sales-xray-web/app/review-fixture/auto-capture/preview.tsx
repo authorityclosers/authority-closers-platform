@@ -10,6 +10,11 @@ import styles from "./preview.module.css";
 const states = ["waiting", "uploading", "analysing", "report_ready"];
 // ?state=profile|allowance|network: a call held on the phone and the reason the card leads with.
 const holds: Record<string, number> = { profile: 1, allowance: 2, network: 1 };
+// ?state=no-notices|no-calls: uploads are on and the phone doesn't allow what they need.
+const missing: Record<string, object> = {
+  "no-notices": { notices: false },
+  "no-calls": { callLogMatch: false },
+};
 const noSubscription = () => () => {};
 const browser = () => true;
 
@@ -17,7 +22,7 @@ function install() {
   if (typeof window === "undefined") return;
   const state =
     new URLSearchParams(window.location.search).get("state") ?? "off";
-  let on = state === "on" || state in holds;
+  let on = state === "on" || state in holds || state in missing;
   let wifiOnly = true;
   const listeners = new Set<(event: { data: string }) => void>();
   Object.assign(window, {
@@ -64,6 +69,7 @@ function install() {
                 healthCalls: held ?? 0,
                 pending: on ? 1 : 0,
                 held: held ? { [state]: held } : {},
+                ...missing[state],
               };
         setTimeout(() => {
           for (const listener of listeners)

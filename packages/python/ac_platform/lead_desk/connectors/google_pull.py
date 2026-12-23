@@ -5,6 +5,9 @@ and files the last 30 days of leads. Every 10 minutes the pull reads each active
 account's newest submissions and files them through the same ``LeadDesk.ingest``
 path as the webhook; a lead's reference is Google's click id, so one that arrives
 both ways is filed once. One pull is one Google Ads API operation per account.
+
+No lead source is locked while Google answers: website forms and other accounts keep
+their leads coming in, and each account is locked only while its own leads are filed.
 """
 
 from __future__ import annotations
@@ -18,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from fastapi import FastAPI
-from sqlalchemy import select, text
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ac_platform.lead_desk.connectors import google_ads
@@ -126,11 +129,25 @@ async def pull_source(
     desk: LeadDesk, source: LeadSource, ads: _Ads, cfg: api.GoogleAdsConfig, *, now: int
 ) -> Pulled:
     """Read one account's submissions since its last pull and file them; records the pull time."""
-    config = dict(source.config or {})
+    return await file(desk, source, await read(source, ads, cfg, now=now), now=now)
+
+
+async def read(
+    source: LeadSource, ads: _Ads, cfg: api.GoogleAdsConfig, *, now: int
+) -> list[dict[str, Any]]:
+    """Google's part of a pull: the account's submissions since the last one. No database."""
     account, refresh, _ = _secrets(source, cfg)
     access = await ads.access_token(refresh)
+    return await ads.submissions(account, access, since=since(source.config or {}, now))
+
+
+async def file(
+    desk: LeadDesk, source: LeadSource, payloads: list[dict[str, Any]], *, now: int
+) -> Pulled:
+    """Our part of a pull: what Google sent, filed like the webhook, and the time of the pull."""
+    config = dict(source.config or {})
     result = Pulled()
-    for payload in await ads.submissions(account, access, since=since(config, now)):
+    for payload in payloads:
         result.fetched += 1
         try:
             record = google_ads.to_record(payload)
@@ -172,40 +189,68 @@ def _desk(database: AsyncSession, source: LeadSource) -> LeadDesk:
 async def pull_due(
     sessions: async_sessionmaker[AsyncSession], cfg: api.GoogleAdsConfig, ads: _Ads, *, now: int
 ) -> int:
-    """Pull every active Google Ads account that is due. Returns how many were pulled."""
+    """Pull every active Google Ads account that is due. Returns how many were pulled.
+
+    One puller across API processes (an advisory lock held on its own connection). Google is
+    asked with no lead source locked; each account is then locked by itself, for the moment
+    its leads are filed. One a manager is working on waits for the next tick."""
     pulled = 0
-    async with sessions() as database, database.begin():
-        if not await database.scalar(
-            text("SELECT pg_try_advisory_xact_lock(:a, :b)"), {"a": _LOCK[0], "b": _LOCK[1]}
-        ):
+    async with sessions() as holder:
+        if not await holder.scalar(select(func.pg_try_advisory_lock(*_LOCK))):
             return 0
-        sources = (
-            await database.scalars(
+        try:
+            async with sessions() as database:
+                sources = (
+                    await database.scalars(
+                        select(LeadSource)
+                        .where(LeadSource.kind == "webhook", LeadSource.active.is_(True))
+                        .order_by(LeadSource.created_at)
+                    )
+                ).all()
+            for source in sources:
+                if api.is_connector(source) and due(source.config or {}, now):
+                    pulled += await _pull(sessions, source, ads, cfg, now=now)
+        finally:
+            await holder.scalar(select(func.pg_advisory_unlock(*_LOCK)))
+    return pulled
+
+
+async def _pull(
+    sessions: async_sessionmaker[AsyncSession],
+    listed: LeadSource,
+    ads: _Ads,
+    cfg: api.GoogleAdsConfig,
+    *,
+    now: int,
+) -> int:
+    """One account: Google first, then its leads under its own lock."""
+    try:
+        payloads = await read(listed, ads, cfg, now=now)
+        async with sessions() as database, database.begin():
+            source = await database.scalar(
                 select(LeadSource)
-                .where(LeadSource.kind == "webhook", LeadSource.active.is_(True))
-                .order_by(LeadSource.created_at)
+                .where(LeadSource.id == listed.id, LeadSource.active.is_(True))
                 .with_for_update(skip_locked=True)
             )
-        ).all()
-        for source in sources:
-            if not api.is_connector(source) or not due(source.config or {}, now):
-                continue
-            try:
-                async with database.begin_nested():
-                    counts = await pull_source(_desk(database, source), source, ads, cfg, now=now)
-            except (api.GoogleAdsApiError, DeskError, KeyError, ValueError) as error:
-                # One account's failure must not stop the others; it is retried next tick.
-                log.warning("google ads pull for lead source %s failed: %s", source.id, error)
-                continue
-            pulled += 1
-            if counts.created or counts.repeat:
-                log.info(
-                    "google ads pull filed %d new and %d repeat leads for lead source %s",
-                    counts.created,
-                    counts.repeat,
-                    source.id,
-                )
-    return pulled
+            # Switched off or connected again while Google answered, or pulled just now.
+            if source is None or not due(source.config or {}, now):
+                return 0
+            counts = await file(_desk(database, source), source, payloads, now=now)
+    except (api.GoogleAdsApiError, DeskError, KeyError, ValueError) as error:
+        # One account's failure must not stop the others; it is retried next tick.
+        log.warning("google ads pull for lead source %s failed: %s", listed.id, error)
+        return 0
+    except Exception as error:  # noqa: BLE001 - nor one nobody expected
+        log.warning("google ads pull for lead source %s: %s", listed.id, type(error).__name__)
+        return 0
+    if counts.created or counts.repeat:
+        log.info(
+            "google ads pull filed %d new and %d repeat leads for lead source %s",
+            counts.created,
+            counts.repeat,
+            listed.id,
+        )
+    return 1
 
 
 async def run_google_puller(

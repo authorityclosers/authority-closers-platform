@@ -32,6 +32,15 @@ describe("analysis health data", () => {
             seconds: 45,
             reason: "no_recording",
           },
+          {
+            event_id: "e2",
+            tenant_id: "t1",
+            workspace: "Example Sales",
+            seller: "Alex Example",
+            at: "2026-10-30T02:00:00Z",
+            seconds: 60,
+            reason: "refused",
+          },
         ],
       },
       failed: [
@@ -68,6 +77,7 @@ describe("analysis health data", () => {
       "plan",
       "run",
       "call",
+      "call",
     ]);
     // A lead call with no recording 30 minutes after it ended (owner order, 30 Oct 2026).
     expect(health.stuck[2]).toMatchObject({
@@ -77,6 +87,11 @@ describe("analysis health data", () => {
       workspace: "Example Sales",
       seller: "Alex Example",
       seconds: 45,
+    });
+    // The phone found this one's recording and the server refused it.
+    expect(health.stuck[3]).toMatchObject({
+      id: "e2",
+      state: "recording refused",
     });
     expect(health.failed[0]).toMatchObject({
       jobId: "j1",

@@ -137,7 +137,7 @@
 }
 
 /* CallOutcome in the wrap-up: no card of its own, the screen is the card. */
-.screenCard {
+.screenCard.screenCard {
   padding: 0;
   border: 0;
   background: transparent;
@@ -145,7 +145,7 @@
 }
 
 /* The wrap-up never wears the lead card's "asks first" ring. */
-.screenCard[data-attention] {
+.screenCard.screenCard[data-attention] {
   border: 0;
   box-shadow: none;
 }

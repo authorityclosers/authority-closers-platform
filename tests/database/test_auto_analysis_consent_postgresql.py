@@ -25,12 +25,14 @@ from sqlalchemy import select, update
 from ac_platform.audit.models import AuditEvent
 from ac_platform.call_ai import auto_consent
 from ac_platform.call_ai.http import install_call_ai_http
-from ac_platform.conversation_intelligence import auto_start
+from ac_platform.conversation_intelligence import auto_start, processing_plan
 from ac_platform.conversation_intelligence.acquisition_sessions import MeasuredSource
 from ac_platform.conversation_intelligence.models import (
     ConversationProcessingPlan,
     ConversationRun,
 )
+from ac_platform.conversation_intelligence.recovery_models import ConversationRetainedC5Version
+from ac_platform.conversation_intelligence.retained_c5_recovery import RetainedC5RecoveryService
 from ac_platform.http.routes import RouteContext
 from tests.database.test_conversation_account_library_postgresql import _session
 from tests.database.test_conversation_failure_observation_postgresql import seed_measured_fixture
@@ -397,11 +399,14 @@ async def _standing_call(
     consent: str = "standing",
     done_at: Any = None,
     extra: dict[str, str] | None = None,
+    audio: bytes | None = None,
+    submission: UUID | None = None,
 ) -> tuple[str, UUID]:
     """The signed-in seller uploads one call marked "standing"; its audio check (C1) is then
-    done, as the worker leaves it: C0/C1 checkpoints saved and the local run completed."""
-    data, submission = _wav_one_second_48k(), uuid4()
-    path = f"{PREFIX}/submissions/{submission}"
+    done, as the worker leaves it: C0/C1 checkpoints saved and the local run completed. The
+    same recording every time, unless ``audio`` is given."""
+    data = audio or _wav_one_second_48k()
+    path = f"{PREFIX}/submissions/{submission or uuid4()}"
     headers = {**await _headers(client, data), "X-Upload-Consent": consent, **(extra or {})}
     uploaded = await client.put(path + "/source", content=data, headers=headers)
     assert uploaded.status_code == 202, uploaded.text
@@ -419,6 +424,11 @@ async def _standing_call(
             .values(state="completed", completed_at=done_at or setup.clock[0])
         )
     return path, recording_id
+
+
+def _another_recording(last: int = 1) -> bytes:
+    """The same second of sound but for its last sample: other audio."""
+    return _wav_one_second_48k()[:-2] + last.to_bytes(2, "little")
 
 
 async def _plans(setup: Any, recording_id: UUID) -> list[ConversationProcessingPlan]:
@@ -547,6 +557,9 @@ def test_without_a_current_consent_the_call_keeps_its_tap(
                 waits = await _events(setup, seller.person_id, auto_start.WAITING)
                 assert [event.payload["reason"] for event in waits] == ["consent"]
                 assert await _events(setup, seller.person_id, auto_start.STARTED) == []
+                # Consent is a person's to give: nothing is tried again by itself.
+                later = setup.clock[0] + timedelta(minutes=40)
+                assert await starter.tick(now=later) == []
 
                 # The tap stays: the seller's own quote still works.
                 quoted = await client.post(
@@ -554,6 +567,191 @@ def test_without_a_current_consent_the_call_keeps_its_tap(
                 )
                 assert quoted.status_code == 201, quoted.text
                 assert quoted.json()["accepted"] is False
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_a_start_refused_for_the_moment_is_tried_again_by_itself(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No room in the provider budget as a call arrives: once there is room the call starts
+    by itself, with one plan. While there is none it is tried after 1, 5, 15 and 30 minutes
+    more; then it keeps its tap."""
+
+    async def exercise() -> None:
+        setup = await _setup(
+            postgres_harness,
+            tmp_path,
+            gemini=True,
+            asr_provider="gemini",
+            funded=True,
+            asr_cost_paise=10,
+        )
+        setup.native.validate_source = ValidationFixtureRuntime().validate_source
+        room = [False]
+        read = processing_plan.budget_limits
+
+        async def limits(*args: Any, **kwargs: Any) -> Any:
+            found = await read(*args, **kwargs)
+            return found if room[0] else _NoRoom(found)
+
+        monkeypatch.setattr(processing_plan, "budget_limits", limits)
+        try:
+            await _organisation(setup)
+            _install(setup)
+            starter = _starter(setup)
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                seller = await _seller_with_consent(setup, client)
+                _, recording_id = await _standing_call(setup, client)
+                start, minute = setup.clock[0], timedelta(minutes=1)
+
+                refused = ["waiting:ConversationConflict"]
+                assert await starter.tick(now=start) == refused
+                assert await _plans(setup, recording_id) == []
+                room[0] = True
+                assert await starter.tick(now=start + timedelta(seconds=30)) == []  # not yet
+                assert await starter.tick(now=start + minute) == ["started"]
+                (plan,) = await _plans(setup, recording_id)
+                assert plan.acceptance_command_id is not None
+                assert await starter.tick(now=start + 7 * minute) == []
+                assert len(await _plans(setup, recording_id)) == 1
+                assert len(await _events(setup, seller.person_id, auto_start.STARTED)) == 1
+
+                # Another call, with no room at any try.
+                room[0] = False
+                _, tapped = await _standing_call(setup, client, audio=_another_recording())
+                tried = [
+                    after
+                    for after in range(120)
+                    if await starter.tick(now=start + after * minute) == refused
+                ]
+                assert tried == [0, 1, 6, 21, 51]
+                assert await _plans(setup, tapped) == []
+                waits = await _events(setup, seller.person_id, auto_start.WAITING)
+                marks = [e.payload for e in waits if e.resource_id == str(tapped)]
+                assert ["again_at" in mark for mark in marks] == [True] * 4 + [False]
+                assert auto_start.starts_again(marks[0], start)
+                assert not auto_start.starts_again(marks[-1], start)
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+class _NoRoom:
+    """The budget's own limits, with nothing left to spend."""
+
+    def __init__(self, limits: Any) -> None:
+        self.cap_paise, self.ceiling_paise = limits.cap_paise, limits.ceiling_paise
+
+    def available_paise(self, _budget: Any) -> int:
+        return 0
+
+
+def test_one_recording_is_analysed_once_by_itself(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same recording sent again by its seller, while the first is being analysed or once
+    it has its report: nothing starts without a tap, here or from the phone, and the tap still
+    analyses it. A first one that failed does not count, nor does another seller's."""
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path, gemini=True)
+        setup.native.validate_source = ValidationFixtureRuntime().validate_source
+        ready: set[UUID] = set()
+
+        async def report(_service: Any, recording: Any) -> ConversationRetainedC5Version | None:
+            if recording.id not in ready:
+                return None
+            return ConversationRetainedC5Version(created_at=setup.clock[0])
+
+        monkeypatch.setattr(RetainedC5RecoveryService, "latest_for_recording", report)
+
+        async def ended(recording_id: UUID, state: str) -> None:
+            async with setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(ConversationProcessingPlan)
+                    .where(ConversationProcessingPlan.recording_id == recording_id)
+                    .values(state=state)
+                )
+
+        try:
+            await _organisation(setup)
+            _install(setup)
+            starter = _starter(setup)
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                seller = await _seller_with_consent(setup, client)
+
+                async def sent_again() -> tuple[str, UUID, list[str]]:
+                    setup.clock[0] += timedelta(seconds=1)
+                    path, recording_id = await _standing_call(setup, client)
+                    return path, recording_id, await starter.tick(now=setup.clock[0])
+
+                _, first, outcome = await sent_again()
+                assert outcome == ["started"]
+                # The first is being analysed.
+                _, second, outcome = await sent_again()
+                assert outcome == ["waiting:same_recording"]
+                assert await _plans(setup, second) == []
+                # The first failed: the recording has no report yet.
+                await ended(first, "held")
+                _, third, outcome = await sent_again()
+                assert outcome == ["started"]
+                # The third has its report.
+                await ended(third, "completed")
+                ready.add(third)
+                path, fourth, outcome = await sent_again()
+                assert outcome == ["waiting:same_recording"]
+                waits = await _events(setup, seller.person_id, auto_start.WAITING)
+                assert [event.payload["reason"] for event in waits] == ["same_recording"] * 2
+                later = setup.clock[0] + timedelta(minutes=40)
+                assert await starter.tick(now=later) == []  # marked once
+
+                # The phone's own start, without a tap, answers the same; a tap analyses it.
+                quoted = await client.post(
+                    path + "/plan/quote", headers={"Origin": ORIGIN, "Idempotency-Key": "phone"}
+                )
+                assert quoted.status_code == 201, quoted.text
+                shown = quoted.json()
+                approval = {
+                    "plan_id": shown["id"],
+                    "plan_fingerprint": shown["plan_fingerprint"],
+                    "privacy_revision": shown["privacy_revision"],
+                    "accepted": True,
+                }
+                by_itself = await client.post(
+                    path + "/plan",
+                    json=approval,
+                    headers={
+                        "Origin": ORIGIN,
+                        "Idempotency-Key": "phone:accept",
+                        "X-Upload-Consent": "standing",
+                    },
+                )
+                assert by_itself.status_code == 409, by_itself.text
+                assert by_itself.json()["detail"] == (
+                    "This recording is already on another of your calls. Tap Analyse the call "
+                    "to analyse it again."
+                )
+                (plan,) = await _plans(setup, fourth)
+                assert plan.acceptance_command_id is None
+                tapped = await client.post(
+                    path + "/plan",
+                    json=approval,
+                    headers={"Origin": ORIGIN, "Idempotency-Key": "tap"},
+                )
+                assert tapped.status_code == 202, tapped.text
+
+                # Another seller's phone has the same recording: a call of their own.
+                await _seller_with_consent(setup, client)
+                _, _, outcome = await sent_again()
+                assert outcome == ["started"]
         finally:
             await setup.engine.dispose()
 

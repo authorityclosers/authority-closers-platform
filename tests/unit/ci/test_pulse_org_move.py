@@ -5,12 +5,16 @@ or to skip production's snapshot."""
 import hashlib
 import importlib.util
 import json
+import os
+import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
+SHARED = ROOT / "infra/pulse-ac-shared"
 spec = importlib.util.spec_from_file_location(
     "pulse_org_move", ROOT / "scripts/data-changes/pulse-org-move.py"
 )
@@ -285,3 +289,140 @@ def test_an_empty_target_is_fine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     }
     monkeypatch.setattr(move, "check_target", lambda *a, **k: (empty, []))
     assert move.main(["import", "--bundle", str(bundle_dir(tmp_path)), "--print-sql"]) == 0
+
+
+@pytest.mark.parametrize("schema", ["pulse", "pulse_priv"])
+@pytest.mark.parametrize("backup", [False, True])
+def test_access_tokens_stay_behind_with_their_reason(schema: str, backup: bool) -> None:
+    tokens = table(f"{schema}.api_token", 3, [col("org_id"), col("token_hash")], forced=False)
+    moving, staying = move.plan_tables(
+        {"tables": [*INFO["tables"], tokens]}, carry_passwords=False, backup=backup
+    )
+    assert "pulse.task" in [e["table"] for e in moving]
+    (entry,) = [s for s in staying if s["table"] == f"{schema}.api_token"]
+    assert entry["why"].startswith("access tokens") and "undecided" not in entry
+
+
+def test_a_new_table_is_named_by_a_backup_and_still_stops_a_move(tmp_path, monkeypatch, capsys):
+    odd = table("pulse.odd", 4, [col("org_id")], forced=False)
+    info = {
+        "org": {"id": ORG, "name": "Example", "code": "EX", "handle": "example"},
+        "handles": [],
+        "migrations": ["0001"],
+        "tables": [*INFO["tables"], odd],
+    }
+    monkeypatch.setattr(move, "discover", lambda _pg, _org: info)
+    monkeypatch.setattr(move.Pg, "psql", lambda _pg, _sql, stdout: stdout.write(b"rows"))
+    argv = ["export", "--org", "example", "--out"]
+
+    with pytest.raises(SystemExit, match="forced row-level security"):
+        move.main([*argv, str(tmp_path / "move")])
+    assert not (tmp_path / "move").exists()
+
+    assert move.main([*argv, str(tmp_path / "copy"), "--backup"]) == 0
+    manifest = json.loads((tmp_path / "copy" / "manifest.json").read_text())
+    assert "pulse.task" in [entry["table"] for entry in manifest["tables"]]
+    assert [s["table"] for s in manifest["staying"] if s.get("undecided")] == ["pulse.odd"]
+    assert "NOT SAVED, decide on it: pulse.odd (4)" in capsys.readouterr().out
+
+
+def test_the_nightly_export_asks_for_a_backup() -> None:
+    root = (SHARED / "ea" / "pulse-org-export-root").read_text()
+    assert "pulse-org-move.py export " in root and " --carry-passwords --backup >&2" in root
+
+
+# What the nightly copy calls on its server, made up: an export, the encryption and the Drive.
+STUBS = {
+    "ssh": 'echo "refused: pulse.odd" >&2; [ -n "$EXPORT" ] && cat "$EXPORT"',
+    "gpg": 'while [ $# -gt 1 ]; do [ "$1" = -o ] && out="$2"; shift; done; cp "$1" "$out"',
+    "rclone": """case "$*" in
+  *" size "*) printf '{"bytes": %s}' "$(stat -c %s "$COPIES"/*.gpg)";;
+esac""",
+    "notify": 'printf "%s\\n" "$1" >> "$TOLD"',
+}
+
+
+@pytest.fixture
+def nightly(tmp_path: Path):
+    """Run the nightly copy with its own folders; returns (exit code, log lines, owner lines)."""
+    if sys.platform == "darwin":
+        pytest.skip("the script uses GNU tools")
+    tools, copies = tmp_path / "bin", tmp_path / "copies"
+    tools.mkdir()
+    for name, body in STUBS.items():
+        (tools / name).write_text(f"#!/bin/bash\n{body}\n")
+        (tools / name).chmod(0o755)
+    (tmp_path / "passphrase").write_text("fictional")
+    text = (SHARED / "ac" / "ac-pulse-snapshot").read_text()
+    for path, ours in {
+        "/srv/authority-closers/pulse/backups/scheduled": copies,
+        "/etc/pulse/secrets/backup-passphrase": tmp_path / "passphrase",
+        "/var/log/ac-pulse-snapshot.log": tmp_path / "log",
+        "/usr/local/sbin/ac-notify-owner": tools / "notify",
+    }.items():
+        assert path in text
+        text = text.replace(path, str(ours))
+    script = tmp_path / "snapshot"
+    script.write_text(text)
+
+    def run(undecided: list[str] | None) -> tuple[int, list[str], list[str]]:
+        export = ""
+        if undecided is not None:
+            bundle = tmp_path / "work" / "bundle"
+            bundle.mkdir(parents=True, exist_ok=True)
+            (bundle / "bundle.sql").write_bytes(b"rows")
+            (bundle / "manifest.json").write_text(
+                json.dumps(
+                    {
+                        "bundle_sha256": hashlib.sha256(b"rows").hexdigest(),
+                        "org": {"handle": "authorityclosers"},
+                        "rows": 1,
+                        "staying": [{"table": "pulse.login_session"}]
+                        + [{"table": name, "undecided": True} for name in undecided],
+                    }
+                )
+            )
+            export = str(tmp_path / "export.tar")
+            with tarfile.open(export, "w") as tar:
+                tar.add(bundle, "bundle")
+        told = tmp_path / "told"
+        told.write_text("")
+        result = subprocess.run(  # noqa: S603 - the repository's own script, with stand-ins
+            ["/bin/bash", str(script)],
+            env={
+                "PATH": f"{tools}:{os.environ['PATH']}",
+                "EXPORT": export,
+                "COPIES": str(copies),
+                "TOLD": str(told),
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return (
+            result.returncode,
+            (tmp_path / "log").read_text().splitlines(),
+            told.read_text().splitlines(),
+        )
+
+    return run
+
+
+def test_a_failed_night_tells_the_owner_once_and_leaves_no_empty_copy(nightly, tmp_path) -> None:
+    code, log, told = nightly(None)
+    assert code != 0
+    assert "FAILED" in log[-1] and "no new off-site copy" in log[-1]
+    assert len(told) == 1 and told[0].startswith("AC Pulse backup failed tonight")
+    assert list((tmp_path / "copies").glob("*.tar")) == []
+
+
+def test_a_table_left_out_is_logged_each_night_and_told_once(nightly, tmp_path) -> None:
+    code, log, told = nightly([])
+    assert (code, told) == (0, []) and " ok: " in log[-1] and "NOT SAVED" not in log[-1]
+    for night in range(2):
+        for copy in (tmp_path / "copies").glob("*"):
+            if copy.name != "left-out":
+                copy.unlink()
+        code, log, told = nightly(["pulse.odd"])
+        assert code == 0 and log[-1].endswith("off-site; NOT SAVED: pulse.odd")
+        assert len(told) == (1 if night == 0 else 0)

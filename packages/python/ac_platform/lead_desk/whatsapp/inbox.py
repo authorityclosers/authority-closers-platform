@@ -32,7 +32,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import hours as work_hours
-from ac_platform.lead_desk import outreach
+from ac_platform.lead_desk import merging, outreach
 from ac_platform.lead_desk.models import (
     Lead,
     LeadEvent,
@@ -354,13 +354,14 @@ async def _stop_word(
     words: str | None,
     *,
     now: datetime,
+    wa_id: str,
 ) -> bool:
     """They wrote STOP (or "band karo", "बंद करो", "थांबवा"): their no is recorded on the
     lead, so no first reply, sequence step or broadcast goes to them again (whether or not
     AI replies are on)."""
     from ac_platform.lead_desk.ai_replies import rules as ai_rules
 
-    if not ai_rules.opt_out(words) or await said_no(db, lead):
+    if not ai_rules.opt_out(words):
         return False
     desk = LeadDesk(
         db,
@@ -372,7 +373,22 @@ async def _stop_word(
         ),
         now=now,
     )
-    desk._event(lead, "edited", {OPT_IN: False, "how": "They wrote STOP on WhatsApp"}, actor=None)
+    # Written from the number of a lead merged into this one: the line notes it (merging.py), so
+    # their no goes back with that lead. It is written also when this lead's own answer is no.
+    phone = cloud.e164(wa_id)
+    came_with = await merging.came_with(desk, {phone: lead})
+    if not came_with and await said_no(db, lead):
+        return False
+    desk._event(
+        lead,
+        "edited",
+        {
+            OPT_IN: False,
+            "how": "They wrote STOP on WhatsApp",
+            **merging.mark(came_with.get(phone)),
+        },
+        actor=None,
+    )
     await db.flush()
     return True
 
@@ -436,7 +452,7 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
                     {"table": "whatsapp", "id": str(filed[0])},
                 )
                 if message.kind in ("text", "button") and await _stop_word(
-                    db, row, lead, message.body, now=now
+                    db, row, lead, message.body, now=now, wa_id=message.wa_id
                 ):
                     out.stops += 1
     for echo in delivery.echoes:
@@ -451,6 +467,8 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
             lead = await db.scalar(
                 select(Lead).where(Lead.tenant_id == row.tenant_id, Lead.phone == phone)
             )
+            # Merged into another lead: the chat goes on there.
+            lead = await merging.live(db, lead) if lead is not None else None
         inserted = await db.execute(
             insert(LeadWhatsAppMessage)
             .values(
@@ -540,7 +558,7 @@ async def lead_for(
         return None, False
     lead = await db.scalar(select(Lead).where(Lead.tenant_id == row.tenant_id, Lead.phone == phone))
     if lead is not None:
-        return lead, False
+        return await merging.live(db, lead), False
     if skip is not None:
         return None, False
     desk = LeadDesk(

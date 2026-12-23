@@ -80,6 +80,7 @@ describe("the calm side panel", () => {
       ["Lead sources", "/settings/sources", null],
       ["Lead stages", "/settings/stages", null],
       ["Keep lists fresh", "/settings/keep-lists-fresh", null],
+      ["Duplicates", "/settings/duplicates", null],
       ["AI replies", "/settings/ai-replies", null],
       ["Sellers' phones", "/settings/phones", null],
       ["AI on calls", "/settings/call-ai", null],
@@ -89,6 +90,17 @@ describe("the calm side panel", () => {
       ["Sounds for everyone", "/settings/team-sounds", null],
       ["Developers", "/settings/developers", null],
     ]);
+  });
+
+  it("says how many pairs wait in Duplicates, and nothing when none do", () => {
+    const words = () =>
+      host.querySelector('[data-calm-row="leads:duplicates"]')?.textContent;
+    render({ duplicates: 1204 });
+    expect(words()).toBe("Duplicates1,204");
+    render({ duplicates: 0 });
+    expect(words()).toBe("Duplicates");
+    render({});
+    expect(words()).toBe("Duplicates");
   });
 
   it("chips a viewer's rows Read only", () => {

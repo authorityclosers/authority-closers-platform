@@ -62,8 +62,8 @@ _OUT = " + ".join(
     _number(f"{_USAGE} ->> '{key}'")
     for key in ("candidatesTokenCount", "output_tokens", "completion_tokens", "thoughtsTokenCount")
 )
-# On the half-price listening route each request costs the rate it went at, and one that got
-# no answer there may be charged at half: the rule of ``admin_pricing``, one receipt at a time.
+# On the half-price listening route each request costs the rate it went at, and audio that got
+# no answer may be charged on either: the rule of ``admin_pricing``, one receipt at a time.
 _HEARD, _AT_STANDARD, _UNANSWERED = (
     _number(f"{_USAGE} ->> '{key}'")
     for key in (
@@ -72,9 +72,10 @@ _HEARD, _AT_STANDARD, _UNANSWERED = (
         gemini_audio.UNANSWERED_AUDIO_MS,
     )
 )
-_HALF_PRICE_LISTENING_INR = f"""CASE WHEN t.stage = 'C2'
+_LISTENING_INR = f"""CASE WHEN t.stage = 'C2'
       AND j.provider_receipt ->> 'provider' = 'gemini'
-      AND j.provider_receipt ->> 'model' = '{gemini_audio.MODEL}:flex'
+      AND (j.provider_receipt ->> 'model' = '{gemini_audio.MODEL}:flex'
+           OR (j.provider_receipt ->> 'model' = '{gemini_audio.MODEL}' AND {_UNANSWERED} > 0))
       AND {_IN} > 0 AND {_HEARD} > 0
       THEN (({_IN}) * {LISTENING_INPUT_USD_PER_MILLION}
             + ({_OUT}) * {LISTENING_OUTPUT_USD_PER_MILLION}) * {FX_USD_TO_INR} / 1000000
@@ -109,7 +110,7 @@ SPEND_SQL = text(
                   THEN {_OUT} ELSE 0 END AS output_tokens,
              CASE WHEN t.stage = 'C2' THEN {_number("t.intent ->> 'duration_ms'")} ELSE 0 END
                AS audio_ms,
-             {_HALF_PRICE_LISTENING_INR} AS cost_inr
+             {_LISTENING_INR} AS cost_inr
       FROM conversation_inference_tasks t
       JOIN jobs j ON j.id = t.job_id
       WHERE j.provider_receipt IS NOT NULL AND coalesce(j.created_at, t.created_at) >= :since

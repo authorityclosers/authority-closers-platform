@@ -41,6 +41,7 @@ from ac_platform.conversation_intelligence.providers import BoundedProviders
 from ac_platform.outbox.models import Job
 from tests.database import test_conversation_authority_postgresql as authority_helpers
 from tests.database.test_auto_analysis_consent_postgresql import (
+    _another_recording,
     _install,
     _plans,
     _seller_with_consent,
@@ -143,6 +144,7 @@ def test_only_a_call_nobody_waits_for_goes_to_the_half_price_queue(
         worker = ConversationInferenceWorker(
             setup.sessions, setup.runtime.storage, cast(Any, broker), authority=setup.authority
         )
+        sounds = iter(range(1, 9))
 
         async def heard() -> dict[str, Any]:
             count = len(broker.asked)
@@ -161,8 +163,13 @@ def test_only_a_call_nobody_waits_for_goes_to_the_half_price_queue(
             ) as client:
                 await _seller_with_consent(setup, client)
 
+                async def sent(consent: str = "standing", **extra: str) -> tuple[str, Any]:
+                    # Its own recording each time: one recording starts by itself once.
+                    audio = _another_recording(next(sounds))
+                    return await _standing_call(setup, client, consent, extra=extra, audio=audio)
+
                 async def by_itself(**extra: str) -> tuple[str, Any]:
-                    path, recording_id = await _standing_call(setup, client, extra=extra)
+                    path, recording_id = await sent(**extra)
                     assert await starter.tick(now=setup.clock[0]) == ["started"]
                     (plan,) = await _plans(setup, recording_id)
                     return path, plan
@@ -171,11 +178,11 @@ def test_only_a_call_nobody_waits_for_goes_to_the_half_price_queue(
                 phone, plan = await by_itself(**PHONE)
                 assert await heard() == {}
                 # The app started it under the seller's standing consent: nobody tapped.
-                path, _ = await _standing_call(setup, client, extra=PHONE)
+                path, _ = await sent(**PHONE)
                 await _start(client, path, "/plan/quote", **{"X-Upload-Consent": "standing"})
                 assert await heard() == {}
                 # The phone sent it, somebody tapped to start it.
-                path, _ = await _standing_call(setup, client, "accepted", extra=PHONE)
+                path, _ = await sent("accepted", **PHONE)
                 await _start(client, path, "/plan/quote")
                 assert await heard() == waits
                 # Chosen by hand, on the web or shared into the app, even if it starts itself.
@@ -300,6 +307,22 @@ def test_a_phone_call_the_half_price_queue_never_answers_still_gets_its_transcri
                 assert (heard.requests, heard.inr, heard.priced) == (1, Decimal("1.7475"), True)
             export = parse_export("staging", await _export_now(setup.engine))
             assert [step.paise for step in export.steps if step.stage == "C2"] == [175]
+            # The same answer on the standard route, beside as much audio that got no answer
+            # there (a second hearing): both count at the standard price.
+            async with setup.sessions() as db, db.begin():
+                kept = await db.get(Job, job.id)
+                assert kept is not None and kept.provider_receipt is not None
+                kept.provider_receipt = {
+                    **kept.provider_receipt,
+                    "model": gemini_audio.MODEL,
+                    "usage": {**usage, gemini_audio.UNANSWERED_AUDIO_MS: 2 * minutes},
+                }
+            async with setup.sessions() as db:
+                spent = await ledger.read_async(db, setup.clock[0] - timedelta(days=1))
+                (heard,) = (row for row in spent if row.feature == "call_transcription")
+                assert (heard.inr, heard.priced) == (Decimal("2.33"), True)
+            export = parse_export("staging", await _export_now(setup.engine))
+            assert [step.paise for step in export.steps if step.stage == "C2"] == [233]
         finally:
             await setup.engine.dispose()
 

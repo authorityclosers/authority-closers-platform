@@ -37,6 +37,10 @@ BLOCK_LIMIT: Final = 60
 RANK: Final[dict[Band, int]] = {"certain": 3, "probable": 2, "possible": 1}
 # Said against a pair whose leads have no phone number in common: a person decides it.
 DIFFERENT_PHONES: Final = "different phones"
+# Said against names that aren't alike. Where an email is all two leads share, a person
+# decides these too: a family or an office can have one address.
+DIFFERENT_NAMES: Final = "different names"
+ALIKE: Final = 0.75
 
 EMAIL_TYPOS: Final[dict[str, str]] = {
     "gamil.com": "gmail.com",
@@ -272,6 +276,15 @@ def name_similarity(first: str | None, second: str | None) -> float:
     return whole
 
 
+def two_names(first: str | None, second: str | None) -> bool:
+    """Whether these are names of two people: both are there, and they aren't alike, nor is one
+    a part of the other. A lead without a name shows its email or number, which is none."""
+    a, b = set(name_tokens(first)), set(name_tokens(second))
+    if not a or not b or "@" in f"{first}{second}" or a <= b or b <= a:
+        return False
+    return name_similarity(first, second) < ALIKE
+
+
 # ----- scoring -----------------------------------------------------------------------------
 
 
@@ -306,6 +319,7 @@ def score(a: Card, b: Card) -> Pair:
     raw_a = {e.strip().lower() for e in a.emails if e.strip()}
     raw_b = {e.strip().lower() for e in b.emails if e.strip()}
     folded_a, folded_b = _emails(a), _emails(b)
+    email_alone = bool(raw_a & raw_b) and not certain and not a10 & b10
     if raw_a & raw_b:
         certain = True
         reasons.append("same email")
@@ -316,6 +330,9 @@ def score(a: Card, b: Card) -> Pair:
         points -= 15
         against.append("different emails")
     alike = name_similarity(a.name, b.name)
+    apart = bool(name_tokens(a.name) and name_tokens(b.name)) and alike < 0.5
+    if email_alone:
+        apart = two_names(a.name, b.name)
     if alike >= 0.99:
         points += 35
         reasons.append("same name")
@@ -328,9 +345,9 @@ def score(a: Card, b: Card) -> Pair:
     elif alike >= 0.75:
         points += 8
         reasons.append(f"names {round(alike * 100)}% alike")
-    elif name_tokens(a.name) and name_tokens(b.name) and alike < 0.5:
+    elif apart:
         points -= 30
-        against.append("different names")
+        against.append(DIFFERENT_NAMES)
     company_a, company_b = company_key(a.company), company_key(b.company)
     if company_a and company_a == company_b:
         points += 15

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import shlex
 from pathlib import Path
@@ -178,6 +179,18 @@ def test_historical_and_codec_proofs_cannot_silently_lose_prerequisites() -> Non
         application, "Prove registration consent and server-rendered readiness"
     )
     assert application["steps"].index(codec) < application["steps"].index(browser)
+
+
+def test_the_key_pages_are_weighed_right_after_the_web_build() -> None:
+    frontend = _workflow_job("application.yml", "validate-frontend")
+    build = _required_step(frontend, "Build frontend packages")
+    weigh = _required_step(frontend, "Check what the key Sales Xray pages load")
+    assert frontend["steps"].index(weigh) == frontend["steps"].index(build) + 1
+    assert "node --test scripts/ci/page_weight_lib.test.mjs" in weigh["run"]
+    assert "node scripts/ci/page_weight.mjs" in weigh["run"]
+    limits = json.loads((ROOT / "scripts/ci/page-weight-limits.json").read_text(encoding="utf-8"))
+    assert {"/dashboard", "/leads", "/analysis/calls"} <= limits["pages"].keys()
+    assert all(page["script"] > 0 and page["style"] > 0 for page in limits["pages"].values())
 
 
 def test_sales_xray_static_preview_is_built_before_application_validation() -> None:

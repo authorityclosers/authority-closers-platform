@@ -3,12 +3,12 @@
    a quiet Not now under it. Tokens only. */
 
 /* The dialog itself (with phone-onboarding's .page): the app's paper ground. */
-.walk {
+.walk.walk {
   background: var(--sx-paper);
   padding-bottom: 0;
 }
 
-.walk::backdrop {
+.walk.walk::backdrop {
   background: var(--sx-paper);
 }
 

@@ -68,7 +68,8 @@ MIN_STEP: Final = 10
 # connected. They give the owner's own example: ₹5 L at ₹1.25 L a deal is 4 wins, 12
 # meetings, 40 interested and 400 calls, about 20 a day.
 DEFAULT_RATES: Final = (1 / 3, 0.3, 0.25, 0.4)
-EVENT_ROWS: Final = 20000
+# Rows of the history held at once while a quarter of them is counted.
+AT_A_TIME: Final = 1000
 SIDE_LABELS: Final = {"inbound": "Inbound", "cold": "Cold"}
 
 
@@ -266,7 +267,6 @@ async def _deals(desk: LeadDesk, start: datetime, end: datetime) -> dict[UUID, L
                 *await _test_filter(desk),
             )
             .order_by(LeadDealAmount.created_at.desc(), LeadDealAmount.id)
-            .limit(EVENT_ROWS)
         )
     ).all()
     newest: dict[UUID, LeadDealAmount] = {}
@@ -312,7 +312,6 @@ async def _not_set(
                 Lead.stage == "won",
                 *await _test_filter(desk),
             )
-            .limit(EVENT_ROWS)
         )
     ).all()
     seen: dict[UUID, UUID | None] = {}
@@ -331,21 +330,20 @@ async def _counts(desk: LeadDesk, start: datetime, end: datetime) -> Counts:
 
     # Every seller's "what it takes" uses the whole workspace's rates: only totals leave here,
     # never a call, so they come straight from the call events, not the team's feed.
+    # Every one of the quarter's, a few at a time: a rate from some of them is another rate.
     calls = connected = 0
-    for data in (
-        await desk.db.scalars(
-            select(LeadEvent.data)
-            .where(
-                LeadEvent.tenant_id == desk.tenant_id,
-                LeadEvent.kind == "call",
-                LeadEvent.created_at >= start,
-                LeadEvent.created_at < end,
-                LeadEvent.actor_person_id.is_not(None),
-                call_marks.not_mistake(),
-            )
-            .limit(EVENT_ROWS)
+    async for data in await desk.db.stream_scalars(
+        select(LeadEvent.data)
+        .where(
+            LeadEvent.tenant_id == desk.tenant_id,
+            LeadEvent.kind == "call",
+            LeadEvent.created_at >= start,
+            LeadEvent.created_at < end,
+            LeadEvent.actor_person_id.is_not(None),
+            call_marks.not_mistake(),
         )
-    ).all():
+        .execution_options(yield_per=AT_A_TIME)
+    ):
         if not isinstance(data, dict) or data.get("for_call") or data.get("simulated"):
             continue
         # A call whose outcome the phone never told us leaves the rates alone: it is
@@ -353,23 +351,21 @@ async def _counts(desk: LeadDesk, start: datetime, end: datetime) -> Counts:
         if call_out(data) and (call_answered(data) or outcome_known(data)):
             calls += 1
             connected += call_answered(data)
-    moves = (
-        await desk.db.execute(
-            select(LeadEvent.lead_id, LeadEvent.kind, LeadEvent.data)
-            .where(
-                LeadEvent.tenant_id == desk.tenant_id,
-                LeadEvent.kind.in_(("result", "stage", "meeting")),
-                LeadEvent.created_at >= start,
-                LeadEvent.created_at < end,
-                LeadEvent.actor_person_id.is_not(None),
-            )
-            .limit(EVENT_ROWS)
+    moves = await desk.db.stream(
+        select(LeadEvent.lead_id, LeadEvent.kind, LeadEvent.data)
+        .where(
+            LeadEvent.tenant_id == desk.tenant_id,
+            LeadEvent.kind.in_(("result", "stage", "meeting")),
+            LeadEvent.created_at >= start,
+            LeadEvent.created_at < end,
+            LeadEvent.actor_person_id.is_not(None),
         )
-    ).all()
+        .execution_options(yield_per=AT_A_TIME)
+    )
     interested: set[UUID] = set()
     meetings: set[UUID] = set()
     won: set[UUID] = set()
-    for lead_id, kind, raw in moves:
+    async for lead_id, kind, raw in moves:
         data = raw if isinstance(raw, dict) else {}
         if kind == "meeting":
             if data.get("action") == "scheduled":

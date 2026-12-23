@@ -49,6 +49,7 @@ async function click(text: string) {
 
 beforeEach(() => {
   window.sessionStorage.clear();
+  window.localStorage.clear();
   window.history.replaceState(null, "", "/login");
   host = document.createElement("div");
   document.body.append(host);
@@ -114,8 +115,9 @@ it.each([
       .querySelector<HTMLFormElement>("form")!
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
   );
-  await flush();
-  expect(assign).toHaveBeenCalledExactlyOnceWith(expected);
+  await vi.waitFor(() =>
+    expect(assign).toHaveBeenCalledExactlyOnceWith(expected),
+  );
   // Only a sign-in that lands on Home offers the set-up.
   expect(freshSignIn()).toBe(expected === "/dashboard");
 });
@@ -204,12 +206,12 @@ it("retains password access during code config failure and redirects only after 
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
   );
   await flush();
-  expect(calls).toEqual([
+  expect(calls.slice(0, 3)).toEqual([
     "/v1/auth/email-code/config?surface=sales_xray",
     "/v1/auth/password/login",
     "/v1/me/workspaces",
   ]);
-  expect(assign).toHaveBeenCalledWith("/dashboard");
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("/dashboard"));
   expect(host.querySelector<HTMLInputElement>("#account-password")).toBeNull();
 });
 

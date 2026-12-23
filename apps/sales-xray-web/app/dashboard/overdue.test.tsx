@@ -89,3 +89,21 @@ it("asks for nothing where the team's count isn't shown", async () => {
   expect(host.textContent).toBe("none");
   expect(asked).toEqual([]);
 });
+
+it("reads its number for the new day on a page left open past midnight in India", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(Date.parse("2026-12-23T18:20:00Z"));
+    await draw();
+    expect(host.textContent).toBe("40");
+    // 00:10 in India: whatever draws the page again brings the new number.
+    vi.setSystemTime(Date.parse("2026-12-23T18:40:00Z"));
+    await draw();
+    expect(host.textContent).toBe("40");
+    expect(asked).toHaveLength(2);
+    await draw();
+    expect(asked).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});

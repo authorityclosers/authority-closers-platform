@@ -25,6 +25,7 @@ from ac_platform.admin_settings.staff_key_email import (
 )
 from ac_platform.ai_spend import credit_email
 from ac_platform.application.asyncio_runtime import run_async
+from ac_platform.application.logging_setup import configure_logging
 from ac_platform.application.settings import Settings, get_settings
 from ac_platform.billing.expiry_jobs import ExpirySignal, MinuteExpiryWorker
 from ac_platform.billing.trial import TrialPolicy
@@ -1333,6 +1334,7 @@ def create_minute_expiry_worker(
 
 
 def main() -> None:
+    configure_logging(get_settings().log_level)
     run_async(run())
 
 

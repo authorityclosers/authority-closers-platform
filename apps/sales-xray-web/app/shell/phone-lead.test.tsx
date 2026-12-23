@@ -240,3 +240,26 @@ it("leaves a view inside a tab to its page on a computer", async () => {
   expect(deskName()).toBe("Leads");
   expect(deskBack()).toBeNull();
 });
+
+// Tasks opened with the workspace in a phone's bar and "Leads" in a computer's,
+// and both changed when it came (23 Dec 2026).
+it("gives a view inside a tab its name and Back while it is on its way", () => {
+  host.innerHTML = renderToStaticMarkup(
+    lead("/leads", null, { title: "Tasks", up: "/leads", settled: false }),
+  );
+  expect(name()).toBe("Tasks");
+  expect(back()?.getAttribute("href")).toBe("/leads");
+  expect(host.textContent).not.toContain("Workspace");
+  host.innerHTML = renderToStaticMarkup(
+    <AppRouterContext value={router as never}>
+      <PathnameContext value="/leads">
+        <DeskBack path="/leads" settled={false} up="/leads" />
+        <DeskName path="/leads" settled={false} title="Tasks" />
+      </PathnameContext>
+    </AppRouterContext>,
+  );
+  expect(host.querySelector("a[data-phone-back]")?.getAttribute("href")).toBe(
+    "/leads",
+  );
+  expect(host.textContent).toContain("Tasks");
+});

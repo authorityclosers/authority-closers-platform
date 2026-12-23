@@ -48,6 +48,7 @@ from ac_platform.integrations import sealed
 from ac_platform.integrations.errors import IntegrationError
 from ac_platform.integrations.models import IntegrationSecret
 from ac_platform.kernel.authz import ActorContext
+from ac_platform.lead_desk import outbound
 from ac_platform.provider_hub import envelope
 from ac_platform.provider_hub.catalogue import BY_ID
 from ac_platform.provider_hub.health import plain_words
@@ -122,7 +123,10 @@ async def free_read(check: FreeRead, key: str) -> tuple[int, Any]:
     }
     try:
         async with httpx.AsyncClient(
-            timeout=15.0, follow_redirects=False, trust_env=False
+            timeout=15.0,
+            follow_redirects=False,
+            trust_env=False,
+            verify=await outbound.trusted(),
         ) as client:
             answer = await client.get(check.url, headers=headers)
     except httpx.HTTPError:

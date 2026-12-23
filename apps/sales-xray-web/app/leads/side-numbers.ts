@@ -15,6 +15,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { raiseNotificationLines } from "../shell/update-notices";
 import { readSides, type SideNumbers } from "./leads-client";
+import { forgetPulse } from "./pulse";
 
 /** From the read's start: a slow network answers in about 2 s (QA robot 844,
  *  1 Nov 2026: a wait that began before sign-in had settled ran out first, and
@@ -126,7 +127,9 @@ export function useSideNumbers({
         setGot({ key: keyed, value });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setGaveUp(keyed);
+        if (controller.signal.aborted) return;
+        forgetPulse();
+        setGaveUp(keyed);
       });
     return () => controller.abort();
   }, [ready, scope, keyed, version, fresh]);

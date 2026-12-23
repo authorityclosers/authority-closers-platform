@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 from dataclasses import asdict
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -25,6 +26,7 @@ from ac_platform.conversation_intelligence.prospect_fact_contract import (
     NumericFactValue,
     ProspectFactValidationError,
 )
+from ac_platform.lead_desk import commitments as promises
 
 MAX_TEXT = 400
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}\Z")
@@ -230,6 +232,19 @@ def _audio(value: dict[str, Any]) -> dict[str, Any]:
     if isinstance(value.get("source"), str):
         result["source"] = value["source"][:80]
     return result
+
+
+def on_call_day(
+    kind_type: ObjectType | None, value: dict[str, Any], said_at: datetime
+) -> dict[str, Any]:
+    """A checked value with its time on the day its own words mean, counted from the call
+    (``promises.settle``): the agreed next talk, or by when a promise is due. Every other
+    value as it is."""
+    if kind_type is not None and kind_type.kind == "when":
+        return promises.settle(value, said_at)
+    if kind_type is not None and kind_type.kind == "commitment" and value.get("due"):
+        return {**value, "due": promises.settle(value["due"], said_at)}
+    return value
 
 
 ALLOWED_KEYS: dict[str, frozenset[str]] = {

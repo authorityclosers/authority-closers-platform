@@ -1773,6 +1773,33 @@ def test_a_restarting_sales_xray_worker_fails_the_check(tmp_path: Path) -> None:
     assert "STEADY worker" in log.read_text()
 
 
+@pytest.mark.parametrize(
+    ("answers", "well"),
+    [
+        # A release from before the call worker had a check: running is enough.
+        ([f"running||{DIGEST}"], True),
+        ([f"running|starting|{DIGEST}", f"running|healthy|{DIGEST}"], True),
+        ([f"running|unhealthy|{DIGEST}"], False),
+        (["running|healthy|another-image"], False),
+    ],
+)
+def test_the_call_worker_must_be_healthy_where_it_can_say_so(
+    tmp_path: Path, answers: list[str], well: bool
+) -> None:
+    engine = make_engine(tmp_path)
+    engine.sleep = lambda _seconds: None
+    said = iter(answers)
+    last = answers[-1]
+    engine.run = lambda argv, **_: subprocess.CompletedProcess(argv, 0, next(said, last), "")
+    log = tmp_path / "log"
+    if well:
+        engine.wait_for_container("call-worker", DIGEST, None, None, log)
+        assert "PASS call-worker" in log.read_text()
+    else:
+        with pytest.raises(MODULE.ReleaseError, match="call-worker is not running"):
+            engine.wait_for_container("call-worker", DIGEST, None, None, log)
+
+
 class EngineRunner(FakeRunner):
     """Answers tree lookups per commit and records the engine reinstall."""
 

@@ -33,10 +33,10 @@ turned it on.
 
 ## Who, where and when
 
-| | Organisation (owner, admin, manager, member) | Viewer, Finance | Personal workspace |
-|---|---|---|---|
-| Phone app | Required on Home, Leads and Calls; all five steps | Never | Once per phone, every step skippable; no consent or uploads (calls upload by themselves only in an organisation) |
-| Web | Steps 1 and 2, then "Now finish on your phone" | Never | Never |
+|           | Organisation (owner, admin, manager, member)      | Viewer, Finance | Personal workspace                                                                                               |
+| --------- | ------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Phone app | Required on Home, Leads and Calls; all five steps | Never           | Once per phone, every step skippable; no consent or uploads (calls upload by themselves only in an organisation) |
+| Web       | Steps 1 and 2, then "Now finish on your phone"    | Never           | Never                                                                                                            |
 
 - **Required until:** the name and phone are in, the seller agreed, and (in the phone app) this phone finished.
   A fresh install has a new install id, so it goes through the flow again.
@@ -54,6 +54,7 @@ turned it on.
 
 `packages/python/ac_platform/call_ai/capture_setup.py`. No migration: append-only audit events, like the standing
 consent (`auto_consent.py`).
+
 - Resource `sales_xray_capture_setup`, resource id = the person's id, in the organisation's chain.
 - Action `sales_xray.capture_setup.v1`.
 - `outcome: completed` names the phone: install id, model, family, app version, and whether the folder, background
@@ -67,6 +68,7 @@ claim more than the seller did. A no is refused while the consent is on: that is
 ## API
 
 All on the Sales Xray app host, `Cache-Control: private, no-store`.
+
 - `GET /v1/sales-xray/call-ai/capture-setup`: the caller's own state (required, profile, consent, last no, when to
   ask again, finished phones). A personal workspace answers `required: false`.
 - `POST /v1/sales-xray/call-ai/capture-setup` with an `Idempotency-Key`: `{"outcome": "completed", "phone": {…}}`
@@ -93,6 +95,7 @@ yet") or their phone's model.
 Owner order, 30 Oct 2026 (14:35Z).
 
 **Permissions checklist** (`app/capture-setup/permissions-gate.tsx`, rules in `permissions-rules.ts`):
+
 - In the phone app, right after sign-in, one screen lists five items: call log, phone, contacts, notifications and the
   recordings folder. Each has **Allow**. Once Android won't ask again, the button becomes **Open settings**.
 - It covers every page until everything this app build can grant is granted. There is no Not now. Agreeing to call
@@ -113,15 +116,21 @@ Owner order, 30 Oct 2026 (14:35Z).
   up this phone".
 
 **Recording check** (`app/capture-setup/recording-check.tsx`, server `call_ai/missing_recordings.py`):
+
 - A connected lead call (India time, today) with no recording two minutes after it ended counts as missing. Private
   and sample calls are left out. The count never names the lead, its number or the audio.
-- `GET /v1/sales-xray/call-ai/capture-setup/missing` returns the seller's own count and newest time.
+- The calls a seller made are the count beside Home's Tried. The lead calls they answered expect a recording just the
+  same and are counted beside them: "5 calls today have no recording, 2 of them incoming".
+- `GET /v1/sales-xray/call-ai/capture-setup/missing` returns the seller's own calls: `calls` made with `items`, and
+  `incoming` answered with `incoming_items`. A call whose recording the phone found but the server did not attach is
+  marked `refused` and says so in the list. **Find my old calls** looks for the recordings of both lists.
 - The card shows above the bottom bar with the phone's Phone-app steps: this phone's make when the app knows it,
   else Xiaomi/HyperOS's first. In the app it adds **Open call recording settings**.
 - **Done** hides the card until another call is missing. It never shows over a setup screen.
 
-**Owner's count:** Team's Call capture shows "N calls without a recording today" for everyone and per seller (`GET
-.../team` adds `missing_today`). Home is left alone (another session owns Home's numbers).
+**Owner's count:** Team's Call capture shows "N calls without a recording today" for everyone and per seller, with how
+many of them came in (`GET .../team` adds `missing_today` and `incoming_today`) and how many recordings were found but
+not attached (`refused_today`). Home is left alone (another session owns Home's numbers).
 
 No migration and no change to lead or call data: all reads.
 

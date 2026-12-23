@@ -4,8 +4,9 @@
  * The Leads tab's badge (UX study item 3): the Inbound To Call list's rows
  * (orchestrator, 1 Nov 2026, #9 option A: one count, the list's), red when any
  * of them is more than an hour late, teal when none is. One
- * shared reader serves the rail and the phone tab bar: it reads on open, when
- * the app or tab comes back to the front, and every two minutes while shown.
+ * shared reader serves the rail and the phone tab bar: it reads on open and when
+ * the app or tab comes back to the front; while shown it comes with the app's one
+ * question a minute (pulse.ts), or every two minutes where that has no answer.
  * The Leads page also hands over its fresh counts, so the badge never lags it.
  * It reads only while the shell says so: signed in, loaded and not under test,
  * so a signed-out visitor never sends a read (pages count their reads).
@@ -18,6 +19,7 @@ import { afterFirstPaint } from "../shell/after-first-paint";
 import { onWorkspaceChange, workspaceGeneration } from "../workspace-change";
 import { readBadge, type Badge } from "./badge-client";
 import { LeadsGlyph } from "../shell/nav-glyphs";
+import { forgetPulse, onPulse, PULSE_EVERY_MS } from "./pulse";
 import styles from "./leads-badge.module.css";
 
 const EVERY_MS = 2 * 60 * 1000;
@@ -25,7 +27,7 @@ const AGAIN_MS = 20 * 1000;
 
 let current: Badge | null = null;
 let readAt = 0;
-let timer: number | null = null;
+let stopPulse: (() => void) | null = null;
 let reading = false;
 // "Off" where Leads doesn't apply (a 403 outside an organisation): no more
 // reads until the app comes back to the front or the workspace changes.
@@ -62,7 +64,11 @@ function read(force = false) {
       if (next === "off") {
         off = true;
         emit(null);
-      } else emit(next);
+      } else {
+        // Not read: it comes with the next minute's answer.
+        if (!next) forgetPulse();
+        emit(next);
+      }
     })
     .finally(() => {
       if (asked === workspaceGeneration()) reading = false;
@@ -93,7 +99,12 @@ function subscribe(listener: () => void): () => void {
       firstWait = null;
       if (listeners.size && Date.now() - publishedAt >= AGAIN_MS) read(true);
     });
-    timer = window.setInterval(() => read(true), EVERY_MS);
+    stopPulse = onPulse((pulse) => {
+      if (pulse) {
+        if (pulse.badge) publishBadge(pulse.badge);
+      } else if (Date.now() - readAt > EVERY_MS - PULSE_EVERY_MS / 2)
+        read(true);
+    });
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
   }
@@ -102,8 +113,8 @@ function subscribe(listener: () => void): () => void {
     if (listeners.size) return;
     firstWait?.();
     firstWait = null;
-    if (timer !== null) window.clearInterval(timer);
-    timer = null;
+    stopPulse?.();
+    stopPulse = null;
     document.removeEventListener("visibilitychange", onVisible);
     window.removeEventListener("focus", onVisible);
   };

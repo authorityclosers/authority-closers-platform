@@ -88,5 +88,5 @@ it("signs in with the password and opens the page it came from", async () => {
   );
   await flush();
   expect(calls).toContain("/v1/auth/password/login");
-  expect(assign).toHaveBeenCalledWith("/dashboard");
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("/dashboard"));
 });

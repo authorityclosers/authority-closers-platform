@@ -12,6 +12,7 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 from PIL import Image, ImageOps
 
+from ac_platform.lead_desk import outbound
 from ac_platform.media.errors import MediaProcessingError
 from ac_platform.media.local_avatar_processing import decode_avatar
 
@@ -189,6 +190,7 @@ async def fetch_google_profile_photo(
                 follow_redirects=False,
                 trust_env=False,
                 timeout=3.0,
+                verify=await outbound.trusted(),
             ) as client:
                 return await _fetch_with_client(client, request_url)
     except (TimeoutError, httpx.TimeoutException):

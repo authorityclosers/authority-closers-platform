@@ -444,6 +444,13 @@
   margin-top: 4px;
 }
 
+/* As tall as it stood last, from the first paint (kept-rooms.ts). */
+.recentsSection[data-waiting] {
+  box-sizing: border-box;
+  height: var(--sx-room-recents, auto);
+  overflow: hidden;
+}
+
 .recentsHeader {
   display: flex;
   align-items: center;
@@ -1227,12 +1234,26 @@
   overflow-x: hidden;
 }
 
-/* Compact, modern title in a slimmer top bar, which grows with its text: a
-   fixed 48 px pushed the workspace line above the window at 200 % text (the
-   test robot, 1 Nov 2026). */
+/* The bar grows with its text: a fixed height pushed the workspace line above
+   the window at 200 % text (the test robot, 1 Nov 2026). */
 .topBar {
   height: auto;
   min-height: 48px;
+}
+
+/* Two lines, the workspace over the page's name, on the line of the rail's
+   mark and of the side panel's name: in 48 px they touched the window's top
+   edge on every page of a computer (23 Dec 2026). A low window keeps 8 px. */
+@media (min-width: 900px) {
+  .topBar {
+    min-height: var(--lx-topbar-h, 64px);
+  }
+}
+
+@media (min-width: 900px) and (max-height: 700px) {
+  .topBar {
+    min-height: 56px;
+  }
 }
 
 /* The workspace sits over the page title, as on phones (r17): the title is
@@ -3340,6 +3361,20 @@ span.homeName {
     visibility: hidden;
   }
 
+  /* As wide as the New layout's rail: at the classic 60 px the whole page
+     stood 20 px further left until the app had started. */
+  :global(html[data-ui="calm"]) .shell:not([data-ui]) .iconStrip {
+    width: 80px;
+    min-width: 80px;
+  }
+
+  /* Chats has no side panel there. */
+  :global(html[data-ui="calm"]) .shell[data-side-bare]:not([data-ui]) .panel {
+    width: 0;
+    min-width: 0;
+    padding: 0;
+  }
+
   /* The calm panel has no Search or Add rows: the top bar keeps its own. */
   :global(html[data-ui="calm"]) .shell[data-ui="calm"] .commandButton,
   :global(html[data-ui="calm"]) .shell[data-ui="calm"] .newAnalysisButton {
@@ -3724,18 +3759,18 @@ body:has([data-lead-head]):not(:has([data-lead-page][style*="display: none"]))
 }
 
 @media (min-width: 900px) {
-  :global(html[data-ui="calm"]) .shell[data-ui="calm"] .topBar .contextRow {
+  :global(html[data-ui="calm"]) .shell .topBar .contextRow {
     display: none;
   }
 
   /* The bar is solid in the page's colour, with a soft edge under it: what
      scrolls up slides under it and never sits against Search and Add. */
-  :global(html[data-ui="calm"]) .shell[data-ui="calm"] .topBar {
+  :global(html[data-ui="calm"]) .shell .topBar {
     min-height: 64px;
     background: var(--lx-paper) !important;
   }
 
-  :global(html[data-ui="calm"]) .shell[data-ui="calm"] .topBar::after {
+  :global(html[data-ui="calm"]) .shell .topBar::after {
     position: absolute;
     inset: 100% 0 auto;
     height: 16px;
@@ -3744,7 +3779,7 @@ body:has([data-lead-head]):not(:has([data-lead-page][style*="display: none"]))
     pointer-events: none;
   }
 
-  :global(html[data-ui="calm"]) .shell[data-ui="calm"] .topBar .titleText {
+  :global(html[data-ui="calm"]) .shell .topBar .titleText {
     font: var(--sx-text-title);
     font-weight: 700;
     letter-spacing: var(--sx-tracking-title);

@@ -2,25 +2,11 @@
 
 import { useEffect } from "react";
 
-import { readAccountProfile } from "../account-profile-client";
-import { readCallSummary } from "../dashboard/dashboard-data";
 import { useUploadSession } from "../hooks/upload-session";
 import { looksLikeApp } from "../in-app";
-import { profileDetails } from "../settings/profile-details-client";
 import { useWorkspaceAccess } from "../workspace-access";
-import {
-  ABOUT_PATH,
-  forgetFreshSignIn,
-  freshSignIn,
-  holdFirstRun,
-  markSetup,
-  needsAbout,
-  needsPick,
-  needsSetup,
-  PICK_PATH,
-  readSetupMark,
-  WELCOME_PATH,
-} from "./setup-state";
+import { firstRunPage } from "./first-run";
+import { forgetFreshSignIn, freshSignIn, holdFirstRun } from "./setup-state";
 
 /**
  * On Home, right after a sign-in: someone with two or more workspaces is asked
@@ -63,52 +49,16 @@ export function FirstRunGate({ website = false }: { website?: boolean }) {
       return;
     }
     holdFirstRun(true);
-    if (needsPick(places ?? 0)) {
-      forgetFreshSignIn();
-      window.location.replace(PICK_PATH);
-      return;
-    }
-    if (readSetupMark(personId) !== null) {
-      forgetFreshSignIn();
-      holdFirstRun(false);
-      return;
-    }
     const controller = new AbortController();
-    if (organisations > 0) {
-      void readAccountProfile(controller.signal)
-        .then((profile) => {
-          if (controller.signal.aborted) return;
-          forgetFreshSignIn();
-          if (needsAbout(profileDetails(profile))) {
-            window.location.replace(ABOUT_PATH);
-            return;
-          }
-          markSetup(personId, "not-needed");
-          holdFirstRun(false);
-        })
-        .catch(() => {
-          // Unread: nothing is asked, and the app opens as before.
-          if (controller.signal.aborted) return;
-          forgetFreshSignIn();
-          markSetup(personId, "not-needed");
-          holdFirstRun(false);
-        });
-      return () => {
-        controller.abort();
-        holdFirstRun(false);
-      };
-    }
-    void readCallSummary(controller.signal)
-      .then((summary) => {
+    void firstRunPage(
+      { personId, organisations, places: places ?? 0 },
+      controller.signal,
+    )
+      .then((page) => {
         if (controller.signal.aborted) return;
         forgetFreshSignIn();
-        const calls = summary?.total ?? null;
-        if (needsSetup({ organisations, calls })) {
-          window.location.replace(WELCOME_PATH);
-          return;
-        }
-        if (calls !== null) markSetup(personId, "not-needed");
-        holdFirstRun(false);
+        if (page) window.location.replace(page);
+        else holdFirstRun(false);
       })
       .catch(() => holdFirstRun(false));
     return () => {

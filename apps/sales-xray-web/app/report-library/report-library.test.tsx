@@ -16,7 +16,12 @@ const router = vi.hoisted(() => ({
   prefetch: vi.fn(),
 }));
 const api = vi.hoisted(() => ({ acquisition: vi.fn() }));
-const access = vi.hoisted(() => ({ kind: "organisation" as string }));
+const access = vi.hoisted(() => ({
+  kind: "organisation" as string,
+  personId: "00000000-0000-4000-8000-0000000000a1",
+  sessionId: "00000000-0000-4000-8000-0000000000a2",
+  tenantId: "00000000-0000-4000-8000-0000000000a3",
+}));
 const handOff = vi.hoisted(() => ({ files: [] as File[] }));
 const phone = vi.hoisted(() => ({ native: false, health: vi.fn() }));
 
@@ -49,13 +54,11 @@ vi.mock("../workspace-access", () => ({
     authenticated: true,
     status: "ready",
     context: {
-      personId: "00000000-0000-4000-8000-0000000000a1",
-      sessionId: "00000000-0000-4000-8000-0000000000a2",
-      tenantId: "00000000-0000-4000-8000-0000000000a3",
+      personId: access.personId,
+      sessionId: access.sessionId,
+      tenantId: access.tenantId,
     },
-    workspaces: [
-      { tenant_id: "00000000-0000-4000-8000-0000000000a3", kind: access.kind },
-    ],
+    workspaces: [{ tenant_id: access.tenantId, kind: access.kind }],
   }),
 }));
 vi.mock("../capture-setup/recording-check", () => ({
@@ -111,6 +114,7 @@ import {
   verdictLine,
   talkWords,
 } from "./report-library";
+import { setKeptStoreForTests, type KeptStore } from "../shell/kept-data";
 import { STEP_KEY } from "../shell/step-back";
 import { forgetReports } from "./report-rows";
 
@@ -237,6 +241,7 @@ beforeEach(() => {
   vi.mocked(notify).mockClear();
   onPhone();
   forgetReports();
+  setKeptStoreForTests(null);
   access.kind = "organisation";
   handOff.files = [];
   phone.native = false;
@@ -1206,5 +1211,179 @@ describe("library read failures", () => {
     await act(async () => root.render(null));
     await act(async () => fail(new TypeError("Failed to fetch")));
     expect(notify).not.toHaveBeenCalled();
+  });
+});
+
+// 23 Dec 2026: after a new start of the app Calls was an outline until its
+// first page had answered.
+describe("a new start of the app", () => {
+  type Kept = Awaited<ReturnType<KeptStore["all"]>>[number];
+  let disk: Map<string, Kept>;
+  const start = async () => {
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    forgetReports();
+    setKeptStoreForTests({
+      all: async () => [...disk.values()],
+      put: async (entry) => {
+        disk.set(`${entry.owner} ${entry.name}`, entry);
+      },
+      drop: async (entries) => {
+        for (const { owner, name } of entries) disk.delete(`${owner} ${name}`);
+      },
+      clear: async () => disk.clear(),
+    });
+  };
+  const onItsWay = () => new Promise<never>(() => {});
+  const hero = () => $("[data-calls-hero] h2")?.textContent;
+  const page = (fixtures: Fixture[], next: string | null = null) => ({
+    submissions: fixtures.map(submission),
+    next_cursor: next,
+  });
+  const { personId, sessionId, tenantId } = access;
+
+  beforeEach(async () => {
+    disk = new Map();
+    await start();
+  });
+  afterEach(() => {
+    Object.assign(access, { personId, sessionId, tenantId });
+    setKeptStoreForTests(null);
+  });
+
+  it("opens on the list it showed last, before any answer, and reads it again behind", async () => {
+    await open();
+    const before = host.textContent;
+    expect(before).toContain("5 reports");
+    let answer!: (value: unknown) => void;
+    api.acquisition.mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    await start();
+    await open();
+    expect(host.textContent).toBe(before);
+    expect($('[aria-label="Loading calls"]')).toBeNull();
+    const fresh: Fixture = {
+      n: 7,
+      at: "2026-11-13T14:00:00Z",
+      name: "meera sample",
+      upload: "auto",
+      side: "inbound",
+    };
+    await act(async () => answer(page([fresh, ...FIXTURES])));
+    await flush();
+    expect(cards()).toEqual([7, 1, 2, 3, 4, 5, 6].map(id));
+    expect(hero()).toBe("6 reports");
+  });
+
+  it("says how many there were until all of a long list is back", async () => {
+    const many = Array.from(
+      { length: 120 },
+      (_, index): Fixture => ({
+        n: index + 1,
+        at: new Date(Date.UTC(2026, 10, 13, 12) - index * 3_600_000)
+          .toISOString()
+          .replace(".000", ""),
+        name: "asha sample",
+        upload: "auto",
+        side: "inbound",
+      }),
+    );
+    const [first, rest] = [many.slice(0, 100), many.slice(100)];
+    api.acquisition.mockImplementation(async (path: string) =>
+      path.includes("before=") ? page(rest) : page(first, id(100)),
+    );
+    await open();
+    expect(hero()).toBe("120 reports");
+    let last!: (value: unknown) => void;
+    api.acquisition.mockImplementation(async (path: string) =>
+      path.includes("before=")
+        ? new Promise((resolve) => (last = resolve))
+        : page(first, id(100)),
+    );
+    await start();
+    // Its newest page has answered, the older calls have not.
+    await open();
+    expect(hero()).toBe("120 reports");
+    expect($('[role="radio"]')?.textContent).toContain("120");
+    expect(host.textContent).toContain("Loading older calls");
+    await act(async () => last(page(rest.slice(0, 5))));
+    await flush();
+    expect(hero()).toBe("105 reports");
+    expect(host.textContent).not.toContain("Loading older calls");
+  });
+
+  it.each(["personId", "sessionId", "tenantId"] as const)(
+    "never shows it to another %s",
+    async (who) => {
+      await open();
+      expect(host.textContent).toContain("Rohit Example");
+      api.acquisition.mockImplementation(onItsWay);
+      await start();
+      access[who] = "00000000-0000-4000-8000-0000000000b9";
+      await open();
+      expect(host.textContent).not.toContain("Rohit Example");
+      expect(hero()).toBeUndefined();
+      expect($('[aria-label="Loading calls"]')).not.toBeNull();
+      expect(disk.size).toBe(0);
+    },
+  );
+
+  it("says when the read behind it failed", async () => {
+    await open();
+    api.acquisition.mockRejectedValue(new TypeError("Failed to fetch"));
+    await start();
+    await open();
+    expect(cards()).toHaveLength(6);
+    expect(host.textContent).toContain("Some calls couldn't load");
+    expect(host.textContent).toContain("these are from your last visit");
+  });
+
+  it("puts the list away once the server says it is no longer theirs to see", async () => {
+    await open();
+    api.acquisition.mockRejectedValue(new AcquisitionError(403));
+    await start();
+    await open();
+    expect(host.textContent).not.toContain("Rohit Example");
+    expect(host.textContent).toContain("Your calls didn't load");
+    // Nor does the next start draw it.
+    api.acquisition.mockImplementation(onItsWay);
+    await start();
+    await open();
+    expect(host.textContent).not.toContain("Rohit Example");
+  });
+
+  it("saves a report before the first read is back, and keeps it saved", async () => {
+    await open();
+    api.acquisition.mockImplementation(
+      async (_path: string, init?: RequestInit) =>
+        init?.method === "PUT" ? JSON.parse(String(init.body)) : onItsWay(),
+    );
+    const save = () => $(`[data-report-card="${id(4)}"] button[aria-pressed]`)!;
+    await start();
+    await open();
+    expect(save().getAttribute("aria-pressed")).toBe("false");
+    await click(save());
+    await flush();
+    expect(save().getAttribute("aria-pressed")).toBe("true");
+    await start();
+    await open();
+    expect(save().getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("keeps no full phone number on the device", async () => {
+    api.acquisition.mockImplementation(async () =>
+      page([{ ...FIXTURES[2], title: "Call back on 00000 12345" }]),
+    );
+    await open();
+    expect(host.textContent).toContain("00000 12345");
+    expect(disk.size).toBe(1);
+    expect(JSON.stringify([...disk.values()])).not.toMatch(/00000 ?12345/);
+    api.acquisition.mockImplementation(onItsWay);
+    await start();
+    await open();
+    expect(host.textContent).toContain(
+      "Call back on \u2022\u2022\u2022\u20222345",
+    );
   });
 });

@@ -92,6 +92,8 @@ import { useWorkspaceAccess } from "../workspace-access";
 import {
   answerAccount,
   answeredCallFor,
+  leadDidntOpen,
+  leadOpened,
   releaseCallToAnswer,
   useCallToAnswer,
 } from "./pending-answer";
@@ -156,6 +158,7 @@ import {
   type OutreachGuard,
   type Stage,
   heldByLimits,
+  leadAfterMove,
   logTouch,
   readOutreach,
   setFollowUp,
@@ -206,17 +209,19 @@ import {
   isHeld,
   whyWords,
 } from "./outreach";
+import { MaybeSame, MergedInto } from "./lead-same";
 import { contactSoFar, LeadSignals, ReEnquiry } from "./lead-signals";
 import { dueWords, whyLine } from "./desk-view";
-import { onLeadPage, TASK_KINDS } from "./task-words";
+import { onLeadPage } from "./task-words";
 import type { Kind, StageView } from "./journey/journey-client";
 import { stageTone as stageDot } from "./journey/stage-look";
 import { firstContactWords, ownerNote } from "./owner-words";
 import { arrivedAt, cameInWords, fullTime, metaWhen } from "./arrival";
-import { lengthWords } from "../report-library/call-words";
-import { phoneCallText } from "./phone-call-text";
+import { eventText, upperFirst } from "./event-text";
+export { eventText };
 import { several, usePipelines } from "./use-pipelines";
-import { afterCall } from "./after-call";
+import { afterCall, isAnswered } from "./after-call";
+import type { LeadShown } from "./lead-handoff";
 import {
   afterCallStart,
   AUTO_ANALYSIS_SETTINGS_HREF,
@@ -228,6 +233,7 @@ import {
   type AutoAnalysis,
 } from "../settings/auto-analysis-client";
 import { AutoAnalysisSheet } from "../settings/auto-analysis-sheet";
+import { uploadsByItself } from "../settings/call-uploads/call-uploads-rules";
 import { resumeAfterAgreeing } from "../settings/resume-after-agreeing";
 import {
   MessageSetup,
@@ -272,6 +278,7 @@ import { SuggestedStage, SuggestionHint } from "./journey/stage-suggestion";
 import { amountOf, RUPEES } from "./pipeline/blocks";
 import { inr } from "../dashboard/revenue-client";
 import { MeetingCard } from "./pipeline/meeting-card";
+import type { Moved } from "./pipeline/pipeline-client";
 import pipe from "./pipeline/pipeline.module.css";
 import { StageSheet } from "./pipeline/stage-sheet";
 import { sourceBadge } from "./pipeline/timeline";
@@ -281,7 +288,7 @@ import { Sheet } from "./sheet-frame";
 import { useBackClose } from "../ui/back-close";
 import { Sheet as Picker } from "../ui/sheet";
 import deleteStyles from "./delete-leads.module.css";
-import { keepDraft, readDraft } from "./drafts";
+import { keepDraft, readDraft, wordsLeft } from "./drafts";
 import {
   hasRecording,
   LinkUploadedCall,
@@ -301,10 +308,6 @@ import { mainPath, StageStepper } from "./stage-stepper";
 import { LeadTagsLine } from "./tag-sheet";
 
 // Sources whose leads arrive with a form's own answers worth showing.
-/** A changed field in the history, as words: "next_step" → "next step". */
-const changedWord = (name: string) =>
-  (FIELD_LABELS[name] ?? name.replaceAll("_", " ")).toLowerCase();
-
 /**
  * A picked form answer as words. Meta sends the option's key, not its text:
  * "sales_head_/_sales_manager" → "Sales head / sales manager". Anything with a
@@ -1134,6 +1137,22 @@ const answerWaits = (leadId: string | null) =>
 
 /** The moment an answer was kept: its save is looked for from then on. */
 const keptAt = () => Date.now();
+
+/** How long Save waits for the call's own answer to be confirmed; the result
+ *  is saved then, whatever became of the confirmation. */
+export const CONFIRM_WAIT_MS = 3_000;
+
+/** Done once `step` is, or after `ms`: a line that stalls holds nothing up. */
+async function atMost(step: Promise<unknown>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    step.catch(() => undefined),
+    new Promise((resolve) => {
+      timer = setTimeout(resolve, ms);
+    }),
+  ]);
+  clearTimeout(timer);
+}
 
 /** An answer kept on this phone, in the words the Saved screen says. */
 export type KeptAnswer = Readonly<{
@@ -1972,11 +1991,16 @@ export function CallOutcome({
         // stays. The answer always goes on the revision the sheet has, never
         // the newer one the confirmation hands back: the server lets the
         // phone's own writes through and still refuses over a person's change.
-        await confirmPhoneCall(
-          current.lead.lead_id,
-          unconfirmed.event_id,
-          talk === "talked",
-        ).catch(() => undefined);
+        // Nor does one that gets no answer: the result is on this phone, or on
+        // the server, a few seconds after the tap on a line that stalls too.
+        await atMost(
+          confirmPhoneCall(
+            current.lead.lead_id,
+            unconfirmed.event_id,
+            talk === "talked",
+          ),
+          CONFIRM_WAIT_MS,
+        );
       }
       const saved = await dispose(
         current.lead,
@@ -3353,236 +3377,6 @@ function toViewer(
   };
 }
 
-export function eventText(event: LeadEvent): {
-  title: string;
-  detail?: string;
-} {
-  // Who did it, in words a seller reads at once (tester report 211, production
-  // 1.58, 14 Nov 2026: "The desk changed city, and it is not clear who the desk
-  // is"). No person: the app did it (the lead rules, a website form, an import
-  // or a connected app); a person whose name we can't read: a teammate.
-  const who =
-    event.actor_name ?? (event.actor_person_id ? "A teammate" : "Sales XRay");
-  switch (event.kind) {
-    case "captured":
-      return { title: `Came in from ${event.source_label ?? "a source"}` };
-    case "repeat":
-      // A Cold lead who enquires is back on Inbound (competitor teardown 23).
-      return {
-        title: `Enquired again · ${event.source_label ?? "a source"}`,
-        detail: event.to_inbound
-          ? "Same phone number: back on Inbound, on this lead."
-          : "Same phone number: kept on this lead, not a new one.",
-      };
-    case "assigned":
-      return event.owner_name
-        ? {
-            title: `Assigned to ${event.owner_name}`,
-            detail:
-              ownerNote(
-                event.allocation_reason,
-                event.owner_name === "you",
-                event.actor_name === "You",
-              ) ?? undefined,
-          }
-        : {
-            title: "Waiting for an owner",
-            detail: ownerNote(event.allocation_reason) ?? undefined,
-          };
-    case "reassigned":
-      return {
-        title: `Reassigned from ${event.previous_owner_name ?? "nobody"} to ${event.owner_name ?? "nobody"}`,
-        detail:
-          ownerNote(
-            event.allocation_reason,
-            event.owner_name === "you",
-            event.actor_name === "You",
-          ) ?? undefined,
-      };
-    case "result": {
-      const next = event.next_action_at
-        ? ` · next ${when(event.next_action_at)}`
-        : "";
-      return event.connected
-        ? {
-            title: `${who} talked to them: ${event.stage_label ?? ""}${next}`,
-            detail:
-              [event.outcome_reason_label, event.note]
-                .filter(Boolean)
-                .join(" · ") || undefined,
-          }
-        : {
-            title: `${who}: not connected, ${(event.reason_label ?? "").toLowerCase()}${next}`,
-            detail: event.note ?? undefined,
-          };
-    }
-    case "call":
-      if (event.mistake)
-        return { title: "Called by mistake", detail: `${who} · Not counted` };
-      if (event.via === "dialler_recording")
-        return {
-          title: `${who} had a sales call${event.duration_seconds ? ` · ${lengthWords(event.duration_seconds)}` : ""}`,
-          detail: event.recording
-            ? "From the phone dialler · recorded"
-            : "From the phone dialler",
-        };
-      if (event.via === "phone" || event.confirmation) {
-        // Its recording joined this call (owner, 22 Oct 2026): one row, with the Report link.
-        const text = phoneCallText(event, who);
-        return event.recording
-          ? { title: text.title, detail: "From the phone dialer · recorded" }
-          : text;
-      }
-      if (event.recording) return { title: `${who} added the call recording` };
-      // A Call-button dial: nothing here says the call went through, and its
-      // seconds were time away from the app (seller Flow 1, F2, 13 Nov 2026:
-      // "called · 7s" for a back-out from the dialler; honest numbers).
-      if (event.estimated && !event.simulated)
-        return { title: `${who} dialled` };
-      return {
-        title: `${who} ${event.simulated ? "made a sample call" : "called"}${
-          event.duration_seconds
-            ? ` · ${lengthWords(event.duration_seconds)}`
-            : ""
-        }`,
-      };
-    case "edited":
-      // An after-call answer its seller took back (31 Oct 2026).
-      if ((event.changed ?? []).includes("call_answer"))
-        return {
-          title: `${who} undid the call's answer`,
-          detail: event.stage_label
-            ? `Back to ${event.stage_label}`
-            : undefined,
-        };
-      return {
-        title: `${who} changed ${(event.changed ?? [])
-          .map((name) => changedWord(name))
-          .join(", ")}`,
-      };
-    case "note":
-      return { title: `${who} added a note`, detail: event.note ?? undefined };
-    case "message":
-      return {
-        title: `${who} ${
-          // One that failed was never sent (live app, 18 Dec 2026: "sent a
-          // WhatsApp" over "Failed").
-          event.touch?.status === "failed" || event.touch?.status === "expired"
-            ? "tried to send"
-            : "sent"
-        } ${event.channel === "SMS" ? "an SMS" : "a WhatsApp"}${
-          event.template_label ? ` · ${event.template_label}` : ""
-        }`,
-      };
-    case "stage": {
-      // Lead OS: how it moved (reopen, close, Junk) and why, in plain
-      // sentences (owner, 25 Oct 2026: "New → New Lead" was hard to read).
-      const to = event.stage_label ?? "a new stage";
-      const why = event.outcome_reason_label ?? event.reason_label;
-      const detail = [why, event.note].filter(Boolean).join(" · ");
-      // A new stage list moved it, not a person (Lead OS, AUT-2218).
-      if (event.move_source === "template")
-        return {
-          title: event.from_label
-            ? `Stages updated: ${event.from_label} is now ${to}`
-            : `Stages updated: now in ${to}`,
-          detail: detail || undefined,
-        };
-      // A move to Won says what the deal was worth (ph1-13, 1 Nov 2026).
-      const worth = event.amount ? ` · ${inr(event.amount)}` : "";
-      const title =
-        event.action === "reopen"
-          ? `${who} reopened this lead in ${to}`
-          : event.action === "close" || event.action === "reclassify"
-            ? `${who} closed this lead as ${to}${worth}`
-            : `${who} moved this lead to ${to}${worth}`;
-      const was =
-        event.from_label && event.from_label !== to
-          ? `It was in ${event.from_label}`
-          : null;
-      return {
-        title,
-        detail: [was, detail].filter(Boolean).join(" · ") || undefined,
-      };
-    }
-    case "meeting": {
-      const at = event.starts_at ? when(event.starts_at) : null;
-      const how = event.mode_label ? ` · ${event.mode_label}` : "";
-      switch (event.meeting_action) {
-        case "scheduled":
-          return {
-            title: `${who} booked a meeting for ${at ?? "later"}${how}`,
-          };
-        case "rescheduled":
-          return {
-            title: `${who} moved the meeting to ${at ?? "a new time"}${how}`,
-            detail: event.from_starts_at
-              ? `It was ${when(event.from_starts_at)}`
-              : undefined,
-          };
-        case "done":
-          return {
-            title: "The meeting happened",
-            detail: event.note ?? undefined,
-          };
-        case "missed":
-          return {
-            title: "They missed the meeting",
-            detail: event.note ?? undefined,
-          };
-        case "cancelled":
-          return {
-            title: "The meeting was called off",
-            detail: event.note ?? undefined,
-          };
-        default:
-          return { title: "Meeting updated" };
-      }
-    }
-    case "scheduled":
-      return {
-        title: event.next_action_at
-          ? `${who} booked the next call for ${when(event.next_action_at)}`
-          : `${who} booked the next call`,
-      };
-    // A task says what it is and what happened to it (22 Dec 2026: these rows
-    // read only "Updated").
-    case "task": {
-      const kind = TASK_KINDS.find((item) => item.key === event.task_kind);
-      const what =
-        kind && kind.key !== "other" ? `the task “${kind.label}”` : "a task";
-      // When it is for belongs to its words, as a booked call's does: under
-      // them stands only when this happened ("Due today 2:39 pm · 2:24 pm"
-      // read as two times for one thing).
-      const due = event.due_at ? when(event.due_at) : null;
-      const dueFor = due ? ` for ${due}` : "";
-      switch (event.task_action) {
-        case "created":
-          return { title: `${who} added ${what}${dueFor}` };
-        case "done":
-          return { title: `${who} finished ${what}` };
-        case "undone":
-          return { title: `${who} put back ${what}${dueFor}` };
-        case "snoozed":
-          return { title: `${who} moved ${what}${due ? ` to ${due}` : ""}` };
-        case "cancelled":
-          return { title: `${who} removed ${what}` };
-        // It goes with its lead: to the new owner, or to nobody yet.
-        case "reassigned":
-          return {
-            title: event.owner_name
-              ? `${upperFirst(what)}${dueFor} went to ${event.owner_name} with the lead`
-              : `${upperFirst(what)}${dueFor} moved with the lead`,
-          };
-        default:
-          return { title: `${who} changed ${what}${dueFor}` };
-      }
-    }
-    default:
-      return { title: event.note ?? "Updated" };
-  }
-}
-
 /** Undo a change an AI app made (7 days): a note stops showing, a task is cancelled. */
 function UndoAppButton({
   event,
@@ -4648,10 +4442,10 @@ function RecordingUpload({
       view.terms_sha256 !== terms.policy_sha256
     )
       return;
-    // The native queue owns dialler uploads and the Undo period.
+    // The native queue owns dialler uploads and the Undo period, where this
+    // phone allows all it needs; else the found recording stays one tap away.
     if (!readFound) {
-      if (capture?.on && (!capture.health || capture.health === "ok"))
-        setNativeCapture(true);
+      if (uploadsByItself(capture)) setNativeCapture(true);
       return;
     }
     setError(null);
@@ -5009,7 +4803,10 @@ export function NoteBox({
   // A draft survives the app being closed (ph2-19, 1 Nov 2026: a 57-word note
   // was lost): kept on the phone until it is saved or cleared.
   const [note, setNoteState] = useState(() => readDraft(`note:${leadId}`));
+  // The box as it is now: a save that ends later finds what was typed since.
+  const latest = useRef(note);
   const setNote = (text: string) => {
+    latest.current = text;
     setNoteState(text);
     keepDraft(`note:${leadId}`, text);
   };
@@ -5041,7 +4838,7 @@ export function NoteBox({
     setError(null);
     try {
       onSaved(await addNote(leadId, note.trim()));
-      setNote("");
+      setNote(wordsLeft(latest.current, note));
       setWaits(false);
       setSaved((count) => count + 1);
       haptic("success");
@@ -5049,7 +4846,7 @@ export function NoteBox({
       if (reason instanceof LeadsError && reason.kept) {
         // Safe on this phone and sent by itself: the box is empty again, or the
         // same words would be there to save a second time.
-        setNote("");
+        setNote(wordsLeft(latest.current, note));
         setWaits(true);
         setSaved((count) => count + 1);
         haptic("success");
@@ -5208,9 +5005,6 @@ function lateFollowUp(at: string | null | undefined): string | null {
 /** "Call Shrikant": the first word of the lead's name. */
 const displayFirst = (name: string) => name.trim().split(/\s+/)[0] || name;
 
-const upperFirst = (text: string) =>
-  text.charAt(0).toUpperCase() + text.slice(1);
-
 /** A label that may wrap at large text breaks where its words join
  *  ("Whats" "App"), never inside one ("WhatsAp" "p"); its words stay as
  *  written. */
@@ -5317,6 +5111,7 @@ export function LeadCard({
   outcome,
   phoneCall = null,
   intent = null,
+  shownRevision = null,
   afterCall = null,
   focusAt = null,
   primarySlot = null,
@@ -5341,6 +5136,8 @@ export function LeadCard({
   phoneCall?: NativeCall | null;
   /** Opened by a swipe, a hold or an alert's Call button: do it straight away. */
   intent?: LeadIntent | null;
+  /** The version of the lead that the Call button showed (LeadShown). */
+  shownRevision?: number | null;
   /**
    * Back from a call, one step at a time (owner's phone test, 19 Oct): first
    * "How did the call go?" alone, then the recording to analyse. In Start
@@ -5432,6 +5229,12 @@ export function LeadCard({
   };
   // A step tapped on the stage strip: the stage sheet opens on it.
   const [stageTarget, setStageTarget] = useState<string | null>(null);
+  // Moved, and the lead didn't come back: its new stage at once, here and in
+  // the lists; the rest as soon as it is read.
+  const movedUnread = (made: Moved) => {
+    onChanged({ ...detail, lead: leadAfterMove(lead, made) });
+    notifyLeadEvidenceChanged(lead.lead_id);
+  };
   const [messaging, setMessaging] = useState<{
     round: number;
     preset: string | null;
@@ -5561,8 +5364,24 @@ export function LeadCard({
     if (intent === "email" ? !detail.email : !detail.phone || !detail.can_edit)
       return;
     acted.current = true;
+    // Called or changed since its Call button was drawn, or its answer still
+    // waits on this phone: the seller sees the lead first, and Call is there.
+    if (
+      intent === "call" &&
+      shownRevision !== null &&
+      (lead.revision > shownRevision || answerWaits(lead.lead_id))
+    )
+      return;
     act.current();
-  }, [intent, detail.phone, detail.email, detail.can_edit]);
+  }, [
+    intent,
+    detail.phone,
+    detail.email,
+    detail.can_edit,
+    shownRevision,
+    lead.revision,
+    lead.lead_id,
+  ]);
   // Details are edited a row at a time, in place (owner, live bench, 12 Dec
   // 2026: "the layout must not change; write right there"): the row's value
   // becomes its field, its pencil a tick and a cross.
@@ -6101,6 +5920,7 @@ export function LeadCard({
 
   return (
     <div className={`${styles.card} ${page.stack}`}>
+      <MergedInto detail={detail} />
       {/* One header row (owner, #29, 26 Oct 2026: the avatar floated beside
           a four-line subtitle, the × sat alone in its corner and the lead's
           age was a line of its own): the avatar, the name and the × on one
@@ -6168,6 +5988,7 @@ export function LeadCard({
                     {isMine ? "You" : lead.owner_name}
                   </p>
                 ) : null}
+                <MaybeSame detail={detail} />
               </div>
             </div>
             {/* The follow-up, then its tags (0165) and Tag for whoever may
@@ -6211,7 +6032,10 @@ export function LeadCard({
             setStaging(false);
             setStageTarget(null);
           }}
-          onMoved={onChanged}
+          onMoved={(next, made) => {
+            if (next) onChanged(next);
+            else if (made) movedUnread(made);
+          }}
         />
       ) : null}
 
@@ -6723,15 +6547,21 @@ export function LeadCard({
               });
               setMessaging(null);
             } catch (problem) {
+              // Kept on this phone: set as far as the seller goes, and the
+              // sheet closes as after a save.
+              const kept = problem instanceof LeadsError && problem.kept;
               notify({
                 id: "outreach-follow-up",
-                tone: "error",
-                title: "The follow-up wasn't set",
+                tone: kept ? "info" : "error",
+                title: kept
+                  ? `Follow-up set for ${when(at.toISOString())}`
+                  : "The follow-up wasn't set",
                 message:
                   problem instanceof LeadsError
                     ? problem.message
                     : "Try again.",
               });
+              if (kept) setMessaging(null);
             }
           }}
         />
@@ -7235,6 +7065,7 @@ export function LeadSheet({
   onClose,
   onChanged,
   intent = null,
+  shown = null,
   linkedCall = null,
   onNext,
   queue = false,
@@ -7260,6 +7091,8 @@ export function LeadSheet({
   focusAt?: string | null;
   /** Do this as soon as the lead is open (swipe, hold, an alert's Call). */
   intent?: LeadIntent | null;
+  /** What the button it was opened with showed, for a call or a question. */
+  shown?: LeadShown | null;
   /** A commitment push's call (/leads#lead=…&after_call=<call>, 11 Dec
    *  2026): when it is this lead's newest call, its after-call sheet opens
    *  on top, as Log does; any other id opens just the lead. */
@@ -7333,7 +7166,12 @@ export function LeadSheet({
   // A commitment push asks after the lead's newest call: the sheet opens.
   const pushedCall =
     !!linkedCall && !!detail && isNewestCall(detail.events, linkedCall);
-  const logIntent = (intent === "log" || pushedCall) && loggedFor !== leadId;
+  // The call a reminder asks about may have its answer by now.
+  const askedAlready =
+    !!shown?.calledAt &&
+    (waits || (!!detail && isAnswered(detail.events, shown.calledAt)));
+  const logIntent =
+    ((intent === "log" && !askedAlready) || pushedCall) && loggedFor !== leadId;
   // A call this phone placed to this lead still waits for its answer (owner,
   // 19 Nov 2026: "lock until answered"): its question stays open, with no "I
   // didn't call", until it is saved (AfterCallGuard brings the seller back).
@@ -7346,6 +7184,12 @@ export function LeadSheet({
   useEffect(() => {
     if (goneLead) releaseCallToAnswer(holdAccount, goneLead);
   }, [goneLead, holdAccount]);
+  // It doesn't open now (no internet): its question can't be drawn, so the
+  // seller may go on meanwhile; the call keeps waiting for its answer.
+  const shutCall = mustAnswer && failure && !failure.gone ? heldCall : null;
+  useEffect(() => {
+    if (shutCall) leadDidntOpen(shutCall);
+  }, [shutCall]);
   const questionOpen = asking || logIntent || logging === leadId || mustAnswer;
   // The wrap-up screen (round-2 board 1, option B): the question on a screen
   // of its own; Back keeps it on the lead instead, unless it must be answered.
@@ -7373,6 +7217,8 @@ export function LeadSheet({
   const workspace = useWorkspaceAccess();
   const openedId = detail?.lead.lead_id ?? null;
   const openedName = detail?.lead.name ?? null;
+  // Drawn, so its question holds the seller again if it is the one that waits.
+  useEffect(() => (openedId ? leadOpened(openedId) : undefined), [openedId]);
   const pickUpPerson = workspace?.context?.personId ?? null;
   const pickUpTenant = workspace?.context?.tenantId ?? null;
   useEffect(() => {
@@ -7411,6 +7257,18 @@ export function LeadSheet({
       });
     return () => controller.abort();
   }, [leadId, attempt, calm]);
+
+  const readAgain = useCallback(() => {
+    setFailed(null);
+    setAttempt((value) => value + 1);
+  }, []);
+  // Back online, a lead that didn't open is read again by itself, as Leads is.
+  const didntOpen = !!failure && !failure.gone;
+  useEffect(() => {
+    if (!didntOpen) return;
+    window.addEventListener("online", readAgain);
+    return () => window.removeEventListener("online", readAgain);
+  }, [didntOpen, readAgain]);
 
   usePhoneEvidenceRefresh(leadId, (signal) => {
     if (!leadId) return;
@@ -7674,13 +7532,7 @@ export function LeadSheet({
             icon={PhoneOff}
             title="This lead didn't open"
             text={failure.message}
-            action={{
-              label: "Try again",
-              onClick: () => {
-                setFailed(null);
-                setAttempt((value) => value + 1);
-              },
-            }}
+            action={{ label: "Try again", onClick: readAgain }}
           />
         ) : detail ? (
           <>
@@ -7714,6 +7566,7 @@ export function LeadSheet({
               onChanged={update}
               phoneCall={phoneCall}
               intent={intent}
+              shownRevision={shown?.revision ?? null}
               focusAt={focusAt}
               afterCall={
                 asking || logIntent || mustAnswer ? { step: "outcome" } : null

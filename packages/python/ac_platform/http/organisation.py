@@ -15,6 +15,7 @@ from ac_platform.application.settings import Settings
 from ac_platform.http.auth import AuthenticatedTransaction, RequireActor, require_safe_origin
 from ac_platform.http.organisation_settings import install_organisation_settings_routes
 from ac_platform.identity.models import Person
+from ac_platform.identity.person_emails import verified_emails
 from ac_platform.identity.person_photos import photo_urls
 from ac_platform.identity.services import TenantScopeDeniedError, normalize_email
 from ac_platform.kernel.errors import AuthorizationDenied, DomainError, ResourceNotFound
@@ -322,14 +323,18 @@ def install_organisation_http(
     ) -> PendingInvitesResponse:
         person = await auth.database.get(Person, auth.resolved.actor.person_id)
         assert person is not None and person.email is not None
+        # Their main address and every linked one, as when an invitation is accepted.
+        emails = {
+            normalize_email(person.email).lower(),
+            *await verified_emails(auth.database, person),
+        }
         rows = list(
             await auth.database.execute(
                 select(OrganisationInvite, Tenant)
                 .join(Tenant, Tenant.id == OrganisationInvite.tenant_id)
                 .join(Organisation, Organisation.tenant_id == Tenant.id)
                 .where(
-                    func.lower(OrganisationInvite.email_normalized)
-                    == normalize_email(person.email).lower(),
+                    func.lower(OrganisationInvite.email_normalized).in_(emails),
                     OrganisationInvite.status == "pending",
                     Tenant.status == "active",
                     Tenant.id.not_in(

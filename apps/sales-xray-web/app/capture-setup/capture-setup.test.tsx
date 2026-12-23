@@ -48,7 +48,11 @@ const setup = (extra: Partial<CaptureSetup> = {}): CaptureSetup => ({
 });
 
 /** The phone app: a Redmi with everything allowed, uploads on. */
-function fakePhone(overrides: Record<string, unknown> = {}) {
+function fakePhone(
+  overrides: Record<string, unknown> = {},
+  /** More of what it says about its own uploads. */
+  capture: Record<string, unknown> = {},
+) {
   const listeners: Listener[] = [];
   const sent: Sent[] = [];
   vi.stubGlobal("SXPhone", {
@@ -59,7 +63,7 @@ function fakePhone(overrides: Record<string, unknown> = {}) {
       sent.push({ method: message.method, args: message.args });
       const result =
         message.method === "autoCaptureStatus"
-          ? { supported: true, on: true, wifiOnly: false }
+          ? { supported: true, on: true, wifiOnly: false, ...capture }
           : {
               checks: {
                 calls: true,
@@ -361,6 +365,56 @@ describe("CaptureSetupFlow", () => {
     expect(finished).toHaveBeenCalledOnce();
     // "Set up this phone" asks the same things: it never opens again by itself.
     expect(window.localStorage.getItem("sx-phone-onboarded")).not.toBeNull();
+  });
+
+  it("is set only with call history allowed: a company's calls wait on the phone until then", async () => {
+    const last = async (
+      capture: Record<string, unknown>,
+      more: Record<string, unknown> = {},
+      view = setup({ consent: "on" }),
+    ) => {
+      window.localStorage.clear();
+      fakePhone(more, capture);
+      fakeServer(view, "on");
+      await flow(view);
+      for (let step = 0; step < 6 && !/set$/.test(title() ?? ""); step += 1) {
+        await act(async () =>
+          [...host.querySelectorAll("button")]
+            .find((each) =>
+              /^(Continue|Skip for now|Skip|Next)$/.test(
+                each.textContent ?? "",
+              ),
+            )
+            ?.click(),
+        );
+        await settle();
+      }
+      const words = host.textContent ?? "";
+      const heading = title();
+      await act(async () => root.unmount());
+      host.replaceChildren();
+      root = createRoot(host);
+      return { heading, words };
+    };
+    const without = await last({ callLogMatch: false });
+    expect(without.heading).toBe("Almost set");
+    expect(without.words).toContain("Call history allowed not done");
+    expect(without.words).toContain(
+      "Calls wait on your phone until you allow it in Settings, Call uploads.",
+    );
+    const allowed = await last({ callLogMatch: true });
+    expect(allowed.heading).toBe("You're set");
+    expect(allowed.words).toContain("Call history allowed done");
+    // Nothing is asked for that this build doesn't have, or that the phone didn't say.
+    for (const [capture, more] of [
+      [{ callLogMatch: false, callLogSupported: false }, {}],
+      [{ callLogMatch: false }, { callLogSupported: false }],
+      [{}, {}],
+    ] as const) {
+      const quiet = await last(capture, more);
+      expect(quiet.heading).toBe("You're set");
+      expect(quiet.words).not.toContain("Call history");
+    }
   });
 
   it("opens Android's folder picker for the recordings step", async () => {

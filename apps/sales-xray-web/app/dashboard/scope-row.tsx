@@ -58,9 +58,13 @@ const DEAD_BAND = 12;
 export function ScopeRow({
   value,
   onChange,
+  undated = false,
 }: {
   value: HomeMode;
   onChange: (next: HomeMode) => void;
+  /** Drawn before the app has started: a page made when the app was built does
+   *  not know the day it opens on, so the date's place stays empty. */
+  undated?: boolean;
 }) {
   // The day, not the minute, so the row draws again only at midnight.
   const today = useSyncExternalStore(everyMinute, nowDay, nowDay);
@@ -123,11 +127,15 @@ export function ScopeRow({
         className={styles.today}
         data-past={chosen ? "" : undefined}
         aria-haspopup="dialog"
-        aria-label={`${chosen ? "Showing" : "Today,"} ${FULL.format(date)}. Pick a day`}
+        aria-label={
+          undated
+            ? "Pick a day"
+            : `${chosen ? "Showing" : "Today,"} ${FULL.format(date)}. Pick a day`
+        }
         onClick={() => setPicking(true)}
       >
         <CalendarDays size={18} strokeWidth={2} aria-hidden="true" />
-        <span aria-hidden="true">{todayLine(date)}</span>
+        <span aria-hidden="true">{undated ? null : todayLine(date)}</span>
         <ChevronDown size={16} strokeWidth={2.25} aria-hidden="true" />
       </button>
       <DaySheet

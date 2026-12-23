@@ -583,8 +583,8 @@ export function MeDesk({
         {desk ? (
           <PendingAction
             calls={desk.unanswered}
-            onFinish={(leadId) => {
-              handOverAnswer(leadId);
+            onFinish={(leadId, calledAt) => {
+              handOverAnswer(leadId, calledAt);
               go("/leads");
             }}
           />

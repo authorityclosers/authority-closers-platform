@@ -62,6 +62,7 @@ HQ = "edbfc873-6012-4001-923e-ba05fb231d00"  # Revenue: AC features in AC Pulse 
 PARENT_MARKER = "radar:parent"
 DEV = "https://salesxray-dev.authorityclosers.com"
 SEVERITY = {"high": 3, "medium": 2, "low": 1}
+REFUSED: list[str] = []  # the markers of the cards Pulse refused in this run
 NIGHTLY_CARDS = 10
 KEEP_DAYS = 14
 # What each check means, in a card's words (the same as the report's).
@@ -135,16 +136,45 @@ def pulse(ops: list[dict], *, dry: bool) -> list[dict]:
     return [item.get("r", item) for item in answer.get("results", [])]
 
 
-def ensure_task(marker: str, title: str, notes: str, parent: str, *, dry: bool) -> str | None:
-    """The task with this marker (made if missing), under `parent`; its id."""
+def ensure_task(marker: str, title: str, notes: str, parent: str, *, dry: bool, back: str = "Needed again.") -> str | None:
+    """The task with this marker (made if missing), under `parent`; its id. Pulse takes no change to a finished task,
+    so one that is done or cancelled is opened first, with `back` as the reason."""
     [found] = pulse([{"op": "ensure", "marker": marker, "fields": {"title": title, "notes": notes}}], dry=dry)
     task = found.get("id")
     if task and not dry:
+        if not found.get("created"):
+            [cards] = pulse([{"op": "state", "markers": [marker]}], dry=False)
+            if any(card["id"] == task and card["status"] in ("done", "cancelled") for card in cards):
+                pulse([{"op": "move", "id": task, "status": "open", "note": back}], dry=False)
         fields: dict = {"title": title, "notes": notes}
         if found.get("created") or found.get("parentId") != parent:
             fields["parentId"] = parent
         pulse([{"op": "save", "id": task, "fields": fields}], dry=False)
     return task
+
+
+def skipped(marker: str, error: RuntimeError) -> None:
+    """Pulse refused one card: say which, go on with the others and end the run with exit 1. The next run tries it again."""
+    REFUSED.append(marker)
+    print(f"ac-bug-radar: {marker} skipped: {error}", file=sys.stderr)
+
+
+def close_cards(closing: dict[str, dict]) -> set[str]:
+    """Close these cards (marker: its operation) in one request, or one by one when Pulse refuses that; the closed ones."""
+    if not closing:
+        return set()
+    try:
+        pulse(list(closing.values()), dry=False)
+        return set(closing)
+    except RuntimeError:
+        closed = set()
+    for marker, op in closing.items():
+        try:
+            pulse([op], dry=False)
+            closed.add(marker)
+        except RuntimeError as error:
+            skipped(marker, error)
+    return closed
 
 
 def parent_task(state: dict, *, dry: bool) -> str | None:
@@ -278,9 +308,14 @@ def apply(state: dict, radar: dict, run: dict, actions: dict, *, dry: bool) -> N
         if dry:
             print(json.dumps({"card": f"radar:{group['id']}", "title": title}, ensure_ascii=False))
             continue
-        task = ensure_task(f"radar:{group['id']}", title, notes, parent or HQ, dry=False)
-        if group in actions["reopen"]:
-            pulse([{"op": "move", "id": task, "status": "open", "note": f"Came back in radar run {run['stamp']}."}], dry=False)
+        marker = f"radar:{group['id']}"
+        try:
+            task = ensure_task(
+                marker, title, notes, parent or HQ, dry=False, back=f"Came back in radar run {run['stamp']}."
+            )
+        except RuntimeError as error:
+            skipped(marker, error)
+            continue
         old = groups.get(group["id"], {})
         groups[group["id"]] = {
             **old,
@@ -288,22 +323,21 @@ def apply(state: dict, radar: dict, run: dict, actions: dict, *, dry: bool) -> N
             "task": task,
             "came_back": old.get("came_back", 0) + (1 if group in actions["reopen"] else 0),
         }
-    closing = [
-        {
+        save_state(state)
+    closing = {
+        f"radar:{gid}": {
             "op": "close",
             "marker": f"radar:{gid}",
             "status": "done",
             "note": f"Fixed: not found in radar run {run['stamp']} for {str(run.get('sha') or '?')[:12]}, with all its pages checked.",
         }
         for gid in actions["close"]
-    ]
-    if closing:
-        if dry:
-            for op in closing:
-                print(json.dumps({"close": op["marker"]}))
-        else:
-            pulse(closing, dry=False)
-    for gid in actions["close"] + actions["gone"]:
+    }
+    if dry:
+        for marker in closing:
+            print(json.dumps({"close": marker}))
+    closed = set(closing) if dry else close_cards(closing)
+    for gid in [gid for gid in actions["close"] if f"radar:{gid}" in closed] + actions["gone"]:
         groups[gid] = {**groups[gid], "status": "fixed", "fixed_at": seen}
     waiting = {g["id"] for g in actions["waiting"]}
     for group in radar["groups"]:
@@ -311,6 +345,8 @@ def apply(state: dict, radar: dict, run: dict, actions: dict, *, dry: bool) -> N
         status = old.get("status")
         if group["id"] in waiting:
             status = "waiting"
+        elif f"radar:{group['id']}" in REFUSED:
+            status = "fixed" if status == "fixed" else "waiting"  # its card is tried again on the next run
         elif status not in ("open", "known"):
             status = "known"
         groups[group["id"]] = {
@@ -429,9 +465,14 @@ def speed_ingest(speed_dir: Path, run: dict, state: dict, *, dry: bool) -> dict:
         if dry:
             print(json.dumps({"card": key, "title": title}, ensure_ascii=False))
             continue
-        task = ensure_task(key, title, notes, speed_parent(state, dry=False) or HQ, dry=False)
+        try:
+            task = ensure_task(
+                key, title, notes, speed_parent(state, dry=False) or HQ, dry=False, back=f"Slow again in run {run['stamp']}."
+            )
+        except RuntimeError as error:
+            skipped(key, error)
+            continue
         if old.get("status") == "fixed" and old.get("task"):
-            pulse([{"op": "move", "id": task, "status": "open", "note": f"Slow again in run {run['stamp']}."}], dry=False)
             counts["reopened"] += 1
         elif old:
             counts["updated"] += 1
@@ -445,16 +486,16 @@ def speed_ingest(speed_dir: Path, run: dict, state: dict, *, dry: bool) -> dict:
             "first_seen": old.get("first_seen", seen),
             "last_seen": seen,
         }
+        save_state(state)
     for key, old in list(known.items()):
         if old.get("status") != "open" or key in found or key not in measured:
             continue
         if dry:
             print(json.dumps({"close": key}))
             continue
-        pulse(
-            [{"op": "close", "marker": key, "status": "done", "note": f"Fast enough now in run {run['stamp']}."}],
-            dry=False,
-        )
+        note = f"Fast enough now in run {run['stamp']}."
+        if not close_cards({key: {"op": "close", "marker": key, "status": "done", "note": note}}):
+            continue
         known[key] = {**old, "status": "fixed", "fixed_at": seen}
         counts["closed"] += 1
     print(json.dumps({"speed": counts}))
@@ -586,14 +627,20 @@ def telemetry_ingest(env: str, answer: dict, state: dict, *, dry: bool) -> dict:
             print(json.dumps({"card": tel_marker(env, key), "title": title}, ensure_ascii=False))
             continue
         marker = tel_marker(env, key)
-        task = ensure_task(marker, title, notes, tel_parent(state, dry=False) or HQ, dry=False)
+        try:
+            task = ensure_task(
+                marker, title, notes, tel_parent(state, dry=False) or HQ, dry=False, back=f"Back in real use ({seen})."
+            )
+        except RuntimeError as error:
+            skipped(marker, error)
+            continue
         if back:
-            pulse([{"op": "move", "id": task, "status": "open", "note": f"Back in real use ({seen})."}], dry=False)
             counts["reopened"] += 1
         else:
             counts["cards"] += 1
             budget -= 1
         known[key] = {**record, "status": "open", "task": task, "marker": marker, "last_seen": seen}
+        save_state(state)
     # A finding only counts as gone when the answer lists every finding over a whole read.
     complete = not answer.get("more") and not answer.get("truncated")
     for key, old in list(known.items()):
@@ -607,7 +654,8 @@ def telemetry_ingest(env: str, answer: dict, state: dict, *, dry: bool) -> dict:
             f"(it affected {old.get('people', '?')} people)."
         )
         marker = old.get("marker") or tel_marker(env, key)
-        pulse([{"op": "close", "marker": marker, "status": "done", "note": note}], dry=False)
+        if not close_cards({marker: {"op": "close", "marker": marker, "status": "done", "note": note}}):
+            continue
         known[key] = {**old, "status": "fixed", "fixed_at": seen}
         counts["closed"] += 1
     print(json.dumps({"telemetry": {env: counts}}))
@@ -881,7 +929,7 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     try:
-        raise SystemExit(main(sys.argv[1:]))
+        raise SystemExit(main(sys.argv[1:]) or (1 if REFUSED else 0))
     except RuntimeError as error:
         print(f"ac-bug-radar: {error}", file=sys.stderr)
         raise SystemExit(1) from None

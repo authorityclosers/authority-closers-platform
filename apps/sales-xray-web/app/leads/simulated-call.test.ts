@@ -8,10 +8,10 @@ vi.mock("../call-label-client", () => ({
   renameCall: vi.fn(async () => undefined),
 }));
 
-import type { UploadPolicy } from "../acquisition-client";
+import { AcquisitionError, type UploadPolicy } from "../acquisition-client";
 import { startAnalysis } from "../analysis-start";
 import type { LeadDetail } from "./leads-client";
-import { attemptId, runRecordingUpload } from "./simulated-call";
+import { attemptId, runRecordingUpload, SameRecording } from "./simulated-call";
 
 // 26 Oct 2026: a seller's tap went through the recording import, which only
 // owners and admins may use. A real call's recording is now the seller's own
@@ -213,6 +213,32 @@ it("says the consent isn't on when the server refuses it, for the tap to follow"
   await expect(refused).rejects.toMatchObject({
     status: 409,
     message: "Automatic analysis isn't on for you here. Tap Analyse the call.",
+  });
+});
+
+it("says the recording is already on another call, for the tap to follow", async () => {
+  vi.mocked(startAnalysis).mockResolvedValueOnce({
+    kind: "needs_action",
+    reason: "start_failed",
+    message: "Analysis is not available for this call yet.",
+    status: 409,
+    refusal: new AcquisitionError(409, "same_recording", "req-1"),
+  });
+  const refused = runRecordingUpload({
+    lead: LEAD,
+    file: new File(["fictional audio"], "call.m4a", { type: "audio/mp4" }),
+    policy: POLICY,
+    onStep: () => undefined,
+    signal: new AbortController().signal,
+    attempt: "try-1",
+    consent: "standing",
+  }).catch((reason: unknown) => reason);
+  const reason = await refused;
+  expect(reason).toBeInstanceOf(SameRecording);
+  expect(reason).toMatchObject({
+    status: 409,
+    message:
+      "This recording is already on another of your calls. Tap Analyse the call to analyse it again.",
   });
 });
 

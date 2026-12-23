@@ -9,12 +9,10 @@
 
 import { ExternalLink, Phone, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { sourceText } from "../leads/desk-view";
-import { useDraft } from "../leads/drafts";
-import { handOverLead } from "../leads/lead-handoff";
+import { useDraft, wordsLeft } from "../leads/drafts";
 import {
   addNote,
   ago,
@@ -28,11 +26,11 @@ import {
 } from "../leads/leads-client";
 import { notify } from "../notice-center";
 import { SlideText } from "../report-library/call-parts";
-import { plainTap } from "../shell/step-back";
 import { useOnPhone } from "../ui/desk";
 import { Avatar, Badge, Skeleton } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
 import styles from "./chats.module.css";
+import { useLeadLink } from "../leads/use-lead-link";
 
 const NOTES_SHOWN = 5;
 
@@ -217,28 +215,36 @@ function Notes({
   // what was written.
   const [text, setText] = useDraft(`note:${detail.lead.lead_id}`);
   const [busy, setBusy] = useState(false);
+  // While a note is saving, the box as it is now; a second tap adds nothing.
+  const saving = useRef<string | null>(null);
   const notes = detail.events
     .filter((event) => event.kind === "note" && event.note)
     .sort((a, b) => (a.at < b.at ? 1 : -1))
     .slice(0, NOTES_SHOWN);
   const save = async () => {
     const words = text.trim();
-    if (!words) return;
+    if (!words || saving.current !== null) return;
+    saving.current = text;
     setBusy(true);
     try {
       onChanged(await addNote(detail.lead.lead_id, words));
-      setText("");
+      setText(wordsLeft(saving.current, text));
     } catch (reason) {
+      // Safe on this phone and sent by itself, as in the lead's own note box:
+      // the words left here would be saved a second time.
+      const kept = reason instanceof LeadsError && reason.kept;
+      if (kept) setText(wordsLeft(saving.current, text));
       notify({
         id: "chats-note",
-        tone: "error",
-        title: "Note not saved",
+        tone: kept ? "info" : "error",
+        title: kept ? "Note saved on this phone" : "Note not saved",
         message:
           reason instanceof LeadsError
             ? reason.message
             : "That didn't work. Try again.",
       });
     } finally {
+      saving.current = null;
       setBusy(false);
     }
   };
@@ -254,7 +260,10 @@ function Notes({
             rows={2}
             maxLength={2000}
             value={text}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => {
+              if (saving.current !== null) saving.current = event.target.value;
+              setText(event.target.value);
+            }}
           />
           {text.trim() ? (
             <button
@@ -295,7 +304,7 @@ export function LeadPanel({
   leadId: string;
   onClose: () => void;
 }) {
-  const router = useRouter();
+  const leadLink = useLeadLink();
   const [detail, setDetail] = useState<LeadDetail | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [round, setRound] = useState(0);
@@ -357,7 +366,6 @@ export function LeadPanel({
   const extra = detail.fields.filter(
     (field) => !["phone", "email", "name"].includes(field.label.toLowerCase()),
   );
-  const leadHref = `/leads#lead=${encodeURIComponent(lead.lead_id)}`;
   return (
     <div className={styles.panel}>
       {close}
@@ -387,7 +395,7 @@ export function LeadPanel({
           <Link
             data-sx-feature="chats_lead_call"
             className={styles.callAction}
-            href={`${leadHref}&call=1`}
+            {...leadLink(lead.lead_id, true)}
             prefetch={false}
           >
             <Phone size={18} aria-hidden="true" />
@@ -443,15 +451,8 @@ export function LeadPanel({
         <Link
           data-sx-feature="chats_lead_open_the_full_lead"
           className={styles.panelLink}
-          href={leadHref}
+          {...leadLink(lead.lead_id)}
           prefetch={false}
-          onClick={(event) => {
-            // The lead's Back comes back to this chat; a new tab still works.
-            if (!plainTap(event)) return;
-            event.preventDefault();
-            handOverLead(lead.lead_id, false, null, true);
-            router.push("/leads");
-          }}
         >
           <ExternalLink size={14} aria-hidden="true" />
           Open the full lead

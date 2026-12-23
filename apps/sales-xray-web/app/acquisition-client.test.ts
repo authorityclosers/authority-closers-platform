@@ -316,6 +316,35 @@ describe("acquisition permission recovery", () => {
     });
   });
 
+  it("knows a recording that is already on another call, and no other 409", async () => {
+    const answer = (detail: string) =>
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValue(
+            new Response(JSON.stringify({ detail }), { status: 409 }),
+          ),
+      );
+    const start = () =>
+      acquisition(`/submissions/${submissionId}/plan`, { method: "POST" });
+    answer(
+      "This recording is already on another of your calls. Tap Analyse the call to analyse it again.",
+    );
+    await expect(start()).rejects.toMatchObject({
+      status: 409,
+      reason: "same_recording",
+      message:
+        "This recording is already on another of your calls. Tap Analyse the call to analyse it again.",
+    });
+    answer("private infrastructure detail");
+    await expect(start()).rejects.toMatchObject({
+      status: 409,
+      reason: undefined,
+      message: new AcquisitionError(409).message,
+    });
+  });
+
   it("preserves the server request reference without exposing arbitrary denial text", async () => {
     vi.stubGlobal(
       "fetch",

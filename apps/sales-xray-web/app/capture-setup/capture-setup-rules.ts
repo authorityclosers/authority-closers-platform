@@ -70,6 +70,8 @@ export type PhoneFacts = Readonly<{
   newestDurationMs: number | null;
   /** A call placed from the app found its recording (the phone's own check). */
   testCall: boolean;
+  /** Call history is allowed; null when this build has none, or the phone doesn't say. */
+  callHistory: boolean | null;
 }>;
 
 export function phoneFacts(
@@ -104,6 +106,10 @@ export function phoneFacts(
     newestMs: recorder?.newestMs ?? null,
     newestDurationMs: recorder?.newestDurationMs ?? null,
     testCall: setup.checks.testCall === true,
+    callHistory:
+      setup.callLogSupported === false || capture?.callLogSupported === false
+        ? null
+        : (capture?.callLogMatch ?? null),
   };
 }
 
@@ -210,6 +216,19 @@ export function failingStep(phone: PhoneFacts | null): CaptureStep {
   if (!phone.uploadsOn || !phone.notifications) return "uploads";
   // Everything looks on, yet calls have no recording: the check and its test call.
   return "recordings";
+}
+
+/**
+ * Recordings work here and call history isn't allowed: no recording reaches its
+ * lead, whatever else is on. This flow has no step for it; phone setup's own
+ * screen asks (permissions-gate).
+ */
+export function onlyCallHistoryMissing(phone: PhoneFacts | null): boolean {
+  return (
+    phone?.captureSupported === true &&
+    phone.callHistory === false &&
+    recordingsReady(phone)
+  );
 }
 
 /** The steps, with the phone step a fix asked for in its place, even when this phone looks set. */

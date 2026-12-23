@@ -22,7 +22,12 @@ import {
   resetWrites,
   setWriteIdentity,
 } from "../sync/write-queue";
-import { CallOutcome, saveTrouble, stageAfterTalk } from "./lead-sheet";
+import {
+  CallOutcome,
+  CONFIRM_WAIT_MS,
+  saveTrouble,
+  stageAfterTalk,
+} from "./lead-sheet";
 import { LeadsError, type LeadDetail, type Stage } from "./leads-client";
 import { missedReason, type NativeCall } from "./native-phone";
 
@@ -702,6 +707,30 @@ describe("the phone measures the call while the sheet is open", () => {
       reason: "did_not_pick",
     });
     expect(saved).toHaveBeenCalledTimes(1);
+  });
+
+  // A line that stalls gives no answer at all, not a failure: Save goes on.
+  it("saves the result when the confirmation gets no answer", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { sent } = server(
+        () => new Promise(() => undefined) as unknown as Response,
+      );
+      const saved = vi.fn();
+      await answer(opened([call("call-1", "not_confirmed")]), saved);
+      await act(async () => tile("We talked").click());
+      await act(async () => tile("Interested").click());
+      await act(async () => tile("Save").click());
+      expect(sent("/confirmation")).toHaveLength(1);
+      // Confirmed first, as on a good line, but only for a moment.
+      expect(sent("/dispose")).toHaveLength(0);
+      await act(async () => vi.advanceTimersByTimeAsync(CONFIRM_WAIT_MS));
+      expect(CONFIRM_WAIT_MS).toBeLessThanOrEqual(3_000);
+      expect(sent("/dispose")).toHaveLength(1);
+      expect(saved).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("answers the second call to the same lead, not the first", async () => {

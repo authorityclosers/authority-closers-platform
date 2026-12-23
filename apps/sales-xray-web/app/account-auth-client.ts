@@ -115,9 +115,15 @@ export async function emailCodeRequest(
   // Do not echo server/provider bodies, email-existence details or raw errors.
   if (!response.ok) {
     if (await isClosedAccount(response)) throw new Error(ACCOUNT_CLOSED);
-    throw new Error(
-      response.status === 429 ? "rate-limited" : "sign-in-unavailable",
-    );
+    if (response.status === 429) {
+      const code = await problemCode(response);
+      throw new Error(
+        code === CODES_USED_UP || code === CODE_TRIES_USED_UP
+          ? code
+          : RATE_LIMITED,
+      );
+    }
+    throw new Error("sign-in-unavailable");
   }
   if (path === "verify") noteSignIn("email_code");
   return response.json() as Promise<unknown>;
@@ -135,12 +141,23 @@ export const FACEBOOK_NOT_READY =
 export const ACCOUNT_CLOSED_MESSAGE =
   "This account is closed because its deletion was asked for. If that was a mistake, write to admin@authorityclosers.com.";
 
-async function isClosedAccount(response: Response) {
-  if (response.status !== 403) return false;
+/** Too many requests from here in a short time. */
+export const RATE_LIMITED = "rate-limited";
+/** The hour's emails for this address are sent: its newest code still works. */
+export const CODES_USED_UP = "email_codes_used_up";
+/** The hour's tries at this address's codes are used up. */
+export const CODE_TRIES_USED_UP = "email_code_tries_used_up";
+
+async function problemCode(response: Response) {
   const body = (await response.json().catch(() => null)) as {
     code?: unknown;
   } | null;
-  return body?.code === "account_closed";
+  return body?.code;
+}
+
+async function isClosedAccount(response: Response) {
+  if (response.status !== 403) return false;
+  return (await problemCode(response)) === "account_closed";
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -448,7 +465,11 @@ export async function passwordLogin(
   });
   if (!response.ok) {
     if (await isClosedAccount(response)) throw new Error(ACCOUNT_CLOSED);
-    throw new Error("Password sign-in was not confirmed");
+    throw new Error(
+      response.status === 429
+        ? RATE_LIMITED
+        : "Password sign-in was not confirmed",
+    );
   }
   const session = await readCanonicalSession(signal);
   noteSignIn("password");

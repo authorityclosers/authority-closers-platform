@@ -38,7 +38,8 @@ const labels: Record<string, string> = {
   held: "Upload paused · add its recording by hand on the lead",
 };
 // Why the phone holds a call (app builds with autoCaptureHealth, 30 Oct 2026); it uploads by itself once fixed.
-const holds: Record<string, { label: string; href: string }> = {
+// The ones with Upload the server didn't take by itself: Call uploads has the seller's own Upload for them.
+const holds: Record<string, { label: string; href: string; fix?: string }> = {
   profile: {
     label: "Waiting · complete your profile",
     href: "/settings/profile",
@@ -76,9 +77,42 @@ const holds: Record<string, { label: string; href: string }> = {
     label: "Paused · upload notices are off",
     href: "/settings/call-uploads",
   },
+  terms: {
+    label: "Waiting · agree to the new upload terms",
+    href: "/settings/call-uploads",
+  },
+  calls: {
+    label: "Waiting · allow call history",
+    href: "/settings/call-uploads",
+  },
   off: {
     label: "Paused · uploads are off",
     href: "/settings/call-uploads",
+  },
+  hours: {
+    label: "Not uploaded · outside work hours",
+    href: "/settings/call-uploads",
+    fix: "Upload",
+  },
+  before_lead: {
+    label: "Not uploaded · made before this lead was added",
+    href: "/settings/call-uploads",
+    fix: "Upload",
+  },
+  no_lead: {
+    label: "Not uploaded · no owner, or two leads share this number",
+    href: "/settings/call-uploads",
+    fix: "Upload",
+  },
+  pick: {
+    label: "Not uploaded · not clear which call this recording is",
+    href: "/settings/call-uploads",
+    fix: "Upload",
+  },
+  refused: {
+    label: "Not uploaded · not accepted by the server",
+    href: "/settings/call-uploads",
+    fix: "Upload",
   },
   expired: {
     label: "Too old to upload by itself",
@@ -104,7 +138,7 @@ export function CaptureStateLabel({
       </small>
       {held && hold !== "allowance" ? (
         <Link href={held.href}>
-          {hold === "profile" ? "Open Profile" : "Fix uploads"}
+          {hold === "profile" ? "Open Profile" : (held.fix ?? "Fix uploads")}
         </Link>
       ) : held || state === "held" ? null : state === "missing" ||
         state === "cancelled" ? (
@@ -370,7 +404,10 @@ function captureTrack(
       fix:
         held && native.hold !== "allowance"
           ? {
-              label: native.hold === "profile" ? "Open Profile" : "Fix uploads",
+              label:
+                native.hold === "profile"
+                  ? "Open Profile"
+                  : (held.fix ?? "Fix uploads"),
               href: held.href,
               // Privacy's checks open over the call; the profile is its own page.
               sheet: held.href.startsWith("/settings/privacy#"),

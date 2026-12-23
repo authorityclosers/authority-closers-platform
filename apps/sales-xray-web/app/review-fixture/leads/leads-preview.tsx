@@ -31,6 +31,9 @@
  * twelve open leads wait with no owner (one unless set), `&unassigned=0` none.
  * `&assign=1` gives an opened lead two people to hand it to, so its page shows
  * Reassign (with `&pipelines=2`, Move to another pipeline too).
+ * `?same=1` opens the first lead, which may be the same person as another
+ * (`3`: as three others, `long`: as one with a very long name); `?merged=1`
+ * opens it merged into another lead (`locked`: one this person can't open).
  */
 
 import type { LeadRow } from "../../leads/leads-client";
@@ -216,6 +219,41 @@ function hubChat(now: number) {
 const longPath = () =>
   typeof window !== "undefined" &&
   new URLSearchParams(window.location.search).get("path") === "long";
+
+/** `?same=` and `?merged=`: another lead that is this person too. */
+const asked = (name: string) =>
+  typeof window === "undefined"
+    ? null
+    : new URLSearchParams(window.location.search).get(name);
+const PAIR = "b0000000-0000-4000-8000-00000000000";
+function another(now: number) {
+  const same = asked("same");
+  const merged = asked("merged");
+  const other = rows(now)[1];
+  const name =
+    same === "long" || merged === "long"
+      ? "venkatanarasimharajuvaripeta subrahmanyam lakshminarayana"
+      : other.name;
+  return {
+    duplicates: same
+      ? Array.from({ length: same === "3" ? 3 : 1 }, (_, index) => ({
+          pair_id: `${PAIR}${index + 1}`,
+          other_lead_id: other.lead_id,
+          other_name: name,
+          band: "probable",
+          reasons: ["Same email"],
+        }))
+      : [],
+    merged_into: merged
+      ? {
+          lead_id: other.lead_id,
+          name,
+          merged_at: new Date(now - 26 * 60 * MINUTE).toISOString(),
+          can_open: merged !== "locked",
+        }
+      : null,
+  };
+}
 
 /** `&assign=1`: the lead page as its owner sees it, with Reassign (Dipak, 20 Dec 2026). */
 const assignOn = () =>
@@ -815,6 +853,7 @@ function answers(now: number, path: string): unknown {
       reps: assignOn() ? ASSIGNABLE : [],
       call_mode: "phone",
       ...(longPath() ? { moves: longMoves() } : {}),
+      ...(row.lead_id === all[0].lead_id ? another(now) : {}),
       first_call_minutes: null,
       stage_suggestion: null,
       tasks:
@@ -1286,6 +1325,12 @@ function install() {
       `${window.location.pathname}${window.location.search}#lead=${first}`,
     );
   }
+  if (asked("same") || asked("merged"))
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${window.location.pathname}${window.location.search}#lead=${rows(Date.now())[0].lead_id}`,
+    );
   // `?loop=1`: Start calling opens on the second lead, just back from its call
   // (Call mode: "Save and call <name>" then names the lead after it).
   if (new URLSearchParams(window.location.search).get("loop") === "1")

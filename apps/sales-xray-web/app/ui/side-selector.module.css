@@ -318,6 +318,18 @@
   --sx-side: var(--lx-home-sky);
 }
 
+/* In dark the pill keeps the deep green of every main button, under the same
+   white words, and Cold a blue as deep: as the page's pale mint and sky it
+   stood under "Analyse a call" as a second green for the same thing. */
+:global(:root[data-theme="dark"]) .selector[data-tone="home"] {
+  --sx-side: var(--lx-home-primary);
+}
+
+:global(:root[data-theme="dark"])
+  .selector[data-tone="home"][data-value="cold"] {
+  --sx-side: var(--lx-home-cold);
+}
+
 .selector[data-tone="home"]::before {
   position: absolute;
   inset: 3px auto 3px 3px;
@@ -347,7 +359,7 @@
 .selector[data-tone="home"] .option[aria-checked="true"][data-side="cold"] {
   background: none;
   box-shadow: none;
-  color: var(--sx-surface);
+  color: var(--sx-gloss-ink);
 }
 
 .selector[data-tone="home"] .option {

@@ -18,7 +18,7 @@ from ac_platform.conversation_intelligence.application import ConversationNotFou
 from ac_platform.conversation_intelligence.canary import recording_is_canary
 from ac_platform.conversation_intelligence.capture_source import upload_kind
 from ac_platform.conversation_intelligence.guest_models import ConversationGuestSubmission
-from ac_platform.conversation_intelligence.guest_ownership import GuestOwnership
+from ac_platform.conversation_intelligence.guest_ownership import GuestOwnership, SubmissionScope
 from ac_platform.conversation_intelligence.models import (
     ConversationPermission,
     ConversationProcessingPlan,
@@ -89,8 +89,10 @@ async def earlier_report_submission_id(
     token: str | None = None,
     actor: ActorContext | None = None,
     shared_identity_locks: bool = False,
+    any_order: bool = False,
 ) -> str | None:
-    """Find the latest earlier retained report owned by this account or guest session."""
+    """Find the latest earlier retained report owned by this account or guest session;
+    ``any_order``: on any other upload, a later one too."""
     now = await ownership.sessions._admit()
     visitor_id, person_id = await ownership.sessions._owner(
         None if actor is not None else token,
@@ -118,7 +120,9 @@ async def earlier_report_submission_id(
             usage.tenant_id == ownership.tenant_id,
             usage.source_sha256 == source_sha256,
             _submission_owner_filter(usage, claim, person_id=person_id, visitor_id=visitor_id),
-            tuple_(usage.created_at, usage.submission_id)
+            usage.submission_id != submission_id
+            if any_order
+            else tuple_(usage.created_at, usage.submission_id)
             < (current.created_at, current.submission_id),
         )
     )
@@ -141,6 +145,51 @@ async def earlier_report_submission_id(
         if progress["has_report"]:
             return str(row.submission_id)
     return None
+
+
+async def heard_already(
+    ownership: GuestOwnership, scope: SubmissionScope, *, actor: ActorContext
+) -> bool:
+    """Whether another upload of this seller's same recording has its report, or is being
+    analysed now: a start without a tap then leaves this one to its seller, so one recording
+    is analysed once. One that failed or was deleted does not count, nor does another
+    person's; a call that was started before stays started."""
+    plan, link = ConversationProcessingPlan, ConversationGuestSubmission
+    usage, claim = ConversationAcquisitionUsage, ConversationVisitorClaim
+    started = select(plan.id).where(
+        plan.tenant_id == scope.tenant_id,
+        plan.recording_id == scope.recording_id,
+        plan.acceptance_command_id.is_not(None),
+    )
+    if await ownership.database.scalar(started.limit(1)) is not None:
+        return False
+    running = (
+        select(plan.id)
+        .join(link, and_(link.tenant_id == plan.tenant_id, link.recording_id == plan.recording_id))
+        .join(usage, usage.id == link.usage_id)
+        .outerjoin(
+            claim, and_(claim.visitor_id == usage.visitor_id, claim.tenant_id == usage.tenant_id)
+        )
+        .where(
+            usage.tenant_id == scope.tenant_id,
+            usage.source_sha256 == scope.source_sha256,
+            usage.submission_id != scope.submission_id,
+            _submission_owner_filter(usage, claim, person_id=actor.person_id, visitor_id=None),
+            plan.state == "active",
+            plan.erased_at.is_(None),
+        )
+    )
+    if await ownership.database.scalar(running.limit(1)) is not None:
+        return True
+    earlier = await earlier_report_submission_id(
+        ownership,
+        submission_id=scope.submission_id,
+        source_sha256=scope.source_sha256,
+        actor=actor,
+        shared_identity_locks=True,
+        any_order=True,
+    )
+    return earlier is not None
 
 
 def _account_library_query(

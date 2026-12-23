@@ -84,6 +84,7 @@ vi.mock("../notice-center", () => ({
 
 import type { CallReady } from "../calls/ready-state";
 import { forgetStrip } from "../calls/ready-strip";
+import { setKeptStoreForTests, type KeptStore } from "../shell/kept-data";
 import type { ReportRow } from "./report-filter";
 import { ReportLibrary, statusWord } from "./report-library";
 import { forgetReports, type readReports } from "./report-rows";
@@ -160,6 +161,7 @@ beforeEach(() => {
   onPhone();
   forgetReports();
   forgetStrip();
+  setKeptStoreForTests(null);
   reads = 0;
   hidden = false;
   Object.defineProperty(document, "visibilityState", {
@@ -295,4 +297,46 @@ it("reads again only while a report is being made, never while hidden", async ()
   // Nothing is being made now: no more reads.
   await wait(30 * 60_000);
   expect(reads).toBe(2);
+});
+
+it("says nothing of a report's minutes, or that one is ready, from the last time the app was open", async () => {
+  type Kept = Awaited<ReturnType<KeptStore["all"]>>[number];
+  const disk = new Map<string, Kept>();
+  const start = async () => {
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    forgetReports();
+    forgetStrip();
+    setKeptStoreForTests({
+      all: async () => [...disk.values()],
+      put: async (entry) => {
+        disk.set(entry.name, entry);
+      },
+      drop: async () => undefined,
+      clear: async () => disk.clear(),
+    });
+  };
+  await start();
+  await open();
+  expect(strip()?.textContent).toContain("Ready in about 2 min");
+  // Three hours later, before the list is back.
+  vi.setSystemTime(NOW + 3 * 3_600_000);
+  let land: () => void = () => undefined;
+  const slow: typeof readReports = (_dates, _viewer, _signal, onPage) =>
+    new Promise((resolve) => {
+      land = () => {
+        onPage?.(rows, true);
+        resolve(rows);
+      };
+    });
+  await start();
+  await act(async () => root.render(<ReportLibrary read={slow} />));
+  await settle();
+  expect(shownWords(chip(0))).toBe("Analysing");
+  expect(shownWords(chip(2))).toBe("Open report");
+  expect(strip()).toBeNull();
+  rows = [reportRow(0, "Sunil Patil", 2, done(0)), ...rows.slice(1)];
+  await act(async () => land());
+  expect(shownWords(chip(0))).toBe("Open report");
+  expect(strip()).toBeNull();
 });

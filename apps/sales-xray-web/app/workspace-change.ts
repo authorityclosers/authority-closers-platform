@@ -10,7 +10,9 @@
  * single answer (the Chats list, the Leads and Review badges) register.
  */
 
-type Reset = (reread: boolean) => void;
+/** A switch has started, landed, or been undone. */
+type Stage = "leaving" | "arrived" | "stayed";
+type Reset = (reread: boolean, stage: Stage) => void;
 
 let generation = 0;
 let arrivedAt = -Infinity;
@@ -34,12 +36,10 @@ export function workspaceGeneration(): number {
 }
 
 /** A switch has started, landed or been undone: drop the old answers. */
-export function announceWorkspaceChange(
-  stage: "leaving" | "arrived" | "stayed",
-): void {
+export function announceWorkspaceChange(stage: Stage): void {
   generation += 1;
   if (stage === "arrived") arrivedAt = Date.now();
-  for (const reset of [...resets]) reset(stage !== "leaving");
+  for (const reset of [...resets]) reset(stage !== "leaving", stage);
 }
 
 /** True for the frame that mounts as a switch lands (its arrival motion). */

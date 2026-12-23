@@ -21,19 +21,32 @@ or link (``admin_actions/people_merge.py``) may vouch for an address instead of 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Literal
+from datetime import UTC, datetime, timedelta
+from typing import Final, Literal
 from uuid import UUID
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ac_platform.identity.models import Person, PersonEmail, PersonEmailSource, PersonStatus
+from ac_platform.identity.models import (
+    Person,
+    PersonEmail,
+    PersonEmailSource,
+    PersonStatus,
+    ProviderIdentity,
+)
 from ac_platform.identity.password_auth import EMAIL_MAX_LENGTH, normalize_email
 
 # Extra addresses one person may hold (main address aside): work, personal, an old one.
 MAX_EXTRA_EMAILS = 5
+# Facebook names its person's email without saying it was checked (http/auth.py), so an
+# address known only from a Facebook sign-up waits for a sign-in code or another provider.
+UNCHECKED_ISSUER: Final = "https://www.facebook.com"
+# The sign-up that made an account links its provider at the same moment.
+SIGN_UP: Final = timedelta(minutes=2)
+# It also dates the address then; a code that reaches the address dates it anew.
+SAME_MOMENT: Final = timedelta(seconds=5)
 
 
 class PersonEmailError(Exception):
@@ -146,6 +159,35 @@ async def verified_emails(database: AsyncSession, person: Person) -> list[str]:
         if row.signs_in and row.email not in found:
             found.append(row.email)
     return found
+
+
+def _utc(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+async def unchecked_main(database: AsyncSession, person: Person) -> str | None:
+    """The person's main address while only the Facebook sign-up that made the account names
+    it: no sign-in code has reached it since, and no other provider names it."""
+
+    if not person.email or person.email_verified_at is None:
+        return None
+    main, dated = canonical(person.email), _utc(person.email_verified_at)
+    links = (
+        await database.scalars(
+            select(ProviderIdentity).where(ProviderIdentity.person_id == person.id)
+        )
+    ).all()
+    signed_up_there = any(
+        link.issuer == UNCHECKED_ISSUER
+        and abs(_utc(link.created_at) - _utc(person.created_at)) <= SIGN_UP
+        and dated - _utc(link.created_at) <= SAME_MOMENT
+        for link in links
+    )
+    named_elsewhere = any(
+        link.issuer != UNCHECKED_ISSUER and link.email and canonical(link.email) == main
+        for link in links
+    )
+    return main if signed_up_there and not named_elsewhere else None
 
 
 async def mark_used(row: PersonEmail, now: datetime) -> None:
@@ -294,6 +336,7 @@ async def remove_extra(
 
 __all__ = [
     "MAX_EXTRA_EMAILS",
+    "UNCHECKED_ISSUER",
     "EmailOwner",
     "PersonEmailError",
     "canonical",
@@ -306,5 +349,6 @@ __all__ = [
     "person_for_email",
     "remove_extra",
     "start_add",
+    "unchecked_main",
     "verified_emails",
 ]

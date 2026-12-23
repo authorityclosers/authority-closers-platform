@@ -60,7 +60,7 @@ import { displayName } from "../../display-name";
 import { ActionSheet } from "../../leads/action-sheet";
 import { AddTaskSheet } from "../../leads/add-task-sheet";
 import { useTasksChanged } from "../../leads/tasks-changed";
-import { forWhom } from "../../leads/tasks-view";
+import { forWhom } from "../../leads/task-words";
 import { useRowGestures } from "../../leads/gestures";
 import { trackControlGesture } from "../../telemetry-controls";
 import {
@@ -72,15 +72,16 @@ import {
   weekCalls,
   type WeekActivity,
 } from "../../calls/call-rows";
-import { CallRowsSkeleton } from "../../calls/phone-calls";
+import { CallRowsSkeleton } from "../../calls/call-rows-skeleton";
 import { putAway, readGone } from "../../leads/finish-row";
-import { CallBand } from "../../leads/work-views";
+import { CallBand } from "../../leads/call-band";
 import { HomeLeadHost, useHomeLead } from "../home-lead";
+import { indiaToday } from "../home-day";
 import { LeadMeta } from "../lead-meta";
 import { PastDayButton } from "./my-past-day";
 import {
   handOverAnswer,
-  handOverLead,
+  handOverCall,
   handOverRound,
 } from "../../leads/lead-handoff";
 import {
@@ -88,7 +89,6 @@ import {
   deskRequest,
   nextCallTime,
   readTasks,
-  setFollowUp,
   snoozeTask,
   taskAction,
   type TaskSnoozeChoice,
@@ -102,6 +102,7 @@ import { SideSelector, type Side } from "../../ui/side-selector";
 import { SlotLayout } from "../../ui/slots/slot-layout";
 import { SELLER_HOME } from "../home-slots/plans";
 import { homeKept, keepHome, retryHome } from "./home-load";
+import { moveNextCall } from "../home-later";
 import { LaterSheet, SwipeRow, type Later } from "./home-swipe";
 import { breakLength } from "../home-today";
 import { Count } from "./metric-pager";
@@ -284,6 +285,8 @@ export function useTodayTasks(withLate = false): {
   );
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // Home left open past midnight in India reads the new day's tasks.
+  const day = indiaToday();
   useEffect(() => {
     const controller = new AbortController();
     readTasks("today", controller.signal).then(
@@ -307,7 +310,7 @@ export function useTodayTasks(withLate = false): {
         () => undefined,
       );
     return () => controller.abort();
-  }, [attempt, withLate]);
+  }, [attempt, withLate, day]);
   const reload = useCallback(() => {
     setFailed(false);
     setAttempt((value) => value + 1);
@@ -374,7 +377,7 @@ export function PendingAction({
 }: {
   calls: readonly Unanswered[] | null | undefined;
   /** Opens the lead on "How did the call go?". */
-  onFinish: (leadId: string) => void;
+  onFinish: (leadId: string, calledAt: string) => void;
   now?: Date;
 }) {
   const hydrated = useSyncExternalStore(
@@ -425,7 +428,7 @@ export function PendingAction({
         type="button"
         className={styles.pendingGo}
         aria-label={`Complete call activity: ${displayName(call.name)}`}
-        onClick={() => onFinish(call.lead_id)}
+        onClick={() => onFinish(call.lead_id, call.called_at)}
       >
         <span className={styles.pendingLine}>
           <b>{displayName(call.name)}</b>
@@ -715,30 +718,13 @@ export function NextCall({
   // call-back or an Inbound lead dials at once.
   const call = () =>
     lead &&
-    (cold && !missed
-      ? handOverRound(lead.lead_id)
-      : handOverLead(lead.lead_id, true));
+    (cold && !missed ? handOverRound(lead.lead_id) : handOverCall(lead));
   const move = async (time: Later) => {
     setLater(false);
     if (!lead) return;
     const at = nextCallTime(time);
-    try {
-      await setFollowUp(lead, at);
-      notify({
-        id: "home-later",
-        tone: "success",
-        title: `Moved to ${whenDay(at.toISOString())}`,
-        timeout: 3000,
-      });
-      retryHome();
-    } catch {
-      notify({
-        id: "home-later",
-        tone: "error",
-        title: "Not moved",
-        message: "Try again.",
-      });
-    }
+    const words = whenDay(at.toISOString());
+    if ((await moveNextCall(lead, at, words)) === "saved") retryHome();
   };
   // owner 15 Nov: one Call on screen at a time. While the card's own Call is in
   // sight the band waits; scrolled past, it pops in as a round call button.
@@ -826,7 +812,7 @@ export function NextCall({
                 // a cold round still runs through the Leads list.
                 if (here && !(cold && !missed)) {
                   event.preventDefault();
-                  here.lead(lead.lead_id, "call");
+                  here.lead(lead.lead_id, "call", lead);
                   return;
                 }
                 call();
@@ -869,7 +855,7 @@ export function NextCall({
                   className={`${styles.homeBand} ${cardCallSeen ? styles.bandAway : ""}`}
                   onStart={() => {
                     if (here && !(cold && !missed)) {
-                      here.lead(lead.lead_id, "call");
+                      here.lead(lead.lead_id, "call", lead);
                       return;
                     }
                     call();
@@ -1218,7 +1204,7 @@ function FollowRow({
           when: followUpsDay(lead.next_action_at),
         })}
         aria-label={`Call ${displayName(lead.name)}`}
-        onClick={() => handOverLead(lead.lead_id, true)}
+        onClick={() => handOverCall(lead)}
       >
         <Phone size={18} aria-hidden="true" />
       </Link>
@@ -1243,24 +1229,9 @@ export function UpcomingFollowUps({
   const move = async (lead: Upcoming, time: Later) => {
     setLater(null);
     const at = nextCallTime(time);
-    try {
-      await setFollowUp(lead, at);
-      setMoved((ids) => [...ids, lead.lead_id]);
-      notify({
-        id: "home-later",
-        tone: "success",
-        title: `Moved to ${whenDay(at.toISOString())}`,
-        timeout: 3000,
-      });
-      retryHome();
-    } catch {
-      notify({
-        id: "home-later",
-        tone: "error",
-        title: "Not moved",
-        message: "Try again.",
-      });
-    }
+    const done = await moveNextCall(lead, at, whenDay(at.toISOString()));
+    if (done) setMoved((ids) => [...ids, lead.lead_id]);
+    if (done === "saved") retryHome();
   };
   return (
     <section
@@ -1392,24 +1363,9 @@ export function TodaysList({
   const moveLead = async (lead: Upcoming, time: Later) => {
     setLaterLead(null);
     const at = nextCallTime(time);
-    try {
-      await setFollowUp(lead, at);
-      setMoved((ids) => [...ids, lead.lead_id]);
-      notify({
-        id: "home-later",
-        tone: "success",
-        title: `Moved to ${whenDay(at.toISOString())}`,
-        timeout: 3000,
-      });
-      retryHome();
-    } catch {
-      notify({
-        id: "home-later",
-        tone: "error",
-        title: "Not moved",
-        message: "Try again.",
-      });
-    }
+    const done = await moveNextCall(lead, at, whenDay(at.toISOString()));
+    if (done) setMoved((ids) => [...ids, lead.lead_id]);
+    if (done === "saved") retryHome();
   };
   const rows = items.map((item) => {
     if (item.kind === "task") {
@@ -1476,7 +1432,7 @@ export function TodaysList({
         done="Call"
         late={behind}
         onDone={() => {
-          handOverLead(lead.lead_id, true);
+          handOverCall(lead);
           go(href);
         }}
         onLater={() => setLaterLead(lead)}
@@ -1489,7 +1445,7 @@ export function TodaysList({
             <CallMark
               href={href}
               label={`Call ${name}`}
-              onClick={() => handOverLead(lead.lead_id, true)}
+              onClick={() => handOverCall(lead)}
             />
           }
           title={
@@ -1807,8 +1763,8 @@ export function SellerBlocks({
             finish: desk ? (
               <PendingAction
                 calls={desk.unanswered}
-                onFinish={(leadId) => {
-                  handOverAnswer(leadId);
+                onFinish={(leadId, calledAt) => {
+                  handOverAnswer(leadId, calledAt);
                   go("/leads");
                 }}
               />

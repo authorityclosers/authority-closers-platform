@@ -776,10 +776,12 @@ it("starts a cold round at the card, and dials only a call-back or an Inbound le
   expect(await press("inbound", plain)).toEqual({
     leadId: plain.lead_id,
     call: true,
+    revision: plain.revision,
   });
   expect(await press("cold", rang)).toEqual({
     leadId: rang.lead_id,
     call: true,
+    revision: rang.revision,
   });
 });
 
@@ -821,6 +823,7 @@ it("puts a call waiting for its answer first, as Pending action that opens its q
       leadId: "00000000-0000-4000-8000-000000000041",
       call: false,
       log: true,
+      calledAt: expect.any(String),
     });
     expect(assign).toHaveBeenCalledWith("/leads");
   } finally {
