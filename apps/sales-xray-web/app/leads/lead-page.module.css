@@ -312,7 +312,7 @@ div.stack {
    px): the date and its pencil come first; "Follow-up ·" sits before them
    when it fits, and where it doesn't it drops out of sight (the calendar
    says it, and a screen reader still reads it). */
-.follow:not([data-late]) > span {
+.follow:not([data-late]) > span:first-of-type {
   display: flex;
   flex-flow: row-reverse wrap;
   justify-content: flex-end;

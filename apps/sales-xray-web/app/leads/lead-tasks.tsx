@@ -3,17 +3,24 @@
 /**
  * The lead's open tasks on the lead, the next one first (work-memory engine):
  * what, when, Snooze and Done (competitor teardown 10, 2 Nov 2026: Snooze
- * beside Done, as in Tasks). Everything else about a task is in Tasks.
+ * beside Done, as in Tasks). A task Sales XRay added by itself from a call says
+ * so, with Undo. Everything else about a task is in Tasks.
  */
 
 import { Check, Clock } from "lucide-react";
 import { useState } from "react";
 
+import {
+  CallDataError,
+  takeBackCommitment,
+  type Commitment,
+} from "../call-engine/call-data-client";
 import { notify } from "../notice-center";
 import { ActionSheet } from "./action-sheet";
 import page from "./lead-page.module.css";
 import {
   LeadsError,
+  commandId,
   readLead,
   snoozeTask,
   taskAction,
@@ -29,14 +36,22 @@ import styles from "./tasks.module.css";
 const TICK_HOLD_MS = 600;
 /** The next few; See more opens the rest, which the heading counts. */
 const SHOWN = 3;
+/** How the server starts the note of a task that added itself. */
+const AUTO_NOTE = /^Auto from call(?: · )?/;
 
 export function LeadTasks({
   detail,
   onChanged,
+  agreed = [],
+  onTakenBack,
   now = () => new Date(),
 }: {
   detail: LeadDetail;
   onChanged: (detail: LeadDetail) => void;
+  /** What the lead's calls left open: the tasks that added themselves. */
+  agreed?: readonly Commitment[];
+  /** One of them was taken back, or is no longer as it was. */
+  onTakenBack?: () => void;
   now?: () => Date;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -166,6 +181,41 @@ export function LeadTasks({
     }
   };
 
+  // A task that added itself, taken back in one tap: the server cancels it and
+  // puts the seller's own next call back.
+  const takeBack = async (task: TaskView, thing: Commitment) => {
+    setBusy(task.task_id);
+    try {
+      await takeBackCommitment(thing.id, commandId());
+      notify({
+        id: `lead-task-${task.task_id}`,
+        tone: "success",
+        title: "Taken off the plan",
+        message: task.title,
+        timeout: 4000,
+      });
+      onTakenBack?.();
+      await reread();
+    } catch (reason) {
+      const elsewhere =
+        reason instanceof CallDataError && reason.status === 409;
+      notify({
+        id: `lead-task-${task.task_id}`,
+        tone: elsewhere ? "info" : "error",
+        title: "Not undone",
+        message:
+          reason instanceof CallDataError ? reason.message : "Try again.",
+      });
+      // Answered or done on another screen: it shows as it is now.
+      if (elsewhere) {
+        onTakenBack?.();
+        await reread();
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <section className={styles.leadTasks} aria-label="Open tasks">
       <h3>
@@ -176,6 +226,10 @@ export function LeadTasks({
           const kind = kindOf(task.kind);
           const Icon = kind.icon;
           const title = onLeadPage(task.title, detail.lead.name);
+          const itself = agreed.find(
+            (thing) => thing.can_undo && thing.task?.task_id === task.task_id,
+          );
+          const note = itself ? task.note?.replace(AUTO_NOTE, "") : task.note;
           return (
             <li
               key={task.task_id}
@@ -196,7 +250,7 @@ export function LeadTasks({
                       then (Redmi QA, 10 Nov 2026: the row read "WhatsApp"
                       and the words were only in its label). */}
                   <strong>{title || kind.label}</strong>
-                  {task.note ? <small>{task.note}</small> : null}
+                  {note ? <small>{note}</small> : null}
                 </span>
                 <time
                   dateTime={task.starts_at}
@@ -226,6 +280,22 @@ export function LeadTasks({
                   >
                     <Check size={18} aria-hidden="true" />
                   </button>
+                </span>
+              ) : null}
+              {itself ? (
+                <span className={styles.itself}>
+                  Auto-added from the call
+                  {detail.can_edit ? (
+                    <button
+                      type="button"
+                      data-sx-feature="lead_task_take_back"
+                      aria-label={`Undo: ${task.title}`}
+                      disabled={busy === task.task_id}
+                      onClick={() => void takeBack(task, itself)}
+                    >
+                      Undo
+                    </button>
+                  ) : null}
                 </span>
               ) : null}
             </li>

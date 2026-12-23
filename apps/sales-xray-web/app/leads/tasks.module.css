@@ -199,6 +199,45 @@
   }
 }
 
+/* A task that added itself, under its words: said, and undone with one tap. */
+.itself {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 16px;
+  min-height: 44px;
+  margin-top: -8px;
+  padding: 0 8px 4px 60px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.itself button {
+  min-height: 44px;
+  margin-inline: -12px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: none;
+  color: var(--sx-primary-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.itself button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.itself button:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
 .choices {
   display: grid;
   gap: 8px;
