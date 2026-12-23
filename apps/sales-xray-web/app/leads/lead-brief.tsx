@@ -251,8 +251,15 @@ export function LeadBrief({
     }
   }, [prospect, calls, latest]);
   const said = useMemo(
-    () => (latest ? callBrief({ content: latest.report }) : null),
-    [latest],
+    () =>
+      latest
+        ? callBrief(
+            { content: latest.report },
+            new Date(),
+            detail.work_hours ?? null,
+          )
+        : null,
+    [latest, detail.work_hours],
   );
   const [open, setOpen] = useState(false);
   const [booking, setBooking] = useState(false);
@@ -261,6 +268,11 @@ export function LeadBrief({
   const nextAt = said?.next?.at ?? null;
   const canBook =
     !!nextAt &&
+    // Not a time that is in the plan already.
+    !(
+      lead.next_action_at &&
+      Math.abs(Date.parse(lead.next_action_at) - nextAt.getTime()) < 60_000
+    ) &&
     !!onChanged &&
     detail.can_edit &&
     lead.stage !== "won" &&

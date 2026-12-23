@@ -1209,15 +1209,19 @@ async def add_unanswered(database: Any, now: datetime) -> int:
                 continue
             differs = card.due_at is not None and abs(card.due_at - due) > SAME
             instead_of = plan.preset if card.kind == "call_back" else None
+            planned = lead.next_action_at if card.kind == "call_back" else None
             note = _note(card, auto=True, extra=None, heard_at=card.due_at if differs else None)
             try:
                 async with database.begin_nested():
                     task = await _make_task(
                         desk, card, plan, kind=card.kind, due=due, note=note, auto=True
                     )
-                    marks = {"via": AUTO_VIA, "task_id": str(task.id)}
+                    marks: dict[str, Any] = {"via": AUTO_VIA, "task_id": str(task.id)}
                     if instead_of is not None:
                         marks["instead_of"] = instead_of.isoformat()
+                    # The next call is where it was already: nothing to tell the seller.
+                    if planned is not None and abs(planned - due) <= SAME:
+                        marks["as_planned"] = True
                     await database.run_sync(
                         lambda session, card=card, marks=marks: _write_answers(
                             session.connection(),

@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import Engine, insert, select
@@ -20,7 +20,11 @@ from ac_platform.lead_desk import commitment_push, report_push
 from ac_platform.lead_desk.models import LeadDeskSettings, LeadDevice
 from ac_platform.lead_desk.store import LeadDesk
 from tests.database.conversation_harness import conversation_harness
-from tests.database.test_call_commitments_postgresql import _in_session, _owned_call
+from tests.database.test_call_commitments_postgresql import (
+    _in_session,
+    _owned_call,
+    _typed_next_call,
+)
 from tests.database.test_call_data_postgresql import ROOT
 
 
@@ -29,12 +33,9 @@ def postgres_harness() -> Iterator[Engine]:
     yield from conversation_harness(ROOT)
 
 
-def test_commitment_pushes_once_each(postgres_harness: Engine) -> None:
-    seeded = _owned_call(postgres_harness)
-    viewer = seeded["viewer"]
-    tenant, person, lead_id = viewer.tenant_id, viewer.person_id, seeded["lead_id"]
+def _with_phone(postgres_harness: Engine, tenant: UUID, person: UUID, now: datetime) -> str:
+    """The seller's phone, and the workspace's settings row."""
     token = "fictional-phone-" + uuid4().hex
-    now = datetime.now(UTC)
     with postgres_harness.begin() as connection:
         connection.execute(
             insert(LeadDevice).values(
@@ -59,6 +60,52 @@ def test_commitment_pushes_once_each(postgres_harness: Engine) -> None:
                     tenant_id=tenant, revision=1, config={}, updated_at=now
                 )
             )
+    return token
+
+
+def test_nothing_is_said_of_a_next_call_that_stays_where_it_was(postgres_harness: Engine) -> None:
+    """The seller chose the next call: adding the call's things by itself leaves it there, and
+    "3 things from your call" named the promises, so "Added" would say nothing new."""
+    seeded = _owned_call(postgres_harness)
+    viewer = seeded["viewer"]
+    tenant = viewer.tenant_id
+    now = datetime.now(UTC)
+    _with_phone(postgres_harness, tenant, viewer.person_id, now)
+    _typed_next_call(postgres_harness, seeded, now + timedelta(days=3))
+
+    async def collect(at: datetime) -> list[str]:
+        async def work(database: Any) -> list[commitment_push.CommitmentAlert]:
+            return await commitment_push.collect(database, at, every=timedelta(0))
+
+        found = await _in_session(postgres_harness, work)
+        return [alert.reason for alert in found if alert.tenant_id == tenant]
+
+    async def exercise() -> None:
+        assert await collect(now + timedelta(minutes=3)) == ["things"]
+
+        async def auto(database: Any) -> int:
+            return await commitments.add_unanswered(database, now + timedelta(minutes=20))
+
+        assert await _in_session(postgres_harness, auto) >= 1
+        assert await collect(now + timedelta(minutes=21)) == []
+        with postgres_harness.connect() as connection:
+            config = connection.execute(
+                select(LeadDeskSettings.config).where(LeadDeskSettings.tenant_id == tenant)
+            ).scalar_one()
+        outcomes = [entry["outcome"] for entry in commitment_push.ledger_entries(config)]
+        assert outcomes == ["sent", "as_planned"]
+
+    from tests.database.test_conversation_postgresql import run
+
+    run(exercise())
+
+
+def test_commitment_pushes_once_each(postgres_harness: Engine) -> None:
+    seeded = _owned_call(postgres_harness)
+    viewer = seeded["viewer"]
+    tenant, person, lead_id = viewer.tenant_id, viewer.person_id, seeded["lead_id"]
+    now = datetime.now(UTC)
+    token = _with_phone(postgres_harness, tenant, person, now)
 
     async def collect(at: datetime) -> list[commitment_push.CommitmentAlert]:
         async def work(database: Any) -> list[commitment_push.CommitmentAlert]:
