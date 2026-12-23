@@ -129,6 +129,13 @@ export function morningIn(
   now: Date = new Date(),
   hours: OpeningHours = null,
 ): Date {
+  const { minutes, zone } = openingClock(hours);
+  const today = wall(now, zone);
+  return fromWall(today.year, today.month, today.day + days, minutes, zone);
+}
+
+/** When the team opens, in its own clock; 10:00 am here with no hours set. */
+function openingClock(hours: OpeningHours): { minutes: number; zone?: string } {
   const opening =
     hours &&
     (hours.days?.length ?? 1) > 0 &&
@@ -136,15 +143,29 @@ export function morningIn(
       ? hours.start
       : null;
   const [hour, minute] = (opening ?? "10:00").split(":").map(Number);
-  const zone = opening ? hours?.timezone : undefined;
-  const today = wall(now, zone);
-  return fromWall(
-    today.year,
-    today.month,
-    today.day + days,
-    hour * 60 + minute,
+  return {
+    minutes: hour * 60 + minute,
+    zone: opening ? hours?.timezone : undefined,
+  };
+}
+
+/** A day named without a time ("2026-12-26"): the team's opening that day, the
+ *  one clock for it everywhere. Null when it is no date. */
+export function openingOn(
+  day: string,
+  hours: OpeningHours = null,
+): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(day);
+  if (!match) return null;
+  const { minutes, zone } = openingClock(hours);
+  const at = fromWall(
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3]),
+    minutes,
     zone,
   );
+  return Number.isNaN(at.getTime()) ? null : at;
 }
 
 /** When a preset reminds, counted from ``now`` (to the second: "In 1 min"
