@@ -1310,7 +1310,10 @@ export function readTasks(view: TaskBucket, signal?: AbortSignal) {
   return request<TaskList>(`/tasks?view=${view}`, { signal });
 }
 
-function newTask(task: NewTask, command: string) {
+function newTask(
+  task: NewTask & { owner_person_id?: string },
+  command: string,
+) {
   const body = Object.fromEntries(
     Object.entries(task).filter(([, value]) => value !== "" && value != null),
   );
@@ -1331,6 +1334,18 @@ export function addTask(leadId: string, task: NewTask, command = commandId()) {
 /** A task of your own, on no lead: on your list, and it reminds you. */
 export function addOwnTask(task: NewTask, command = commandId()) {
   return request<ListedTask>("/tasks", newTask(task, command));
+}
+
+/** A task a manager gives a seller, on no lead: on the seller's list. */
+export function giveTask(
+  personId: string,
+  task: NewTask,
+  command = commandId(),
+) {
+  return request<ListedTask>(
+    "/tasks",
+    newTask({ ...task, owner_person_id: personId }, command),
+  );
 }
 
 /** Notes: what people wrote on your leads, newest first; with words, what says

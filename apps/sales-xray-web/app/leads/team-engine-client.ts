@@ -110,6 +110,18 @@ export function saveTargets(
   );
 }
 
+/** The same targets for several sellers, from today; 0 removes that target. */
+export function saveTeamTargets(
+  personIds: readonly string[],
+  targets: TargetLine[],
+  commandId: string,
+) {
+  return deskRequest<{ sellers: SellerTargets[] }>(
+    "/targets/team",
+    deskJson("PUT", { command_id: commandId, person_ids: personIds, targets }),
+  );
+}
+
 export type NudgeSettings = Team["settings"] & {
   nudges?: boolean;
   nudges_off_for?: string[];
