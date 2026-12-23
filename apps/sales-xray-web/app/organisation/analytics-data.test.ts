@@ -40,13 +40,14 @@ it("counts Lead Desk work by actor, with no report requirement, and no duplicate
       call,
       event("b", "note", now),
       event("c", "stage", now),
+      // A voicemail: it has seconds, and the server says nobody was there.
       event("d", "call", now, { connected: false, duration_seconds: 30 }),
       event("e", "result", now),
     ]),
   );
   expect(result.current).toEqual({
     calls: 2,
-    conversations: 2,
+    conversations: 1,
     notes: 1,
     moves: 1,
   });
@@ -58,7 +59,7 @@ it("counts calls out only, as Seat use does: a call in, missed or rejected is no
   // ux-audit N8, 8 Nov 2026: 346 calls here beside 316 in Seat use for one
   // fictional seller, the 30 his phone's calls in. Fictional events throughout.
   const items = [
-    event("out", "call", now, { duration_seconds: 30 }),
+    event("out", "call", now, { connected: true, duration_seconds: 30 }),
     event("in", "call", now, { direction: "incoming", duration_seconds: 40 }),
     event("missed", "call", now, { direction: "missed" }),
     event("rejected", "call", now, { direction: "rejected" }),

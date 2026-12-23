@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4, uuid5
 
 import structlog
-from sqlalchemy import select, text
+from sqlalchemy import ARRAY, String, func, literal, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +30,8 @@ VOICEMAIL = "voicemail"
 OUTCOME_ACTION = "lead_desk.call_outcome.no_conversation"
 NAMESPACE = UUID("67e814cc-6fca-43b7-8872-15da3432b62b")
 OUTCOME_NAMESPACE = UUID("0b8f8a52-7a4e-4f57-9a43-3c1f0d6e2b71")
+# The calls one question to the database names.
+ASKED_AT_ONCE = 10_000
 events_log = structlog.get_logger(__name__)  # stdlib info lines don't reach the journal
 FIELDS = (
     "confirmation",
@@ -110,25 +112,28 @@ async def evidence_for(
     tenant_id: UUID,
     ids: Sequence[UUID],
 ) -> dict[str, list[dict[str, Any]]]:
+    """What came in later about each of these calls, by the call's id, oldest first."""
     result: dict[str, list[dict[str, Any]]] = {}
-    for at in range(0, len(ids), 1000):
-        wanted = [str(value) for value in ids[at : at + 1000]]
+    for at in range(0, len(ids), ASKED_AT_ONCE):
+        # One list for the database to look in, however many calls: a period's numbers ask
+        # for thousands.
+        wanted = [str(value) for value in ids[at : at + ASKED_AT_ONCE]]
+        these = select(func.unnest(literal(wanted, ARRAY(String))))
         rows = await db.scalars(
-            select(LeadEvent)
+            select(LeadEvent.data)
             .where(
                 LeadEvent.tenant_id == tenant_id,
                 LeadEvent.kind == "edited",
-                (
-                    LeadEvent.data[EVIDENCE].as_string().in_(wanted)
-                    | LeadEvent.data[MANUAL].as_string().in_(wanted)
-                    | LeadEvent.data[OUTCOME].as_string().in_(wanted)
-                    | LeadEvent.data["timed_call"].as_string().in_(wanted)
+                or_(
+                    *(
+                        LeadEvent.data[key].as_string().in_(these)
+                        for key in (EVIDENCE, MANUAL, OUTCOME, "timed_call")
+                    )
                 ),
             )
             .order_by(LeadEvent.created_at, LeadEvent.id)
         )
-        for event in rows:
-            marker = event.data
+        for marker in rows:
             target = marker.get(EVIDENCE) or marker.get(MANUAL) or marker.get(OUTCOME)
             if (
                 not target

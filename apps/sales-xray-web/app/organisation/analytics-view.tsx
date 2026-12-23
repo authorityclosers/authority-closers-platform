@@ -569,11 +569,12 @@ function whatHappened(item: ActivityItem): string {
   const event = item.event;
   if (event.kind === "call") {
     const seconds = event.duration_seconds ?? 0;
-    if (event.connected === true || seconds > 0)
+    if (event.connected === true)
       return seconds >= 60
         ? `Connected · ${Math.round(seconds / 60)} min`
         : "Connected";
-    return "Not connected";
+    // The phone never said: neither connected nor not, as in Calls.
+    return event.outcome === "unknown" ? "Outcome unknown" : "Not connected";
   }
   if (event.kind === "note") return event.note?.trim() || "Note";
   return event.stage_label ? `Moved to ${event.stage_label}` : "Stage moved";

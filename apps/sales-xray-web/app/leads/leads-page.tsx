@@ -93,6 +93,7 @@ import {
 } from "./lead-handoff";
 import type { LeadIntent } from "./lead-sheet";
 import { publishBadge } from "./leads-badge";
+import { forgetPulse, onPulse, QUIET_MINUTES } from "./pulse";
 import { useImportAsked } from "./import-asked";
 import { ExportLeadsSheet } from "./export-leads";
 import { filterOf } from "./manage-bar";
@@ -258,8 +259,9 @@ import { LEADS_SIDES_WAIT_MS, useSideNumbers } from "./side-numbers";
 
 type Manage = "team" | "sources" | "stages" | "numbers";
 
-// The desk reads itself again when the app comes back, and every minute.
-const REFRESH_EVERY_MS = 60 * 1000;
+// The desk reads itself again when the app comes back, and every minute that
+// something on it has changed (pulse.ts), or that can't be known; at the latest
+// in the fifth quiet minute (QUIET_MINUTES).
 const REFRESH_GAP_MS = 15 * 1000;
 const subscribeHydrated = () => () => undefined;
 
@@ -641,6 +643,9 @@ export function LeadsRoute({
   const waiters = useRef<(() => void)[]>([]);
   const readAhead = useRef(false);
   const lastRead = useRef(0);
+  // The mark this page's leads answer to (pulse.ts), and the quiet minutes since.
+  const known = useRef<{ mark: string; quiet: number } | null>(null);
+  const [minute, setMinute] = useState(0);
   // Start calling asked from outside the list (the command palette, a nudge):
   // Call Next's round starts once the list is there (StartWhenAsked), so a
   // lead opens one way, the lead page (orchestrator, 9 Nov 2026).
@@ -971,6 +976,7 @@ export function LeadsRoute({
             ? reason
             : new LeadsError("Your leads didn't load. Try again.", 0),
         );
+        forgetPulse();
         setDeskState((previous) => deskReadFailed(previous, identity));
         settle();
       });
@@ -986,7 +992,7 @@ export function LeadsRoute({
     calm,
   ]);
 
-  // Back in the app or the tab, an alert while open, or a minute gone: read again.
+  // Back in the app or the tab, an alert while open, or a minute with news: read again.
   useEffect(() => {
     if (!authenticated) return;
     const again = (force = false) => {
@@ -998,7 +1004,21 @@ export function LeadsRoute({
     // Back online: at once (Redmi QA, 10 Nov 2026: after the network came
     // back, Leads stayed on its error until Try again).
     const onOnline = () => again(true);
-    const timer = window.setInterval(() => again(true), REFRESH_EVERY_MS);
+    const stopPulse = onPulse((pulse) => {
+      if (document.visibilityState !== "visible") return;
+      const before = known.current;
+      if (
+        pulse &&
+        before?.mark === pulse.mark &&
+        ++before.quiet < QUIET_MINUTES
+      ) {
+        // The leads are as they were; only "5 min ago" moves on.
+        setMinute((value) => value + 1);
+        return;
+      }
+      known.current = pulse && { mark: pulse.mark, quiet: 0 };
+      refresh();
+    });
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
     window.addEventListener("online", onOnline);
@@ -1007,7 +1027,7 @@ export function LeadsRoute({
         again(event !== "resume");
     });
     return () => {
-      window.clearInterval(timer);
+      stopPulse();
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
       window.removeEventListener("online", onOnline);
@@ -1380,7 +1400,9 @@ export function LeadsRoute({
             value: page.stage_counts,
           });
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!controller.signal.aborted) forgetPulse();
+      });
     return () => controller.abort();
   }, [
     authenticated,
@@ -1441,7 +1463,9 @@ export function LeadsRoute({
     const controller = new AbortController();
     readLeads(toCallAsk, controller.signal)
       .then((page) => setToCallAtStage({ ask: toCallAsk, total: page.total }))
-      .catch(() => undefined);
+      .catch(() => {
+        if (!controller.signal.aborted) forgetPulse();
+      });
     return () => controller.abort();
   }, [toCallAsk, workView, stepShown, version]);
   // The work views' counts for the same filters ("To Call 7"), from a side's
@@ -2873,6 +2897,7 @@ export function LeadsRoute({
                   query={query}
                   onOpen={(leadId) => open(leadId)}
                   version={version}
+                  minute={minute}
                   actions={rowActions}
                   onChanged={refresh}
                   onCounts={onCounts}

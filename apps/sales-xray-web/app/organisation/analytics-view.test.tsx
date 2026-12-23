@@ -331,6 +331,66 @@ it("opens the calls behind the Calls number, each opening its lead", async () =>
   expect(rows[1].textContent).toContain("Not connected");
 });
 
+it("lists behind Conversations the calls the number counts, never a voicemail", async () => {
+  const body = summaryBody();
+  const at = new Date(
+    Date.parse(analyticsFixture.now) - 3600_000,
+  ).toISOString();
+  const call = (id: string, name: string, extra: object) => ({
+    event_id: id,
+    lead_id: `lead-${id}`,
+    lead_name: name,
+    stage_label: null,
+    event: {
+      kind: "call",
+      at,
+      actor_name: "kiva fictional",
+      note: null,
+      stage_label: null,
+      ...extra,
+    },
+  });
+  const feed = {
+    items: [
+      call("1", "asha fictional", { connected: true, duration_seconds: 125 }),
+      // Its recording showed nobody there: the seconds are the voicemail's.
+      call("2", "ravi sample", { connected: false, duration_seconds: 21 }),
+      call("3", "meera sample", { connected: null, outcome: "unknown" }),
+    ],
+    next_before: null,
+    counts: {},
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: string) =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify(input.includes("/activity/summary") ? body : feed),
+        ),
+      ),
+    ),
+  );
+  await act(async () => root.render(<AnalyticsView team />));
+  const open = async (label: string) => {
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(`button[aria-label^="${label}, "]`)!
+        .click(),
+    );
+    return [...document.querySelectorAll<HTMLAnchorElement>("dialog li a")].map(
+      (row) => row.textContent,
+    );
+  };
+  const talked = await open("Conversations");
+  expect(talked).toHaveLength(1);
+  expect(talked[0]).toContain("Asha Fictional");
+  const calls = await open("Calls");
+  expect(calls).toHaveLength(3);
+  expect(calls[1]).toContain("Ravi Sample");
+  expect(calls[1]).toContain("Not connected");
+  expect(calls[2]).toContain("Outcome unknown");
+});
+
 it("exports the period's numbers per person for owners", async () => {
   vi.stubGlobal(
     "fetch",

@@ -10561,7 +10561,8 @@
    "ui": "Rail Work mark; Leads tab badge; Chats badge",
    "session_routes": [
     "GET /v1/lead-desk/badge",
-    "GET /v1/lead-desk/chats"
+    "GET /v1/lead-desk/chats",
+    "GET /v1/lead-desk/pulse"
    ],
    "api": [],
    "mcp": [
@@ -10604,7 +10605,8 @@
    ],
    "ui": "Red due-soon banner",
    "session_routes": [
-    "GET /v1/lead-desk/soon"
+    "GET /v1/lead-desk/soon",
+    "GET /v1/lead-desk/pulse"
    ],
    "api": [],
    "mcp": [],

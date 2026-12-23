@@ -42,6 +42,7 @@ import { tick } from "../../ui/haptics";
 import { DidntLoad } from "../../ui/didnt-load";
 import { Avatar, Button, Empty, initials } from "../../ui/kit";
 import { LeadsError, type LeadRow } from "../leads-client";
+import { forgetPulse } from "../pulse";
 import {
   moveLead,
   readBoard,
@@ -382,6 +383,7 @@ export function PipelineBoard({
       (reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError")
           return;
+        forgetPulse();
         setFailed(true);
         // A first read says so on the page itself, with its own Try again.
         if (!onScreen.current) return;

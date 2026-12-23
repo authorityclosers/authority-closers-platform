@@ -90,7 +90,7 @@ Sensitive (withheld) segments are never quoted. Errors are JSON
 from __future__ import annotations
 
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -101,6 +101,7 @@ from fastapi import APIRouter, FastAPI, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select, tuple_
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.audit.service import AuditRepository
@@ -1393,6 +1394,18 @@ def make_opener(ctx: RouteContext) -> Any:
     return open_reader
 
 
+async def once_more[T](change: Callable[[], Awaitable[T]]) -> T:
+    """A change to many leads, in a transaction of its own. When PostgreSQL ends it because
+    another change needs the same rows (40P01), nothing of it was kept: it is made again,
+    once, and its request_id keeps it one change."""
+    try:
+        return await change()
+    except DBAPIError as error:
+        if getattr(error.orig, "sqlstate", None) != "40P01":
+            raise
+    return await change()
+
+
 async def _any_lead(_: Any, __: UUID) -> bool:
     return True  # checked above, inside the caller's own reader
 
@@ -1661,14 +1674,20 @@ def install_integrations_api(application: FastAPI, ctx: RouteContext) -> None:
 
     @router.post("/leads/bulk")
     async def bulk_leads(body: BulkBody, request: Request) -> JSONResponse:
-        async with open_reader(request) as reader:
-            answer, _ = await reader.bulk(body)
-            return done(answer)
+        async def change() -> dict[str, Any]:
+            async with open_reader(request) as reader:
+                answer, _ = await reader.bulk(body)
+                return answer
+
+        return done(await once_more(change))
 
     @router.post("/changes/undo-request")
     async def undo_request(body: UndoRequestBody, request: Request) -> JSONResponse:
-        async with open_reader(request) as reader:
-            return done(await reader.undo_request(body))
+        async def change() -> dict[str, Any]:
+            async with open_reader(request) as reader:
+                return await reader.undo_request(body)
+
+        return done(await once_more(change))
 
     # Recordings an app sends for its person (integrations/app_uploads.py).
     upload_root = app_uploads.inbox_root(ctx.settings.sales_xray_storage_root)

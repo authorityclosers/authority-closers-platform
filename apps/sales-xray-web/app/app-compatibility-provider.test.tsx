@@ -133,6 +133,20 @@ it("refreshes remote feature switches on focus", async () => {
   expect(host.textContent).not.toContain("Tap feedback feature");
 });
 
+it("asks for its settings on open and every five minutes after", async () => {
+  vi.useFakeTimers();
+  try {
+    await mount(config, "Mozilla/5.0");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTime(4 * 60_000));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTime(56 * 60_000));
+    expect(fetch).toHaveBeenCalledTimes(1 + 12);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("removes the real tap feedback listeners when remotely switched off", async () => {
   vi.useFakeTimers();
   try {

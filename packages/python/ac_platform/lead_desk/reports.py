@@ -51,7 +51,6 @@ from ac_platform.lead_desk.vocabulary import (
     OVERDUE_AFTER,
 )
 
-MAX_LEADS: Final[int] = 20_000
 # All time (0) is the one period that counts old leads brought in as history: their stage
 # moves are dated the day they were brought in, so a shorter period would count them as
 # won or reached that week (owner Analytics, 2 Nov 2026).
@@ -473,34 +472,31 @@ async def pipeline_report(
                     Lead.pipeline,
                     label_sql().label("campaign"),
                     Lead.city,
-                )
-                .where(*where)
-                .limit(MAX_LEADS)
+                ).where(*where)
             )
         ).all()
     ]
     ids = [fact.lead_id for fact in leads]
-    rows: list[tuple[UUID, str, Mapping[str, Any], datetime]] = []
+    moved: list[Moved] = []
     meetings: list[tuple[UUID, str, datetime]] = []
     for chunk in (ids[index : index + 1000] for index in range(0, len(ids), 1000)):
-        rows += [
-            (lead_id, kind, data, at)
-            for lead_id, kind, data, at in (
-                await db.execute(
-                    select(
-                        LeadEvent.lead_id, LeadEvent.kind, LeadEvent.data, LeadEvent.created_at
-                    ).where(
-                        LeadEvent.tenant_id == tenant_id,
-                        LeadEvent.lead_id.in_(chunk),
-                        LeadEvent.kind.in_(("stage", "result", "repeat", "call")),
-                        # An answer its seller undid moved and spoke to nobody (ph1-40).
-                        not_undone(),
-                        # Nor did a call made by mistake.
-                        not_mistake(),
-                    )
+        # A lead's own lines come in one chunk; what they say of it stays, not the lines.
+        rows = (
+            await db.execute(
+                select(
+                    LeadEvent.lead_id, LeadEvent.kind, LeadEvent.data, LeadEvent.created_at
+                ).where(
+                    LeadEvent.tenant_id == tenant_id,
+                    LeadEvent.lead_id.in_(chunk),
+                    LeadEvent.kind.in_(("stage", "result", "repeat", "call")),
+                    # An answer its seller undid moved and spoke to nobody (ph1-40).
+                    not_undone(),
+                    # Nor did a call made by mistake.
+                    not_mistake(),
                 )
-            ).tuples()
-        ]
+            )
+        ).tuples()
+        moved += history(journey, rows)
         meetings += list(
             (
                 await db.execute(
@@ -513,7 +509,7 @@ async def pipeline_report(
     return compute(
         journey,
         leads,
-        history(journey, rows),
+        moved,
         meetings,
         now=now,
         days=days,

@@ -4,6 +4,7 @@ Since 31 Oct 2026 (orchestrator, persona QA reports): counted from Home's own ca
 bell only (never urgent, so never a pop-up), and named by its own day, older rows too.
 """
 
+import asyncio
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -18,6 +19,7 @@ from sqlalchemy import Engine, select
 
 from ac_platform.call_ai.missing_recordings import calls_today
 from ac_platform.http.product_updates import install_product_updates_http
+from ac_platform.lead_desk import capture_guard_nudges as nudges
 from ac_platform.lead_desk.capture_guard_nudges import collect
 from ac_platform.lead_desk.capture_reminder import BODY, calls_href, reminder_key, words
 from ac_platform.lead_desk.models import LeadEvent
@@ -224,5 +226,46 @@ def test_no_reminder_when_every_call_has_its_recording(postgres_harness: Any, tm
                         )
                     )
                 ).all()
+
+    run(exercise())
+
+
+def test_one_process_does_the_evening_and_another_takes_over_when_it_stops(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Each API process runs the loop; the reminders' work is done by one of them at a time."""
+    passes: list[str] = []
+    another = asyncio.Event()
+
+    async def collected(*_: Any) -> int:
+        task = asyncio.current_task()
+        passes.append(task.get_name() if task else "")
+        another.set()
+        return 0
+
+    monkeypatch.setattr(nudges, "collect", collected)
+    # Always evening here, and ten minutes are a moment.
+    monkeypatch.setattr(nudges, "slot", lambda now: now)
+    monkeypatch.setattr(nudges, "pause", lambda _: 0.02)
+
+    async def until(name: str, times: int) -> None:
+        async with asyncio.timeout(20):
+            while passes.count(name) < times:
+                another.clear()
+                await another.wait()
+
+    async def exercise():
+        async with world(postgres_harness, tmp_path) as here:
+            first, second = asyncio.Event(), asyncio.Event()
+            one = asyncio.create_task(nudges.run(here.setup.sessions, first), name="one")
+            await until("one", 1)
+            two = asyncio.create_task(nudges.run(here.setup.sessions, second), name="two")
+            await until("one", 12)
+            assert set(passes) == {"one"}
+            first.set()
+            await one
+            await until("two", 2)
+            second.set()
+            await two
 
     run(exercise())
