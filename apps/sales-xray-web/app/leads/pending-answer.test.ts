@@ -100,3 +100,21 @@ it("lets go of a held call whose lead was given to someone else (Wise Life, 23 N
   expect(rememberCallToAnswer(ME, call(), NOW)).toBe(false);
   expect(callToAnswer(ME, NOW)).toBeNull();
 });
+
+// The question is drawn at once on coming back, so its answer can be in before
+// the phone has said how the call ended.
+it("holds nothing for a call reported after its answer was saved", () => {
+  answeredCallFor(ME, "lead-1", NOW);
+  expect(rememberCallToAnswer(ME, call(), NOW + 3_000)).toBe(false);
+  expect(callToAnswer(ME, NOW)).toBeNull();
+  // Another lead's call, and one placed since, are asked about.
+  expect(rememberCallToAnswer(ME, call({ leadId: "lead-2" }), NOW)).toBe(true);
+  answeredCallFor(ME, "lead-2", NOW);
+  expect(
+    rememberCallToAnswer(
+      ME,
+      call({ startedMs: NOW + 60_000, endedMs: NOW + 90_000 }),
+      NOW + 91_000,
+    ),
+  ).toBe(true);
+});

@@ -3,10 +3,10 @@
 /**
  * The wrap-up screen after a call (round-2 board 1, the owner's pick B, 20 Nov 2026):
  * a focused screen of its own instead of a card loose on the lead page, so nothing
- * floats over it and the page's own buttons don't peek above it. Step 1 is "How did
- * the call go?" (four big answers and a real "I didn't call"), step 2 "What happens
- * next?" (CallOutcome, wrapUp), then "Saved" with the report on its way and "Call next
- * lead". The 19 Nov rules stay: while a call this phone placed waits for its answer
+ * floats over it and the page's own buttons don't peek above it. First "How did the
+ * call go?" (We talked, or Not connected, which saves in its own tap), then after a talk
+ * "What happens next?" (CallOutcome, wrapUp), then "Saved" with the report on its way,
+ * or the next try, and "Call next lead". The 19 Nov rules stay: while a call this phone placed waits for its answer
  * there is no way out but answering, and no "I didn't call" (lead-sheet.tsx); a call
  * placed by accident is one of the answers, "Called by mistake" (19 Dec 2026).
  *
@@ -35,6 +35,7 @@ import {
   watchCapture,
   type Track,
 } from "./auto-capture-state";
+import { ChangeNextTry } from "./not-connected";
 import { when, type LeadDetail } from "./leads-client";
 import type { KeptAnswer } from "./lead-sheet";
 import styles from "./wrap-up.module.css";
@@ -321,12 +322,16 @@ export function WrapUpDone({
   reportExpected,
   appCallId,
   onCallNext,
+  onNextTry,
   onUndo,
   onBack,
 }: {
   saved: LeadDetail;
   /** The answer waits on this phone: `saved` is the lead as it was. */
   kept?: KeptAnswer;
+  /** Another time for a missed call's next try, saved on its own; what went
+   *  wrong, or null. */
+  onNextTry?: (at: Date) => Promise<string | null>;
   /** Take the answer back, while the server allows it (the corner card's Undo, here). */
   onUndo?: () => void;
   talked: boolean;
@@ -337,6 +342,7 @@ export function WrapUpDone({
   onBack: () => void;
 }) {
   const first = saved.lead.name.split(" ")[0] ?? saved.lead.name;
+  const [changing, setChanging] = useState(false);
   // The call just saved: the newest call on the lead's history.
   const callId =
     saved.events.find(
@@ -356,9 +362,19 @@ export function WrapUpDone({
           ? `${kept.what}${kept.next ? ` · next call ${when(kept.next)}` : ""}`
           : `${saved.lead.stage_label}${
               saved.lead.next_action_at
-                ? ` · next call ${when(saved.lead.next_action_at)}`
+                ? ` · next ${talked ? "call" : "try"} ${when(saved.lead.next_action_at)}`
                 : ""
             }`}
+        {onNextTry && !changing ? (
+          <button
+            type="button"
+            className={styles.undo}
+            data-sx-feature="wrap_up_change_next_try"
+            onClick={() => setChanging(true)}
+          >
+            Change
+          </button>
+        ) : null}
         {onUndo ? (
           <button
             type="button"
@@ -370,6 +386,16 @@ export function WrapUpDone({
           </button>
         ) : null}
       </p>
+      {onNextTry && changing ? (
+        <ChangeNextTry
+          hours={saved.work_hours ?? null}
+          onSet={async (at) => {
+            const said = await onNextTry(at);
+            if (said === null) setChanging(false);
+            return said;
+          }}
+        />
+      ) : null}
       {kept ? (
         <p className={styles.doneNote}>
           It goes to Sales XRay as soon as there is internet.

@@ -129,7 +129,7 @@ async function show(props: Partial<Parameters<typeof CallOutcome>[0]> = {}) {
   return { onSaved, onMistake, onUndone };
 }
 
-it("saves Called by mistake in one tap, beside Something else, with Undo", async () => {
+it("saves Called by mistake in one tap, under the answers, with Undo", async () => {
   const marked = lead([call({ mistake: true })], 0);
   const fetchMock = vi.fn<typeof fetch>(async (url) =>
     Response.json(String(url).endsWith("/private") ? lead([call()]) : marked),
@@ -137,7 +137,6 @@ it("saves Called by mistake in one tap, beside Something else, with Undo", async
   vi.stubGlobal("fetch", fetchMock);
   const { onSaved, onMistake, onUndone } = await show();
   const tap = button("Called by mistake")!;
-  expect(tap.previousElementSibling?.textContent).toBe("Something else");
   // A call was placed: there is no "I didn't call".
   expect(button("I didn't call")).toBeUndefined();
 
@@ -211,8 +210,8 @@ it("is there when the phone says the call never connected", async () => {
       final: true,
     },
   });
-  // The question opens on "didn't get through", chosen by the phone.
-  expect(button("Something else")).toBeUndefined();
+  // The question opens on Not connected, chosen by the phone.
+  expect(button("Not connected")?.getAttribute("aria-pressed")).toBe("true");
   expect(button("Called by mistake")).toBeDefined();
 });
 

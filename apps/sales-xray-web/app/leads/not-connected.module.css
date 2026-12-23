@@ -1,0 +1,111 @@
+/* A call that didn't connect: its reasons as quiet pills, the next try in one
+   line. Tokens only; light and dark. */
+.reasons {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.label {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.chip[data-more] {
+  color: var(--sx-ink-2);
+}
+
+.chip[aria-pressed="true"] {
+  border-color: var(--lx-closing-ink);
+  background: var(--lx-closing-soft);
+  color: var(--lx-closing-ink);
+}
+
+/* On its way: the chip keeps its size and its word. */
+.chip:disabled {
+  cursor: progress;
+}
+
+.chip[aria-busy] {
+  opacity: 0.6;
+}
+
+.next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+}
+
+.change {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--sx-radius-sm);
+  background: none;
+  color: var(--sx-primary-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.picker {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+}
+
+.set {
+  min-height: 52px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.set:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.error {
+  margin: 0;
+  color: var(--lx-danger);
+  font-size: var(--sx-text-sm);
+}
+
+.chip:focus-visible,
+.change:focus-visible,
+.set:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}

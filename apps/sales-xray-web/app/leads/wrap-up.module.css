@@ -236,8 +236,13 @@
   color: var(--lx-danger);
 }
 
-/* "Something else happened" and "I didn't call": two equal outline buttons
-   under the four answers, the same height and shape. */
+/* Chosen already: the phone said nobody took the call. */
+.tile[aria-pressed="true"] {
+  border-color: currentcolor;
+  box-shadow: inset 0 0 0 1px currentcolor;
+}
+
+/* "Called by mistake", or "I didn't call", quiet under the answers. */
 .otherRow {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
