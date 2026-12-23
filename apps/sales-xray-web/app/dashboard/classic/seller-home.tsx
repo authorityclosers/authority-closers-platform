@@ -74,7 +74,7 @@ import {
 } from "../../calls/call-rows";
 import { CallRowsSkeleton } from "../../calls/call-rows-skeleton";
 import { putAway, readGone } from "../../leads/finish-row";
-import { CallBand } from "../../leads/work-views";
+import { CallBand } from "../../leads/call-band";
 import { HomeLeadHost, useHomeLead } from "../home-lead";
 import { LeadMeta } from "../lead-meta";
 import { PastDayButton } from "./my-past-day";
