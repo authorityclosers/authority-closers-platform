@@ -3,7 +3,8 @@ person decides (22 Dec 2026), on disposable PostgreSQL with fictional people.
 
 The pair waits in the review queue, both numbers can be called, and nothing is closed. A new
 lead with the same email and no other number (none, or the very same) is merged as before.
-Two Meta forms with one email read in the same pull are two leads as well.
+Two Meta forms with one email read in the same pull are two leads as well. So are two people
+with one email and names that aren't alike, when one of them has no number yet.
 """
 
 from __future__ import annotations
@@ -84,6 +85,14 @@ def test_one_email_and_two_phone_numbers_are_two_leads_until_a_person_decides(
             )
             assert done == duplicate_intake.Checked(merged=1, queued=0)
             assert await live() == {"+919800000601", "+919800000602", "+919800000603"}
+
+            # The same email under another name: another person, who waits for a decision too.
+            await arrives("5", name="Fictional Meera", email="home@example.test")
+            _, done = await arrives(
+                "6", name="Suresh Demo", phone="9800000604", email="home@example.test"
+            )
+            assert done == duplicate_intake.Checked(merged=0, queued=1)
+            assert None in await live() and "+919800000604" in await live()
         finally:
             await setup.engine.dispose()
 
@@ -184,6 +193,16 @@ def test_two_forms_with_one_email_in_one_pull_are_two_leads(
             assert await pulled(late) == ["linked"]
             assert await pulled(late) == ["known"]
             assert await people() == {**both, "Fictional Three": "+919800000613"}
+
+            # Under another name it is another person: a lead of its own, with its own number.
+            assert await pulled(form("m5", "Fictional Meera", None, "home@example.test")) == [
+                "created"
+            ]
+            family = form("m6", "Suresh Demo", "+919800000614", "home@example.test")
+            assert await pulled(family) == ["created"]
+            assert await pulled(family) == ["known"]
+            now = await people()
+            assert now["Fictional Meera"] is None and now["Suresh Demo"] == "+919800000614"
         finally:
             await setup.engine.dispose()
 

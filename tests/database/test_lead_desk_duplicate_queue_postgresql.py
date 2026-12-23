@@ -7,6 +7,7 @@
 - "Not the same" takes the pair out for good (a retry is one decision, a scan keeps it out);
 - after a merge, the merged lead's page points to the kept lead, and the seller who worked on
   it lately reads the kept lead without editing it ("worked before"); nobody else does;
+- a pair with a lead in the Bin waits until that lead is restored;
 - Admin's counts per organisation.
 Made-up people only."""
 
@@ -16,13 +17,18 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, func, select, update
 
 from ac_platform.lead_desk import duplicate_queue, duplicate_scan
-from ac_platform.lead_desk.models import LeadDuplicateDecision, LeadDuplicatePair, LeadEvent
+from ac_platform.lead_desk.models import (
+    Lead,
+    LeadDuplicateDecision,
+    LeadDuplicatePair,
+    LeadEvent,
+)
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_account_library_postgresql import _session
 from tests.database.test_conversation_postgresql import run, seed
@@ -228,5 +234,51 @@ def test_the_queue_compare_not_same_filter_banner_and_admin_counts(
             assert rows[str(mine)]["probable"] == 0 and rows[str(mine)]["certain"] == 0
             assert rows[str(other)]["probable"] == 1 and rows[str(other)]["merged"] == 0
             assert counts["totals"]["merged"] >= 1
+
+    run(exercise())
+
+
+def test_a_pair_with_a_lead_in_the_bin_waits(postgres_harness: Any, tmp_path: Path) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            first = await here.add("Fictional Twin", "98760 74001")
+            second = await here.add("Fictional Twin", "98760 74002")
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead)
+                    .where(Lead.id.in_([UUID(first), UUID(second)]))
+                    .values(email="twin@example.com")
+                )
+            here.as_admin()
+
+            async def post(path: str, **body: Any) -> dict[str, Any]:
+                done = await here.client.post(f"{BASE}{path}", json=body, headers=WRITE)
+                assert done.status_code == 200, done.text
+                return dict(done.json())
+
+            async def shelve(shelf: str, **more: str) -> None:
+                await post(f"/leads/{shelf}", command_id=str(uuid4()), lead_ids=[second], **more)
+
+            async def seen() -> tuple[int, int, int, int]:
+                page = (await here.client.get(f"{BASE}/duplicates")).json()
+                hints = (await here.detail(first))["duplicates"]
+                listed = await here.client.get(f"{BASE}/leads?scope=team&duplicates=review")
+                assert listed.status_code == 200, listed.text
+                assert sum(page["counts"].values()) == page["total"]
+                return page["total"], len(page["pairs"]), len(hints), len(listed.json()["leads"])
+
+            pair = (await post("/duplicates/scan"))["pairs"][0]["pair_id"]
+            assert await seen() == (1, 1, 1, 2)
+            await shelve("bin")
+            assert await seen() == (0, 0, 0, 0)
+            assert (await here.client.get(f"{BASE}/duplicates/{pair}")).status_code == 404
+            # Restored, the pair is there at once; after a scan in between, by the next one.
+            await shelve("restore", **{"from": "bin"})
+            assert await seen() == (1, 1, 1, 2)
+            await shelve("bin")
+            assert (await post("/duplicates/scan"))["total"] == 0
+            await shelve("restore", **{"from": "bin"})
+            assert (await post("/duplicates/scan"))["total"] == 1
+            assert await seen() == (1, 1, 1, 2)
 
     run(exercise())

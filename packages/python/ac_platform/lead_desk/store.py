@@ -5074,6 +5074,7 @@ class LeadDesk:
         )
         if lead is None:
             return LeadMatch(found=False)
+        lead = await self._live(lead)  # Merged into another lead: Add lead joins that one.
         mine = lead.owner_person_id == self.viewer.person_id
         if not (self.viewer.can_manage or mine):
             return LeadMatch(found=True)
@@ -6862,9 +6863,12 @@ class LeadDesk:
         if calls:
             event = calls[0]
         else:
+            from . import merging
+
             lead.calls += 1
             lead.revision += 1
             lead.updated_at = self.now
+            came_with = await merging.came_with(self, {phone: lead})
             event = self._event(
                 lead,
                 "call",
@@ -6873,6 +6877,7 @@ class LeadDesk:
                     "duration_seconds": command.duration_seconds,
                     "connected": True,
                     CALL_REVISION: lead.revision,
+                    **merging.mark(came_with.get(phone)),
                 },
                 actor=self.viewer.person_id,
                 command_id=command.command_id,
@@ -6930,7 +6935,7 @@ class LeadDesk:
         with a lead counts at any hour (owner via the Mac orchestrator, 25 Nov 2026, SX-AUTOUPLOAD:
         "Calls to/from a LEAD upload at ANY hour"); only lead numbers ever reach here.
         """
-        from . import call_evidence
+        from . import call_evidence, merging
 
         tracked = [call for call in command.calls if call.app_call_id is not None]
         if tracked:
@@ -7006,8 +7011,13 @@ class LeadDesk:
             # Sent again (after a dropped answer): the phone still learns which call it is.
             if isinstance(data, dict) and data.get("via") == "phone":
                 # OEMs may first publish a zero-length row, then fill its talk duration.
-                # Replayed provider ids enrich that same call without rewriting it.
-                seen_lead = await self._lead(lead_id, lock=True)
+                # Replayed provider ids enrich that same call without rewriting it. One whose
+                # lead is a colleague's by now (given away, or merged into theirs) is logged
+                # already, and the rest of the batch goes on.
+                try:
+                    seen_lead = await self._lead(lead_id, lock=True)
+                except DeskError:
+                    continue
                 reading = call_evidence.values(wanted[key][0])
                 if any(data.get(name) != value for name, value in reading.items()):
                     await call_evidence.append_evidence(
@@ -7029,6 +7039,8 @@ class LeadDesk:
         phones = {phone for _, _, phone in fresh}
         named = await self.number_leads(phones, country, lock=True) if phones else {}
         leads = {phone: lead for phone, (lead, _) in named.items()}
+        # A number its lead has from a merge: the call notes the merged lead (merging.py).
+        came_with = await merging.came_with(self, leads) if leads else {}
         in_app: dict[UUID, list[tuple[datetime, UUID, dict[str, Any]]]] = {}
         if leads:
             starts = [call.started_at for _, call, _ in fresh]
@@ -7176,6 +7188,7 @@ class LeadDesk:
                     "connected": talked,
                     **call_evidence.values(call),
                     "device_id": str(command.device_id),
+                    **merging.mark(came_with.get(phone)),
                 },
                 actor=self.viewer.person_id,
                 command_id=key,
@@ -7211,6 +7224,7 @@ class LeadDesk:
                         call_evidence.EVIDENCE: str(dial),
                         **call_evidence.values(call),
                         "device_id": str(command.device_id),
+                        **merging.mark(came_with.get(wanted[key][1])),
                     },
                     actor=self.viewer.person_id,
                     command_id=key,
@@ -7235,6 +7249,8 @@ class LeadDesk:
         adds nothing, and the dial itself never changes. Its seconds go beside it as the call
         log's do (TIMED_CALL), once per dial; a recording sent again is known by its key.
         """
+        from . import merging
+
         _, config = await self.settings()
         country = str(config.get("default_country") or "91")
         oldest = self.now - timedelta(days=OUTCOME_FILL_DAYS)
@@ -7272,6 +7288,7 @@ class LeadDesk:
         phones = {phone for _, phone in wanted.values()}
         named = await self.number_leads(phones, country) if phones else {}
         leads = {phone: lead for phone, (lead, _) in named.items()}
+        came_with = await merging.came_with(self, leads) if leads else {}
         dials: dict[UUID, list[tuple[datetime, UUID, dict[str, Any]]]] = {}
         if leads and wanted:
             starts = [call.started_at for call, _ in wanted.values()]
@@ -7321,6 +7338,7 @@ class LeadDesk:
                     "duration_seconds": call.duration_seconds,
                     "device_id": str(command.device_id),
                     "source": command.source,
+                    **merging.mark(came_with.get(wanted[key][1])),
                 },
                 actor=self.viewer.person_id,
                 command_id=key,

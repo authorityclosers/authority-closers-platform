@@ -215,6 +215,7 @@ async def ingest(desk: LeadDesk, device: UUID, call: PhoneLogCall) -> tuple[Phon
     country = str(config.get("default_country") or "91")
     phone = normalise_phone(call.number, default_country=country)
     numbers = contact_numbers(lead.phone, lead.payload, default_country=country)
+    dialled = lead.id
     if lead.merged_into_id is not None:
         # Dialled before its lead was merged into another: the call goes where its dial went.
         kept = await desk._live(lead, lock=True)
@@ -223,6 +224,12 @@ async def ingest(desk: LeadDesk, device: UUID, call: PhoneLogCall) -> tuple[Phon
             numbers += contact_numbers(lead.phone, lead.payload, default_country=country)
     if phone is None or phone not in numbers:
         raise DeskError(409, "This number no longer belongs to that lead.")
+    # Made with a number (or on the page) of a lead merged into this one: the call notes it,
+    # so it goes back with that lead if the merge is taken back (merging.py).
+    from . import merging
+
+    came_with = await merging.came_with(desk, {phone: lead})
+    merged = merging.mark(came_with.get(phone) or (dialled if dialled != lead.id else None))
     event = await desk._command_seen(call.app_call_id)
     created = event is None
     if event is not None and (
@@ -251,6 +258,7 @@ async def ingest(desk: LeadDesk, device: UUID, call: PhoneLogCall) -> tuple[Phon
                 **data,
                 # The phone's own write: an after-call sheet open on the lead still saves.
                 CALL_REVISION: lead.revision,
+                **merged,
             },
             actor=desk.viewer.person_id,
             command_id=call.app_call_id,
@@ -272,7 +280,7 @@ async def ingest(desk: LeadDesk, device: UUID, call: PhoneLogCall) -> tuple[Phon
         bound = current.get("log_id")
         if bound and bound != f"app-{call.app_call_id}" and bound != call.log_id:
             raise DeskError(409, "This native call already belongs to another provider row.")
-        await append_evidence(desk, lead, event.id, device, data)
+        await append_evidence(desk, lead, event.id, device, data, merged=merged)
     await desk.db.flush()
     return PhoneLogged(
         log_id=call.log_id, lead_id=lead.id, event_id=event.id, connected=data["connected"] is True
@@ -285,6 +293,8 @@ async def append_evidence(
     event_id: UUID,
     device: UUID,
     data: dict[str, Any],
+    *,
+    merged: Mapping[str, Any] | None = None,
 ) -> None:
     from .store import CALL_REVISION
 
@@ -304,6 +314,7 @@ async def append_evidence(
                 EVIDENCE: str(event_id),
                 **data,
                 CALL_REVISION: lead.revision,
+                **(merged or {}),
             },
             actor=desk.viewer.person_id,
             command_id=key,
