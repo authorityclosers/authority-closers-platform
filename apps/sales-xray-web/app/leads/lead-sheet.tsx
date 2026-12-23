@@ -7750,7 +7750,11 @@ export function LeadSheet({
         <WrapUpFrame
           name={detail.lead.name}
           asking={false}
-          onLater={() => setThingsSeen(linkedCall)}
+          onLater={() => {
+            setThingsSeen(linkedCall);
+            // What was answered here moved the plan already.
+            readAgain();
+          }}
         >
           <CallThings
             callId={linkedCall}
