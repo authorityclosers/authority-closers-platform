@@ -20,6 +20,7 @@ from pathlib import Path
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from ac_platform.application.heartbeat import Heartbeat
 from ac_platform.application.logging_setup import configure_logging
 from ac_platform.conversation_intelligence.hosted_runtime import PinnedApprovalLoader
 from ac_platform.conversation_intelligence.inference_broker import InfisicalLauncher
@@ -133,7 +134,7 @@ def validate_bootstrap_configuration(config: WorkerServiceConfig) -> None:
 
 
 async def run_service(
-    config: WorkerServiceConfig, stop: asyncio.Event
+    config: WorkerServiceConfig, stop: asyncio.Event, heartbeat: Heartbeat | None = None
 ) -> ConversationWorkerRunnerSummary:
     """Compose bounded local and provider consumers with durable stage handoffs."""
     if config.bootstrap_only:
@@ -202,6 +203,7 @@ async def run_service(
                     reporting.inference,
                     wakeups=wakeups,
                     provider_consumers=config.provider_consumers,
+                    heartbeat=heartbeat,
                 )
                 return await runner.run(stop)
         finally:
@@ -212,16 +214,23 @@ async def run_service(
         await engine.dispose()
 
 
-async def serve(config: WorkerServiceConfig) -> ConversationWorkerRunnerSummary:
+async def serve(
+    config: WorkerServiceConfig, heartbeat: Heartbeat | None = None
+) -> ConversationWorkerRunnerSummary:
     loop = asyncio.get_running_loop()
     stop = asyncio.Event()
     installed: list[signal.Signals] = []
+    # It also beats while the worker starts, waits for its approval or finishes accepted work.
+    beat = None if heartbeat is None else asyncio.create_task(heartbeat.run(), name="heartbeat")
     try:
         for item in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(item, stop.set)
             installed.append(item)
-        return await run_service(config, stop)
+        return await run_service(config, stop, heartbeat)
     finally:
+        if beat is not None:
+            beat.cancel()
+            await asyncio.gather(beat, return_exceptions=True)
         for item in installed:
             loop.remove_signal_handler(item)
 
@@ -238,6 +247,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--prepare-storage",
         action="store_true",
         help="Initialize new private roots through the storage adapter; no DB/provider execution",
+    )
+    parser.add_argument(
+        "--heartbeat",
+        type=Path,
+        help="File this worker keeps young while it gets on, for a container's health check",
     )
     args = parser.parse_args(argv)
     try:
@@ -268,7 +282,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             config.bootstrap_only,
         )
         try:
-            asyncio.run(serve(config))
+            asyncio.run(serve(config, args.heartbeat and Heartbeat(args.heartbeat)))
         except Exception as error:
             _LOGGER.error("conversation_worker_failed error=%s", error_classes(error))
             raise
