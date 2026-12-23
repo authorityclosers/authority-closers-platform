@@ -1,4 +1,5 @@
-"""Whose name a call says: the salesperson's own name never becomes the lead's (pure parts).
+"""Whose name a call says: the salesperson's own name, company and city never become the
+lead's (pure parts).
 
 Every person and company here is fictional.
 """
@@ -163,9 +164,112 @@ def test_an_introduction_counts_only_when_every_line_and_both_speakers_are_known
     assert _plan(_name("Rohan", intro, mentions=4), roles=ROLES).action == "auto_fill"
 
 
-def _current(display: str) -> deep.Current:
+def _place(display: str, *lines: tuple[str, str], kind: str = "company.name", **more: Any) -> Draft:
+    """A company or city heard in these lines."""
+    draft = _name(display, *lines, **more)
+    draft.type_key, draft.category = kind, "company"
+    return draft
+
+
+CITY = "company.location"
+OUR_LINE = "Hi, I'm Rohan, I am calling from Acme Homes in Pune."
+
+
+def test_our_own_company_and_city_stay_off_the_lead() -> None:
+    known = {**UNNAMED, "company": "Sharma Traders", "city": "Nagpur"}
+    for said in (
+        _place("Acme Homes", ("speaker_0", OUR_LINE)),
+        _place("Pune", ("speaker_0", OUR_LINE), kind=CITY),
+    ):
+        assert _plan(said).action == "auto_fill"  # nobody told the two speakers apart
+        assert _plan(said, roles=ROLES).action == "keep"
+        assert _plan(said, known, roles=ROLES).action == "keep"
+    theirs = ("speaker_1", "Main Nagpur se, Sharma Traders.")
+    company = _plan(_place("Sharma Traders", theirs), workspace="Acme Homes", roles=ROLES)
+    assert (company.action, company.lead_field, company.lead_value) == (
+        "auto_fill",
+        "company",
+        "Sharma Traders",
+    )
+    city = _plan(_place("Nagpur", theirs, kind=CITY), workspace="Acme Homes", roles=ROLES)
+    assert (city.action, city.lead_field, city.lead_value) == ("auto_fill", "city", "Nagpur")
+
+
+@pytest.mark.parametrize("heard", ["Acme Homes", "ACME HOMES PVT LTD", "Acme", "The Acme Homes"])
+def test_the_workspaces_own_name_is_never_the_leads_company(heard: str) -> None:
+    said = _place(heard, ("speaker_1", "Achha, aap Acme Homes se ho."))
+    assert _plan(said, roles=ROLES).action == "auto_fill"
+    for own in ("Acme Homes", "Acme Homes Private Limited"):
+        assert _plan(said, workspace=own, roles=ROLES).action == "keep"
+        assert _plan(said, workspace=own).action == "keep"
+    # Another company that shares a word is a customer's.
+    for customer in ("Acme Traders", "Sharma Homes", "Homes"):
+        assert _plan(_place(customer), workspace="Acme Homes", roles=ROLES).action == "auto_fill"
+
+
+@pytest.mark.parametrize(
+    ("quote", "heard"),
+    [
+        ("Hi, I'm Rohan from Acme Homes, how are you?", "Acme Homes"),
+        ("This is Rohan from Acme Homes, Pune, how are you?", "Pune"),
+        ("I'm Rohan, sir, from Acme Homes regarding your enquiry", "Acme Homes"),
+        ("I am calling you from Acme Homes", "Acme Homes"),
+        ("Calling from Acme Homes, Pune", "Pune"),
+        ("Main aapko Acme Homes se call kar raha hoon", "Acme Homes"),
+        ("Acme Homes se Rohan bol raha hoon, kya aapse baat ho sakti hai?", "Acme Homes"),
+        ("Pune mein hamara office hai", "Pune"),
+        ("मैं रोहन, एक्मे होम्स पुणे से बोल रहा हूँ", "Pune"),
+        ("हमारा ऑफिस नागपुर में है, आप कहाँ से हैं?", "Nagpur"),
+        ("नमस्कार, मी रोहन, पुण्यातून बोलतोय", "Pune"),
+    ],
+)
+def test_where_the_salesperson_calls_from_is_not_the_leads(quote: str, heard: str) -> None:
+    for kind in ("company.name", CITY):
+        said = _place(heard, ("speaker_0", quote), kind=kind)
+        assert _plan(said, roles=ROLES).action == "keep"
+
+
+@pytest.mark.parametrize(
+    ("quote", "heard"),
+    [
+        ("You're from Sharma Traders, right?", "Sharma Traders"),
+        ("This is Sharma Traders, right?", "Sharma Traders"),
+        ("Am I speaking with Sharma Traders", "Sharma Traders"),
+        ("Kya main Sharma Traders se baat kar raha hoon", "Sharma Traders"),
+        ("I have your business as Sharma Traders", "Sharma Traders"),
+        ("We saw your business, Sharma Traders, on Google", "Sharma Traders"),
+        ("Aapne hamara form Nagpur se bhara tha", "Nagpur"),
+        ("Nagpur se bol rahe hain aap", "Nagpur"),
+        ("Okay, Nagpur.", "Nagpur"),
+        ("क्या आप नागपुर से हैं?", "Nagpur"),
+        ("तुमचा बिझनेस नागपूरला आहे ना", "Nagpur"),
+    ],
+)
+def test_the_salesperson_saying_the_leads_company_or_city_still_counts(
+    quote: str, heard: str
+) -> None:
+    for kind in ("company.name", CITY):
+        said = _place(heard, ("speaker_0", quote), kind=kind)
+        assert _plan(said, roles=ROLES).action == "auto_fill"
+
+
+def test_a_place_is_ours_only_when_every_line_is_the_salespersons() -> None:
+    ours = ("speaker_0", OUR_LINE)
+    both = _place("Pune", ours, ("speaker_1", "Main bhi Pune se hoon"), kind=CITY)
+    assert _plan(both, roles=ROLES).action == "auto_fill"
+    more = _place("Pune", ours, kind=CITY, mentions=4)  # a line that was not kept
+    assert _plan(more, roles=ROLES).action == "auto_fill"
+    for roles in ({}, {"speaker_0": "salesperson"}, {"speaker_1": "prospect"}):
+        assert _plan(_place("Pune", ours, kind=CITY), roles=roles).action == "auto_fill"
+    # Only the company and the city: the city they want to buy in is another fact.
+    wanted = _name("Pune", ours)
+    wanted.type_key, wanted.category = "need.goal", "need"
+    assert _plan(wanted, roles=ROLES).action == "auto_fill"
+
+
+def _current(display: str, kind: str = "person.name") -> deep.Current:
     return deep.Current(
-        uuid4(), "person.name", display, {"text": display}, [], 0.6, "observed", 1, "fast", "asked"
+        uuid4(), kind, display, {"text": display}, [], 0.6, "observed", 1, "fast", "asked"
     )
 
 
@@ -189,6 +293,31 @@ def test_the_deep_read_never_replaces_a_prospects_name_with_ours() -> None:
     assert (quiet.supersedes, [p.action for p in quiet.plans]) == ([ours.id], ["keep"])
     asked = merge(ours, "Amit Kulkarni")
     assert (asked.supersedes, [p.question for p in asked.plans]) == ([ours.id], ["replace"])
+
+
+def test_the_deep_read_never_replaces_the_leads_company_with_ours() -> None:
+    def merge(held: deep.Current, heard: Draft) -> deep.Merge:
+        return deep.plan_merge(
+            [heard],
+            [held],
+            lead={**UNNAMED, "company": "Sharma"},
+            auto_filled={},
+            rejected=frozenset(),
+            workspace="Acme Homes",
+            roles=ROLES,
+        )
+
+    ours = _place("Acme Homes Pvt Ltd", ("speaker_0", OUR_LINE))
+    real = _current("Sharma Traders", "company.name")
+    assert merge(real, ours) == deep.Merge([], [], [], [], 0)
+    city = _place("Pune", ("speaker_0", OUR_LINE), kind=CITY)
+    assert merge(_current("Nagpur", CITY), city) == deep.Merge([], [], [], [], 0)
+    # Our own company asked by an earlier read gives way: to nothing, or to the real one.
+    asked = _current("Acme Homes", "company.name")
+    quiet = merge(asked, ours)
+    assert (quiet.supersedes, [p.action for p in quiet.plans]) == ([asked.id], ["keep"])
+    found = merge(asked, _place("Sharma Traders"))
+    assert (found.supersedes, [p.question for p in found.plans]) == ([asked.id], ["replace"])
 
 
 def test_the_prompt_says_whose_name_it_wants() -> None:

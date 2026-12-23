@@ -21,7 +21,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import insert, select, text
 
 from ac_platform.call_data import names, reply, taxonomy
-from ac_platform.call_data.engine import IST, PLACEHOLDER_NAMES, team_names
+from ac_platform.call_data.engine import IST, PLACEHOLDER_NAMES, team_names, workspace_name
 from ac_platform.call_data.models import CallDataRun, CallObject, CallObjectDecision
 from ac_platform.call_data.values import CallValueError, display, similar, validate_value
 from ac_platform.lead_desk.models import LeadEvent
@@ -98,7 +98,7 @@ class Item:
     decision: Any | None  # newest decision row, if any
     call_at: datetime
     roles: dict[str, str]
-    our_name: bool = False  # one of our own people's names (``_mark_our_names``)
+    our_name: bool = False  # about us, not the lead (``_mark_our_names``)
 
     @property
     def status(self) -> str:
@@ -125,21 +125,35 @@ class Item:
         return str(self.row.basis)
 
 
+def _about_us(item: Item, team: list[str], workspace: str | None) -> bool:
+    """One of our people's names, our own company, or the city its salesperson calls from
+    (the call's own reads ask the same: ``policy.sellers_own``)."""
+    heard, kind = item.shown_display, item.row.type_key
+    if kind == taxonomy.LEAD_NAME:
+        return names.is_ours(heard, team)
+    if kind == taxonomy.COMPANY_NAME and names.same_company(heard, workspace):
+        return True
+    return names.own_place(heard, item.row.evidence or [], item.row.mentions, item.roles)
+
+
 def _mark_our_names(connection: Any, items: list[Item]) -> None:
-    """Mark the name facts that are one of our own people's: whose call it is, or an active
-    member of the same workspace. A person's answer and a name on the lead are left."""
+    """Mark the facts that are about us: the name of whose call it is or of an active member
+    of the same workspace, our own company or its city. A person's answer and a value on the
+    lead are left."""
+    ours = (taxonomy.LEAD_NAME, taxonomy.COMPANY_NAME, taxonomy.COMPANY_PLACE)
     open_names = [
         item
         for item in items
-        if item.row.type_key == taxonomy.LEAD_NAME
+        if item.row.type_key in ours
         and item.status not in PERSON_DECISIONS
         and not (item.decision is not None and item.decision.lead_written)
     ]
     for tenant_id in {item.row.tenant_id for item in open_names}:
         mine = [item for item in open_names if item.row.tenant_id == tenant_id]
         team = team_names(connection, tenant_id, {item.row.person_id for item in mine})
+        workspace = workspace_name(connection, tenant_id)
         for item in mine:
-            item.our_name = names.is_ours(item.shown_display, team)
+            item.our_name = _about_us(item, team, workspace)
 
 
 def _items(

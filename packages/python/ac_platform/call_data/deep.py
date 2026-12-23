@@ -105,6 +105,7 @@ def plan_merge(
     auto_filled: Mapping[str, str],
     rejected: frozenset[tuple[str, str]],
     team: Sequence[str] = (),
+    workspace: str | None = None,
     roles: Mapping[str, str] = MappingProxyType({}),
 ) -> Merge:
     by_identity = {identity(c.type_key, c.display, c.evidence): c for c in current}
@@ -121,14 +122,20 @@ def plan_merge(
             continue
         if (
             held is not None
-            and policy.sellers_own_name(draft, team=team, roles=roles)
+            and policy.sellers_own(draft, team=team, workspace=workspace, roles=roles)
             and not names.same_person(held.display, draft.display)
         ):
             continue
         kept.append(draft)
         links.append(held.id if held is not None else None)
     plans = policy.plan(
-        kept, lead=lead, auto_filled=auto_filled, rejected=rejected, team=team, roles=roles
+        kept,
+        lead=lead,
+        auto_filled=auto_filled,
+        rejected=rejected,
+        team=team,
+        workspace=workspace,
+        roles=roles,
     )
     retract = [
         c

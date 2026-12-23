@@ -34,7 +34,7 @@ from ac_platform.call_data.values import on_call_day
 from ac_platform.identity.models import Person
 from ac_platform.lead_desk.models import Lead, LeadEvent
 from ac_platform.lead_desk.store import CALL_REVISION
-from ac_platform.tenancy.models import Membership
+from ac_platform.tenancy.models import Membership, Tenant
 from ac_platform.tenancy.roles import ORG_ROLES
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -820,6 +820,12 @@ def team_names(connection: Any, tenant_id: UUID, callers: Collection[UUID]) -> l
         )
     )
     return sorted({name for row in rows for name in row if name})
+
+
+def workspace_name(connection: Any, tenant_id: UUID) -> str | None:
+    """The workspace's name: the salesperson's own company, never the lead's."""
+    found: str | None = connection.scalar(select(Tenant.name).where(Tenant.id == tenant_id))
+    return found
 
 
 def write_lead(
