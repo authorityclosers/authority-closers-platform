@@ -14,8 +14,9 @@ from sqlalchemy.orm import Session
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import verify_audit_chain_sync
 from ac_platform.billing.order_models import BillingPeriod
-from ac_platform.identity.models import Person
+from ac_platform.identity.models import Person, ProviderIdentity
 from ac_platform.identity.models import Session as IdentitySession
+from ac_platform.identity.person_emails import UNCHECKED_ISSUER
 from ac_platform.organisations.invite_email import (
     ORGANISATION_INVITATION_JOB,
     resolve_organisation_invitation_message,
@@ -221,6 +222,35 @@ async def test_a_viewer_or_finance_person_joins_another_company_from_their_own(s
     with Session(state.engine) as db:
         assert db.get(Membership, (second, state.other)).role == "member"
         assert db.get(Membership, (state.tenant, state.other)).role == role
+
+
+async def test_an_address_from_a_facebook_sign_up_is_confirmed_before_it_joins(state):
+    remove_other_membership(state)
+    path = f"/invites/{(await invite(state)).json()['invite_id']}/accept"
+    with Session(state.engine) as db, db.begin():
+        person = db.get(Person, state.other)
+        db.add(
+            ProviderIdentity(
+                person_id=person.id,
+                issuer=UNCHECKED_ISSUER,
+                subject="1001",
+                email=person.email,
+                created_at=person.created_at,
+            )
+        )
+    # They see the invitation, and joining says what to do first.
+    assert len((await person_call(state, "/invites")).json()["invites"]) == 1
+    refused = await person_call(state, path, method="POST", key=uuid4())
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["detail"] == (
+        "Confirm your email first: sign out, then sign in with an email code."
+    )
+    with Session(state.engine) as db, db.begin():
+        assert db.get(Membership, (state.tenant, state.other)).status == "inactive"
+        # What a right code does (identity/email_login.py).
+        db.get(Person, state.other).email_verified_at = datetime.now(UTC) + timedelta(minutes=1)
+    accepted = await person_call(state, path, method="POST", key=uuid4())
+    assert accepted.status_code == 200, accepted.text
 
 
 @pytest.mark.parametrize("replay_confirmation", [False, True])

@@ -28,7 +28,7 @@ from ac_platform.identity.models import (
     Session as IdentitySession,
 )
 from ac_platform.identity.password_auth import EMAIL_MAX_LENGTH, normalize_email, utc_now
-from ac_platform.identity.person_emails import mark_used, owner_of
+from ac_platform.identity.person_emails import mark_used, owner_of, unchecked_main
 from ac_platform.tenancy.models import (
     Membership,
     MembershipRole,
@@ -560,6 +560,22 @@ class EmailLoginCodeService:
             person.consented_at = current
             person.email_verified_at = current
             person.revision += 1
+        elif not created and await unchecked_main(self.session, person) is not None:
+            # The address came with the Facebook sign-up that made this account; this code
+            # shows it is theirs. Every way they sign in stays.
+            person.email_verified_at = current
+            person.revision += 1
+            if self.audit_tenant_id is not None:
+                await AuditRepository(self.session).append(
+                    tenant_id=self.audit_tenant_id,
+                    actor_person_id=person.id,
+                    action="identity.email_confirmed_by_code",
+                    resource_type="person",
+                    resource_id=person.id,
+                    reason="A sign-in code sent to the account's email was typed back.",
+                    payload={"provider": "facebook"},
+                    now=current,
+                )
         challenge.consumed_at = current
         await self.session.flush()
         return VerifiedEmailLogin(

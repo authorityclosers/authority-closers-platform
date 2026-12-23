@@ -55,6 +55,9 @@ class _AsyncSessionAdapter:
                     setattr(value, field, timestamp.replace(tzinfo=UTC))
         return value
 
+    async def scalars(self, statement: Any) -> Any:
+        return self.session.scalars(statement)
+
     def add(self, row: Any) -> None:
         self.session.add(row)
 
