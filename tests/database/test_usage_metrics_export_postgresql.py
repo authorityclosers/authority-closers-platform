@@ -201,6 +201,41 @@ def test_export_counts_the_calls_that_never_got_an_analysis(
     run(exercise())
 
 
+def test_export_counts_the_calls_whose_audio_check_nobody_takes(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """A worker that stands still: the call has no plan and no failure, only a job left lying."""
+
+    async def exercise() -> None:
+        engine, _, _, _ = await _uncertain_hold(postgres_harness, tmp_path, max_cost_paise=2_000)
+        now = datetime.now(UTC)
+
+        async def stuck_when(status: str, due: datetime) -> int:
+            async with engine.begin() as connection:
+                changed = await connection.execute(
+                    text(
+                        "UPDATE jobs SET status = :status, available_at = :due"
+                        " WHERE kind = 'conversation.inspect_local.v1'"
+                    ),
+                    {"status": status, "due": due},
+                )
+                assert changed.rowcount == 1
+            found = (await _export_now(engine))["call_trouble"]
+            assert (found["failed"], found["no_scores"]) == (0, 0)
+            return int(found["stuck"])
+
+        try:
+            assert await stuck_when("queued", now - timedelta(minutes=15)) == 0
+            assert await stuck_when("queued", now - timedelta(minutes=25)) == 1
+            assert await stuck_when("retry_wait", now - timedelta(minutes=25)) == 1
+            assert await stuck_when("retry_wait", now + timedelta(minutes=5)) == 0
+            assert await stuck_when("succeeded", now - timedelta(minutes=25)) == 0
+        finally:
+            await engine.dispose()
+
+    run(exercise())
+
+
 def test_export_counts_the_calls_that_need_a_look(postgres_harness: Any, tmp_path: Path) -> None:
     """What ac-budget-alerts tells the owner: counts of calls, never which ones."""
 
