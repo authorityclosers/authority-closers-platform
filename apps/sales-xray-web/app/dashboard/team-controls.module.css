@@ -18,6 +18,11 @@
   transition: transform var(--sx-dur-fast) var(--sx-ease-out);
 }
 
+.gearRoom {
+  width: 48px;
+  height: 48px;
+}
+
 /* Home's green sliders (owner's chosen Home, 01_Home.png); the chevron
    quiet: it opens the Team controls sheet. */
 .gear svg {

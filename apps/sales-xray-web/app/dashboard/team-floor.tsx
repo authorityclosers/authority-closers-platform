@@ -87,8 +87,10 @@ import { shortCount } from "../performance/short-count";
 import { NeedsNow, clearWords } from "./needs-now";
 import { useHomeRead } from "./home-load";
 import { dayName, indiaToday, shiftDay, useHomeDay } from "./home-day";
+import { noteHomeQuiet } from "./home-shape";
 import { COUNT_ONLY, LATE_LEADS } from "./overdue";
 import { watchCarouselSwipe } from "../telemetry-controls";
+import { ControlsRoom } from "./team-controls";
 import styles from "./team-floor.module.css";
 import { talkOrDash } from "./talk-time";
 
@@ -2043,7 +2045,7 @@ function QuietDay({
         <Phone size={20} strokeWidth={2.2} />
       </span>
       <span className={styles.quietDayWords}>
-        <b>{past ? "No calls that day" : "No calls yet today"}</b>
+        <b>{past ? "No calls that day" : "No calls yet"}</b>
         {away ? (
           <small>{away}</small>
         ) : !past && at ? (
@@ -2087,6 +2089,26 @@ function QuietDay({
         )
       ) : null}
     </section>
+  );
+}
+
+/** The same line while a phone's Home reads the day: it stands where the
+ *  numbers' outline would, when this phone's day had no calls yet or the
+ *  morning is young (home-shape.ts; the stylesheet shows one of the two). */
+function QuietWait() {
+  return (
+    <div
+      className={`${styles.quietDay} ${styles.quietWait}`}
+      aria-hidden="true"
+      data-quiet-wait=""
+    >
+      <span className={styles.quietDayIcon} />
+      <span className={styles.quietDayWords}>
+        <i />
+        <i />
+      </span>
+      <span className={styles.quietDayGo} />
+    </div>
   );
 }
 
@@ -2441,7 +2463,7 @@ export function FloorOutline({
     <FloorBody
       side="all"
       onSide={() => {}}
-      controls={null}
+      controls={<ControlsRoom />}
       more={more}
       money={money}
       stages={undefined}
@@ -2795,6 +2817,12 @@ function FloorBody({
   const [allNeeds, setAllNeeds] = useState(false);
   // The New layout on a computer draws its own calm Home (pick A).
   const calm = useDesktopUi();
+  // The next opening's outline: a day without calls is one line.
+  const calls = day && !chosenDay && !stale && side === "all" ? day : null;
+  const quiet = calls ? !calls.attempted : null;
+  useEffect(() => {
+    if (quiet !== null) noteHomeQuiet(quiet);
+  }, [quiet]);
   return (
     // The room the page has: a computer's cards are laid out by it.
     <div className={styles.room}>
@@ -2853,24 +2881,33 @@ function FloorBody({
                 chosenDay={chosenDay}
               />
             ) : (
-              <TopDeck
-                label="The team's numbers"
-                aside={!chosenDay && at ? <Freshness at={at} /> : null}
-                panels={[
-                  {
-                    key: "today",
-                    label: chosenDay ? dayName(chosenDay) : "Today",
-                    content: (
-                      <FloorHero effort={effort} side={side} past={chosenDay} />
-                    ),
-                  },
-                  {
-                    key: "calls",
-                    label: "Calls",
-                    content: <FigureCard figures={figures.calls} />,
-                  },
-                ]}
-              />
+              <>
+                {effort || chosenDay || settled ? null : <QuietWait />}
+                <TopDeck
+                  label="The team's numbers"
+                  // Its place is there from the start, so the two names beside it
+                  // never step aside for it.
+                  aside={chosenDay ? null : at ? <Freshness at={at} /> : <></>}
+                  panels={[
+                    {
+                      key: "today",
+                      label: chosenDay ? dayName(chosenDay) : "Today",
+                      content: (
+                        <FloorHero
+                          effort={effort}
+                          side={side}
+                          past={chosenDay}
+                        />
+                      ),
+                    },
+                    {
+                      key: "calls",
+                      label: "Calls",
+                      content: <FigureCard figures={figures.calls} />,
+                    },
+                  ]}
+                />
+              </>
             )}
           </section>
           <section

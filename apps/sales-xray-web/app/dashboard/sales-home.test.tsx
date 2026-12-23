@@ -518,7 +518,7 @@ it("says a day has no calls in one line, and never calls one side all clear whil
   await mount(true);
   await act(async () => Promise.resolve());
   await act(async () => Promise.resolve());
-  expect(host.textContent).toContain("No calls yet today");
+  expect(host.textContent).toContain("No calls yet");
   expect(host.querySelector("[data-deck]")).toBeNull();
   expect(host.querySelector('a[href="/leads?view=to_call&side=all"]')).not.toBe(
     null,
@@ -569,7 +569,7 @@ it("shows a computer how the last day went until today's first call, and opens i
     await mount(true);
     await settle();
     const card = host.querySelector('[aria-label^="Today\'s calls"]')!;
-    expect(card.textContent).toContain("No calls yet today");
+    expect(card.textContent).toContain("No calls yet");
     expect(card.textContent).toContain("Who to call");
     const told = Array.from(card.querySelectorAll("dl > div"), (cell) => [
       cell.querySelector("dt")?.textContent,
@@ -602,7 +602,7 @@ it("looks back four days at most, and a phone asks for none of them", async () =
   answer(routes);
   await mount(true);
   await settle();
-  expect(host.textContent).toContain("No calls yet today");
+  expect(host.textContent).toContain("No calls yet");
   expect(back()).toEqual([]);
   await act(async () => root.unmount());
   host.remove();
@@ -615,7 +615,7 @@ it("looks back four days at most, and a phone asks for none of them", async () =
     expect(back()).toHaveLength(4);
     const card = host.querySelector('[aria-label^="Today\'s calls"]')!;
     expect(card.querySelector("dl")).toBeNull();
-    expect(card.textContent).toBe("No calls yet todayWho to call");
+    expect(card.textContent).toBe("No calls yetWho to call");
   } finally {
     desktopUi.calm = false;
   }
@@ -1427,7 +1427,7 @@ it("counts the team's leads beside the desk, so a new company opens on its first
   expect(
     asked.some((path) => path.startsWith("/v1/lead-desk/performance/sellers")),
   ).toBe(true);
-  expect(host.textContent).not.toContain("No calls yet today");
+  expect(host.textContent).not.toContain("No calls yet");
   await act(async () => release());
   await vi.waitFor(() => expect(host.textContent).toContain("Add your team"));
   expect(asked.filter((path) => path === "/v1/lead-desk/team")).toHaveLength(1);

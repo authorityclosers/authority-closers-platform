@@ -23,9 +23,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import type { Side } from "../ui/side-selector";
+import { noteHomeNeeds } from "./home-shape";
 import { SIDE_WORD, type FloorSide } from "./home-side";
 import { shortCount } from "../performance/short-count";
 import styles from "./needs-now.module.css";
@@ -139,6 +140,19 @@ export function NeedsNow({
   const head = first ? look(first) : null;
   // Nothing waiting: the card is its one line (22 Dec 2026).
   const clear = settled && known && !first;
+  // The next opening's outline is this shape (home-shape.ts).
+  const row = useRef<HTMLUListElement>(null);
+  const shape =
+    !settled || !known || side !== "all"
+      ? null
+      : clear
+        ? "clear"
+        : rest.length
+          ? "row"
+          : "one";
+  useEffect(() => {
+    if (shape) noteHomeNeeds(shape, row.current?.offsetHeight);
+  }, [shape, rest.length]);
   return (
     <div
       className={styles.card}
@@ -211,7 +225,7 @@ export function NeedsNow({
             </span>
           </Link>
           {rest.length ? (
-            <ul className={styles.rest}>
+            <ul ref={row} className={styles.rest}>
               {rest.map((job) => {
                 const { Icon, short } = look(job);
                 return (

@@ -13,6 +13,7 @@ import { themeControlEnabled, themeInitScript } from "./lightbox/theme";
 import { earlyReadsScript } from "./early-reads";
 import { uuidInitScript } from "./random-uuid";
 import { desktopUiInitScript, sidebarInitScript } from "./shell/shell-store";
+import { homeShapeInitScript } from "./dashboard/home-shape";
 import { inAppInitScript } from "./in-app";
 import {
   glassInitScript,
@@ -127,6 +128,12 @@ export default async function Layout({
         {/* The desktop layout switch (desktop_calm): html[data-ui], calm only
             at 900 px and wider (shell/calm/desktop-ui.ts). */}
         <PrePaintScript id="sales-xray-ui-init" code={desktopUiInitScript()} />
+        {/* Home's outline has the page's own shape from the first paint
+            (dashboard/home-shape.ts). */}
+        <PrePaintScript
+          id="sales-xray-home-shape"
+          code={homeShapeInitScript()}
+        />
         {/* Inside the phone app, website-only chrome is hidden from the
             first paint (html[data-sx-app], styles.css). */}
         <PrePaintScript id="sales-xray-app-init" code={inAppInitScript()} />

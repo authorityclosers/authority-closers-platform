@@ -345,10 +345,16 @@
   flex: none;
 }
 
-/* The same heights and shapes as the real strip and row, so nothing moves. */
+/* The same heights and shapes as the real strip and row, so nothing moves:
+   as many of them as stood here last on this device (home-shape.ts). */
 .ghost {
   display: grid;
   gap: 12px;
+}
+
+:global(html[data-home-needs="clear"]) .ghost,
+:global(html[data-home-needs="one"]) .ghostRest {
+  display: none;
 }
 
 .ghost i {
@@ -389,7 +395,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: center;
   justify-items: center;
-  height: 48px;
+  height: var(--home-needs-row, 52px);
 }
 
 .ghostRest i {
