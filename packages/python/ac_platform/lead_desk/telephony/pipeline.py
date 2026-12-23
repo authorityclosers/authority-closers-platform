@@ -230,16 +230,18 @@ class Pipeline:
         if not provider.real and not self.allow_fictional_analysis:
             return  # Never send generated silence to external AI from hosted dev.
         if SUBMITTED not in events:
-            async with _FencedExecutor(self.runtime.storage.root) as fenced:
+            # Shared with AI steps and uploads, which take turns for the audio helper.
+            async with _FencedExecutor(self.runtime.storage.root, exclusive=False) as fenced:
                 # Native outputs must be isolated per attempt and disposed after preflight.
                 import shutil
 
                 with tempfile.TemporaryDirectory(dir=self.runtime.scratch.root) as folder:
                     scratch = Path(folder) / "source.media"
                     await fenced.run(shutil.copyfile, target, scratch)
-                    measured = await fenced.run(
-                        self.preflight.measure, scratch, submission, stored["sha256"]
-                    )
+                    async with _FencedExecutor(self.runtime.scratch.root) as turn:
+                        measured = await turn.run(
+                            self.preflight.measure, scratch, submission, stored["sha256"]
+                        )
                 async with self.sessions() as db, db.begin():
                     consent = await auto_consent.may_start(
                         db, tenant_id, call.seller_person_id, terms

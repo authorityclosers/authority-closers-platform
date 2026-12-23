@@ -51,6 +51,7 @@ from ac_platform.conversation_intelligence.acquisition_library import (
     call_leads,
     earlier_report_submission_id,
 )
+from ac_platform.conversation_intelligence.acquisition_models import ConversationAcquisitionUsage
 from ac_platform.conversation_intelligence.acquisition_processing import (
     AcquisitionProcessing,
     upload_policy,
@@ -821,6 +822,7 @@ def install_submission_http(
         actor_binding: tuple[UUID, UUID, UUID | None] | None = None
         standing_consent: UUID | None = None
         async with asynccontextmanager(current_owner)(request) as owner:
+            workspace = owner.ownership.tenant_id
             await require_sales_xray_write_profile(owner.ownership.database, owner.actor)
             _capture_binding(owner, request)
             actor_binding = _actor_binding(owner.actor)
@@ -863,7 +865,10 @@ def install_submission_http(
             raise fail(429, "Another recording is uploading. Retry shortly.") from None
         try:
             # The whole file is received into private scratch first (22 Dec 2026): a slow phone
-            # holds nobody up. The storage fence is taken only to check and keep the file.
+            # holds nobody up. The storage fence is taken only to check and keep the file, and
+            # shared, as AI steps hold it: only a deletion has the storage to itself, and a call
+            # sent again, which waits here for its own AI step, before it takes any row. The
+            # audio helper takes one check at a time, so uploads take turns for it.
             with tempfile.TemporaryDirectory(prefix="work-", dir=runtime.scratch.root) as folder:
                 path = Path(folder) / "source.media"
                 received = 0
@@ -906,15 +911,23 @@ def install_submission_http(
                         await stream.aclose()
                 if received != int(lengths[0]):
                     raise fail(422, "The complete recording was not received.")
-                async with _FencedExecutor(runtime.storage.root) as fenced:
-                    bounded_preflight = _preflight_with_deadline(
-                        preflight,
-                        deadline=request_deadline,
-                        now=asyncio.get_running_loop().time,
+                async with sessions() as database:
+                    kept_before = await database.scalar(
+                        select(ConversationAcquisitionUsage.id).where(
+                            ConversationAcquisitionUsage.tenant_id == workspace,
+                            ConversationAcquisitionUsage.submission_id == submission_id,
+                        )
                     )
-                    measured = await fenced.run(
-                        bounded_preflight.measure, path, submission_id, hashes[0]
-                    )
+                async with _FencedExecutor(runtime.storage.root, exclusive=kept_before is not None):
+                    async with _FencedExecutor(runtime.scratch.root) as turn:
+                        bounded_preflight = _preflight_with_deadline(
+                            preflight,
+                            deadline=request_deadline,
+                            now=asyncio.get_running_loop().time,
+                        )
+                        measured = await turn.run(
+                            bounded_preflight.measure, path, submission_id, hashes[0]
+                        )
                     async with asynccontextmanager(current_owner)(request) as owner:
                         await require_sales_xray_write_profile(
                             owner.ownership.database, owner.actor

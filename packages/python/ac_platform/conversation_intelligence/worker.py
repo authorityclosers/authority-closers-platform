@@ -125,8 +125,8 @@ class _RecordingStorageFence:
     """Cross-process fence for all local conversation storage effects.
 
     The domain deletion worker and the local inspection worker use the same
-    private-root lock. Immutable processing work uses shared admission;
-    deletion/recovery uses exclusive admission and waits for every reader.
+    private-root lock. Immutable processing work and uploads use shared admission;
+    deletion/recovery uses exclusive admission and waits for every one of them.
     Both acquire this fence before database rows, preserving lock order.
     """
 

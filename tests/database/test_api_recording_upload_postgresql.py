@@ -51,6 +51,7 @@ from tests.database.test_conversation_postgresql import run, seed
 from tests.database.test_conversation_submission_http_postgresql import ORIGIN, _setup
 from tests.database.test_conversation_worker_postgresql import _reconcile, _wav_one_second_48k
 from tests.database.test_lead_desk_postgresql import _organisation
+from tests.database.test_upload_receives_first_postgresql import ai_step_running
 from tests.unit.conversation_intelligence.test_acquisition_source import ValidationFixtureRuntime
 from tests.unit.conversation_intelligence.test_alignment import _signal
 
@@ -205,7 +206,8 @@ def test_an_organisation_key_sends_a_sellers_call_and_the_server_starts_it(
                 assert (
                     await client.put(forged, content=data, headers=_file_headers(data))
                 ).status_code == 401
-                sent = await client.put(link, content=data, headers=_file_headers(data))
+                async with ai_step_running(setup.runtime.storage.root):
+                    sent = await client.put(link, content=data, headers=_file_headers(data))
                 assert sent.status_code == 202, sent.text
                 assert (sent.json()["state"], sent.json()["call_id"]) == ("queued", str(upload_id))
                 # Sending it again changes nothing.

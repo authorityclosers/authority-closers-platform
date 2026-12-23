@@ -28,4 +28,10 @@ async def take_admission_lock(database: AsyncSession, tenant_id: UUID) -> None:
     await database.execute(select(func.pg_advisory_xact_lock(admission_lock_key(tenant_id))))
 
 
-__all__ = ["admission_lock_key", "take_admission_lock"]
+async def take_shared_budget_lock(database: AsyncSession, scope_id: UUID) -> None:
+    """Take the lock that comes before the shared project budget's row, for the transaction."""
+
+    await database.execute(select(func.pg_advisory_xact_lock(scope_id.int % (2**63))))
+
+
+__all__ = ["admission_lock_key", "take_admission_lock", "take_shared_budget_lock"]
