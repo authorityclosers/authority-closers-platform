@@ -2551,6 +2551,57 @@ section.pane {
   }
 }
 
+/* Wider than a phone too (23 Dec 2026): Log a call stands beside Call, one
+   height, as it does on a phone. In two rows the foot took a quarter of the
+   lead's own box on a small laptop. When both do not fit, Log a call takes a
+   row of its own above. */
+@media (min-width: 600px) {
+  .dock [data-dock-holds="log"],
+  .paneDock [data-dock-holds="log"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .dock [data-dock-holds="log"] > .dockLog,
+  .paneDock [data-dock-holds="log"] > .dockLog {
+    flex: 1 1 auto;
+    justify-content: stretch;
+    margin: 0;
+  }
+
+  .dock [data-dock-holds="log"] > .dockLog > p,
+  .paneDock [data-dock-holds="log"] > .dockLog > p {
+    flex: 1 1 auto;
+  }
+
+  .dock [data-dock-holds="log"] > .dockLog > p > span:first-child,
+  .paneDock [data-dock-holds="log"] > .dockLog > p > span:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .dock [data-dock-holds="log"] > .dockLog button,
+  .paneDock [data-dock-holds="log"] > .dockLog button {
+    width: 100%;
+    min-height: 56px;
+    padding: 0 18px;
+    white-space: nowrap;
+  }
+
+  .dock [data-dock-holds="log"] > :not(.dockLog),
+  .paneDock [data-dock-holds="log"] > :not(.dockLog) {
+    flex: 999 1 0%;
+    width: auto;
+    min-width: max-content;
+  }
+}
+
 /* The call dock at large text (Dipak's Xiaomi, 18 Dec 2026: "Call Hitendra
    +91 75071 17864" took three lines and the page grew past the phone).
    Call's words stay on one line each; when Log a call and Call do not fit
