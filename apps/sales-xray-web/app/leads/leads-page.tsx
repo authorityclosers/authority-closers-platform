@@ -2384,14 +2384,15 @@ export function LeadsRoute({
   // An address may name a kind of stage (Growth's "Still new", Home's tiles):
   // the list narrows to it, so it wears the same chip (24 Dec 2026: "41" opened
   // a tab that said 46, and nothing said the list was narrower).
-  const pickedKind = stageView
-    ? kindPicked(
-        view,
-        journey?.key === journeyKey ? journey.view : null,
-        haveCounts ? counts.value : null,
-        side,
-      )
-    : null;
+  const pickedKind =
+    stageView && !pickedStage
+      ? kindPicked(
+          view,
+          journey?.key === journeyKey ? journey.view : null,
+          haveCounts ? counts.value : null,
+          side,
+        )
+      : null;
   const stagePickEmpty =
     pickedStage && view === OPENING_STAGE
       ? {
@@ -3097,7 +3098,9 @@ export function LeadsRoute({
                     }
                   : undefined
               }
-              matching={stageView ? matching : null}
+              matching={
+                stageView ? (pickedKind ? pickedKind.count : matching) : null
+              }
               onClearAll={() =>
                 applyView({
                   stage: view,

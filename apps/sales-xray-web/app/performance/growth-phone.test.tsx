@@ -642,3 +642,25 @@ it("shows a computer no empty cards before the first call", async () => {
   // "86 fewer than yesterday" before anyone has begun is no news.
   expect(host.querySelector('[data-at="outcomes"]')).toBeNull();
 });
+
+// 24 Dec 2026: Calls has no list of a day before yesterday, so "2 calls" there
+// opened every call there is, and "Missed calls" opened To Call.
+it("opens nothing from an older day's calls, where Calls has no list of that day", async () => {
+  width(390);
+  await mount();
+  expect(
+    host.querySelector('a[data-need="missed"]')?.getAttribute("href"),
+  ).toBe("/analysis/calls?day=today&team=1&outcome=missed");
+  const older = shiftDay(indiaToday(), -3);
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>(`[data-day="${older}"]`)!.click(),
+  );
+  await settle();
+  const funnel = named("From calls to meetings")!;
+  expect(words(funnel)).toContain("calls");
+  expect(funnel.querySelector('a[href^="/analysis/calls"]')).toBeNull();
+  // The number stays, as a number.
+  const missed = host.querySelector('[data-need="missed"]')!;
+  expect(missed.tagName).toBe("DIV");
+  expect(words(missed)).toContain("3");
+});

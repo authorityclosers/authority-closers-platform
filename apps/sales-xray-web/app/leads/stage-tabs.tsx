@@ -138,7 +138,8 @@ export function StagePicked({
         <span>{name}</span>
         <X size={14} aria-hidden="true" />
       </button>
-      {count !== null && total !== null ? (
+      {/* Counts of two reads may meet for a moment: never "50 of 46". */}
+      {count !== null && total !== null && count <= total ? (
         <span className={styles.stagePickedCount} aria-live="polite">
           {count} of {total} {words}
         </span>

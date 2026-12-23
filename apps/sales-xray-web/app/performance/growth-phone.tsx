@@ -280,6 +280,8 @@ function Funnel({
   over?: boolean;
 }) {
   const links = tileLinks(effort, null, day);
+  // An older day has no list of its own in Calls: its numbers are only numbers.
+  const list = (href: string) => (href === "/analysis/calls" ? null : href);
   const [reached, interested, meetings, held] = (
     ["reached", "interested", "meetings"] as const
   )
@@ -294,7 +296,7 @@ function Funnel({
       value: calls,
       words: calls === 1 ? "call" : "calls",
       rate: null,
-      href: links.attempted,
+      href: list(links.attempted),
       Icon: Phone,
     },
     {
@@ -302,7 +304,7 @@ function Funnel({
       value: connected,
       words: "connected",
       rate: share(connected, known(effort.inbound) + known(effort.cold)),
-      href: links.connected,
+      href: list(links.connected),
       Icon: PhoneCall,
     },
     {
@@ -310,7 +312,7 @@ function Funnel({
       value: reached!,
       words: "leads reached",
       rate: null,
-      href: over ? null : links.connected,
+      href: over ? null : list(links.connected),
       Icon: UserRoundCheck,
     },
     {
@@ -374,18 +376,13 @@ function Needs({ effort, day }: { effort: Effort; day: string | null }) {
     (row) => !day || (row.key !== "late" && row.key !== "backlog"),
   );
   if (!rows.length) return null;
+  const missedHref = tileLinks(effort, null, day).missed;
   return (
     <section className={styles.needs} aria-label="Needs attention">
       {rows.map((row) => {
         const { words, Icon } = NEEDS[row.key];
-        return (
-          <Link
-            key={row.key}
-            data-sx-feature={`growth_needs_${row.key}`}
-            href={needHref(row.key, effort, { day, overdue })}
-            data-need={row.key}
-            onClick={() => tick()}
-          >
+        const inside = (
+          <>
             <span>
               <Icon size={24} strokeWidth={1.9} aria-hidden="true" />
               <strong>{row.value === null ? "–" : n(row.value)}</strong>
@@ -396,6 +393,25 @@ function Needs({ effort, day }: { effort: Effort; day: string | null }) {
                 ? "Unrecorded today"
                 : words}
             </small>
+          </>
+        );
+        // Calls has no list of a month's missed calls: a number, not a door to
+        // To Call with another count on it.
+        if (row.key === "missed" && !missedHref)
+          return (
+            <div key={row.key} data-need={row.key}>
+              {inside}
+            </div>
+          );
+        return (
+          <Link
+            key={row.key}
+            data-sx-feature={`growth_needs_${row.key}`}
+            href={needHref(row.key, effort, { day, overdue })}
+            data-need={row.key}
+            onClick={() => tick()}
+          >
+            {inside}
           </Link>
         );
       })}
