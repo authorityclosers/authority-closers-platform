@@ -2771,6 +2771,11 @@ export function ago(iso: string, now: Date = new Date()): string {
   return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
+/** The same where a line has little room: "12 d ago". */
+export function agoShort(iso: string, now: Date = new Date()): string {
+  return ago(iso, now).replace(/ days? ago$/, " d ago");
+}
+
 export function when(iso: string, now: Date = new Date()): string {
   const at = new Date(iso);
   // One time format, "3:16 pm", whatever the phone's locale (L1 R4; Leads

@@ -125,6 +125,7 @@ import {
   leadLink,
   addNote,
   ago,
+  agoShort,
   dialPhone,
   dispose,
   displayPhone,
@@ -5960,8 +5961,9 @@ export function LeadCard({
                 </p>
               ) : null}
               {/* How fresh the lead is, at the meta line's end on a phone
-                  (owner, live bench, 12 Dec 2026: the space there was empty). */}
-              <span className={page.factAge}>{ago(arrivedAt(lead))}</span>
+                  (owner, live bench, 12 Dec 2026: the space there was empty);
+                  short, so the line stays one line on a 360 px phone. */}
+              <span className={page.factAge}>{agoShort(arrivedAt(lead))}</span>
               <div className={page.factChips}>
                 <LeadSignals lead={lead} tries={!callTold} />
                 {facts ? (

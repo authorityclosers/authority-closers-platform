@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextLine, olderEnquiry, waiting, whyLine } from "./desk-view";
 import {
   ago,
+  agoShort,
   CONNECTED_STAGES,
   dispose,
   localInputValue,
@@ -96,6 +97,13 @@ describe("plain numbers and times", () => {
     expect(
       ago(new Date(NOW.getTime() - 3 * 86_400_000).toISOString(), NOW),
     ).toBe("3 days ago");
+    const short = (ms: number) =>
+      agoShort(new Date(NOW.getTime() - ms).toISOString(), NOW);
+    expect([
+      short(86_400_000),
+      short(12 * 86_400_000),
+      short(3_600_000),
+    ]).toEqual(["1 d ago", "12 d ago", "1 h ago"]);
   });
 
   it("rule lists split on commas and lines without repeats", () => {
