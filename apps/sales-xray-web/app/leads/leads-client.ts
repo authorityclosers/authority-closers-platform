@@ -1532,6 +1532,8 @@ export type BulkJob = {
   undo_until: string;
   undoable: boolean;
   undone_at: string | null;
+  /** Leads given out by a rule that were all one seller's: whose they were. */
+  from_person_id?: string | null;
 };
 
 export type BulkUndone = { job_id: string; restored: number; skipped: number };
@@ -1650,6 +1652,14 @@ export function changeLeadTags(
 /** The workspace's recent bulk changes, newest first (the action history). */
 export function readBulkJobs(signal?: AbortSignal) {
   return request<{ jobs: BulkJob[] }>("/leads/bulk-jobs", { signal });
+}
+
+/** One seller's leads given out to others since yesterday, newest first. */
+export function readGivenFrom(personId: string, signal?: AbortSignal) {
+  return request<{ jobs: BulkJob[] }>(
+    `/leads/bulk-jobs?given_from=${encodeURIComponent(personId)}&limit=5`,
+    { signal },
+  );
 }
 
 /** Open leads on one side, late, due today, untouched 7 days, per desk stage. */

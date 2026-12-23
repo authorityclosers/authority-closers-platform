@@ -948,11 +948,14 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
             return await bulk_jobs.run(lead_desk, command)
 
     @router.get("/leads/bulk-jobs", response_model=BulkJobs, response_model_by_alias=True)
-    async def bulk_job_history(request: Request, response: Response, limit: int = 20) -> BulkJobs:
-        """The workspace's recent bulk changes, newest first: the action history."""
-        no_query(request, frozenset({"limit"}))
+    async def bulk_job_history(
+        request: Request, response: Response, limit: int = 20, given_from: UUID | None = None
+    ) -> BulkJobs:
+        """The workspace's recent bulk changes, newest first: the action history; or one
+        seller's leads given out since yesterday."""
+        no_query(request, frozenset({"limit", "given_from"}))
         async with desk_for(request, response) as lead_desk:
-            return await bulk_jobs.history(lead_desk, limit)
+            return await bulk_jobs.history(lead_desk, limit, given_from=given_from)
 
     @router.get("/leads/bulk-jobs/{job_id}", response_model=BulkJob, response_model_by_alias=True)
     async def bulk_job(job_id: UUID, request: Request, response: Response) -> BulkJob:

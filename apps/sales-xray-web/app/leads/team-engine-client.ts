@@ -47,6 +47,8 @@ export type Distribution = {
   cities: Record<string, number>;
   more: boolean;
   words: string;
+  /** Done: until when `undoBulkJob` with the same command id takes it back. */
+  undo_until?: string | null;
 };
 
 const PATH = "/v1/lead-desk";

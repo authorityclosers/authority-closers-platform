@@ -6,7 +6,7 @@
  * late, give a task and write a message. The numbers are the Team page's own
  * (team/team-rows.ts), so both say the same.
  */
-import { AlarmClock, ListChecks, Target } from "lucide-react";
+import { AlarmClock, ListChecks, Target, Undo2 } from "lucide-react";
 import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { retryHome, useHomeRead } from "../../dashboard/home-load";
@@ -38,6 +38,7 @@ import { TargetsSheet } from "../team/targets-sheet";
 import team from "../team/team.module.css";
 import { count, teamRows, type TeamRow } from "../team/team-rows";
 import styles from "./manager-day.module.css";
+import { readHandedOver, takeBack } from "./take-back";
 
 const OFFLINE = "Check your connection and try again.";
 const words = (error: unknown) =>
@@ -78,12 +79,14 @@ function HandOverSheet({
   open,
   onClose,
   row,
+  firstName,
   reps,
   photos,
 }: {
   open: boolean;
   onClose: () => void;
   row: TeamRow;
+  firstName: string;
   reps: readonly RepView[];
   photos: Readonly<Record<string, string | null | undefined>>;
 }) {
@@ -100,11 +103,12 @@ function HandOverSheet({
   const move = async () => {
     if (busy || !to) return;
     setBusy(true);
+    const command = commandId();
     try {
       const ids = await lateLeads(row.personId);
       const done = ids.length
         ? await applyShare({
-            command_id: commandId(),
+            command_id: command,
             lead_ids: ids,
             rule: "even",
             sellers: chosen
@@ -126,7 +130,15 @@ function HandOverSheet({
             ? "No lead was moved"
             : "Nothing is late any more",
         message: left || undefined,
-        timeout: 6000,
+        timeout: 10_000,
+        action:
+          moved && done?.undo_until
+            ? {
+                label: "Undo",
+                icon: "none",
+                run: () => void takeBack(command, firstName),
+              }
+            : undefined,
       });
       retryHome();
       close();
@@ -504,6 +516,46 @@ function MessageSheet({
   );
 }
 
+/* ----- Handed over today --------------------------------------------------- */
+
+/** One hand-over of today, with the way back. */
+function HandedOver({
+  jobId,
+  words,
+  firstName,
+}: {
+  jobId: string;
+  words: string;
+  firstName: string;
+}) {
+  const [state, setState] = useState<"there" | "busy" | "gone">("there");
+  if (state === "gone") return null;
+  return (
+    <div className={family.row}>
+      <span className={family.tile}>
+        <Undo2 aria-hidden="true" />
+      </span>
+      <span className={family.rowText}>
+        <span className={styles.title}>{words}</span>
+      </span>
+      <button
+        data-sx-feature="person_hand_over_take_back"
+        type="button"
+        className={`${family.outline} ${styles.act}`}
+        disabled={state === "busy"}
+        onClick={() => {
+          setState("busy");
+          void takeBack(jobId, firstName).then((done) =>
+            setState(done ? "gone" : "there"),
+          );
+        }}
+      >
+        Take back
+      </button>
+    </div>
+  );
+}
+
 /* ----- The card ------------------------------------------------------------ */
 
 type Open = "targets" | "hand-over" | "task" | "message" | null;
@@ -519,6 +571,9 @@ export function ManagerDay({
   const effort = useHomeRead("effort:1", (signal) => readEffort(1, signal));
   const reps = useHomeRead("team:reps", (signal) => readTeam(signal));
   const aims = useHomeRead("team:targets", (signal) => readTeamTargets(signal));
+  const handed = useHomeRead(`team:handed-over:${personId}`, (signal) =>
+    readHandedOver(personId, signal),
+  );
   const [saved, setSaved] = useState<{
     over: unknown;
     sellers: SellerTargets[];
@@ -612,6 +667,14 @@ export function ManagerDay({
           ) : null}
         </div>
       ) : null}
+      {(handed.value ?? []).map((job) => (
+        <HandedOver
+          key={job.job_id}
+          jobId={job.job_id}
+          words={job.words}
+          firstName={firstName}
+        />
+      ))}
       <div className={styles.two}>
         <button
           data-sx-feature="person_task_open"
@@ -645,6 +708,7 @@ export function ManagerDay({
         open={open === "hand-over"}
         onClose={close}
         row={row}
+        firstName={firstName}
         reps={reps.value?.reps ?? []}
         photos={Object.fromEntries(
           (effort.value?.sellers ?? []).map((seller) => [
