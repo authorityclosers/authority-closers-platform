@@ -119,6 +119,20 @@ it("counts each view, and moves between them", async () => {
   await show();
   expect(view("all")!.textContent).toBe("5All");
   expect(view("no_seller")!.textContent).toBe("1No seller");
+  // A view with nothing in it is its sign and name, never a bare 0.
+  await act(async () =>
+    root.render(
+      <InboxBar
+        filter={NO_INBOX_FILTER}
+        onChange={() => undefined}
+        threads={threads.slice(3)}
+        views={inboxOf(threads.slice(3), NO_INBOX_FILTER, {}).views}
+        manages
+      />,
+    ),
+  );
+  expect(view("no_seller")!.textContent).toBe("No seller");
+  await show();
   await act(async () => view("reply")!.click());
   expect(now.view).toBe("reply");
   expect(view("reply")!.getAttribute("aria-pressed")).toBe("true");

@@ -1928,7 +1928,10 @@ function MembersPanel({
             onChange={setList}
             options={[
               { key: "people", label: `People (${rows.length - invited})` },
-              { key: "invites", label: `Invites (${invited})` },
+              {
+                key: "invites",
+                label: invited ? `Invites (${invited})` : "Invites",
+              },
             ]}
           />
         ) : (

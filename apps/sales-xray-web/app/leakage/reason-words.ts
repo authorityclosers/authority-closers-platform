@@ -629,6 +629,11 @@ export function wayOf(
   if (key === WON_BACK)
     return {
       ...way,
+      // How long they took in between, so the way says something.
+      wait:
+        asked && lead.result_at
+          ? sinceWords(asked.at, lead.result_at).replace("today", "same day")
+          : null,
       to: lead.result_at ? { word: "Bought", at: lead.result_at } : null,
     };
   if (now)

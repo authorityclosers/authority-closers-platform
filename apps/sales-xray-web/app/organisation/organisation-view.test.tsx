@@ -1639,6 +1639,9 @@ it("uses the shared measured display name in People rows without rewriting ident
   expect(shown?.textContent).toContain("Alexandria Fictional Longfamilyname");
   expect(shown?.hasAttribute("aria-label")).toBe(false);
   expect(link.querySelectorAll("span")).toHaveLength(3);
+  // Nobody is invited: the switch says so with no count.
+  expect(button("Invites")).toBeDefined();
+  expect(host.textContent).not.toContain("Invites (0)");
   expect(writes()).toHaveLength(0);
 });
 

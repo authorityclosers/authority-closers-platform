@@ -190,6 +190,8 @@ describe("the leads as proof", () => {
     await show({ of: "now" }, "won_back");
     expect(text()).toContain("Bought ₹26,000");
     expect(text()).toContain("12 Mar");
+    // The way between asking and buying says how long it took.
+    expect(text()).toContain("37 days");
     expect(text()).not.toContain("Now");
   });
 
