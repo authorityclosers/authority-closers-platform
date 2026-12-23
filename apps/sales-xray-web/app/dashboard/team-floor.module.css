@@ -6331,6 +6331,14 @@ button.chip {
     min-height: 0;
   }
 
+  /* Without the slide the name wraps, and one long word may break: nothing of
+     it is lost under the edge. */
+  @media (prefers-reduced-motion: reduce) {
+    .sellers[data-look="b"] .deckTrack .previewName {
+      overflow-wrap: anywhere;
+    }
+  }
+
   .sellers[data-look="b"] .deckTrack .previewSeller {
     gap: 12px;
     padding: 14px 16px 12px;

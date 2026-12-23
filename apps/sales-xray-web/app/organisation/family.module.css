@@ -376,6 +376,13 @@
   cursor: pointer;
 }
 
+/* On a small phone the button beside it keeps its place on the same line. */
+@media (max-width: 379.98px) {
+  .switch button {
+    padding: 0 12px;
+  }
+}
+
 .switch button[aria-pressed="true"],
 .switch button[aria-selected="true"] {
   background: var(--sx-gloss);
