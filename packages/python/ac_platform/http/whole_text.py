@@ -21,6 +21,7 @@ from typing import Any
 import structlog
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from ac_platform.http.request_context import logged_path
 from ac_platform.http.request_limits import SAFE_METHODS, request_body_limit
 
 # A JSON escape for any surrogate half (a whole emoji's pair matches too; only lone ones go).
@@ -102,7 +103,7 @@ class WholeTextMiddleware:
             structlog.get_logger(__name__).info(
                 "json_half_characters_dropped",
                 method=scope.get("method"),
-                path=scope.get("path"),
+                path=logged_path(scope.get("path", "")),
                 count=dropped,
             )
             headers = [

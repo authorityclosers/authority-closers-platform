@@ -33,7 +33,11 @@ import {
   type Whose,
 } from "../dashboard/overdue";
 import { TEAM_ROLES_HREF } from "../shell/sidebar-areas";
-import { readPerformance, type Performance } from "../leads/leads-client";
+import {
+  readPerformance,
+  REPORT_WAIT_MS,
+  type Performance,
+} from "../leads/leads-client";
 import {
   readPipelineReport,
   type PipelineReport,
@@ -413,8 +417,9 @@ export function useReportsData(
     const load = <K extends ReportKey>(
       key: K,
       read: (signal: AbortSignal) => Promise<ReportsValues[K]>,
+      wait?: number,
     ) => {
-      readReport(read, signal).then(
+      readReport(read, signal, wait).then(
         (value) => {
           if (signal.aborted) return;
           setLoaded((now) => {
@@ -452,9 +457,10 @@ export function useReportsData(
       );
     };
     load("calls", readers.calls);
-    load("pipeline", readers.pipeline);
+    // Counted over a whole period: a big team's takes its time.
+    load("pipeline", readers.pipeline, REPORT_WAIT_MS);
     if (manager) {
-      load("performance", readers.performance);
+      load("performance", readers.performance, REPORT_WAIT_MS);
       load("sla", readers.sla);
     }
     return () => controller.abort();

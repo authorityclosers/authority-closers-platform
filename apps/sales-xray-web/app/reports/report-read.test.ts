@@ -62,6 +62,39 @@ it("ends a stalled reader after two deadlines even if it ignores abort", async (
   expect(vi.getTimerCount()).toBe(0);
 });
 
+it("gives a report over a period its longer time, and never asks for it twice at once", async () => {
+  const wait = REPORT_READ_TIMEOUT_MS * 4;
+  const slow = vi.fn(
+    () =>
+      new Promise<string>((resolve) =>
+        setTimeout(() => resolve("ready"), wait - 1_000),
+      ),
+  );
+  const answer = readReport(slow, new AbortController().signal, wait);
+  await vi.advanceTimersByTimeAsync(wait - 1_000);
+  expect(await answer).toBe("ready");
+  expect(slow).toHaveBeenCalledTimes(1);
+
+  const never = vi.fn(() => new Promise<never>(() => undefined));
+  const failure = expect(
+    readReport(never, new AbortController().signal, wait),
+  ).rejects.toMatchObject({ name: "TimeoutError" });
+  await vi.advanceTimersByTimeAsync(wait);
+  await failure;
+  expect(never).toHaveBeenCalledTimes(1);
+
+  // A connection that drops at once is still tried again.
+  const dropped = vi
+    .fn()
+    .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    .mockResolvedValue("ready");
+  expect(await readReport(dropped, new AbortController().signal, wait)).toBe(
+    "ready",
+  );
+  expect(dropped).toHaveBeenCalledTimes(2);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 it("cancels without retry and ignores a late answer", async () => {
   const controller = new AbortController();
   let answer!: (value: string) => void;

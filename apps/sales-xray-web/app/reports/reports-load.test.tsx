@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { readCallSummary } from "../dashboard/dashboard-data";
-import { readPerformance } from "../leads/leads-client";
+import { readPerformance, REPORT_WAIT_MS } from "../leads/leads-client";
 import { readPipelineReport } from "../leads/pipeline/pipeline-client";
 import { waCall } from "../leads/whatsapp-client";
 import { dismissNotice, notify } from "../notice-center";
@@ -13,7 +13,10 @@ import { ReportsHub, useReportsData } from "./reports-hub";
 import { REPORT_READ_TIMEOUT_MS } from "./report-read";
 
 vi.mock("../dashboard/dashboard-data", () => ({ readCallSummary: vi.fn() }));
-vi.mock("../leads/leads-client", () => ({ readPerformance: vi.fn() }));
+vi.mock("../leads/leads-client", () => ({
+  readPerformance: vi.fn(),
+  REPORT_WAIT_MS: 60_000,
+}));
 vi.mock("../leads/pipeline/pipeline-client", () => ({
   readPipelineReport: vi.fn(),
 }));
@@ -128,6 +131,28 @@ it("ends endless loading and exposes retry after two deadlines", async () => {
   expect(vi.mocked(notify).mock.calls.at(-1)![0].action?.label).toBe(
     "Try again",
   );
+});
+
+it("waits for a big team's period reports instead of giving up on them", async () => {
+  vi.useFakeTimers();
+  vi.mocked(readPipelineReport).mockImplementation(
+    () =>
+      new Promise((resolve) =>
+        setTimeout(
+          () => resolve(REPORTS_FIXTURE.pipeline!),
+          REPORT_WAIT_MS - 10_000,
+        ),
+      ),
+  );
+  await act(async () => root.render(<LiveHub />));
+  await act(async () =>
+    vi.advanceTimersByTimeAsync(REPORT_READ_TIMEOUT_MS * 3),
+  );
+  expect(notify).not.toHaveBeenCalled();
+  await act(async () => vi.advanceTimersByTimeAsync(REPORT_WAIT_MS));
+  expect(host.textContent).toContain("41 leads in 30 days");
+  expect(readPipelineReport).toHaveBeenCalledTimes(1);
+  expect(notify).not.toHaveBeenCalled();
 });
 
 it("drops team facts and ignores late answers after the role changes", async () => {

@@ -9,6 +9,7 @@ from structlog.testing import capture_logs
 
 from ac_platform.http.app import app
 from ac_platform.http.request_context import logged_path, request_context_middleware
+from ac_platform.http.whole_text import WholeTextMiddleware
 
 KEY = "fictional-key_in.the-address"
 
@@ -50,5 +51,26 @@ def test_the_request_line_holds_no_key_whether_it_ends_well_or_not(fails: bool) 
         )
     (line,) = lines
     assert line["event"] == ("request_failed" if fails else "request_completed")
+    assert line["path"] == "/v1/lead-desk/email/unsubscribe/REDACTED"
+    assert KEY not in str(line)
+
+
+def test_the_line_about_a_repaired_text_names_its_address_the_same_way() -> None:
+    small = FastAPI()
+    small.add_middleware(WholeTextMiddleware)
+
+    @small.post("/v1/lead-desk/email/unsubscribe/{token}")
+    async def leave(token: str, request: Request) -> dict[str, bool]:
+        await request.body()
+        return {"left": token == KEY}
+
+    with capture_logs() as lines:
+        answer = TestClient(small).post(
+            f"/v1/lead-desk/email/unsubscribe/{KEY}",
+            content=b'{"why": "half \\ud83d of one"}',
+            headers={"content-type": "application/json"},
+        )
+    assert answer.json() == {"left": True}
+    (line,) = lines
     assert line["path"] == "/v1/lead-desk/email/unsubscribe/REDACTED"
     assert KEY not in str(line)
