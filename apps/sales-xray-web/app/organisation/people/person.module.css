@@ -15,7 +15,7 @@
 
 /* ---------- Header ---------- */
 
-.header {
+.header.header {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) auto;
   align-items: center;
@@ -839,7 +839,7 @@
 /* ---------- A team member, pick 04 A (sx-redesign board, owner 21 Nov 2026) ---------- */
 
 /* The header is the page's one hero: photo, name, chips, then its button. */
-.header.header {
+.header.header.header {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
   gap: 14px 16px;
@@ -858,9 +858,14 @@
   align-self: center;
 }
 
-.headerActions {
-  grid-column: 2 / -1;
+.header .headerActions.headerActions {
   margin-top: 0;
+}
+
+@media (min-width: 599.02px) {
+  .header .headerActions.headerActions {
+    grid-column: 2 / -1;
+  }
 }
 
 /* Phone: the buttons on their own row under the name and chips. */
@@ -870,7 +875,7 @@
     line-height: var(--sx-leading-28);
   }
 
-  .headerActions {
+  .header .headerActions.headerActions {
     grid-column: 1 / -1;
   }
 
@@ -911,12 +916,12 @@
 }
 
 @media (min-width: 1100px) {
-  .header.header {
+  .header.header.header {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     align-items: center;
   }
 
-  .headerActions {
+  .header .headerActions.headerActions {
     grid-column: 3;
     grid-row: 1;
   }

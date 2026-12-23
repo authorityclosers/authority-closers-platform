@@ -15,7 +15,7 @@
   min-width: 0;
 }
 
-.hero {
+.hero:not([data-ringless]) {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
@@ -63,8 +63,7 @@
     display: contents;
   }
 
-  .hero {
-    grid-template-columns: minmax(0, 1fr) auto;
+  .hero.hero {
     row-gap: 6px;
   }
 
@@ -143,11 +142,11 @@ button.rowCard:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-.invoice {
+.invoice.invoice {
   align-items: start;
 }
 
-.confirm {
+.confirm.confirm {
   gap: 8px;
   padding: 14px 16px;
 }

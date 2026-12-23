@@ -14,7 +14,7 @@ fieldset.form.form > * {
 }
 
 /* A checkbox line wraps beside its box, never past the card's edge. */
-.toggle {
+.toggle.toggle {
   align-items: flex-start;
   overflow-wrap: anywhere;
 }
