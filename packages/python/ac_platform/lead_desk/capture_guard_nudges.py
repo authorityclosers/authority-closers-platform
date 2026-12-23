@@ -17,7 +17,7 @@ from contextlib import suppress
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import and_, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -30,6 +30,7 @@ from ac_platform.product_updates.models import Notification
 from ac_platform.tenancy.models import Membership, Organisation
 
 log = logging.getLogger(__name__)
+_LOCK = (1802, 1271)  # one process does an evening's reminders, across API processes and slots
 
 
 def slot(now: datetime) -> datetime | None:
@@ -54,32 +55,28 @@ async def collect(db: AsyncSession, now: datetime) -> int:
     if due is None:
         return 0
     start = due.replace(hour=0)
+    # Each seller, and whether they called today: their own lines, by the index they have.
     people = (
         await db.execute(
-            select(LeadEvent.tenant_id, LeadEvent.actor_person_id)
-            .join(
-                Membership,
-                and_(
-                    Membership.tenant_id == LeadEvent.tenant_id,
-                    Membership.person_id == LeadEvent.actor_person_id,
-                ),
-            )
-            .join(Organisation, Organisation.tenant_id == LeadEvent.tenant_id)
+            select(Membership.tenant_id, Membership.person_id)
+            .join(Organisation, Organisation.tenant_id == Membership.tenant_id)
             .where(
-                LeadEvent.kind == "call",
-                LeadEvent.created_at >= start,
-                LeadEvent.created_at <= due,
                 Membership.status == "active",
                 Membership.ended_at.is_(None),
                 Membership.role.in_(SELLER_ROLES),
+                exists().where(
+                    LeadEvent.tenant_id == Membership.tenant_id,
+                    LeadEvent.actor_person_id == Membership.person_id,
+                    LeadEvent.created_at >= start,
+                    LeadEvent.created_at <= due,
+                    LeadEvent.kind == "call",
+                ),
             )
             .distinct()
         )
     ).all()
     written = 0
     for tenant, person in people:
-        if person is None:
-            continue
         key = reminder_key(tenant, due.date())
         if await db.scalar(
             select(Notification.id).where(
@@ -114,14 +111,39 @@ async def collect(db: AsyncSession, now: datetime) -> int:
     return written
 
 
+async def _rest(stop: asyncio.Event, now: datetime) -> None:
+    with suppress(TimeoutError):
+        await asyncio.wait_for(stop.wait(), timeout=pause(now))
+
+
+async def evening(sessions: async_sessionmaker[AsyncSession], stop: asyncio.Event) -> None:
+    """The passes from 19:00 to midnight, by the one process that holds the lock, on a
+    connection of its own. The others find it taken and look again in ten minutes, so when
+    this one stops, one of them goes on."""
+    async with sessions() as holder:
+        # The connection is kept all evening; no transaction stays open on it.
+        await holder.connection(execution_options={"isolation_level": "AUTOCOMMIT"})
+        if not await holder.scalar(select(func.pg_try_advisory_lock(*_LOCK))):
+            return
+        try:
+            while not stop.is_set() and slot(now := datetime.now(UTC)) is not None:
+                # A connection that was lost took the lock with it: this fails, and the
+                # evening is somebody's again at the next look.
+                await holder.scalar(select(func.now()))
+                async with sessions() as db, db.begin():
+                    await collect(db, now)
+                await _rest(stop, now)
+        finally:
+            await holder.scalar(select(func.pg_advisory_unlock(*_LOCK)))
+
+
 async def run(sessions: async_sessionmaker[AsyncSession], stop: asyncio.Event) -> None:
     """Independent of FCM availability: these are in-app messages, not pushes."""
     while not stop.is_set():
         now = datetime.now(UTC)
         try:
-            async with sessions() as db, db.begin():
-                await collect(db, now)
+            if slot(now) is not None:
+                await evening(sessions, stop)
         except Exception:  # noqa: BLE001 -- one failed pass must not stop tomorrow's reminder
             log.warning("capture guard reminder pass failed")
-        with suppress(TimeoutError):
-            await asyncio.wait_for(stop.wait(), timeout=pause(now))
+        await _rest(stop, now)
