@@ -330,6 +330,25 @@ function folderTrack(
         },
   };
 }
+/** What the phone knows for certain stops this recording, right after the call: no need to
+ *  wait for a file to say it (the Saved screen). Null when it may still be coming. */
+export function knownReason(
+  folder: FolderRecorder | null,
+  call: CaptureCall | null,
+  now = Date.now(),
+): Track | null {
+  const health = folder?.health;
+  const certain =
+    health?.state === "permission_lost" ||
+    health?.state === "third_party_dialer" ||
+    health?.state === "off" ||
+    health?.fix === "folder" ||
+    (health?.state === "not_recording" && health.cause === "recorder_off");
+  if (!folder || !call || !certain) return null;
+  // An old reading says no more than "no recording yet".
+  const track = folderTrack(folder, now, call);
+  return track.label === "No recording yet" ? null : track;
+}
 /**
  * The phone's queue (app builds with autoCaptureHealth add a hold reason) and the capture guard's
  * receipts. A hold says why a call waits, so it leads; then server receipts, which outrank a stale

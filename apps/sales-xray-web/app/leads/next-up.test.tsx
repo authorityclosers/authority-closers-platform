@@ -423,8 +423,8 @@ it("starts step 2 ready: Interested chosen, tomorrow's time, one way back", asyn
 
 it("says only what it knows of the report on its way", () => {
   expect(reportSaid(null, "Ravi")).toEqual({
-    title: "Tap Analyse to get the report",
-    line: "Open the recording on Ravi's page to start analysis.",
+    title: "Checking for the recording",
+    line: null,
     voice: "rest",
   });
   expect(
@@ -495,7 +495,7 @@ it("says only what it knows of the report on its way", () => {
   ).toBe("No recording for this call");
 });
 
-it("ends a talk on Saved with a manual report prompt and one Call next lead", async () => {
+it("ends a talk on Saved with its report's state and one Call next lead", async () => {
   const saved = {
     ...detail(ONE, "Ravi Kulkarni"),
     lead: { ...detail(ONE, "Ravi Kulkarni").lead, stage_label: "Interested" },
@@ -512,7 +512,8 @@ it("ends a talk on Saved with a manual report prompt and one Call next lead", as
       />,
     ),
   );
-  expect(host.textContent).toContain("Tap Analyse to get the report");
+  expect(host.textContent).toContain("Checking for the recording");
+  expect(host.textContent).not.toContain("Analyse");
   const next = tile("Call next lead");
   expect(next.className).toMatch(/primary/);
   expect(tile("Back to Ravi").className).toMatch(/secondary/);
@@ -549,6 +550,8 @@ it("puts a missed call's next try in the working day", () => {
   const early = daytimeRetry(2, at("2026-11-23T04:02:00"));
   expect(early.pick).toBe("morning");
   expect(early.custom).toBe("2026-11-24T10:00");
+  // 9 pm, later try: tomorrow morning, never skipping tomorrow.
+  expect(daytimeRetry(2, at("2026-11-23T21:00:00")).pick).toBe("morning");
   // 3 pm, later try: the same time tomorrow, inside the day.
   expect(daytimeRetry(2, at("2026-11-23T15:00:00")).custom).toBe(
     "2026-11-24T15:00",

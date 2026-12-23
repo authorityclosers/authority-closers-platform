@@ -15,6 +15,7 @@
  * step 1 (WrapBack), on step 1 back to the lead (absent while it must be answered).
  */
 import { CheckCircle2, ChevronLeft, PhoneCall } from "lucide-react";
+import Link from "next/link";
 import {
   createContext,
   useCallback,
@@ -24,6 +25,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { callPath } from "../analysis-routes";
 import { Avatar } from "../ui/kit";
 import { CombinedCheckin } from "../ask-dipak/combined-checkin";
 import { readyInWords } from "../calls/ready-state";
@@ -31,6 +33,7 @@ import { PROCESSING_STEPS } from "../processing-steps";
 import { VoiceMark, type VoiceMarkState } from "../voice-stage/voice-mark";
 import {
   CaptureRepair,
+  knownReason,
   trackFor,
   watchCapture,
   type Track,
@@ -168,8 +171,8 @@ export function WrapUpFrame({
  * Where the report of the call just saved is, in one line and what goes with
  * it (22 Dec 2026): the recording found, sent, heard, then the report. Said
  * only as far as this screen knows it: the phone and the server name the
- * recording's way, and the server the step and the time left. Nothing known
- * yet (a computer, or the phone not asked yet) or no recording: said so.
+ * recording's way, and the server the step and the time left. No recording
+ * coming: the reason the phone gives, its one button beside it (CaptureRepair).
  */
 export function reportSaid(
   track: Track | null,
@@ -191,13 +194,10 @@ export function reportSaid(
   if (track?.manualPick)
     return rest(
       "Choose the recording for this call",
-      `More than one file matched. Add the right recording on ${first}'s page to get a report.`,
+      "More than one file matched. Add the right one to get a report.",
     );
-  if (!track || track.done < 0 || track.recording === "waiting")
-    return rest(
-      "Tap Analyse to get the report",
-      `Open the recording on ${first}'s page to start analysis.`,
-    );
+  if (!track || track.done < 0) return rest("Checking for the recording");
+  if (track.recording === "waiting") return rest("Looking for the recording");
   if (track.done >= 6 || step?.state === "ready")
     return {
       title: "Your call report is ready",
@@ -210,7 +210,10 @@ export function reportSaid(
       line: "A short call gets its transcript and lead details, not a report.",
       voice: "done",
     };
-  if (track.recording === "not found" || (track.done === 0 && track.fix))
+  // The phone says why none is coming: in its words, its button beside them.
+  if (track.done === 0 && track.fix && track.recording !== "not found")
+    return rest(track.label);
+  if (track.recording === "not found" || track.done === 0)
     return rest(
       "No recording for this call",
       `So there is no report yet. You can add the recording on ${first}'s page.`,
@@ -256,24 +259,32 @@ function ReportOnItsWay({
     identity: string | null;
     track: Track | null;
     submission: string | null;
+    /** The server expects no recording of this call. */
+    none: boolean;
   } | null>(null);
   useEffect(() => {
     if (!eventId) return;
     return watchCapture(
       eventId,
-      (evidence) =>
+      (evidence) => {
+        const track = trackFor(
+          evidence.native,
+          evidence.server,
+          evidence.unavailable,
+          evidence.recorder,
+          evidence.folder,
+        );
         setShown({
           eventId,
           identity,
-          track: trackFor(
-            evidence.native,
-            evidence.server,
-            evidence.unavailable,
-            evidence.recorder,
-            evidence.folder,
-          ),
+          track:
+            (track?.recording === "waiting" && !evidence.native
+              ? knownReason(evidence.folder, evidence.server)
+              : null) ?? track,
           submission: evidence.server?.submission_id ?? null,
-        }),
+          none: !track && evidence.server?.recording_expected === false,
+        });
+      },
       identity,
     );
   }, [eventId, identity]);
@@ -282,7 +293,16 @@ function ReportOnItsWay({
   // Its step is asked only while the server is making the report.
   const making = track?.done === 4 && !track.stuck;
   const step = useReportStep(making && mine ? shown.submission : null);
-  return <CallReportProgress track={track} first={first} step={step} />;
+  // Nothing to say of a report that was never coming.
+  if (mine && shown.none) return null;
+  return (
+    <CallReportProgress
+      track={track}
+      first={first}
+      step={step}
+      submission={mine ? shown.submission : null}
+    />
+  );
 }
 
 /** Read-only presenter, also used by synthetic review fixtures. The words
@@ -291,12 +311,16 @@ export function CallReportProgress({
   track,
   first,
   step = null,
+  submission = null,
 }: {
   track: Track | null;
   first: string;
   step?: ReportStep | null;
+  /** The call's own id: its report opens from here once it is ready. */
+  submission?: string | null;
 }) {
   const said = reportSaid(track, first, step);
+  const ready = track?.done === 6 || step?.state === "ready";
   return (
     <div className={styles.report} role="status" data-voice={said.voice}>
       <VoiceMark state={said.voice} className={styles.reportVoice} />
@@ -304,9 +328,25 @@ export function CallReportProgress({
         <strong key={said.title}>{said.title}</strong>
         {said.line ? <small key={said.line}>{said.line}</small> : null}
         <CaptureRepair
-          fix={track?.noRecorder ? track.fix : undefined}
+          fix={
+            ready || track?.cancelled
+              ? undefined
+              : track?.manualPick && track.target
+                ? { label: "Attach a recording", attach: track.target }
+                : track?.fix
+          }
           target={track?.target}
+          analyse={track?.analyse}
         />
+        {ready && submission ? (
+          <Link
+            className={styles.openReport}
+            data-sx-feature="wrap_up_open_report"
+            href={callPath(submission)}
+          >
+            Open report
+          </Link>
+        ) : null}
       </span>
     </div>
   );

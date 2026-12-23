@@ -898,6 +898,10 @@ export function daytimeRetry(
   const chosen = inTeamHours(at, hours);
   if (chosen.getTime() === at.getTime() && gapHours === 1)
     return { pick: "hour", custom: localInputValue(at) };
+  // A day later falls outside the hours (called at 9 pm): tomorrow morning, not
+  // the morning after the day it would have skipped.
+  if (chosen.getTime() !== at.getTime() && gapHours === 24)
+    return talkedNext(now, hours);
   return asPick(chosen, now, hours);
 }
 
