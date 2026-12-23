@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final, Literal
 
-from ac_platform.lead_desk.hours import IST, WorkHours
+from ac_platform.lead_desk.hours import IST, WorkHours, works
 from ac_platform.lead_desk.targets import DEFAULT_HOURS, MetricProgress
 
 Kind = Literal["drift", "idle"]
@@ -49,7 +49,7 @@ class Nudge:
 
 def _work_bounds(hours: WorkHours, at: datetime) -> tuple[datetime, datetime] | None:
     local = at.astimezone(IST)
-    if local.weekday() not in hours.days:
+    if not works(hours, local.date()):
         return None
     begin = datetime.combine(local.date(), hours.start, tzinfo=IST)
     end = datetime.combine(local.date(), hours.end, tzinfo=IST)

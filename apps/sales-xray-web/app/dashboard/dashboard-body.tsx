@@ -51,12 +51,13 @@ const subscribeNothing = () => () => {};
 
 /**
  * Owners and admins of an organisation see team-wide counts (labels say so).
- * Null while the workspace list is still loading: labels wait as placeholders,
- * so no label changes its words after the page appears.
+ * Null while the workspace list is still loading, or could not be read: labels
+ * wait as placeholders, so no label changes its words after the page appears.
  */
 export function useDashboardTeam(): boolean | null {
   const access = useWorkspaceAccess();
   if (!access || access.status === "loading") return null;
+  if (access.status === "unavailable" && !access.workspaces) return null;
   const current = access.workspaces?.find(
     (item) => item.tenant_id === access.context?.tenantId,
   );

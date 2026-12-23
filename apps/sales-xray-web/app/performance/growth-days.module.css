@@ -41,13 +41,18 @@
   white-space: nowrap;
 }
 
+/* Room for the last letter: its tight spacing would cut it ("December"). */
+.name strong > span > span {
+  padding-inline-end: 2px;
+}
+
 .name > svg {
   flex: none;
   color: var(--lx-home-emerald);
 }
 
 .name > svg:last-child {
-  margin-inline-start: -4px;
+  margin-inline-start: -6px;
   color: var(--sx-muted);
 }
 

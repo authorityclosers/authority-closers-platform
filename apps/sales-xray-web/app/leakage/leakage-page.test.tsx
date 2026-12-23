@@ -114,7 +114,6 @@ const view = async (
         report={parseLeakage(value)}
         filters={NO_FILTERS}
         onFilters={() => {}}
-        onAgain={() => {}}
         {...more}
       />,
     ),
@@ -210,8 +209,8 @@ it("opens from each number exactly what it counts", async () => {
   });
   expect(links("now")).toEqual([
     "/reports/leakage?course=A&reason=never_called&now=1",
-    // What to do about them, beside their number.
-    "/leads?view=to_call&step=new",
+    // What to do about them, beside their number: the same course there.
+    "/leads?view=to_call&contact=never&side=inbound&interest=A",
     "/reports/leakage?course=A&reason=gone_quiet&now=1",
     "/reports/leakage?course=A&reason=gone_quiet&now=1",
   ]);
@@ -229,6 +228,14 @@ it("opens from each number exactly what it counts", async () => {
     "/reports/leakage?person=p-2&course=A&seller=1",
     "/reports/leakage?person=p-1&course=A&seller=1",
   ]);
+});
+
+it("opens its own list where Leads can't show the same leads", async () => {
+  await view(withAmounts, {
+    filters: { ...NO_FILTERS, source: "Made-up fair" },
+  });
+  const own = "/reports/leakage?source=Made-up+fair&reason=never_called&now=1";
+  expect(links("now").slice(0, 2)).toEqual([own, own]);
 });
 
 it("keeps one kind of reason in the pipe, and lets go on a second press", async () => {
@@ -372,4 +379,21 @@ it("opens a reason's page, who waits now, and a person's page by the address", a
   await open("person=p-2");
   expect(host.querySelector("[data-part]")).toBeNull();
   expect(calls.desk.mock.calls.at(-1)![0]).toBe("/leakage?person=p-2");
+});
+
+it("draws the page without a line whose date is missing", async () => {
+  const { period, basis, won_back: won } = withAmounts;
+  await view(withAmounts);
+  expect(host.textContent).toContain("Leads that came");
+  await view({
+    ...withAmounts,
+    now: undefined,
+    period: { ...period, start: undefined, end: undefined },
+    basis: { ...basis, start: undefined, end: undefined },
+    won_back: { ...won, start: "?", end: "?" },
+    act_now: withAmounts.act_now.map((item) => ({ ...item, oldest_at: "?" })),
+  });
+  expect(host.textContent).toContain("₹6.4 L");
+  expect(host.textContent).not.toContain("Leads that came");
+  expect(host.textContent).not.toMatch(/oldest|Invalid|NaN/u);
 });

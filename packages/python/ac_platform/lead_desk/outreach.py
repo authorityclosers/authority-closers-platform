@@ -196,16 +196,19 @@ class Window:
     days: tuple[int, ...]  # 0 is Monday
     start: time
     end: time
+    # The company's days off, where these are its work hours: closed, as on a weekly day off.
+    days_off: tuple[date, ...] = ()
 
     def inside(self, local: datetime) -> bool:
-        return local.weekday() in self.days and self.start <= local.time() < self.end
+        return work_hours.works(self, local.date()) and self.start <= local.time() < self.end
 
     def next_open(self, after: datetime, tz: ZoneInfo = IST) -> datetime | None:
         """The first moment at or after ``after`` inside the hours (UTC)."""
         local = after.astimezone(tz)
-        for step in range(15):
+        # Every week has a sending day, and a day off takes away one of them at most.
+        for step in range(15 + 7 * len(self.days_off)):
             day = local.date() + timedelta(days=step)
-            if day.weekday() not in self.days:
+            if not work_hours.works(self, day):
                 continue
             begins = datetime.combine(day, self.start, tzinfo=tz)
             ends = datetime.combine(day, self.end, tzinfo=tz)
@@ -296,12 +299,13 @@ def parse_rules(config: Mapping[str, Any]) -> Rules:
 
 
 def window_for(rules: Rules, config: Mapping[str, Any]) -> Window:
-    """The sending hours in use: the outreach hours set, else the work hours, else 10-20."""
+    """The sending hours in use: the outreach hours set (they say their own days), else the
+    work hours with the company's days off, else 10-20."""
     if rules.quiet is not None:
         return rules.quiet
     hours = work_hours.parse(config)
     if hours is not None:
-        return Window(hours.days, hours.start, hours.end)
+        return Window(hours.days, hours.start, hours.end, hours.days_off)
     return Window(*DEFAULT_HOURS)
 
 

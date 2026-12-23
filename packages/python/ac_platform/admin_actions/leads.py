@@ -5,6 +5,7 @@ key. A bulk change over many leads needs a production snapshot first (runner.py)
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any, Literal
 from uuid import UUID
 
@@ -587,6 +588,21 @@ class HoursInput(TenantInput):
     end: str = Field(default="19:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     pause_leads: bool = False
     breaks: list[BreakInput] | None = Field(default=None, max_length=3)
+    days_off: list[date] | None = Field(
+        default=None, max_length=60, description="Holidays, the whole list; left out, they stay."
+    )
+
+
+async def _days_off(d: Any, hours: Any) -> list[str]:
+    """The company's days off: its work hours', or the ones that wait while it has none."""
+    from ac_platform.lead_desk.leakage import settings as leakage_settings
+
+    found = (
+        hours.days_off
+        if hours is not None
+        else leakage_settings.read((await d.settings())[1]).days_off
+    )
+    return [day.isoformat() for day in found]
 
 
 @action(
@@ -622,6 +638,7 @@ async def rules_set_work_hours(ctx: Ctx, data: HoursInput) -> Outcome:
         if hours is not None
         else {"days": [], "start": "09:30", "end": "19:00", "pause_leads": False, "breaks": []}
     )
+    before["days_off"] = await _days_off(d, hours)
     try:
         command = WorkHoursCommand(
             expected_revision=current.revision,
@@ -632,11 +649,12 @@ async def rules_set_work_hours(ctx: Ctx, data: HoursInput) -> Outcome:
             breaks=None
             if data.breaks is None
             else tuple(BreakTime(start=b.start, end=b.end) for b in data.breaks),
+            days_off=None if data.days_off is None else tuple(data.days_off),
         )
     except ValueError as error:
         raise ActionError(422, "invalid_input", str(error)) from None
     saved = (await lead_desk_call(d.save_work_hours(command))).settings.work_hours
-    after = (
+    after: dict[str, Any] = (
         {
             "days": list(saved.days),
             "start": saved.start,
@@ -647,6 +665,7 @@ async def rules_set_work_hours(ctx: Ctx, data: HoursInput) -> Outcome:
         if saved is not None
         else {"days": []}
     )
+    after["days_off"] = await _days_off(d, saved)
     return Outcome(
         before=before,
         after=after,

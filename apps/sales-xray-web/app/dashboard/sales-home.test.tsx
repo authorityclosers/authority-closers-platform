@@ -25,6 +25,7 @@ vi.mock("../shell/calm/desktop-ui", async (original) => ({
 }));
 
 import { SalesHome } from "./sales-home";
+import { indiaToday, shiftDay } from "./home-day";
 import { resetHomeReads } from "./home-load";
 import { NoticeCenter } from "../notice-center";
 import type { LibrarySubmission } from "../acquisition-client";
@@ -537,6 +538,144 @@ it("says a day has no calls in one line, and never calls one side all clear whil
   )!;
   await act(async () => other.click());
   expect(window.location.search).toBe("?side=cold");
+});
+
+/** Every path asked of the server so far. */
+const asked = () =>
+  vi.mocked(globalThis.fetch).mock.calls.map(([input]) => String(input));
+
+/** Lets a few reads that follow one another finish. */
+const settle = async () => {
+  for (let turn = 0; turn < 12; turn += 1)
+    await act(async () => Promise.resolve());
+};
+
+// 23 Dec 2026: every morning the New layout's Home opened on a tall card with
+// one line in it. It shows how the last day with calls went, past a day off.
+it("shows a computer how the last day went until today's first call, and opens it", async () => {
+  desktopUi.calm = true;
+  const yesterday = shiftDay(indiaToday(), -1);
+  const before = shiftDay(indiaToday(), -2);
+  const seller = "/v1/lead-desk/performance/sellers?days=1";
+  try {
+    answer({
+      "/v1/lead-desk": owner(desk([])),
+      "/v1/lead-desk/team": team({ new: 4 }),
+      [seller]: effort(false),
+      [`${seller}&on=${yesterday}`]: effort(false),
+      [`${seller}&on=${before}`]: effort(true),
+      ...counts("all", 4, 7, 2),
+    });
+    await mount(true);
+    await settle();
+    const card = host.querySelector('[aria-label^="Today\'s calls"]')!;
+    expect(card.textContent).toContain("No calls yet today");
+    expect(card.textContent).toContain("Who to call");
+    const told = Array.from(card.querySelectorAll("dl > div"), (cell) => [
+      cell.querySelector("dt")?.textContent,
+      cell.querySelector("dd")?.textContent,
+    ]);
+    expect(told.slice(0, 3)).toEqual([
+      ["Connected", "7"],
+      ["Calls tried", "17"],
+      ["Not connected", "10"],
+    ]);
+    const day = Array.from(card.querySelectorAll("button")).find(
+      (button) => button.textContent === "2 days ago",
+    )!;
+    await act(async () => day.click());
+    expect(window.location.search).toBe(`?day=${before}`);
+  } finally {
+    desktopUi.calm = false;
+  }
+});
+
+it("looks back four days at most, and a phone asks for none of them", async () => {
+  const seller = "/v1/lead-desk/performance/sellers";
+  const routes = {
+    "/v1/lead-desk": owner(desk([])),
+    "/v1/lead-desk/team": team({ new: 4 }),
+    [`${seller}*`]: effort(false),
+    ...counts("all", 4, 7, 2),
+  };
+  const back = () => asked().filter((path) => path.includes("&on="));
+  answer(routes);
+  await mount(true);
+  await settle();
+  expect(host.textContent).toContain("No calls yet today");
+  expect(back()).toEqual([]);
+  await act(async () => root.unmount());
+  host.remove();
+  resetHomeReads();
+  desktopUi.calm = true;
+  try {
+    answer(routes);
+    await mount(true);
+    await settle();
+    expect(back()).toHaveLength(4);
+    const card = host.querySelector('[aria-label^="Today\'s calls"]')!;
+    expect(card.querySelector("dl")).toBeNull();
+    expect(card.textContent).toBe("No calls yet todayWho to call");
+  } finally {
+    desktopUi.calm = false;
+  }
+});
+
+// 23 Dec 2026: with a past day chosen, its numbers stood under "Calling today"
+// (or "Today" on a phone) and opened today's calls.
+it.each([
+  ["a computer", true],
+  ["a phone", false],
+])("names a chosen day and opens its own calls on %s", async (_, calm) => {
+  desktopUi.calm = calm;
+  const yesterday = shiftDay(indiaToday(), -1);
+  try {
+    window.history.replaceState(null, "", `/dashboard?day=${yesterday}`);
+    answer({
+      "/v1/lead-desk": owner(desk([])),
+      "/v1/lead-desk/team": team({ new: 4 }),
+      "/v1/lead-desk/performance/sellers*": effort(true),
+      ...counts("all", 4, 7, 2),
+    });
+    await mount(true);
+    await settle();
+    const named = calm
+      ? host.querySelector("[aria-label=Yesterday] h3")
+      : host.querySelector("[role=tab]");
+    expect(named?.textContent).toBe("Yesterday");
+    expect(host.textContent).not.toContain("Calling today");
+    const links = Array.from(
+      host.querySelectorAll('a[href^="/analysis/calls"]'),
+      (link) => link.getAttribute("href"),
+    );
+    expect(links.length).toBeGreaterThan(3);
+    for (const link of links) expect(link).toContain("day=yesterday");
+  } finally {
+    desktopUi.calm = false;
+  }
+});
+
+it("opens no list for an older day, which Calls cannot show by itself", async () => {
+  desktopUi.calm = true;
+  const older = shiftDay(indiaToday(), -9);
+  try {
+    window.history.replaceState(null, "", `/dashboard?day=${older}`);
+    answer({
+      "/v1/lead-desk": owner(desk([])),
+      "/v1/lead-desk/team": team({ new: 4 }),
+      "/v1/lead-desk/performance/sellers*": effort(true),
+      ...counts("all", 4, 7, 2),
+    });
+    await mount(true);
+    await settle();
+    expect(host.querySelector("[data-tile=connected] b")?.textContent).toBe(
+      "7",
+    );
+    expect(host.querySelectorAll("a[data-tile]")).toHaveLength(0);
+    expect(host.querySelector('a[href^="/analysis/calls?day="]')).toBeNull();
+  } finally {
+    desktopUi.calm = false;
+  }
 });
 
 // The money in the team's leads stands on both: a phone's lights up once, a

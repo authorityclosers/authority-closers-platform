@@ -14,7 +14,7 @@ import asyncio
 import json
 import logging
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -27,6 +27,7 @@ from ac_platform.lead_desk import allocation
 from ac_platform.lead_desk.history import NOT_INBOUND
 from ac_platform.lead_desk.leakage import settings, story
 from ac_platform.lead_desk.leakage.facts import Concern, Heard, LeadPath, Rules
+from ac_platform.lead_desk.leakage.judge import fault
 from ac_platform.lead_desk.leakage.words import concern_key
 from ac_platform.lead_desk.models import Lead
 from ac_platform.lead_desk.older_leads import META_TEST_LEAD
@@ -60,6 +61,8 @@ PRICE: Final = "money.price_quoted"
 NEXT_STEPS: Final[tuple[str, ...]] = ("commitment.next_step", "commitment.follow_up")
 SAID: Final[tuple[str, ...]] = (OBJECTION, QUESTION, PRICE, *NEXT_STEPS)
 QUOTE: Final = 300
+# From here on it is some other number, not what anybody asks for a course.
+NO_PRICE: Final = 10**12
 
 
 @dataclass(slots=True)
@@ -200,8 +203,10 @@ async def _which(desk: LeadDesk) -> tuple[Any, ...]:
     )
 
 
-async def _leads(desk: LeadDesk) -> tuple[list[story.LeadRow], bool]:
-    """The newest leads, and whether there are more than one report reads."""
+async def _leads(
+    desk: LeadDesk, only: Collection[UUID] | None = None
+) -> tuple[list[story.LeadRow], bool]:
+    """The newest leads, or only these; and whether there are more than one report reads."""
     rows = (
         await desk.db.execute(
             select(
@@ -219,7 +224,7 @@ async def _leads(desk: LeadDesk) -> tuple[list[story.LeadRow], bool]:
                 Lead.interest,
                 Lead.last_submission_id,
             )
-            .where(*await _which(desk))
+            .where(*await _which(desk), *(() if only is None else (Lead.id.in_(only),)))
             .order_by(Lead.created_at.desc(), Lead.id)
             .limit(MAX_LEADS + 1)
         )
@@ -408,7 +413,7 @@ def rupees(value: Mapping[str, Any]) -> int | None:
             amount = Decimal(str(value.get(name)))
         except InvalidOperation:
             continue
-        if amount.is_finite() and amount > 0:
+        if amount.is_finite() and 0 < amount < NO_PRICE:
             return int(amount)
     return None
 
@@ -452,10 +457,15 @@ def _tell(
         try:
             history = _history(written[lead.id], people) if lead.id in written else ()
             path, calls = story.tell(lead, history, beside)
-        except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError):
+        except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError) as error:
             # One line nobody can read must not cost the company its whole report: that lead
-            # is left out, and which one it was is in the log.
-            log.exception("leakage: a lead's history could not be read", extra={"lead": lead.id})
+            # is left out, and which one it was is in the log, by its id alone.
+            log.error(
+                "leakage: the history of lead %s could not be read: %s",
+                lead.id,
+                fault(error),
+                extra={"lead": lead.id},
+            )
             continue
         told.hidden |= calls.hidden
         if path is not None:
@@ -487,15 +497,25 @@ async def _ways(desk: LeadDesk, leads: Sequence[story.LeadRow]) -> list[_Told]:
     return told
 
 
-async def load(desk: LeadDesk, now: datetime) -> Loaded:
-    """The organisation's leads as facts, its own rules, and who the people are."""
-    revision, config = await desk.settings()
-    leads, cut = await _leads(desk)
+async def _paths(desk: LeadDesk, leads: Sequence[story.LeadRow]) -> list[LeadPath]:
     paths: list[LeadPath] = []
     for told in await _ways(desk, leads):
         heard = await _heard(desk, told)
         paths += [story.with_heard(path, heard.get(path.lead_id, ())) for path in told.paths]
-    paths = await asyncio.to_thread(_with_courses, paths, leads)
+    return paths
+
+
+async def heard_now(desk: LeadDesk, ids: Collection[UUID]) -> dict[UUID, tuple[Heard, ...]]:
+    """What a few leads' recorded calls say as they stand at this moment, by the same rules."""
+    leads, _ = await _leads(desk, ids)
+    return {path.lead_id: path.heard for path in await _paths(desk, leads)}
+
+
+async def load(desk: LeadDesk, now: datetime) -> Loaded:
+    """The organisation's leads as facts, its own rules, and who the people are."""
+    revision, config = await desk.settings()
+    leads, cut = await _leads(desk)
+    paths = await asyncio.to_thread(_with_courses, await _paths(desk, leads), leads)
     names = await desk._names(people_of(paths))
     return Loaded(paths, settings.rules_of(config, cut=cut), names, revision)
 

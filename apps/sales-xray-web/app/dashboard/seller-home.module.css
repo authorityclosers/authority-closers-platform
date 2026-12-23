@@ -2824,7 +2824,8 @@ a.nextName:active::after,
 
 .headPill[data-tone="late"] {
   background: var(--lx-danger);
-  color: white;
+  /* White on the light theme's red, dark on the dark theme's coral. */
+  color: var(--lx-surface);
 }
 
 .headPill[data-tone="violet"] {
@@ -2844,24 +2845,32 @@ a.nextName:active::after,
 
 /* Whose task always sits beside the lead, on the one line (owner, 11 Dec
    2026: Aditya dropping under a long name "feels wrong"): the lead's name
-   gives way with "…", the chip keeps its size. */
+   gives way and slides, the chip keeps its size. */
 .homeCard[data-look="list"] .listWho {
   flex-wrap: nowrap;
   min-width: 0;
 }
 
 .homeCard[data-look="list"] .listWho > span:not(.sellerChip) {
-  display: block;
+  display: flex;
   flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .homeCard[data-look="list"] .listWho > span:not(.sellerChip) > svg {
-  vertical-align: -1px;
-  margin-right: 4px;
+  flex: none;
+}
+
+/* Wider screens, where a name doesn't slide. */
+@media (min-width: 600px) {
+  .homeCard[data-look="list"] .listWho > span:not(.sellerChip) > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 .homeCard[data-look="list"] .listWho > .sellerChip {

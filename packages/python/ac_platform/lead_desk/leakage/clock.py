@@ -10,6 +10,7 @@ days is one running sum, kept per set of work hours.
 from __future__ import annotations
 
 from bisect import bisect_right
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
 from typing import Final
@@ -45,6 +46,11 @@ class _Calendar:
     __slots__ = ("hours", "table")
 
     def __init__(self, hours: work_hours.WorkHours) -> None:
+        # Breaks that fill the whole day would leave no work time at all, and then nothing could
+        # be early or late: the hours count without them, as the report's own page says them.
+        every_day = replace(hours, days=tuple(range(7)), days_off=())
+        if not work_hours.day_spans(every_day, date.fromordinal(_EPOCH_DAY)):
+            hours = replace(hours, breaks=())
         self.hours = hours
         self.table: _Table | None = None
 
@@ -103,11 +109,13 @@ def waited(hours: work_hours.WorkHours, since: datetime, until: datetime) -> int
 
 def deadline(hours: work_hours.WorkHours, since: datetime, minutes: int) -> datetime:
     """The moment ``minutes`` of work time after ``since`` have passed; with none, ``since``
-    itself or the next opening."""
+    itself or the next opening, and ``since`` where nobody ever works."""
     calendar = _calendar(hours)
     low = _moment(since)
     table = calendar.around(low, low)
     _, _, opens, shuts, before = table
+    if not opens:
+        return since
     if minutes <= 0:
         place = bisect_right(shuts, low)
         return _when(max(low, opens[place])) if place < len(opens) else since

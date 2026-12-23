@@ -729,6 +729,13 @@ a.row {
   background: var(--sx-fill);
 }
 
+/* A line of words on its way, as high as the words. */
+.ghostLine {
+  display: block;
+  width: min(16rem, 70%);
+  margin: 4px 0;
+}
+
 /* ---------- A sheet's form: one field, one Save ---------- */
 
 .sheetForm {

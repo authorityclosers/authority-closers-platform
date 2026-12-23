@@ -273,6 +273,15 @@ body.sales-xray-document {
   font-family: var(--lx-font-ui);
 }
 
+/* On a computer a control speaks the app's own font; a browser would give it
+   Arial. No weight here, so a rule that names a font still wins. A phone keeps
+   every screen as it is: the call report there is pixel for pixel the owner's. */
+@media (min-width: 900px) {
+  :where(.sales-xray-document) :where(button, input, select, textarea) {
+    font-family: inherit;
+  }
+}
+
 .sales-xray-live-data-banner {
   position: sticky;
   z-index: 1000;
@@ -2608,7 +2617,7 @@ body.sales-xray-document {
     overflow-wrap: anywhere;
   }
   .mono {
-    font-family: var(--lx-font-mono);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
     font-size: var(--sx-text-2xs);
   }
   .weight-comparison {

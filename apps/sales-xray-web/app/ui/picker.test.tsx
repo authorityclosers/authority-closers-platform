@@ -336,6 +336,32 @@ it("in float mode floats above a clipping card on a computer and is the sheet on
   }
 });
 
+it("tells a tap on the chosen row only to who asks for it", async () => {
+  const onChange = vi.fn();
+  const onAgain = vi.fn();
+  const pickNew = async (again?: typeof onAgain) => {
+    await act(async () =>
+      root.render(
+        <Picker
+          title="Pipeline stage"
+          value="new"
+          options={OPTIONS}
+          onChange={onChange}
+          onAgain={again}
+        />,
+      ),
+    );
+    await act(async () => button().click());
+    await act(async () => options()[0].click());
+    expect(button().getAttribute("aria-expanded")).toBe("false");
+  };
+  await pickNew();
+  expect(onAgain).not.toHaveBeenCalled();
+  await pickNew(onAgain);
+  expect(onAgain).toHaveBeenCalledExactlyOnceWith("new");
+  expect(onChange).not.toHaveBeenCalled();
+});
+
 // Leads part 03: a row with nothing in it stays listed and tappable, muted.
 it("marks a row with nothing in it, and still picks it", async () => {
   const onChange = vi.fn();

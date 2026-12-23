@@ -1322,6 +1322,7 @@
   align-items: center;
   gap: 6px;
   padding: 0 12px 0 10px;
+  border: 0;
   border-radius: var(--lx-radius-pill);
   background: var(--lx-teal);
   color: var(--lx-on-teal);
@@ -3434,7 +3435,8 @@ span.homeName {
     width: 56px;
     height: 56px;
     margin: 0;
-    color: var(--lx-on-teal);
+    /* White on the green in both themes, as Call and Team are. */
+    color: var(--sx-gloss-ink);
     transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
   }
 

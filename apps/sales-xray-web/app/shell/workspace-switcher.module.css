@@ -199,7 +199,7 @@ a.trigger {
     background: var(--sx-surface);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    box-shadow: var(--sx-shadow-3);
+    box-shadow: var(--sx-shadow-float);
   }
 
   :global(html[data-ui="calm"]) .trigger {

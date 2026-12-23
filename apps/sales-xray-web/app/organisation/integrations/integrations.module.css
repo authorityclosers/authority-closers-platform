@@ -278,7 +278,7 @@ p.inset {
   place-items: center;
   border-radius: 11px;
   background: var(--sx-accent-soft);
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 .rowIcon[data-kind="tile"] {

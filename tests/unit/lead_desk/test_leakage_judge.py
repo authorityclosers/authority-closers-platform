@@ -3,7 +3,7 @@ be judged; and who, if anybody, it is said of."""
 
 from __future__ import annotations
 
-from datetime import datetime, time
+from datetime import UTC, datetime, time
 from typing import Any
 from uuid import UUID
 
@@ -303,6 +303,22 @@ def test_an_agreed_later_call_is_not_quiet() -> None:
     later = (Promise(at(2, "11:10"), at(16), ASHA),)
     judged = look(calls=(call(2), call(16)), promises=later, **CLOSED)
     assert said(judged, "gone_quiet") is None
+
+
+@pytest.mark.parametrize("zone", [IST, UTC])
+def test_a_call_agreed_for_the_last_day_there_is(zone: Any) -> None:
+    def agreed(due: datetime) -> Judged:
+        return look(calls=(call(2),), promises=(Promise(at(2, "11:10"), due, ASHA),), **CLOSED)
+
+    judged = agreed(datetime(9999, 12, 31, 23, 45, tzinfo=zone))
+    assert said(judged, "gone_quiet") is None
+    # As with any other day after the lead was closed.
+    later = agreed(at(29))
+    assert (judged.found, judged.first, judged.primary) == (
+        later.found,
+        later.first,
+        later.primary,
+    )
 
 
 def test_in_money_only_the_first_days_count() -> None:

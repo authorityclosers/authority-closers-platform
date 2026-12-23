@@ -2,18 +2,25 @@
 
 One organisation's leads are read once, then judged and counted away from the event loop.
 The leads behind a number come from the same reading by the same rules, so every count opens
-exactly the leads it counts."""
+exactly the leads it counts.
+
+A request signs in anew for every short look at the database and lets go of it in between.
+While leads are judged, or while it waits for a reading somebody else began, it holds neither
+a connection nor the locks of the person's sign-in. What it tells at the end it tells only to
+somebody who is still allowed to see it."""
 
 from __future__ import annotations
 
 import asyncio
 from collections import Counter
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import AsyncIterator, Callable, Iterable, Sequence
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from itertools import count
 from typing import TYPE_CHECKING, Any, Final, Literal
 from uuid import UUID
+from weakref import WeakValueDictionary
 
 from sqlalchemy import select, text
 
@@ -32,7 +39,12 @@ if TYPE_CHECKING:
     from ac_platform.lead_desk.store import LeadDesk
 
 Group = Literal["affected", "compared", "now"]
+# Signs the person in for one short look at the database; called again for the next one.
+SignIn = Callable[[], "AbstractAsyncContextManager[LeadDesk]"]
 
+# Seconds one answer may take with all its waiting. The web stops listening after 15
+# (reports/report-read.ts) and asks again.
+BUDGET: Final = 12.0
 PAGE: Final = 40
 LONGEST_DAYS: Final = 400
 # Courses and sources offered as a filter: people type many more than anybody would pick from.
@@ -63,13 +75,17 @@ class Asked:
     source: str | None = None
 
 
-async def report(desk: LeadDesk, asked: Asked) -> view.LeakageReport:
+async def report(sign_in: SignIn, asked: Asked) -> view.LeakageReport:
     """What goes wrong with this company's leads and what it could earn more, in one period
     and for everybody, one person, one course or one source."""
-    asked = await _checked(desk, asked)
-    found = await _worked(desk, asked)
-    people = await _people(desk, found.loaded.names, found.loaded.names)
-    return await asyncio.to_thread(_report, found, people, desk.viewer.can_manage)
+    async with sign_in() as desk:
+        asked = await _checked(desk, asked)
+        look = await _look(desk)
+    found = await _worked(sign_in, look, asked)
+    async with _again(sign_in, look) as desk:
+        people = await _people(desk, found.loaded.names, found.loaded.names)
+        can_manage = desk.viewer.can_manage
+    return await asyncio.to_thread(_report, found, people, can_manage)
 
 
 def _report(
@@ -94,30 +110,39 @@ def _report(
 
 
 async def leads(
-    desk: LeadDesk, asked: Asked, *, key: str, group: Group = "affected", after: int = 0
+    sign_in: SignIn, asked: Asked, *, key: str, group: Group = "affected", after: int = 0
 ) -> view.LeakageLeads:
     """The leads behind one number, with what happened to each and how it ended: those that
     count under it first, the newest first; the longest waiting first for those that wait
     now, the latest sale first for those won back."""
-    asked = await _checked(desk, asked)
-    if key not in KEYS[group]:
-        raise DeskError(422, "Pick one of the report's reasons.")
-    if after < 0:
-        raise DeskError(422, "Open this list again.")
-    kept = await _worked(desk, asked)
+    async with sign_in() as desk:
+        asked = await _checked(desk, asked)
+        if key not in KEYS[group]:
+            raise DeskError(422, "Pick one of the report's reasons.")
+        if after < 0:
+            raise DeskError(422, "Open this list again.")
+        this = (desk.viewer.person_id, asked, group, key)
+        goes_on = after > 0 and _told_from_kept(desk.tenant_id, this)
+        look = await _look(desk, goes_on=goes_on)
+    kept = await _worked(sign_in, look, asked)
     found = await asyncio.to_thread(_evidence, kept.worked, key, group)
     page = found[after : after + PAGE]
-    names = await _lead_names(desk, [path.lead_id for path, _ in page])
-    rows = tuple(
-        _row(path, case, key, kept.loaded.rules, names[path.lead_id])
-        for path, case in page
-        if path.lead_id in names
-    )
+    async with _again(sign_in, look) as desk:
+        names = await _lead_names(desk, [path.lead_id for path, _ in page])
+        if goes_on:
+            page = await _still_said(desk, page, key)
+        rows = tuple(
+            _row(path, case, key, kept.loaded.rules, names[path.lead_id])
+            for path, case in page
+            if path.lead_id in names
+        )
+        people = await _people(desk, kept.loaded.names, {row.person_id for row in rows})
+    kept.reading.told.add(this)
     return view.LeakageLeads(
         key=key,
         total=len(found),
         leads=rows,
-        people=await _people(desk, kept.loaded.names, {row.person_id for row in rows}),
+        people=people,
         next=after + PAGE if len(found) > after + PAGE else None,
     )
 
@@ -140,23 +165,56 @@ def _evidence(
 # ----- one reading for the report and its lists -----------------------------------------
 
 
+_List = tuple[UUID, Asked, Group, str]
+
+
 @dataclass(frozen=True, slots=True)
-class _Kept:
-    """One company's leads as they were read, and what was worked out from them."""
+class _Look:
+    """What a request knows once the person is signed in: who asks, when it came, and what
+    had been written by then (``_MARK``, or only ``_RULES`` for a list that goes on)."""
+
+    number: int
+    tenant_id: UUID
+    person_id: UUID
+    at: datetime
+    mark: tuple[Any, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _Reading:
+    """One company's leads as they were read, and when that began."""
 
     number: int
     mark: tuple[Any, ...]
     at: datetime
-    asked: Asked
     loaded: read.Loaded
+    # The lists told from it: to whom, and what was asked. They go on from it.
+    told: set[_List] = field(default_factory=set)
+
+
+@dataclass(frozen=True, slots=True)
+class _Kept:
+    """A reading, and what was worked out from it."""
+
+    reading: _Reading
+    asked: Asked
     worked: engine.Worked
+
+    @property
+    def loaded(self) -> read.Loaded:
+        return self.reading.loaded
 
 
 _kept: dict[UUID, _Kept] = {}
-_numbers = count()
+# Requests and readings in the order they came.
+_numbers = count(1)
+# A company's lock while its leads are read and judged; None: this worker's one turn to read.
+# Each is there for as long as somebody holds it or waits for it.
+_locks: WeakValueDictionary[UUID | None, asyncio.Lock] = WeakValueDictionary()
+# Readings that have begun: each ends on its own, whoever is still there to hear of it.
+_begun: set[asyncio.Task[_Kept]] = set()
 # Whether anything was written since: settings, history lines, leads and amounts, and what a
-# call said.
-# Words taken back, marked sensitive or erased are gone from the very next look.
+# call said. Words taken back, marked sensitive or erased are gone from the very next look.
 _MARK: Final = text("""
     SELECT (SELECT revision FROM lead_desk_settings WHERE tenant_id = :tenant),
         e.lines, e.newest, l.leads, l.newest, o.facts, o.newest,
@@ -172,37 +230,132 @@ _MARK: Final = text("""
          (SELECT count(*) + count(erased_at) AS facts, max(created_at) AS newest
           FROM call_objects WHERE tenant_id = :tenant AND type_key = ANY(:kinds)) o
 """)
+# Its first number alone: for a list that goes on, only the settings must still be the same.
+_RULES: Final = text("SELECT (SELECT revision FROM lead_desk_settings WHERE tenant_id = :tenant)")
 
 
-async def _worked(desk: LeadDesk, asked: Asked) -> _Kept:
-    """The company's leads, judged. A number is tapped right after it is read and a list goes
-    on page by page, so one reading serves them for a minute, as long as nothing was written
-    since: they then agree to the last lead."""
-    written = await desk.db.execute(_MARK, {"tenant": desk.tenant_id, "kinds": list(read.SAID)})
-    mark = tuple(written.one())
-    kept = _kept.get(desk.tenant_id)
-    if kept is not None and kept.mark == mark and timedelta(0) <= desk.now - kept.at < KEPT_FOR:
-        if kept.asked == asked:
-            return kept
-        at, loaded = kept.at, kept.loaded
+def _told_from_kept(tenant_id: UUID, this: _List) -> bool:
+    kept = _kept.get(tenant_id)
+    return kept is not None and this in kept.reading.told
+
+
+async def _written(desk: LeadDesk) -> tuple[Any, ...]:
+    found = await desk.db.execute(_MARK, {"tenant": desk.tenant_id, "kinds": list(read.SAID)})
+    return tuple(found.one())
+
+
+async def _look(desk: LeadDesk, *, goes_on: bool = False) -> _Look:
+    number = next(_numbers)
+    if goes_on:
+        mark = tuple((await desk.db.execute(_RULES, {"tenant": desk.tenant_id})).one())
     else:
-        at, loaded = desk.now, await read.load(desk, desk.now)
-    worked = await asyncio.to_thread(_work, loaded, asked, at)
-    kept = _Kept(next(_numbers), mark, at, asked, loaded, worked)
-    _kept.pop(desk.tenant_id, None)
-    _kept[desk.tenant_id] = kept
+        mark = await _written(desk)
+    return _Look(number, desk.tenant_id, desk.viewer.person_id, desk.now, mark)
+
+
+@asynccontextmanager
+async def _again(sign_in: SignIn, look: _Look) -> AsyncIterator[LeadDesk]:
+    """Signed in once more: the same person, still in this company and still allowed to see
+    the team."""
+    async with sign_in() as desk:
+        desk._require_team_view()
+        if (desk.tenant_id, desk.viewer.person_id) != (look.tenant_id, look.person_id):
+            raise DeskError(409, "You are in another company now. Open this page again.")
+        yield desk
+
+
+def _good(look: _Look) -> _Kept | None:
+    """The company's last reading, where it may answer this request. A number is tapped right
+    after it is read, so one reading serves the report and its lists for a minute, as long as
+    nothing was written since: they then agree to the last lead. A list that goes on stays
+    with the reading its page before came from for that minute, unless the settings changed.
+    And whoever waited may have any reading that began after they came: it missed nothing
+    they could know of."""
+    kept = _kept.get(look.tenant_id)
+    if kept is None:
+        return None
+    reading = kept.reading
+    if reading.number > look.number:
+        return kept
+    # Below zero for whoever came while the reader was signing in once more.
+    young = look.at - reading.at < KEPT_FOR
+    return kept if young and reading.mark[: len(look.mark)] == look.mark else None
+
+
+async def _worked(sign_in: SignIn, look: _Look, asked: Asked) -> _Kept:
+    """The company's leads, judged. One request reads them; the others of the same company
+    wait and take what it found, or one of them reads again if it found nothing. Readings of
+    several companies come one after the other; leads that are in hand wait for no other
+    company's."""
+    kept = _good(look)
+    if kept is not None and kept.asked == asked:
+        return kept
+    async with AsyncExitStack() as held:
+        await held.enter_async_context(_lock(look.tenant_id))
+        kept = _good(look)
+        if kept is not None and kept.asked == asked:
+            return kept
+        if kept is None:
+            await held.enter_async_context(_lock(None))
+        reading = kept.reading if kept is not None else None
+        # What has begun also ends when this request's time is up, or when nobody waits for
+        # it any more: who reads next has waited longest, and a reading thrown away would
+        # only begin again for the next one. The others find it, and only then does the next
+        # reading begin.
+        work = asyncio.create_task(_read_and_judge(held.pop_all(), sign_in, look, reading, asked))
+    _begun.add(work)
+    work.add_done_callback(_begun.discard)
+    return await asyncio.shield(work)
+
+
+def _lock(whose: UUID | None) -> asyncio.Lock:
+    lock = _locks.get(whose)
+    if lock is None:
+        lock = _locks[whose] = asyncio.Lock()
+    return lock
+
+
+async def _read(sign_in: SignIn, look: _Look) -> _Reading:
+    number = next(_numbers)
+    async with _again(sign_in, look) as desk:
+        # What had been written before the leads are read, never after: at worst they are
+        # read once more than needed.
+        mark = await _written(desk)
+        return _Reading(number, mark, desk.now, await read.load(desk, desk.now))
+
+
+async def _read_and_judge(
+    held: AsyncExitStack[bool | None],
+    sign_in: SignIn,
+    look: _Look,
+    reading: _Reading | None,
+    asked: Asked,
+) -> _Kept:
+    async with held:
+        if reading is None:
+            # A time of its own, from here on.
+            async with asyncio.timeout(BUDGET):
+                reading = await _read(sign_in, look)
+        worked = await asyncio.to_thread(_work, reading.loaded, asked, reading.at)
+        kept = _Kept(reading, asked, worked)
+        _keep(look.tenant_id, kept)
+        return kept
+
+
+def _keep(tenant_id: UUID, kept: _Kept) -> None:
+    _kept.pop(tenant_id, None)
+    _kept[tenant_id] = kept
     while len(_kept) > 1 and sum(len(one.loaded.paths) for one in _kept.values()) > KEPT_LEADS:
         forget(next(iter(_kept)))
     # By its number: the timer itself must not hold on to the leads.
     asyncio.get_running_loop().call_later(
-        KEPT_FOR.total_seconds(), _let_go, desk.tenant_id, kept.number
+        KEPT_FOR.total_seconds(), _let_go, tenant_id, kept.reading.number
     )
-    return kept
 
 
 def _let_go(tenant_id: UUID, number: int) -> None:
     kept = _kept.get(tenant_id)
-    if kept is not None and kept.number == number:
+    if kept is not None and kept.reading.number == number:
         forget(tenant_id)
 
 
@@ -292,10 +445,37 @@ async def _people(
 
 
 async def _lead_names(desk: LeadDesk, ids: Sequence[UUID]) -> dict[UUID, str]:
+    """The names of these leads; one that was deleted, put in the Bin or merged since the
+    list was read opens nowhere any more and has none."""
     rows = await desk.db.execute(
-        select(Lead.id, Lead.name).where(Lead.tenant_id == desk.tenant_id, Lead.id.in_(ids))
+        select(Lead.id, Lead.name).where(
+            Lead.tenant_id == desk.tenant_id,
+            Lead.id.in_(ids),
+            Lead.binned_at.is_(None),
+            Lead.merged_into_id.is_(None),
+        )
     )
     return dict(rows.tuples().all())
+
+
+async def _still_said(
+    desk: LeadDesk, page: list[tuple[LeadPath, engine.Case | None]], key: str
+) -> list[tuple[LeadPath, engine.Case | None]]:
+    """A list that goes on comes from an earlier reading. A lead that stands in it for what
+    was said in a call stays only while that call says the same: what was taken back, marked
+    sensitive, made private or erased since is told no more, nor what followed from it."""
+    calls = {
+        path.lead_id: finding.heard
+        for path, case in page
+        if case is not None
+        and (finding := case.judged.found.get(key)) is not None
+        and finding.heard is not None
+    }
+    if not calls:
+        return page
+    said = await read.heard_now(desk, list(calls))
+    gone = {lead for lead, heard in calls.items() if heard not in said.get(lead, ())}
+    return [(path, case) for path, case in page if path.lead_id not in gone]
 
 
 def _row(

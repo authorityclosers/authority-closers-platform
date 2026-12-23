@@ -711,6 +711,21 @@ it("puts the next try in the team's own hours, skipping days off", () => {
   expect(inTeamHours(ist("2026-11-28T21:00:00"), monSat)).toEqual(
     ist("2026-11-30T10:00:00"),
   );
+  // The company is off on Monday and Tuesday too: Wednesday 10:00, in any clock.
+  const festival = { ...monSat, days_off: ["2026-11-30", "2026-12-01"] };
+  expect(inTeamHours(ist("2026-11-28T21:00:00"), festival)).toEqual(
+    ist("2026-12-02T10:00:00"),
+  );
+  expect(inTeamHours(ist("2026-11-30T15:00:00"), festival)).toEqual(
+    ist("2026-12-02T10:00:00"),
+  );
+  // More days off than a week has: still the first day they work again.
+  const closed = Array.from({ length: 12 }, (_, day) =>
+    new Date(Date.UTC(2026, 10, 27 + day)).toISOString().slice(0, 10),
+  );
+  expect(
+    inTeamHours(ist("2026-11-27T15:00:00"), { ...monSat, days_off: closed }),
+  ).toEqual(ist("2026-12-09T10:00:00"));
   // Early morning: that day's 10:00, after the 9:30 opening.
   expect(inTeamHours(ist("2026-11-27T04:02:00"), monSat)).toEqual(
     ist("2026-11-27T10:00:00"),
@@ -726,12 +741,29 @@ it("puts the next try in the team's own hours, skipping days off", () => {
       inTeamHours(ist("2026-11-30T10:00:00"), monSat).getTime(),
     ).setSeconds(0, 0),
   );
+  // After a talk on the day before Christmas, a day off: the day after it.
+  const eve = talkedNext(ist("2026-12-24T15:00:00"), {
+    ...monSat,
+    days_off: ["2026-12-25"],
+  });
+  expect(new Date(eve.custom).getTime()).toBe(
+    ist("2026-12-26T10:00:00").getTime(),
+  );
   // After a talk on Friday, with a Monday to Friday team: Monday 10:00.
   const weekdays = { ...monSat, days: [0, 1, 2, 3, 4] };
   const talked = talkedNext(ist("2026-11-27T15:00:00"), weekdays);
   expect(talked.pick).toBe("custom");
   expect(new Date(talked.custom).getTime()).toBe(
     ist("2026-11-30T10:00:00").getTime(),
+  );
+  // A team that calls two days a week: both closed cost it the whole week.
+  const weekend = {
+    ...monSat,
+    days: [5, 6],
+    days_off: ["2026-12-26", "2026-12-27"],
+  };
+  expect(inTeamHours(ist("2026-12-22T21:00:00"), weekend)).toEqual(
+    ist("2027-01-02T10:00:00"),
   );
 });
 

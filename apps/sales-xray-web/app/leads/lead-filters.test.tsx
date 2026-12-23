@@ -107,6 +107,35 @@ it("retries source choices from a corner card and clears it after recovery", asy
   expect(option("Spring")).toBeDefined();
 });
 
+it("keeps the page's own picks when the next filter is chosen", async () => {
+  // On a phone Stage, Came in and Tag are rows the page draws and applies: the
+  // open sheet hears of them through its filters (23 Dec 2026).
+  const onApply = vi.fn();
+  const sheet = (filters: LeadFilters) =>
+    act(async () =>
+      root.render(
+        <FilterSheet
+          open
+          onClose={() => undefined}
+          filters={filters}
+          defaultWho="team"
+          canPickWho
+          pipes={[]}
+          onApply={onApply}
+        />,
+      ),
+    );
+  await sheet(NONE);
+  await sheet({ ...NONE, more: { created: "today", tag: "vip" } });
+  await openChoices("Lead source");
+  await act(async () => option("Added by hand").click());
+  expect(onApply.mock.lastCall?.[0].more).toMatchObject({
+    created: "today",
+    tag: "vip",
+    source: "manual",
+  });
+});
+
 // Each is one row like the rest of the sheet, not a box of its own (22 Dec 2026).
 it("lists campaigns, ad sets, ads and forms by name and filters by their id", async () => {
   vi.mocked(readSourceOptions).mockResolvedValue({

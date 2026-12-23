@@ -21,6 +21,22 @@ describe("Recent (Home's panel)", () => {
     expect(stored()).toHaveLength(RECENT_LIMIT);
   });
 
+  it("keeps one row for a page opened again with other filters", () => {
+    recordRecent("/organisation/insights?days=30", "Insights", "page");
+    recordRecent("/settings/help", "Help & support", "page");
+    recordRecent("/organisation/insights?days=90", "Insights", "page");
+    expect(stored().map((r) => r.href)).toEqual([
+      "/organisation/insights?days=90",
+      "/settings/help",
+    ]);
+    // Two leads may share a name, and two views of a page their own names.
+    recordRecent("/leads/a", "Asha", "lead");
+    recordRecent("/leads/b", "Asha", "lead");
+    recordRecent("/leads?tab=board", "Board", "page");
+    recordRecent("/leads?tab=tasks", "Tasks", "page");
+    expect(stored()).toHaveLength(6);
+  });
+
   it("names what an address is", () => {
     expect(recentKind("/leads/123")).toBe("lead");
     expect(recentKind("/leads")).toBe("page");

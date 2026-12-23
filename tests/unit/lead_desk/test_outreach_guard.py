@@ -4,7 +4,8 @@ sending hours, channel modes, STOP, the lead's state, overrides, what counts, an
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, time, timedelta
+from dataclasses import replace
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import uuid4
 
 import pytest
@@ -232,6 +233,35 @@ def test_statuses_move_forward_only() -> None:
     assert outreach.advance("failed", at, "delivered", at + timedelta(seconds=1))  # a retry
     assert not outreach.advance("failed", at, "sent", at + timedelta(seconds=1))
     assert not outreach.advance("expired", at, "sent", at + timedelta(seconds=1))
+
+
+def test_a_company_day_off_closes_the_sending_hours_like_a_sunday() -> None:
+    hours = {"days": [0, 1, 2, 3, 4, 5], "start": "10:00", "end": "20:00"}
+    work = {"work_hours": {**hours, "days_off": ["2026-11-24", "2026-11-25"]}}
+    window = outreach.window_for(Rules(), work)
+    assert window == replace(WORK, days_off=(date(2026, 11, 24), date(2026, 11, 25)))
+    # Tuesday at noon, with Tuesday and Wednesday off: it opens on Thursday at 10:00 IST.
+    thursday = datetime(2026, 11, 26, 4, 30, tzinfo=UTC)
+    person = check(Facts(), window=window)
+    engine = check(Facts(), window=window, sender="automation")
+    assert (person.verdict, engine.verdict) == ("warn", "block")
+    assert engine.quiet_until == engine.next_ok_at == thursday
+    assert check(Facts(), now=thursday, window=window, sender="automation").verdict == "ok"
+    # A lead who wrote today is answered on a day off too.
+    wrote = Facts(last_inbound={"whatsapp": NOON - timedelta(hours=1)})
+    assert check(wrote, window=window, sender="automation").verdict == "ok"
+    # The day limit waits past the days off as well.
+    monday = datetime(2026, 11, 23, 6, 30, tzinfo=UTC)
+    touched = Facts(touches=(touch(monday - timedelta(hours=1)),))
+    assert check(touched, now=monday, window=window, sender="automation").next_ok_at == thursday
+    # A closing of several weeks still says when it opens again.
+    month = tuple(date(2026, 11, 24) + timedelta(days=n) for n in range(28))
+    assert replace(WORK, days_off=month).next_open(NOON) == datetime(
+        2026, 12, 22, 4, 30, tzinfo=UTC
+    )
+    # Sending hours the company set for itself say their own days.
+    own = {**work, "outreach": {"quiet": {**hours, "start": "09:00"}}}
+    assert outreach.window_for(outreach.parse_rules(own), own) == replace(WORK, start=time(9))
 
 
 def test_rules_parse_with_defaults_and_bounds() -> None:

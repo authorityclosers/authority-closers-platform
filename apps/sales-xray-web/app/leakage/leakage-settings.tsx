@@ -195,7 +195,9 @@ export function LeakageSettingsSheet({
     const ending = new AbortController();
     readLeakageSettings(ending.signal).then(
       (next) => {
-        if (!ending.signal.aborted) setSaved(next);
+        if (ending.signal.aborted) return;
+        setSaved(next);
+        setFailed(false);
       },
       () => {
         if (!ending.signal.aborted) setFailed(true);
@@ -250,6 +252,11 @@ export function LeakageSettingsSheet({
     }
   };
 
+  const again = () => {
+    setFailed(false);
+    setRound((before) => before + 1);
+  };
+
   return (
     <Sheet
       data-sx-feature="leakage_settings_sheet"
@@ -257,7 +264,24 @@ export function LeakageSettingsSheet({
       onClose={onClose}
       title="Change how it's worked out"
       footer={
-        failed ? undefined : (
+        failed && saved ? (
+          // Somebody saved first and their values didn't come: read again
+          // before anything can be saved on top of them.
+          <div className={styles.again} role="alert">
+            <p>
+              The newest settings didn&apos;t load. What you changed is still
+              here.
+            </p>
+            <Button
+              variant="primary"
+              className={styles.save}
+              data-sx-feature="leakage_settings_again"
+              onClick={again}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : failed ? undefined : (
           <Button
             variant="primary"
             className={styles.save}
@@ -274,10 +298,7 @@ export function LeakageSettingsSheet({
         <DidntLoad
           what="These settings"
           note="Nothing was changed."
-          onRetry={() => {
-            setFailed(false);
-            setRound((before) => before + 1);
-          }}
+          onRetry={again}
         />
       ) : (
         <form

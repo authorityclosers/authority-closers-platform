@@ -18,7 +18,7 @@
   min-width: 0;
 }
 
-/* The page's name: the top bar says it on a phone and on a wide screen. */
+/* The page's name: the top bar says it at every width. */
 .title {
   position: absolute;
   width: 1px;
@@ -28,21 +28,6 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-@media (min-width: 900px) and (max-width: 1099.98px) {
-  .title {
-    position: static;
-    width: auto;
-    height: auto;
-    margin: 0;
-    overflow: visible;
-    clip-path: none;
-    font-family: var(--lx-font-display);
-    font-size: var(--sx-text-xl);
-    font-weight: 750;
-    line-height: var(--sx-leading-28);
-  }
 }
 
 /* ---------- Search, and how many ---------- */
@@ -229,7 +214,9 @@
   display: inline-flex;
   flex: none;
   align-items: center;
+  max-width: 100%;
   min-height: 22px;
+  box-sizing: border-box;
   padding: 0 8px;
   border-radius: var(--sx-radius-pill);
   background: var(--sx-tone-action-soft);
@@ -656,22 +643,37 @@
   .head,
   .row {
     display: grid;
-    grid-template-areas: "face name problem next last";
-    grid-template-columns:
-      36px minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(0, 1.4fr)
-      8.5rem;
+    grid-template-areas: "face name next last";
+    grid-template-columns: 36px minmax(0, 1.3fr) minmax(0, 1.4fr) 8.5rem;
     align-items: center;
     column-gap: 16px;
     min-height: 56px;
     padding: 8px 20px;
   }
 
+  .list[data-problems] .head,
+  .list[data-problems] .row {
+    grid-template-areas: "face name problem next last";
+    grid-template-columns:
+      36px minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(0, 1.4fr)
+      8.5rem;
+  }
+
+  /* A stage's name stands whole; the words beside it wrap. */
   .list[data-stages] .head,
   .list[data-stages] .row {
+    grid-template-areas: "face name next stage last";
+    grid-template-columns:
+      36px minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(7.75rem, 0.7fr)
+      8.5rem;
+  }
+
+  .list[data-problems][data-stages] .head,
+  .list[data-problems][data-stages] .row {
     grid-template-areas: "face name problem next stage last";
     grid-template-columns:
       36px minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 1.3fr)
-      minmax(0, 0.7fr) 8.5rem;
+      minmax(7.75rem, 0.7fr) 8.5rem;
   }
 
   .head {

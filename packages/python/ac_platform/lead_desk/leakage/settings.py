@@ -2,13 +2,13 @@
 
 Work hours, the first-call time and a sale's usual value are set elsewhere too and are read
 from there, so one company never has two answers. The rest is kept in the workspace's Lead
-Desk settings under ``leakage``. Days off belong to the work hours; a company that hasn't
-set its hours yet keeps them here until it does."""
+Desk settings under ``leakage``. Days off belong to the work hours; a company without work
+hours, not set yet or cleared, keeps them here until it sets them."""
 
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from typing import TYPE_CHECKING, Any, Final
@@ -90,6 +90,32 @@ def rules_of(config: Mapping[str, Any], *, cut: bool = False) -> Rules:
         typical_deal=typical,
         cut=cut,
     )
+
+
+def days_off_after(
+    config: Mapping[str, Any], sent: Sequence[date] | None, *, hours: bool
+) -> tuple[date, ...]:
+    """The company's days off once its work hours are saved, or cleared (``hours`` false).
+
+    The list sent is the whole list; left out, the days off stay. Only where the company had
+    no work hours do the ones kept here join it: the work hours' form didn't show them."""
+    before = work_hours.parse(config)
+    kept = before.days_off if before is not None else read(config).days_off
+    if sent is None:
+        return kept
+    joined = {*sent, *kept} if hours and before is None else set(sent)
+    return tuple(sorted(joined))[-work_hours.DAYS_OFF_KEPT :]
+
+
+def keep_days_off(config: Mapping[str, Any], days_off: Sequence[date]) -> dict[str, Any]:
+    """The workspace's settings while it has no work hours: its days off wait here, this list
+    and no older one."""
+    after = dict(config)
+    if tuple(days_off) != read(config).days_off:
+        raw = config.get(KEY)
+        kept = dict(raw) if isinstance(raw, Mapping) else {}
+        after[KEY] = {**kept, "days_off": [day.isoformat() for day in days_off]}
+    return after
 
 
 async def show(desk: LeadDesk) -> view.LeakageSettingsView:

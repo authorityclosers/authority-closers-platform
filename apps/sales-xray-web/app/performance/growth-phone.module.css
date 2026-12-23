@@ -196,6 +196,7 @@
 }
 
 .stream em {
+  justify-self: end;
   color: var(--lx-home-emerald);
   font-size: var(--sx-text-sm);
   font-style: normal;

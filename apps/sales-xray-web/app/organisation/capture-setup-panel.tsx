@@ -532,7 +532,7 @@ export function CaptureSetupPanel() {
   const others = waiting.filter((row) => row.person_id !== me);
   const mine = waiting.find((row) => row.person_id === me) ?? null;
   const summary = !rows
-    ? "Checking…"
+    ? null
     : [
         missing
           ? `${missing} ${missing === 1 ? "phone needs" : "phones need"} your action`
@@ -771,7 +771,15 @@ export function CaptureSetupPanel() {
                 : "Every phone is ready"}
           </h2>
           {desk ? (
-            <p className={family.heroLine}>{summary}</p>
+            // Said once, in the title; the line that comes stands as a ghost.
+            summary === null ? (
+              <i
+                className={`${family.ghostName} ${family.ghostLine}`}
+                aria-hidden="true"
+              />
+            ) : (
+              <p className={family.heroLine}>{summary}</p>
+            )
           ) : unrecorded ? (
             <p className={family.heroLine}>
               {calls(unrecorded)} not recorded today

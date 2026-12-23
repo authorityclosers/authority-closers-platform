@@ -24,12 +24,13 @@ const DAY = new Intl.DateTimeFormat("en-IN", {
   month: "short",
 });
 
-/** "Today 11:02 am", "Yesterday 6:40 pm", "20 Nov, 10:15 am". */
+/** "Today 11:02 am", "Yesterday 6:40 pm", "20 Nov, 10:15 am". Where a line is
+ *  too short it breaks before the time, never inside it. */
 export function whenWords(at: string, now = Date.now()): string {
   const day = teamDay(Date.parse(at));
   const clock = CLOCK.format(new Date(at)).replace(
     /\s?([AP]M)$/i,
-    (_, m) => ` ${String(m).toLowerCase()}`,
+    (_, m) => `\u00a0${String(m).toLowerCase()}`,
   );
   if (day === teamDay(now)) return `Today ${clock}`;
   if (day === teamDay(now, 1)) return `Yesterday ${clock}`;

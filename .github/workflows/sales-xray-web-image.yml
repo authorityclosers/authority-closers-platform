@@ -473,7 +473,9 @@ jobs:
           done
 
           artifacts_final="$RUNNER_TEMP/sales-xray-web-artifacts-final.json"
-          python infra/release/read-artifact-inventory.py --operation final > "$artifacts_final"
+          # GitHub's list can show a deleted bundle for a moment more.
+          python infra/release/read-artifact-inventory.py --operation final \
+            --removed "${superseded_artifact_ids[@]}" > "$artifacts_final"
           final_bytes="$(jq '[.[].size_in_bytes] | add // 0' "$artifacts_final")"
           final_current_count="$(
             jq --argjson current_id "$current_artifact_id" \

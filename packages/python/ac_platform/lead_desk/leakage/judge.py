@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from traceback import extract_tb
 from typing import Final, Literal
 from uuid import UUID
 
@@ -110,6 +111,13 @@ EARLY: Final = timedelta(hours=2)
 PLANNED_WITHIN: Final = timedelta(hours=24)
 # A call and what was heard in it are the same call when they begin this close together.
 SAME_CALL: Final = timedelta(minutes=30)
+
+
+def fault(error: Exception) -> str:
+    """What went wrong and where, for the log. The error's own words are left out: they can
+    repeat what somebody typed or said."""
+    last = extract_tb(error.__traceback__)[-1]
+    return f"{type(error).__name__} in {last.name}, line {last.lineno}"
 
 
 def category_of(reason: str) -> Category:
@@ -374,8 +382,8 @@ def _quiet(way: _Way) -> None:
             ),
             default=before,
         )
-        at = begin + allowed
-        if at >= end:
+        # A call agreed for after the end, however far off, is not added to: the calendar ends.
+        if begin >= end or (at := begin + allowed) >= end:
             continue  # closed before it could go quiet, or not long enough yet
         quiet = after > at
         finding = Finding(

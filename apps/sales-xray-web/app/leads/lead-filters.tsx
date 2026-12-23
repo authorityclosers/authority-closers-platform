@@ -539,8 +539,16 @@ export function FilterSheet({
   sellers?: readonly Seller[];
   onClearAll?: () => void;
 }) {
-  // A fresh sheet each opening starts from the filters on now.
+  // A fresh sheet each opening starts from the filters on now. Stage, Came in
+  // and Tag apply through the page, so the draft follows what the page has: the
+  // next choice took them off again (23 Dec 2026).
   const [draft, setDraft] = useState(filters);
+  const given = JSON.stringify(filters);
+  const [taken, setTaken] = useState(given);
+  if (taken !== given) {
+    setTaken(given);
+    setDraft(filters);
+  }
   const [sourceOptions, setSourceOptions] = useState<
     Record<string, { value: string; label: string }[]>
   >({});

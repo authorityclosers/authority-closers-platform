@@ -208,7 +208,7 @@
   flex: none;
   border-radius: 50%;
   background: var(--sx-accent-soft);
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
   font-weight: 700;
 }
 .routing > section > header > p {
@@ -406,7 +406,7 @@
   cursor: default;
 }
 .chip svg {
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 .status {
   display: inline-flex;
@@ -507,7 +507,7 @@
   padding: 0 4px;
   border: 0;
   background: none;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
   font: inherit;
   font-size: var(--sx-text-sm);
   font-weight: 600;
@@ -742,7 +742,7 @@
 }
 .detailBody .help svg {
   vertical-align: -3px;
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 /* Stages as one grouped list; the arrows show only while reordering. */
 .stageRow {

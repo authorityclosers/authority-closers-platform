@@ -160,19 +160,15 @@ function bank(halves: readonly number[], side: 1 | -1): string {
   return `${x(0)} 0V${y(0)}${turns.join("")}V${ROW * halves.length}`;
 }
 
-/** Calls flowing down to meetings: one stream of water at the side, as wide at
- *  each step as that step is; the counts stand beside it in their own columns
- *  (owner, 18 Dec 2026: "all text going outside"). */
-function Stream({ steps }: { steps: readonly Step[] }) {
+/** The stream itself, half as wide at each step as `halves` says. */
+function Water({ halves }: { halves: readonly number[] }) {
   const paint = useId();
-  const most = Math.max(...steps.map((step) => step.value));
-  const halves = steps.map((step) => half(step.value, most));
-  const tall = ROW * steps.length;
+  const tall = ROW * halves.length;
   const right = bank(halves, 1);
   const left = bank(halves, -1);
   // The left bank again, upwards, to close the water between the two.
-  const up = steps
-    .map((_, index) => steps.length - 1 - index)
+  const up = halves
+    .map((_, index) => halves.length - 1 - index)
     .map((index, at) => {
       const x = MIDDLE - halves[index]!;
       const y = ROW * index + ROW / 2;
@@ -183,22 +179,32 @@ function Stream({ steps }: { steps: readonly Step[] }) {
     })
     .join("");
   return (
+    <svg
+      viewBox={`0 0 ${MIDDLE * 2} ${tall}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={paint} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" data-stop="shallow" />
+          <stop offset="1" data-stop="pooled" />
+        </linearGradient>
+      </defs>
+      <path d={`M${right}${up}V0Z`} fill={`url(#${paint})`} />
+      <path className={styles.bank} d={`M${left}`} />
+      <path className={styles.bank} d={`M${right}`} />
+    </svg>
+  );
+}
+
+/** Calls flowing down to meetings: one stream of water at the side, as wide at
+ *  each step as that step is; the counts stand beside it in their own columns
+ *  (owner, 18 Dec 2026: "all text going outside"). */
+function Stream({ steps }: { steps: readonly Step[] }) {
+  const most = Math.max(...steps.map((step) => step.value));
+  return (
     <div className={styles.stream}>
-      <svg
-        viewBox={`0 0 ${MIDDLE * 2} ${tall}`}
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id={paint} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" data-stop="shallow" />
-            <stop offset="1" data-stop="pooled" />
-          </linearGradient>
-        </defs>
-        <path d={`M${right}${up}V0Z`} fill={`url(#${paint})`} />
-        <path className={styles.bank} d={`M${left}`} />
-        <path className={styles.bank} d={`M${right}`} />
-      </svg>
+      <Water halves={steps.map((step) => half(step.value, most))} />
       {steps.map((step, index) => (
         <Link
           key={step.key}
@@ -813,6 +819,7 @@ export function GrowthPhone({
   effort,
   period,
   day = null,
+  of = { period, day },
   every = false,
   sellersAction = null,
   onOpen,
@@ -821,6 +828,9 @@ export function GrowthPhone({
   period: GrowthPeriod;
   /** The chosen past day, or null for today. */
   day?: string | null;
+  /** What `effort` counts: still the last period or day while the chosen one
+   *  is read. Its words and links are the numbers' own. */
+  of?: { period: GrowthPeriod; day: string | null };
   /** Every number open from the start: Performance. */
   every?: boolean;
   /** Beside "Each seller": Performance's export. */
@@ -845,17 +855,17 @@ export function GrowthPhone({
     <>
       <SpeedDial
         minutes={effort.inbound.first_call_minutes}
-        past={day !== null}
+        past={of.day !== null}
       />
       {/* What waits comes before what was done, as on a computer: high on the
           page, its last number is never under the round +. */}
-      <Needs effort={effort} day={day} />
+      <Needs effort={effort} day={of.day} />
       {quiet ? (
-        <GrowthQuiet period={period} day={day}>
+        <GrowthQuiet period={of.period} day={of.day}>
           {(yesterday, on) => <Funnel effort={yesterday} day={on} />}
         </GrowthQuiet>
       ) : (
-        <Funnel effort={effort} day={day} />
+        <Funnel effort={effort} day={of.day} />
       )}
       {effort.team && cards.length ? (
         <>
@@ -871,7 +881,7 @@ export function GrowthPhone({
             <SellerCards
               sellers={cards.map(together)}
               label="Each seller's calls"
-              past={day !== null}
+              past={of.day !== null}
               onOpen={(id) => {
                 const seller = cards.find((item) => item.person_id === id);
                 if (seller) onOpen(seller);
@@ -890,10 +900,82 @@ export function GrowthPhone({
           key={every ? "every" : "some"}
           effort={effort}
           open={every}
-          past={day !== null}
+          past={of.day !== null}
         />
       )}
     </>
+  );
+}
+
+/* ---------- While the first numbers load ---------- */
+
+/** The page's own parts, only the figures still to come: on a phone one under
+ *  the other, on a computer on its first two cards. */
+const WAIT = {
+  speed: (
+    <section className={styles.speed}>
+      <svg viewBox="0 0 200 106" className={styles.dial}>
+        <path className={styles.dialTrack} d={ARC} />
+      </svg>
+      <span className={styles.dialFoot}>
+        <small>At once</small>
+        <span>New lead to first call</span>
+        <small>2 h+</small>
+      </span>
+    </section>
+  ),
+  needs: (
+    <section className={`${styles.needs} ${desk.waitNeeds}`}>
+      {[0, 1].map((cell) => (
+        <span key={cell}>
+          <i />
+          <i />
+        </span>
+      ))}
+    </section>
+  ),
+  funnel: (
+    <section className={styles.funnel}>
+      <div className={`${styles.stream} ${desk.waitStream}`}>
+        <Water halves={[54, 32, 29, 14, 9]} />
+        {[0, 1, 2, 3, 4].map((row) => (
+          <span key={row}>
+            <i />
+            <i />
+            <i />
+          </span>
+        ))}
+      </div>
+      <div className={`${styles.facts} ${desk.waitFacts}`}>
+        <i />
+        <i />
+        <i />
+      </div>
+    </section>
+  ),
+};
+
+export function GrowthPhoneWait() {
+  return (
+    <div className={`${desk.wait} ${desk.waitPhone}`} aria-hidden="true">
+      {WAIT.speed}
+      {WAIT.needs}
+      {WAIT.funnel}
+    </div>
+  );
+}
+
+export function GrowthDeskWait() {
+  return (
+    <div className={`${desk.wait} ${desk.desk}`} aria-hidden="true">
+      <div className={desk.card} data-at="speed">
+        {WAIT.speed}
+        {WAIT.needs}
+      </div>
+      <div className={desk.card} data-at="funnel">
+        {WAIT.funnel}
+      </div>
+    </div>
   );
 }
 
@@ -902,12 +984,16 @@ export function GrowthPhone({
 export function GrowthDesk({
   effort,
   period,
+  of = period,
   outcomes,
   onOpen,
 }: {
   effort: Effort;
   period: GrowthPeriod;
-  /** How sales are going, for the same period: whoever sees the team. */
+  /** What `effort` counts: still the last period while the chosen one is
+   *  read. */
+  of?: GrowthPeriod;
+  /** How sales are going, for the chosen period: whoever sees the team. */
   outcomes: ReactNode;
   onOpen: (seller: SellerEffort) => void;
 }) {
@@ -929,7 +1015,7 @@ export function GrowthDesk({
       </div>
       <div className={desk.card} data-at="funnel">
         {quiet ? (
-          <GrowthQuiet period={period}>
+          <GrowthQuiet period={of}>
             {(yesterday, on) => <Funnel effort={yesterday} day={on} />}
           </GrowthQuiet>
         ) : (
@@ -963,8 +1049,7 @@ export function GrowthDesk({
           <SideGlass effort={effort} />
         </div>
       )}
-      {/* Before the first call, today against all of yesterday reads as a loss. */}
-      {outcomes && !(quiet && period === "1") ? (
+      {outcomes ? (
         <div className={desk.card} data-at="outcomes">
           {outcomes}
         </div>

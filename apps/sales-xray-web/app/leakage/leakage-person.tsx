@@ -18,7 +18,7 @@ import { LeakIcon } from "./leakage-pipe-icons";
 import type { LeakageReport } from "./leakage-types";
 import {
   count,
-  dateOf,
+  fromTo,
   leadsWord,
   overWords,
   personSentence,
@@ -64,6 +64,7 @@ export function PersonPage({
   const amount = theirs?.amount ?? null;
   const had = theirs?.had ?? 0;
   const some = theirs?.leads ?? 0;
+  const time = fromTo(report.period);
   return (
     <div className={styles.page} data-leak-person={person}>
       <div className={styles.name}>
@@ -97,10 +98,7 @@ export function PersonPage({
             ? `${count(some)} of the ${leadsWord(had)} they had could have gone better.`
             : "They had no leads in this time."}
         </p>
-        <p className={styles.range}>
-          Leads that came {dateOf(report.period.start)} to{" "}
-          {dateOf(report.period.end)}
-        </p>
+        {time ? <p className={styles.range}>Leads that came {time}</p> : null}
       </section>
       {lines.length ? (
         <ul

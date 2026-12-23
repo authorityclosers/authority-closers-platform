@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -38,7 +38,9 @@ class SnapshotChanged(ValueError):
 class InventorySnapshot:
     """Keep each sweep's boundary and cross-sweep identity and byte bounds."""
 
-    def __init__(self, started_at: datetime | None = None) -> None:
+    def __init__(
+        self, started_at: datetime | None = None, *, removed: Collection[int] = ()
+    ) -> None:
         # GitHub timestamps have second precision. Exclude the boundary second
         # so an in-flight upload cannot be mistaken for an older artifact.
         self.started_at = (started_at or datetime.now(UTC)).replace(microsecond=0)
@@ -47,6 +49,9 @@ class InventorySnapshot:
         self.reported_counts: list[int] = []
         self.known: dict[int, dict[str, Any]] = {}
         self.recent: dict[int, dict[str, Any]] = {}
+        # Rows this job itself deleted just before the read. GitHub's list can
+        # still show one for a moment; it is neither charged nor missed later.
+        self.removed = frozenset(removed)
 
 
 def artifact_created_at(artifact: dict[str, Any]) -> datetime:
@@ -116,6 +121,8 @@ def validate_inventory(
             ):
                 raise ValueError("invalid artifact schema")
             identity = artifact["id"]
+            if identity in snapshot.removed:
+                continue
             in_snapshot = artifact_created_at(artifact) < snapshot.started_at
             previous = snapshot.known.get(identity) or snapshot.recent.get(identity)
             if (
@@ -161,6 +168,7 @@ def validate_inventory(
         artifact["id"]: (artifact["size_in_bytes"], artifact["name"], artifact["created_at"])
         for page in pages
         for artifact in page["artifacts"]
+        if artifact["id"] not in snapshot.removed
     }
     snapshot.reported_counts = reported_counts
     # Charge the largest recent size across attempts, including recent IDs
@@ -174,6 +182,7 @@ def read_inventory(
     operation: str,
     *,
     fetch: Callable[[], str] | None = None,
+    removed: Collection[int] = (),
 ) -> list[dict[str, Any]]:
     command = [
         executable,
@@ -186,7 +195,7 @@ def read_inventory(
         "X-GitHub-Api-Version: 2026-03-10",
         f"/repos/{repository}/actions/artifacts?per_page={PAGE_SIZE}",
     ]
-    snapshot = InventorySnapshot()
+    snapshot = InventorySnapshot(removed=removed)
     previous_sweep: dict[int, tuple[int, str, str]] | None = None
     for attempt in range(1, ATTEMPTS + 1):
         # Each bounded read is a full sweep. Refresh the boundary while retaining
@@ -249,14 +258,24 @@ def main() -> int:
     parser.add_argument(
         "--operation", choices=("admission", "after-upload", "final"), required=True
     )
+    parser.add_argument(
+        "--removed",
+        type=int,
+        nargs="*",
+        default=[],
+        metavar="ID",
+        help="artifacts this job deleted just before (only with --operation final)",
+    )
     args = parser.parse_args()
+    if args.removed and args.operation != "final":
+        parser.error("--removed belongs to --operation final")
     repository = os.environ.get("GITHUB_REPOSITORY", "")
     executable = shutil.which("gh")
     if re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository) is None or not executable:
         print("Artifact inventory requires a repository identity and GitHub CLI", file=sys.stderr)
         return 1
     try:
-        artifacts = read_inventory(executable, repository, args.operation)
+        artifacts = read_inventory(executable, repository, args.operation, removed=args.removed)
     except (ValueError, OSError):
         print(f"Artifact inventory operation={args.operation} could not be proven", file=sys.stderr)
         return 1

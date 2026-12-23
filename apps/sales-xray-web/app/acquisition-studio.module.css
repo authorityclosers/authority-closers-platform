@@ -1253,7 +1253,7 @@
 }
 .recoveryNotice {
   border-color: color-mix(in srgb, var(--mint) 34%, var(--border));
-  background: color-mix(in srgb, var(--mint-soft) 62%, var(--surface));
+  background: color-mix(in srgb, var(--mint) 8%, var(--surface));
   color: var(--text);
 }
 .recoveryError p {
@@ -1436,15 +1436,6 @@
   }
   50% {
     transform: translateX(-50%) rotate(2deg) scaleX(1.02);
-  }
-}
-@keyframes signalFloat {
-  0%,
-  100% {
-    transform: translateY(var(--signal-y));
-  }
-  50% {
-    transform: translateY(calc(var(--signal-y) - 0.35rem));
   }
 }
 @keyframes signalPulse {

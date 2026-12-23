@@ -20,7 +20,9 @@
   --sx-bad: var(--lx-danger);
   --sx-bad-soft: color-mix(in oklab, var(--lx-danger) 10%, transparent);
   --sx-info: var(--lx-info);
+  --sx-tone-info: var(--lx-info);
   --sx-focus-ring: var(--lx-ring-focus);
+  --sx-shadow-2: var(--lx-shadow-2);
 
   --sx-text-xs: 12px;
   --sx-text-sm: 13px;
@@ -28,6 +30,7 @@
   --sx-text-panel: 600 15px / 1.35 var(--lx-font-ui);
   --sx-text-title: 650 20px / 1.25 var(--lx-font-ui);
   --sx-text-kpi: 650 24px / 1.1 var(--lx-font-ui);
+  --sx-leading-16: 16px;
 
   --sx-control-h: 32px;
   --sx-row-h: 40px;

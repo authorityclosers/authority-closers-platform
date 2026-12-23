@@ -543,7 +543,7 @@
     border: 1px solid var(--lx-line);
     border-radius: 12px;
     background: var(--lx-surface);
-    box-shadow: var(--sx-shadow-3);
+    box-shadow: var(--sx-shadow-float);
   }
 
   :global([data-ui="calm"]) .youRow {
@@ -635,7 +635,7 @@
     overflow-y: auto;
     border: 1px solid var(--lx-line);
     border-radius: 16px;
-    box-shadow: var(--sx-shadow-3);
+    box-shadow: var(--sx-shadow-float);
     opacity: 1;
     visibility: visible;
     pointer-events: auto;

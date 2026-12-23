@@ -176,8 +176,8 @@ it("reads the filter from the address and names the period pill", () => {
 
 it("says what was sent and when, in plain words", () => {
   const now = Date.parse("2026-11-22T06:00:00Z");
-  expect(whenWords("2026-11-22T05:32:00Z", now)).toBe("Today 11:02 am");
-  expect(whenWords("2026-11-21T12:40:00Z", now)).toBe("Yesterday 6:10 pm");
+  expect(whenWords("2026-11-22T05:32:00Z", now)).toBe("Today 11:02\u00a0am");
+  expect(whenWords("2026-11-21T12:40:00Z", now)).toBe("Yesterday 6:10\u00a0pm");
   expect(whatWords(touch({ summary: null, template_name: "price_list" }))).toBe(
     "Template: price_list",
   );

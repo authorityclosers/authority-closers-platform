@@ -89,7 +89,7 @@
 }
 
 .keyState[data-state="active"] {
-  color: var(--lx-teal);
+  color: var(--sx-primary-ink);
 }
 
 .keyState[data-state="expired"] {
@@ -238,7 +238,7 @@
 }
 
 .registerRow > svg:first-child {
-  color: var(--sx-accent);
+  color: var(--sx-primary-ink);
 }
 
 .registerRow > span {

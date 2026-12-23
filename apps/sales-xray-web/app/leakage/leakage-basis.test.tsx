@@ -272,6 +272,44 @@ it("keeps a person's changes when somebody saved first, on the new revision", as
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
+it("lets a person try again when the newest settings don't come after a clash, and keeps what was typed", async () => {
+  settings.save.mockRejectedValueOnce(
+    new LeadsError("Someone changed these settings. Try again.", 409),
+  );
+  await act(async () =>
+    root.render(<LeakageSettingsSheet open onClose={() => {}} />),
+  );
+  await until(
+    () => !feature("leakage_settings_sheet")?.querySelector("[inert]"),
+  );
+  await press(
+    [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '[data-sx-feature="leakage_settings_outcome_days"]',
+      ),
+    ].find((item) => item.textContent === "60")!,
+  );
+  settings.read.mockRejectedValueOnce(new Error("offline"));
+  await press(feature("leakage_settings_save"));
+  await until(() => feature("leakage_settings_again") !== null);
+  // Nothing is saved over values nobody has seen here.
+  expect(feature("leakage_settings_save")).toBeNull();
+  const chosen = () =>
+    [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '[data-sx-feature="leakage_settings_outcome_days"]',
+      ),
+    ].find((item) => item.getAttribute("aria-pressed") === "true")?.textContent;
+  expect(chosen()).toBe("60");
+
+  settings.read.mockResolvedValue({ ...SAVED, revision: 9 });
+  await press(feature("leakage_settings_again"));
+  await until(() => feature("leakage_settings_save") !== null);
+  expect(chosen()).toBe("60");
+  await press(feature("leakage_settings_save"));
+  expect(settings.save).toHaveBeenLastCalledWith(9, { outcome_days: 60 });
+});
+
 it("says it did not load, and reads again", async () => {
   settings.read.mockRejectedValueOnce(new Error("offline"));
   await act(async () =>
@@ -287,4 +325,15 @@ it("says it did not load, and reads again", async () => {
   await press(again);
   await until(() => feature("leakage_settings_save") !== null);
   expect(settings.read).toHaveBeenCalledTimes(2);
+});
+
+it("leaves out days and hours the answer doesn't have", () => {
+  const said = words({
+    start: "",
+    end: "",
+    hours: { ...BASIS.hours, start: "", end: "" },
+  });
+  expect(said.leads).toBe("1,200 leads Newer ones still have time to buy.");
+  expect(said.late).not.toContain("work hours");
+  expect(said.late).toContain("7 days without contact is quiet.");
 });

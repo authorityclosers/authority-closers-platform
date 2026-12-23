@@ -272,6 +272,34 @@ async def loaded(here: World, now: datetime = NOW) -> read.Loaded:
         return await read.load(desk, now)
 
 
+def signs_in(
+    here: World, *, person: UUID | None = None, tenant: UUID | None = None
+) -> service.SignIn:
+    """An admin's way in, for the report asked without its address."""
+
+    @asynccontextmanager
+    async def sign_in() -> AsyncIterator[LeadDesk]:
+        async with here.setup.sessions() as db, db.begin():
+            yield LeadDesk(
+                db,
+                Viewer(
+                    person_id=person or here.setup.state.person_id,
+                    tenant_id=tenant or here.tenant_id,
+                    role="admin",
+                    name="A",
+                ),
+            )
+
+    return sign_in
+
+
+async def kept(here: World) -> service._Kept:
+    """The reading the report of this moment is told from."""
+    async with signs_in(here)() as desk:
+        look = await service._look(desk)
+    return await service._worked(signs_in(here), look, service.Asked())
+
+
 def by_id(found: read.Loaded) -> dict[UUID, LeadPath]:
     return {path.lead_id: path for path in found.paths}
 
@@ -722,17 +750,9 @@ def test_words_taken_back_are_gone_from_the_very_next_look(
                     facts.append((recording, fact))
 
             async def quotes() -> set[str | None]:
-                async with here.setup.sessions() as db:
-                    viewer = Viewer(
-                        person_id=here.setup.state.person_id,
-                        tenant_id=here.tenant_id,
-                        role="admin",
-                        name="Manager",
-                    )
-                    kept = await service._worked(LeadDesk(db, viewer), service.Asked())
                 return {
                     concern.quote
-                    for path in kept.loaded.paths
+                    for path in (await kept(here)).loaded.paths
                     for heard in path.heard
                     for concern in heard.concerns
                 }

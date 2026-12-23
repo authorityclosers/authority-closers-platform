@@ -954,9 +954,8 @@ export async function readDesk(
   const query = new URLSearchParams();
   if (pipeline) query.set("pipeline", pipeline);
   if (fresh) query.set("fresh", "1");
-  const desk = await request<unknown>(query.size ? `?${query}` : "", {
-    signal,
-  });
+  const words = query.toString();
+  const desk = await request<unknown>(words ? `?${words}` : "", { signal });
   if (!isDesk(desk))
     throw new LeadsError("Your leads didn't load. Try again.", 0);
   return desk;

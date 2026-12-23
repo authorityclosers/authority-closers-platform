@@ -21,7 +21,8 @@ import structlog
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 from starlette.requests import ClientDisconnect
 
 from ac_platform.conversation_intelligence.sales_xray_tenants import SALES_XRAY_MEMBER_ROLES
@@ -29,6 +30,8 @@ from ac_platform.conversation_intelligence.synthetic_import_models import (
     ConversationSandboxOrganisation,
 )
 from ac_platform.http.auth import require_safe_origin
+from ac_platform.http.bounded_session import _GAVE_UP as GAVE_UP
+from ac_platform.http.bounded_session import LOCK_TIMEOUT_MS, busy
 from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.integrations.ai_writes import IN_APP, AiWrites, AiWritesSettings
@@ -1133,6 +1136,32 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
 
     # ----- revenue leakage (owner, 22 Dec 2026) -----------------------------------------
 
+    @asynccontextmanager
+    async def leakage_time(
+        request: Request, response: Response
+    ) -> AsyncIterator[leakage_engine.SignIn]:
+        """The report and its lists within their time (http/bounded_session): they sign in
+        anew for each short look, with a limit on every lock and statement, and answer that
+        Sales XRay is busy before the web stops waiting."""
+
+        @asynccontextmanager
+        async def sign_in() -> AsyncIterator[LeadDesk]:
+            async with desk_for(request, response) as lead_desk:
+                most = int(leakage_engine.BUDGET * 1000)
+                await lead_desk.db.execute(text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT_MS}ms'"))
+                await lead_desk.db.execute(text(f"SET LOCAL statement_timeout = '{most}ms'"))
+                yield lead_desk
+
+        try:
+            async with asyncio.timeout(leakage_engine.BUDGET):
+                yield sign_in
+        except TimeoutError:
+            raise busy() from None
+        except DBAPIError as error:
+            if getattr(error.orig, "sqlstate", None) in GAVE_UP:
+                raise busy() from None
+            raise
+
     @router.get("/leakage", response_model=LeakageReport, response_model_by_alias=True)
     async def read_leakage(
         request: Request,
@@ -1142,8 +1171,8 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         """What goes wrong with the leads the company already gets, and what it could earn
         more without it, measured on its own leads (whoever sees the team)."""
         no_query(request, LEAKAGE_FILTERS)
-        async with desk_for(request, response) as lead_desk:
-            return await leakage_engine.report(lead_desk, asked)
+        async with leakage_time(request, response) as sign_in:
+            return await leakage_engine.report(sign_in, asked)
 
     @router.get("/leakage/leads", response_model=LeakageLeads, response_model_by_alias=True)
     async def read_leakage_leads(
@@ -1157,8 +1186,8 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         """The leads behind one number of the report, forty at a time: those with the
         problem, those it is compared with, or those that wait now."""
         no_query(request, LEAKAGE_FILTERS | {"key", "group", "after"})
-        async with desk_for(request, response) as lead_desk:
-            return await leakage_engine.leads(lead_desk, asked, key=key, group=group, after=after)
+        async with leakage_time(request, response) as sign_in:
+            return await leakage_engine.leads(sign_in, asked, key=key, group=group, after=after)
 
     @router.get(
         "/leakage/settings", response_model=LeakageSettingsView, response_model_by_alias=True

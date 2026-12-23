@@ -119,6 +119,20 @@ describe("the leads as proof", () => {
       expect(text()).toContain(part);
   });
 
+  it("shows a lead whose own dates are missing, without them", async () => {
+    read.value = list({
+      leads: [
+        lead({ arrived_at: "", counts_from: null, at: null, result_at: null }),
+      ],
+    });
+    await show();
+    expect(text()).toContain("Asha Example");
+    expect(text()).not.toContain("Asked");
+    await show({ of: "now" }, "gone_quiet");
+    expect(text()).toContain("Asha Example");
+    expect(text()).not.toMatch(/Asked|Invalid|NaN/u);
+  });
+
   it("puts one line before the leads that count under an earlier problem", async () => {
     read.value = list({
       leads: [
@@ -229,6 +243,37 @@ describe("the leads as proof", () => {
     expect((back.mock.contexts[0] as HTMLElement).dataset.leftRow).toBe("l2");
     // Once: the next visit starts at the top.
     expect(onEntry("sxRow")).toBe("");
+    back.mockRestore();
+  });
+
+  it("asks once for the rest on the way back, and leaves Try again when it doesn't come", async () => {
+    const back = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(() => undefined);
+    window.history.replaceState(
+      { sxRow: "l9", sxLeakTop: "312", sxLeakRows: "6" },
+      "",
+      "/reports/leakage?reason=x",
+    );
+    const first = list({ more: true, total: 9 });
+    read.value = first;
+    await show();
+    expect(first.loadMore).toHaveBeenCalledTimes(1);
+    const failed = list({ more: true, total: 9, failed: true });
+    read.value = failed;
+    await show();
+    await show();
+    expect(failed.loadMore).not.toHaveBeenCalled();
+    expect(text()).toContain("The next leads didn't load");
+    // Later rows are the person's own: the page doesn't jump to that row.
+    await tap(control("Try again"));
+    expect(failed.again).toHaveBeenCalledTimes(1);
+    read.value = list({
+      leads: [lead(), lead({ lead_id: "l9" })],
+      total: 9,
+    });
+    await show();
+    expect(back).not.toHaveBeenCalled();
     back.mockRestore();
   });
 

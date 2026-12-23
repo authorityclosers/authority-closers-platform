@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import random
+from dataclasses import replace
 from datetime import datetime, time, timedelta
 
 import pytest
@@ -54,6 +55,17 @@ def test_never_outside_work_early_on_a_day_off_or_just_after_a_call() -> None:
     assert ask(at(12, day=WED + timedelta(days=4))) is None  # Sunday
     assert ask(at(12, 10), last_call=at(12, 5)) is None
     assert ask(at(12, 10), last_call=at(12, 10) - AFTER_CALL) is not None
+
+
+def test_a_company_day_off_is_as_quiet_as_a_sunday() -> None:
+    closed = replace(DEFAULT_HOURS, days_off=(WED.date(),))
+    for hour in range(24):
+        assert window_start(closed, at(hour)) is None
+        assert ask(at(hour, 30), hours=closed, due_work=3) is None
+    # The day before and the day after are work days as ever.
+    for day in (WED - timedelta(days=1), WED + timedelta(days=1)):
+        assert window_start(closed, at(12, day=day)) == at(12, day=day)
+        assert ask(at(12, 10, day=day), hours=closed) is not None
 
 
 def test_drift_waits_an_hour_into_work() -> None:

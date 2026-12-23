@@ -102,7 +102,12 @@ import { ScreenLink } from "./screen-link";
 import { warmKept } from "./kept-data";
 import { useComputerWindow } from "./computer-window";
 import { KeptTabs } from "./kept-tabs";
-import { useGlide, useScreenMotion, useTappedPlace } from "./screen-transition";
+import {
+  useGlide,
+  useScreenHeld,
+  useScreenMotion,
+  useTappedPlace,
+} from "./screen-transition";
 import {
   ALL_LEADS_HREF,
   areaFor,
@@ -164,7 +169,7 @@ import { AccountAvatarImage } from "../speaker-avatar";
 import { afterFirstPaint } from "./after-first-paint";
 import { FrameReads } from "./frame-reads";
 import { useShellUpdates } from "./updates-store";
-import { UpdatesBell } from "./updates-bell";
+import { UpdatesBell, openNotification } from "./updates-bell";
 import { UpdateNotices } from "./update-notices";
 import {
   isRelativeUpdateHref,
@@ -288,6 +293,8 @@ function resolvePageTitle(
   return null;
 }
 
+const inReports = (pathname: string | null) =>
+  pathname === "/reports" || Boolean(pathname?.startsWith("/reports/"));
 const inSettings = (pathname: string | null) =>
   pathname === "/settings" || (pathname?.startsWith("/settings/") ?? false);
 
@@ -508,18 +515,10 @@ function LightboxShellFrame({
     updatesContextKey ? updates.unread_count : 0,
     navigateEvent,
   );
-  const navigationContext = useRef(updatesContextKey);
-  useEffect(() => {
-    navigationContext.current = updatesContextKey;
-  }, [updatesContextKey]);
   const openEvent = useCallback(
-    async (entry: UpdateNotification) => {
-      if (!isRelativeUpdateHref(entry.href)) return;
-      await markRead([entry.id]);
-      if (navigationContext.current === updatesContextKey)
-        navigateEvent(entry.href);
-    },
-    [markRead, navigateEvent, updatesContextKey],
+    async (entry: UpdateNotification) =>
+      openNotification(entry, navigateEvent, markRead),
+    [markRead, navigateEvent],
   );
   const bell = updatesContextKey ? (
     <UpdatesBell
@@ -581,11 +580,16 @@ function LightboxShellFrame({
   const place = shellActiveFor(shownPath, active);
   const rowPlace = rowPlaceFor(place, shownPath);
   // Reports has its own row in the sidebar; elsewhere it belongs to Home.
-  const reportsHere =
-    shownPath === "/reports" || Boolean(shownPath?.startsWith("/reports/"));
+  const reportsHere = inReports(shownPath);
   // The sidebar's ribbon lights the area this place belongs to (none for
-  // Account), and the panel lists that area's pages.
+  // Account), and the panel lists that area's pages: with the click, not the
+  // press, so a pressed row is still there for its click. Until then it is the
+  // list the press found, which may already be ahead of the page on screen.
   const litArea = areaFor(place, reportsHere);
+  const held = useScreenHeld();
+  const [foundArea, setFoundArea] = useState(litArea);
+  if (!held && foundArea !== litArea) setFoundArea(litArea);
+  const listArea = held ? foundArea : litArea;
   // Every Settings page says Settings, even while its section loads.
   const pageTitle = resolvePageTitle(
     place,
@@ -1176,7 +1180,7 @@ function LightboxShellFrame({
     billing: can(roleHere, "billing.view"),
   });
   // Account belongs to no area: the panel keeps Home's pages there.
-  const shownArea = areas.find((item) => item.key === litArea) ?? areas[0];
+  const shownArea = areas.find((item) => item.key === listArea) ?? areas[0];
   // One page and nothing under it (Home): the ribbon already names it, so the
   // column holds the pages people go to from there instead of standing empty.
   const listed =

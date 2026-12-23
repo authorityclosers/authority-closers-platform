@@ -424,6 +424,14 @@
   }
 }
 
+/* A small laptop's page reaches the window's corner: Ask stands beside the
+   round Report a problem button there. */
+@media (min-width: 900px) and (max-width: 1239.98px) {
+  .askDock {
+    right: 64px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .stage::before,
   .askDock .ask {

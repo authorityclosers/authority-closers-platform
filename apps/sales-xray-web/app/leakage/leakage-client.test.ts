@@ -188,3 +188,35 @@ it("says figures as people do", () => {
   expect(agoWords("2027-01-01T00:00:00Z", now)).toBeNull();
   expect(agoWords(null, now)).toBeNull();
 });
+
+it("leaves out a date that is missing or isn't one", () => {
+  const report = parseLeakage({
+    ...withAmounts,
+    now: "soon",
+    period: { ...withAmounts.period, start: null, end: "2026-99-99" },
+    act_now: [{ ...withAmounts.act_now[0], oldest_at: "long ago" }],
+    basis: { ...withAmounts.basis, start: undefined, end: undefined },
+  });
+  expect(Number.isNaN(Date.parse(report.now))).toBe(false);
+  expect([report.period.start, report.period.end]).toEqual(["", ""]);
+  expect([report.basis.start, report.basis.end]).toEqual(["", ""]);
+  expect(report.act_now[0]!.oldest_at).toBeNull();
+  const { leads } = parseLeakageLeads({
+    leads: [{ lead_id: "l1", at: "?", result_at: "", counts_from: "x" }],
+  });
+  expect(leads[0]).toMatchObject({
+    arrived_at: "",
+    at: null,
+    result_at: null,
+    counts_from: null,
+  });
+});
+
+it("takes only days the calendar has from an address", () => {
+  const period = (start: string, end: string) =>
+    filtersFrom(new URLSearchParams(`period=custom&start=${start}&end=${end}`))
+      .period;
+  expect(period("2026-09-01", "2026-09-30")).toBe("custom");
+  expect(period("2026-02-28", "2026-02-31")).toBe("quarter");
+  expect(period("2026-99-99", "2026-99-99")).toBe("quarter");
+});

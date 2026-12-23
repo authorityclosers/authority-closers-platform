@@ -106,6 +106,60 @@ def test_days_off_wait_for_work_hours_that_are_not_set_yet() -> None:
     assert work_hours.parse(after) is None
 
 
+REPUBLIC_DAY, CHRISTMAS, DIWALI = date(2027, 1, 26), date(2026, 12, 25), date(2027, 10, 29)
+
+
+def with_hours(*days_off: date, **kept: object) -> dict[str, object]:
+    hours = {**HOURS, "days_off": [day.isoformat() for day in days_off]}
+    return {"work_hours": hours, "leakage": kept}
+
+
+def cleared(before: dict[str, object], sent: tuple[date, ...] | None = None) -> dict[str, object]:
+    """The settings after the work hours are cleared, as the desk saves them."""
+    off = settings.days_off_after(before, sent, hours=False)
+    return settings.keep_days_off({**before, "work_hours": None}, off)
+
+
+def test_clearing_the_work_hours_keeps_the_days_off_and_setting_them_brings_them_back() -> None:
+    # An older list from before the work hours were first set is still there.
+    after = cleared(with_hours(CHRISTMAS, REPUBLIC_DAY, quiet_days=5, days_off=["2026-10-02"]))
+    assert after["leakage"] == {"quiet_days": 5, "days_off": ["2026-12-25", "2027-01-26"]}
+    rules = settings.rules_of(after)
+    assert not rules.hours_set and rules.hours.days_off == (CHRISTMAS, REPUBLIC_DAY)
+    # Cleared once more, or set by an app that sends none: the same list.
+    assert cleared(after) == after
+    assert settings.days_off_after(after, None, hours=True) == (CHRISTMAS, REPUBLIC_DAY)
+
+
+def test_a_day_off_that_was_removed_does_not_come_back() -> None:
+    before = with_hours(CHRISTMAS, REPUBLIC_DAY, days_off=["2026-12-25", "2027-01-26"])
+    # Removed in the same save that clears the hours.
+    after = cleared(before, (REPUBLIC_DAY,))
+    assert settings.days_off_after(after, None, hours=True) == (REPUBLIC_DAY,)
+    assert settings.days_off_after(cleared(before, ()), None, hours=True) == ()
+    # Removed while the hours were set: the older list has no say.
+    fewer = with_hours(CHRISTMAS, days_off=["2026-12-25", "2027-01-26"])
+    assert settings.days_off_after(cleared(fewer), None, hours=True) == (CHRISTMAS,)
+    # Removed in the report's own settings while there are no hours.
+    alone = settings.changed(cleared(before), command(days_off=("2026-12-25",)))
+    assert settings.days_off_after(alone, None, hours=True) == (CHRISTMAS,)
+
+
+def test_days_off_kept_for_the_report_join_the_first_work_hours() -> None:
+    waiting = {"leakage": {"days_off": ["2026-12-25", "2027-01-26"]}}
+    joined = settings.days_off_after(waiting, (DIWALI, CHRISTMAS), hours=True)
+    assert joined == (CHRISTMAS, REPUBLIC_DAY, DIWALI)
+    # From then on the list sent is the whole list.
+    assert settings.days_off_after(with_hours(*joined), (DIWALI,), hours=True) == (DIWALI,)
+    assert settings.days_off_after(with_hours(*joined), (), hours=True) == ()
+
+
+def test_a_company_without_days_off_keeps_its_settings_to_the_letter() -> None:
+    for config in ({"auto_reassign": True}, {"leakage": {"quiet_days": 5}}, {"leakage": None}):
+        assert cleared({**config, "work_hours": HOURS}) == {**config, "work_hours": None}
+        assert settings.days_off_after({**config, "work_hours": None}, None, hours=True) == ()
+
+
 @pytest.mark.parametrize(
     "given",
     (
