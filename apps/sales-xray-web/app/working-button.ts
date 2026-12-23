@@ -9,6 +9,8 @@
  * it was tapped, it can't be tapped again, and it says it is busy (aria-busy,
  * or words such as "Saving…"), or a request its tap began is still running.
  * A stepper that reached its end is disabled too, and shows nothing.
+ * A link that leaves through the server (Connect Facebook) works from its tap
+ * until the other page is there: the phone app has no browser bar to say so.
  *
  * Left alone: the call report, and signing in, deleting an account, plans and
  * agreeing to terms, which keep their own look. Switches, tabs and choices show
@@ -24,6 +26,11 @@ const CHOICE = '[role="switch"], [role="tab"], [role="radio"], [role="option"]';
 const OWN_LOOK =
   /^(signin|account_delete|account_settings|billing|plans|consent)_/;
 const OWN_PAGE = /^\/(login|signup|auth|plans|account|billing)(\/|$)/;
+
+/** Answered by the server with another site's page. */
+const LEAVES = 'a[href^="/v1/"]:not([target]):not([download])';
+/** A link that leaves gives up saying so after this long. */
+const LEAVES_MS = 8_000;
 
 /** How long after its tap a button may begin to work. */
 const BEGINS_MS = 2_000;
@@ -139,14 +146,34 @@ export function watchWorking(doc: Document): () => void {
     timer = window.setTimeout(end, BEGINS_MS);
   };
 
+  const leave = (link: HTMLElement) => {
+    const end = () => {
+      window.clearTimeout(timer);
+      // The other page is there, or this one was come back to.
+      doc.removeEventListener("visibilitychange", end);
+      window.removeEventListener("pageshow", end);
+      watched.delete(link);
+      link.removeAttribute(WORKING);
+    };
+    const timer = window.setTimeout(end, LEAVES_MS);
+    doc.addEventListener("visibilitychange", end);
+    window.addEventListener("pageshow", end);
+    watched.set(link, end);
+    link.setAttribute(WORKING, lookFor(link));
+  };
+
   const onTap = (event: Event) => {
     const target = event.target instanceof Element ? event.target : null;
     const button = target?.closest<HTMLElement>(BUTTON);
     if (!button || stopped(button) || leftAlone(button)) return;
-    // A touch's pointerup and its click are one tap.
-    if (event.type === "click" && watched.has(button)) return;
     // Already at work: a second tap changes nothing.
     if (button.hasAttribute(WORKING)) return;
+    if (button.matches(LEAVES)) {
+      if (event.type === "click") leave(button);
+      return;
+    }
+    // A touch's pointerup and its click are one tap.
+    if (event.type === "click" && watched.has(button)) return;
     follow(button);
   };
 

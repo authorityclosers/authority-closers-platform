@@ -106,3 +106,27 @@ it("only fades a button that draws its own layer", async () => {
   await Promise.resolve();
   expect(works("save")).toBe("breathe");
 });
+
+it("shows a link that leaves through the server at work until the other page is there", () => {
+  vi.useFakeTimers();
+  const link = document.createElement("a");
+  link.href = "/v1/lead-desk/meta/connect-sources";
+  link.textContent = "Connect Facebook";
+  link.addEventListener("click", (event) => event.preventDefault());
+  const inside = document.createElement("a");
+  inside.href = "/leads";
+  inside.addEventListener("click", (event) => event.preventDefault());
+  host.append(link, inside);
+  // A finger that lifts after a scroll is not a tap yet.
+  link.dispatchEvent(new Event("pointerup", { bubbles: true }));
+  expect(link.getAttribute(WORKING)).toBeNull();
+  link.click();
+  inside.click();
+  expect(link.getAttribute(WORKING)).toBe("light");
+  expect(inside.getAttribute(WORKING)).toBeNull();
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(link.getAttribute(WORKING)).toBeNull();
+  link.click();
+  vi.advanceTimersByTime(8_000);
+  expect(link.getAttribute(WORKING)).toBeNull();
+});
