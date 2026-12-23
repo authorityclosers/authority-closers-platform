@@ -89,3 +89,18 @@ it("stays out of the way with nothing won", async () => {
   await show({ ...SPLIT, won: 0, deals: 0, amount_not_set: 0 });
   expect(container.innerHTML).toBe("");
 });
+
+it("gives the smaller side room for a whole amount beside the wave", async () => {
+  await show({
+    ...SPLIT,
+    by_side: [
+      { key: "inbound", label: "Inbound", won: 20000, deals: 1 },
+      { key: "cold", label: "Cold", won: 630000, deals: 3 },
+    ],
+  });
+  const first = container.querySelector('path[data-side="inbound"]');
+  const width = Number(
+    /^M0 0H([\d.]+)/.exec(first?.getAttribute("d") ?? "")?.[1],
+  );
+  expect(width / 328).toBeGreaterThan(0.42);
+});

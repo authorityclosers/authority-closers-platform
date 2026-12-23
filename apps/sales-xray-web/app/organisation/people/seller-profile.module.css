@@ -233,7 +233,7 @@
 
 .figures {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(min-content, 1fr));
   padding: 6px 0 16px;
 }
 
@@ -260,7 +260,7 @@
 }
 
 .figureCell span {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   color: var(--sx-ink-2);
   font-size: var(--sx-text-sm);
   font-weight: 600;
@@ -315,15 +315,15 @@
 
 /* ---------- v1.96 device polish ----------
    Today's three figures keep their words whole at 360 px ("Follow-/ups"
-   broke): the third column is the widest, the cells' sides narrower, and a
-   word never breaks inside itself. */
+   broke), at large text too: no column is narrower than its word, the cells'
+   sides are narrower, and a word never breaks inside itself. */
 .figureCell span {
   white-space: nowrap;
 }
 
 @media (max-width: 399.98px) {
   .figures {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr);
+    grid-template-columns: repeat(3, minmax(min-content, 1fr));
   }
 
   .figureCell {

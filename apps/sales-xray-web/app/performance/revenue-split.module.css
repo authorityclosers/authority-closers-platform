@@ -105,6 +105,11 @@
   padding: 8px 4px;
 }
 
+/* The wave leans into the second side: its words stand clear of it. */
+.glass > li + li {
+  padding-left: 14px;
+}
+
 .glass > li > strong {
   color: var(--sx-ink);
   font-size: var(--sx-text-xl);

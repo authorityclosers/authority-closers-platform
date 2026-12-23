@@ -44,6 +44,12 @@
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
 }
+/* A plain link in a hint wears the app's colour, not the browser's blue. */
+.hint a:not([class]) {
+  color: var(--sx-accent);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
 
 .error {
   color: var(--sx-bad);

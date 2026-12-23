@@ -305,6 +305,38 @@
   color: var(--sx-muted);
 }
 
+/* A task to call: the phone is the Call button. */
+button.kind {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button.kind > span {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-tone-good-soft);
+  color: var(--sx-primary-ink);
+  place-items: center;
+  transition: transform var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+button.kind:active > span {
+  transform: scale(var(--sx-press-scale));
+}
+
+button.kind:focus-visible {
+  outline: none;
+}
+
+button.kind:focus-visible > span {
+  box-shadow: var(--sx-focus-ring);
+}
+
 /* Off the list: the tick fills, then the row closes up. */
 .item[data-ticked] {
   grid-template-rows: 0fr;
@@ -381,14 +413,27 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  /* Today is the tall one: Upcoming stands right under Overdue. */
   .groups[data-count="3"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+  }
+
+  .groups[data-count="3"] > [data-bucket="today"] {
+    grid-row: 1 / span 2;
+    grid-column: 2;
   }
 }
 
 @container tasks-page (min-width: 58rem) {
   .groups[data-count="3"] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+
+  .groups[data-count="3"] > [data-bucket="today"] {
+    grid-row: auto;
+    grid-column: auto;
   }
 }
 

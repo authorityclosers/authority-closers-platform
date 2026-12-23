@@ -424,11 +424,11 @@
   }
 }
 
-/* A small laptop's page reaches the window's corner: Ask stands beside the
-   round Report a problem button there. */
-@media (min-width: 900px) and (max-width: 1239.98px) {
+/* A computer has Chat in the head, always in sight: nothing floats over the
+   topics' names there. */
+@media (min-width: 900px) {
   .askDock {
-    right: 64px;
+    display: none;
   }
 }
 

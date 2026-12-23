@@ -1759,6 +1759,16 @@
     flex: 1 1 0;
   }
 
+  /* A name longer than its even part never presses its own sign flat, and the
+     round "..." stands on the names' line. */
+  .toolbar > button > svg {
+    flex: none;
+  }
+
+  .toolbar > .moreViews {
+    align-self: center;
+  }
+
   /* Beside the section tabs it takes only what its words need, so no tab is
      cut (900 to 1279 px, where both share this row). */
   .navRow:has(> nav > :nth-child(2)) > .toolbar {

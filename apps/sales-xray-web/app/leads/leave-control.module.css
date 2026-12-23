@@ -9,6 +9,18 @@
 .control {
   margin-top: 8px;
 }
+/* Straight inside a card: the card head's 14 px, so nothing touches its edge. */
+:global([data-panel]) > .control {
+  justify-content: space-between;
+  margin-top: 0;
+  padding: 10px 14px;
+}
+:global([data-panel]) > .said {
+  margin: 0;
+  padding: 10px 14px 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+}
 .control a {
   color: var(--sx-accent);
   font-size: var(--sx-text-sm);

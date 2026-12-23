@@ -34,7 +34,7 @@ import {
 import { CalmPanel } from "./calm-panel";
 import { CalmRail, type CalmRailProps } from "./calm-rail";
 import { HOVER_MEDIA, hoverCapable, hoverIntent } from "./rail-hover";
-import { recentKind, recordRecent, useRecents } from "./recents";
+import { recentKind, recordRecent, saidIn, useRecents } from "./recents";
 import styles from "./calm-shell.module.css";
 
 export type CalmSidebarProps = Omit<
@@ -77,14 +77,12 @@ function useRecordVisit(pathname: string | null, search: string) {
     const href = `${pathname}${search ? `?${search}` : ""}`;
     const timer = window.setTimeout(() => {
       const title = (
-        document.querySelector("main h1")?.textContent ??
-        document.querySelector('[data-calm-panel] [aria-current="page"]')
-          ?.textContent ??
+        saidIn(document.querySelector("main h1")) ??
+        saidIn(
+          document.querySelector('[data-calm-panel] [aria-current="page"]'),
+        ) ??
         ""
-      )
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, 80);
+      ).slice(0, 80);
       if (title) recordRecent(href, title, recentKind(pathname));
     }, 1200);
     return () => window.clearTimeout(timer);

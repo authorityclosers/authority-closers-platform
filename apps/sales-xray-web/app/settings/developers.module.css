@@ -90,7 +90,7 @@
 .tag {
   flex: none;
   width: 34px;
-  color: var(--sx-primary-ink);
+  color: var(--lx-strength-on-film);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: var(--sx-text-xs);
   font-weight: 700;

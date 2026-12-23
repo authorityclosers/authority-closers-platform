@@ -233,7 +233,7 @@ import { dueWords, whyLine } from "./desk-view";
 import { onLeadPage } from "./task-words";
 import type { Kind, StageView } from "./journey/journey-client";
 import { stageTone as stageDot } from "./journey/stage-look";
-import { firstContactWords, ownerNote } from "./owner-words";
+import { firstContactWords, inOneLine, ownerNote } from "./owner-words";
 import { arrivedAt, cameInWords, fullTime, metaWhen } from "./arrival";
 import { eventText, upperFirst } from "./event-text";
 export { eventText };
@@ -6964,7 +6964,7 @@ export function LeadCard({
               <GiveLead detail={detail} onGiven={onChanged} />
             ) : null}
             <small className={styles.ownerNote}>
-              {[
+              {inOneLine([
                 ownerNote(
                   detail.owner_reason,
                   isMine,
@@ -6976,9 +6976,7 @@ export function LeadCard({
                   ago(lead.received_at ?? lead.created_at),
                   triesOf(detail) > 0,
                 ),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
+              ])}
             </small>
           </section>
         </Fold>

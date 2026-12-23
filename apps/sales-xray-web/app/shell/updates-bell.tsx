@@ -235,7 +235,8 @@ function Row({
   const source = lead ? (leadSource(entry).split(":")[0] ?? "").trim() : "";
   // A bare source word says where in a few plain words (v1.96 device polish:
   // every row read just "File").
-  const detail = (SOURCE_WORDS[source] ?? source) || entry.body || "";
+  const words = (SOURCE_WORDS[source] ?? source) || entry.body || "";
+  const detail = words.charAt(0).toUpperCase() + words.slice(1);
   return (
     <li data-unread={!entry.read}>
       <button

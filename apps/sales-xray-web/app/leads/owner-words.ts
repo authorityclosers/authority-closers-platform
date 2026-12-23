@@ -114,3 +114,10 @@ export function firstContactWords(
     return `First contact ${hours} hour${hours === 1 ? "" : "s"} after it came in`;
   return `First contact ${Math.round(hours / 24)} days after it came in`;
 }
+
+/** One quiet line of a lead's notes: a mark parts them, never a full stop too. */
+export const inOneLine = (notes: readonly (string | null | undefined)[]) =>
+  notes
+    .filter((note): note is string => !!note)
+    .map((note) => note.replace(/\.$/, ""))
+    .join(" · ");

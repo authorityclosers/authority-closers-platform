@@ -1314,6 +1314,15 @@
   }
 }
 
+/* A big screen: the page takes the room beside it, as Growth does, so no third
+   of it stands empty. */
+@media (min-width: 1600px) {
+  .page[data-reports-v4],
+  .page[data-reports-loading] {
+    max-width: 1320px;
+  }
+}
+
 /* Whose call (an owner's view): beside the length on a wider screen; on a
    phone it leads the chip row, so the length and time stay on one line. */
 .chipOwner {
