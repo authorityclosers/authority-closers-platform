@@ -56,6 +56,22 @@ from tests.database.test_conversation_reports_postgresql import _build_fixture
 ROOT = Path(__file__).resolve().parents[2]
 SALES_XRAY_BROWSER_ORIGIN_ENV = "AC_SALES_XRAY_STANDALONE_BROWSER_EVIDENCE_DIR"
 NAVIGATION_CANCEL_SECONDS = 1.0
+# The build's own files a page still loads when it is left: its scripts, its style
+# sheets, and the route files of the pages its links lead to.
+CANCELLED_FILES = {
+    "script": (
+        re.compile(r"/_next/static/chunks/[A-Za-z0-9_-]{8,80}\.js"),
+        ("application/javascript", "text/javascript"),
+    ),
+    "stylesheet": (
+        re.compile(r"/_next/static/chunks/[A-Za-z0-9_-]{8,80}\.css"),
+        ("text/css",),
+    ),
+    "fetch": (
+        re.compile(r"/(?:[a-z0-9_-]+/)*__next\.[A-Za-z0-9_.$!-]{1,120}\.txt"),
+        ("text/plain",),
+    ),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -338,26 +354,13 @@ def _navigation_window(page: Any, windows: list[dict[str, Any]]) -> Iterator[Non
     windows.append(window)
 
 
-def _verify_cancelled_chunk(
+def _completed_window(
     failure: dict[str, Any],
-    *,
-    origin: str,
-    exported: Path,
-    http: Any,
     windows: list[dict[str, Any]],
     navigations: list[dict[str, Any]],
 ) -> dict[str, Any] | None:
-    """Accept only a navigation-bound script cancellation with independent byte proof."""
-    if (
-        failure["method"] != "GET"
-        or failure["error"] != "net::ERR_ABORTED"
-        or not failure["same_origin"]
-        or failure["resource_type"] != "script"
-        or not failure["main_frame"]
-        or not re.fullmatch(r"/_next/static/chunks/[A-Za-z0-9_-]{8,80}\.js", failure["path"])
-    ):
-        return None
-    window = next(
+    """The navigation this failure belongs to: one that really reached its destination."""
+    return next(
         (
             item
             for item in windows
@@ -370,6 +373,34 @@ def _verify_cancelled_chunk(
         ),
         None,
     )
+
+
+def _verify_cancelled_chunk(
+    failure: dict[str, Any],
+    *,
+    origin: str,
+    exported: Path,
+    http: Any,
+    windows: list[dict[str, Any]],
+    navigations: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Accept only a navigation-bound cancellation of the build's own file, with
+    independent byte proof."""
+    pattern, content_types = CANCELLED_FILES.get(failure["resource_type"], (None, ()))
+    route_file = failure["resource_type"] == "fetch" and re.fullmatch(
+        r"_rsc=[A-Za-z0-9_-]{1,64}", failure["query"]
+    )
+    if (
+        pattern is None
+        or not pattern.fullmatch(failure["path"])
+        or failure["method"] != "GET"
+        or failure["error"] != "net::ERR_ABORTED"
+        or failure["origin"] != origin
+        or (failure["query"] and not route_file)
+        or not failure["main_frame"]
+    ):
+        return None
+    window = _completed_window(failure, windows, navigations)
     if window is None:
         return None
     local = (exported / failure["path"].lstrip("/")).resolve()
@@ -378,7 +409,7 @@ def _verify_cancelled_chunk(
     try:
         assert response.status == 200, "Cancelled chunk did not independently return HTTP 200."
         content_type = response.headers.get("content-type", "").split(";", 1)[0].strip()
-        assert content_type in ("application/javascript", "text/javascript"), content_type
+        assert content_type in content_types, content_type
         served_hash = hashlib.sha256(response.body()).hexdigest()
         local_hash = hashlib.sha256(local.read_bytes()).hexdigest()
         assert served_hash == local_hash, "Cancelled chunk bytes differ from the static export."
@@ -446,6 +477,7 @@ def _navigation_cancelled_read(
     origin: str,
     navigations: list[dict[str, Any]],
     server_errors: set[str],
+    windows: list[dict[str, Any]],
 ) -> dict[str, Any] | None:
     """Accept only a same-origin API GET that a main-frame navigation cancelled."""
     if (
@@ -460,6 +492,8 @@ def _navigation_cancelled_read(
         return None
     # The browser reports the cancelled read within milliseconds of the
     # navigation's commit (before it for a document, after it for a route).
+    # Where a page is left while its files still arrive, these reports queue
+    # behind theirs: there the completed navigation around it counts.
     navigation = next(
         (
             item
@@ -467,7 +501,7 @@ def _navigation_cancelled_read(
             if abs(item["at"] - failure["failed_at"]) <= NAVIGATION_CANCEL_SECONDS
         ),
         None,
-    )
+    ) or _completed_window(failure, windows, navigations)
     if navigation is None:
         return None
     return {"failure": failure["summary"], "query": failure["query"], "navigation": navigation}
@@ -1134,6 +1168,7 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
                     origin=backend.origin,
                     navigations=navigations + workspace_switches,
                     server_errors=server_errors,
+                    windows=navigation_windows,
                 )
                 if cancelled is not None:
                     cancelled_reads.append(cancelled)
@@ -1151,11 +1186,28 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
                 else:
                     verified_chunks.append(verified)
             proof["unexpected_request_failures"] = unexpected_failures
-            assert not unexpected_failures, [
-                {key: failure[key] for key in ("summary", "query", "resource_type", "failed_at")}
-                for failure in failure_details
-                if failure["summary"] in unexpected_failures
-            ]
+            # A string: pytest shortens every other message in its middle.
+            assert not unexpected_failures, json.dumps(
+                [
+                    {
+                        **{key: failure[key] for key in ("summary", "query", "resource_type")},
+                        "failed_at": round(failure["failed_at"], 2),
+                        "answers": [
+                            item["status"]
+                            for item in network
+                            if _address(item) == _address(failure)
+                        ],
+                        "navigations": [
+                            [item["path"], round(item["at"] - failure["failed_at"], 2)]
+                            for item in navigations + workspace_switches
+                            if abs(item["at"] - failure["failed_at"]) < 10
+                        ],
+                    }
+                    for failure in failure_details
+                    if failure["summary"] in unexpected_failures
+                ],
+                indent=1,
+            )
             proof["passed"] = True
         finally:
             if not proof["passed"]:
