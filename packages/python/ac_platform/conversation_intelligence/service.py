@@ -19,6 +19,7 @@ from pathlib import Path
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from ac_platform.application.logging_setup import configure_logging
 from ac_platform.conversation_intelligence.hosted_runtime import PinnedApprovalLoader
 from ac_platform.conversation_intelligence.inference_broker import InfisicalLauncher
 from ac_platform.conversation_intelligence.provider_lanes import configure_provider_lanes
@@ -247,6 +248,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             PrivateLocalRecordingStorage(Path(config.sales_xray_scratch_root))
             print("worker_storage_prepared")
             return 0
+        # This worker takes no settings from its environment, so the level is fixed.
+        configure_logging("INFO")
         asyncio.run(serve(config))
         print("worker_stopped")
         return 0
