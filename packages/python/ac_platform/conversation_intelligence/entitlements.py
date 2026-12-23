@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, fields, replace
-from typing import TYPE_CHECKING, Any, ClassVar, Self
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, Self
 from uuid import UUID
 
 from .checkpoints import SourceBinding, content_hash, require_sha256, require_text
@@ -529,6 +529,65 @@ class MinuteAccount(Snapshot):
     @property
     def has_overrun(self) -> bool:
         return any(r.state == "reconciliation_required" for r in self.reservations)
+
+
+class CommittedUse(NamedTuple):
+    """What one reservation counts in its minute account."""
+
+    reservation_id: str
+    created_at_epoch: int
+    seconds: int
+    state: str
+
+
+class MinuteReading(NamedTuple):
+    """A minute account as pages and the billing ledger read it."""
+
+    tenant_id: str
+    account_id: str
+    grants: tuple[MinuteGrant, ...]
+    uses: tuple[CommittedUse, ...]
+
+
+def read_minutes(snapshot: Any) -> MinuteReading:
+    """The grants of a minute account and the seconds each reservation counts
+    (``Reservation.committed_seconds``), read straight from its snapshot: a long history
+    costs next to nothing. Changing an account always takes ``MinuteAccount.from_dict``,
+    which also reads any snapshot this reading does not know."""
+    try:
+        account = MinuteAccount.from_dict({**snapshot, "reservations": []})
+        owner = (account.tenant_id, account.account_id)
+        uses = _tuple(snapshot["reservations"], lambda value: _committed_use(value, owner))
+        if len({use.reservation_id for use in uses}) != len(uses):
+            raise ValueError("duplicate reservation id")
+    except (KeyError, TypeError, ValueError):
+        account = MinuteAccount.from_dict(snapshot)
+        uses = tuple(
+            CommittedUse(r.reservation_id, r.quote.created_at_epoch, r.committed_seconds, r.state)
+            for r in account.reservations
+        )
+    return MinuteReading(account.tenant_id, account.account_id, account.grants, uses)
+
+
+def _committed_use(value: dict[str, Any], owner: tuple[str, str]) -> CommittedUse:
+    """One reservation's seconds by the rule of ``Reservation.committed_seconds``."""
+    quote, state, settlement = value["quote"], value["state"], value["settlement"]
+    if (quote["source"]["tenant_id"], quote["account_id"]) != owner:
+        raise ValueError("cross-tenant/account minute reservation")
+    seconds = _integer(quote["entitlement_seconds"], "entitlement seconds")
+    if state in ("settled", "reconciliation_required"):
+        actual = _integer(settlement["actual_seconds"], "actual seconds")
+        seconds = actual if state == "settled" else max(seconds, actual)
+    elif state not in ("reserved", "in_flight", "uncertain", "released") or settlement is not None:
+        raise ValueError("settlement receipt/state mismatch")
+    if state == "released" or value.get("customer_terminal_failure") is not None:
+        seconds = 0
+    return CommittedUse(
+        require_text(value["reservation_id"], "reservation id"),
+        _integer(quote["created_at_epoch"], "quote creation epoch"),
+        seconds,
+        state,
+    )
 
 
 @dataclass(frozen=True)

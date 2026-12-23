@@ -86,6 +86,20 @@ async def require_recording_owner_profile(
     await require_person_profile(session, person_id=person_id, lock=lock)
 
 
+async def lock_recording_owner(
+    session: AsyncSession, recording: ConversationRecording, *, now: datetime
+) -> None:
+    """Take the call's owner before its accounts, in the order of the owner's own requests."""
+
+    from ac_platform.identity.models import Person
+
+    person_id = await _customer_person_id(session, recording, now=now)
+    if person_id is not None:
+        await session.scalar(
+            select(Person.id).where(Person.id == person_id).with_for_update(read=True)
+        )
+
+
 async def require_person_profile(
     session: AsyncSession,
     *,

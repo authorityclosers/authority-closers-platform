@@ -7,6 +7,7 @@ sandbox candidate must earn its own runtime receipt before hosted media activati
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import stat
 from collections.abc import Callable, Iterator
@@ -64,6 +65,7 @@ from ac_platform.conversation_intelligence.native_runtime import (
     HOSTED_C1_RATE,
     NativeRuntime,
 )
+from ac_platform.conversation_intelligence.runner import LocalJobFailed
 from ac_platform.conversation_intelligence.signals import inspect_media
 from ac_platform.conversation_intelligence.source_objects import resolve_source_key
 from ac_platform.conversation_intelligence.storage import (
@@ -87,6 +89,7 @@ from ac_platform.outbox.repository import JobRepository, RecoveryStateRepository
 from ac_platform.outbox.tenant_turns import TenantTurns
 from ac_platform.tenancy.models import Membership, Tenant
 
+_LOGGER = logging.getLogger(__name__)
 _T = TypeVar("_T")
 _WORK_LEASE = timedelta(minutes=15)
 _WORK_HEARTBEAT = timedelta(seconds=30)
@@ -122,8 +125,8 @@ class _RecordingStorageFence:
     """Cross-process fence for all local conversation storage effects.
 
     The domain deletion worker and the local inspection worker use the same
-    private-root lock. Immutable processing work uses shared admission;
-    deletion/recovery uses exclusive admission and waits for every reader.
+    private-root lock. Immutable processing work and uploads use shared admission;
+    deletion/recovery uses exclusive admission and waits for every one of them.
     Both acquire this fence before database rows, preserving lock order.
     """
 
@@ -1201,6 +1204,7 @@ class OfflineConversationWorker:
                 from ac_platform.audit.service import AuditRepository
                 from ac_platform.conversation_intelligence.local_failure import local_failure_code
 
+                code = local_failure_code(error)
                 await AuditRepository(db).append(
                     tenant_id=job.tenant_id,
                     actor_person_id=None,
@@ -1211,13 +1215,14 @@ class OfflineConversationWorker:
                     payload={
                         "schema": "ac.sales-xray.local-failure/1",
                         "phase": "local_inspection" if work.kind == LOCAL_JOB else "erasure",
-                        "failure_code": local_failure_code(error),
+                        "failure_code": code,
                         "attempt_count": job.attempt_count,
                         "recovery_generation": work.recovery_generation,
                     },
                     now=datetime.now(UTC),
                 )
-            raise RuntimeError(
+            _LOGGER.warning("conversation_local_job_failed code=%s job_id=%s", code, work.job_id)
+            raise LocalJobFailed(
                 "The local conversation job failed; see its durable state."
             ) from None
         return True

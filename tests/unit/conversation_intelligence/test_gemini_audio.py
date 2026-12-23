@@ -804,14 +804,14 @@ def test_ambiguous_sibling_is_never_masked_and_only_a_flex_one_goes_once_more(
 
 
 @pytest.mark.parametrize(
-    ("disconnect", "code", "observed"),
+    ("disconnect", "code", "observed", "sends"),
     [
-        (httpx.ConnectError, "provider_http_503", True),
-        (httpx.RemoteProtocolError, "provider_transport_or_response_failed", False),
+        (httpx.ConnectError, "provider_http_503", True, 5),
+        (httpx.RemoteProtocolError, "provider_transport_or_response_failed", False, 2),
     ],
 )
 def test_refusal_followed_by_failed_retry_keeps_the_known_outcome_only(
-    synthetic_parts, disconnect, code, observed
+    synthetic_parts, disconnect, code, observed, sends
 ):
     sent = []
 
@@ -826,8 +826,81 @@ def test_refusal_followed_by_failed_retry_keeps_the_known_outcome_only(
 
     with pytest.raises(ProviderError, match=f"^{code}$") as caught:
         client(handler).transcribe(_grant(), AUDIO)
-    assert Counter(sent) == {0: 1, 600_000: 2}
+    assert Counter(sent) == {0: 1, 600_000: sends}
     assert (caught.value.failure_observation is not None) is observed
+
+
+def _busy_middle(outcomes, *, others=None):
+    """A half-hour call whose middle part gets these outcomes in turn, then its answer."""
+    sent = []
+
+    def handler(request):
+        offset = _part_offset(request)
+        sent.append(offset)
+        outcome = None
+        if offset == 600_000 and sent.count(offset) <= len(outcomes):
+            outcome = outcomes[sent.count(offset) - 1]
+        elif offset == 1_200_000:
+            outcome = others
+        if isinstance(outcome, int):
+            return httpx.Response(outcome, json={"error": {"code": outcome}})
+        if outcome is not None:
+            raise outcome("synthetic transport failure")
+        return httpx.Response(200, json=_response())
+
+    return handler, sent
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "waits"),
+    [
+        ((503, 503), [2, 10]),
+        ((429, 500, 503), [2, 10, 2]),
+        ((httpx.ConnectError,) * 3, [2, 10, 10]),
+    ],
+)
+def test_only_the_refused_part_goes_once_more_and_the_answered_ones_stay(
+    synthetic_parts, monkeypatch, outcomes, waits
+):
+    monkeypatch.setattr(gemini_audio, "speech_ms", lambda _: 30 * 60_000)
+    handler, sent = _busy_middle(outcomes)
+    result = client(handler).transcribe(_grant(), AUDIO)
+    assert Counter(sent) == {0: 1, 600_000: len(outcomes) + 1, 1_200_000: 1}
+    assert synthetic_parts == waits
+    assert [part["offset_ms"] for part in result.data["parts"]] == [0, 600_000, 1_200_000]
+    assert result.usage["promptTokenCount"] == 3 * 640
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "others", "code", "sends"),
+    [
+        ((503,) * 9, None, "provider_http_503", 4),
+        # A part without an answer is never sent again, nor is the rest of the call for it.
+        ((503,) * 9, httpx.ReadTimeout, "provider_transport_or_response_failed", 2),
+        ((503, 503, httpx.ReadTimeout), None, "provider_transport_or_response_failed", 3),
+        ((400,), None, "provider_http_400", 1),
+    ],
+)
+def test_a_part_that_stays_refused_or_got_no_answer_fails_the_call(
+    synthetic_parts, monkeypatch, outcomes, others, code, sends
+):
+    monkeypatch.setattr(gemini_audio, "speech_ms", lambda _: 30 * 60_000)
+    handler, sent = _busy_middle(outcomes, others=others)
+    with pytest.raises(ProviderError, match=f"^{code}$"):
+        client(handler).transcribe(_grant(), AUDIO)
+    assert Counter(sent) == {0: 1, 600_000: sends, 1_200_000: 1}
+
+
+def test_parts_all_refused_go_no_further_than_their_own_retry(synthetic_parts):
+    sent = []
+
+    def handler(request):
+        sent.append(_part_offset(request))
+        return httpx.Response(503, json={"error": {"code": 503}})
+
+    with pytest.raises(ProviderError, match="^provider_http_503$"):
+        client(handler).transcribe(_grant(), AUDIO)
+    assert Counter(sent) == {0: 2, 600_000: 2}
 
 
 def test_a_failed_part_fails_the_whole_transcription(monkeypatch) -> None:
@@ -953,7 +1026,7 @@ def test_gemini_audio_recovery_requires_time_and_gets_a_fresh_wave(monkeypatch, 
     assert gemini_audio.result_hit_token_limit(result) is (len(timeouts) == 1)
 
 
-@pytest.mark.parametrize("failure", ["timeout", "http_503"])
+@pytest.mark.parametrize("failure", ["timeout", "http_503", "never_left"])
 @pytest.mark.parametrize("failed_wave", [2, 3])
 def test_gemini_recovery_distinguishes_observed_refusal_and_unknown_delivery(
     monkeypatch, failure, failed_wave
@@ -972,6 +1045,8 @@ def test_gemini_recovery_distinguishes_observed_refusal_and_unknown_delivery(
         if piece == failed_piece:
             if failure == "timeout":
                 raise httpx.ReadTimeout("synthetic timeout")
+            if failure == "never_left":
+                raise httpx.ConnectError("synthetic refusal to connect")
             return httpx.Response(503, json={})
         truncated = piece == SPEECH or (failed_wave == 3 and piece == b"0:285000")
         return httpx.Response(200, json=_response(finish="MAX_TOKENS" if truncated else "STOP"))
@@ -1242,6 +1317,44 @@ def test_a_flex_hearing_without_an_answer_stops_where_the_ceiling_ends(five_minu
         else:
             assert client(handler).transcribe(_funded(paise), AUDIO).data
         assert sent == tiers
+
+
+@pytest.mark.parametrize(("model", "tier"), [(MODEL, None), (MODEL + ":flex", "flex")])
+def test_a_hearing_whose_connection_never_opened_goes_again_as_it_was(
+    five_minutes, model, tier
+) -> None:
+    sent: list[str | None] = []
+    closed = [httpx.ConnectError("synthetic"), httpx.ConnectTimeout("synthetic")]
+
+    def handler(request):
+        sent.append(json.loads(request.read()).get("service_tier"))
+        if closed:
+            raise closed.pop(0)
+        return httpx.Response(200, json=_response())
+
+    result = client(handler).transcribe(_funded(4_000, model), AUDIO)
+    assert result.data == _response()
+    assert (sent, five_minutes) == ([tier] * 3, [2, 10])
+    # Nothing was heard before the one that was answered, so only that one counts.
+    assert gemini_audio.UNANSWERED_AUDIO_MS not in result.usage
+    assert result.usage["promptTokenCount"] == 640
+
+
+def test_a_hearing_that_can_never_connect_stops_and_says_nothing_was_sent(five_minutes) -> None:
+    sent: list[str | None] = []
+    handler = _tiers(sent, None, httpx.ConnectError("synthetic refusal to connect"))
+    with pytest.raises(ProviderError, match="^provider_connection_failed_before_send$"):
+        client(handler).transcribe(_grant(), AUDIO)
+    assert (sent, five_minutes) == ([None] * 3, [2, 10])
+
+
+def test_a_hearing_goes_again_only_while_its_step_has_time(five_minutes, monkeypatch) -> None:
+    sent: list[str | None] = []
+    adapter = client(_tiers(sent, None, httpx.ConnectError("synthetic refusal to connect")))
+    monkeypatch.setattr(adapter, "_monotonic", lambda: 1_000.0)
+    with pytest.raises(ProviderError, match="^provider_connection_failed_before_send$"):
+        adapter.transcribe(_grant(), AUDIO, broker_deadline=1_010.0)
+    assert (sent, five_minutes) == ([None] * 2, [2])
 
 
 @pytest.mark.parametrize("model", [MODEL, MODEL + ":flex"])
@@ -1634,6 +1747,10 @@ def cut_short(monkeypatch):
             piece = base64.b64decode(body["contents"][0]["parts"][0]["inline_data"]["data"])
             name = "whole" if piece == speech else piece.decode()
             seen.append(name)
+            if answers[name] == "refused":
+                return httpx.Response(503, json={})
+            if answers[name] == "never left":
+                raise httpx.ConnectError("synthetic refusal to connect")
             ended = finish if end_finish is None or name == "whole" else end_finish
             return httpx.Response(200, json=_response(answers[name], finish=ended))
 
@@ -1655,7 +1772,7 @@ STOPPED = _turns(
 )
 REST = _turns(
     ("X", "00:22", "00:30", "Haan ji, batao kya offer hai aapka."),
-    ("Y", "00:40", "00:55", "Admission fees twelve lakh hai sir."),
+    ("Y", "00:40", "01:40", "Admission fees twelve lakh hai sir."),
     ("X", "02:20", "02:28", "Theek hai, Friday ko milte hain."),
 )
 
@@ -1781,10 +1898,10 @@ def test_only_the_part_that_stopped_early_is_heard_again(cut_short) -> None:
     call = cut_short(
         22,
         {
-            "0:630000": part(("A", "00:05", "00:09", "Namaste, main Rohan bol raha hoon.")),
+            "0:630000": part(("A", "00:05", "09:40", "Namaste, main Rohan bol raha hoon.")),
             "600000:630000": middle,
-            "1200000:120000": _turns(("B", "01:40", "01:58", "Dhanyavaad, kal phir call karunga.")),
-            "690000:540000": part(("A", "05:00", "05:10", "Hostel fees alag se deni hogi.")),
+            "1200000:120000": _turns(("B", "00:40", "01:58", "Dhanyavaad, kal phir call karunga.")),
+            "690000:540000": part(("A", "00:40", "08:30", "Hostel fees alag se deni hogi.")),
         },
     )
     assert sorted(call.seen) == ["0:630000", "1200000:120000", "600000:630000", "690000:540000"]
@@ -1792,6 +1909,128 @@ def test_only_the_part_that_stopped_early_is_heard_again(cut_short) -> None:
     assert [part["offset_ms"] for part in parts] == [0, 600_000, 690_000, 1_200_000]
     texts = " ".join(s["text"] for s in _transcript(call.result, 22)["segments"])
     assert "Hostel fees" in texts and "Dhanyavaad" in texts and "Placement report" in texts
+
+
+SILENT = {"segments": []}
+AROUND = {  # the first and the last part of a 22-minute call
+    "0:630000": _turns(
+        ("A", "00:05", "09:40", "Namaste, main Rohan bol raha hoon."),
+        ("B", "10:20", "10:29", "Aage batata hoon, ek minute rukiye."),
+    ),
+    "1200000:120000": _turns(("B", "00:40", "01:58", "Dhanyavaad, kal phir call karunga.")),
+}
+
+
+def test_a_part_without_a_single_word_is_heard_again_in_halves(cut_short) -> None:
+    halves = {
+        "600000:330000": _turns(("A", "00:20", "05:20", "Placement report dikha dijiye please.")),
+        "900000:330000": _turns(("A", "00:20", "05:20", "Hostel fees alag se deni hogi.")),
+    }
+    call = cut_short(22, {**AROUND, "600000:630000": SILENT, **halves})
+    assert sorted(call.seen) == sorted([*AROUND, "600000:630000", *halves])
+    parts = call.result.data["parts"]
+    assert [part["offset_ms"] for part in parts] == [0, 600_000, 900_000, 1_200_000]
+    assert [(s["start_ms"], s["text"]) for s in _transcript(call.result, 22)["segments"]][1:3] == [
+        (620_000, "Placement report dikha dijiye please."),
+        (920_000, "Hostel fees alag se deni hogi."),
+    ]
+    assert call.result.usage["promptTokenCount"] == 5 * 640  # every answer is counted
+
+
+def test_a_silent_part_stays_as_it_is_and_costs_nothing_more(cut_short) -> None:
+    call = cut_short(22, {**AROUND, "600000:630000": SILENT}, sound=2_000)
+    assert sorted(call.seen) == sorted([*AROUND, "600000:630000"])
+    # Only the audio that part alone answers for is measured.
+    assert call.measured == [(615_000, 600_000)]
+    assert [part["offset_ms"] for part in call.result.data["parts"]] == [0, 600_000, 1_200_000]
+
+
+@pytest.mark.parametrize("said", [(), (("A", "00:10", "00:12", "[inaudible]"),)])
+def test_a_part_twice_without_words_is_kept_once(cut_short, said) -> None:
+    halves = {"600000:330000": SILENT, "900000:330000": _turns(*said)}
+    call = cut_short(22, {**AROUND, "600000:630000": SILENT, **halves})
+    assert sorted(call.seen) == sorted([*AROUND, "600000:630000", *halves])
+    assert [part["offset_ms"] for part in call.result.data["parts"]] == [0, 600_000, 1_200_000]
+    assert len(call.result.data["discarded"]) == 2
+    assert call.result.usage["promptTokenCount"] == 5 * 640
+    assert _transcript(call.result, 22)["segments"][-1]["start_ms"] == 1_240_000
+
+
+def test_a_part_with_words_in_one_half_only_hears_the_other_half_once_more(cut_short) -> None:
+    answers = {
+        "600000:330000": _turns(("A", "00:20", "05:20", "Placement report dikha dijiye please.")),
+        "900000:330000": SILENT,
+        "900000:180000": SILENT,
+        "1050000:180000": SILENT,
+    }
+    call = cut_short(22, {**AROUND, "600000:630000": SILENT, **answers})
+    assert sorted(call.seen) == sorted([*AROUND, "600000:630000", *answers])
+    offsets = [part["offset_ms"] for part in call.result.data["parts"]]
+    assert offsets == [0, 600_000, 900_000, 1_200_000]
+
+
+GAP = _turns(
+    ("A", "00:02", "00:06", "Namaste, main Rohan bol raha hoon."),
+    ("B", "00:50", "00:58", "Haan ji, batao kya offer hai aapka."),
+    ("A", "07:00", "08:50", "Theek hai, Friday ko milte hain."),
+)
+KNOWN = ("X", "00:22", "00:30", "Haan ji, batao kya offer hai aapka.")
+LATER = ("Y", "06:32", "08:22", "Theek hai, Friday ko milte hain.")
+
+
+def test_a_long_gap_between_two_turns_with_sound_in_it_is_heard_again(cut_short) -> None:
+    missing = ("Y", "00:40", "06:20", "Admission fees twelve lakh hai sir.")
+    call = cut_short(9, {"whole": GAP, "28000:512000": _turns(KNOWN, missing, LATER)})
+    assert call.seen == ["whole", "28000:512000"]
+    assert call.measured[0] == (58_000, 362_000)
+    transcript = _transcript(call.result, 9)
+    assert [(s["speaker_id"], s["start_ms"], s["text"]) for s in transcript["segments"]] == [
+        ("speaker_0", 2_000, "Namaste, main Rohan bol raha hoon."),
+        ("speaker_1", 50_000, "Haan ji, batao kya offer hai aapka."),
+        ("speaker_0", 68_000, "Admission fees twelve lakh hai sir."),
+        ("speaker_0", 420_000, "Theek hai, Friday ko milte hain."),
+    ]
+    assert call.result.usage["promptTokenCount"] == 2 * 640
+
+
+@pytest.mark.parametrize(
+    ("again", "sound", "paid"),
+    [
+        (None, 2_000, 1),  # a silent gap
+        (_turns(KNOWN, LATER), None, 2),
+        (_turns(KNOWN, ("Z", "01:00", "05:00", "[inaudible]"), LATER), None, 2),
+        # New words, but not the end of the call that the first answer has.
+        (_turns(KNOWN, ("Y", "00:40", "06:20", "Fees twelve lakh hai sir.")), None, 2),
+        ("refused", None, 1),
+        ("never left", None, 1),
+    ],
+)
+def test_a_gap_without_missing_words_keeps_the_first_answer(
+    cut_short, monkeypatch, again, sound, paid
+) -> None:
+    monkeypatch.setattr(provider_transport, "time", SimpleNamespace(sleep=lambda _: None))
+    call = cut_short(9, {"whole": GAP, "28000:512000": again}, sound=sound)
+    assert call.result.data == _response(GAP)
+    assert call.result.usage["promptTokenCount"] == paid * 640
+
+
+def test_a_call_whose_words_start_late_is_heard_again_in_halves(cut_short) -> None:
+    late = _turns(("B", "06:00", "08:50", "Theek hai, Friday ko milte hain."))
+    halves = {
+        "0:285000": _turns(("A", "00:02", "04:40", "Namaste, main Rohan bol raha hoon.")),
+        "255000:285000": _turns(
+            ("A", "00:40", "01:40", "Admission fees twelve lakh hai sir."),
+            ("B", "01:45", "04:40", "Theek hai, Friday ko milte hain."),
+        ),
+    }
+    call = cut_short(9, {"whole": late, **halves})
+    assert sorted(call.seen) == sorted(["whole", *halves])
+    texts = [segment["text"] for segment in _transcript(call.result, 9)["segments"]]
+    assert texts == [
+        "Namaste, main Rohan bol raha hoon.",
+        "Admission fees twelve lakh hai sir.",
+        "Theek hai, Friday ko milte hain.",
+    ]
 
 
 @needs_ffmpeg

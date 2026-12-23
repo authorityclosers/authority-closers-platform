@@ -110,6 +110,7 @@ from ac_platform.conversation_intelligence.worker import Work, _drain, _FencedEx
 from ac_platform.conversation_intelligence.worker_account_gate import (
     AccountProfileRequired,
     hold_current_job_for_account_profile,
+    lock_recording_owner,
     require_person_profile,
     require_recording_owner_profile,
 )
@@ -1063,6 +1064,8 @@ class ConversationInferenceWorker:
                 if scope.task.stage == "C2":
                     scope.source_key = await resolve_source_key(db, scope.recording)
                 payload = await fenced.run(self._payload, scope)
+                if isinstance(actor_from_row(scope.task), ProcessingActor):
+                    await lock_recording_owner(db, scope.recording, now=self.clock())
                 service = ConversationInference(ConversationApplication(db, clock=self.clock))
                 minutes, budget = await service.accounts(scope.recording, scope.quoted)
                 before = MinuteAccount.from_dict(minutes.snapshot)

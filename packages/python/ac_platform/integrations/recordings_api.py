@@ -525,7 +525,8 @@ class Recordings:
             ) from None
         try:
             # The whole file is received into private scratch first (22 Dec 2026): the storage
-            # fence is taken only to check and keep it, so a slow sender holds nobody up.
+            # fence is taken only to check and keep it, so a slow sender holds nobody up. It is
+            # shared with AI steps and other uploads, which take turns for the audio helper.
             with tempfile.TemporaryDirectory(
                 prefix="work-", dir=self.runtime.scratch.root
             ) as folder:
@@ -533,13 +534,14 @@ class Recordings:
                 received = await self._stream(request, path, int(lengths[0]), deadline)
                 if received != int(lengths[0]):
                     raise ApiError(422, "incomplete", "The complete recording was not received.")
-                async with _FencedExecutor(self.runtime.storage.root) as fenced:
+                async with _FencedExecutor(self.runtime.storage.root, exclusive=False):
                     from ac_platform.http.conversation_submissions import _preflight_with_deadline
 
-                    bounded = _preflight_with_deadline(
-                        self.preflight, deadline=deadline, now=asyncio.get_running_loop().time
-                    )
-                    measured = await fenced.run(bounded.measure, path, upload_id, hashes[0])
+                    async with _FencedExecutor(self.runtime.scratch.root) as turn:
+                        bounded = _preflight_with_deadline(
+                            self.preflight, deadline=deadline, now=asyncio.get_running_loop().time
+                        )
+                        measured = await turn.run(bounded.measure, path, upload_id, hashes[0])
                     async with self.sessions() as db, db.begin():
                         answer = await self._admit_file(
                             db, upload_id, actor, measured, path, created

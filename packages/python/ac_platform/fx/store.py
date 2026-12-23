@@ -19,6 +19,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from ac_platform.fx.models import FxReferenceRate
 from ac_platform.fx.reference import ECB_90_DAYS, SOURCE, parse_ecb
+from ac_platform.lead_desk import outbound
 
 RETRY = timedelta(hours=6)
 STALE = timedelta(days=1)
@@ -27,7 +28,9 @@ Fetch = Callable[[str], Awaitable[str]]
 
 async def fetch_text(url: str) -> str:
     """A small public document (no credentials, no redirects, 10 seconds at most)."""
-    async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
+    async with httpx.AsyncClient(
+        timeout=10.0, follow_redirects=False, verify=await outbound.trusted()
+    ) as client:
         answer = await client.get(url, headers={"Accept": "application/xml, text/xml"})
         answer.raise_for_status()
         if len(answer.content) > 2_000_000:

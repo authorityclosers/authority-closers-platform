@@ -37,7 +37,8 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Literal
 
@@ -598,19 +599,19 @@ def _rows(answer: Mapping[str, Any], *, offset_ms: int = 0) -> list[dict[str, An
     return rows
 
 
+def _said_to_ms(row: Mapping[str, Any]) -> int:
+    """Where a turn's words end."""
+    spoken: int = row["start_ms"] + MS_PER_WORD * len(row["text"].split())
+    return max(row["end_ms"] or 0, spoken)
+
+
 def _heard_to_ms(response: Mapping[str, Any]) -> int | None:
-    """Where an answer's last words end on its own audio's clock; None without words."""
+    """Where an answer's last words end on its own audio's clock: 0 when it has none, None
+    when it cannot be read."""
     try:
-        rows = _rows(answer_of(response))
+        return max(map(_said_to_ms, _rows(answer_of(response))), default=0)
     except GeminiAudioError:
         return None
-    return max(
-        (
-            max(row["end_ms"] or 0, row["start_ms"] + MS_PER_WORD * len(row["text"].split()))
-            for row in rows
-        ),
-        default=None,
-    )
 
 
 def stopped_early(response: Mapping[str, Any]) -> bool:
@@ -620,49 +621,100 @@ def stopped_early(response: Mapping[str, Any]) -> bool:
     return isinstance(first, Mapping) and first.get("finishReason") not in (None, "STOP")
 
 
+def readable(response: Mapping[str, Any]) -> bool:
+    """A whole answer in the asked format, with or without words."""
+    return _heard_to_ms(response) is not None
+
+
 def unheard_ends(
-    plan: list[tuple[int, int]], responses: list[Mapping[str, Any]]
+    plan: list[tuple[int, int]], responses: Sequence[Mapping[str, Any]]
 ) -> list[tuple[int, int, int]]:
     """(part, from_ms, to_ms) on the call's clock for every part whose words stop well
-    before the audio it alone answers for: its own up to the middle of the next overlap."""
+    before the audio it alone answers for: its own up to the middle of the next overlap.
+    One of several parts may have no words at all; a whole call without any is no
+    transcript, which its reader says."""
     ends: list[tuple[int, int, int]] = []
     for index, ((offset, length), response) in enumerate(zip(plan, responses, strict=True)):
         heard = _heard_to_ms(response)
-        if heard is None:
+        if heard is None or (not heard and len(plan) == 1):
             continue
-        until = offset + length
-        if index + 1 < len(plan):
-            until -= max(0, until - plan[index + 1][0]) // 2
+        since, until = _own_audio(plan, index)
         least = (
             STOPPED_TAIL_MIN_MS
             if stopped_early(response)
             else min(TAIL_SURE_MS, max(TAIL_MIN_MS, round(length * TAIL_SHARE)))
         )
-        start = offset + min(heard, length)
+        start = offset + min(heard, length) if heard else since
         if until - start >= least:
             ends.append((index, start, until))
     return ends
 
 
-def tail_part(part: tuple[int, int], start_ms: int) -> tuple[int, int]:
-    """The audio to hear again: from up to 30 seconds before the words stop, so that the
-    speakers carry over, to the end of the part."""
+def unheard_middles(
+    plan: list[tuple[int, int]], responses: Sequence[Mapping[str, Any]]
+) -> list[tuple[int, int, int]]:
+    """(part, from_ms, to_ms) on the call's clock for every minute or more without words
+    before a turn, in the audio the part alone answers for."""
+    middles: list[tuple[int, int, int]] = []
+    for index, ((offset, _), response) in enumerate(zip(plan, responses, strict=True)):
+        try:
+            rows = _rows(answer_of(response), offset_ms=offset)
+        except GeminiAudioError:
+            continue
+        said_to, until = _own_audio(plan, index)
+        for row in rows:
+            if min(row["start_ms"], until) - said_to >= TAIL_SURE_MS:
+                middles.append((index, said_to, min(row["start_ms"], until)))
+            said_to = max(said_to, _said_to_ms(row))
+    return middles
+
+
+def _own_audio(plan: list[tuple[int, int]], index: int) -> tuple[int, int]:
+    """What a part alone answers for: its audio between the middles of its two overlaps."""
+    offset, length = plan[index]
+    since, until = offset, offset + length
+    if index:
+        since += max(0, sum(plan[index - 1]) - offset) // 2
+    if index + 1 < len(plan):
+        until -= max(0, until - plan[index + 1][0]) // 2
+    return since, until
+
+
+def again_parts(part: tuple[int, int], start_ms: int, *, room: bool) -> list[tuple[int, int]]:
+    """The audio to hear again for words missing from ``start_ms`` on: from up to 30 seconds
+    before it, so that the speakers carry over, to the end of the part. Where that is all of
+    the part, its halves if there is ``room`` for them: the same request would say the same."""
     offset, length = part
     begin = start_ms - min(OVERLAP_MS, start_ms - offset)
-    return begin, offset + length - begin
+    if begin == offset and room:
+        return split_part(offset, length)
+    return [(begin, offset + length - begin)]
 
 
-def adds_words(before: Mapping[str, Any], tail: Mapping[str, Any], *, overlap_ms: int) -> bool:
-    """Whether the end heard again has words the first answer does not. An answer can hold
-    every word and only run slow on its clock; its end then says nothing new."""
-    try:
-        after = [row for row in _rows(answer_of(tail)) if row["start_ms"] >= overlap_ms]
-    except GeminiAudioError:
-        return False
+def adds_words(
+    before: Mapping[str, Any],
+    again: Sequence[tuple[int, Mapping[str, Any]]],
+    *,
+    start_ms: int,
+    until_ms: int | None = None,
+) -> bool:
+    """Whether the audio heard again (each answer with its offset) has words from
+    ``start_ms`` on the call's clock that the first answer does not. An answer can hold
+    every word and only run slow on its clock; its end then says nothing new. Where it has
+    no words at all, or up to its next turn (``until_ms``), only three words or more count."""
+    after: list[dict[str, Any]] = []
+    for offset, response in again:
+        with suppress(GeminiAudioError):
+            after += _rows(answer_of(response), offset_ms=offset)
+    after = [
+        row
+        for row in after
+        if row["start_ms"] >= start_ms and (until_ms is None or row["start_ms"] < until_ms)
+    ]
     known = [_words(row["text"]) for row in _rows(answer_of(before))]
     said = [words for row in after if len(words := _words(row["text"])) >= 3]
     if not said:
-        return bool(after)
+        return bool(after and known and until_ms is None)
     repeated = sum(any(len(words & other) >= 0.7 * len(words) for other in known) for words in said)
     return repeated < 0.6 * len(said)
 
