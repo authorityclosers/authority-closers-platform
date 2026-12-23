@@ -371,10 +371,11 @@
   }
 }
 
+/* Named twice: rules further down give these their movement again. */
 @media (prefers-reduced-motion: reduce) {
-  .phoneTop,
-  .deskBar,
-  .dock {
+  .phoneTop.phoneTop,
+  .deskBar.deskBar,
+  .dock.dock {
     animation: none;
   }
 }

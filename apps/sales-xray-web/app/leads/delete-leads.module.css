@@ -342,13 +342,14 @@
   }
 }
 
+/* Named twice: rules further down give these their movement again. */
 @media (prefers-reduced-motion: reduce) {
   .danger,
   .box {
     transition: none;
   }
 
-  .checked {
+  .checked.checked {
     animation: none;
   }
 }

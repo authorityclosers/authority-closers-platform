@@ -116,9 +116,10 @@
   box-shadow: var(--sx-focus-ring);
 }
 
+/* Named twice: rules further down give these their movement again. */
 @media (prefers-reduced-motion: reduce) {
-  .day,
-  .quickDay {
+  .day.day,
+  .quickDay.quickDay {
     transition: none;
   }
 }

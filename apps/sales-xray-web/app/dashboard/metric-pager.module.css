@@ -358,7 +358,7 @@ button.figure .figHead {
   }
 
   .tab i,
-  .figure {
+  .figure.figure {
     transition: none;
   }
 
@@ -501,7 +501,7 @@ button.figure:focus-visible {
     animation: none;
   }
 
-  .tab {
+  .tab.tab {
     transition: none;
   }
 }

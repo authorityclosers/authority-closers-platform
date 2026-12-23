@@ -140,13 +140,14 @@
     display: none;
   }
 
-  .tab {
+  .tab.tab {
     min-height: 44px;
   }
 }
 
+/* Named twice: a rule further down gives the tab its movement again. */
 @media (prefers-reduced-motion: reduce) {
-  .tab {
+  .tab.tab {
     transition: none;
   }
 }

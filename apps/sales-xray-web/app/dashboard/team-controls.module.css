@@ -492,7 +492,7 @@
 
   .card:active,
   .card:hover,
-  .gear:active {
+  .gear.gear:active {
     transform: none;
   }
 }
