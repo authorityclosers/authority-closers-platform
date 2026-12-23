@@ -8,6 +8,7 @@ organisation and not once retired. Disposable loopback PostgreSQL, fictional row
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import re
 from datetime import UTC, datetime, timedelta
@@ -26,6 +27,8 @@ from ac_platform.integrations import keys, sealed
 from ac_platform.integrations.api_http import install_integrations_api
 from ac_platform.integrations.http import install_integrations_http
 from ac_platform.integrations.models import IntegrationApiKey
+from ac_platform.lead_desk.intake import ids_in_turn
+from ac_platform.lead_desk.store import LeadDesk, Viewer
 from ac_platform.tenancy.models import Membership
 from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
 from tests.database.test_conversation_postgresql import run
@@ -140,6 +143,41 @@ def test_an_admin_makes_a_key_and_an_app_uses_it(postgres_harness: Any, tmp_path
                         )
                         assert other.status_code == status, other.text
                         assert other.json()["id"] != added.json()["id"]
+                    # Two people with one id at the same moment: the second is filed once the
+                    # first is saved, and both are leads.
+                    async with setup.sessions() as db, db.begin():
+                        desk = LeadDesk(
+                            db,
+                            Viewer(
+                                person_id=setup.state.person_id,
+                                tenant_id=setup.state.tenant_id,
+                                role="system",
+                                name="",
+                            ),
+                        )
+                        await ids_in_turn(desk, "api:x2")
+                        first, _ = await desk.ingest(
+                            {"name": "Chetan Rao", "phone": "+919800000010"},
+                            source="webhook",
+                            source_ref="api:x2",
+                            actor=None,
+                        )
+                        waiting = asyncio.ensure_future(
+                            app.post(
+                                "/v1/api/leads",
+                                headers=bearer,
+                                json={
+                                    "name": "Divya Rao",
+                                    "phone": "+919800000011",
+                                    "external_id": "x2",
+                                },
+                            )
+                        )
+                        await asyncio.sleep(1)
+                        assert not waiting.done()
+                    at_once = await waiting
+                    assert at_once.status_code == 201, at_once.text
+                    assert first is not None and at_once.json()["id"] != str(first.id)
                     empty = await app.post("/v1/api/leads", headers=bearer, json={"city": "Pune"})
                     assert empty.status_code == 422
                     leads = await app.get("/v1/api/leads", headers=bearer)
