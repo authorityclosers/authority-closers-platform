@@ -444,6 +444,10 @@ def test_a_linked_lead_with_no_number_gets_the_forms() -> None:
     assert desk.notes[0][1]["note"].endswith("Linked; their number was added.")
     assert asyncio.run(meta_backfill.file_lead(desk, source(), form, page_name="P")) == "known"
     assert lead.revision == 4 and len(desk.notes) == 1
+    # A seller corrected the number since: the form read again is still this lead's.
+    lead.phone = phone(7)
+    assert asyncio.run(meta_backfill.file_lead(desk, source(), form, page_name="P")) == "known"
+    assert desk.filed == [] and len(desk.notes) == 1
 
     # Another lead's number stays that lead's.
     desk = Desk(taken={phone(6)})

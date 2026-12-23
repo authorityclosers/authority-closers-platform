@@ -301,6 +301,21 @@ async def _add_number(desk: LeadDesk, lead: Lead, record: Mapping[str, Any]) -> 
     return True
 
 
+def _link_id(desk: LeadDesk, ref: str) -> UUID:
+    return uuid5(desk.tenant_id, f"meta-link:{ref}")
+
+
+async def linked(desk: LeadDesk, ref: str) -> bool:
+    """Whether this Meta lead was linked to a lead before: it stays with that lead, also
+    when someone has changed the lead's number or email since."""
+    seen = await desk.db.scalar(
+        select(LeadEvent.id).where(
+            LeadEvent.tenant_id == desk.tenant_id, LeadEvent.command_id == _link_id(desk, ref)
+        )
+    )
+    return seen is not None
+
+
 async def link(
     desk: LeadDesk,
     source: LeadSource,
@@ -309,17 +324,9 @@ async def link(
     sent: datetime,
     record: Mapping[str, Any],
 ) -> str:
-    """Keep the Meta lead id and source on the lead, once, as a note from the desk. A lead
-    with no number gets the form's; else the lead itself is left as it is (no follow-up
-    reset, no reopening, no "asked again")."""
-    command = uuid5(desk.tenant_id, f"meta-link:{ref}")
-    seen = await desk.db.scalar(
-        select(LeadEvent.id).where(
-            LeadEvent.tenant_id == desk.tenant_id, LeadEvent.command_id == command
-        )
-    )
-    if seen is not None:
-        return "known"
+    """Keep the Meta lead id and source on the lead, once (``linked``), as a note from the
+    desk. A lead with no number gets the form's; else the lead itself is left as it is (no
+    follow-up reset, no reopening, no "asked again")."""
     numbered = await _add_number(desk, lead, record)
     desk._event(
         lead,
@@ -335,7 +342,7 @@ async def link(
             "linked": True,
         },
         actor=None,
-        command_id=command,
+        command_id=_link_id(desk, ref),
     )
     return "linked"
 
@@ -372,6 +379,8 @@ async def file_lead(
     held = older or parked
     mode, person = ("share", None) if held else assign_choice(source.config or {})
     if ref is not None and sent is not None and not test:
+        if await linked(desk, ref):
+            return "known"
         earlier = await earlier_lead(desk, record, ref, sent)
         if earlier is not None:
             return await link(desk, source, earlier, ref, sent, record)
