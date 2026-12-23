@@ -1,7 +1,6 @@
 # Bug radar: the UI bugs the owner finds by hand, found by machines on every build
 
 The orchestrator for the owner, 26 Oct 2026: the owner kept finding Sales X-Ray UI bugs from his own phone. Examples:
-
 - the Leads list past the right edge (#28);
 - the Review pill over a title;
 - cards centred, wasting a phone's width;
@@ -14,7 +13,6 @@ He wants bug spotting 100–200 times faster. The radar checks every screen stat
 ## What it checks
 
 Every review fixture (fictional data, no API, no credentials) is checked:
-
 - every named matrix screen in `scripts/ci/wb_matrix_lib.mjs`, and every other `app/review-fixture/**/page.tsx`;
 - at 320x640, 360x800, 390x844 and 1280x800;
 - at 100% and 130% text, plus the Android app's 130% zoom on phones;
@@ -25,18 +23,18 @@ Every review fixture (fictional data, no API, no credentials) is checked:
 
 That is 24 states a page. In each state the page is measured (`radarScan` in `scripts/ci/wb_radar_lib.mjs`):
 
-| check                                           | finds                                                                                                                                        | severity                                   |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `overflow-element`, `overflow-page`             | an element past the screen's edge (outside a scroller), or the page scrolling sideways                                                       | high on a phone                            |
-| `overlap`                                       | text lines and controls drawn over each other in one layer (the page, a fixed or sticky bar, a dialog) and one scroller: a pill over a title | high with a control, else medium           |
-| `clipped-label`, `clipped-text`                 | a tab, button, chip or heading cut by an ellipsis, a clip or a line clamp; long data text is `clipped-text`                                  | high when under 60% shows                  |
-| `text-spill`                                    | text running visibly out of its control                                                                                                      | medium                                     |
-| `tap-target`                                    | a control under 44 x 44 px on a phone (inline links in a sentence are exempt; a widening `::before`/`::after` counts)                        | medium under 24 px, else low               |
-| `contrast`                                      | text under 4.5:1 (3:1 for large text) against its own and its parents' backgrounds                                                           | high under 2:1, medium under 3:1           |
-| `centred-card`                                  | a card on a phone with over a quarter of the width empty, split on both sides                                                                | medium (low in a dialog)                   |
-| `label-wraps`                                   | a tab, pressed button or chip whose whole label (up to 32 characters) runs taller than 1.5 lines (owner bug #43)                             | high on a phone                            |
-| `tabs-clipped`                                  | a tab bar, button group or chip row whose last item ends past the screen edge, with nothing around it scrolling sideways                     | high on a phone                            |
-| `console-error`, `page-error`, `request-failed` | console errors, uncaught errors, failed same-origin requests while loading                                                                   | medium; uncaught and hydration errors high |
+| check | finds | severity |
+|---|---|---|
+| `overflow-element`, `overflow-page` | an element past the screen's edge (outside a scroller), or the page scrolling sideways | high on a phone |
+| `overlap` | text lines and controls drawn over each other in one layer (the page, a fixed or sticky bar, a dialog) and one scroller: a pill over a title | high with a control, else medium |
+| `clipped-label`, `clipped-text` | a tab, button, chip or heading cut by an ellipsis, a clip or a line clamp; long data text is `clipped-text` | high when under 60% shows |
+| `text-spill` | text running visibly out of its control | medium |
+| `tap-target` | a control under 44 x 44 px on a phone (inline links in a sentence are exempt; a widening `::before`/`::after` counts) | medium under 24 px, else low |
+| `contrast` | text under 4.5:1 (3:1 for large text) against its own and its parents' backgrounds | high under 2:1, medium under 3:1 |
+| `centred-card` | a card on a phone with over a quarter of the width empty, split on both sides | medium (low in a dialog) |
+| `label-wraps` | a tab, pressed button or chip whose whole label (up to 32 characters) runs taller than 1.5 lines (owner bug #43) | high on a phone |
+| `tabs-clipped` | a tab bar, button group or chip row whose last item ends past the screen edge, with nothing around it scrolling sideways | high on a phone |
+| `console-error`, `page-error`, `request-failed` | console errors, uncaught errors, failed same-origin requests while loading | medium; uncaught and hydration errors high |
 
 Then every safe control is tapped once: at 390 px, again as the Android app on the slow 360 px phone, and at 1280 px
 for computer screens. Nothing labelled Delete,
@@ -44,20 +42,19 @@ Remove, Log out, Send, Call, WhatsApp, Pay or Upgrade is tapped, and nothing tha
 another site, a new window). A list's rows get one or two taps; every tab gets one. While a modal sheet is open,
 only its own controls are tapped.
 
-| check             | finds                                                                                                                                                         |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dead-tap`        | nothing changed in the page, the address, scroll, focus or checkboxes within 1 s                                                                              |
-| `tab-no-switch`   | a tab that does not light up, or lights up while the content below stays the same (high for real tabs; low for a segmented switch, which may only set a mode) |
-| `tap-blocked`     | something drawn over the control takes the tap                                                                                                                |
-| `tap-error`       | a console error, an uncaught error or a failed request after the tap                                                                                          |
-| `sheet-offscreen` | a sheet or dialog opened by the tap reaches past the screen's edge, or below it without scrolling                                                             |
+| check | finds |
+|---|---|
+| `dead-tap` | nothing changed in the page, the address, scroll, focus or checkboxes within 1 s |
+| `tab-no-switch` | a tab that does not light up, or lights up while the content below stays the same (high for real tabs; low for a segmented switch, which may only set a mode) |
+| `tap-blocked` | something drawn over the control takes the tap |
+| `tap-error` | a console error, an uncaught error or a failed request after the tap |
+| `sheet-offscreen` | a sheet or dialog opened by the tap reaches past the screen's edge, or below it without scrolling |
 
 A sheet a tap opens is measured with the static checks too.
 
 Each finding has a stable key: check, page and element path. The path is the element and up to three meaningful
 ancestors; CSS-module hashes, generated ids and positions are dropped. The same key at several widths, scales and
 themes is one finding, listed with where it shows. Findings are grouped by root cause:
-
 - the same component on any page;
 - faint text by its colour pair (one design token);
 - errors by their message.
@@ -86,17 +83,16 @@ sudo ac-bug-radar check --sha <sha>         # a release hold: groups the nightly
 Lever 5 of the testing plan (27 Oct 2026): whole tasks a seller does, walked step by step on the fictional screens
 (`scripts/ci/wb_journeys_lib.mjs`):
 
-| journey                    | steps                                                                                               |
-| -------------------------- | --------------------------------------------------------------------------------------------------- |
-| `sign-in-setup`            | email code sign-in, then setup: business, its name, real estate's stages, skip the team, first lead |
-| `after-call`               | back from a call that connected: Call back, Save                                                    |
-| `call-mode`                | Start calling, No answer, Save and stop here                                                        |
-| `upload-recording` (draft) | pick a fictional recording, accept the terms, ready to analyse, the analysing screen                |
-| `read-report` (draft)      | the report: Detailed Call Analysis, Final Call Outcome and its recording, Coaching view             |
+| journey | steps |
+|---|---|
+| `sign-in-setup` | email code sign-in, then setup: business, its name, real estate's stages, skip the team, first lead |
+| `after-call` | back from a call that connected: Call back, Save |
+| `call-mode` | Start calling, No answer, Save and stop here |
+| `upload-recording` (draft) | pick a fictional recording, accept the terms, ready to analyse, the analysing screen |
+| `read-report` (draft) | the report: Detailed Call Analysis, Final Call Outcome and its recording, Coaching view |
 
 Each runs with every radar run (a journey marked `draft` only when asked for, never in the nightly), as the phone and
 as the Android app on a slow phone:
-
 - every step is timed;
 - the screen after each step gets the static checks;
 - errors after a step are tap-errors;
@@ -117,7 +113,6 @@ with a real sign-in on staging wait for the owner's synthetic workspace.
 ## Every night, and the cards
 
 `ac-bug-radar.timer` runs `/usr/local/sbin/ac-bug-radar nightly` on ac at 22:30 UTC (04:00 IST), for development only:
-
 1. It waits while a release cut or ship runs (`ac-ship`, `/var/log/ac-ship.log`; cuts hold wb-ci slots 2–6).
 2. It runs `wb-ci --full --radar` for the workbench head (the code dev serves) on GitHub, never on ac.
 3. It downloads the report to `/var/lib/ac-bug-radar/runs/<when>/` (kept 14 days).
@@ -138,7 +133,6 @@ finished task. When Pulse refuses one card, the run says so on stderr, goes on w
 what it saved before stays saved.
 
 Cards carry:
-
 - the check, the component and the pages;
 - the numbers, an example and the dev fixture link;
 - the crop and report paths on ac.
@@ -158,7 +152,6 @@ Telemetry can't name the low-end phones yet: Chrome caps memory at 8 GB and budg
 reports tier "high". So the speed check times the screens in a lab instead.
 
 What it does:
-
 - **Build:** a production build of Sales X-Ray made with `AC_SALES_XRAY_PERF_FIXTURES=1`. Only that build has
   `app/perf-fixture/[screen]/page.perf.tsx` (next.config.ts `pageExtensions`). It shows the review fixtures' fictional
   screens with production React; every other build, deployments included, leaves the file out.
@@ -179,7 +172,6 @@ ssh ac wb-ci --speed leads report     # some screens
 ```
 
 The nightly `ac-bug-radar` run carries it (`wb-ci --full --radar --speed`):
-
 - What is slow keeps a card, marker `perf:<screen>:<action>`, under "Speed check: Sales X-Ray on slow phones, every
   night". Its title says "for the builder" over the builder's limit.
 - A card closes when a later night measures it fast enough, and reopens if it slows again.
@@ -189,7 +181,6 @@ The nightly `ac-bug-radar` run carries it (`wb-ci --full --radar --speed`):
 
 `ac-bug-radar nightly --ai N` (or `AC_BUG_RADAR_AI_PAGES=N` in the unit's environment) is off unless asked. It is
 the last step:
-
 1. It looks at N screens' whole-page shots with the `sales-xray-ux` rubric, through the Claude subscription
    (`claude -p --model sonnet` as acdev, never an API key).
 2. It runs only while the usage guard's gate is open (`/var/lib/ac-usage-guard/strike-gate.json`, `claude_ok`).
@@ -219,6 +210,7 @@ the last step:
 
 See side notes `bug-radar-20261026/device-coverage.md`: Firebase Test Lab Robo on the Android app, and the Play
 pre-launch report.
+
 
 ## Failed CI before the radar starts (4 Dec 2026)
 
