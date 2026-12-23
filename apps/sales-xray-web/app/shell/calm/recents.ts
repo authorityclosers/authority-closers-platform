@@ -69,8 +69,18 @@ export function useRecents() {
   return useSyncExternalStore(subscribe, read, () => empty);
 }
 
+/** A page's own address, whatever it was filtered by. */
+const page = (href: string) => href.split(/[?#]/, 1)[0];
+
 export function recordRecent(href: string, title: string, kind: RecentKind) {
-  const rest = read().filter((recent) => recent.href !== href);
+  // A page opened again with other filters is one row, not two of one name.
+  const again = (recent: Recent) =>
+    recent.href === href ||
+    (kind === "page" &&
+      recent.kind === "page" &&
+      recent.title === title &&
+      page(recent.href) === page(href));
+  const rest = read().filter((recent) => !again(recent));
   write(
     [{ href, title, kind, at: Date.now() }, ...rest].slice(0, RECENT_LIMIT),
   );
