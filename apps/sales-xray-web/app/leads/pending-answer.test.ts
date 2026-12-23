@@ -5,6 +5,7 @@ import type { NativeCall } from "./native-phone";
 import {
   answerAccount,
   answeredCallFor,
+  callAnswered,
   callToAnswer,
   dialledLead,
   forgetDial,
@@ -117,4 +118,18 @@ it("holds nothing for a call reported after its answer was saved", () => {
       NOW + 91_000,
     ),
   ).toBe(true);
+});
+
+it("asks no answered call again, however late the phone reports it", () => {
+  // The question is drawn at once: the answer is in before the phone's report.
+  answeredCallFor(ME, "lead-1", NOW - 25_000);
+  answeredCallFor(ME, "lead-2", NOW);
+  expect(callAnswered(ME, call())).toBe(true);
+  expect(rememberCallToAnswer(ME, call(), NOW)).toBe(false);
+  expect(callToAnswer(ME, NOW)).toBeNull();
+  // A call made after that answer asks, and so does another person's.
+  const later = call({ startedMs: NOW - 15_000, endedMs: NOW });
+  expect(callAnswered(ME, later)).toBe(false);
+  expect(callAnswered("tenant-1:person-2", call())).toBe(false);
+  expect(rememberCallToAnswer(ME, later, NOW)).toBe(true);
 });

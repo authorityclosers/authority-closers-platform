@@ -103,6 +103,7 @@ import { useWorkspaceAccess } from "../workspace-access";
 import {
   answerAccount,
   answeredCallFor,
+  callAnswered,
   endedBefore,
   leadDidntOpen,
   leadOpened,
@@ -7196,9 +7197,12 @@ export function LeadSheet({
     leadId: string;
     at: number;
   } | null>(null);
+  // Nor when this phone saved its answer earlier and the lead opens anew.
+  const holdAccount = answerAccount(useWorkspaceAccess()?.context ?? null);
   const answeredCall = (call: NativeCall) =>
-    answeredHere?.leadId === call.leadId &&
-    endedBefore(call.endedMs, answeredHere.at);
+    (answeredHere?.leadId === call.leadId &&
+      endedBefore(call.endedMs, answeredHere.at)) ||
+    callAnswered(holdAccount, call);
   // While it is being answered the question keeps its place: the phone's report
   // of the call, arriving meanwhile, doesn't start it afresh.
   const [heldKey, setHeldKey] = useState<string | null>(null);
@@ -7267,7 +7271,6 @@ export function LeadSheet({
   // A call this phone placed to this lead still waits for its answer (owner,
   // 19 Nov 2026: "lock until answered"): its question stays open, with no "I
   // didn't call", until it is saved (AfterCallGuard brings the seller back).
-  const holdAccount = answerAccount(useWorkspaceAccess()?.context ?? null);
   const heldCall = useCallToAnswer(holdAccount);
   const mustAnswer = !!leadId && heldCall?.leadId === leadId;
   // That lead no longer opens for this seller (given to someone else, or
