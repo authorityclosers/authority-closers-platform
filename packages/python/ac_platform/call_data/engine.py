@@ -10,7 +10,7 @@ Nothing here logs or returns transcript text, quotes or lead values.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -30,6 +30,7 @@ from ac_platform.call_data.models import (
 )
 from ac_platform.call_data.policy import PROFILE_FIELDS, Plan
 from ac_platform.call_data.settings import validate
+from ac_platform.call_data.values import on_call_day
 from ac_platform.identity.models import Person
 from ac_platform.lead_desk.models import Lead, LeadEvent
 from ac_platform.lead_desk.store import CALL_REVISION
@@ -68,11 +69,15 @@ class Call:
     def person_id(self) -> UUID:
         return self.salesperson_id or self.principal_id
 
+    @property
+    def said_at(self) -> datetime:
+        """The moment "tomorrow" and "on Saturday" count from: when the call was made, not
+        when a phone that was offline uploaded it."""
+        return min(self.started_at or self.created_at, self.created_at)
+
     def call_date(self) -> str:
-        """The day and time "tomorrow" and "on Saturday" count from: when the call was made,
-        in India, not when a phone that was offline uploaded it."""
-        local = (self.started_at or self.created_at).astimezone(IST)
-        return local.strftime("%A %d %B %Y, %H:%M India time")
+        """``said_at`` as the model reads it: its day and time in India."""
+        return self.said_at.astimezone(IST).strftime("%A %d %B %Y, %H:%M India time")
 
 
 # ----- settings ------------------------------------------------------------------
@@ -483,6 +488,44 @@ def call_started_at(connection: Any, tenant_id: UUID, submission_id: UUID) -> da
         {"tenant": tenant_id, "submission": str(submission_id)},
     )
     return started
+
+
+def call_moments(
+    connection: Any, tenant_id: UUID, calls: Mapping[UUID, UUID | None]
+) -> dict[UUID, datetime]:
+    """``Call.said_at`` for many calls at once, by recording (``calls``: each recording and
+    its submission): when the call was made, by ``call_started_at``'s rule, else its upload."""
+    uploads = connection.execute(
+        text(
+            "SELECT id, created_at FROM conversation_recordings"
+            " WHERE tenant_id = :tenant AND id = ANY(:recordings)"
+        ),
+        {"tenant": tenant_id, "recordings": list(calls)},
+    ).all()
+    started = {
+        row.submission: row.started_at
+        for row in connection.execute(
+            text(
+                """
+                SELECT DISTINCT ON (e.data ->> 'submission_id')
+                       e.data ->> 'submission_id' AS submission,
+                       coalesce(c.created_at, e.created_at) AS started_at
+                FROM lead_desk_events e
+                LEFT JOIN lead_desk_events c
+                  ON c.tenant_id = e.tenant_id AND c.lead_id = e.lead_id AND c.kind = 'call'
+                 AND c.id::text = e.data ->> 'for_call'
+                WHERE e.tenant_id = :tenant AND e.kind = 'call'
+                  AND e.data ->> 'submission_id' = ANY(:submissions)
+                ORDER BY e.data ->> 'submission_id', e.created_at DESC
+                """
+            ),
+            {"tenant": tenant_id, "submissions": [str(one) for one in calls.values() if one]},
+        ).all()
+    }
+    return {
+        row.id: min(started.get(str(calls[row.id]), row.created_at), row.created_at)
+        for row in uploads
+    }
 
 
 _ADMISSION = """
@@ -947,7 +990,7 @@ def save_objects(
                 type_key=draft.type_key,
                 category=draft.category,
                 taxonomy_version=taxonomy.TAXONOMY_VERSION,
-                value=draft.value,
+                value=on_call_day(taxonomy.get(draft.type_key), draft.value, call.said_at),
                 display=draft.display,
                 evidence=draft.evidence,
                 confidence=Decimal(str(draft.confidence)),

@@ -29,7 +29,7 @@ from sqlalchemy import insert, select
 from ac_platform.call_data import engine, names, policy, taxonomy
 from ac_platform.call_data.extraction import Draft
 from ac_platform.call_data.models import CallObject, CallObjectDecision
-from ac_platform.call_data.values import similar
+from ac_platform.call_data.values import on_call_day, similar
 
 DEEP_VERSION = "deep/1"
 RETRACT_BELOW = 0.7
@@ -209,7 +209,7 @@ def save(
                 type_key=draft.type_key,
                 category=draft.category,
                 taxonomy_version=taxonomy.TAXONOMY_VERSION,
-                value=draft.value,
+                value=on_call_day(taxonomy.get(draft.type_key), draft.value, call.said_at),
                 display=draft.display,
                 evidence=draft.evidence,
                 confidence=Decimal(str(draft.confidence)),
