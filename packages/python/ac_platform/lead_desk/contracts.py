@@ -275,6 +275,8 @@ class SideEffort(Model):
     # Different leads moved to Interested, given a meeting, won.
     interested: int = 0
     meetings: int = 0
+    # Different leads whose demo or meeting took place: moved to the company's stage for it.
+    held: int = 0
     won: int = 0
     # Of the leads called, those moved to Interested or Won: whether the calling makes
     # real chances (Dipak: "Cold Leads Worked -> Interested").
@@ -338,6 +340,8 @@ class Effort(Model):
     inbound: SideEffort
     cold: SideEffort
     missing_recordings: int = 0
+    # The company's own name for the stage after the demo or meeting ("Demo Done").
+    held_label: str | None = None
 
 
 class SideCounts(Model):

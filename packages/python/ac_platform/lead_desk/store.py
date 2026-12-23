@@ -38,6 +38,7 @@ from ac_platform.lead_desk import (
     choices,
     deletion,
     duplicate_queue,
+    months,
     older_leads,
     outreach,
     owner_words,
@@ -2569,6 +2570,9 @@ class LeadDesk:
         import_batch: UUID | None = None,
         interest: str | None = None,
         freeze: int | None = None,
+        moved: months.Moved | None = None,
+        moved_from: date | None = None,
+        moved_to: date | None = None,
     ) -> LeadPage:
         """One page of leads. ``freeze``: a bulk change's selection instead (bulk_jobs.py):
         no rows or counts, only ``total``, and up to ``freeze`` matching ids kept in
@@ -2577,6 +2581,17 @@ class LeadDesk:
         if scope != "mine" and not self.viewer.can_see_team:
             raise DeskError(403, "Your role sees your own leads only.")
         where: list[Any] = [self._seen()]
+        # The leads a person moved in a period, as Growth counts them: theirs by who moved
+        # them, not by whose they are now; archived and older ones too (months.py).
+        mover: UUID | None = None
+        if moved is not None:
+            if moved_from is None or moved_to is None or moved_to < moved_from:
+                raise DeskError(422, "Choose the days the leads moved in.")
+            mover = owner or (self.viewer.person_id if scope == "mine" else None)
+            if not self.viewer.can_see_team:
+                mover = self.viewer.person_id
+            where.extend(await months.moved_leads(self, moved, moved_from, moved_to, person=mover))
+            fresh = False
         older_count = None
         age_counts: dict[str, int] | None = None
         threshold = None
@@ -2584,6 +2599,13 @@ class LeadDesk:
             _, config = await self.settings()
             threshold = older_leads.days(config)
             older = older_leads.predicate(self.now, threshold)
+            # Out of the way means out of the day's work. A lead that was interested or had
+            # its demo in August stays in its stage's list and count, however quiet since.
+            kept_out = (
+                older
+                if view in ("to_call", "follow_ups") or due is not None
+                else and_(older, Lead.stage != "interested")
+            )
             older_scope = list(where)
             if scope == "mine":
                 older_scope.append(Lead.owner_person_id == self.viewer.person_id)
@@ -2601,7 +2623,7 @@ class LeadDesk:
                 elif owner_state == "left":
                     where.extend((Lead.owner_person_id.is_not(None), ~older_leads.active_owner()))
             else:
-                where.append(~older)
+                where.append(~kept_out)
         if shelf is not None:
             # The Archived list and the Bin (shelf.py): every side, no work view; the Bin
             # is for owners and admins only.
@@ -2621,7 +2643,7 @@ class LeadDesk:
         else:
             # A lead in the Bin is in no list but the Bin, not even a search's.
             where.append(Lead.binned_at.is_(None))
-            if not search:
+            if not search and moved is None:
                 # Nobody's work: in no list, tab or count. A search still finds them below,
                 # and archived leads too ("findable").
                 where.append(worked())
@@ -2681,8 +2703,9 @@ class LeadDesk:
             # One seller's leads, for their profile (owner, 21 Oct 2026): the team list only.
             if scope != "team":
                 raise DeskError(422, "Choose the team's leads to see one seller's.")
-            chosen = Lead.owner_person_id == owner
-            where.append(chosen)
+            if moved is None:
+                chosen = Lead.owner_person_id == owner
+                where.append(chosen)
         if test_only:
             # Test and sample leads (sandbox seed, practice workspaces, Meta's testing
             # tool): easy to find and clear.
@@ -2698,7 +2721,7 @@ class LeadDesk:
             if not self.viewer.can_manage:
                 raise DeskError(403, "Only owners and admins review duplicate leads.")
             where.append(Lead.id.in_(duplicate_queue.reviewable(self.tenant_id)))
-        if scope == "mine":
+        if scope == "mine" and moved is None:
             where.append(Lead.owner_person_id == self.viewer.person_id)
         elif scope == "unassigned":
             where.append(Lead.owner_person_id.is_(None))
@@ -7807,7 +7830,14 @@ class LeadDesk:
         if not self.viewer.can_manage:
             raise DeskError(403, "Only owners and admins manage the team's lead rules.")
 
-    async def effort(self, days: int, *, month: bool = False, chosen: date | None = None) -> Effort:
+    async def effort(
+        self,
+        days: int,
+        *,
+        month: bool = False,
+        chosen: date | None = None,
+        whole: date | None = None,
+    ) -> Effort:
         """The Performance engine (Leads redesign section 6; owner and Dipak, 30 Oct 2026):
         for each seller, the work done, what was missed and the breaks taken, with Inbound
         and Cold leads measured apart (Dipak's table).
@@ -7826,12 +7856,18 @@ class LeadDesk:
 
         `chosen` reads one day, India time, for Home's date (owner, 15 Nov 2026):
         that day's calls, moves, breaks and first and last call; what is "now" (late
-        follow-ups, open leads, overdue tasks) stays now. Up to 90 days back.
+        follow-ups, open leads, overdue tasks) stays now. Up to 90 days back. `whole` is
+        the first day of one month, read from end to end, however long ago (months.py).
         """
         from ac_platform.call_ai import missing_recordings
         from ac_platform.lead_desk.models import LeadTask
 
-        if month:
+        if whole is not None:
+            if month or chosen is not None:
+                raise DeskError(422, "Pick a month or a day, not both.")
+            first, month_end = months.window(whole, self.now.astimezone(IST).date())
+            days, chosen = (month_end - first).days + 1, month_end
+        elif month:
             # This month so far, India time (teardown #18: Today, 7 days, Month).
             days = self.now.astimezone(IST).date().day
         elif days not in (1, 7, 30):
@@ -7839,7 +7875,7 @@ class LeadDesk:
         team = self.viewer.can_see_team
         me = self.viewer.person_id
         this_day = self.now.astimezone(IST).date()
-        if chosen is not None:
+        if chosen is not None and whole is None:
             if days != 1 or month:
                 raise DeskError(422, "A chosen day reads one day.")
             if chosen > this_day or chosen < this_day - timedelta(days=EFFORT_DAYS_BACK):
@@ -7874,6 +7910,8 @@ class LeadDesk:
                     LeadEvent.created_at,
                     wrote["action"].as_string().label("action"),
                     wrote["stage"].as_string().label("stage"),
+                    wrote["step"].as_string().label("step"),
+                    wrote["from_step"].as_string().label("step_before"),
                     func.coalesce(
                         wrote["from_stage"].as_string(), wrote["previous_stage"].as_string()
                     ).label("before"),
@@ -7952,6 +7990,8 @@ class LeadDesk:
             )
         ).all()
         sides = await self._sides({row.lead_id for row in rows} | {move.lead_id for move in moves})
+        # The stages after the demo or meeting, whatever the company calls them.
+        held = set(await months.held_steps(self))
 
         tally: dict[tuple[UUID, str], dict[str, Any]] = {}
 
@@ -7968,6 +8008,7 @@ class LeadDesk:
                     "reached": set(),
                     "interested": set(),
                     "meetings": set(),
+                    "held": set(),
                     "won": set(),
                     "backlog": 0,
                     "open": 0,
@@ -8024,7 +8065,10 @@ class LeadDesk:
             if move.kind == "meeting":
                 if move.action == "scheduled":
                     into["meetings"].add(move.lead_id)
-            elif move.stage in ("interested", "won") and move.stage != move.before:
+                continue
+            if move.step in held and move.step != move.step_before:
+                into["held"].add(move.lead_id)
+            if move.stage in ("interested", "won") and move.stage != move.before:
                 into[move.stage].add(move.lead_id)
         for owner, pipeline, total, not_worked, late in open_now:
             into = bucket(owner, lead_side(pipeline))
@@ -8063,6 +8107,7 @@ class LeadDesk:
                 reached=len(union("reached")),
                 interested=len(union("interested")),
                 meetings=len(union("meetings")),
+                held=len(union("held")),
                 won=len(union("won")),
                 worked_interested=len(tried & (union("interested") | union("won"))),
                 backlog=sum(part["backlog"] for part in parts),
@@ -8219,6 +8264,10 @@ class LeadDesk:
                 unrecorded.get((None, "cold"), 0),
             ),
             missing_recordings=missing.total if team else missing.by_person.get(me, 0),
+            held_label=next(
+                (s.label for s in (await self._labels()).live if s.milestone == "appointment_done"),
+                None,
+            ),
         )
 
     async def _sides(self, lead_ids: set[UUID]) -> dict[UUID, str]:
@@ -8498,7 +8547,7 @@ class LeadDesk:
         sellers.sort(key=lambda seller: (-seller.calls, seller.name.lower()))
         return CallReport(start=start, end=end, sellers=tuple(sellers))
 
-    async def performance(self, days: int) -> Performance:
+    async def performance(self, days: int, *, whole: date | None = None) -> Performance:
         """How sales went over today, 7 or 30 days, India time (those who see the team).
 
         Outcomes first (owner, 22 Oct 2026: "sales performance and business
@@ -8506,15 +8555,23 @@ class LeadDesk:
         won stage, leads called, new leads and speed to lead, beside the period
         before for the trend. Calls count the way My day counts them; private
         phone calls stay out. Then sellers ranked by what they won, and the open
-        leads by stage.
+        leads by stage. `whole` is the first day of one month (months.py): that month,
+        so far while it runs, beside as many days of the month before.
         """
         self._require_team_view()
-        if days not in (1, 7, 30):
-            raise DeskError(422, "Pick today, 7 days or 30 days.")
         end = self.now.astimezone(IST).date()
-        start = end - timedelta(days=days - 1)
-        begin = datetime.combine(start, time.min, tzinfo=IST).astimezone(UTC)
-        before = begin - timedelta(days=days)
+        if whole is not None:
+            start, end = months.window(whole, end)
+            earlier, earlier_end = months.compared(start, end)
+            days = (end - start).days + 1
+        elif days not in (1, 7, 30):
+            raise DeskError(422, "Pick today, 7 days or 30 days.")
+        else:
+            start = end - timedelta(days=days - 1)
+            earlier, earlier_end = start - timedelta(days=days), start - timedelta(days=1)
+        begin, before = business_day(start), business_day(earlier)
+        until = business_day(end + timedelta(days=1))
+        before_until = business_day(earlier_end + timedelta(days=1))
         rows = (
             await self.db.execute(
                 select(
@@ -8532,6 +8589,7 @@ class LeadDesk:
                     LeadEvent.tenant_id == self.tenant_id,
                     LeadEvent.kind.in_(("result", "stage")),
                     LeadEvent.created_at >= before,
+                    LeadEvent.created_at < until,
                     # An answer its seller undid moved nobody (ph1-40).
                     not_undone(),
                     *await self._counted_leads(),
@@ -8557,6 +8615,9 @@ class LeadDesk:
         by_day: dict[date, dict[str, Any]] = {}
 
         def tallies_at(actor: UUID | None, at: datetime) -> list[dict[str, Any]]:
+            if at < begin and at >= before_until:
+                # Between the days compared: a month still running, its last days before.
+                return []
             found = [current if at >= begin else previous]
             if actor is not None and at >= begin:
                 found.append(per.setdefault(actor, blank()))
@@ -8564,7 +8625,7 @@ class LeadDesk:
                 found.append(by_day.setdefault(at.astimezone(IST).date(), blank()))
             return found
 
-        async for row in self._every_call(before, self.now, team=True):
+        async for row in self._every_call(before, min(self.now, until), team=True):
             if not call_out(row.data):
                 continue
             for tally in tallies_at(row.actor, row.at):
@@ -8589,7 +8650,7 @@ class LeadDesk:
         # A sandbox organisation's leads are all test data: they count there.
         counted = await self._counted_leads()
 
-        async def arrived(since: datetime, until: datetime | None) -> tuple[int, int | None]:
+        async def arrived(since: datetime, up_to: datetime, daily: bool) -> tuple[int, int | None]:
             # New leads and their first call's speed are Inbound: an imported Cold list is
             # never "new leads" (ph1-20, 1 Nov 2026: 903 with 900 Cold imports in it).
             where = [
@@ -8597,9 +8658,8 @@ class LeadDesk:
                 *counted,
                 inbound_only(),
                 since <= ARRIVED,
+                up_to > ARRIVED,
             ]
-            if until is not None:
-                where.append(until > ARRIVED)
             leads = (
                 await self.db.execute(
                     select(Lead.created_at, Lead.first_contact_at, ARRIVED).where(*where)
@@ -8610,7 +8670,7 @@ class LeadDesk:
                 for created, first, _ in leads
                 if (minutes := first_call_minutes(created, first)) is not None
             ]
-            if until is None:
+            if daily:
                 for _, _, came in leads:
                     day = came.astimezone(IST).date()
                     arrivals_by_day[day] = arrivals_by_day.get(day, 0) + 1
@@ -8681,7 +8741,7 @@ class LeadDesk:
         ).all():
             pipeline[str(stage)] = pipeline.get(str(stage), 0) + int(count)
             pipelines.setdefault(str(owner_pipeline), {})[str(stage)] = int(count)
-        now_outcomes = outcomes(current, await arrived(begin, None))
+        now_outcomes = outcomes(current, await arrived(begin, until, True))
         daily = []
         for offset in range(days):
             day = start + timedelta(days=offset)
@@ -8702,7 +8762,7 @@ class LeadDesk:
             start=start,
             end=end,
             current=now_outcomes,
-            previous=outcomes(previous, await arrived(before, begin)),
+            previous=outcomes(previous, await arrived(before, before_until, False)),
             sellers=tuple(sellers),
             pipeline=pipeline,
             pipelines=pipelines,
