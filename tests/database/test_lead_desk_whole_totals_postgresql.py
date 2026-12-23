@@ -15,6 +15,7 @@ import pytest
 from sqlalchemy import Engine
 
 from ac_platform.lead_desk import reports, revenue, store
+from ac_platform.lead_desk.call_evidence import EVIDENCE, MANUAL, OUTCOME, evidence_for
 from ac_platform.lead_desk.models import Lead, LeadEvent
 from ac_platform.lead_desk.store import LeadDesk, Viewer
 from tests.database.conversation_harness import conversation_harness
@@ -166,5 +167,44 @@ def test_the_feed_goes_back_past_a_page_of_calls(
             assert [item.lead_id for item in shown] == [*leads, *leads]
             assert [item.event.outcome for item in shown] == ["connected"] * 5 + ["unknown"] * 5
             assert min(asked) >= desk.now - timedelta(days=7)
+
+    run(exercise())
+
+
+def test_what_came_in_later_about_thousands_of_calls_is_one_question(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def exercise() -> None:
+        async with team(postgres_harness, tmp_path) as (here, desk, leads, wrote):
+            calls = [uuid4() for _ in range(2500)]
+            log, hand, heard, timed = (str(calls[n]) for n in (0, 999, 1000, 2499))
+            timing = {"changed": ["call_timing"], "device_id": "0" * 32, "duration_seconds": 25}
+            for lead, data in zip(
+                leads,
+                (
+                    {EVIDENCE: log, "confirmation": "call_log", "duration_seconds": 40},
+                    {MANUAL: hand, "connected": True},
+                    {OUTCOME: heard},
+                    {"timed_call": timed, **timing},
+                    {EVIDENCE: str(uuid4()), "confirmation": "call_log"},
+                ),
+                strict=True,
+            ):
+                wrote(lead, "edited", data, timedelta())
+            await desk.db.flush()
+
+            asked = []
+            read = desk.db.scalars
+
+            async def watched(statement: Any) -> Any:
+                asked.append(statement)
+                return await read(statement)
+
+            monkeypatch.setattr(desk.db, "scalars", watched)
+            found = await evidence_for(desk.db, here.tenant_id, calls)
+            assert set(found) == {log, hand, heard, timed}
+            assert found[log][0]["duration_seconds"] == 40
+            assert found[timed][0]["connected"] is True
+            assert len(asked) == 1
 
     run(exercise())
