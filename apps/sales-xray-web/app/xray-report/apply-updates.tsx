@@ -10,10 +10,10 @@
  * was and the chip ready again.
  */
 
-import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "../ui/kit";
+import { late } from "../ui/late";
 import { ActionSheet } from "../leads/action-sheet";
 import {
   LeadsError,
@@ -28,9 +28,8 @@ import type { NoteSuggestion } from "./ai-notes";
 import styles from "./apply-updates.module.css";
 
 // The Move sheet loads only when a chip opens it.
-const StageSheet = dynamic(
-  () => import("../leads/pipeline/stage-sheet").then((part) => part.StageSheet),
-  { ssr: false },
+const StageSheet = late(() =>
+  import("../leads/pipeline/stage-sheet").then((part) => part.StageSheet),
 );
 
 /** The lead this call belongs to, when the viewer may open it; else null. */

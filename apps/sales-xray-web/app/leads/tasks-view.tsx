@@ -19,7 +19,6 @@ import {
   MapPin,
   Plus,
 } from "lucide-react";
-import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 
 import { displayName } from "../display-name";
@@ -28,6 +27,7 @@ import glass from "../dashboard/needs-now.module.css";
 import { SlideText } from "../report-library/call-parts";
 import { tick } from "../ui/haptics";
 import { Button, Empty, Skeleton } from "../ui/kit";
+import { late } from "../ui/late";
 import { ActionSheet } from "./action-sheet";
 import { InlineEmpty } from "./desk-view";
 import { useListLoadWatch } from "./load-watch";
@@ -51,14 +51,12 @@ import {
 import styles from "./tasks-page.module.css";
 import sheet from "./tasks.module.css";
 
-const AddTaskSheet = dynamic(
-  () => import("./add-task-sheet").then((module) => module.AddTaskSheet),
-  { ssr: false },
+const AddTaskSheet = late(() =>
+  import("./add-task-sheet").then((module) => module.AddTaskSheet),
 );
 
-const EditTaskSheet = dynamic(
-  () => import("./edit-task-sheet").then((module) => module.EditTaskSheet),
-  { ssr: false },
+const EditTaskSheet = late(() =>
+  import("./edit-task-sheet").then((module) => module.EditTaskSheet),
 );
 
 type Lists = Record<TaskBucket, TaskList>;

@@ -31,6 +31,8 @@ import { OldCallsSheet, type OldCallsEntry } from "./old-calls-sheet";
 import styles from "./old-calls.module.css";
 
 const noSubscription = () => () => {};
+/** Settings' "Find older calls" (…/analysis/calls#old-calls) starts the look. */
+const ASKED = "#old-calls";
 
 /** The new found calls and recordings in a look: not yet analysed or set aside here. */
 function freshIn(scan: OldCallsScan): number {
@@ -66,6 +68,22 @@ export function OldCallsCard({ entry = "calls" }: { entry?: OldCallsEntry }) {
     return () => controller.abort();
   }, []);
 
+  const look = useCallback((from: OldCallsEntry) => {
+    setOpenedFrom(from);
+    setOpenings((count) => count + 1);
+    setOpen(true);
+  }, []);
+  useEffect(() => {
+    if (!inPhoneApp() || window.location.hash !== ASKED) return;
+    // Once: Back and a refresh find the card as it was.
+    window.history.replaceState(
+      window.history.state,
+      "",
+      window.location.pathname + window.location.search,
+    );
+    queueMicrotask(() => look("setup"));
+  }, [look]);
+
   const onScanned = useCallback((scan: OldCallsScan) => {
     setLooked(Date.now());
     setFresh(freshIn(scan));
@@ -93,11 +111,7 @@ export function OldCallsCard({ entry = "calls" }: { entry?: OldCallsEntry }) {
         </span>
         <Button
           variant={words.quiet ? "ghost" : "primary"}
-          onClick={() => {
-            setOpenedFrom(looked === null ? entry : "card");
-            setOpenings((count) => count + 1);
-            setOpen(true);
-          }}
+          onClick={() => look(looked === null ? entry : "card")}
         >
           {words.button}
         </Button>

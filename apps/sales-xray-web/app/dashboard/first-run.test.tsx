@@ -54,7 +54,7 @@ it("gives a manager three steps: leads, the team, the first call", async () => {
   );
   expect(steps()).toEqual([
     { title: "Add your leads", href: "/leads?import=file" },
-    { title: "Add your team", href: "/organisation?tab=team" },
+    { title: "Add your team", href: "/settings/team?invite=1" },
     { title: "Make your first call", href: "/leads" },
   ]);
   expect(host.querySelectorAll("p")).toHaveLength(0);

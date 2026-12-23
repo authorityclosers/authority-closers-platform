@@ -683,7 +683,7 @@ function MetaTile() {
       {status?.configured && status.pages.length ? (
         <p className={styles.hint}>
           {topLine(status.pages)} ·{" "}
-          <Link href="/organisation?tab=leads&part=sources">Manage Pages</Link>
+          <Link href="/settings/sources">Manage Pages</Link>
         </p>
       ) : null}
       {note ? (

@@ -22,7 +22,6 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -42,6 +41,8 @@ import { markStep } from "../shell/step-back";
 import { DidntLoad } from "../ui/didnt-load";
 import { tick } from "../ui/haptics";
 import { Avatar, Empty, PageHeader } from "../ui/kit";
+import { late } from "../ui/late";
+import { ReadyParts } from "../ui/ready-parts";
 import { useWorkspaceAccess } from "../workspace-access";
 import {
   agoWords,
@@ -86,21 +87,27 @@ import {
 const TITLE = "Revenue leakage";
 const BACK = { href: "/reports", label: "Results" };
 
-const ReasonPage = dynamic(() =>
-  import("./reason-page").then((module) => module.ReasonPage),
+const ReasonPage = late(
+  () => import("./reason-page").then((module) => module.ReasonPage),
+  LeakageOutline,
 );
-const ReasonSkeleton = dynamic(() =>
-  import("./reason-page").then((module) => module.ReasonSkeleton),
+const ReasonSkeleton = late(
+  () => import("./reason-page").then((module) => module.ReasonSkeleton),
+  LeakageOutline,
 );
-const PersonPage = dynamic(() =>
-  import("./leakage-person").then((module) => module.PersonPage),
+const PersonPage = late(
+  () => import("./leakage-person").then((module) => module.PersonPage),
+  LeakageOutline,
 );
-const PersonSkeleton = dynamic(() =>
-  import("./leakage-person").then((module) => module.PersonSkeleton),
+const PersonSkeleton = late(
+  () => import("./leakage-person").then((module) => module.PersonSkeleton),
+  LeakageOutline,
 );
-const BasisSheet = dynamic(() =>
+const BasisSheet = late(() =>
   import("./leakage-basis").then((module) => module.BasisSheet),
 );
+/** What a tap on the report opens. */
+const NEXT = [ReasonPage, PersonPage, BasisSheet];
 
 const turn = (index: number) =>
   ({ "--in": `${index * 55}ms` }) as CSSProperties;
@@ -851,6 +858,7 @@ export function LeakageView({
         <span>How we work this out</span>
         <ChevronRight size={18} strokeWidth={2.2} aria-hidden="true" />
       </button>
+      <ReadyParts parts={NEXT} />
       {basis === null ? null : (
         <BasisSheet
           report={report}

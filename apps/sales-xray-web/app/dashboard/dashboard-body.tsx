@@ -622,7 +622,7 @@ function SandboxCard({ facts, team }: { facts: SandboxFacts; team: boolean }) {
           <>
             <Link
               data-sx-feature="home_dashboard_body_people"
-              href="/organisation?tab=members"
+              href="/settings/team"
             >
               People
             </Link>

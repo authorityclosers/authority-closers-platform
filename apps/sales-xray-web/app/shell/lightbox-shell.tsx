@@ -37,7 +37,6 @@ import {
   Users,
   UsersRound,
 } from "lucide-react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
@@ -186,6 +185,7 @@ import { pagePlaceOf } from "./page-place";
 import { DeskBack, DeskName, PhoneLead } from "./phone-lead";
 import { plainTap } from "./step-back";
 import { haptic, tick } from "../ui/haptics";
+import { late } from "../ui/late";
 import { inNextFrame, watchSizes } from "../ui/on-resize";
 import { DueSoonWatch } from "../leads/due-soon";
 import { PushKeeper } from "./push-keeper";
@@ -317,43 +317,33 @@ const SWITCH_LAND_MS = 320;
  */
 // Out of the start: each loads once the page is quiet, or when first opened
 // (orchestrator, 24 Oct 2026: mid-tier phones took ~4.7 s to show Home).
-const BugReportHost = dynamic(
-  () =>
-    import("../bug-report/bug-report-sheet").then(
-      (module) => module.BugReportHost,
-    ),
-  { ssr: false },
+const BugReportHost = late(() =>
+  import("../bug-report/bug-report-sheet").then(
+    (module) => module.BugReportHost,
+  ),
 );
-const FeedbackHost = dynamic(
-  () =>
-    import("../feedback/feedback-prompt").then((module) => module.FeedbackHost),
-  { ssr: false },
+const FeedbackHost = late(() =>
+  import("../feedback/feedback-prompt").then((module) => module.FeedbackHost),
 );
-const SettingsMenu = dynamic(
-  () => import("./settings-menu").then((module) => module.SettingsMenu),
-  { ssr: false },
+const SettingsMenu = late(() =>
+  import("./settings-menu").then((module) => module.SettingsMenu),
 );
-const CommandBar = dynamic(
-  () => import("../ui/command-bar").then((module) => module.CommandBar),
-  { ssr: false },
+const CommandBar = late(() =>
+  import("../ui/command-bar").then((module) => module.CommandBar),
 );
-const CreateOrganisationDialog = dynamic(
-  () =>
-    import("./create-organisation-dialog").then(
-      (module) => module.CreateOrganisationDialog,
-    ),
-  { ssr: false },
+const CreateOrganisationDialog = late(() =>
+  import("./create-organisation-dialog").then(
+    (module) => module.CreateOrganisationDialog,
+  ),
 );
 
 const loadCaptureDialogs = () => import("../leads/capture-dialogs");
-const AddLeadDialog = dynamic(
-  () => loadCaptureDialogs().then((module) => module.AddLeadDialog),
-  { ssr: false },
+const AddLeadDialog = late(() =>
+  loadCaptureDialogs().then((module) => module.AddLeadDialog),
 );
 const loadAddTask = () => import("../leads/add-task-sheet");
-const AddTaskSheet = dynamic(
-  () => loadAddTask().then((module) => module.AddTaskSheet),
-  { ssr: false },
+const AddTaskSheet = late(() =>
+  loadAddTask().then((module) => module.AddTaskSheet),
 );
 
 const RAIL_NAME_STYLE: CSSProperties = {
@@ -1451,7 +1441,7 @@ function LightboxShellFrame({
               icon: <MailPlus size={17} />,
               keywords: "member team invite",
               tone: "rose" as const,
-              run: () => go("/organisation?tab=members&invite=1"),
+              run: () => go("/settings/team?invite=1"),
             },
           ]
         : []),
@@ -2830,13 +2820,12 @@ function LightboxShellFrame({
           open
           onClose={() => setCreateOpen(false)}
           onCreated={(tenantId) =>
-            void handleSelectWorkspace(
-              tenantId,
-              "/organisation?tab=members",
-            ).then((moving) => {
-              // Created, but the switch failed: its corner card offers a retry.
-              if (!moving) setCreateOpen(false);
-            })
+            void handleSelectWorkspace(tenantId, "/settings/team").then(
+              (moving) => {
+                // Created, but the switch failed: its corner card offers a retry.
+                if (!moving) setCreateOpen(false);
+              },
+            )
           }
         />
       ) : null}

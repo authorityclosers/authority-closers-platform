@@ -659,7 +659,7 @@ function Sellers({
   );
   // No one here yet: say who shows here and offer the one way to fix it
   // (owner, live bench, 11 Dec 2026: "needs a call to action, an easy way
-  // to add a seller"). Members opens with its invite form (?invite=1).
+  // to add a seller"). Team opens with its invite form (?invite=1).
   if (!sellers.length)
     return (
       <div className={styles.noSellers}>
@@ -681,7 +681,7 @@ function Sellers({
           <Link
             data-sx-feature="home_team_floor_invite_a_seller"
             className={styles.noSellersGo}
-            href="/organisation?tab=members&invite=1"
+            href="/settings/team?invite=1"
           >
             <UserPlus size={16} strokeWidth={2.4} aria-hidden="true" />
             Invite a seller

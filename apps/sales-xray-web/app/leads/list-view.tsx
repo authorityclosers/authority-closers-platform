@@ -7,7 +7,6 @@
  * owners and admins, and hands the stage counts up for the tabs.
  */
 
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   CloudOff,
@@ -50,6 +49,7 @@ import { useBackClose } from "../ui/back-close";
 import { useListLoadWatch } from "./load-watch";
 import { triedLately } from "./call-round";
 import { Button } from "../ui/kit";
+import { late } from "../ui/late";
 import { haptic } from "../ui/haptics";
 import {
   PhoneDock,
@@ -324,34 +324,29 @@ function NearRows({
   );
 }
 
-const BulkSheet = dynamic(
-  () => import("./bulk-sheet").then((module) => module.BulkSheet),
-  { ssr: false },
+const BulkSheet = late(() =>
+  import("./bulk-sheet").then((module) => module.BulkSheet),
 );
 
 // While its code loads, the table's place shows the rows' outline, never an
 // empty card under "Show more (50 of 74)" (v1.93: a slow first load at 1440
 // showed Sort and the pager with no table between them).
-const LeadsTable = dynamic(
+const LeadsTable = late(
   () => import("./leads-table").then((m) => m.LeadsTable),
-  {
-    ssr: false,
-    loading: () => (
-      <div
-        className={styles.listSkeleton}
-        role="status"
-        aria-busy="true"
-        aria-label="Loading leads"
-      >
-        <LoadingRows />
-      </div>
-    ),
-  },
+  () => (
+    <div
+      className={styles.listSkeleton}
+      role="status"
+      aria-busy="true"
+      aria-label="Loading leads"
+    >
+      <LoadingRows />
+    </div>
+  ),
 );
 
-const LoadAssignSheet = dynamic(
-  () => import("./load-assign-sheet").then((m) => m.LoadAssignSheet),
-  { ssr: false },
+const LoadAssignSheet = late(() =>
+  import("./load-assign-sheet").then((m) => m.LoadAssignSheet),
 );
 
 export type Scope = "mine" | "team" | "unassigned";

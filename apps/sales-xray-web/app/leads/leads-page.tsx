@@ -21,7 +21,6 @@
  */
 
 import { leadSearchCommands } from "./search-commands";
-import dynamic from "next/dynamic";
 import {
   ArrowDownWideNarrow,
   Building2,
@@ -53,6 +52,8 @@ import { useIPhoneApp } from "../in-app-client";
 import { settingsPath } from "../settings/settings-sections";
 import { leavingOverlay, OVERLAY_FORWARD_EVENT } from "../ui/back-close";
 import { Badge, Button, Empty, PageHeader, SkeletonRow } from "../ui/kit";
+import { late } from "../ui/late";
+import { ReadyParts } from "../ui/ready-parts";
 import { useWorkspaceAccess } from "../workspace-access";
 import { requestWorkspace } from "../call-ownership";
 import { identityOf } from "../calls-cache";
@@ -429,99 +430,79 @@ const OTHER_VIEWS: ReadonlySet<string> = new Set([
 const asksNudge = (address: string) =>
   new URLSearchParams(address).has(NUDGE_PARAM);
 // Tools opened from a tap do not belong in the first list's bundle.
-const LeadActions = dynamic(
-  () => import("./lead-actions").then((module) => module.LeadActions),
-  { ssr: false },
+const LeadActions = late(() =>
+  import("./lead-actions").then((module) => module.LeadActions),
 );
-const PhoneSetupBar = dynamic(
-  () => import("./phone-setup").then((m) => m.PhoneSetupBar),
-  { ssr: false },
+const PhoneSetupBar = late(() =>
+  import("./phone-setup").then((m) => m.PhoneSetupBar),
 );
-const UnknownCallsCard = dynamic(
-  () => import("./unknown-calls-card").then((m) => m.UnknownCallsCard),
-  { ssr: false },
+const UnknownCallsCard = late(() =>
+  import("./unknown-calls-card").then((m) => m.UnknownCallsCard),
 );
-const RecordedCallsCard = dynamic(
-  () => import("./recorded-calls").then((m) => m.RecordedCallsCard),
-  { ssr: false },
+const RecordedCallsCard = late(() =>
+  import("./recorded-calls").then((m) => m.RecordedCallsCard),
 );
-const PhoneAppBanner = dynamic(
-  () => import("./phone-app").then((m) => m.PhoneAppBanner),
-  { ssr: false },
+const PhoneAppBanner = late(() =>
+  import("./phone-app").then((m) => m.PhoneAppBanner),
 );
-const PhoneAppDialog = dynamic(
-  () => import("./phone-app").then((m) => m.PhoneAppDialog),
-  { ssr: false },
+const PhoneAppDialog = late(() =>
+  import("./phone-app").then((m) => m.PhoneAppDialog),
 );
-const MyWork = dynamic(() => import("./my-work").then((m) => m.MyWork), {
-  ssr: false,
-});
-const TasksView = dynamic(
-  () => import("./tasks-view").then((m) => m.TasksView),
-  { ssr: false },
+const MyWork = late(() => import("./my-work").then((m) => m.MyWork));
+const TasksView = late(() => import("./tasks-view").then((m) => m.TasksView));
+const ShareOut = late(() => import("./assign-sheet").then((m) => m.ShareOut));
+const DeskChats = late(() =>
+  import("../chats/desk-chats").then((m) => m.DeskChats),
 );
-const ShareOut = dynamic(
-  () => import("./assign-sheet").then((m) => m.ShareOut),
-  { ssr: false },
+const PipelineBoard = late(() =>
+  import("./pipeline/board").then((module) => module.PipelineBoard),
 );
-const DeskChats = dynamic(
-  () => import("../chats/desk-chats").then((m) => m.DeskChats),
-  { ssr: false },
-);
-const PipelineBoard = dynamic(
-  () => import("./pipeline/board").then((module) => module.PipelineBoard),
-  { ssr: false },
-);
-const PipelineDashboard = dynamic(
-  () =>
-    import("./pipeline/dashboard").then((module) => module.PipelineDashboard),
-  { ssr: false },
+const PipelineDashboard = late(() =>
+  import("./pipeline/dashboard").then((module) => module.PipelineDashboard),
 );
 
 // Route splitting (launch readiness, 23 Oct 2026: /leads was 467 KB of
 // script before its first paint on a mid-range phone): the lead page and the
 // Team, Stages and Sources views load after the list.
 const loadLeadSheet = () => import("./lead-sheet");
-const LeadSheet = dynamic(
-  () => loadLeadSheet().then((module) => module.LeadSheet),
-  { ssr: false },
+const LeadSheet = late(() =>
+  loadLeadSheet().then((module) => module.LeadSheet),
 );
-const TeamView = dynamic(
+const TeamView = late(
   () => import("./team-view").then((module) => module.TeamView),
-  { ssr: false, loading: ViewLoading },
+  ViewLoading,
 );
 // Every way to Lead stages shows the one stage editor (owner, 31 Oct 2026).
-const OrganisationStages = dynamic(
+const OrganisationStages = late(
   () =>
     import("../organisation/setup/stages").then(
       (module) => module.OrganisationStages,
     ),
-  { ssr: false, loading: ViewLoading },
+  ViewLoading,
 );
-const SourcesView = dynamic(
+const SourcesView = late(
   () => import("./sources-view").then((module) => module.SourcesView),
-  { ssr: false, loading: ViewLoading },
+  ViewLoading,
 );
 
 // The Add leads menu and its dialogs (type one in, contacts, import) open on a
 // tap; the shell loads its own Add lead the same way (3030e47d).
 const loadCapture = () => import("./capture-dialogs");
-const AddLeadsMenu = dynamic(
-  () => loadCapture().then((module) => module.AddLeadsMenu),
-  { ssr: false },
+const AddLeadsMenu = late(() =>
+  loadCapture().then((module) => module.AddLeadsMenu),
 );
-const AddLeadDialog = dynamic(
-  () => loadCapture().then((module) => module.AddLeadDialog),
-  { ssr: false },
+const AddLeadDialog = late(() =>
+  loadCapture().then((module) => module.AddLeadDialog),
 );
-const ContactsDialog = dynamic(
-  () => loadCapture().then((module) => module.ContactsDialog),
-  { ssr: false },
+const ContactsDialog = late(() =>
+  loadCapture().then((module) => module.ContactsDialog),
 );
-const ImportDialog = dynamic(
-  () => loadCapture().then((module) => module.ImportDialog),
-  { ssr: false },
+const ImportDialog = late(() =>
+  loadCapture().then((module) => module.ImportDialog),
 );
+
+/** What most taps on the list open: the lead, its row's actions, Add leads. */
+const TAPPED = [LeadSheet, LeadActions, AddLeadsMenu];
 
 /** A view still loading: its rows' outline, where they will be. */
 function ViewLoading() {
@@ -3232,6 +3213,7 @@ export function LeadsRoute({
               <InAppCallHint />
             </div>
           </ActionSheet>
+          <ReadyParts parts={TAPPED} />
           {holding ? (
             <LeadActions
               key={holding.lead_id}

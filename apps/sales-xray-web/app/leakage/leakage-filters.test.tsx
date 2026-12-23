@@ -36,8 +36,8 @@ vi.mock("next/navigation", async () => {
     },
   };
 });
-vi.mock("next/dynamic", () => ({
-  default: () =>
+vi.mock("../ui/late", () => ({
+  late: () =>
     function Part({ person }: { person?: string }) {
       return person ? <div data-person={person} /> : null;
     },

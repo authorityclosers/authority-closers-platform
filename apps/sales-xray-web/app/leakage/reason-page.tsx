@@ -21,7 +21,6 @@ import {
   Sprout,
   X,
 } from "lucide-react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   useEffect,
@@ -37,6 +36,7 @@ import { keepOnEntry, onEntry } from "../leads/notes/left-at";
 import { SlideText } from "../report-library/call-parts";
 import { tick } from "../ui/haptics";
 import { Avatar, PageHeader, Skeleton } from "../ui/kit";
+import { late } from "../ui/late";
 import {
   fullMoney,
   leakageHref,
@@ -92,7 +92,7 @@ import {
   type CheckLine,
 } from "./reason-words";
 
-const BasisSheet = dynamic(() =>
+const BasisSheet = late(() =>
   import("./leakage-basis").then((module) => module.BasisSheet),
 );
 
